@@ -6,11 +6,12 @@ The admin's [real-client closeout](https://github.com/shrav-k/conduit/blob/077fa
 and [increment 4 log](../../docs/implementation/first-build/log-increment-4.md) record subsequent trials on 2026-11-10.
 
 This standalone Rust crate has no dependency on another repository directory. Its lockfile
-and pinned toolchain travel with it. Its manifest exports five Agent Types, a login Resource
-Type, a conversation capability with `turn.v1` and `new-conversation.v1`, and a history-reading
-capability with `history.v1`. The plain Agent wrapper exposes `turn` and `new-conversation`.
-The `.v5` item also exposes `history`. Each
-`.v2` item also exposes the hook tools `retire`, `account`, `sign-out` and `sign-in`.
+and pinned toolchain travel with it. Its manifest exports five Agent Types, two login Resource
+Types, a conversation capability with `turn.v1` and `new-conversation.v1`, a history-reading
+capability with `history.v1`, and a login-admission capability with `set-admission.v1`. The
+plain Agent wrapper exposes `turn` and `new-conversation`. The `.v5` item also exposes
+`history`. Each `.v2` item also exposes the hook tools `retire`, `account`, `sign-out` and
+`sign-in`.
 The manifest maps each versioned operation or hook to its tool. In `.v1`, both reach inputs
 are required booleans.
 Authors may omit `model`: the engine fills its empty-string default, leaving the native
@@ -618,10 +619,11 @@ comes from that source. [Order 197's results](../../experiments/027-a5-sign-in/r
   response (R2, R4); with it, no refresh completes, and a blocked refresh is not remembered. Startup
   and answering may call OpenAI for a configuration bundle, workspace routing, or analytics at
   initialization. Workspace routing can also be discovered in the background after initialization.
-- The account check's child alone receives `CODEX_REFRESH_TOKEN_URL_OVERRIDE` after the wrapper
-  applies the launch environment. The endpoint is under `.invalid`, which never resolves
-  (RFC 6761, section 6.4). The wrapper passes an allow-list of variables to its clients and
-  removes both overrides as a guard if that list grows. Turns in both versions, sign-in's
+- The account check's child, the usage-limit read's child and the admission hook's read child
+  receive `CODEX_REFRESH_TOKEN_URL_OVERRIDE` after the wrapper applies the launch environment.
+  The endpoint is under `.invalid`, which never resolves (RFC 6761, section 6.4). The wrapper
+  passes an allow-list of variables to its clients and removes both overrides as a guard
+  if that list grows. Turns in both versions, sign-in's
   `codex login`, and the sign-out and retire hooks' logouts receive neither variable. The check
   also runs without the revoke override, `CODEX_REVOKE_TOKEN_URL_OVERRIDE`. Login and logout
   send stored tokens to the revoke endpoint, and the removals keep a template from choosing
@@ -859,6 +861,182 @@ login before the browser step, so a turn in the meantime can report a lapse. Sig
 `codex logout` in the Resource's home. Revocation at the vendor is best effort. Retirement also
 empties that home. Retire and unregister the Resource's Agents before retiring the Resource.
 
+## The .v2 login Resource
+
+From 0.2.7, `codex-login.v2` adds admission levers to the Pool-owned login. They decide
+whether a turn may start; they never change the model's operation or stop a turn already
+running. No Agent Type in this release lists `codex-login.v2`, so no Agent can name one
+until a later release's Agent Type explicitly lists it (CTR-015, DEC-124).
+
+The login's required `admission` configuration has five levers. A ChatGPT Business seat
+uses these values under DEC-098; there are no schema defaults:
+
+```yaml
+admission:
+  billing: included
+  paidUsage: refuse
+  whenUnknown: refuse
+  staleAfterMinutes: 15
+  windows:
+    default: {warnAt: 80, refuseAt: 90}
+```
+
+- `billing: included` declares that model work has included usage.
+- `billing: paid-from-first-token` declares that model work is billed from its first token.
+- `paidUsage: allow` allows paid usage.
+- `paidUsage: refuse` refuses once included usage is spent: `ordinaryUsageAllowed` is false
+  or a window is reached.
+- `paidUsage: refuse-if-possible` refuses whenever paid usage is reported possible, even
+  before it is in use, and also refuses when included usage is spent.
+- `whenUnknown: refuse` refuses when the login cannot tell.
+- `whenUnknown: one-trial` admits one call per spell with a single-use report, as below.
+- `whenUnknown: admit` admits when the login cannot tell. It is valid only beside
+  `paidUsage: allow`; registration and controls reject the other pairs (CTR-015).
+- `staleAfterMinutes` is an integer from 1 to 1440. A value is current while its
+  observation is younger than this interval on the hook's clock.
+- `windows` maps `default`, a window ID from the table below, or its one- or two-segment
+  prefix followed by `/*`, to `refuseAt`, `warnAt`, or both. Each percentage is greater
+  than 0 and at most 100. For each threshold independently, the most specific key wins:
+  the exact ID, the two-segment prefix, the one-segment prefix, then `default`.
+  For example, `codex/codex/15m: {refuseAt: 95}` overrides a default refusal at 90 while
+  retaining a default warning at 80. `codex/*` covers all four known windows.
+
+`paidUsage`, together with `billing`, is the lever that stops admission of paid usage:
+with `paid-from-first-token`, either refusal value refuses without reading usage. An admitted
+turn is never stopped and can itself pass into paid usage, so under `refuse` a window's
+`refuseAt` below 100 leaves room before included usage runs out (PND-016).
+
+The hook takes the levers, kept limits and previous admission report from its call alone.
+The engine stores the levers; the wrapper keeps no copy. An answer from current kept limits
+starts no client, including no version probe. This requires an observed newest report,
+a current included-usage signal, a current possible-paid-usage signal when that lever is
+`refuse-if-possible`, and current windows, none in state `unknown`. A newer cached null
+included-usage observation gives `cannot-tell` even while the older retained signal is
+current, just as a fresh null read does. The billing refusal below needs no usage
+observation and reads nothing.
+
+Otherwise, the hook reads through `codex app-server` in this login's own home, with refresh
+blocked. After `initialize` and `initialized`, it sends one `account/rateLimits/read` request
+with exactly `{"excludeResetCreditDetails": true}`. The exchange has a 15-second bound,
+and its process tree is stopped afterwards. No method with an effect is called; the read
+starts no model work and changes nothing but the client's own working files. One version
+probe per wrapper run identifies the client where a read is needed.
+
+The hook result's `structuredContent` holds `{admission: <report>}`. Only when a read
+answered and the client version was read does the result also hold that read's limits
+member in `_meta` under `io.github.shrav-k.conduit/limits` (IFC-052). That member is absent
+when the answer reads nothing, when the read failed or timed out, or when the version is
+unread. In the last case, the admission report's `source.client` is null.
+
+The 2026-11-24 probe on Codex 0.167.1 read a Business seat five times with refresh blocked.
+Its first read took 1.2 seconds, including 139 ms to initialize; later reads took 0.4 to
+0.7 seconds. Two overlapping reads on one login both answered. The login file kept its
+bytes on all five reads, while the client wrote working files in the home. A read during a
+turn was not probed. The hook takes no login lock and waits for neither a turn nor another
+read; a read that fails meanwhile is handled as `read-failed`.
+
+The package maps vendor fields; the engine reads only the core report schemas. The limits
+member records the method `account/rateLimits/read` and the UTC observation time. It uses
+entries in a non-empty `rateLimitsByLimitId`, otherwise `rateLimits` named by its `limitId`.
+Each object-valued `primary` and `secondary` is a window.
+
+| Vendor field | Reported value |
+| --- | --- |
+| Snapshot name and `windowDurationMins` | Fixed window ID from the next table; never an ID built from client text. |
+| `windowDurationMins`, `usedPercent`, `resetsAt` | Window minutes, its percentage or null, and Unix seconds converted to UTC or null. State is `reached` at 100 or more, otherwise `allowed`; scope is null. |
+| `ordinaryUsageAllowed` | `usageAllowed`; when null, `rate_limit_reached`, `workspace_owner_usage_limit_reached` or `workspace_member_usage_limit_reached` in `rateLimitReachedType` gives false; otherwise null. |
+| `spendControlReached` true or `rateLimitReachedType` ending `_credits_depleted` | `paidUsage.possible` false, before considering available credits. |
+| `credits.hasCredits` or `credits.unlimited` true | `paidUsage.possible` true; with both false it is false; otherwise null. |
+| No corresponding Codex fields | `paidUsage.inUse` and `paidUsage.resetsAt` are null. |
+
+A `credits` or `spendControlReached` field present as null still counts as given, as does a
+credits-depleted reason. With any of these fields, the limits member includes all three
+paid-usage members; with none, it leaves paid usage out. Across snapshots, a false included
+signal wins over true, and spend-control or depletion wins over available credits.
+
+| Snapshot name | Minutes | Fixed window ID |
+| --- | --- | --- |
+| `codex` | 300 | `codex/codex/300m` — vendor five-hour window, not probed |
+| `codex` | 10080 | `codex/codex/10080m` — probe's weekly window |
+| `codex` | 15 | `codex/codex/15m` — app-server documentation's example |
+| `codex_other` | 60 | `codex/codex-other/60m` — app-server documentation's example |
+
+A window outside this table, or sharing an ID with another window in the answer, is left
+out and counted in `windowsOmitted`. Under a `default` `refuseAt`, omitted windows mean the
+hook cannot tell. An answer with no vendor windows reports `noWindows: no-event`; when all
+windows were omitted, it gives the omission count alone. An observation with more than the
+core schema's 64 omitted windows is treated as `read-failed`, without inventing a count.
+
+Nothing else is mapped: `balance`, `individualLimit`, `accountId`, `planType`, `limitName`,
+`normalModelSlug`, `rateLimitUpsell` and `rateLimitResetCredits` are left out. No lever,
+admission report, limits member or result text holds an amount of money or credits, a
+balance or a currency (DEC-099). Percentages and minutes are not amounts.
+
+For validity below, S is `staleAfterMinutes` in seconds. R is S minus the age of the oldest
+observation the answer rests on, at least one second. A validity until a reset is at least
+one second and at most 604800 seconds. Among windows that meet the same rule, the latest
+reset decides, with a null reset counting as latest. The reason identifies its deciding
+lever and, when applicable, its window. The following rules apply in order, with IFC-054's
+null-signal rule: a null mapped included-usage observation is no answer and gives
+`cannot-tell`, even if a window reads reached or paid usage is reported possible. This
+holds for fresh reads and cached observations alike. Under `refuse` it holds the call;
+under `one-trial` it admits one turn per spell, which may be billed. This is a case where
+`one-trial` can let paid usage through. A spent signal that lapses becomes "cannot tell",
+never "fine".
+
+| Reason and condition | Admission, lifting and validity |
+| --- | --- |
+| `paid-from-first-token`: that billing lever with paid usage not allowed | Refused without reading; billing lever, `lever-change`, S; observation and client null, source method `levers`. |
+| `paid-possible`: `refuse-if-possible` and paid usage possible | Refused; paid-usage lever, `newer-report`, R. |
+| `included-spent`: paid usage refuses, and included usage is false or a window is reached | Refused; paid-usage lever. A reached window gives `at-time` until its reset, otherwise `newer-report`, R. |
+| `threshold`: a window meets `refuseAt` | Refused; that threshold's lever. `at-time` until reset, otherwise `newer-report`, R. |
+| `cannot-tell`: a needed signal is absent or stale, windows were omitted under a default refusal, or the read failed | The `whenUnknown` lever decides, as below. A refusal lifts on `newer-report`. |
+| `warning`: a window meets `warnAt` | Admitted; that threshold's lever, R. |
+| `within-levers` | Admitted; no deciding lever or window, R. |
+
+Admitted reports have no `lifts`. Threshold lever pointers escape `/` as `~1`, so a
+`codex/*` refusal names `/admission/windows/codex~1*/refuseAt`. Reports from kept limits
+alone have source method `limits` and no client; a read names `account/rateLimits/read`.
+The hook never reports `paid-in-use`, since Codex gives no such observation, or
+`never-observed`, since missing current limits cause a read.
+
+For `cannot-tell`, the cause is `read-failed`, `read-timed-out`, `stale` where only an older
+signal supplies what is missing, or `not-reported`. With `refuse`, a failed read refuses
+for 60 seconds; a second failed read in a row refuses for S. Other unknowns refuse for S.
+Each refusal lifts once a newer report says otherwise. With `one-trial`, one single-use
+report admits one turn, valid for zero seconds, per spell: the spell is the observation
+time of the newest non-null included-usage signal, or null. Repeating that spell refuses
+for S, including when the previous trial was already spent. A newer signal permits a new
+trial. With `admit`, an unknown observation admits for 60 seconds.
+
+A refused Agent call is not dispatched: it reports unavailable with an error diagnostic
+whose `ruleId` is `PND-016` and whose `properties.admission` is an `admission-hold.v1`.
+The hold names the reason, lever and value, window with used percentage and reset, paid
+usage read, and how and when it lifts (`lifts` and `retryAt`), with no amount. A `warning`
+or `cannot-tell` admission dispatches the call; its result carries a PND-016 warning
+diagnostic in `_meta` under `io.github.shrav-k.conduit/admission`. A single-use trial is
+spent at once. PND-016 and IFC-054 define these caller-visible results.
+
+A login left idle until its access token lapses can fail every read because refresh is
+blocked, just as its account check can ([the accounts guide](../../docs/guides/accounts.md)).
+With `refuse`, it stays held: each later ask reads again, and no turn runs to refresh it.
+The hold says "It cannot tell: the client's read failed." It lifts once a newer observation
+says otherwise, and ends when root signs the login in again or changes a lever. Choosing
+`one-trial` admits one turn for that spell, which would refresh the token.
+
+Keep one login per account per machine. Each has its own levers, report, ask, hold and
+status (DEC-121). Two machines' logins of one account read the same underlying usage;
+declare them from one template so their levers match. A control changes one login alone.
+
+Open the `admission` Conduit template from an Interface to this login. Its client calls
+`set-admission.v1` with `revision` and optional `levers`. A supplied `levers` value replaces
+the whole admission object and must give all five levers; a partial object is refused
+(REV-015). Omitting the `levers` input entirely leaves the configuration unchanged and
+advances its revision (REV-007). The control acknowledges the values, and the engine
+validates and stores exactly them, ends the old report and supplies them to the next ask.
+No sign-in is needed and no running hook blocks the control. An Agent may never hold this
+control, whoever opens the Conduit (DEC-119). None of these levers reaches an Agent's turn.
+
 ## The .v3 Agent
 
 `codex.v3` takes a `login` reference. On the Resource's node, the engine's own runner passes
@@ -1031,6 +1209,9 @@ OPS-028).
 
 ## The standard Conduit templates
 
+From 0.2.7, `admission` grants `set-admission.v1` on a `codex-login.v2` login, to an
+Interface's client.
+
 From 0.2.2, `turn` grants `turn.v1` alone, and `conversation` grants both `turn.v1` and
 [`new-conversation.v1`](#a-new-conversation-both-versions). Write
 `operator: {from: example.org/conduit/agent-codex#turn}` to grant root turns. Write
@@ -1080,3 +1261,15 @@ Agent that should check its client.
 Install the 0.2.6 archive and move the project pin to its version and digest. Replace each
 Agent that should keep history with a `codex.v5` Agent. The same `login` Resource works
 without another sign-in.
+
+## Moving to 0.2.7
+
+Install the 0.2.7 archive and move the project pin to its version and digest.
+`codex-login.v1` logins and their Agents keep working, unchecked; their status says so
+(IFC-054). To guard an account on a machine, register a `codex-login.v2` Resource with
+its levers and sign it in once more (DEC-124). Open a Conduit from root's Interface to
+that login using the `admission` template to tune the levers.
+
+Its Agents move only once a later release's Agent Type lists `codex-login.v2`: retire
+the `.v1` login's Agents, register them again under that Type naming the new login,
+then retire the `.v1` login. No Agent Type of 0.2.7 makes that move yet.

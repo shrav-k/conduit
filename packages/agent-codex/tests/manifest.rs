@@ -39,6 +39,7 @@ fn wrapper_v2_path_changes_only_the_program() {
         "wrapper-v3",
         "wrapper-v4",
         "wrapper-v5",
+        "login-v2",
     ];
     for (index, expected) in expected_names.iter().enumerate() {
         assert_eq!(
@@ -117,5 +118,9 @@ fn wrapper_v5_is_wrapper_v4_with_history() {
             "    plain: true\n    attributed: ['#turn.v1']\n",
         )
         + "\n      '#history.v1': history";
+    let v5 = v5
+        .split_once("\n  login-v2:\n")
+        .expect("missing login-v2")
+        .0;
     assert_eq!(v5.trim_end(), expected);
 }

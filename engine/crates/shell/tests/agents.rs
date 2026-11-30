@@ -296,7 +296,7 @@ fn setup_s1(parent: &Path) -> (Arc<Shell>, PathBuf, Duration) {
         let template = parent.join(format!("template-{name}"));
         fs::create_dir(&template).unwrap();
         let (ty, version) = if name == "agent-codex" {
-            ("codex.v1", "0.2.6")
+            ("codex.v1", "0.2.7")
         } else {
             ("claude-code.v1", "0.2.6")
         };
@@ -621,6 +621,13 @@ fn scripted_package(package: &str, name: &str, parent: &Path) -> String {
         if path == Path::new("conduit.yaml") {
             let source = String::from_utf8(bytes).unwrap();
             let client = scripted_client(name);
+            let source = if name == "agent-codex" {
+                source.replace("command: [bin/agent-codex, --login-resource, --admission]",
+                    &format!("command: [bin/agent-codex, --client-program, {}, --login-resource, --admission]",
+                        serde_json::to_string(&client).unwrap()))
+            } else {
+                source
+            };
             bytes = source
                 .replace(
                     &format!("command: [bin/{name}]"),
@@ -851,6 +858,356 @@ fn codex_login_resource_registers_through_the_engine() {
             json!({"id": login, "kind": "Resource"})
         );
     }
+}
+
+fn login_v2_levers() -> Value {
+    json!({"billing":"included","paidUsage":"refuse","whenUnknown":"refuse",
+        "staleAfterMinutes":15,"windows":{"default":{"warnAt":80,"refuseAt":90}}})
+}
+
+fn login_v2_register(
+    shell: &Shell,
+    parent: &Path,
+    packages: Value,
+    agent_type: Option<&str>,
+    levers: Value,
+) -> Value {
+    let api = spec_api(&repo());
+    let project_dir = parent.join("project");
+    fs::create_dir_all(&project_dir).unwrap();
+    fs::write(
+        project_dir.join("conduit.json"),
+        json!({"apiVersion":api,"packages":packages}).to_string(),
+    )
+    .unwrap();
+    let mut project = json!({"apiVersion":api,"fleet":"operators",
+        "pools":{"logins":{"type":"github.com/shrav-k/conduit/core#pool.v1"}},
+        "resources":{"login":{"type":"example.org/conduit/agent-codex#codex-login.v2",
+            "owner":"logins","config":{"account":"fixture-account","admission":levers}}},
+        "conduits":{"root-logins":{"from":"github.com/shrav-k/conduit/core#root-pool",
+            "consumer":{"kind":"Interface","name":"root"},"target":{"kind":"Pool","name":"logins"}}}});
+    if let Some(ty) = agent_type {
+        project["agents"] = json!({"worker":{"type":ty,"config":{"login":"login"}}});
+        if ty.starts_with("example.org/test/") {
+            project["agents"]["worker"]["operator"] =
+                json!({"from":"example.org/test/admission-agent#turn"});
+        }
+    }
+    fs::write(project_dir.join("instances.json"), project.to_string()).unwrap();
+    let spec = conduit_loader::Specification::read(&repo().join("spec")).unwrap();
+    let project = boundary::project(&project_dir, &spec).unwrap();
+    let state = shell.state().unwrap();
+    let root_id = id(shell, "root");
+    let route = state
+        .objects
+        .iter()
+        .find(|o| o["local_name"] == "management" && o["consumer"] == root_id)
+        .unwrap();
+    shell.submit(json!({"kind":"register-project","snapshots":[],"builtin":shell.context.builtin,
+        "project":project,"request":{"sender":root_id,"caller":root_id,"conduit":route["id"],
+            "target":route["target"],"operation":format!("{}#register.v1",shell.context.core_package)}}),&MissingExecutor).unwrap()
+}
+
+fn login_v2_pins(shell: &Shell) -> Value {
+    let mut pins = json!({});
+    for installed in &shell.state().unwrap().installed_packages {
+        pins[&installed.package.address] =
+            json!({"version":installed.package.version,"digest":installed.package.digest});
+    }
+    pins
+}
+
+#[test]
+fn codex_login_v2_registers_through_the_engine() {
+    for case in ["login", "agent-v5", "bad-pair"] {
+        let parent = tempfile::tempdir().unwrap();
+        let shell = Shell::open(
+            &parent.path().join("store"),
+            boundary::context(&repo()).unwrap(),
+            Config::default(),
+        )
+        .unwrap();
+        shell.submit(json!({"kind":"first-start","machine":conduit_shell::local_machine(BTreeMap::new()).unwrap()}),&MissingExecutor).unwrap();
+        boundary::install_package(&shell, &repo(), &pack("agent-codex")).unwrap();
+        let mut levers = login_v2_levers();
+        if case == "bad-pair" {
+            levers["whenUnknown"] = json!("admit");
+        }
+        let reply = login_v2_register(
+            &shell,
+            parent.path(),
+            login_v2_pins(&shell),
+            (case == "agent-v5").then_some("example.org/conduit/agent-codex#codex.v5"),
+            levers,
+        );
+        if case == "login" {
+            assert_eq!(reply["accepted"], true, "{reply}");
+        } else {
+            assert_eq!(reply["accepted"], false, "{reply}");
+            if case == "agent-v5" {
+                for word in ["CTR-015", "codex.v5", "codex-login.v2"] {
+                    assert!(reply.to_string().contains(word), "{word}: {reply}");
+                }
+            }
+        }
+    }
+}
+
+fn login_v2_test_archive(parent: &Path, pins: Value) -> String {
+    let api = spec_api(&repo());
+    let manifest = json!({"apiVersion":api,"address":"example.org/test/admission-agent","version":"0.1.0",
+        "packages":pins,"exports":["worker.v1","turn.v1","turns.v1","turn"],
+        "implementations":{"script":{"implements":["#turn.v1"],"plain":true,
+            "command":[std::env::current_exe().unwrap(),"--exact","scripted_filesystem","--ignored","--nocapture"],
+            "tools":{"#turn.v1":"list_directory"}}}});
+    let document = |kind: &str, name: &str, spec: Value| json!({"apiVersion":api,"kind":kind,"metadata":{"name":name},"spec":spec});
+    let docs = json!([
+        document(
+            "Type",
+            "worker.v1",
+            json!({"family":"Agent","schema":{"type":"object",
+            "properties":{"login":{"$ref":"github.com/shrav-k/conduit/core#resource-reference.v1"}},
+            "required":["login"],"additionalProperties":false},"loginResource":{"place":"/login"},
+            "admission":{"loginTypes":["example.org/conduit/agent-codex#codex-login.v2"]},
+            "offers":["#turns.v1"],"requires":[],"implementation":{"#turn.v1":"#script"}})
+        ),
+        document(
+            "Operation",
+            "turn.v1",
+            json!({"startsModelWork":true,"effect":"Starts one scripted turn."})
+        ),
+        document("Capability", "turns.v1", json!({"operations":["#turn.v1"]})),
+        document(
+            "Conduit",
+            "turn",
+            json!({"capability":"#turns.v1","operations":["#turn.v1"]})
+        )
+    ]);
+    let mut tar = tar::Builder::new(flate2::write::GzEncoder::new(
+        Vec::new(),
+        flate2::Compression::default(),
+    ));
+    for (name, value) in [("conduit.json", manifest), ("contracts.json", docs)] {
+        let bytes = serde_json::to_vec(&value).unwrap();
+        let mut header = tar::Header::new_ustar();
+        header.set_size(bytes.len() as u64);
+        header.set_mode(0o644);
+        header.set_cksum();
+        tar.append_data(&mut header, name, bytes.as_slice())
+            .unwrap();
+    }
+    let bytes = tar.into_inner().unwrap().finish().unwrap();
+    let digest = conduit_core::packages::bytes_digest(&bytes);
+    let path = parent.join("admission-agent.tar.gz");
+    fs::write(&path, bytes).unwrap();
+    format!("{}#{digest}", path.display())
+}
+
+struct LoginV2Observer {
+    inner: Arc<dyn conduit_shell::Executor>,
+    calls: std::sync::Mutex<Vec<Value>>,
+}
+impl conduit_shell::Executor for LoginV2Observer {
+    fn dispatch(&self, intent: &Value) -> conduit_shell::Result<conduit_shell::Execution> {
+        self.calls.lock().unwrap().push(intent["call"].clone());
+        // Account identity is a fixed fixture answer; only the admission client is under test.
+        if intent["call"]["params"]["name"] == "account" {
+            return Ok(conduit_shell::Execution::Complete(
+                json!({"kind":"result","result":{"isError":false,
+                "content":[{"type":"text","text":"fixture account"}],
+                "structuredContent":{"account":"fixture-account"}}}),
+            ));
+        }
+        self.inner.dispatch(intent)
+    }
+    fn builtin_runner(
+        &self,
+        v: &Value,
+        i: Option<&conduit_shell::RunIdentity>,
+    ) -> conduit_shell::Result<conduit_shell::Execution> {
+        self.inner.builtin_runner(v, i)
+    }
+    fn provider_call(
+        &self,
+        v: &Value,
+        i: Option<&conduit_shell::RunIdentity>,
+    ) -> conduit_shell::Result<conduit_shell::Execution> {
+        self.inner.provider_call(v, i)
+    }
+    fn connect(&self, v: &Value) -> conduit_shell::Result<conduit_shell::Execution> {
+        self.inner.connect(v)
+    }
+    fn refresh_tools_and_call(&self, v: &Value) -> conduit_shell::Result<conduit_shell::Execution> {
+        self.inner.refresh_tools_and_call(v)
+    }
+}
+
+fn login_v2_invoke(
+    shell: &Shell,
+    executor: &dyn conduit_shell::Executor,
+    tool: &str,
+    arguments: Value,
+) -> Value {
+    let ticket = shell
+        .begin(
+            json!({"kind":"invoke","request":{"identity":{"kind":"instance","id":id(shell,"root")},
+        "tool":tool,"arguments":arguments}}),
+            executor,
+        )
+        .unwrap();
+    let until = Instant::now() + Duration::from_secs(60);
+    loop {
+        if let Some(reply) = ticket.try_reply().unwrap() {
+            assert_eq!(reply["isError"], false, "{tool}: {reply}");
+            return reply;
+        }
+        assert!(Instant::now() < until, "{tool}: reply timed out");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
+fn login_v2_until(mut ready: impl FnMut() -> bool) {
+    let until = Instant::now() + Duration::from_secs(60);
+    while !ready() {
+        assert!(
+            Instant::now() < until,
+            "login-v2 integration wait timed out"
+        );
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
+#[test]
+fn codex_login_v2_admission_ask_reaches_the_hook() {
+    let parent = tempfile::tempdir().unwrap();
+    let store = parent.path().join("store");
+    let shell = Arc::new(
+        Shell::open(
+            &store,
+            boundary::context(&repo()).unwrap(),
+            Config::default(),
+        )
+        .unwrap(),
+    );
+    shell.submit(json!({"kind":"first-start","machine":conduit_shell::local_machine(BTreeMap::new()).unwrap()}),&MissingExecutor).unwrap();
+    boundary::install_package(
+        &shell,
+        &repo(),
+        &scripted_package(&pack("agent-codex"), "agent-codex", parent.path()),
+    )
+    .unwrap();
+    let fixture = login_v2_test_archive(parent.path(), login_v2_pins(&shell));
+    boundary::install_package(&shell, &repo(), &fixture).unwrap();
+    let registered = login_v2_register(
+        &shell,
+        parent.path(),
+        login_v2_pins(&shell),
+        Some("example.org/test/admission-agent#worker.v1"),
+        login_v2_levers(),
+    );
+    assert_eq!(registered["accepted"], true, "{registered}");
+    for name in ["root-logins", "worker--operator"] {
+        login_v2_invoke(
+            &shell,
+            &MissingExecutor,
+            "access.open.v1",
+            json!({"conduit":name}),
+        );
+    }
+    let runner = Runner::new(&shell, env!("CARGO_BIN_EXE_conduit").into()).unwrap();
+    let observer = Arc::new(LoginV2Observer {
+        inner: runner.executor(),
+        calls: std::sync::Mutex::new(Vec::new()),
+    });
+    let completion: Arc<dyn conduit_shell::Executor> = observer.clone();
+    runner.set_completion_executor(Arc::downgrade(&completion));
+    for (tool, kind, name) in [
+        ("management.set-up.v1", "Pool", "logins"),
+        ("management.set-up.v1", "Fleet", "operators"),
+        ("root-logins.set-up.v1", "Resource", "login"),
+        ("operators.set-up.v1", "Agent", "worker"),
+    ] {
+        let reply = login_v2_invoke(
+            &shell,
+            observer.as_ref(),
+            tool,
+            json!({"instance":{"kind":kind,"name":name}}),
+        );
+        assert_ne!(
+            reply["_meta"]["io.github.shrav-k.conduit/outcome"], "failed",
+            "{reply}"
+        );
+    }
+    let home = store
+        .join("instances")
+        .join(id(&shell, "login"))
+        .join("codex-home");
+    fs::create_dir_all(&home).unwrap();
+    fs::write(home.join("auth.json"), []).unwrap();
+    let answer = json!({"ordinaryUsageAllowed":true,"rateLimitsByLimitId":{"codex":{
+        "primary":{"windowDurationMins":10080,"usedPercent":0,"resetsAt":null},"secondary":null,
+        "credits":{"hasCredits":false,"unlimited":false},"spendControlReached":false}}});
+    for work in fs::read_dir(store.join("work")).unwrap() {
+        fs::write(
+            work.unwrap().path().join("usage-limits.json"),
+            json!({"answer":answer}).to_string(),
+        )
+        .unwrap();
+    }
+    let reply = login_v2_invoke(&shell, observer.as_ref(), "worker.turn.v1", json!({}));
+    let invocation = reply["_meta"]["io.github.shrav-k.conduit/invocation"].clone();
+    login_v2_until(|| {
+        shell
+            .state()
+            .unwrap()
+            .records
+            .iter()
+            .any(|r| r["type"] == "invocation-ended" && r["data"]["invocation"] == invocation)
+    });
+    let inspected = login_v2_invoke(
+        &shell,
+        observer.as_ref(),
+        "root-logins.inspect.v1",
+        json!({"object":{"kind":"Resource","name":"login"}}),
+    );
+    let status = &inspected["structuredContent"]["status"];
+    assert_eq!(status["admission"]["state"], "current", "{inspected}");
+    assert_eq!(
+        status["admission"]["report"]["reason"], "within-levers",
+        "{inspected}"
+    );
+    assert_eq!(
+        status["limits"]["windows"][0]["id"], "codex/codex/10080m",
+        "{inspected}"
+    );
+    let calls = observer.calls.lock().unwrap();
+    let asks: Vec<_> = calls
+        .iter()
+        .filter(|c| c["params"]["name"] == "admission")
+        .collect();
+    assert_eq!(asks.len(), 1);
+    assert_eq!(asks[0]["method"], "tools/call");
+    assert!(!asks[0]["params"]["_meta"].as_object().is_some_and(|m| {
+        m.keys()
+            .any(|key| key.starts_with("io.github.shrav-k.conduit/"))
+    }));
+    assert!(calls.iter().all(|c| c["method"] != "server/discover"));
+    assert!(
+        calls
+            .iter()
+            .any(|c| c["params"]["name"] == "list_directory")
+    );
+    let state = shell.state().unwrap();
+    let ask = state
+        .invocations
+        .iter()
+        .find(|v| v["operation"] == "github.com/shrav-k/conduit/core#admission-hook.v1")
+        .unwrap();
+    assert_eq!(ask["plain"], true);
+    assert!(ask.get("discovery").is_none());
+    assert!(state.records.iter().any(|r| r["type"] == "invocation-ended"
+        && r["data"]["invocation"] == invocation
+        && r["data"]["outcome"] == "succeeded"));
 }
 
 #[test]

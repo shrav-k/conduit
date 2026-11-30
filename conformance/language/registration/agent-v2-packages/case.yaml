@@ -312,6 +312,30 @@
                   "metadata": {
                     "name": "history"
                   }
+                },
+                {
+                  "kind": "Type",
+                  "metadata": {
+                    "name": "codex-login.v2"
+                  }
+                },
+                {
+                  "kind": "Operation",
+                  "metadata": {
+                    "name": "set-admission.v1"
+                  }
+                },
+                {
+                  "kind": "Capability",
+                  "metadata": {
+                    "name": "login-admission.v1"
+                  }
+                },
+                {
+                  "kind": "Conduit",
+                  "metadata": {
+                    "name": "admission"
+                  }
                 }
               ],
               "manifest": {
@@ -346,8 +370,8 @@
             {
               "package": {
                 "address": "example.org/conduit/agent-codex",
-                "version": "0.2.6",
-                "digest": "sha256:a4b3bfde69f0809ee0d24bc0c1c8f129e616ad33d53f47c39b4574235d9493a2"
+                "version": "0.2.7",
+                "digest": "sha256:9ff33a722188a805d14d221c5b52a5866c2b7c7c0eb350e7bb78f3c9b04aa63a"
               }
             }
           ]

@@ -295,3 +295,107 @@ fn history_documents_configuration_and_retirement_refusals() {
         assert!(text.contains("turns after the retire hook leave no entry"));
     }
 }
+
+#[test]
+fn codex_login_v2_keeps_its_shape() {
+    let contracts = include_str!("../contracts.yaml");
+    let document = |name: &str| {
+        contracts
+            .split("\n---\n")
+            .find(|doc| doc.lines().any(|line| line == format!("  name: {name}")))
+            .unwrap_or_else(|| panic!("missing contract {name}"))
+    };
+    let login = document("codex-login.v2");
+    assert!(login.contains("  family: Resource\n"));
+    assert!(login.contains("      account: {type: string}\n"));
+    assert!(login.contains("    required: [account, admission]\n"));
+    assert!(login.contains("  admission: {levers: /admission, control: '#set-admission.v1'}\n"));
+    assert!(login.contains("  controls: ['#set-admission.v1']\n"));
+    assert!(login.contains("  offers: ['#login-admission.v1']\n"));
+    let schema = login
+        .split_once("  schema:\n")
+        .unwrap()
+        .1
+        .split_once("  signIn:\n")
+        .unwrap()
+        .0;
+    assert!(!schema.contains("default:"));
+    for text in [
+        "billing: {enum: [included, paid-from-first-token]}",
+        "paidUsage: {enum: [allow, refuse, refuse-if-possible]}",
+        "whenUnknown: {enum: [refuse, one-trial, admit]}",
+        "staleAfterMinutes: {type: integer, minimum: 1, maximum: 1440}",
+        "required: [billing, paidUsage, whenUnknown, staleAfterMinutes, windows]",
+        "if:",
+        "then:",
+        "paidUsage: {enum: [allow]}",
+        "refuseAt: {type: number, exclusiveMinimum: 0, maximum: 100}",
+        "warnAt: {type: number, exclusiveMinimum: 0, maximum: 100}",
+        "minProperties: 1",
+        "additionalProperties: false",
+    ] {
+        assert!(schema.contains(text), "missing schema member {text}");
+    }
+    let sign_in = |doc: &'static str| {
+        doc.split_once("  signIn:\n")
+            .unwrap()
+            .1
+            .split_once("  requires:\n")
+            .unwrap()
+            .0
+    };
+    assert_eq!(sign_in(login), sign_in(document("codex-login.v1")));
+    for hook in ["sign-in", "account", "sign-out", "retire", "admission"] {
+        assert!(login.contains(&format!(
+            "  - 'github.com/shrav-k/conduit/core#{hook}-hook.v1'\n"
+        )));
+        assert!(login.contains(&format!(
+            "    'github.com/shrav-k/conduit/core#{hook}-hook.v1': '#login-v2'\n"
+        )));
+    }
+    assert!(login.contains("    '#set-admission.v1': '#login-v2'\n"));
+    let control = document("set-admission.v1");
+    for text in [
+        "changes: {levers: /admission}",
+        "startsModelWork: false",
+        "levers: {type: object}",
+        "revision: {$ref: github.com/shrav-k/conduit/core#revision.v1}",
+        "required: [revision]",
+        "additionalProperties: false",
+    ] {
+        assert!(control.contains(text), "missing control member {text}");
+    }
+    assert!(!control.contains("settings"));
+    for name in ["login-admission.v1", "admission"] {
+        assert!(document(name).contains("  operations: ['#set-admission.v1']"));
+    }
+    assert!(document("admission").contains("  capability: '#login-admission.v1'\n"));
+    let manifest = include_str!("../conduit.yaml");
+    assert!(manifest.contains("- history.v1\n- codex-login.v2\n- set-admission.v1\n- login-admission.v1\n- admission\n- turn\n- conversation\n- history\n"));
+    let item = manifest
+        .split_once("\n  login-v2:\n")
+        .expect("missing login-v2")
+        .1;
+    assert!(item.contains("command: [bin/agent-codex, --login-resource, --admission]"));
+    assert!(item.contains("    plain: true\n"));
+    assert!(!item.contains("keyed:"));
+    let tools = item.split_once("    tools:\n").unwrap().1;
+    assert_eq!(
+        tools.lines().filter(|line| !line.trim().is_empty()).count(),
+        6
+    );
+    for name in [
+        "account",
+        "admission",
+        "retire",
+        "set-admission",
+        "sign-in",
+        "sign-out",
+    ] {
+        assert!(
+            tools
+                .lines()
+                .any(|line| line.ends_with(&format!(": {name}")))
+        );
+    }
+}

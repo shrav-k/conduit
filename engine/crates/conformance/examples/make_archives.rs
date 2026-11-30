@@ -30,6 +30,13 @@ fn history_contract(name: &Value) -> bool {
     )
 }
 
+fn admission_contract(name: &Value) -> bool {
+    matches!(
+        name.as_str(),
+        Some("codex-login.v2" | "set-admission.v1" | "login-admission.v1" | "admission")
+    )
+}
+
 fn write_fixture(path: &Path, bytes: &[u8], check: bool) {
     if check {
         assert_eq!(fs::read(path).unwrap(), bytes, "{}", path.display());
@@ -63,6 +70,7 @@ fn agent_contracts_v020(path: &Path) -> Vec<Value> {
             && (d["kind"] != "Operation" || name != NEW_CONVERSATION)
             && (d["kind"] != "Type" || !shared_login_type(name))
             && !history_contract(name)
+            && !admission_contract(name)
     });
     for doc in &mut docs {
         match doc["kind"].as_str() {
@@ -117,6 +125,7 @@ fn agent_fixtures(root: &Path, check: bool, generated: &mut BTreeMap<String, Vec
             && op != "conversation"
             && !shared_login_type(op)
             && !history_contract(op)
+            && !admission_contract(op)
     });
     let mut wrapper = manifest["implementations"]["wrapper-v2"].take();
     let account = wrapper["implements"]

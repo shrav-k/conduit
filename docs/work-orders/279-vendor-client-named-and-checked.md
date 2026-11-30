@@ -45,7 +45,7 @@ version, naming both; it changes no update setting, and installing stays the ven
   the scripted client gives; Claude Code 2.1.318, which experiment 027 ran and the README names
   as its baseline. Order 260's `codex --version` probe (`usage.rs`) is the form.
 
-**Preservation tests** ([the tests](../AUDIT.md#preservation-tests); HOW-WE-WORK rule 1): 4,
+**Preservation tests** ([the tests](../../HOW-WE-WORK.md#preservation-tests); HOW-WE-WORK rule 1): 4,
 nothing assumes a vendor's agent: each package states its own client, in one shared form; 6,
 nothing starts model work: the check runs one `--version` per hook and installs and updates
 nothing. None at risk.

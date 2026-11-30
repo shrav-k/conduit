@@ -23,7 +23,7 @@ coordinator settle, and put the rest to the owner.
   rounds) and the lane's 144 (S4-SRV2; two musts). `main`'s CI is red at times: an SSH-R test fails
   on CI's Linux runner, and the engine shards are then skipped; it is the first fix. The dogfood
   engine is still pinned before 070.
-  [The handover](../implementation/HANDOVER.md) gives the queue, the pipeline and the second
+  [The handover](https://github.com/shrav-k/conduit/blob/25e754009bf66da94ff590edeaf2e577e19b18de/docs/implementation/HANDOVER.md) gives the queue, the pipeline and the second
   machine.
 - **Merged this session**, among others: 042 (the first order whose four rounds ran through
   Conduit's own Agents; 494 vectors), 077 (fenced reconciliation), 070 (the engine 20 to 40 times faster; CI
@@ -32,7 +32,7 @@ coordinator settle, and put the rest to the owner.
   file-store providers, and SSH-R with its drainer (146, 149 and 150, #260); the provider-contract harness
   (experiment 022); S2's contracts, stub, Conduit-aware implementation and adapter; SCR1;
   S4-SRV1.
-- **Waiting for the owner**: [the tracker's list](../AUDIT.md#waiting-for-the-owner); part 2 of
+- **Waiting for the owner**: [the tracker's list](../archive/AUDIT.md#waiting-for-the-owner); part 2 of
   [ruling 77](https://github.com/shrav-k/conduit/blob/077fa47ecd4d2172d4f9204c6fcbf0f43a4e2b9d/docs/proposals/ruling-77/README.md)'s Windows setup, which can run now (part 1 is done:
   `conduit-run` has its tools and its Codex, signed in by the owner; the coordinator signs nothing
   in); S3's fault means (S3-OF in [S3's plan](../../experiments/014-s3-two-machines/plan.md), A
@@ -55,15 +55,15 @@ coordinator settle, and put the rest to the owner.
    nothing.
 2. The cold readers' [reading order](cold-readers.md#what-to-read), ending with the promises in
    [contents order](../../spec/README.md#contents).
-3. [IN_FORCE.md](../../IN_FORCE.md), by topic. Each line cites rulings by number and point, and
+3. [IN_FORCE.md](../archive/IN_FORCE.md), by topic. Each line cites rulings by number and point, and
    promises by ID. *In spec/* points at text that exists; *spec pending* is ruled and unwritten,
    and names its batch or order; *Open* is the owner's. A line that differs from the owner's
    words in its ruling is a defect, and the owner's words govern.
 4. [The ledger](https://github.com/shrav-k/conduit/blob/077fa47ecd4d2172d4f9204c6fcbf0f43a4e2b9d/docs/proposals/ruling-log.md): find a ruling by number, read the owner's words and
    the status column (which later rulings amend it), then the record's first line. Answers that
    changed no decision are dated under the record's *Later answers* (ruling 67).
-5. The state: [the tracker](../AUDIT.md) (who decides, known to be open, the
-   [layered claim](../AUDIT.md#layered-claim), [purpose](../AUDIT.md#purpose) and preservation
+5. The state: [the tracker](../archive/AUDIT.md) (who decides, known to be open, the
+   [layered claim](../archive/AUDIT.md#layered-claim), [purpose](../archive/AUDIT.md#purpose) and preservation
    tests), [the roadmap](../../ROADMAP.md), [increment 4's log](../implementation/first-build/log-increment-4.md),
    [the review list](https://github.com/shrav-k/conduit/blob/077fa47ecd4d2172d4f9204c6fcbf0f43a4e2b9d/docs/proposals/first-build/to-review-with-the-owner.md),
    [G5's account](../../experiments/012-model-checking/G5.md), and the orders' Records: up to 066
@@ -82,10 +82,10 @@ coordinator settle, and put the rest to the owner.
   *contradiction* (two promises, or a procedure and a safety promise, that cannot both hold) or
   *needless complexity* (a concept, file or step the purpose does not need). Mark *unsafe* any by
   which an engine keeping every promise could grant access it should not, leak a secret, lose or
-  repeat an effect, or report a wrong result ([the tracker's test](../AUDIT.md#how-to-use-this-document)).
+  repeat an effect, or report a wrong result ([the tracker's test](../archive/AUDIT.md#how-to-use-this-document)).
 - **Source every finding** with [the cold readers' fields](cold-readers.md#how-to-report-a-finding),
   at your commit, classed as above in place of their wrong, undetermined and misleading.
-- **Check that it is new**: [known to be open](../AUDIT.md#known-to-be-open), the cold readers'
+- **Check that it is new**: [known to be open](../archive/AUDIT.md#known-to-be-open), the cold readers'
   [list](cold-readers.md#what-is-known-to-be-open), the increment logs, G5's findings, the review
   list and [queued below](#queued-and-not-yet-written). Raise a known item again only with a new
   situation.
@@ -114,7 +114,7 @@ coordinator settle, and put the rest to the owner.
 
 | Area | What to look for | Where |
 | --- | --- | --- |
-| The catalogue | 519 promises: 226 `language`, 245 `convention`, 48 `interface`. Does each layer pass LD1's test? Are 245 convention promises still "the few behaviors every part must agree on"? One obligation per promise; promises with no vector | [contents](../../spec/README.md#contents), [form of a promise](../../spec/README.md#the-form-of-a-promise), [layer decisions](../AUDIT.md#layer-decisions), [manifest](../../conformance/manifest.yaml) |
+| The catalogue | 519 promises: 226 `language`, 245 `convention`, 48 `interface`. Does each layer pass LD1's test? Are 245 convention promises still "the few behaviors every part must agree on"? One obligation per promise; promises with no vector | [contents](../../spec/README.md#contents), [form of a promise](../../spec/README.md#the-form-of-a-promise), [layer decisions](../archive/AUDIT.md#layer-decisions), [manifest](../../conformance/manifest.yaml) |
 | `spec/` against IN_FORCE | Every *spec pending* line: is the text still missing, or did a merged order write it and the line lags (topic 11's order 081 line is one to check)? Every *In spec/* line: does the cited promise say it? | IN_FORCE.md; `git log` for the order; the promise |
 | Model checking | G5 accounts for 217 convention-layer safety promises: 114 hold in bounded projections, 7 only under ruling 75 A1, then contradictions MC6-001 and MC6-002, gaps MC4-002, MC4-009 and MC7b-002, ambiguities MC4-001 and MC7b-001, over-broad properties MC3-001 and MC3-002; 53 static, 11 excluded, 10 left to MC9. Did 081 and 082 close what they claimed? Are the 11 exclusions acceptable? 17 promises are not in the catalogue: CTR-014, ENR-001 to ENR-012, PKG-032, PND-008, PND-013 and PRV-030 | [G5's findings](../../experiments/012-model-checking/G5.md#findings), [what G5 still needs](../../experiments/012-model-checking/G5.md#what-g5-still-needs), [catalogue](../implementation/SAFETY_CATALOGUE.md), Records of [081](https://github.com/shrav-k/conduit/blob/b49e8629b087a32f903214ffb517810ab84c471c/docs/work-orders/081-spec-one-run-per-instance.md) and [082](https://github.com/shrav-k/conduit/blob/b49e8629b087a32f903214ffb517810ab84c471c/docs/work-orders/082-spec-records-and-installs.md) |
 | Stated limits | Is each limit right for v0, or a fault renamed a limit? A bound does not limit filters; `management` cannot be narrowed below whole operations; the engine's OS user reaches every token and state directory; every restriction reported as mediated (preservation test 9); own tools neither enforced nor mediated; a run beside a later instance | [limits of this version](../../spec/README.md#limits-of-this-version) and its sections |
@@ -127,7 +127,7 @@ coordinator settle, and put the rest to the owner.
 ### Queued and not yet written
 
 The admin found these and queued them for its next specification order; none is in a log or an
-order yet, though 082's questions are in the tracker's [known-open list](../AUDIT.md#known-to-be-open).
+order yet, though 082's questions are in the tracker's [known-open list](../archive/AUDIT.md#known-to-be-open).
 Verify each, then fix it or fold it into your findings.
 
 - PRV-021's owed-stop clause has no split: a start whose own instance owes a stop not carried

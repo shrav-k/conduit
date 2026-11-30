@@ -39,7 +39,7 @@ model checker's `FULL.time` is a search budget that reports truncation, not a wa
 **What it costs.** Nothing when nothing is wrong: a wait ends when its condition holds, polled as
 today. A real hang costs up to 600 s per wait before the run fails, against 5 to 45 s today.
 
-**Preservation tests** ([the tests](../AUDIT.md#preservation-tests); HOW-WE-WORK rule 1): none
+**Preservation tests** ([the tests](../../HOW-WE-WORK.md#preservation-tests); HOW-WE-WORK rule 1): none
 served and none at risk: no promise, case, package or engine source but tests changes. A gate FAIL
 comes to mean a change broke something, so each merged order's run tests that order.
 

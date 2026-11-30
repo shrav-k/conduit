@@ -52,7 +52,7 @@ which is already in `spec/`.
   fixes it.
 - Order 238's text has merged but its build has not, so this order adds its own index row.
 
-**Preservation tests** ([the tests](../AUDIT.md#preservation-tests); ruling 92, point 1): serves
+**Preservation tests** ([the tests](../../HOW-WE-WORK.md#preservation-tests); ruling 92, point 1): serves
 2 and 6, and puts none at risk.
 
 - Test 2: a cascade's temporary access is printed. The retirement it served closes it, and its

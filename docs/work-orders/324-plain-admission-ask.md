@@ -57,7 +57,7 @@ only `setup-hook.v1`, `retire-hook.v1`, `sign-in-hook.v1`, `account-hook.v1` and
 must be plain. Every admission case's login item, `resource`, is not marked plain, so the
 admission cases and order 319's tests take the keyed path and stay as they are.
 
-**Preservation tests** ([the tests](../AUDIT.md#preservation-tests); HOW-WE-WORK rule 1): 4,
+**Preservation tests** ([the tests](../../HOW-WE-WORK.md#preservation-tests); HOW-WE-WORK rule 1): 4,
 nothing assumes a particular vendor's agent: a login's package answers the ask from a server
 that need not know Conduit's extension, as its other hooks do; 6, the ask starts no model work
 and is sent once, with no discovery or retry of its own, and its answer is read as any plain

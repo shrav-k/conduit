@@ -24,7 +24,7 @@ call's report, its end record and the status; the second, what a Type states (Wh
 says numbers that are state "come later". A vendor's window counts use outside Conduit too, so
 Conduit passes on the client's report.
 
-**Preservation tests** ([the tests](../AUDIT.md#preservation-tests); HOW-WE-WORK rule 1): 7, each
+**Preservation tests** ([the tests](../../HOW-WE-WORK.md#preservation-tests); HOW-WE-WORK rule 1): 7, each
 window names who reported it; 3, each report is kept once, in its end record, and the statuses
 read it; 4, any client's windows; 6, an inspection starts no call to fill them. None at risk.
 

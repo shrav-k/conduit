@@ -4,7 +4,7 @@ Not binding. The specification in [spec/](../../spec/README.md) alone binds. Thi
 the coordinator's session and Codex sessions divide the work on Conduit, as
 [ruling 48](https://github.com/shrav-k/conduit/blob/077fa47ecd4d2172d4f9204c6fcbf0f43a4e2b9d/docs/proposals/ruling-48/README.md) asks, what the first rounds taught, and the record
 of merged orders. Who decides and who merges, lanes included (ruling 71), is in
-[IN_FORCE.md, section 15](../../IN_FORCE.md#15-how-the-work-is-governed).
+[IN_FORCE.md, section 15](../archive/IN_FORCE.md#15-how-the-work-is-governed).
 
 ## Roles
 
@@ -51,7 +51,7 @@ which confirms or refutes each finding of a verifier that reported a must (rulin
 and merged, with each command and the fault each part of the dispatch answers, is in
 [the method as run](METHOD_AS_RUN.md). Until a later order brings that page to ruling 87, it
 still describes up to two Codex rounds, and
-[IN_FORCE.md, section 15](../../IN_FORCE.md#15-how-the-work-is-governed) holds where they differ.
+[IN_FORCE.md, section 15](../archive/IN_FORCE.md#15-how-the-work-is-governed) holds where they differ.
 
 ## Fresh reads
 
@@ -104,7 +104,7 @@ packages like any other).
 ## Running the orders through Conduit
 
 The orders go through Conduit itself (A78), as
-[IN_FORCE.md, section 15](../../IN_FORCE.md#15-how-the-work-is-governed) states (ruling 61, B12):
+[IN_FORCE.md, section 15](../archive/IN_FORCE.md#15-how-the-work-is-governed) states (ruling 61, B12):
 each worker an Agent of the `conduit-core` Fleet, and fixed worker and tree slots set up once by
 root. Root dispatches orders 1 to 3, which need authority through Fleets (041b, merged) and
 workers that run code (ruling 70; order 050a's `.v2` Agents, installed from order 076's branch

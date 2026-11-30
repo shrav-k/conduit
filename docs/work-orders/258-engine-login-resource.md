@@ -40,7 +40,7 @@ No other member, account, token, path or login URL; the turn starts no login (a 
 revokes the shared one); the item stays plain. The engine ends the turn unknown, relays neither
 value (IFC-016) and acts as decisions 5 and 6 say.
 
-**Preservation tests** ([the tests](../AUDIT.md#preservation-tests); HOW-WE-WORK rule 1): serves 3,
+**Preservation tests** ([the tests](../../HOW-WE-WORK.md#preservation-tests); HOW-WE-WORK rule 1): serves 3,
 one login per account per machine, a Pool's, its path passed, never a copy; 6, a held call reports
 unavailable, never queued. At risk: 2, the login reaches an Agent only by the engine's own runner,
 and PRV-020 keeps the Resource, so its logout, until its Agents are gone; 5, only root answers the

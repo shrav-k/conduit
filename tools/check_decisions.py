@@ -558,12 +558,14 @@ class Check:
                 self.finding("order size", path, f"{size} bytes exceeds 20 KB", fail=False)
         for path in proposals_added:
             self.finding("no third copy", path, "new proposal file", fail=not self.draft)
-        if "IN_FORCE.md" in before:
+        base_path = "docs/archive/IN_FORCE.md" if "docs/archive/IN_FORCE.md" in before else "IN_FORCE.md"
+        head_path = "docs/archive/IN_FORCE.md" if "docs/archive/IN_FORCE.md" in after else "IN_FORCE.md"
+        if base_path in before:
             bullet = re.compile(r"^\s*[-*] ", re.M)
-            base = len(bullet.findall(self.before.text("IN_FORCE.md")))
-            head = len(bullet.findall(self.after.text("IN_FORCE.md")))
+            base = len(bullet.findall(self.before.text(base_path)))
+            head = len(bullet.findall(self.after.text(head_path)))
             if head > base:
-                self.finding("no third copy", "IN_FORCE.md", f"bullet count rose from {base} to {head}",
+                self.finding("no third copy", head_path, f"bullet count rose from {base} to {head}",
                              fail=not self.draft)
 
     def coupling(self, old, new):

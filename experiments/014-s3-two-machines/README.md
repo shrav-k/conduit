@@ -46,7 +46,7 @@ loss, unknown outcomes across the network and proof of identity.
    adds ([ruling 47](https://github.com/shrav-k/conduit/blob/077fa47ecd4d2172d4f9204c6fcbf0f43a4e2b9d/docs/proposals/ruling-47/README.md#when-to-publish),
    [ruling 68, point 2](https://github.com/shrav-k/conduit/blob/077fa47ecd4d2172d4f9204c6fcbf0f43a4e2b9d/docs/proposals/ruling-68/README.md#the-decisions)).
 2. **P2 — ruled:** use real machines
-   ([IN_FORCE topic 10](../../IN_FORCE.md#10-placement-nodes-machines-identity-and-enrollment), rulings 47 and 68.4): the
+   ([IN_FORCE topic 10](../../docs/archive/IN_FORCE.md#10-placement-nodes-machines-identity-and-enrollment), rulings 47 and 68.4): the
    Mac and owner's Windows computer with WSL2; no rented stand-in
    ([ruling 72.3](https://github.com/shrav-k/conduit/blob/077fa47ecd4d2172d4f9204c6fcbf0f43a4e2b9d/docs/proposals/ruling-72/README.md#the-decisions)). Record actual placement.
 3. **P3 — proposed, for the owner's acceptance:** in E15's timing cells, no new dispatch occurs without current
@@ -94,7 +94,7 @@ Promise IDs exercised, by file, as written today:
   relationship; `bound.v1` remains S2's distinct access bound.
 
 Feeds A50/A39, A64 and A40's later model checking. Exercises
-[A63's machines contract](../../docs/AUDIT.md#p1--prove-the-language-can-be-rebuilt-and-its-promises-kept) on the local
+[A63's machines contract](../../docs/archive/AUDIT.md#p1--prove-the-language-can-be-rebuilt-and-its-promises-kept) on the local
 machine and a second host here, not in S10. Overlaps A6's lost-response trace, A22's store limits and A5/A8's account
 evidence; A73 only if the S2 owner selects 1Password. [A74](../../ROADMAP.md#experiments-and-probes) runs first; its
 mechanism evidence prepares S3, never substitutes for an engine run. No new register row is needed.
@@ -142,7 +142,7 @@ first build's [table of measures](../../docs/implementation/FIRST_BUILD.md#measu
 work apart”, “A client's concepts count”, and “Requests and time without access”,
 [ruling 63's line count](../../docs/implementation/first-build/measurement-plan.md#the-s1-rerun), with panel
 actions apart (**ruled**, ruling 68 R1), and
-[topic 13's per-run rules](../../IN_FORCE.md#13-proof-the-build-experiments-and-measurement) (**ruled**, their cited
+[topic 13's per-run rules](../../docs/archive/IN_FORCE.md#13-proof-the-build-experiments-and-measurement) (**ruled**, their cited
 rulings). The source measures retain their recorded standing; extending them to S3 is M0. Follow the
 [counted-run model](../../docs/implementation/first-build/measurement-plan.md). Do not carry A70's comparison/bar,
 T3's reach rule, T4/T5's better-baseline rules or `project`. No numeric bar applies; observed time and mistakes precede
@@ -160,7 +160,7 @@ Each following measure and its counting rules is **proposed, for the owner's acc
 
 Each name and assertion below is **proposed, for the owner's acceptance**; use a deterministic network/machine-provider
 fixture and S2's local service stub, with no accounts or network. Safety follows
-[the tracker](../../docs/AUDIT.md#how-to-use-this-document) and
+[the tracker](../../docs/archive/AUDIT.md#how-to-use-this-document) and
 [ruling 68.2](https://github.com/shrav-k/conduit/blob/077fa47ecd4d2172d4f9204c6fcbf0f43a4e2b9d/docs/proposals/ruling-68/README.md#the-decisions); name the safety promise.
 
 | ID / proposed name | Promises and intended assertion | Safety / safety promise |
@@ -228,12 +228,12 @@ rented substitute.
 ## What `spec/` does not yet decide
 
 - **G4 — gap:** enrollment is *spec pending, needed before S3* in
-  [IN_FORCE topic 10](../../IN_FORCE.md#10-placement-nodes-machines-identity-and-enrollment). PLC-026 currently registers
+  [IN_FORCE topic 10](../../docs/archive/IN_FORCE.md#10-placement-nodes-machines-identity-and-enrollment). PLC-026 currently registers
   nodes from reports; no promise yet binds admission to stable machine ID, enrollment and key/attestation evidence, root
   confirmation and typed fingerprint comparison. Await the enrollment batch; neither the guide nor this plan supplies
   behavior.
 - **G5 — gap:** PLC-024 states the cause in status/retirement records but provides no portable cause field.
-  [IN_FORCE topic 7](../../IN_FORCE.md#7-operations-outcomes-revisions-records-and-observation) marks it *spec pending,
+  [IN_FORCE topic 7](../../docs/archive/IN_FORCE.md#7-operations-outcomes-revisions-records-and-observation) marks it *spec pending,
   with the vectors*. Record available evidence without inventing a field; portable assertions await that work.
 - Reuse **G1/G2/G3** of [S2's gaps](../013-s2-shared-login/README.md#what-spec-does-not-yet-decide): driven-Agent secrets,
   missing package-specific contracts/controls and the safety-vector field. The accepted own-tool defaults remain *spec
@@ -324,7 +324,7 @@ that these lines cite are in
   promises. They are written: ENR-001 to ENR-012, in
   [spec/promises/enrollment.yaml](../../spec/promises/enrollment.yaml), and V7 cites those it
   tests when its case is written. The engine's enrollment bindings, which orders 049a and 049b
-  land, are still spec pending in topic 10 of [IN_FORCE.md](../../IN_FORCE.md).
+  land, are still spec pending in topic 10 of [IN_FORCE.md](../../docs/archive/IN_FORCE.md).
 - **2026-11-16, [ruling 80](https://github.com/shrav-k/conduit/blob/077fa47ecd4d2172d4f9204c6fcbf0f43a4e2b9d/docs/proposals/ruling-80/README.md), point 11 (the owner): a
   rented stand-in.** P2's "no rented stand-in" and the "no rented substitute" that ends "What it
   needs first" are struck, with ruling 72 decision 3's "No rented machine stands in": a rented

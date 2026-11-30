@@ -2,11 +2,11 @@
 
 Status: executed 2026-11-06, and run again by a review the same day with the same outcome in
 every case ([re-run](#re-run-by-the-review)). Exploratory Rust code under the exploratory-code
-ruling, which is ruling 3 of the [ruling log](../../docs/AUDIT.md#ruling-log) in the plan audit.
+ruling, which is ruling 3 of the [ruling log](../../docs/archive/AUDIT.md#ruling-log) in the plan audit.
 It was started on the owner's answer recorded
 [after ruling 40](https://github.com/shrav-k/conduit/blob/077fa47ecd4d2172d4f9204c6fcbf0f43a4e2b9d/docs/proposals/ruling-40/README.md#after-the-ruling): on throwaway
 keychains, never the login keychain. It probes a store that a provider package
-would read (candidate in action A63 of the [action items](../../docs/AUDIT.md#action-items)). It
+would read (candidate in action A63 of the [action items](../../docs/archive/AUDIT.md#action-items)). It
 is not a provider package, a Conduit engine or conformance evidence.
 
 ## Question

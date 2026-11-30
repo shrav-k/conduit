@@ -76,7 +76,7 @@ with the hooks, in orders 050h, 050i and 050l. Of `codex.v2` item 4 it carries t
 every launch, stated in the README; the setting on `codex login` comes with the login, in order
 050m, which uses the constant this order adds (decision 4). D53
 ([the full review's decisions](https://github.com/shrav-k/conduit/blob/077fa47ecd4d2172d4f9204c6fcbf0f43a4e2b9d/docs/proposals/full-review/decisions.md#the-providers-and-the-second-machine))
-decided the refusal; [IN_FORCE.md, topic 9](../../IN_FORCE.md#9-fleets-interfaces-pending-actions-sign-in-and-what-agents-reach)
+decided the refusal; [IN_FORCE.md, topic 9](../archive/IN_FORCE.md#9-fleets-interfaces-pending-actions-sign-in-and-what-agents-reach)
 keeps the refusal out of the Types' descriptions (82 point 5). The descriptions are unchanged
 here because Q1's sentences belong to 050f and later, and the home's location is README matter by
 the coordinator's choice, so no `contracts.yaml` changes here.
@@ -126,7 +126,7 @@ engine user's default home. What this order and its tests expect of that bootstr
   that reached Codex that way would be the ruling-70 reach of an Agent's own tools, not a switch by
   Conduit, which 82 point 1 bars ("Nothing switches a Codex Agent to an API key"). The owner's rule
   is that an API key is used only where a template sets `apiKey` explicitly, never as a fallback
-  ([IN_FORCE.md, topic 9](../../IN_FORCE.md#9-fleets-interfaces-pending-actions-sign-in-and-what-agents-reach),
+  ([IN_FORCE.md, topic 9](../archive/IN_FORCE.md#9-fleets-interfaces-pending-actions-sign-in-and-what-agents-reach),
   82 points 1 and 2). So the coordinator decides that every `.v2` launch of Codex, and every hook
   of `codex.v2` once one exists, refuses a home that holds a `.env` (decision 3), with a
   diagnostic that names the cause and holds no path and no file content. The check runs at every

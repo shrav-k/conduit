@@ -503,7 +503,7 @@ what a statement says changes the statement ([order 183][wo183]).
    T7's close and explicit restoration ([2026-11-10 closeout][closeout], "Results of the third
    run").
 2. A login that a Pool owns stays with its Resource and is never handed to an Agent through Conduit
-   ([IN_FORCE.md](../IN_FORCE.md#1-purpose-scope-and-principles), topic 1; POOL-001, ACC-003,
+   ([IN_FORCE.md](../docs/archive/IN_FORCE.md#1-purpose-scope-and-principles), topic 1; POOL-001, ACC-003,
    SEC-007, SEC-019). The engine's file-store test shows that a Pool entry's process receives a
    secret through its own Conduit and the engine exposes no value in results or records.
    From order 227, S2's dry run against the Linear stub delivers the shared login from a Pool's
@@ -544,7 +544,7 @@ what a statement says changes the statement ([order 183][wo183]).
 8. Restrictions bound what any instruction can make an Agent do through Conduit. They do not filter
    content, and content read through a shared Resource can carry instructions. (ACC-001, ACC-027).
 9. A client may keep a protocol error from its model, so an Agent's model may never learn that a
-   request was refused ([tracker](../docs/AUDIT.md#known-to-be-open), "What a client and a model
+   request was refused ([tracker](../docs/archive/AUDIT.md#known-to-be-open), "What a client and a model
    see").
 10. Access does not narrow in three ways: a bound limits a right to open by Pools, targets and
     operations, never filters, so an actor also holding a Conduit to `access` can open itself an

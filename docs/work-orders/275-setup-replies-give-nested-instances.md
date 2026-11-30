@@ -39,7 +39,7 @@ invocation's contract, copied at dispatch, declares an `outputSchema`, and keeps
 repeat; for an operation that declares outputs, a repeat whose outputs are not kept reports
 conflict (OPS-034).
 
-**Preservation tests** ([the tests](../AUDIT.md#preservation-tests); HOW-WE-WORK rule 1): 2,
+**Preservation tests** ([the tests](../../HOW-WE-WORK.md#preservation-tests); HOW-WE-WORK rule 1): 2,
 every access can be inspected: the result names, by ID, each declared Conduit a setup opened;
 5, every management action is available to an agent: the caller of a setup learns what became of
 each nested instance from its result; 6, nothing repeats an effect implicitly: a keyed repeat

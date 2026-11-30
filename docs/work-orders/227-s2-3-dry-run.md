@@ -35,7 +35,7 @@ S2-4 runs works, and finds what does not.
 Orders 218 and 224's "What this leaves" give S2-3 V3, V4, SEC-016, SEC-019 and, by 224, the
 engine's reads through the keychain store, which move to S2-4 (decision 6).
 
-**Preservation tests served** ([the tests](../AUDIT.md#preservation-tests); ruling 92 point 1):
+**Preservation tests served** ([the tests](../../HOW-WE-WORK.md#preservation-tests); ruling 92 point 1):
 3, a shared thing is owned once and never copied to an Agent (the login is the Pool's and reaches
 the Linear run alone); 2, every access is a relationship that can be inspected and revoked (each
 Agent's access is a filtered Conduit, closed and restored in the tests); and 7, everything is

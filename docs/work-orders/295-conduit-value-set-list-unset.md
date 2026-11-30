@@ -29,7 +29,7 @@ wrote the spec, order 288 the engine's part; this order the commands, and a seco
 - `sign_in::Person` asks on stderr and reads a line, echo on; `author::route` finds root's
   Conduit to an owner (`system` for a value); `server::client` sends as root.
 
-**Preservation tests** ([the tests](../AUDIT.md#preservation-tests); HOW-WE-WORK rule 1): 6,
+**Preservation tests** ([the tests](../../HOW-WE-WORK.md#preservation-tests); HOW-WE-WORK rule 1): 6,
 nothing repeats an effect implicitly: `set` changes no instance, each keeping its value until it is
 replaced (OBJ-010), and lifts only a value's tombstone, told before the y; 5, every management
 action is available to an agent: each command is root's requests, which an agent acting as root

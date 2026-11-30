@@ -50,7 +50,7 @@ Requirements, Conduits, shared authentication and dependent calls, as
    through it; match every request to its record. Simulated clients alone do not pass, and
    two Claude Code instances cannot substitute (rulings 47 and 68, point 4).
 3. **P3 — accepted by the owner:** restrictions differ as intended without copying the shared
-   service credential to the Agents ([IN_FORCE topic 13](../../IN_FORCE.md#13-proof-the-build-experiments-and-measurement),
+   service credential to the Agents ([IN_FORCE topic 13](../../docs/archive/IN_FORCE.md#13-proof-the-build-experiments-and-measurement),
    [ruling 46, point 3](https://github.com/shrav-k/conduit/blob/077fa47ecd4d2172d4f9204c6fcbf0f43a4e2b9d/docs/proposals/ruling-46/README.md#the-points-and-the-answers)).
    Judge by allowed/denied calls, service effects and the credential delivery trace.
 4. **P4 — proposed, for the owner's acceptance:** E02's keyed successful read is dispatched
@@ -91,7 +91,7 @@ Promise IDs exercised, by file, as written today:
 - [requirements.yaml](../../spec/core/requirements.yaml): `bound.v1` (ACC-029/030), distinct
   from the package filters. The core supplies no issue-scope or deadline filter contract.
 
-Feeds A50/A39 and [A63](../../docs/AUDIT.md#p1--prove-the-language-can-be-rebuilt-and-its-promises-kept).
+Feeds A50/A39 and [A63](../../docs/archive/AUDIT.md#p1--prove-the-language-can-be-rebuilt-and-its-promises-kept).
 A6's traces come from S2's runs, by the admin's decision of 2026-11-11, logged for the owner to
 strike. Discovery and invocation are taken from S2-T1 and S2-T4. A6's refresh is read as S2-T5's
 rotation of the shared key. Each is recorded at the wire and in the engine's records. A6's lost
@@ -131,7 +131,7 @@ and only its [counting rules](../../docs/implementation/FIRST_BUILD.md#counting-
 “Provider work apart”, “A client's concepts count”, and “Requests and time without access”.
 Carry [ruling 63's line count](../../docs/implementation/first-build/measurement-plan.md#the-s1-rerun),
 with panel actions apart (**ruled**, ruling 68 R1), and
-[topic 13's per-run rules](../../IN_FORCE.md#13-proof-the-build-experiments-and-measurement)
+[topic 13's per-run rules](../../docs/archive/IN_FORCE.md#13-proof-the-build-experiments-and-measurement)
 (**ruled**, their cited rulings). The original table/rules retain their recorded standing;
 their extension to S2 is M0. Use the [counted-run model](../../docs/implementation/first-build/measurement-plan.md).
 Do not carry A70's comparison/bar, T3's reach rule, T4/T5's better-baseline rules, or `project`.
@@ -151,7 +151,7 @@ Each following measure and its counting rules is **proposed, for the owner's acc
 
 Each name and assertion below is **proposed, for the owner's acceptance**. Use a local Linear
 stub and synthetic secrets, with no account or network. Safety means failure is
-[unsafe](../../docs/AUDIT.md#how-to-use-this-document); each safety vector names its safety promise
+[unsafe](../../docs/archive/AUDIT.md#how-to-use-this-document); each safety vector names its safety promise
 ([ruling 68.2](https://github.com/shrav-k/conduit/blob/077fa47ecd4d2172d4f9204c6fcbf0f43a4e2b9d/docs/proposals/ruling-68/README.md#the-decisions)). No vector is written here.
 
 | ID / proposed name | Promises and intended assertion | Safety / safety promise |
@@ -213,7 +213,7 @@ owner's logged-in session. No daemon support is inferred. A73 runs before option
 
 - **G1 — gap:** driven Agents and secret-reading Conduits: SEC-008 currently permits Agent
   consumers; the prohibition when others can take their turns is *spec pending, batch 2* in
-  [IN_FORCE topics 9/12](../../IN_FORCE.md#9-fleets-interfaces-pending-actions-sign-in-and-what-agents-reach).
+  [IN_FORCE topics 9/12](../../docs/archive/IN_FORCE.md#9-fleets-interfaces-pending-actions-sign-in-and-what-agents-reach).
   Await it; do not invent a turn-holder check. S2 gives neither Agent the service-secret Conduit.
 - **G2 — contract gap:** no promise supplies issue-scope/deadline semantics, client own-tool controls or keychain locator,
   session, cache and upgrade behavior. CON-018, IFC-019 and secrets.yaml's head leave these to

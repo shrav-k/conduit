@@ -22,7 +22,7 @@ the six families; this amends DEC-008's placement of that text. The same moves a
 ruling 82 point 6 (o2, o3, F95), ruling 63 point 2, ruling 53 point 5 and DEC-081 ("`conduit
 init` writes neither") placed text in `spec/README.md`; IN_FORCE.md follows.
 
-**Preservation tests** ([the tests](../AUDIT.md#preservation-tests); HOW-WE-WORK rule 1): 4,
+**Preservation tests** ([the tests](../../HOW-WE-WORK.md#preservation-tests); HOW-WE-WORK rule 1): 4,
 nothing assumes a particular vendor's agent: the binding text then names no Agent product, as
 the engine's sources already name none. At risk: 3, a shared thing is owned once: CTR-013 keeps
 whole its sentence that a login Resource's directory is shared with every Agent of that login;

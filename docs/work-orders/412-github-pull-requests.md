@@ -62,7 +62,7 @@ any branch the repository's rules allow, not only merge. The writer calls four t
 the token reaches the writer and its server alone, but an unconfined v0 Agent can reach the
 token's store with its own tools (DEC-018).
 
-**Preservation tests** ([the tests](../AUDIT.md#preservation-tests); HOW-WE-WORK rule 1): 2, an
+**Preservation tests** ([the tests](../../HOW-WE-WORK.md#preservation-tests); HOW-WE-WORK rule 1): 2, an
 access can be inspected and revoked: one Conduit of root's to one Resource, and closing it ends
 the writes; 3, owned once and never copied to an agent: the Pool's write token reaches the
 writer and its server alone; 6, nothing repeats an effect implicitly: the front never retries a

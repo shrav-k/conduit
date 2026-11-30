@@ -43,7 +43,7 @@ coordinator's, open to the owner's strike): a generated table committed in the R
 each order would still add a line that conflicts; a declared table in a shared file, for the
 same reason.
 
-**Preservation tests** ([the tests](../AUDIT.md#preservation-tests); HOW-WE-WORK rule 1): none
+**Preservation tests** ([the tests](../../HOW-WE-WORK.md#preservation-tests); HOW-WE-WORK rule 1): none
 served and none at risk. No promise, case, engine source or package changes. It serves the
 dogfood, so that Conduit's orders can merge in parallel.
 

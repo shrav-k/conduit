@@ -20,7 +20,7 @@ reads on every order, blind, at once) and DEC-053 (an Opus drafter on `second-cl
 packages 0.2.4 give the login Resources, role inputs, usage per turn (IFC-051), a limit's
 `resetsAt` and `new-conversation.v1` (order 253's `conversation` template).
 
-**Preservation tests** ([the tests](../AUDIT.md#preservation-tests)): 3, one login per account,
+**Preservation tests** ([the tests](../../HOW-WE-WORK.md#preservation-tests)): 3, one login per account,
 linked, never copied; 2, root's explicit Conduits; 6, an explicit `new-conversation.v1`. None
 at risk.
 

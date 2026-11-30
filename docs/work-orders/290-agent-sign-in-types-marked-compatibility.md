@@ -45,7 +45,7 @@ gains one paragraph and one line (the coordinator's choice).
 breaks it (`signIn` on an Agent) and is marked; `.v3` keeps it (its login place refers to a login
 Resource) and is not marked. This is the coordinator's reading, open to the owner's strike.
 
-**Preservation tests** ([the tests](../AUDIT.md#preservation-tests); HOW-WE-WORK rule 1): 3, a
+**Preservation tests** ([the tests](../../HOW-WE-WORK.md#preservation-tests); HOW-WE-WORK rule 1): 3, a
 shared thing is owned once and never copied to an agent: one login Resource per account and
 machine, not a login per Agent nor the engine user's own; 4, nothing assumes a vendor's agent: both
 packages carry the same mark. None at risk: no Type, item, promise or archive changes.

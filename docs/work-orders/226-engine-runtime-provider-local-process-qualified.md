@@ -38,7 +38,7 @@ server and the per-run TLS gate (A63). Reporting unavailable and running a provi
 engine's by PRV-028, PRV-009 and PRV-026. The run-again path exists already, order 218's for
 secret providers, and this order reuses it, building no second. The rest is tests.
 
-**Preservation tests served** ([the tests](../AUDIT.md#preservation-tests); ruling 92 point 1): 2,
+**Preservation tests served** ([the tests](../../HOW-WE-WORK.md#preservation-tests); ruling 92 point 1): 2,
 since the real kit's gate makes a Conduit binding on a server the engine does not run itself
 (PRV-025); 6, since only a setup asks for a run, nothing restarts it, and running a provider again
 starts no model work (PRV-007, PRV-026); and 9, since a runtime provider is the route by which a

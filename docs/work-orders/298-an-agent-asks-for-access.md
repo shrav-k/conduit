@@ -20,7 +20,7 @@ nothing; an ask for `get-secret.v1` or an operation reserved to root is refused 
 nothing. DEC-079: built now. DEC-085: an ask for `install.v1`, or naming `management` or
 `access`, is refused too. DEC-084: no reason input.
 
-**Preservation tests** ([the tests](../AUDIT.md#preservation-tests); HOW-WE-WORK rule 1): 2,
+**Preservation tests** ([the tests](../../HOW-WE-WORK.md#preservation-tests); HOW-WE-WORK rule 1): 2,
 an ask grants nothing; 5, an Agent asks within its asking Conduit's bound, no right to open; 6,
 raising permits and resumes nothing; 7, each ask is the Agent's own request. None at risk.
 

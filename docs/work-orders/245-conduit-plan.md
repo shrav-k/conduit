@@ -39,7 +39,7 @@ state's form and the golden cases. K3 does not bind; `spec/` does, where they di
 - Batch 1 made K3's 18 safety cases 052a's done-when; the ones a plan shows are here
   (decision 9), the rest are 247's and 248's.
 
-**Preservation tests** ([the tests](../AUDIT.md#preservation-tests); ruling 92, point 1): 2,
+**Preservation tests** ([the tests](../../HOW-WE-WORK.md#preservation-tests); ruling 92, point 1): 2,
 every access can be inspected and revoked: the plan prints every widening and closing apply would
 send, before anything is sent; 6, nothing repeats an effect implicitly: plan sends no mutation,
 writes no file, and apply never requires it. No promise or case changes.

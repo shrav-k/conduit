@@ -50,7 +50,7 @@ and prints the same bytes, so the spelling the owner ruled adds no second format
   `engine/README.md`);
 - a count line, which OPS-036 keeps out of results.
 
-**Preservation tests** ([the tests](../AUDIT.md#preservation-tests); HOW-WE-WORK rule 1): serves 2
+**Preservation tests** ([the tests](../../HOW-WE-WORK.md#preservation-tests); HOW-WE-WORK rule 1): serves 2
 in part, since the person sees each Fleet's Agents and the tombstones beside the Conduits that
 inspection shows. None is at risk. Both commands send only `list.v1` and `inspect.v1` as root,
 which `conduit call` reaches today. Listing grants no inspection (OPS-036), and nothing is

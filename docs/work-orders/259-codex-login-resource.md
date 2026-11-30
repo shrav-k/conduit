@@ -31,7 +31,7 @@ order of an hour" (Codex issue 10332); OpenAI's CI page says "Do not share the s
 concurrent jobs". Agent Identity registration
 (`use_agent_identity`, off by default) saves without the refresh's comparison.
 
-**Preservation tests** ([the tests](../AUDIT.md#preservation-tests); HOW-WE-WORK rule 1): 3, the
+**Preservation tests** ([the tests](../../HOW-WE-WORK.md#preservation-tests); HOW-WE-WORK rule 1): 3, the
 login is owned once, by the Pool's Resource, and linked, never copied; 4, no Type names a plan;
 6, an Agent's hooks never log out or sign in the shared login, and a lapse raises one action,
 never a sign-in. At risk, 2: an Agent's own unconfined tools inherit `CODEX_HOME` and can run

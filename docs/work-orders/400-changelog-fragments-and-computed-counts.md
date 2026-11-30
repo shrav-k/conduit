@@ -26,7 +26,7 @@ checks the promise totals alone; the rest drift (the core is said to export 158 
 of them Schema contracts: 156 and 79 today). `spec/definitions.md` and `engine/CONFORMANCE.md`,
 which the resolver also named, hold none.
 
-**Preservation tests** ([the tests](../AUDIT.md#preservation-tests); HOW-WE-WORK rule 1). None
+**Preservation tests** ([the tests](../../HOW-WE-WORK.md#preservation-tests); HOW-WE-WORK rule 1). None
 is at stake: no promise, case, engine source or package changes, and the changelog loses no
 line. The READMEs lose their counts: the checkers print the totals, and the other figures,
 which nothing compared and some of which had drifted, are dropped.

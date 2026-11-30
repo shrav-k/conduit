@@ -44,7 +44,7 @@ Do S1 and S2 still work with another secret store, runtime and package source, a
    ([ruling 68, point 2](https://github.com/shrav-k/conduit/blob/077fa47ecd4d2172d4f9204c6fcbf0f43a4e2b9d/docs/proposals/ruling-68/README.md)).
 3. **P3 — ruled:** each swapped provider contract has two implementations on different existing
    tools passing the same contract vectors ([ruling 40](https://github.com/shrav-k/conduit/blob/077fa47ecd4d2172d4f9204c6fcbf0f43a4e2b9d/docs/proposals/ruling-40/README.md),
-   [IN_FORCE.md topic 13](../../IN_FORCE.md#13-proof-the-build-experiments-and-measurement), A63).
+   [IN_FORCE.md topic 13](../../docs/archive/IN_FORCE.md#13-proof-the-build-experiments-and-measurement), A63).
    Keep a per-implementation vector report and tool/version identity; simulations alone do not
    establish this. The machines contract's second implementation is S3's evidence.
 4. **P4 — proposed, for the owner's acceptance:** every replay meets D16's invariants below.
@@ -73,7 +73,7 @@ Do S1 and S2 still work with another secret store, runtime and package source, a
   IFC-019, IFC-020, IFC-041, IFC-049 — unchanged access, attribution, gate and sign-in behavior.
   [core/requirements.yaml](../../spec/core/requirements.yaml) supplies the same bound/shared-host
   contracts; a provider change cannot widen them. Replay-specific promises remain S1/S2's.
-- Feeds [A63](../../docs/AUDIT.md#p1--prove-the-language-can-be-rebuilt-and-its-promises-kept);
+- Feeds [A63](../../docs/archive/AUDIT.md#p1--prove-the-language-can-be-rebuilt-and-its-promises-kept);
   overlaps A22's keychain daemon question, A73's 1Password probe and A67's rotation/restart question.
   S10's scenario row is its register row; no new row is added.
 
@@ -112,7 +112,7 @@ The provider suite's digest mismatch, gate and secret fixtures are prepared, not
   as the counted-run model.
 - **Ruled counting:** carry [ruling 63's line count](https://github.com/shrav-k/conduit/blob/077fa47ecd4d2172d4f9204c6fcbf0f43a4e2b9d/docs/proposals/ruling-63/README.md),
   [ruling 68 R1's panel actions apart](https://github.com/shrav-k/conduit/blob/077fa47ecd4d2172d4f9204c6fcbf0f43a4e2b9d/docs/proposals/ruling-68/README.md) and
-  [IN_FORCE.md topic 13's per-run rules](../../IN_FORCE.md#13-proof-the-build-experiments-and-measurement).
+  [IN_FORCE.md topic 13's per-run rules](../../docs/archive/IN_FORCE.md#13-proof-the-build-experiments-and-measurement).
   Source rules hold; M0's extension is proposed. No A70 comparison/bar, S1 T3 reach-around
   counting rule, T4/T5 better-baseline rule or prescribed local name `project` is carried.
 - **Ruled:** record time and mistakes before any numeric target (ruling 46, point 3). S10 has no numeric bar; compare its first-provider replay, not A70.
@@ -161,7 +161,7 @@ D16's following comparison and every counting rule are **proposed, for the owner
 ## Vectors expected
 
 Every row is **proposed, for the owner's acceptance**. All are safety vectors under
-[the tracker](../../docs/AUDIT.md#how-to-use-this-document), ruling 68; none is written here.
+[the tracker](../../docs/archive/AUDIT.md#how-to-use-this-document), ruling 68; none is written here.
 
 | ID / proposed name | Observation and cited promises | Safety promise |
 | --- | --- | --- |
@@ -236,7 +236,7 @@ DL7/DL16's unserved paths are **implementation work**. Supported registries/tran
 and store locators belong to provider contracts (PRV-012, PRV-016, SEC-005), pinned before running.
 No promise requires live migration. Log any new missing behavior as a gap before a task relies on it.
 
-- **G4 — gap:** [IN_FORCE.md topic 13](../../IN_FORCE.md#13-proof-the-build-experiments-and-measurement) marks the
+- **G4 — gap:** [IN_FORCE.md topic 13](../../docs/archive/IN_FORCE.md#13-proof-the-build-experiments-and-measurement) marks the
   portable safety-promise field/tagging **spec pending, with the vectors**; resolve it without using group tags as safety tags.
 
 ## Open for the owner

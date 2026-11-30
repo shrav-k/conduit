@@ -37,7 +37,7 @@ reads neither field. `inspect.v1` builds `status.settings` from every entry's
 `contract.spec.changes` (`records.rs`). `restore_or_remove_invocation` restores an entry from
 `previous` but leaves the new attempt's two fields.
 
-**Preservation tests** ([the tests](../AUDIT.md#preservation-tests); HOW-WE-WORK rule 1): 6,
+**Preservation tests** ([the tests](../../HOW-WE-WORK.md#preservation-tests); HOW-WE-WORK rule 1): 6,
 nothing repeats an effect implicitly: the index entry stays, so a repeat after the end is answered
 from it or reports conflict (OPS-009); 7, everything is attributable: every record holds what it
 holds today, and inspection still names the control that left a setting unknown (REV-010). Both

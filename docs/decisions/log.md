@@ -1,6 +1,6 @@
 # The decision log
 
-Status: draft, not yet in force; [the README](README.md) says what holds until it is.
+Status: in force (DEC-187); [the README](README.md) says how it is kept.
 
 Each entry below is one decision of the owner's, in the owner's words. Before the review sitting
 of 2026-11-20 the coordinator folded rulings 1 to 92 and the owner's answers since into 32

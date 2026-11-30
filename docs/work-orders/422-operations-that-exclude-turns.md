@@ -55,7 +55,7 @@ holds (PND-005, PND-011), and then dispatches, adding to `State::invocations` an
 collects an instance's references through its Type's schema (OBJ-021), and `access::may_inspect`
 says what a caller may see. No source names a turn's exclusion.
 
-**Preservation tests** ([the tests](../AUDIT.md#preservation-tests); HOW-WE-WORK rule 1): 1, the
+**Preservation tests** ([the tests](../../HOW-WE-WORK.md#preservation-tests); HOW-WE-WORK rule 1): 1, the
 engine decides on which invocations are in progress, never on an Agent's reasoning, and nothing
 of this reaches a turn; 6, nothing is queued or resumed, a held turn is never dispatched later,
 and no turn is started, stopped or cancelled by it; 7, each held request names what held it, by

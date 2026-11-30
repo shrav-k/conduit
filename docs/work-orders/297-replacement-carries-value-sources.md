@@ -35,7 +35,7 @@ order lifts the second limit. The first stays, because no control stores a value
   refused replacement's diagnostic holds `ruleId` and `message` alone, with no `locations`.
 - INS-017 stands `reason, no case`. Order 283 added no cases; order 288 added five.
 
-**Preservation tests** ([the tests](../AUDIT.md#preservation-tests); HOW-WE-WORK rule 1): 6,
+**Preservation tests** ([the tests](../../HOW-WE-WORK.md#preservation-tests); HOW-WE-WORK rule 1): 6,
 nothing repeats an effect implicitly: a replacement resolves no name and reads no value Resource,
 so retiring one or registering another under its name changes no replacement (OBJ-010); 7,
 everything is attributable: each copy names its one source, and a refusal names the document and

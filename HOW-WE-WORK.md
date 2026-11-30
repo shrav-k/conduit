@@ -1,8 +1,18 @@
 # How we work
 
-Status: draft, not yet in force. Until [AGENTS.md "What holds"](AGENTS.md#what-holds) names this
-file, the rules hold where they are stated today, and this file adds none. The owner chose a
-separate file for the rules of the work, at the root, ruling 92's rules first
+Status: in force ([DEC-187](docs/decisions/log.md#dec-187-2026-11-24-how-we-work-and-the-decision-log-are-in-force-now)).
+
+Under DEC-187, IN_FORCE.md and the audit are archived. This file holds the rules of the work
+and the [preservation tests](#preservation-tests); the [decision log](docs/decisions/log.md)
+holds the owner's decisions, [spec/](spec/README.md) alone binds behavior, and
+[ROADMAP.md](ROADMAP.md) holds the work. Until a later order places each line,
+[the archived IN_FORCE.md](docs/archive/IN_FORCE.md) states the rulings in force those homes
+do not hold, as [AGENTS.md](AGENTS.md#what-holds) explains. The
+[archived audit](docs/archive/AUDIT.md) still supplies action items to `tools/check_roadmap.py`.
+[AGENTS.md](AGENTS.md#start-here) replaces the removed handover as the one start point; the
+coordinator's state stays outside the tree until `wo status` computes it (DEC-183).
+
+The owner chose a separate file for the rules of the work, at the root, ruling 92's rules first
 ([DEC-001](docs/decisions/log.md#dec-001-2026-11-20-the-decision-framework),
 [DEC-028](docs/decisions/log.md#dec-028-2026-11-20-ruling-92s-rules)).
 
@@ -18,7 +28,7 @@ A rule names no date and no order number. Conduit's own behavior is not here: it
 
 ## 1. The rules of the work
 
-1. **Purpose gate.** Every order names the [preservation tests](docs/AUDIT.md#preservation-tests) it serves; an order that adds a per-Agent copy of a shared thing fails test 3 and is refused; an order over 20 KB is a sign that the engine should do the work, not a document. (DEC-028, ruling 92 pt 1) `by review`
+1. **Purpose gate.** Every order names the [preservation tests](#preservation-tests) it serves; an order that adds a per-Agent copy of a shared thing fails test 3 and is refused; an order over 20 KB is a sign that the engine should do the work, not a document. (DEC-028, ruling 92 pt 1) `by review`
 2. **No private code.** The engine is Rust, and a package may be written in any language; other code in the tree is Rust, and the Python checkers in `tools/` and the Workflow tool's JavaScript are the named exceptions. Code in the tree is tested against the real binary, private values live only in configuration outside the tree, and a gap in the engine is a finding and an order, never a script. (DEC-025, DEC-028, DEC-111, ruling 92 pt 2) `by review`
 3. **"Should this exist", once, before dispatch.** Each order answers which existing tool does this and, if none, which promise makes it Conduit's; "none" is a finding against the contract, not a licence to build. (DEC-028, DEC-003, ruling 92 pt 3) `by review`
 4. **Token discipline.** An order gets one read, of its diff, after the local gate passes, and no read rounds on order texts; a must is a failing case or test, not a prose finding; every run records its tokens; the target is a fresh reader's orientation under 10k tokens. (DEC-028, ruling 92 pt 4) `by review`
@@ -30,15 +40,54 @@ A rule names no date and no order number. Conduit's own behavior is not here: it
 ## 2. Who decides and who does
 
 From [DEC-029](docs/decisions/log.md#dec-029-2026-11-20-who-decides-and-who-does).
+The live rules below come from
+[the audit's authority section](docs/archive/AUDIT.md#who-decides-what), with later
+qualifications kept in
+[the archived rulings](docs/archive/IN_FORCE.md#15-how-the-work-is-governed). Historical
+settlements and handover details stay in those sources.
+
+- The owner makes rulings. The specification binds behavior, whatever a record's standing.
+  (DEC-029) `by review`
+- The coordinator may settle a cold reader's finding unless it changes what Conduit is for,
+  and may settle a build finding; a fix that adds or removes a feature goes to the owner.
+  A coordinator may settle a small finding that adds a feature, logged for the owner to
+  strike, except, until the S1 rerun, one that could move S1's author counts: CLI flags,
+  short-form keys, templates and defaults. (DEC-029, ruling 37, ruling 46 pt 4, ruling 71 pt 4)
+  `by review`
+- The coordinator is the admin session: it plans and decides, writes the orders, reviews
+  workers' reports and accepts or undoes each worker's own choice. It is not the owner.
+  A worker carries out one order, changes only what it allows, lists its own choices apart
+  and commits nothing; [work orders](docs/implementation/WORK_ORDERS.md) define the process.
+  (DEC-029, ruling 48) `by review`
+- Until the S1 rerun's pin, one coordinator, the admin session, settles the remaining findings,
+  and no lane runs beside it; from the pin, two or three coordinators do so. Each plans,
+  decides and reviews, and logs each decision for the owner to strike. The admin session
+  keeps merge authority for the core, the conformance runner and manifest, `spec/`, the
+  archived IN_FORCE.md and the ledger. A lane coordinator merges only pull requests confined
+  to its lane's paths, once the local gate passes and the fresh read finds no must; a conflict
+  between lanes goes to the merge authority. (DEC-029, ruling 78 pt 1, ruling 80 pt 10)
+  `by review`
+- Sessions writing the language commit and push at milestones to their pull-request branch.
+  (DEC-029, ruling 38) `by review`
+- A cold reader is a separate session started with no context, given only `spec/` or the whole
+  repository. It changes nothing and writes a report, which is kept outside the tree; the
+  counts of findings for a round are the counts of those reports. (DEC-029) `by review`
+- An editor is a separate session started to apply decisions to named files. It logs each
+  choice it makes and lists what needs a new decision without deciding it.
+  (DEC-029) `by review`
+- The records distinguish owner rulings, coordinator decisions on findings and editor choices.
+  A coordinator's logged choice stays open to the owner's confirmation or strike. Acceptance
+  does not stop a later reader from challenging a decision. (DEC-029, ruling 39 pt 6)
+  `by review`
 
 ## 3. Branches, gates and merges
 
 From [DEC-030](docs/decisions/log.md#dec-030-2026-11-20-how-an-order-runs-and-merges).
 
 - A worker runs the whole engine suite at most once, at the end; a verifier or reader runs only
-  what settles a doubt; the gate runs everything before each merge. `by review`
+  what settles a doubt; the gate runs everything before each merge. (DEC-033) `by review`
 - An order that changes a modelled promise's text marks its row of 012's account "text changed,
-  not rerun". `checked: tools/check_model_account.py`
+  not rerun". (DEC-033) `checked: tools/check_model_account.py`
 - A commit passes the gate only when its author and its committer are each `Conduit work
   order <work-orders@conduit.invalid>` or a human contributor that [CONTRIBUTORS](CONTRIBUTORS)
   lists at the merge base. (DEC-089) `checked: tools/gate.py`
@@ -77,6 +126,19 @@ From [DEC-004](docs/decisions/log.md#dec-004-2026-11-20-the-scope-guard-and-v0s-
 From [DEC-005](docs/decisions/log.md#dec-005-2026-11-20-v0s-gate-publication-and-stewardship) and
 [DEC-021](docs/decisions/log.md#dec-021-2026-11-20-how-packages-are-organized).
 
-## Waiting for the owner
+## Preservation tests
 
-In [the tracker](docs/AUDIT.md#waiting-for-the-owner).
+From ruling 17; each change is checked against them. A grant is the access an open Conduit
+carries, and "provision" is setting up (rulings 27 to 29); the tests are not reworded.
+
+| # | Test |
+| --- | --- |
+| 1 | An agent is a participant, never a workload: the language does not specify its reasoning. |
+| 2 | Every access is a relationship with a grant that can be inspected and revoked. |
+| 3 | A shared thing is owned once and never copied to an agent. |
+| 4 | Nothing assumes a particular vendor's agent. |
+| 5 | Every management action is available to an agent under a grant, and delegation only narrows. |
+| 6 | Nothing starts model work or repeats an effect implicitly. |
+| 7 | Everything an agent does through Conduit is attributable. |
+| 8 | No rule assumes exactly one owner: a human's access is an Interface holding grants. |
+| 9 | A restriction always reports whether it is enforced or only mediated, and enforcement is opted into through the language. |

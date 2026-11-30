@@ -22,7 +22,7 @@ dependencies -> "Install the closure (Recommended)"; sources -> "Cache, file: fe
 and writes no pin (243's decision 6, test `install_changes_no_manifest`); PKG-028 refuses an
 archive listing a package not installed, so S1's T2 installs history's dependency by hand.
 
-**Preservation tests** ([the tests](../AUDIT.md#preservation-tests); HOW-WE-WORK rule 1): 6:
+**Preservation tests** ([the tests](../../HOW-WE-WORK.md#preservation-tests); HOW-WE-WORK rule 1): 6:
 each package is installed by its own printed request, and only the named pin moves; 5: the
 output tells an agent what was installed, for whom, from where, and what stopped. None at risk;
 a dependency installed can widen an ACC-029 bound, as any install can (PKG-031).

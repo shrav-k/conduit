@@ -38,7 +38,7 @@ a read Conduit to a worker's copy; and an operation returning the copy's changes
 against its base, which the root Interface applies instead of copying files out of an Agent's
 directory. Fetch, push, the network and the token are later slices (see "What this leaves").
 
-**Preservation tests served** ([the tests](../AUDIT.md#preservation-tests); ruling 92 point 1):
+**Preservation tests served** ([the tests](../../HOW-WE-WORK.md#preservation-tests); ruling 92 point 1):
 3, a shared thing is owned once and never copied to an agent (the copy is the Pool's; its
 changes leave as a result); 2, access can be inspected and revoked (a verifier's reach is a read
 Conduit); 7, attributable (a write is a request through a named Conduit).

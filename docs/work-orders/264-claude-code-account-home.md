@@ -32,7 +32,7 @@ within the same repo share one auto memory directory". Two documented switches t
 `"autoMemoryEnabled": false` in settings, and `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`. The `/memory`
 toggle writes `autoMemoryEnabled` to user settings, which `--setting-sources ""` leaves out.
 
-**Preservation tests** ([the tests](../AUDIT.md#preservation-tests); HOW-WE-WORK rule 1): 3, the
+**Preservation tests** ([the tests](../../HOW-WE-WORK.md#preservation-tests); HOW-WE-WORK rule 1): 3, the
 account's directory is owned once, by the Pool's Resource, never copied; 4, both packages serve
 the same shape, and no Type names a plan; 6, an Agent's hooks never log out the shared login,
 and a lapse raises one action, never a sign-in. At risk, 2: an Agent's own unconfined tools

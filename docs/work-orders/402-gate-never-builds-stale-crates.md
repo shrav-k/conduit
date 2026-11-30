@@ -60,7 +60,7 @@ today; and after any run with a clippy or test row, a later build outside the ga
 by hand or by an editor, in any folder, rebuilds them once: each up to the engine's minutes, less
 what the compiler cache serves. The tool tests gain four builds of a one-file crate.
 
-**Preservation tests** ([the tests](../AUDIT.md#preservation-tests); HOW-WE-WORK rule 1): none
+**Preservation tests** ([the tests](../../HOW-WE-WORK.md#preservation-tests); HOW-WE-WORK rule 1): none
 served and none at risk: no promise, case, engine source or package changes. A gate PASS comes to
 stand for the branch's own files, so each merged order's tests test that order.
 

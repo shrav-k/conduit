@@ -12,7 +12,7 @@ records the findings and fixes from orders 025 to 028; the
 This is not a release or a claim of whole-language conformance.
 
 Read in this order: the [README](README.md), [spec/README.md](spec/README.md),
-[spec/definitions.md](spec/definitions.md), then the [plan audit](docs/AUDIT.md) for the state
+[spec/definitions.md](spec/definitions.md), then the [plan audit](docs/archive/AUDIT.md) for the state
 of the work, and the [roadmap](ROADMAP.md) for the order of the work.
 The [documentation map](docs/README.md) lists every other document, and the
 [reading paths](spec/README.md#reading-paths) of the specification say what to read for writing
@@ -32,7 +32,7 @@ specification was removed from the tree by ruling 39; the
 source material for the type contracts still to be written. A behavior that is missing from
 `spec/` is a gap in `spec/`.
 
-[IN_FORCE.md](IN_FORCE.md) holds decisions in force outside the specification, including
+[IN_FORCE.md](docs/archive/IN_FORCE.md) holds decisions in force outside the specification, including
 accepted language decisions marked *spec pending*. Builds and vectors follow `spec/` until those
 changes are written. The [ledger](https://github.com/shrav-k/conduit/blob/077fa47ecd4d2172d4f9204c6fcbf0f43a4e2b9d/docs/proposals/ruling-log.md) records what was ruled and each
 ruling's status; the [records](docs/README.md#records-of-rulings) say why. The owner's words govern
@@ -45,14 +45,14 @@ if a line of IN_FORCE.md differs from them ([ruling 67](https://github.com/shrav
   [decision log](docs/decisions/log.md). The one other
   way is a decision on a finding of the re-audit, under
   ruling 37, or a finding of the first build under ruling 46, point 4, logged as the coordinator's
-  ([who decides what](docs/AUDIT.md#who-decides-what)).
+  ([who decides what](docs/archive/AUDIT.md#who-decides-what)).
 - **A proposal** goes to the owner with options and a recommendation in the order or pull request
   that needs it. The owner makes the rulings. Do not record a recommendation as accepted.
 - **A defect in the language** is fixed in the language, not around it. Give the coordinator a
   dated report for findings against `spec/`. The report stays outside the tree, and its findings
   go to `spec/` with fragments under `spec/changes/`, the decision log, ROADMAP.md or work orders.
   The [defect register](docs/LANGUAGE_DEFECTS.md) holds the first sweep, which read the protocol topics that ruling 39 removed.
-- **The state of the work** is tracked in the [plan audit](docs/AUDIT.md), and its order and its
+- **The state of the work** is tracked in the [plan audit](docs/archive/AUDIT.md), and its order and its
   experiments and probes in the [roadmap](ROADMAP.md).
 - **The first build** follows [its increments](docs/implementation/FIRST_BUILD.md) and logs
   findings in the [open log](docs/implementation/first-build/log-increment-4.md), with the
@@ -87,6 +87,14 @@ if a line of IN_FORCE.md differs from them ([ruling 67](https://github.com/shrav
   dissent.
 
 Under [ruling 57](https://github.com/shrav-k/conduit/blob/077fa47ecd4d2172d4f9204c6fcbf0f43a4e2b9d/docs/proposals/ruling-57/README.md), a document that does not bind may be edited, condensed or removed once every piece of relevant Conduit information in it is preserved in `spec/` or a live document, git keeping every version.
+
+- **Reference clones** in the sibling directories of this repository, if present, are the owner's,
+  to consult only. Do not edit them; nothing here needs them.
+- **Commits and branches.** Commit or push only when asked, and on a branch. The sessions the owner
+  asked to write the language, and the coordinator (ruling 48), commit and push each milestone on a
+  pull request of its own; a work order's branch is `wo/NNN-name`
+  ([work orders](docs/implementation/WORK_ORDERS.md)). Merges to `main` are squashed, with a message
+  written by hand. The history of earlier pull requests is in the ledger and in git.
 
 ## Keeping decisions and documents current
 
@@ -210,6 +218,9 @@ python3 tools/check_docs.py          # links, anchors and code fences in every M
 python3 tools/set_names.py --check   # the names under spec/, engine/, conformance/ and packages/ agree with spec/names.yaml
 python3 tools/check_schemas.py       # schemas, core package and examples; needs PyYAML and jsonschema
 python3 tools/check_roadmap.py       # one row per action item, and the roadmap cites each open one
+python3 tools/check_model_account.py # the model-checking account has a row for each convention-layer promise, and none is stale
+python3 tools/promise_standing.py --check # engine/STANDING.md agrees with the promises, the case tags, the expected failures and the engine's sources
+python3 tools/check_private_paths.py # tracked files contain no private paths, email addresses outside reserved domains, or configured names
 git diff --check                     # whitespace errors
 (cd engine && cargo test --release)   # the first build: loader, core, vectors and shell
 python3 tools/gate.py                # CI's checks, run here for what the branch changes; merges wait on its PASS
@@ -236,21 +247,77 @@ What each check needs:
   ran", and it exits with status 3 when N is 0. It never reports a check it did not run. Its
   first line of output names the interpreter and the package versions it used.
 - `git diff --check` needs Git and a Git working tree.
+- `check_private_paths.py` needs Python 3 and Git; `CONDUIT_PRIVATE_NAMES` optionally lists private names, separated by commas.
+- `check_model_account.py` needs Python 3 and PyYAML, and runs itself again under
+  `/usr/bin/python3` when its `python3` lacks PyYAML, as `check_schemas.py` does. With
+  `--history` it also needs Git and the history back to each row's `read`.
+- `promise_standing.py` needs Python 3 and PyYAML, and runs itself again under
+  `/usr/bin/python3` when its `python3` lacks PyYAML, as `check_model_account.py` does. A
+  change to a promise, to a case's `promises`, to the expected failures, to an S1 row or to a
+  promise ID in the sources of the loader, core or shell changes `engine/STANDING.md`: run
+  the tool with `--write` in the same change, whatever files an order's scope lists, so that
+  the file is committed with the change.
 - `cargo test --release` in `engine/` needs Rust through rustup, which installs on
   first use the toolchain that `engine/rust-toolchain.toml` pins. Run it from inside
   the directory, so that the pin applies. For a change to its code, run
-  `cargo clippy --all-targets -- -D warnings` there too.
-- `gate.py` needs Python 3 and Git, and what each check it runs needs. It runs cargo offline and
-  lets rustup install nothing, so each Rust directory it runs needs the toolchain it pins
-  installed through rustup and its crates in cargo's cache, and its discovery, which runs cargo
-  from the root, needs rustup's default toolchain.
-  The tool tests run with `--all` or when a change touches `tools/`, `.github/workflows/`, or a
-  Rust source, `Cargo.toml` or `Cargo.lock` under `packages/` or `experiments/`. Experiment 011
-  runs with `--all` or when its own directory changes.
-  With `--derive-private-names` it also asks the machine for the private names, through
-  `scutil` on macOS and `tailscale` where it is installed, each answering from the machine
-  itself, and skips by name a source it cannot read.
-  [AGENTS.md](AGENTS.md#checks) says the rest.
+  `cargo clippy --all-targets -- -D warnings` there too. The tests read `spec/`, and check the
+  loader's verdict on every example against the verdicts of `check_schemas.py`, which a
+  fixture records.
+- `gate.py` needs Python 3 and Git, and what each check it runs needs: the items above
+  and, for each Rust directory it runs, the toolchain that directory pins installed
+  through rustup and its crates in cargo's cache, since it runs cargo offline and lets
+  rustup install nothing. Its discovery runs cargo from the root, which pins no toolchain,
+  so it needs rustup's default toolchain too. When its `python3` lacks PyYAML or jsonschema
+  it runs itself again under `/usr/bin/python3`, as `check_model_account.py` does. It
+  compares the working tree with `origin/main` as last fetched, or with `--base REF`, and
+  never fetches, pushes or calls GitHub. It fails a commit since the base whose author or
+  committer is neither `Conduit work order <work-orders@conduit.invalid>` nor a contributor that
+  `CONTRIBUTORS` lists at the merge base.
+  `--target-cache DIR` uses one target directory per Rust directory, rebuilds the tree's own
+  crates, and holds `DIR/gate.lock` for the run. Before its first build, with or without that
+  option, it sets the time of every file Git lists in the tree, tracked or untracked and not
+  ignored, to one instant, so that cargo rebuilds each crate built from the tree over any build
+  a target directory held before that instant, whatever times the files carried; the record's
+  `freshness` names it (order 402). If listing or setting file times fails, no clippy or test
+  command runs: those rows FAIL, or are not run after the merge queue's first failure.
+  Without `--target-cache` no gate lock holds, so a build made by another tree's gate, an editor
+  or a manual command in a shared target directory after that instant can still be reused.
+  Hand builds in DIR's folders bypass the gate's lock and preparation; a clock set back can
+  also defeat time comparisons. Cite a `--target-cache` record: its lock and fingerprint
+  removal narrow these gaps, but cannot guard against hand builds that bypass the gate.
+  `--merge-queue` runs the cheap rows first,
+  stops at the first required failure and runs test rows side by side; every record holds the
+  load average (DEC-062). The tool tests run with `--all` or when a change
+  touches `tools/`, `.github/workflows/`, or a Rust source, `Cargo.toml` or `Cargo.lock` under
+  `packages/` or `experiments/`.
+  Experiment 011 runs with `--all` or when its own directory changes.
+  With `--derive-private-names` it derives the private names from the machine it runs on,
+  at each run and with no file: the OS account's short and full names, the host names (on
+  macOS the computer and local host names too), git's global `user.name` and the local part
+  of its `user.email`, the names of the Git repositories beside this one and of their
+  remotes, and the host names of the tailnet's peers where `tailscale` is installed. It
+  drops a name shorter than 4 characters, one in the origin remote's URL and one on its list
+  of public words, and skips a source it cannot read, naming the source. With
+  `--private-names-file` it also reads names from that file, of mode 0600 and outside the
+  repository, and drops none of them. It gives the names to `check_private_paths.py` alone,
+  redacts them from its output and logs, and prints only how many it derived and from which
+  sources; the `CONDUIT_PRIVATE_NAMES` of its own environment it does not use.
+  It runs gitleaks only when the release that `.github/workflows/checks.yml` pins is on the
+  `PATH`, and otherwise says that it did not. Its last line says PASS only when every
+  required gate passed, and it writes its record under `target/gate/`. `--plan` runs
+  `rust discovery` alone and lists the other gates without running them, and exits 1 when
+  discovery does not pass; `--all` runs every Rust directory and the engine. The admin merges
+  on its PASS on the Mac, and CI runs after, as a second opinion ([ruling 80](https://github.com/shrav-k/conduit/blob/077fa47ecd4d2172d4f9204c6fcbf0f43a4e2b9d/docs/proposals/ruling-80/README.md)).
+
+The names the specification assigns (the core package's address, `apiVersion`, the prefix of
+its `_meta` keys and, since ruling 43, the names of what `identity` carries) are defined once,
+in `spec/names.yaml`. Never edit one by hand. Run
+`python3 tools/set_names.py` with the new values to see what would change, and add `--write` to
+rewrite every occurrence under `spec/` together, and under `engine/`, `conformance/`
+and `packages/`. The code under `engine/` reads the names from
+`spec/names.yaml` and writes none of them, so the tool finds nothing to rewrite there. The tool
+does not change a document outside them that quotes a name, such as the example in
+`docs/OVERVIEW.md`: update it once the tool has run.
 
 Run `cargo test --release` in each Rust directory you change, under `experiments/`,
 `packages/` or `engine/`, and in `engine/` after any change to `spec/`.
@@ -333,7 +400,7 @@ repository, its `branches/main/protection`, its `rulesets`, its `actions/variabl
   D11](https://github.com/shrav-k/conduit/blob/077fa47ecd4d2172d4f9204c6fcbf0f43a4e2b9d/docs/proposals/full-review/decisions.md#the-pipeline-and-verification) asks the owner to make
   `docs` and `rust` required once the CI fix (#266) has held over three runs and the engine's test
   shards wait on no other job. Since order 152 the shards wait only on the engine's build. [CI's
-  first three runs on `main` after #266](docs/implementation/HANDOVER.md#the-queue) passed, but
+  first three runs on `main` after #266](https://github.com/shrav-k/conduit/blob/25e754009bf66da94ff590edeaf2e577e19b18de/docs/implementation/HANDOVER.md#the-queue) passed, but
   between them #267's pull request run failed once in `rust (packages/provider-ssh-runtime)`, and
   #268 made two more of that package's tests retry. From #268 on, 46 runs on `main` in a row passed;
   the next, [run 43806163460](https://github.com/shrav-k/conduit/actions/runs/43806163460) on
@@ -342,10 +409,10 @@ repository, its `branches/main/protection`, its `rulesets`, its `actions/variabl
   are the owner's. [Ruling 80](https://github.com/shrav-k/conduit/blob/077fa47ecd4d2172d4f9204c6fcbf0f43a4e2b9d/docs/proposals/ruling-80/README.md) answered D11 on 2026-11-16, and
   with it the owner's question whether `rust` is required now or once the macOS jobs have held: no
   check is made required now. The checks run as local gates before merge in `tools/gate.py` (orders
-  193a and 193b), and the merge waits for its PASS on the Mac, as [AGENTS.md](AGENTS.md#checks)
-  describes. CI keeps running on every pull request as a free second opinion and the Linux leg, but
+  193a and 193b), and the merge waits for its PASS on the Mac, as [the checks above](#checks)
+  describe. CI keeps running on every pull request as a free second opinion and the Linux leg, but
   merges do not wait for it, and a red run after merge is fixed in a follow-up. The gates are
-  formalized into GitHub later; until then [the tracker](docs/AUDIT.md#waiting-for-the-owner) keeps
+  formalized into GitHub later; until then [the tracker](docs/archive/AUDIT.md#waiting-for-the-owner) keeps
   D11's step.
 - **GitHub's secret scanning and its push protection are on**, the rest of D11. CI's own `secrets`
   job also runs a pinned gitleaks release on the commits each pull request or push to `main` adds;
@@ -363,7 +430,7 @@ repository, its `branches/main/protection`, its `rulesets`, its `actions/variabl
   the owner's question, and [ruling 80](https://github.com/shrav-k/conduit/blob/077fa47ecd4d2172d4f9204c6fcbf0f43a4e2b9d/docs/proposals/ruling-80/README.md), point 10, settled it on
   2026-11-16: not for now. That choice is the coordinator's, applying the owner's answers against
   its own recommendation of a masked secret, and is open to the owner's strike; [the
-  tracker](docs/AUDIT.md#waiting-for-the-owner) records it.
+  tracker](docs/archive/AUDIT.md#waiting-for-the-owner) records it.
   Since then the only name check is the `private paths` gate of `tools/gate.py` before each
   merge ([the method as run](docs/implementation/METHOD_AS_RUN.md#7-merge-and-the-record)). On
   2026-11-17 the owner chose that the gate derive the names itself ([ruling

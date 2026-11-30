@@ -4,14 +4,14 @@ Not binding.
 
 This page gives the steps by which the coordinator writes, dispatches, checks and merges an order,
 as run on 2026-11-15, with each command. The runners are scripts outside the tree, beside [the
-private handoff note](HANDOVER.md), which holds every private value. The tree keeps this page
+private handoff note](https://github.com/shrav-k/conduit/blob/25e754009bf66da94ff590edeaf2e577e19b18de/docs/implementation/HANDOVER.md), which holds every private value. The tree keeps this page
 because a copy that does not run would drift and the tree's code is Rust
 ([D62](https://github.com/shrav-k/conduit/blob/077fa47ecd4d2172d4f9204c6fcbf0f43a4e2b9d/docs/proposals/full-review/decisions.md), logged for the owner to strike). A merge changing how
 orders are dispatched or checked updates this page in the same pull request
 ([D13](https://github.com/shrav-k/conduit/blob/077fa47ecd4d2172d4f9204c6fcbf0f43a4e2b9d/docs/proposals/full-review/decisions.md)). Until the S1 rerun's pin, one coordinator runs it
 ([ruling 78, point 1](https://github.com/shrav-k/conduit/blob/077fa47ecd4d2172d4f9204c6fcbf0f43a4e2b9d/docs/proposals/ruling-78/README.md)); the lane uses the same runners when it
 restarts at the pin ([Restarting the lane
-coordinator](HANDOVER.md#restarting-the-lane-coordinator)).
+coordinator](https://github.com/shrav-k/conduit/blob/25e754009bf66da94ff590edeaf2e577e19b18de/docs/implementation/HANDOVER.md#restarting-the-lane-coordinator)).
 
 ## Variables
 
@@ -235,7 +235,7 @@ failed to compile on macOS (rustix's `mknodat`) and expected Linux's error messa
 `chmod --` and `find -printf` (fixed in #241). Windows' sandbox could not use the pinned toolchain
 for 075's spec suites ([075's Record](https://github.com/shrav-k/conduit/blob/b49e8629b087a32f903214ffb517810ab84c471c/docs/work-orders/075-spec-own-tools-reach.md#record)) and timed
 out 072's S1 HTTP test ([072's Record](https://github.com/shrav-k/conduit/blob/b49e8629b087a32f903214ffb517810ab84c471c/docs/work-orders/072-shell-list-operation.md#record)). See [The
-second machine](HANDOVER.md#the-second-machine) for the owner's pause and resume.
+second machine](https://github.com/shrav-k/conduit/blob/25e754009bf66da94ff590edeaf2e577e19b18de/docs/implementation/HANDOVER.md#the-second-machine) for the owner's pause and resume.
 
 ## 6. The Opus reader and fixes by hand
 
@@ -272,7 +272,7 @@ WORK_ORDERS.md and now held here under D5; a fresh Opus reader reads the fix. [R
 4](https://github.com/shrav-k/conduit/blob/077fa47ecd4d2172d4f9204c6fcbf0f43a4e2b9d/docs/proposals/ruling-71/README.md) is a different leave: settle a small finding that adds a
 feature and log it for the owner to strike. Until the S1 rerun it excludes anything that could move
 S1's author counts: CLI flags, short-form keys, templates and defaults ([IN_FORCE.md, topic
-15](../../IN_FORCE.md#15-how-the-work-is-governed)). The handover's former step 9 cited that point
+15](../archive/IN_FORCE.md#15-how-the-work-is-governed)). The handover's former step 9 cited that point
 for both. Its examples were the last race of 122 and 124 (#207), 128's mips byte order, 136's
 redaction of a library-built error, 137 and 140's macOS fixes (#241), and 141's extension (#249).
 

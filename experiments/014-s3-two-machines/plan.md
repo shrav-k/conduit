@@ -340,4 +340,4 @@ user, so the isolated profile keeps runs apart only while no unconfined run and 
 worker runs as `conduit-run` beside it (the full review's D51).
 
 [D51]: https://github.com/shrav-k/conduit/blob/077fa47ecd4d2172d4f9204c6fcbf0f43a4e2b9d/docs/proposals/full-review/decisions.md#the-providers-and-the-second-machine
-[topic-11]: ../../IN_FORCE.md#11-the-implementation-interface-providers-hooks-and-items
+[topic-11]: ../../docs/archive/IN_FORCE.md#11-the-implementation-interface-providers-hooks-and-items

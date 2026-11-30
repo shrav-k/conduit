@@ -39,7 +39,7 @@ and "Print every Conduit retirement closes (CON-008), including outside the file
 and what a plan without the cascade flag does with a one-time Conduit a failed cascade left. K3
 names cases for these but writes none; this order writes shell tests.
 
-**Preservation tests** ([the tests](../AUDIT.md#preservation-tests); HOW-WE-WORK rule 1): serves
+**Preservation tests** ([the tests](../../HOW-WE-WORK.md#preservation-tests); HOW-WE-WORK rule 1): serves
 2 and 6. Test 2: the cascade's one-time Conduit is registered, opened, used and lifted in the
 printed plan; one a failed cascade leaves is closed by the next plan, never left open unseen,
 which decision 5 and its test guard. Test 6: a retirement or cascade that did not finish is

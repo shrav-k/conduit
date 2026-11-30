@@ -53,7 +53,7 @@ modes vectors use. An operation that is not a control keeps OPS-026's default fo
 input. The shell still answers a control as unfinished (`engine/CONFORMANCE.md`), so no serving
 engine dispatches one and no kept store holds a control's arguments.
 
-**Preservation tests** ([the tests](../AUDIT.md#preservation-tests); HOW-WE-WORK rule 1): 6,
+**Preservation tests** ([the tests](../../HOW-WE-WORK.md#preservation-tests); HOW-WE-WORK rule 1): 6,
 nothing repeats an effect implicitly: a control no longer resets a setting its caller did not
 name; 2, every access can be inspected: the invocation's record shows what its caller sent, and
 `status.settings` names those inputs alone. None at risk: no promise or existing case changes.

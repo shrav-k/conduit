@@ -16,7 +16,7 @@ public: no absolute local path, user or machine name, or private repository name
 
 **The gap.** v0's author bar is S1's rerun, by the coordinator and by a fresh Codex author, each
 against the baseline A70
-([IN_FORCE.md, topic 13](../../IN_FORCE.md#13-proof-the-build-experiments-and-measurement)).
+([IN_FORCE.md, topic 13](../archive/IN_FORCE.md#13-proof-the-build-experiments-and-measurement)).
 The fresh author receives "the specification, the tasks and the authoring format's reference
 shipped with the CLI, stated before the run"
 ([ruling 53](https://github.com/shrav-k/conduit/blob/077fa47ecd4d2172d4f9204c6fcbf0f43a4e2b9d/docs/proposals/ruling-53/README.md),
@@ -36,7 +36,7 @@ reference; the guide to a tool's commands belongs to that tool", and ruling 53 h
 `docs/guides/` holds the owner's setup guides; a section of `engine/README.md`, which walks through
 S1. The cost: a change under `engine/` runs the gate's engine row.
 
-**Preservation tests** ([the tests](../AUDIT.md#preservation-tests); HOW-WE-WORK rule 1): none
+**Preservation tests** ([the tests](../../HOW-WE-WORK.md#preservation-tests); HOW-WE-WORK rule 1): none
 served and none at risk. No promise, case, engine source or package changes.
 
 **Should this exist** ([HOW-WE-WORK rule 3](../../HOW-WE-WORK.md#1-the-rules-of-the-work)).

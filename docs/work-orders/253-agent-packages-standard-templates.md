@@ -31,7 +31,7 @@ Conduits: "Templates in Agent pkgs 0.2.2 (Recommended)"
 ([DEC-040](../decisions/log.md#dec-040-2026-11-21-the-s1-chains-init-templates-and-pins)).
 Ruling 71, point 4, left to the owner a template that can move S1's counts.
 
-**Preservation tests** ([the tests](../AUDIT.md#preservation-tests); HOW-WE-WORK rule 1): 2,
+**Preservation tests** ([the tests](../../HOW-WE-WORK.md#preservation-tests); HOW-WE-WORK rule 1): 2,
 every access is a grant that can be inspected and revoked: a Conduit made `from: <address>#turn`
 is the same inspectable Conduit an inline one is, its operations fixed by the pinned release
 (INS-013); 4, nothing assumes a vendor: both packages export the same two names and lists; 6,

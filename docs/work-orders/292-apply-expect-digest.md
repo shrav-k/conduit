@@ -29,7 +29,7 @@ digest reaches the person. No plan has a JSON form: there is no `--output json`.
 (`plan/read.rs`) takes PROJECT_DIR, `--store` and [order 248](248-apply-replace-reopen-recreate.md)'s
 approval table, and calls `--expect` an unexpected argument.
 
-**Preservation tests** ([the tests](../AUDIT.md#preservation-tests); HOW-WE-WORK rule 1): 6,
+**Preservation tests** ([the tests](../../HOW-WE-WORK.md#preservation-tests); HOW-WE-WORK rule 1): 6,
 nothing repeats or adds an effect implicitly: with `--expect`, apply sends only the steps the
 person read; 2, every access can be inspected: the plan read is the plan sent. None at risk:
 without `--expect` nothing changes, and no promise, case or vector changes.

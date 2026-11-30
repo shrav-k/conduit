@@ -72,7 +72,7 @@ probes) stopped here; nothing of the lane runs, and every unfinished branch is o
 ## What `main` had at the commits named above
 
 Evidence below is the tree at that commit, not the presence of an order file or its commit title.
-[A63](../AUDIT.md#p1--prove-the-language-can-be-rebuilt-and-its-promises-kept) remains open;
+[A63](../archive/AUDIT.md#p1--prove-the-language-can-be-rebuilt-and-its-promises-kept) remains open;
 [roadmap steps 3 and 4](../../ROADMAP.md#the-order-of-the-work) distinguish first providers from swaps.
 
 | Contract / prerequisite | Present, with evidence | Missing / consequence |

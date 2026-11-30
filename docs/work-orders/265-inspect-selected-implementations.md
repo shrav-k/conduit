@@ -52,7 +52,7 @@ Not shown: TPL-004's "where it came from", which no row reads; it is worked out:
 template's `declared.spec.implementation` is the template's, `#engine` the engine's, any other
 the type's.
 
-**Preservation tests** ([the tests](../AUDIT.md#preservation-tests); HOW-WE-WORK rule 1): 2,
+**Preservation tests** ([the tests](../../HOW-WE-WORK.md#preservation-tests); HOW-WE-WORK rule 1): 2,
 every access can be inspected: inspection now shows what serves each operation; 5, every
 management action is available to an agent: an agent learns from one inspection what runs,
 without the engine's store. Newly shown, to whoever may inspect the object (ACC-033; Pool

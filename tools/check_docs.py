@@ -11,6 +11,9 @@ once, and that each code fence is closed. Repository GitHub permalinks are check
 local Git objects; other external links are not followed. Literal repository path mentions
 in tools, the conformance manifest and engine sources are checked too.
 
+Where ROOT holds AGENTS.md, every index link must be local. Its local links are checked
+as every file's; check_decisions.py caps it at 150 lines, and check_roadmap.py requires it.
+
 Each work order's first line gives its ID and index entry. The check validates those
 lines and rejects table rows in the work-order README that link to the order files.
 With `--work-orders`, it prints the Markdown index in file-name order or reports invalid
@@ -42,6 +45,8 @@ SKIPPED = (".git", "target")           # never walked, whatever .gitignore says
 WORK_ORDERS = Path("docs/work-orders")
 ORDER_HEADING = re.compile(r"# Work order ([0-9][^\s:]*)(?: \([^()]+\))?: ([^|]+)")
 INLINE_LINK = re.compile(r'!?\[[^\]\n]*\]\((?P<target><[^>]+>|[^\s)]+)(?:\s+"[^"\n]*")?\)')
+INDEX_INLINE_LINK = re.compile(
+    r'!?\[[^\]]*\]\(\s*(?P<target><[^>]+>|[^\s)]+)(?:\s+"[^"\n]*")?\s*\)')
 TABLE_REFERENCE_TOKEN = re.compile(
     r"\\[^\w\s]|(?P<ticks>`+)(?!`).*?(?<!`)(?P=ticks)(?!`)|" + INLINE_LINK.pattern
     + r"|!?\[(?P<text>[^\]]+)\](?:\[(?P<label>[^\]]*)\])?"
@@ -210,6 +215,7 @@ class Permalinks:
 # directory's return. Concrete descendants of that directory still need to exist.
 # The runner and promise_standing.py refuse the retired expected-failures file's return.
 PATH_EXCEPTIONS = {
+    "docs/AUDIT.md": "retired path",
     "tools/call": "JSON-RPC method",
     "tools/list": "JSON-RPC method",
     "docs/proposals": "retired path",
@@ -392,16 +398,22 @@ def check(walk=False):
             ident = " ".join((match[2] or match[1]).lower().split())
             if ident not in definitions:
                 errors.append(f"{label}: undefined reference [{ident}]")
-        for match in INLINE_LINK.finditer(body):
+        inline_link = INDEX_INLINE_LINK if path == ROOT / "AGENTS.md" else INLINE_LINK
+        for match in inline_link.finditer(body):
             targets.append((match[1], body[:match.start()].count("\n") + 1))
             target_spans.add(match.span(1))
-        for match in re.finditer(r"<https?://[^<>\s]+>", body):
+        autolink = (r"<(?:[A-Za-z][A-Za-z0-9+.-]*:|//)[^<>\s]*>"
+                    if path == ROOT / "AGENTS.md" else r"<https?://[^<>\s]+>")
+        for match in re.finditer(autolink, body):
             if match.span() not in target_spans:
                 targets.append((match[0], body[:match.start()].count("\n") + 1))
         for raw, line in targets:
             target = raw.strip("<>")
             parsed = urlsplit(target)
             if parsed.scheme or parsed.netloc:
+                if path == ROOT / "AGENTS.md":
+                    errors.append(f"{label}:{line}: index link is not local {target}")
+                    continue
                 error = permalinks.check(parsed)
                 if error:
                     errors.append(f"{label}:{line}: {error} {target}")

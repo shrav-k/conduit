@@ -66,7 +66,7 @@ Added on 2026-11-15 by work order 191 ([FR-525, row
 at `57813f06` (#264) holds 494 cases: from the repository root, `git ls-tree -r --name-only 57813f06
 conformance | grep -c '/case.yaml$'` prints 494. The 491 above matches the tree before order 077's
 three cases reached `main`: 443 cases at `575a1bcd^`, and this order's 48. [The
-handover](../implementation/HANDOVER.md#the-queue) reports that all 494 pass on the normal and the
+handover](https://github.com/shrav-k/conduit/blob/25e754009bf66da94ff590edeaf2e577e19b18de/docs/implementation/HANDOVER.md#the-queue) reports that all 494 pass on the normal and the
 differential builds after the rebase onto 077, the differential run taking about 2.4 hours on the
 Mac; the commands and last lines of those runs are not in the tree. The pull request's CI run, [run
 43312121448](https://github.com/shrav-k/conduit/actions/runs/43312121448) on its head `e33c121f`,

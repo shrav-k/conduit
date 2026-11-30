@@ -47,7 +47,7 @@ digest is a building block a resolver reads from. Not taken: a context-selection
 proposes none); context in the project's `.conduit/` (O8 keeps it out); a rule of this order's
 own for writing or moving pins (answer 1b).
 
-**Preservation tests** ([the tests](../AUDIT.md#preservation-tests); HOW-WE-WORK rule 1): serves
+**Preservation tests** ([the tests](../../HOW-WE-WORK.md#preservation-tests); HOW-WE-WORK rule 1): serves
 6 in part: a stale context stops before any request, and each bare command names on stderr the
 store and URL it reaches, so none reaches an engine silently. None at risk: no promise, case or
 operation changes; the context holds no credential (the client token stays in the store), and

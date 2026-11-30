@@ -34,7 +34,7 @@ models are "pure reference models of the rules promises state, independent of en
 claim about the text, not about an engine. v0 must pass "model checking of the safety promises"
 (ROADMAP.md, "What v0 must pass"). This is the first of those three to five orders.
 
-**Preservation tests** ([the tests](../AUDIT.md#preservation-tests); ruling 92 point 1): 6,
+**Preservation tests** ([the tests](../../HOW-WE-WORK.md#preservation-tests); ruling 92 point 1): 6,
 served: O and U check that the real core repeats no effect and settles no unknown outcome by
 itself, in every order of lost and reordered messages the bounds allow (OPS-018, OPS-013). None
 at risk: no promise, engine source or case changes.

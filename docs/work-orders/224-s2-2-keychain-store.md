@@ -26,7 +26,7 @@ instance's own Conduit, with the file store `packages/provider-file`; the read p
 store-specific. S2's store is the macOS keychain
 ([experiment 013](../../experiments/013-s2-shared-login/README.md), O4 "the keychain alone" and
 O5 "the owner's logged-in session only, with no claim about a daemon";
-[IN_FORCE.md, topic 12](../../IN_FORCE.md#12-secrets), 46 point 5), and no package serves it.
+[IN_FORCE.md, topic 12](../archive/IN_FORCE.md#12-secrets), 46 point 5), and no package serves it.
 It runs ahead of S2-O and A63-OKC, on throwaway keychains of its own, and leaves the
 rebuilt-binary test (the coordinator's reading, open to the owner's strike).
 
@@ -37,7 +37,7 @@ The package is A63-KC of [the provider plan](../implementation/PROVIDERS.md); th
 the findings and [safety rules](../../experiments/005-macos-keychain/README.md#safety) of
 [experiment 005](../../experiments/005-macos-keychain/README.md).
 
-**Preservation tests served** ([the tests](../AUDIT.md#preservation-tests); ruling 92 point 1):
+**Preservation tests served** ([the tests](../../HOW-WE-WORK.md#preservation-tests); ruling 92 point 1):
 3, a shared thing is owned once and never copied to an Agent (S2's service key stays in one
 keychain item, and no Agent home holds it); and 2, every access is a relationship that can be
 inspected and revoked (a secret store's Type with no control and no other operation gives a

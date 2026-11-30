@@ -148,7 +148,7 @@ After 050l, and 048a-1 merged with the lane rebased onto it"):
   description's sentence (v), as the question was put: "(v) codex.v2 names its browser login as
   the default and lists the device login". Both stand only where `codex.v2` states `signIn`, which
   this lane does.
-- [IN_FORCE.md](../../IN_FORCE.md)'s lines on order 050 for the logins: "Codex's browser login with
+- [IN_FORCE.md](../archive/IN_FORCE.md)'s lines on order 050 for the logins: "Codex's browser login with
   device as an option", and the device login "which the hook, asked for it, refuses with a
   diagnostic naming PND-010 and the unbuilt path until F83's code path and 051c's panel exist, and
   never chooses unasked".

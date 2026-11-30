@@ -44,7 +44,7 @@ only those the object reaches: plan works out the reach from the file (What foll
 every document is unchanged and the submission digest moved, the manifest moved. Not shown: any
 document's content, and a digest of the manifest, which that deduction gives.
 
-**Preservation tests** ([the tests](../AUDIT.md#preservation-tests); HOW-WE-WORK rule 1): 2, every
+**Preservation tests** ([the tests](../../HOW-WE-WORK.md#preservation-tests); HOW-WE-WORK rule 1): 2, every
 access can be inspected: inspection now shows what the object resolved against; 5, every management
 action is available to an agent: one inspection tells it which contract changed. Newly shown, to
 whoever may inspect the object (ACC-033): the kind and name of each contract of its submission and a

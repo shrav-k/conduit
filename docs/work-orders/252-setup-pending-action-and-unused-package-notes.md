@@ -56,7 +56,7 @@ field of a successful result, each now a line of
    [the plan-and-apply reference](../implementation/plan-and-apply/README.md#case-format-and-sequence)
    calls "a golden-case choice". Decision 3 takes the cases' words.
 
-**Preservation tests** ([the tests](../AUDIT.md#preservation-tests); HOW-WE-WORK rule 1): 5,
+**Preservation tests** ([the tests](../../HOW-WE-WORK.md#preservation-tests); HOW-WE-WORK rule 1): 5,
 every management action is available to an agent under a grant: an Agent or an Interface that
 sends a setup learns from its result, not from a further inspection, that the instance waits on a
 person, and which action; 6, nothing repeats an effect implicitly: a caller told of the sign-in

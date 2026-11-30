@@ -35,7 +35,7 @@ them.
 (`Write`, `FileSync`, `Rename`, `DirectorySync`) that the next state write takes. This order may
 extend it, under `cfg(test)` alone, to fail writes in a row.
 
-**Preservation tests** ([the tests](../AUDIT.md#preservation-tests); HOW-WE-WORK rule 1): 2, no
+**Preservation tests** ([the tests](../../HOW-WE-WORK.md#preservation-tests); HOW-WE-WORK rule 1): 2, no
 access is acted on without the record that makes it inspectable, and the caller is told so with
 a ruleId; 6, an invocation whose end cannot be recorded ends unknown, so nothing repeats it
 implicitly. None at risk: no vector changes, and a commit with no failed write and nothing held

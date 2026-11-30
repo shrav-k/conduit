@@ -1,6 +1,6 @@
 # Plan audit: history
 
-Not binding. This file holds the sections of the [plan audit](../AUDIT.md) that record how the
+Not binding. This file holds the sections of the [plan audit](AUDIT.md) that record how the
 work stood at the audit of 2026-11-05 and in the days after, and the action items that are done
 or superseded. Ruling 39 moved them here on 2026-11-06, so that the tracker holds what is
 current. Work order 065 condensed the retained history under rulings 57 and 58; the removed
@@ -12,8 +12,8 @@ closure plan, research gaps and inconsistencies remain at C0 in git. Sections ma
 | ID | Action | Source | Done when | Status |
 | --- | --- | --- | --- | --- |
 | A47 | Owner rulings on the [form of the specification](https://github.com/shrav-k/conduit/blob/077fa47ecd4d2172d4f9204c6fcbf0f43a4e2b9d/docs/proposals/normative-surface/README.md): NS1 to NS4. | A32, A33 | — | done: ruling 17 |
-| A48 | Owner rulings on the [layer decisions](../AUDIT.md#layer-decisions) LD1 to LD5. | Ruling 13 | — | done: ruling 14 |
-| A49 | State the language's purpose and agent-first differentiation, and turn it into tests applied to every rework decision. | Ruling 14 | The purpose and the tests are recorded and the owner has accepted them. | done: [purpose](../AUDIT.md#purpose) and the nine preservation tests accepted (rulings 15, 17) |
+| A48 | Owner rulings on the [layer decisions](AUDIT.md#layer-decisions) LD1 to LD5. | Ruling 13 | — | done: ruling 14 |
+| A49 | State the language's purpose and agent-first differentiation, and turn it into tests applied to every rework decision. | Ruling 14 | The purpose and the tests are recorded and the owner has accepted them. | done: [purpose](AUDIT.md#purpose) and the nine preservation tests accepted (rulings 15, 17) |
 | A55 | Naming patterns: research how existing systems name packages and refer to their contents, then decide how Conduit does, across packages, exports, types and capabilities. | Ruling 24, L27 | The naming scheme is ruled and written as promises. | done: ruled (rulings 25, 27) and written as promises NAM-001 to NAM-017; vectors pending |
 | A56 | Consolidation audit: find every place where one idea has several unrelated mechanisms, notations or keys, or one key has several meanings. | Ruling 25 | Each finding is consolidated, or recorded as a deliberate distinction. | done: all 26 findings ruled (rulings 27 to 29) and applied to the specification in one pass; the [consolidation record](https://github.com/shrav-k/conduit/blob/077fa47ecd4d2172d4f9204c6fcbf0f43a4e2b9d/docs/proposals/consolidation/README.md#rulings) lists the rulings and the choices made while writing them, which the owner has not ruled on one by one |
 | A57 | Write the four remaining shared conventions: ownership and lifecycle, declared against observed state, records, and nothing implicit. | Ruling 29 | Each is a file of promises under `spec/conventions/`. | done: ruling 30; written as LIF-014 to LIF-023, ACC-033, PLC-016, OBS-001 to OBS-006, REC-001 to REC-006 and IMP-001 to IMP-007 ([record](https://github.com/shrav-k/conduit/blob/077fa47ecd4d2172d4f9204c6fcbf0f43a4e2b9d/docs/proposals/conventions/README.md)) |
@@ -24,7 +24,7 @@ closure plan, research gaps and inconsistencies remain at C0 in git. Sections ma
 | A9 | Decide how v0 honors multi-system support. | D4, Q11 | — | done: ruling 5 |
 | A31 | Settle placement in the language. | Q11 | — | done: ruling 7; written as promises in [placement.yaml](../../spec/promises/placement.yaml) |
 | A36 | Settle instantiation arguments. | Q12 | — | done: ruling 8; written as promises in [instantiation.yaml](../../spec/promises/instantiation.yaml) |
-| A37 | Redesign the experiment set. | Ruling 9 | — | done: see [experiment program](../AUDIT.md#experiment-program) |
+| A37 | Redesign the experiment set. | Ruling 9 | — | done: see [experiment program](AUDIT.md#experiment-program) |
 | A26 | Define the independent author. | Q4 | — | done: a fresh session that did not write the language (ruling 11) |
 | A46 | Apply the repository readiness audit. | Ruling 12 | — | done: 2026-11-05, in the entry documents, agent instruction files, status notes and ignore rules |
 | A3 | Cold-author test. | E0 | — | superseded: by the cold-reader sweeps of A42 |

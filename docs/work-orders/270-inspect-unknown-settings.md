@@ -39,7 +39,7 @@ report individual settings as unknown (REV-009)." The shell still answers a cont
 (same file), so no kept store holds an unknown control; the core ends one as any invocation
 (`unsafe_parameter_header_errors_name_ifc046` ends one unknown).
 
-**Preservation tests** ([the tests](../AUDIT.md#preservation-tests); HOW-WE-WORK rule 1): 2,
+**Preservation tests** ([the tests](../../HOW-WE-WORK.md#preservation-tests); HOW-WE-WORK rule 1): 2,
 every access can be inspected: inspection shows which settings a control may have changed; 5,
 every management action is available to an agent: an agent learns from one inspection which
 settings it cannot trust, without the records a purge removes (REC-004); 6, nothing repeats an

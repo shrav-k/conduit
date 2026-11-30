@@ -39,7 +39,7 @@ no repository, or an enclosing tree's, and `git status`, `git diff --check`, che
 the guards that ask Git fail. Every order's checks run such lines, so the slots cannot yet be copies
 (order 405).
 
-**Preservation tests** ([the tests](../AUDIT.md#preservation-tests); HOW-WE-WORK rule 1): 3, a
+**Preservation tests** ([the tests](../../HOW-WE-WORK.md#preservation-tests); HOW-WE-WORK rule 1): 3, a
 shared thing is owned once and never copied to an agent: the view lends the copy's private
 objects by reference and copies no repository; 7, everything an agent does through Conduit is
 attributable: no result is taken from the view, so nothing the Agent's own Git does there

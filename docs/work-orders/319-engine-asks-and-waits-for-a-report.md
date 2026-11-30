@@ -70,7 +70,7 @@ engine starts no call of `admission-hook.v1` yet. So `requests-admission-report-
 ask; and `requests-admission-not-checked`, which order 317's status was built to pass (its Shared
 files paragraph), is still listed in `conformance/expected-failures.yaml`.
 
-**Preservation tests** ([the tests](../AUDIT.md#preservation-tests); HOW-WE-WORK rule 1): 6, the
+**Preservation tests** ([the tests](../../HOW-WE-WORK.md#preservation-tests); HOW-WE-WORK rule 1): 6, the
 ask starts no model work and no inspection starts one, a waiting call is dispatched at most once,
 and nothing is queued or resumed: a cancel, a closed Conduit or a restart ends it undispatched; 2,
 the ask grants nothing and goes through no Conduit, access is decided once, before any ask, and a

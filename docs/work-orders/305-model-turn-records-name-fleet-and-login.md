@@ -23,7 +23,7 @@ upheld. The engine then trusts this reporting", and the engine computes nothing 
 DEC-116: a model account is its login Resources, one per account per machine (DEC-121), so the
 login Resource a turn names is the account it spent on that machine.
 
-**Preservation tests** ([the tests](../AUDIT.md#preservation-tests); HOW-WE-WORK rule 1): 7,
+**Preservation tests** ([the tests](../../HOW-WE-WORK.md#preservation-tests); HOW-WE-WORK rule 1): 7,
 everything an agent does through Conduit is attributable: each model turn's end record names the
 Fleet that answers for the Agent and the login whose account the turn used; 6, naming them
 dispatches, holds and decides nothing, and the record of a request that ends before dispatch is

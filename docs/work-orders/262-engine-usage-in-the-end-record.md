@@ -31,7 +31,7 @@ call's result to the core whole (`runner.rs`), and `export-records`, behind `con
 `serve`'s records route, returns the stored records whole: neither needs a change. `records.rs`
 writes the ends of the engine's own operations, which no implementation answers: unchanged.
 
-**Preservation tests** ([the tests](../AUDIT.md#preservation-tests); HOW-WE-WORK rule 1): 7, as
+**Preservation tests** ([the tests](../../HOW-WE-WORK.md#preservation-tests); HOW-WE-WORK rule 1): 7, as
 model work through Conduit is attributed with what it used, in the record of the call that used it;
 4, as the member names its client and model and assumes no vendor. None at risk: no outcome, reply,
 decision or other record changes, and the numbers permit nothing (2, 6).

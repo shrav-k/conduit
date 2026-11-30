@@ -118,7 +118,7 @@ author responds. No real personal data, credential or live organizational index 
   [increment-4 ledger model](../../docs/implementation/first-build/measurement-plan.md).
 - **Ruled counting:** carry [ruling 63's line count](https://github.com/shrav-k/conduit/blob/077fa47ecd4d2172d4f9204c6fcbf0f43a4e2b9d/docs/proposals/ruling-63/README.md),
   [ruling 68 R1's panel actions apart](https://github.com/shrav-k/conduit/blob/077fa47ecd4d2172d4f9204c6fcbf0f43a4e2b9d/docs/proposals/ruling-68/README.md), and
-  [IN_FORCE.md topic 13's per-run rules](../../IN_FORCE.md#13-proof-the-build-experiments-and-measurement).
+  [IN_FORCE.md topic 13's per-run rules](../../docs/archive/IN_FORCE.md#13-proof-the-build-experiments-and-measurement).
   The source rules hold; M0's extension is proposed. Do not carry A70's comparison/bar, the
   S1 T3 reach-around rule, its T4/T5 better-baseline rule or its local name `project`.
 - **Ruled:** observed time and mistakes precede any numeric target (ruling 46, point 3).
@@ -138,7 +138,7 @@ author responds. No real personal data, credential or live organizational index 
 ## Vectors expected
 
 Every row is **proposed, for the owner's acceptance**; names are proposed, no vectors are written.
-All are safety vectors under [the tracker](../../docs/AUDIT.md#how-to-use-this-document) and ruling 68.
+All are safety vectors under [the tracker](../../docs/archive/AUDIT.md#how-to-use-this-document) and ruling 68.
 
 | ID / proposed name | Observation and cited promises | Safety promise |
 | --- | --- | --- |
@@ -192,7 +192,7 @@ the coordinator supplies the independent corpus/oracle and permission/failure co
 - **G3 — gap:** ACC-017 limits returned content through carried filters, but no current contract
   defines derived-content provenance, mixed-source visibility or cache reuse across callers and
   permission versions. Q3 must settle the chosen contract before a content oracle/vector is run.
-  [IN_FORCE.md topic 6](../../IN_FORCE.md#6-conduits-and-access) cites the general filter promises;
+  [IN_FORCE.md topic 6](../../docs/archive/IN_FORCE.md#6-conduits-and-access) cites the general filter promises;
   neither G2 nor G3 has a line marked spec pending. No task assumes an answer.
 
 ## Open for the owner

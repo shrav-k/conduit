@@ -60,7 +60,7 @@ Agent is shown a tool that every call of refuses. Registration (`registration.rs
 Conduit for a reserved operation, the core's included; it refuses a root-consumed Conduit from
 anyone but root under ACC-054 (`root_consumed`, `refuse_root_registration`).
 
-**Preservation tests** ([the tests](../AUDIT.md#preservation-tests); HOW-WE-WORK rule 1): 2, the
+**Preservation tests** ([the tests](../../HOW-WE-WORK.md#preservation-tests); HOW-WE-WORK rule 1): 2, the
 mark only refuses: it grants nothing, and each refusal is an access decision that can be
 inspected; 9, the restriction is opted into through the language, on the contract, and enforced
 by the engine, not mediated; 7, every refused registration, open and request leaves its records,

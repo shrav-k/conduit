@@ -431,7 +431,7 @@ coordinator's.
      Tests and fixtures may be read for shapes, as decision 2's text says; quote none of their
      tokens or addresses.
 
-4. **The probe** (027's rule "Code is Rust", from [AGENTS.md](../../AGENTS.md#rules)). A crate at
+4. **The probe** (027's rule "Code is Rust", from [AGENTS.md](https://github.com/shrav-k/conduit/blob/25e754009bf66da94ff590edeaf2e577e19b18de/AGENTS.md#rules)). A crate at
    `experiments/027-a5-sign-in/refresh-probe/`, with these files and no others: `Cargo.toml`,
    `Cargo.lock`, `rust-toolchain.toml`, `src/lib.rs`, `src/main.rs`, `src/bin/fake-app-server.rs`,
    `tests/probe.rs` and `tests/environment.rs`.

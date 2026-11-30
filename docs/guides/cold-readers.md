@@ -1,22 +1,17 @@
 # Instructions for cold readers
 
-For the owner's collaborators reading Conduit as the first build leaves it. Not binding: the
-[specification](../../spec/README.md) alone binds. Written on 2026-11-10 for the **Read** row of
-the [roadmap](../../ROADMAP.md#the-order-of-the-work), after step 3, and brought up to date on
-2026-11-12. Increments 1 to 3 are done. Increment 4 is open: both author runs completed T1 to T7
-with real clients but failed the owner's bar for authoring work. The simplification is ruled and
-written into `spec/` as batch 1; its build is in progress, and S1's rerun follows on it. A read before
-step 3 is finished can help, but the build may still change the text. Record which text you read.
+For the owner's collaborators reading Conduit's specification or the whole repository.
+Not binding: the [specification](../../spec/README.md) alone binds behavior. Record which text
+you read and which claims you checked.
 
 For a full review of the repository and of the progress so far, follow
 [the full review's instructions](full-review.md) instead.
 
 ## What to read
 
-Begin with [for the next reader](../AUDIT.md#for-the-next-reader). It sets the scope, the
-reading order and known open points. Judge safety and readiness by the tracker's
-[convergence rule and definition of unsafe](../AUDIT.md#how-to-use-this-document). Follow this
-order:
+Begin at [AGENTS.md](../../AGENTS.md#start-here), the one start point. Its index names the live
+documents, [what holds](../../AGENTS.md#what-holds) and the
+[rules of the work](../../HOW-WE-WORK.md). For a specification read, follow this order:
 
 1. The top [README](../../README.md), for what Conduit is and what exists.
 2. [spec/README.md](../../spec/README.md), then
@@ -24,60 +19,48 @@ order:
 3. The promises, in the specification's [contents order](../../spec/README.md#contents),
    checking the definitions, core contracts, schemas and examples they depend on.
 
-Read the head of `main` as the build leaves it, and record its commit ID and your date. Do not
-use `c4d7d33`, which round 6 read. If the owner assigns a narrower reading scope, state it in
-the report. For a whole-repository read, use the [documentation map](../README.md) to follow
-the entry points and supporting documents too. The [overview](../OVERVIEW.md) can help with
-the idea, but it cannot supply a rule missing from the promises. Consult earlier decisions
-when checking whether a finding is already known; they do not override `spec/`.
+Read the head of `main` and record its commit ID and your date. If the owner assigns a narrower
+reading scope, state it in the report. For a whole-repository read, use the
+[documentation map](../README.md) to follow the entry points and supporting documents too.
+The [overview](../OVERVIEW.md) can help with the idea, but it cannot supply a rule missing from
+the promises. Consult the [decision log](../decisions/log.md) when checking whether a finding
+is already known; a decision does not override `spec/`.
 
 Walk concrete situations where promises meet: access changing while work is in flight, a
 repeat after a lost result, retirement, and a secret crossing a provider boundary. Apply the
-next-reader section's safety test, including a procedure that conflicts with a safety promise.
-A passing vector tests its stated slice; it does not prove that the whole promise holds.
+[safety test below](#safety-and-readiness), including a procedure that conflicts with a safety
+promise. A passing vector tests its stated slice; it does not prove that the whole promise
+holds.
+
+## Safety and readiness
+
+Report every finding. Mark as unsafe any by which an engine that keeps every promise could
+grant access it should not, leak a secret, lose or repeat an effect, or report a wrong result,
+and any such conflict between a procedure and a safety promise (ruling 38, point 4).
+
+The specification's [status](../../spec/README.md#status) states the readiness criterion:
+agreement between the core, vectors and promises, and no unsafe finding in the latest round
+of readers. State the evidence you checked; this guide does not claim that the criterion is
+met.
 
 ## What is known to be open
 
-Use the [tracker's known open points](../AUDIT.md#known-to-be-open) as the index, rather than
-reporting an acknowledged limit again without a new situation. Its status statements may lag the
-build. As of 2026-11-12:
+Use the [roadmap](../../ROADMAP.md#the-order-of-the-work) for work still to do,
+[STANDING.md](../../engine/STANDING.md) for each promise's standing, and
+[CONFORMANCE.md](../../engine/CONFORMANCE.md) for the build's choices and limits. The
+[coverage manifest](../../conformance/manifest.yaml) records cases and gaps. Distinguish a
+missing implementation from an undecided language rule, and give a new concrete situation
+when reporting an acknowledged limit again.
 
-- The engine, vectors and a runnable shell exist. Use the
-  [roadmap's step 3](../../ROADMAP.md#the-order-of-the-work), the
-  [coverage manifest](../../conformance/manifest.yaml) and the build's
-  [conformance document](../../engine/CONFORMANCE.md) for current coverage and
-  implementation limits. A missing implementation is distinct from an undecided language rule.
-- The [build logs](https://github.com/shrav-k/conduit/blob/077fa47ecd4d2172d4f9204c6fcbf0f43a4e2b9d/docs/proposals/first-build/README.md) record decisions since round 6. For
-  example, increment 2 settled the reserved root `$defs` copy-key question and the two plain
-  protocol-error cases. Check the settlement before raising the old question again.
-- The [real-client closeout](https://github.com/shrav-k/conduit/blob/077fa47ecd4d2172d4f9204c6fcbf0f43a4e2b9d/docs/proposals/first-build/increment-3/closeout-results-2026-11-10.md)
-  records T1, T2 and T7 and carries unshown checks forward. Access is mediated, and Codex's home
-  instructions still leak (finding 3-07). The sign-in flow of
-  [ruling 49](https://github.com/shrav-k/conduit/blob/077fa47ecd4d2172d4f9204c6fcbf0f43a4e2b9d/docs/proposals/ruling-49/README.md) is in `spec/` (orders 038a and 038c), but neither
-  it nor each Agent's separate home is built: their orders, 050, 048a, 048b and 051b, are not yet
-  written. A ruling is not evidence that its specification or implementation changes have been
-  made.
-- [IN_FORCE.md](../../IN_FORCE.md) lists a decision as *spec pending*, naming its batch or
-  order, until it is written into the specification. Batch 1 (orders 036a to 038c) wrote the
-  short form, the Fleet family, refusals, pending actions, sign-in and enrollment, after the
-  [language-shape investigation](https://github.com/shrav-k/conduit/blob/077fa47ecd4d2172d4f9204c6fcbf0f43a4e2b9d/docs/proposals/language-shape/README.md) and the owner's
-  [Project direction](https://github.com/shrav-k/conduit/blob/077fa47ecd4d2172d4f9204c6fcbf0f43a4e2b9d/docs/proposals/owner-direction/2026-11-10-projects.md); batch 2 is not
-  on `main`. Do not read a proposal that `spec/` does not hold as an existing rule, nor a written
-  promise as built: the [contents](../../spec/README.md#contents) show which files have no
-  vectors yet, among them `sections.yaml` and `pending.yaml`.
-- The [increment 4 log](../implementation/first-build/log-increment-4.md) distinguishes the fixes
-  from orders 025 to 028 from open findings. In particular, 4-06 is settled as parallel model
-  work within the parent Agent's access; 4-03 retains SUB-010's submission rule, and relative
-  values stay ([ruling 52's later answer](https://github.com/shrav-k/conduit/blob/077fa47ecd4d2172d4f9204c6fcbf0f43a4e2b9d/docs/proposals/ruling-52/README.md#later-answers),
-  2026-11-12); 4-08's explicit refusals are promises (ACC-056, IFC-050, OPS-023). Turn deadlines
-  (4-12) closed on 2026-11-12, and order 070 removed the whole-state copies of 4-18 except
-  registration's four, to which order 042 then added two. The form of ended conditions (4-17)
-  remains open. Both measured author runs failed the bar for authoring work.
+Check the [decision log](../decisions/log.md) and the
+[specification's status](../../spec/README.md#status) for accepted decisions still to be
+written. A ruling is not evidence that its specification or implementation changes have been
+made. The [increment 4 log](../implementation/first-build/log-increment-4.md) is a historical
+record of build findings and settlements; use the current standing and conformance documents
+to check whether a limitation still applies.
 
-The deliberate limits of v0, including the two delegation limits, remain in the
-[specification's limits](../../spec/README.md#limits-of-this-version). No round so far was
-clean; the next-reader section explains how the readiness gate is judged. This guide does
-not reassess that gate.
+The deliberate limits of this version remain in the
+[specification's limits](../../spec/README.md#limits-of-this-version).
 
 ## The protocol
 
@@ -179,15 +162,17 @@ the example of the form. At the top, give your date, commit ID, scope and what y
 not check. For each finding give:
 
 - A unique ID, severity and a short title. Distinguish wrong, undetermined and misleading;
-  mark unsafe cases and safety-critical contradictions explicitly, as the tracker asks.
+  mark unsafe cases and safety-critical contradictions explicitly using the
+  [safety test](#safety-and-readiness).
 - The file and line, promise IDs where applicable, and short exact quotes of the text at issue.
 - A concrete situation showing the problem and the strongest counterargument you found.
 - The least change that fixes it, and any cost or choice it leaves for the owner.
 
 Report unclear entry text as well as defects in promises. Separate observed results from
 reasoning and proposed tests. Keep recommendations pending: the owner rules, or the
-coordinator decides under ruling 37. Findings go to `spec/` with fragments under `spec/changes/`,
-the decision log, ROADMAP.md or work orders. Round 6's
+coordinator decides under
+[the authority rules](../../HOW-WE-WORK.md#2-who-decides-and-who-does). Findings go to `spec/`
+with fragments under `spec/changes/`, the decision log, ROADMAP.md or work orders. Round 6's
 [decisions](https://github.com/shrav-k/conduit/blob/077fa47ecd4d2172d4f9204c6fcbf0f43a4e2b9d/docs/proposals/reaudit/round-6/DECISIONS.md) show that separate step.
 
 ## What not to do
@@ -199,6 +184,5 @@ for repository rules; do not read credentials or change the owner's configuratio
 
 ## How long it takes
 
-The next-reader instructions and round 6's reports give no elapsed reading time or fixed
-duration. There is no recorded estimate to promise here. State your coverage and any part
-left unread when handing over the report.
+This guide promises no fixed reading duration. State your coverage and any part left unread
+when handing over the report.

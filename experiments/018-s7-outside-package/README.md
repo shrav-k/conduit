@@ -56,7 +56,7 @@ Label selectors replaced “location needs” in [ruling 41, item 8a](https://gi
    rejects its instance. A filter aimed at the unchanged plain server is not instantiated.
    Compare diagnostics and absence of execution with PLC-007, PLC-025 and CON-022.
 6. **P6 — accepted by the owner:** the package-authoring check includes a non-Rust implementation
-   ([IN_FORCE.md topic 14](../../IN_FORCE.md#14-publication-and-organization), ruling 47).
+   ([IN_FORCE.md topic 14](../../docs/archive/IN_FORCE.md#14-publication-and-organization), ruling 47).
    Retain an installation/use record and its implementation language. This is a publication
    check building on S7, **not a condition of v0**; its location is Q4's answer below.
 
@@ -116,7 +116,7 @@ synthetic fixture through each D01 variant; the plugin returns that fixture dete
   [increment-4 plan](../../docs/implementation/first-build/measurement-plan.md) models the evidence ledger.
 - **Ruled counting:** carry [ruling 63's line count](https://github.com/shrav-k/conduit/blob/077fa47ecd4d2172d4f9204c6fcbf0f43a4e2b9d/docs/proposals/ruling-63/README.md),
   with [ruling 68 R1's panel actions apart](https://github.com/shrav-k/conduit/blob/077fa47ecd4d2172d4f9204c6fcbf0f43a4e2b9d/docs/proposals/ruling-68/README.md), and the
-  per-run rules of [IN_FORCE.md topic 13](../../IN_FORCE.md#13-proof-the-build-experiments-and-measurement).
+  per-run rules of [IN_FORCE.md topic 13](../../docs/archive/IN_FORCE.md#13-proof-the-build-experiments-and-measurement).
   These source rules hold; M0's extension to S7 is proposed. No A70 comparison/bar, S1 T3
   reach-around rule, T4/T5 better-baseline rule or local name `project` is carried.
 - **Ruled:** record observed time and mistakes before setting any numeric target (ruling 46,
@@ -133,7 +133,7 @@ synthetic fixture through each D01 variant; the plugin returns that fixture dete
 ## Vectors expected
 
 Every row is **proposed, for the owner's acceptance**; names are proposed, not created vectors.
-Safety follows [the tracker's definition](../../docs/AUDIT.md#how-to-use-this-document) and ruling 68.
+Safety follows [the tracker's definition](../../docs/archive/AUDIT.md#how-to-use-this-document) and ruling 68.
 
 | ID / proposed name | Observation and promises | Safety; safety promise |
 | --- | --- | --- |
@@ -186,7 +186,7 @@ an isolated brief and capture of synthetic argv. Q4 must precede any non-Rust co
 ## What `spec/` does not yet decide
 
 - **G1 — gap:** MAN-010 rejects a name matching multiple arguments; no promise binds one
-  occurrence or its several values via `isRepeated`. [IN_FORCE.md topic 11](../../IN_FORCE.md#11-the-implementation-interface-providers-hooks-and-items)
+  occurrence or its several values via `isRepeated`. [IN_FORCE.md topic 11](../../docs/archive/IN_FORCE.md#11-the-implementation-interface-providers-hooks-and-items)
   marks this **Open**, not spec pending. S7 records the real need; no task assumes a new binding.
 - The non-Rust implementation's location is a repository/owner decision, not missing language:
   topic 14 accepts the publication check while topic 13 and AGENTS.md keep this repository's code Rust.

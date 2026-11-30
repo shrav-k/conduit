@@ -28,7 +28,7 @@ bytes PKG-004's digest is over. ENR-010 fixes each node's `kubernetes.io/os` and
 no-case ratchet holds; the engine order adds the cases. The model account needs no row: PRV-007
 and PRV-019 stand `text changed, not rerun`, the others are `language`.
 
-**Preservation tests** ([the tests](../AUDIT.md#preservation-tests); HOW-WE-WORK rule 1): 3, a
+**Preservation tests** ([the tests](../../HOW-WE-WORK.md#preservation-tests); HOW-WE-WORK rule 1): 3, a
 shared thing is owned once: one archive and digest, the engine's copy the one source carried; 4,
 nothing assumes a vendor's agent: any package may ship per-platform programs. None at risk.
 

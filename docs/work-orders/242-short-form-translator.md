@@ -42,7 +42,7 @@ porting [experiment 011](../../experiments/011-short-form-spike/README.md)'s spi
 with strings, not rule IDs at authored places, and predates order 217's cuts: it is prior art,
 not a source.
 
-**Preservation tests** ([the tests](../AUDIT.md#preservation-tests); HOW-WE-WORK rule 1): serves 2,
+**Preservation tests** ([the tests](../../HOW-WE-WORK.md#preservation-tests); HOW-WE-WORK rule 1): serves 2,
 since every Conduit a sectioned document makes is a standalone framed Conduit, inspected and
 closed as any other, and 6, since translation sets up, opens, retires and repeats nothing
 (SCT-003, SCT-015). None at risk: a Resource keeps its one Pool owner (test 3).

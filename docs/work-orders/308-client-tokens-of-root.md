@@ -23,7 +23,7 @@ UI's as a secret Resource (DEC-109). DEC-128: "No mark; models get own Interface
 root's helper token, "Keep it for now", its risk documented. DEC-131: "Plain http on loopback
 (Recommended)", the risk while the engine is down documented. DEC-075: a client adds no rule.
 
-**Preservation tests** ([the tests](../AUDIT.md#preservation-tests); HOW-WE-WORK rule 1): 2,
+**Preservation tests** ([the tests](../../HOW-WE-WORK.md#preservation-tests); HOW-WE-WORK rule 1): 2,
 removing a client revokes its token; 7, records name the client; 8, its Interface holds the
 grants. At risk: 2, a client's token never expires (DEC-125) and root's own ends only with the
 store (DEC-129), both stated as gaps; 5, two more management actions reserved to root

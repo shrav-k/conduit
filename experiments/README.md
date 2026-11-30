@@ -49,7 +49,7 @@ the [archive index](../docs/archive/README.md#removed-from-the-tree) links their
 Keep draft syntax, static checks, synthetic tests and tests against live providers distinct.
 Never present an expected outcome as a result. A result that contradicts a promise is raised
 with a concrete counterexample; the fix is a change to the specification, which needs an owner
-ruling logged in the [plan audit](../docs/AUDIT.md#ruling-log). New experiments follow the same
+ruling logged in the [plan audit](../docs/archive/AUDIT.md#ruling-log). New experiments follow the same
 pattern, in their own directory, and state no rules of their own.
 
 ## Evidence for v0

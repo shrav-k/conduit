@@ -1,7 +1,6 @@
 # Changes to the specification
 
-Status: draft, not yet in force; [the decisions' README](../docs/decisions/README.md) says what
-holds until it is. This file adds no behavior: [`spec/`](README.md) binds alone.
+Status: in force (DEC-187). This file adds no behavior: [`spec/`](README.md) binds alone.
 
 The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Each change to `spec/`
 adds its lines to a fragment of its own under `spec/changes/`, such as

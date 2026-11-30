@@ -329,6 +329,18 @@ class DecisionTests(unittest.TestCase):
         self.append("docs/proposals/ruling-1/README.md", "A revision.\n")
         self.assertNotIn(": no third copy:", self.run_main())
 
+    def test_third_copy_follows_the_archived_file(self):
+        self.undraft()
+        original = (self.root / "IN_FORCE.md").read_text(encoding="utf-8")
+        self.write("docs/archive/IN_FORCE.md", original + "- Another bullet\n")
+        self.remove("IN_FORCE.md")
+        self.assertIn("error: docs/archive/IN_FORCE.md: no third copy:", self.run_main(1))
+        self.write("docs/archive/IN_FORCE.md", original)
+        self.assertNotIn(": no third copy:", self.run_main())
+        self.base = self.commit()
+        self.append("docs/archive/IN_FORCE.md", "- Another bullet\n")
+        self.assertIn("error: docs/archive/IN_FORCE.md: no third copy:", self.run_main(1))
+
     def test_caps_agents_151_fails_after_150(self):
         self.append("AGENTS.md", "one\n")
         self.assertIn("error: AGENTS.md: cap: 151 lines exceeds 150", self.run_main(1))

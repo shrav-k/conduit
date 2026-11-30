@@ -118,7 +118,7 @@ the carrier is the failed result's `content`, stated as such:
   call unknown under IFC-010, and no sign-in action is raised from the turn (V28's scenario, less
   its silence: the caller reads the class). The lapse is found at the instance's next account check
   (PND-005's first two triggers, PND-011). So for a lapse found in a turn,
-  [IN_FORCE.md](../../IN_FORCE.md)'s "A lapsed login raises PND-005, and model work reports
+  [IN_FORCE.md](../archive/IN_FORCE.md)'s "A lapsed login raises PND-005, and model work reports
   unavailable naming that action" waits for that check, a tension V28 and
   [order 171b](https://github.com/shrav-k/conduit/blob/b49e8629b087a32f903214ffb517810ab84c471c/docs/work-orders/171b-sign-in-return-and-holds.md) record as standing; the keyed alternative would
   meet it. The coordinator puts this choice on

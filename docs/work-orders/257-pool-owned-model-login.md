@@ -35,7 +35,7 @@ turns it off, DEC-047); `.claude.json` and the `/usage` totals (DEC-047 measures
 per-session files such as `file-history/`, readable by every Agent of the home (PRV-029, DL16); and
 any Agent's tools can sign the account out (ruling 70). DEC-042 accepted that cost.
 
-**Preservation tests** ([the tests](../AUDIT.md#preservation-tests); HOW-WE-WORK rule 1): serves
+**Preservation tests** ([the tests](../../HOW-WE-WORK.md#preservation-tests); HOW-WE-WORK rule 1): serves
 3, one login per account per machine, a Pool's, never copied; 4, any Type that signs in serves;
 6, a call the fallback holds back reports unavailable, never queued. At risk, 2: the login place,
 like `runtime`, is fixed configuration, not a Conduit, authorized by the Resource's Pool

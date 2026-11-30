@@ -38,7 +38,7 @@ one file of other code in the tree (the start check counts it).
 It prints "submit registered templates only" but checks nothing beyond the exit codes. No gate or
 CI job runs it. It ran once, in order 143, on 2026-11-12.
 
-**Preservation tests served** ([the tests](../AUDIT.md#preservation-tests);
+**Preservation tests served** ([the tests](../../HOW-WE-WORK.md#preservation-tests);
 [ruling 92](https://github.com/shrav-k/conduit/blob/077fa47ecd4d2172d4f9204c6fcbf0f43a4e2b9d/docs/proposals/ruling-92/README.md), point 1): 6, nothing starts model work or repeats
 an effect implicitly. The test asserts what the script only printed: registering the templates
 of an effect server dispatches nothing to it. No other test is at risk: no promise, case or

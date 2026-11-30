@@ -17,20 +17,10 @@ package is `conduit-loader`; the pure `conduit-core` in [crates/core](crates/cor
 the `conduit-shell` library with its `conduit` binary in [crates/shell](crates/shell);
 and the `conduit-model-check` tests in [crates/model-check](crates/model-check/README.md).
 
-State on 2026-11-10: increment 1, the loader, was done on 2026-11-09; increment 2, S1 whole on
-the pure core by vectors, and increment 3, the shell, were done on 2026-11-10. The shell ran
-real Claude Code and Codex as Agents through T1, T2 and T7; the
-[closeout results](https://github.com/shrav-k/conduit/blob/077fa47ecd4d2172d4f9204c6fcbf0f43a4e2b9d/docs/proposals/first-build/increment-3/closeout-results-2026-11-10.md)
-separate what was shown from what was not. Increment 4 is in progress: both the
-[coordinator](https://github.com/shrav-k/conduit/blob/077fa47ecd4d2172d4f9204c6fcbf0f43a4e2b9d/docs/proposals/first-build/increment-4/coordinator-run-2026-11-10.md) and
-[fresh author](https://github.com/shrav-k/conduit/blob/077fa47ecd4d2172d4f9204c6fcbf0f43a4e2b9d/docs/proposals/first-build/increment-4/fresh-author-run-2026-11-10.md)
-completed T1 to T7 with real clients, writing 332 and 646 lines against the baseline's 64.
-Both failed the owner's bar for authoring work. Orders 025 to 028 supplied change operations and
-command fixes; the [log](../docs/implementation/first-build/log-increment-4.md) records their limits.
-Rulings 49 to 54 await specification changes while the language's shape and Projects are
-settled, before simplification is built and S1 rerun. The sections below describe the
-implemented slice as of 2026-11-10, distinguishing
-each order's tests from that later closeout; they do not claim whole-language conformance.
+Where the engine stands is generated, not narrated: [STANDING.md](STANDING.md) gives each
+promise's standing, [CONFORMANCE.md](CONFORMANCE.md) each choice and limit, and the
+[roadmap](../ROADMAP.md) the work still to do. The sections below describe the code; they do not
+claim whole-language conformance.
 
 ## The core's boundary
 
@@ -176,11 +166,9 @@ specification from `../spec/`, so they run inside a checkout of this repository.
 For real Agents, follow [live S1](examples/s1/README.md): build and pack both Agent packages,
 set their host archive digests in a copy of the project, prepare the shared and history
 directories, start `serve`, then explicitly install the dependencies and submit the project.
-Claude Code and Codex must be installed, on the runner's PATH and signed in. As of the 2026-11-10 closeout they use the owner's shared logins;
-setup starts wrappers only, and each `conduit call` to a turn tool starts model work explicitly.
-The owner's [setup guides](../docs/guides/README.md) prepare later experiments. The separate
-homes and engine-mediated sign-in of [ruling 49](https://github.com/shrav-k/conduit/blob/077fa47ecd4d2172d4f9204c6fcbf0f43a4e2b9d/docs/proposals/ruling-49/README.md) are
-pending as of 2026-11-10, not prerequisites already supplied by this shell.
+Claude Code and Codex must be installed, on the runner's PATH and signed in.
+Setup starts wrappers only, and each `conduit call` to a turn tool starts model work explicitly.
+The owner's [setup guides](../docs/guides/README.md) prepare later experiments.
 
 ## The shell's store, runner and command line (I3-01/02/03)
 

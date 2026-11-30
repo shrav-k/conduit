@@ -47,7 +47,7 @@ step 15, the first `stop` step, with `unsupported core input`; `engine/STANDING.
 still required ("Not built; order 411 builds OPS-037."). The coordinator restarts the dogfood's
 `serve` with a restart script outside this repository, which waits for no call.
 
-**Preservation tests** ([the tests](../AUDIT.md#preservation-tests); HOW-WE-WORK rule 1), as order
+**Preservation tests** ([the tests](../../HOW-WE-WORK.md#preservation-tests); HOW-WE-WORK rule 1), as order
 410 gives them: 6, a call cut at the end of the grace period ends unknown, never failed, and is
 not dispatched again without a repeat (IMP-007, OPS-012); a setup or retirement cut ends as a
 cancellation ends it (OPS-027); 2, every request a stopping engine still takes is decided as any

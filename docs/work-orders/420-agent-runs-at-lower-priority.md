@@ -36,7 +36,7 @@ are relative programs, which `provider-local-process` does not run (PRV-007; it 
 `run.v2`). So this order lowers nothing in the dogfood by itself; What follows names the steps
 that move the Agents. The gate is not Conduit's: it is untouched.
 
-**Preservation tests** ([the tests](../AUDIT.md#preservation-tests); HOW-WE-WORK rule 1): 4,
+**Preservation tests** ([the tests](../../HOW-WE-WORK.md#preservation-tests); HOW-WE-WORK rule 1): 4,
 nothing assumes a particular vendor's agent: the setting is a provider's, for any instance; 6,
 nothing starts model work or repeats an effect implicitly: a priority starts, stops and restarts
 nothing, and a refused run is not retried; 7, everything is attributable: nothing changes in a

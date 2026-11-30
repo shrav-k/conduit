@@ -33,7 +33,7 @@ its first failing test binary. The gate records no load, so load's share of the 
 inferred, not measured. The coordinator's research names this order's options G3b and G3; G1, G2 and the rest
 are not (see "Not in this order").
 
-**Preservation tests** ([the tests](../AUDIT.md#preservation-tests); HOW-WE-WORK rule 1): none
+**Preservation tests** ([the tests](../../HOW-WE-WORK.md#preservation-tests); HOW-WE-WORK rule 1): none
 served and none at risk. The order changes no promise, engine code, package or case, and cuts no
 check: a stopped run is a FAIL, and a PASS still needs every required row run and passed.
 

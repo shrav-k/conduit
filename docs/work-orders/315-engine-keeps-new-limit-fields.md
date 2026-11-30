@@ -37,7 +37,7 @@ whole in its end record and, per instance in `State`'s `limit_observations`, a `
 earlier `false`, and `limits::status` gives no `signals`, so `requests-limits-signals` fails at
 its step 18. No package in the tree sends a limits member.
 
-**Preservation tests** ([the tests](../AUDIT.md#preservation-tests); HOW-WE-WORK rule 1): 7,
+**Preservation tests** ([the tests](../../HOW-WE-WORK.md#preservation-tests); HOW-WE-WORK rule 1): 7,
 each signal names the record source, instance and invocation that reported it; 6, no inspection
 starts a call to fill it, and nothing depends on it (IFC-053); 4, the engine keeps what a package
 reported and reads no client's field. None at risk: only an inspection's `limits` gains members.

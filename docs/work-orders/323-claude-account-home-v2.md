@@ -62,7 +62,7 @@ and `usageRead: when-stale` is offered. And the seat's extra usage is on with no
 of the seat's own: once included usage is spent, a turn there bills the organization's credits.
 The seat's `paidUsage` must refuse, which decision 4 enforces once root declares it.
 
-**Preservation tests** ([the tests](../AUDIT.md#preservation-tests); HOW-WE-WORK rule 1): 1, an
+**Preservation tests** ([the tests](../../HOW-WE-WORK.md#preservation-tests); HOW-WE-WORK rule 1): 1, an
 Agent is a participant: no lever, report or read reaches an Agent's turn, and every Agent launch
 stays byte for byte (DEC-120); 3, a shared thing is owned once: the read runs in the login's one
 account home, copies no credential and adds no per-Agent copy, and each machine's login is its

@@ -22,7 +22,7 @@ Conduit's keys, goes out undeclared. A conforming package, like 229's, refuses i
 test `keyed_hooks_read_plain_per_call` asserts, near line 2762, that the declaration is absent
 for a non-plain command setup hook. That assertion encodes the defect, since `spec/` binds.
 
-**Preservation tests served** ([the tests](../AUDIT.md#preservation-tests); ruling 92 point 1):
+**Preservation tests served** ([the tests](../../HOW-WE-WORK.md#preservation-tests); ruling 92 point 1):
 4, nothing assumes a particular vendor's agent (an implementation that checks the declaration, as
 the git package does, works like any other); and 7, everything is attributable (a call withheld
 for a missing extension is recorded with the extension named).

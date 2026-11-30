@@ -75,7 +75,7 @@ another call before, is dispatched; and `requests-admission-warning` at step 18,
 dispatch record holds no `admissionWarning`. `engine/STANDING.md` gives PND-016 and IFC-054 each
 `7 | 5`.
 
-**Preservation tests** ([the tests](../AUDIT.md#preservation-tests); HOW-WE-WORK rule 1): 6, a
+**Preservation tests** ([the tests](../../HOW-WE-WORK.md#preservation-tests); HOW-WE-WORK rule 1): 6, a
 held call is never queued, resumed or dispatched later, the hold starts no model work and no ask
 of its own, and the engine never stops or cancels a dispatched call for the guard (DEC-120); 1,
 the hold decides only on what the login's package reported, `admit` alone, and nothing of it

@@ -32,7 +32,7 @@ approach -> "Git is the archive (Rec.)"
 hash list of archived files is built: `tools/check_docs.py` already checks each permalink's
 commit, path and anchor.
 
-**Preservation tests** ([the tests](../AUDIT.md#preservation-tests);
+**Preservation tests** ([the tests](../../HOW-WE-WORK.md#preservation-tests);
 [ruling 92](https://github.com/shrav-k/conduit/blob/077fa47ecd4d2172d4f9204c6fcbf0f43a4e2b9d/docs/proposals/ruling-92/README.md), point 1): none served and none at risk. The order
 changes no promise, engine code, package or case. It keeps the record that ties each change to
 `spec/` to an owner's decision, and stops a promise losing its case unnoticed.
@@ -124,7 +124,7 @@ yours: list it under `own_choices`.
       word).
 
    Why: each needs a home that is a draft today.
-   [AGENTS.md "Where things go"](../../AGENTS.md#where-things-go) still writes a ruling's record
+   [AGENTS.md "Where things go"](https://github.com/shrav-k/conduit/blob/25e754009bf66da94ff590edeaf2e577e19b18de/AGENTS.md#where-things-go) still writes a ruling's record
    under `docs/proposals/` and its lines into `IN_FORCE.md`; `spec/CHANGES.md` says it is a
    draft; and `HOW-WE-WORK.md` is change 5's to write (its two lines under section 3 cite no
    decision today).

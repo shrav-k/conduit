@@ -40,7 +40,7 @@ side.
    digests it keeps; the core's State holds the digest alone.
 6. The conformance runner's record checks (its `records.rs`) name `run.v1`, not `run.v2`.
 
-**Preservation tests** ([the tests](../AUDIT.md#preservation-tests); HOW-WE-WORK rule 1): 3, a
+**Preservation tests** ([the tests](../../HOW-WE-WORK.md#preservation-tests); HOW-WE-WORK rule 1): 3, a
 shared thing is owned once: the call carries the one kept copy, by its digest, and the node's
 program is chosen from it; 7, everything is attributable: each `run.v2` call is a recorded
 provider call naming its instance; 6, nothing repeats an effect implicitly: `run.v2` is asked only

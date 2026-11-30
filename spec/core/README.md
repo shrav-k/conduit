@@ -505,10 +505,11 @@ Sign-in hooks are required by a Type stating signIn, implemented by its selected
 and run only as parts for the initiating Interface's caller and filters (CTR-013).
 
 inspect.v1 adds status.pending and list.v1 adds pending for Interfaces at which an action
-is raised (PND-002). Codes and fingerprints are never serialized in these views or other
-wire messages. The engine shows them in its own panel and records them with the answer.
-The URL exchange is IFC-049: integrity-protected requestState, retries that poll, and
-URL capability errors -32021. No completion notification drives a hook.
+is raised (PND-002). Codes and fingerprints are never serialized in these views or any
+wire message but the evidence read, which gives them only to an admitted client of root;
+the engine records them with the answer (PND-017). The URL exchange is IFC-049:
+integrity-protected requestState, retries that poll, and URL capability errors -32021. No
+completion notification drives a hook.
 
 A Type states literal logins in signIn.logins under CTR-013, exported as sign-in-login.v1.
 Their package or submission digest pins them. Client IDs shared with Types held at another

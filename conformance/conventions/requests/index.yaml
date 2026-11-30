@@ -860,6 +860,18 @@
       "safety_rows": []
     },
     {
+      "id": "requests-sign-in-device-code",
+      "case": "conventions/requests/sign-in-device-code/case.yaml",
+      "promises": [
+        "PND-005",
+        "PND-004",
+        "PND-017",
+        "IFC-049",
+        "IFC-025"
+      ],
+      "safety_rows": []
+    },
+    {
       "id": "requests-sign-in-fixed-port",
       "case": "conventions/requests/sign-in-fixed-port/case.yaml",
       "promises": [

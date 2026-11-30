@@ -304,3 +304,11 @@
     person's completion, and the 60 seconds after an ask that gave no report are
     PND-016's, not this item's. Vectors supply clock input rather than relying on
     elapsed wall time.
+
+- id: DL22
+  subject: The evidence read
+  document: >-
+    Where the evidence read of PND-017 is served, beside the engine's protocol endpoint at
+    the address where a client token is accepted; how a request names the action; the form
+    of what it gives, such as a JSON object holding evidence-item.v1 items; and the form
+    of its refusals.

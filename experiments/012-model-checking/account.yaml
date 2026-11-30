@@ -1470,7 +1470,8 @@
     cannot be kept when it occurs is kept late, under REC-007. R1 checks recording at creation and was not rerun
     against late recording.
     Order 410 (DEC-176) adds the two records of the stop to its when; R1 was not rerun.
-    Work order 308 added the records export read to its when; R1 was not rerun against it.'
+    Work order 308 added the records export read to its when; R1 was not rerun against it.
+    Work order 309 added the evidence read to its when; R1 was not rerun against it.'
 - id: REC-002
   class: safety
   standing: static

@@ -438,9 +438,11 @@ metadata:
   name: sign-in-login.v1
   description: >-
     One literal login a Type states under CTR-013, pinned with its contract. No value is a
-    pointer into configuration. Device uses the service's verification page and the panel's
-    code (RFC 8628); redirect uses loopback (RFC 8252); page returns an opaque code; service
-    completes through its own HTTPS page. Nothing returns through Conduit for device or service.
+    pointer into configuration. Device uses the service's verification page and a user
+    code that an admitted client of root shows, or that the program shows on its node (RFC
+    8628); redirect uses loopback (RFC 8252); page returns an opaque code; service
+    completes through its own HTTPS page. Nothing returns through Conduit for device or
+    service.
 spec:
   type: object
   properties:

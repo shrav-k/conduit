@@ -452,28 +452,29 @@
     machine it reports.
   observable: >-
     These are the well-known labels of Kubernetes, so `kubernetes.io/os: linux` and
-    `kubernetes.io/arch: arm64` mean on every machine provider what they mean on a Kubernetes
-    Node. For a pending machine its labels are exactly the three descriptive ones plus those
-    its enrollment named, bound by the provider (ENR-002, ENR-006). A node's labels are fixed
-    at admission, or first start for local; a later report changes none and adds a condition
-    where they differ (ENR-010). A Linux environment inside another operating system, such as
-    WSL2 on Windows, reports linux for kubernetes.io/os. A cloud's API that reports a server
-    deleted is such knowledge, and silence is not: a machine that is only cut off may come
-    back with its runs, as Kubernetes warns that deleting a Pod by force on silence can
-    duplicate a Pod that is still running, and what a machine reported gone retires is
-    PLC-024. One that the provider cannot reach is `unreachable`, and one that a report omits
-    counts as unreachable, under PLC-023. A report that gives one hostname or one id twice is
-    not used, and counts as a report not received, under DL5. The engine's own machine
-    provider reports the machine the engine runs on, reachable, under the engine's own
-    hostname, under PLC-026. How often the engine asks is DL5 of the implementation-defined
-    list; what a machine reported unreachable means is PLC-023, and what one reported gone
-    retires is PLC-024. A machine whose canonical name is longer is reported under a name that
-    fits, as its provider's contract states, such as the part before the first dot, which RFC
-    1035 keeps to 63 characters as a DNS label. The engine's own machine provider reports the
-    engine's own hostname, under PRV-003, so an engine whose operating system's hostname is
-    longer is configured with another, under PLC-026 and DL5. A machine joins pending, gets no
-    node until admission, and is never a placement while pending (ENR-004). The provider's
-    evidence reaches only root's panel and answer record (PND-008).
+    `kubernetes.io/arch: arm64` mean on every machine provider what they mean on a
+    Kubernetes Node. For a pending machine its labels are exactly the three descriptive
+    ones plus those its enrollment named, bound by the provider (ENR-002, ENR-006). A
+    node's labels are fixed at admission, or first start for local; a later report changes
+    none and adds a condition where they differ (ENR-010). A Linux environment inside
+    another operating system, such as WSL2 on Windows, reports linux for kubernetes.io/os.
+    A cloud's API that reports a server deleted is such knowledge, and silence is not: a
+    machine that is only cut off may come back with its runs, as Kubernetes warns that
+    deleting a Pod by force on silence can duplicate a Pod that is still running, and what
+    a machine reported gone retires is PLC-024. One that the provider cannot reach is
+    `unreachable`, and one that a report omits counts as unreachable, under PLC-023. A
+    report that gives one hostname or one id twice is not used, and counts as a report not
+    received, under DL5. The engine's own machine provider reports the machine the engine
+    runs on, reachable, under the engine's own hostname, under PLC-026. How often the
+    engine asks is DL5 of the implementation-defined list; what a machine reported
+    unreachable means is PLC-023, and what one reported gone retires is PLC-024. A machine
+    whose canonical name is longer is reported under a name that fits, as its provider's
+    contract states, such as the part before the first dot, which RFC 1035 keeps to 63
+    characters as a DNS label. The engine's own machine provider reports the engine's own
+    hostname, under PRV-003, so an engine whose operating system's hostname is longer is
+    configured with another, under PLC-026 and DL5. A machine joins pending, gets no node
+    until admission, and is never a placement while pending (ENR-004). The provider's
+    evidence reaches only the evidence read and the answer record (PND-008, PND-017).
 
 - id: PRV-015
   layer: convention

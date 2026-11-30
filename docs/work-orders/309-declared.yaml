@@ -1,0 +1,4 @@
+# Added case for work order 309.
+- name: requests-sign-in-device-code
+  kind: added
+  cases: [requests-sign-in-device-code]

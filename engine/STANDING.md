@@ -43,10 +43,10 @@ Each number counts promises. The last row counts those whose Engine source is no
 | Promises | language | convention | interface | all |
 | --- | ---: | ---: | ---: | ---: |
 | case passes | 156 | 166 | 31 | 353 |
-| expected failure | 0 | 6 | 0 | 6 |
+| expected failure | 0 | 6 | 2 | 8 |
 | reason, no case | 49 | 17 | 1 | 67 |
-| no case, no reason | 22 | 63 | 19 | 104 |
-| all | 227 | 252 | 51 | 530 |
+| no case, no reason | 22 | 63 | 18 | 103 |
+| all | 227 | 252 | 52 | 531 |
 | named in engine source | 163 | 180 | 34 | 377 |
 
 ## The promises
@@ -173,7 +173,7 @@ Each number counts promises. The last row counts those whose Engine source is no
 | IFC-021 | interface | must | 2 | 0 | cases | core | case passes |
 | IFC-022 | interface | must | 3 | 0 | cases | core | case passes |
 | IFC-023 | interface | may | 0 | 0 | reason | none | reason, no case |
-| IFC-025 | interface | must | 37 | 1 | cases | loader, core | case passes |
+| IFC-025 | interface | must | 38 | 2 | cases | loader, core | case passes |
 | IFC-026 | interface | must | 4 | 0 | outside | core, shell | case passes |
 | IFC-027 | interface | must | 4 | 0 | outside | core | case passes |
 | IFC-028 | interface | must | 4 | 0 | cases | core | case passes |
@@ -194,7 +194,7 @@ Each number counts promises. The last row counts those whose Engine source is no
 | IFC-045 | interface | must | 1 | 0 | reason | core, shell | case passes |
 | IFC-046 | interface | must | 21 | 0 | cases | core | case passes |
 | IFC-047 | interface | must | 2 | 0 | outside | core | case passes |
-| IFC-049 | interface | must | 7 | 0 | outside | core, shell | case passes |
+| IFC-049 | interface | must | 8 | 1 | outside | core, shell | case passes |
 | IFC-050 | interface | must | 4 | 0 | outside | core | case passes |
 | IFC-051 | interface | must | 2 | 1 | outside | core, shell | case passes |
 | IFC-052 | interface | must | 2 | 0 | outside | core | case passes |
@@ -420,8 +420,8 @@ Each number counts promises. The last row counts those whose Engine source is no
 | PND-001 | convention | must | 4 | 0 | outside | core | case passes |
 | PND-002 | convention | must | 3 | 0 | outside | core | case passes |
 | PND-003 | convention | must | 5 | 0 | outside | core | case passes |
-| PND-004 | interface | must | 0 | 0 | outside | core | no case, no reason |
-| PND-005 | convention | must | 10 | 0 | outside | core, shell | case passes |
+| PND-004 | interface | must | 1 | 1 | outside | core | expected failure |
+| PND-005 | convention | must | 11 | 1 | outside | core, shell | case passes |
 | PND-006 | convention | must | 3 | 0 | outside | core | case passes |
 | PND-007 | convention | must | 1 | 0 | outside | core | case passes |
 | PND-008 | convention | must | 0 | 0 | outside | none | no case, no reason |
@@ -432,6 +432,7 @@ Each number counts promises. The last row counts those whose Engine source is no
 | PND-013 | convention | must | 4 | 0 | outside | core, shell | case passes |
 | PND-014 | convention | must not | 2 | 0 | outside | core, shell | case passes |
 | PND-016 | convention | must | 7 | 1 | outside | core | case passes |
+| PND-017 | interface | must | 1 | 1 | outside | none | expected failure |
 | PND-018 | convention | must | 3 | 0 | outside | core | case passes |
 | POOL-001 | language | must | 8 | 0 | cases | loader, core | case passes |
 | POOL-002 | language | must | 2 | 0 | outside | core | case passes |

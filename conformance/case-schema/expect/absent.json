@@ -12,7 +12,7 @@
             "type": "array",
             "minItems": 1,
             "uniqueItems": true,
-            "items": {"enum": ["/reply", "/records", "/external_intents", "/state"]}
+            "items": {"enum": ["/reply", "/records", "/external_intents", "/state", "/input_required"]}
           }
         },
         "required": ["text", "under"]

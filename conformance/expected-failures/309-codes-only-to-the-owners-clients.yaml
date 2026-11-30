@@ -1,0 +1,8 @@
+{
+  "cases": [
+    {
+      "id": "requests-sign-in-device-code",
+      "reason": "PND-005, order 309: no keyed hook's device code is kept, raises a sign-in action or is named in pendingAction yet; DEC-103's engine order makes it pass and removes this entry"
+    }
+  ]
+}

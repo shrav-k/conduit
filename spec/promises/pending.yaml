@@ -70,23 +70,57 @@
     Evidence is a list of evidence-item.v1 items {kind, value, where, proves}, all four
     required. Documented kinds are code, fingerprint, attestation and fact. It comes from
     what the engine observed or an implementation or provider reported through a call the
-    engine made, never a model's turn. The engine alone renders evidence at its panel.
-    Values of kind code or fingerprint appear in no elicitation message, tool result, _meta,
-    notification or record of a request; they are shown only in the engine's own panel and
-    recorded with the answer.
+    engine made, never a model's turn. The engine renders no evidence itself. Values of
+    kind code or fingerprint appear in no elicitation message, tool result, _meta,
+    notification or record of a request; they are given only by the evidence read to an
+    admitted client of root (PND-017), never to an Agent or into a call that starts model
+    work, and are recorded with the answer.
   observable: >-
-    Other evidence is disclosed only to Interfaces at which the action is raised, limited by
-    inspection under PND-002. A URL to open is a prompt, not evidence: only IFC-049 relays it,
-    never tool content, structuredContent or records. It is held only until its expiry or the
-    action's answer. An enrollment join action follows ENR-003: only a secret-free URL may be
-    relayed under IFC-049, and every command and secret-bearing action appears only at root's
-    panel. Pending machine evidence follows PND-008, including attestation and fact values.
-    Evidence with an answer follows its disclosure; a record of that answer is distinct from a
-    record of a request. Inspection or export of answer records through a tool also withholds
-    code and fingerprint values; storing them with the answer never authorizes returning them
-    on the wire. The panel can display the full recorded evidence to a person permitted to
-    inspect the answer. A return is neither evidence nor a prompt. PND-013 and PND-014 alone
-    govern it, and only signInReturn carries it.
+    Other evidence is disclosed only to Interfaces at which the action is raised, limited
+    by inspection under PND-002. A URL to open is a prompt, not evidence: only IFC-049
+    relays it, never tool content, structuredContent or records. It is held only until its
+    expiry or the action's answer. An enrollment join action follows ENR-003: only a
+    secret-free URL may be relayed under IFC-049, and every command and secret-bearing
+    action is given only by the evidence read (PND-017). Pending machine evidence follows
+    PND-008, including attestation and fact values. Evidence with an answer follows its
+    disclosure; a record of that answer is distinct from a record of a request. Inspection
+    of answer records through a tool, and every export of records, whatever its form under
+    DL8, also withholds code and fingerprint values; storing them with the answer never
+    authorizes returning them on the wire, but by the evidence read, which gives the full
+    recorded evidence (PND-017). A return is neither evidence nor a prompt. PND-013 and
+    PND-014 alone govern it, and only signInReturn carries it.
+
+- id: PND-017
+  layer: interface
+  level: must
+  when: >-
+    A request asks the engine for a pending action's evidence by the evidence read (DL22).
+  then: >-
+    The engine answers it only where the request presents the client token of an admitted
+    client of root and names a pending action. It gives, while the action is unanswered,
+    its evidence in full, each item with its value; for an open enrollment, its join
+    action while ENR-003 lets it be given; for a pending machine, its hostname, id, labels
+    and each admission check that does not hold (ENR-004); for an expired or void action,
+    the evidence it held when it expired or became void; and for any other answered action,
+    the evidence its answer recorded (PND-012). Any other request, such as one
+    presenting the root Interface's own token (DL13), a run's token or another Interface's
+    client token, reports refused under this promise and gives nothing of the action, not
+    even whether it exists; one from which no instance is established is answered under
+    IFC-032.
+  observable: >-
+    The evidence read is no tool, resource or prompt of the protocol, so no host places
+    what it gives into a model's context, and no operation gives it. It is the one way a
+    code, a fingerprint, an enrollment command or a join action that carries a secret
+    leaves the engine, which renders nothing itself (PND-004); a secret-free join URL may
+    also be relayed as URL elicitation under IFC-049 (ENR-003). The engine gives no Agent
+    a client token (CLT-002), and no code, fingerprint, enrollment command or
+    secret-bearing join action is given to an Agent or placed in the inputs or _meta of
+    any call, a call that starts model work among them; until Agents are confined, a
+    program under the engine's operating-system user that reads a client token's file can
+    make the evidence read, as that client's Interface (IFC-021, PRV-029, DL16). Each read
+    that gives evidence or reports refused is recorded in one record that names the
+    caller, the client where the token was one (REC-002), the action in pendingAction and
+    how the read ended, and holds no part of the evidence (REC-001).
 
 - id: PND-009
   layer: convention
@@ -136,30 +170,34 @@
   level: must
   when: >-
     An instance whose Type states signIn has a string at its account pointer, and setup's
-    account-hook reports no account or a different account, or fails or ends unknown; or the
-    account-hook.v1 part that
-    sign-in.v1 dispatches before sign-in-hook.v1 reports a different account; or its
-    implementation sends URL-mode elicitation outside sign-in.v1; or its contract reports a
-    missing or lapsed login; or the contract of an Agent of a login Resource (CTR-013) reports
-    one, and that Resource has a string at its account pointer.
+    account-hook reports no account or a different account, or fails or ends unknown; or
+    the account-hook.v1 part that sign-in.v1 dispatches before sign-in-hook.v1 reports a
+    different account; or its implementation sends URL-mode elicitation outside
+    sign-in.v1; or its contract reports a missing or lapsed login; or the contract of an
+    Agent of a login Resource (CTR-013) reports one, and that Resource has a string at its
+    account pointer; or a sign-in-hook.v1 part that carries Conduit's keys gives a device
+    code under IFC-049.
   then: >-
     A sign-in action is raised for the instance, with expiry, unless one is unanswered
-    (PND-001). Evidence names the expected account, the login started by name and return, device
-    user code where relevant, triggering request and attempts with their results, subject to
-    PND-004. Each return attempt lists its via, time and result, never its value. The instance
-    is then held until sign-in.v1 answers that it is signed in (PND-010, PND-011): an operation
-    that starts model work on an Agent, and any request to a Resource other than the parts of
-    sign-in.v1, of a setup and of its retirement, is not dispatched and reports unavailable with
-    the ID of the instance's unanswered sign-in action in
-    io.github.shrav-k.conduit/pendingAction, with a diagnostic naming PND-005 and that the
-    instance awaits sign-in to its expected account, without naming that account (PND-004). The
-    hold is the instance's, not the action's: an expiry lifts nothing.
-    For an Agent of a login Resource, the instance is that Resource: the action is raised
-    for it. An Agent's report holds no instance: a refresh collision can fail one call while
-    the login is good. The Resource's own hold under this promise or PND-011's SignInUndone
-    condition also holds every operation that starts model work on each Agent of it, any
-    unanswered action of the Resource in pendingAction, its diagnostic naming that hold's
-    promise and the Resource, whose login awaits sign-in.
+    (PND-001). Evidence names the expected account, the login started by name and return,
+    the device user code that a sign-in-hook.v1 part gave under IFC-049, as one item of
+    kind code whose where is the verification page that the relayed URL names and whose
+    proves is that entering the code there completes the login this sign-in started, which
+    a later code replaces, triggering request and attempts with their results, subject to
+    PND-004. Each return attempt lists its via, time and result, never its value. The
+    instance is then held until sign-in.v1 answers that it is signed in (PND-010,
+    PND-011): an operation that starts model work on an Agent, and any request to a
+    Resource other than the parts of sign-in.v1, of a setup and of its retirement, is not
+    dispatched and reports unavailable with the ID of the instance's unanswered sign-in
+    action in io.github.shrav-k.conduit/pendingAction, with a diagnostic naming PND-005
+    and that the instance awaits sign-in to its expected account, without naming that
+    account (PND-004). The hold is the instance's, not the action's: an expiry lifts
+    nothing. For an Agent of a login Resource, the instance is that Resource: the action
+    is raised for it. An Agent's report holds no instance: a refresh collision can fail
+    one call while the login is good. The Resource's own hold under this promise or
+    PND-011's SignInUndone condition also holds every operation that starts model work on
+    each Agent of it, any unanswered action of the Resource in pendingAction, its
+    diagnostic naming that hold's promise and the Resource, whose login awaits sign-in.
   observable: >-
     Every held request is final. Nothing is queued, resumed or dispatched after it ends; the
     caller sends a new request. A mid-call URL elicitation ends that call unknown under
@@ -629,8 +667,10 @@
     enrollment and machine is the machine provider Resource, owned by system (PRV-013).
     The sole subject of machine-removal is the node, also owned by system (PLC-026). A
     pending machine is not an object and is no subject. These actions are raised at root
-    alone: system belongs to no scope (PND-001, PND-002). Only root's own panel shows their
-    machine evidence, code, fingerprint or join action (ENR-003, ENR-004, PND-004).
+    alone: system belongs to no scope (PND-001, PND-002). Only the evidence read gives
+    their machine evidence, code, fingerprint or join action, to an admitted client of
+    root, though IFC-049 may also relay a secret-free join URL (PND-017, ENR-003, ENR-004,
+    PND-004).
   observable: >-
     enrollment is answered admitted by admit-machine.v1, refused by refuse-machine.v1, or
     expired on expiry. machine is answered refused on removal by refuse-machine.v1, or

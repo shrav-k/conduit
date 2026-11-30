@@ -1,0 +1,13 @@
+name: engine-shell
+kind: crate
+owner: core
+status: partial
+provides:
+- conduit-shell
+- conduit
+dependsOn:
+- conduit-core
+- conduit-loader
+- promises
+- core-package
+- cases

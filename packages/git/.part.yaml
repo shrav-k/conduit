@@ -1,0 +1,8 @@
+name: git
+kind: package
+owner: packages
+status: partial
+provides:
+- example.org/conduit/git
+dependsOn:
+- core-package

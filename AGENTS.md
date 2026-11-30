@@ -21,6 +21,9 @@ the `build-base` branch, which is not yet published, and must not read this bran
 - [ROADMAP.md](ROADMAP.md): the order of the work and the experiment register.
 - [docs/README.md](docs/README.md): the documentation map.
 - [The cold readers' instructions](docs/guides/cold-readers.md): how to read the repository cold.
+- [docs/PARTS.md](docs/PARTS.md): every part, its kind, owner, status and interfaces,
+  generated from each part's `.part.yaml` ([the root's](.part.yaml)); each part's own AGENTS.md
+  names its entry and where to read what the part is.
 
 ## What holds
 
@@ -105,6 +108,10 @@ an order from `docs/work-orders/`:
 - Apply the decisions the order states. Do not reopen them. Where one cannot be applied as written,
   apply the nearest sound reading and say so in your report.
 - Change only the files in the order's scope. Report anything else that needs changing.
+- Read the AGENTS.md of each part the order changes, as `docs/PARTS.md` lists them.
+- Where the order adds, moves or removes a part, or changes its kind, owner, status or interfaces,
+  change that part's `.part.yaml` in the same change and run `python3 tools/check_parts.py --write`
+  (DEC-197).
 - An order that changes `spec/` writes its changelog lines in its own fragment under
   `spec/changes/`, whatever its scope lists, and adds no count to a README
   ([HOW-WE-WORK section 8](HOW-WE-WORK.md#8-records-where-each-fact-lives)).

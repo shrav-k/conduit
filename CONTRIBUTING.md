@@ -215,6 +215,7 @@ Run these from the repository root before each commit:
 
 ```sh
 python3 tools/check_docs.py          # links, anchors and code fences in every Markdown file
+python3 tools/check_parts.py         # each part has an entry and an AGENTS.md, each file a part, and docs/PARTS.md matches the entries
 python3 tools/set_names.py --check   # the names under spec/, engine/, conformance/ and packages/ agree with spec/names.yaml
 python3 tools/check_schemas.py       # schemas, core package and examples; needs PyYAML and jsonschema
 python3 tools/check_roadmap.py       # one row per action item, and the roadmap cites each open one
@@ -232,6 +233,10 @@ What each check needs:
   tree `check_docs.py` asks Git for the Markdown files. Anywhere else, such as a copy downloaded
   as an archive, it walks the directory, skipping `.git/`, `target/` and what `.gitignore`
   plainly names. Its first line of output says which it did.
+- `check_parts.py` needs Python 3, PyYAML and Git. It asks Git for the files, tracked, or
+  untracked and not ignored; outside a Git working tree it checks nothing and exits 2. When its
+  `python3` lacks PyYAML it runs itself again under `/usr/bin/python3`, as
+  `check_model_account.py` does.
 - `check_schemas.py` needs the Python packages PyYAML and jsonschema. It was last run with
   PyYAML 6.0.1 and jsonschema 4.20.0. To install them:
 

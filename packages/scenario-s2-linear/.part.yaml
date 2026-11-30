@@ -1,0 +1,10 @@
+name: scenario-s2-linear
+kind: package
+owner: packages
+status: built
+provides:
+- example.org/conduit/scenario-s2-linear
+dependsOn:
+- core-package
+- example.org/conduit/scenario-s2-linear-restrictions
+- s2-linear-stub

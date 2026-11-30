@@ -1,0 +1,12 @@
+name: experiments
+kind: evidence
+owner: coordinator
+status: partial
+provides:
+- s2-linear-stub
+dependsOn:
+- conduit-core
+- conduit-loader
+- promises
+- core-package
+- cases

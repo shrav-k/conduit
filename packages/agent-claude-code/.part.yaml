@@ -1,0 +1,8 @@
+name: agent-claude-code
+kind: package
+owner: packages
+status: built
+provides:
+- example.org/conduit/agent-claude-code
+dependsOn:
+- core-package

@@ -1,0 +1,7 @@
+name: scenario-s2-linear-restrictions
+kind: package
+owner: packages
+status: built
+provides:
+- example.org/conduit/scenario-s2-linear-restrictions
+dependsOn: []

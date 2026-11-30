@@ -1,0 +1,13 @@
+# Instructions for agents working in `engine/crates/shell`
+
+This directory is Conduit's part `engine-shell`. Its catalog entry,
+[.part.yaml](.part.yaml), gives its kind, owner, status and interfaces, and
+[engine/README.md](../../README.md) says what the engine's crates are. [The root
+AGENTS.md](../../../AGENTS.md) holds here too, and [the parts map](../../../docs/PARTS.md)
+lists every part. An order that changes what the entry says changes the entry, and runs
+`python3 tools/check_parts.py --write` from the root (DEC-197).
+
+Still to build: access requests
+([DEC-064](../../../docs/decisions/log.md#dec-064-2026-11-22-an-agent-may-ask-for-access))
+and graceful stop
+([DEC-176](../../../docs/decisions/log.md#dec-176-2026-11-24-serve-stops-gracefully)).

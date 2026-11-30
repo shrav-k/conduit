@@ -120,6 +120,9 @@ jobs:
       # Each check runs even if one before it failed, so that one run reports every failure.
       - name: python3 tools/check_docs.py
         run: python3 tools/check_docs.py
+      - name: python3 tools/check_parts.py
+        if: ${{ !cancelled() }}
+        run: python3 tools/check_parts.py
       - name: python3 tools/set_names.py --check
         if: ${{ !cancelled() }}
         run: python3 tools/set_names.py --check

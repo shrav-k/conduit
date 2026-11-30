@@ -120,6 +120,7 @@ From [DEC-004](docs/decisions/log.md#dec-004-2026-11-20-the-scope-guard-and-v0s-
 4. **Changelog fragments.** A change to `spec/` writes its lines in its own fragment under `spec/changes/`, in the form [spec/CHANGES.md](spec/CHANGES.md) states; a release moves them into that file. (DEC-177) `checked: tools/check_decisions.py`
 5. **No stored counts.** The READMEs of `spec/`, `spec/core/` and `spec/schemas/` state no count; the checkers print the totals. (DEC-177) `checked: tools/check_schemas.py`
 6. **Expected-failure fragments.** A change that lists a case the build does not pass yet writes the entry in its own fragment under `conformance/expected-failures/`, in the form [conformance/README.md](conformance/README.md#expected-failures) states, and the change that makes the case pass removes the entry from the fragment that holds it, deleting a fragment it empties; the runner and `tools/promise_standing.py` read every fragment as one list and refuse a case listed twice. (DEC-190) `checked: tools/gate.py`
+7. **Each part has a catalog entry**, `.part.yaml` in its directory, with its kind, owner, status and interfaces, and its own AGENTS.md; every file belongs to a part, an order that changes what an entry says changes the entry, and [docs/PARTS.md](docs/PARTS.md) is generated from the entries. (DEC-197) `checked: tools/check_parts.py`
 
 ## 9. Publication and organization
 

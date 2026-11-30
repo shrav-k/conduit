@@ -1,0 +1,8 @@
+name: provider-local-directory
+kind: package
+owner: packages
+status: built
+provides:
+- example.org/conduit/provider-local-directory
+dependsOn:
+- core-package

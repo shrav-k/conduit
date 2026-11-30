@@ -1,0 +1,7 @@
+# Added cases for work order 308.
+- name: access-client-admitted
+  kind: added
+  cases: [access-client-admitted]
+- name: access-client-removed
+  kind: added
+  cases: [access-client-removed]

@@ -573,8 +573,9 @@
     Each holds whoever asks: the root Interface itself reports refused where it asks to
     open or to register, for another consumer, a Conduit that lists a reserved operation. An operation is
     reserved where its contract is marked `reservedToRoot: true`, in the core package or
-    in any other (CTR-009). The core's five are declare-lost.v1, purge.v1,
-    enroll-machine.v1, admit-machine.v1 and refuse-machine.v1 (ENR-001, ENR-006, ENR-008).
+    in any other (CTR-009). The core's seven are declare-lost.v1, purge.v1,
+    enroll-machine.v1, admit-machine.v1, refuse-machine.v1, admit-client.v1 and
+    remove-client.v1 (ENR-001, ENR-006, ENR-008, CLT-001, CLT-003).
     Whether an operation is reserved is read from the contract the target resolves for it
     when each registration, open or request is decided (ACC-036), so an operation of
     another package that shares a core export name is reserved only if its own contract is
@@ -1098,7 +1099,7 @@
 
     | Operations | WHY | TODO |
     | --- | --- | --- |
-    | declare-lost, purge, enroll-machine, admit-machine, refuse-machine, and any other operation reserved to root (CTR-009) | it is reserved to root acting on its own behalf. No Conduit whose consumer is an Agent may list it (ACC-032). | Only root does this. If your task needs it, say so in your reply. |
+    | declare-lost, purge, enroll-machine, admit-machine, refuse-machine, admit-client, remove-client, and any other operation reserved to root (CTR-009) | it is reserved to root acting on its own behalf. No Conduit whose consumer is an Agent may list it (ACC-032). | Only root does this. If your task needs it, say so in your reply. |
     | answer | only an Interface acting on its own behalf answers a pending action. No Conduit whose consumer is an Agent may list it (PND-009). | An Interface answers pending actions. If your task needs one answered, say so in your reply. |
     | sign-in | only an Interface acting on its own behalf signs in an instance. No Conduit whose consumer is an Agent may list it (PND-010). | If a login has lapsed, say so in your reply; root signs in. |
     | run, run.v2, stop, inspect-run | the engine alone calls it, by a provider call (PRV-005). No Conduit whose consumer is an Agent may list it (PRV-004). | It happens within set-up.v1 or retire.v1 of the instance whose run it is. If your task needs that, ask for set-up.v1 or retire.v1 with the instance's owning Pool or Fleet as the target. |

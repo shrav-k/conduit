@@ -1,0 +1,56 @@
+# Admitted clients: admission, one token and removal.
+# Existing practice: RFC 7591 client registration, RFC 9068 client_id and RFC 8693 claims.
+# Standing: draft specification; see spec/README.md for status and coverage.
+
+- id: CLT-001
+  layer: convention
+  level: must
+  when: >-
+    The root Interface, on its own behalf, requests admit-client.v1 naming an Interface and
+    a name.
+  then: >-
+    The engine admits one client of that Interface under that name: it gives the client an
+    ID, keeps it as state of that Interface, makes its one token (IFC-042) and writes the
+    token into a new file that only the engine's operating-system user can read, at the
+    place DL13 states. The result gives the client's ID, its name, its Interface and the
+    file's path, never its content.
+  observable: >-
+    A client is no object, and first start admits none; its requests are its Interface's,
+    with no scope (IFC-022). A name admitted there reports conflict, a template or a retired
+    Interface invalid, and an engine that gives no `http` URL on loopback (DL13, DL17)
+    unavailable, each under CLT-001. A removed name may return under a new ID. The file is
+    made new, through no link, or nothing is admitted and the outcome is failed. The
+    Interface's inspection lists its clients in `status.clients`, ID and name, empty where
+    none; records keep the client (REC-002).
+
+- id: CLT-002
+  layer: convention
+  level: must not
+  when: >-
+    The engine makes an admitted client's token (CLT-001), reads one for an Agent's run, or
+    receives one in a request (IFC-042):
+    a JWT-SVID it signed whose `client_id` names a client.
+  then: >-
+    It puts any part of the token in a result, a record, a diagnostic, an inspection or a
+    log, in any file but the one CLT-001 writes, or in an Agent's run.
+  observable: >-
+    A secret Resource whose store holds that file is read for a Resource's run as any secret
+    is (SEC-010), as the web UI's is; a read for an Agent's run counts as one that does not
+    succeed, naming CLT-002 (SEC-012). A repeat writes no file (OPS-009); a client whose
+    file is lost is removed and admitted again.
+
+- id: CLT-003
+  layer: convention
+  level: must
+  when: >-
+    The root Interface, on its own behalf, requests remove-client.v1 naming an Interface and
+    the name of one of its admitted clients, or that Interface is removed.
+  then: >-
+    The client is no longer admitted, and the engine deletes its token's file where it still
+    holds it. From then on the client's token establishes no instance (IFC-022): a request
+    presenting it is answered with the HTTP status 401 (IFC-032).
+  observable: >-
+    This is the token's one revocation, as it has no expiry of its own in this version
+    (DL13). The result gives `client` as CLT-001's; a name no admitted client there holds
+    reports invalid under CLT-003. A dispatched invocation runs to its end, as under
+    ACC-034; root's clients end by remove-client.v1 alone (LIF-034).

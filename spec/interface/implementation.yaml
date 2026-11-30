@@ -586,9 +586,11 @@
     The request is not dispatched, and reports refused.
   observable: >-
     A Resource's implementation that calls onward without naming the invocation it serves
-    reports refused, whatever open Conduits the Resource is the consumer of. An Interface or an
-    Agent that names none makes the request on its own behalf and is its caller. What a request
-    reports that names an invocation which the sending instance does not serve is IFC-028.
+    reports refused, whatever open Conduits the Resource is the consumer of. An Interface or
+    an Agent that names none makes the request on its own behalf and is its caller. What a
+    request reports that names an invocation which the sending instance does not serve is
+    IFC-028. A request presenting an admitted client's token is its Interface's, whatever
+    program sent it, a Resource's run among them (IFC-022).
 
 - id: IFC-022
   layer: interface
@@ -597,15 +599,22 @@
     The engine receives a request on a server it presents to a consumer under IFC-012.
   then: >-
     The engine establishes which instance the consumer is for that request, from what that
-    request presents and not from the address, machine, network, runtime provider or run it came
-    from. The mechanism by which it does so establishes, from what the request presents, exactly
-    one instance or none: the instance whose ID it names, while that instance exists, and none
-    once it is removed, even where another instance has since taken its name. Where only whether
-    that instance still exists cannot be read, the request establishes neither, and is decided
-    under ACC-037. Wherever the request crosses machines it does so by a cryptographic proof of
-    the instance that sent it. No consumer can present as another, except a program that can
-    read the credential of another instance's run, as root and every program of the
-    operating-system user that the run runs as can. What a request presents says who is asking
+    request presents and not from the address, machine, network, runtime provider or run it
+    came from. The mechanism by which it does so establishes, from what the request
+    presents, exactly one instance or none: the instance whose ID it names, while that
+    instance exists, and none once it is removed, even where another instance has since
+    taken its name. An admitted client's token establishes the Interface its `sub` names
+    only while that Interface exists and the client its `client_id` names is admitted under
+    it, none once either is removed (CLT-003), and neither where only that admission cannot
+    be read. A token naming no client, as root's own (DL13), establishes its instance as
+    this rule states. Where only whether that instance still exists cannot be read, the
+    request establishes neither, and is decided under ACC-037. Wherever the request crosses
+    machines it does so by a cryptographic proof of the instance that sent it. No consumer
+    can present as another, except a program that can read the credential of another
+    instance's run, as root and every program of the operating-system user that the run runs
+    as can, or the file of an admitted client's token (CLT-001), as the operating system's
+    superuser and every program of the engine's operating-system user can. What a request
+    presents says who is asking
     and nothing more: the Conduits still decide what the request may do.
   observable: >-
     Every request the engine accepts is attributed to exactly one instance, established for that
@@ -1382,30 +1391,36 @@
     A consumer sends a request to the engine's address at an `https` URL, or at an `http` URL on
     loopback that DL13 gives a run in `CONDUIT_URL`.
   then: >-
-    The engine accepts, as what the request presents under IFC-022, a signed token in the form
-    of a JWT-SVID, sent as the protocol's own authorization in the `Authorization` header, whose
-    `sub` names the instance and whose audience is the engine's address as its canonical
-    `https` URI, whatever other form of proof DL13 offers beside it. At such an `http` URL it
-    accepts in the same way the token that the run was given in `token`.
+    The engine accepts, as what the request presents under IFC-022, a signed token in the
+    form of a JWT-SVID, sent as the protocol's own authorization in the `Authorization`
+    header, whose `sub` names the instance and whose audience is the engine's address as its
+    canonical `https` URI, whatever other form of proof DL13 offers beside it. At such an
+    `http` URL it accepts in the same way the token that the run was given in `token`. It
+    accepts there too an admitted client's token, whose audience is that `http` address
+    (CLT-001).
   observable: >-
-    So any client of the protocol that supports its authorization, or that can be configured to
-    send an `Authorization` header, can connect as an Agent from another machine, with no client
-    certificate, which many clients cannot present. A run finds its token in the file of
-    `identity` that PRV-022 names for it, which every run is given, under PRV-007. A consumer
-    that follows the protocol's authorization gets its token from the authorization server that
-    DL13 states, by a grant that DL13 states, which names the instance that DL13 decides and has
-    the engine's address as its audience, and no consumer is issued one for another receiver,
-    under DL13. The engine's address, as a consumer on another machine reaches it, is an `https`
-    URL, and the server there publishes the protected resource metadata of RFC 9728 that the
-    protocol's authorization requires, naming that authorization server. A token whose audience
-    is another receiver, or that names an instance that has been removed, establishes no
-    instance, and the request is answered with the HTTP status 401, under IFC-032. Mutual TLS
-    may be accepted beside it, under DL13. The engine establishes nothing from the machine that
-    a request came from, under PRV-018, so it accepts the token at its `https` address whichever
-    machine a request comes from. Where DL13 gives a run an `http` URL on loopback, under the
-    condition that it states, the engine accepts the run's `token` there too, beside any other
-    means that DL13 offers there, so that a harness that sends `token` to `CONDUIT_URL` works
-    under every engine, under PRV-022.
+    So any client of the protocol that supports its authorization, or that can be configured
+    to send an `Authorization` header, can connect as an Agent from another machine, with no
+    client certificate, which many clients cannot present. A run finds its token in the file
+    of `identity` that PRV-022 names for it, which every run is given, under PRV-007. A
+    consumer that follows the protocol's authorization gets its token from the authorization
+    server that DL13 states, by a grant that DL13 states, which names the instance that DL13
+    decides and has the engine's address as its audience, and no consumer is issued one for
+    another receiver, under DL13. The engine's address, as a consumer on another machine
+    reaches it, is an `https` URL, and the server there publishes the protected resource
+    metadata of RFC 9728 that the protocol's authorization requires, naming that
+    authorization server. A token whose audience is another receiver, or that names an
+    instance that has been removed, establishes no instance, and the request is answered
+    with the HTTP status 401, under IFC-032. Mutual TLS may be accepted beside it, under
+    DL13. The engine establishes nothing from the machine that a request came from, under
+    PRV-018, so it accepts the token at its `https` address whichever machine a request
+    comes from. Where DL13 gives a run an `http` URL on loopback, under the condition that
+    it states, the engine accepts the run's `token` there too, beside any other means that
+    DL13 offers there, so that a harness that sends `token` to `CONDUIT_URL` works under
+    every engine, under PRV-022. An admitted client's token is a JWT-SVID: `sub` its
+    Interface's SPIFFE ID (FST-007), audience that `http` address, `client_id` the client's
+    ID (RFC 9068 section 2.2, RFC 8693 section 4.3), no scope. No authorization server
+    issues one, and the `https` address answers it with the HTTP status 401 (IFC-032).
 
 - id: IFC-043
   layer: language
@@ -1589,51 +1604,51 @@
     carrying a secret is shown only in the engine's own panel, never relayed (ENR-003).
   observable: >-
     There is no elicitationId or completion notification. The engine correlates retries
-    through its own integrity-protected requestState, an opaque value bound to the
-    Interface that the request establishes under IFC-022 and to the originating
-    invocation, expiring with DL18. The client echoes it exactly; the engine treats it as
-    attacker-controlled and rejects tampering, replay of a consumed state or another
-    principal. Each retry consumes its state; another input-required response issues a
-    fresh state for that same invocation. For sign-in, accept means consent, not
-    completion: retries poll under PND-010, blocking or returning another
-    InputRequiredResult until the account appears or the wait ends. The engine checks the
-    expected account under PND-011. A client need never retry; no later hook runs on its
-    behalf. Enrollment differs: once enroll.v1 succeeds and ENR-001's evidence-kind checks
-    pass, the enrollment opens and its pending action is raised once. No subsequent client
-    action changes either. A retry, accepting, declining or cancelling, gets the two IDs
-    immediately with no polling, and the invocation succeeds; the person sees the join at
-    the panel (ENR-004). If no retry arrives within DL18, the invocation ends succeeded
-    with those same outputs, returned on a repeat under OPS-009. This is the enrollment
-    exception to DL18's unknown ending. Task input requests are surfaced by tasks/get and
-    fulfilled by tasks/update with no requestState, subject to IFC-016's access checks and
-    the same expiry: sign-in polls the account; enrollment returns its IDs on any answer
-    or at DL18. Only tools/call, resources/read and prompts/get support the protocol's
-    InputRequiredResult; this specification exposes the URL action by tools/call. Codes
-    and fingerprints go only to the engine's panel and recorded answer (PND-004); no
-    pending machine evidence is relayed (PND-008). A sign-in-hook.v1 URL matches exactly
-    one login the instance's Type states, and the one asked for where present (PND-010).
-    Its origin and path equal authorization; it has no user information, fragment or
-    repeated parameter. For device it is authorization itself, with no query, code or
-    client. For redirect, page and service, client_id equals clientId, response_type is
-    code, and redirect_uri is for redirect http:// with the stated host, one stated port
-    (or 1024 to 65535 for any) and stated path, without query; for page and service it is
-    the stated page. For redirect and page, code_challenge_method is S256, code_challenge
-    is 43 base64url-alphabet characters (RFC 7636), and state is at least 22 RFC 3986
-    unreserved characters. A URL failing a check is not relayed: sign-in.v1 ends failed
-    with a diagnostic naming IFC-049, the check and field, holding no URL value, code or
-    state. The engine never opens, fetches or follows a relayed URL.
+    through its own integrity-protected requestState, an opaque value bound to the Interface
+    that the request establishes under IFC-022, to the admitted client whose token it
+    presented, or none (CLT-001), and to the originating invocation, expiring with DL18. The
+    client echoes it exactly; the engine treats it as attacker-controlled and rejects
+    tampering, replay of a consumed state or another principal. Each retry consumes its
+    state; another input-required response issues a fresh state for that same invocation.
+    For sign-in, accept means consent, not completion: retries poll under PND-010, blocking
+    or returning another InputRequiredResult until the account appears or the wait ends. The
+    engine checks the expected account under PND-011. A client need never retry; no later
+    hook runs on its behalf. Enrollment differs: once enroll.v1 succeeds and ENR-001's
+    evidence-kind checks pass, the enrollment opens and its pending action is raised once.
+    No subsequent client action changes either. A retry, accepting, declining or cancelling,
+    gets the two IDs immediately with no polling, and the invocation succeeds; the person
+    sees the join at the panel (ENR-004). If no retry arrives within DL18, the invocation
+    ends succeeded with those same outputs, returned on a repeat under OPS-009. This is the
+    enrollment exception to DL18's unknown ending. Task input requests are surfaced by
+    tasks/get and fulfilled by tasks/update with no requestState, subject to IFC-016's
+    access checks and the same expiry: sign-in polls the account; enrollment returns its IDs
+    on any answer or at DL18. Only tools/call, resources/read and prompts/get support the
+    protocol's InputRequiredResult; this specification exposes the URL action by tools/call.
+    Codes and fingerprints go only to the engine's panel and recorded answer (PND-004); no
+    pending machine evidence is relayed (PND-008). A sign-in-hook.v1 URL matches exactly one
+    login the instance's Type states, and the one asked for where present (PND-010). Its
+    origin and path equal authorization; it has no user information, fragment or repeated
+    parameter. For device it is authorization itself, with no query, code or client. For
+    redirect, page and service, client_id equals clientId, response_type is code, and
+    redirect_uri is for redirect http:// with the stated host, one stated port (or 1024 to
+    65535 for any) and stated path, without query; for page and service it is the stated
+    page. For redirect and page, code_challenge_method is S256, code_challenge is 43
+    base64url-alphabet characters (RFC 7636), and state is at least 22 RFC 3986 unreserved
+    characters. A URL failing a check is not relayed: sign-in.v1 ends failed with a
+    diagnostic naming IFC-049, the check and field, holding no URL value, code or state. The
+    engine never opens, fetches or follows a relayed URL.
     `io.github.shrav-k.conduit/signInLogin` optionally holds {name} in an Interface's
-    sign-in.v1 request _meta, asking for that login. In each sign-in.v1
-    InputRequiredResult and its final result it holds {name, return, node, acceptsReturn}
-    for the relayed login: node names the instance's node as object.v1 names an object;
-    acceptsReturn is true exactly where PND-013's first check passes. After a retry
-    carrying a return it also holds returned and, where PND-013 gives them, reason or
-    error. It is in the result's own _meta, never in its input request, which holds only
-    mode, message and url. `io.github.shrav-k.conduit/signInReturn` holds {value, via} in
-    an Interface's retry _meta, via being listener or paste, and {value} in the engine's
-    sign-in-hook.v1 retry (IFC-006). It is kept nowhere (PND-014). PND-013 alone accepts
-    it, only from the Interface that received the sign-in, in its bound invocation. No
-    Agent receives a sign-in's URL, login metadata or return (PND-002, IFC-016). Where
+    sign-in.v1 request _meta, asking for that login. In each sign-in.v1 InputRequiredResult
+    and its final result it holds {name, return, node, acceptsReturn} for the relayed login:
+    node names the instance's node as object.v1 names an object; acceptsReturn is true
+    exactly where PND-013's first check passes. After a retry carrying a return it also
+    holds returned and, where PND-013 gives them, reason or error. It is in the result's own
+    _meta, never in its input request, which holds only mode, message and url.
+    `io.github.shrav-k.conduit/signInReturn` holds {value, via} in an Interface's retry
+    _meta, via being listener or paste, and {value} in the engine's sign-in-hook.v1 retry
+    (IFC-006). It is kept nowhere (PND-014). PND-013 alone accepts it, only from the
+    Interface and the client, or none, that received the sign-in, in its bound invocation.
+    No Agent receives a sign-in's URL, login metadata or return (PND-002, IFC-016). Where
     Conduit manages the connection over which a person completes a login stating carried:
     false (spec/README.md), the connection meets these conditions; nothing here changes a
     login stating carried: true. The channel that carries the return ends at each end in a
@@ -1641,12 +1656,12 @@
     client on the person's side. No process running Conduit's code decrypts, terminates or
     copies it, and no engine, Interface or provider log, record or diagnostic holds what
     passes over it. A forward opens only after the engine relayed this sign-in's URL under
-    this rule, for the port its redirect_uri names, to that node's loopback only, and
-    closes when sign-in.v1 ends, signed in, failed or unknown at DL18. Where the local
-    port cannot be bound, the Interface says so, naming the port, and opens no forward on
-    another port. A carried: false login's paste route, the person's own delivery, on the
-    node, of the return or of a page login's code, is held by no engine or Interface
-    process, and no result, record, diagnostic or log of either holds a page login's code,
-    as PND-014 holds for a carried value. The connection Conduit manages for a carried:
-    false sign-in does not bind the person who completes the login; the expected account
-    (PND-011) remains the only binding.
+    this rule, for the port its redirect_uri names, to that node's loopback only, and closes
+    when sign-in.v1 ends, signed in, failed or unknown at DL18. Where the local port cannot
+    be bound, the Interface says so, naming the port, and opens no forward on another port.
+    A carried: false login's paste route, the person's own delivery, on the node, of the
+    return or of a page login's code, is held by no engine or Interface process, and no
+    result, record, diagnostic or log of either holds a page login's code, as PND-014 holds
+    for a carried value. The connection Conduit manages for a carried: false sign-in does
+    not bind the person who completes the login; the expected account (PND-011) remains the
+    only binding.

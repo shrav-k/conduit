@@ -190,7 +190,10 @@ metadata:
     names in `causedBy` the engine's ID for the request whose wait started it (PND-016). This
     optional member applies to the ask's records even if that request is cancelled before
     dispatch; it is distinct from `serving`. The record of each dispatch that PND-016 decided
-    on a report that warns holds its warning in `admissionWarning` (IFC-054).
+    on a report that warns holds its warning in `admissionWarning` (IFC-054). Each record of a
+    request presenting an admitted client's token names in `client` that client's ID and name
+    (REC-002). For admit-client.v1 and remove-client.v1, no record holds inputs, and any
+    outputs hold only the complete client (REC-002).
 spec:
   type: object
   properties:
@@ -206,6 +209,13 @@ spec:
       properties:
         caller: {$ref: github.com/shrav-k/conduit/core#id.v1}
         causedBy: {$ref: github.com/shrav-k/conduit/core#id.v1}
+        client:
+          type: object
+          properties:
+            id: {$ref: github.com/shrav-k/conduit/core#id.v1}
+            name: {$ref: github.com/shrav-k/conduit/core#name.v1}
+          required: [id, name]
+          additionalProperties: false
         consumer: {$ref: github.com/shrav-k/conduit/core#id.v1}
         conduit: {$ref: github.com/shrav-k/conduit/core#id.v1}
         target: {$ref: github.com/shrav-k/conduit/core#id.v1}
@@ -232,6 +242,39 @@ spec:
         limitsDropped: {$ref: github.com/shrav-k/conduit/core#diagnostic.v1}
         admission: {$ref: github.com/shrav-k/conduit/core#admission-report.v1}
         admissionWarning: {$ref: github.com/shrav-k/conduit/core#diagnostic.v1}
+      if:
+        properties:
+          operation:
+            enum:
+            - github.com/shrav-k/conduit/core#admit-client.v1
+            - github.com/shrav-k/conduit/core#remove-client.v1
+        required:
+        - operation
+      then:
+        not:
+          required:
+          - inputs
+        properties:
+          outputs:
+            type: object
+            properties:
+              client:
+                type: object
+                properties:
+                  id:
+                    $ref: github.com/shrav-k/conduit/core#id.v1
+                  name:
+                    $ref: github.com/shrav-k/conduit/core#name.v1
+                  interface:
+                    $ref: github.com/shrav-k/conduit/core#object.v1
+                required:
+                - id
+                - name
+                - interface
+                additionalProperties: false
+            required:
+            - client
+            additionalProperties: false
   required: [specversion, id, source, type, time, data]
 ---
 apiVersion: github.com/shrav-k/conduit/v0

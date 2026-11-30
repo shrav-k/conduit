@@ -1,5 +1,6 @@
 # Enrollment: a machine joins pending and becomes a node only on root's admission.
-# Evidence is provider-reported; the engine enforces the minimum and renders the panel.
+# Evidence is provider-reported; the engine enforces the minimum, renders nothing and gives
+# evidence only by the evidence read (PND-017).
 # Standing: draft specification; see spec/README.md for status and coverage.
 
 - id: ENR-001
@@ -68,15 +69,16 @@
     whatever the provider's type states under records; or an elicitation message holds any
     part of the join action.
   observable: >-
-    A command action, and any action that carries a secret, is shown only in the engine's
-    own rendering at root's panel. Only a secret-free url satisfying IFC-049 may be relayed
-    as URL elicitation, outside tool content and structuredContent. The panel shows the join
-    action only while the enrollment is open, unexpired and no
-    machine has joined. A join replaces it with ENR-004's machine evidence. An action listed
-    through a tool gives its ID, kind, subject, expiry and state, never its join action or
-    pending machine's evidence (PND-008). A request without URL elicitation capability gets
-    the two IDs at once, with no -32021; its action is shown only at the panel. Actions are
-    held only until that join, answer or expiry (PND-004).
+    A command action, and any action that carries a secret, is given only by the evidence
+    read, to an admitted client of root (PND-017), which is none of the places above. Only
+    a secret-free url satisfying IFC-049 may be relayed as URL elicitation, outside tool
+    content and structuredContent. The evidence read gives the join action only while the
+    enrollment is open, unexpired and no machine has joined. A join replaces it with
+    ENR-004's machine evidence. An action listed through a tool gives its ID, kind,
+    subject, expiry and state, never its join action or pending machine's evidence
+    (PND-008). A request without URL elicitation capability gets the two IDs at once, with
+    no -32021; its action is given only by the evidence read. Actions are held only until
+    that join, answer or expiry (PND-004).
 
 - id: ENR-004
   layer: convention
@@ -84,17 +86,18 @@
   when: >-
     list-machines.v1 reports a machine pending.
   then: >-
-    No node represents it and the provider places no instance on it. If its enrollment names
-    an open, unexpired enrollment of this provider, the engine attaches the machine to that
-    enrollment's pending action. At root's panel the action shows hostname, id, labels,
-    evidence and each admission check that does not hold (ENR-006), and no longer shows the
-    join action. Otherwise one action of kind machine is raised at root for that machine,
-    saying why it cannot be admitted. A pending machine is not an object or a subject.
+    No node represents it and the provider places no instance on it. If its enrollment
+    names an open, unexpired enrollment of this provider, the engine attaches the machine
+    to that enrollment's pending action. The evidence read then gives, for the action,
+    hostname, id, labels, evidence and each admission check that does not hold (ENR-006),
+    and no longer the join action (PND-017). Otherwise one action of kind machine is
+    raised at root for that machine, saying why it cannot be admitted. A pending machine
+    is not an object or a subject.
   observable: >-
     Two machines attributed to one enrollment are both shown and neither is admissible. A
     repeated report of the same pending machine raises no duplicate unanswered action.
-    Evidence is rendered only by the engine at root's panel, never in tool results or
-    notifications (PND-008). Nothing is granted by the join (ENR-011). Only a new enrollment
+    Evidence is given only by the evidence read, never in tool results or notifications
+    (PND-008, PND-017). Nothing is granted by the join (ENR-011). Only a new enrollment
     and admission may make a node after refusal, expiry or retirement of its earlier node.
 
 - id: ENR-005
@@ -104,11 +107,12 @@
     A machine provider reports evidence for enrollment.
   then: >-
     It is a list of evidence-item.v1 items, each with kind, value, where and proves, all
-    required (PND-004). fingerprint is derived from the machine's key and has a string value
-    of 6 to 8 characters, the same on the machine and in the panel. The panel shows the value
-    exactly as the provider reported it. attestation is a platform or hardware statement that
-    the provider verified. code is for one transaction, such as a device-flow user code, and
-    is not derived from a key. fact is something the machine reports about itself.
+    required (PND-004). fingerprint is derived from the machine's key and has a string
+    value of 6 to 8 characters, the same on the machine and in the evidence read, which
+    gives the value exactly as the provider reported it (PND-017). attestation is a
+    platform or hardware statement that the provider verified. code is for one
+    transaction, such as a device-flow user code, and is not derived from a key. fact is
+    something the machine reports about itself.
   observable: >-
     At least one item must be fingerprint or attestation for admission; code and fact alone
     never meet the minimum. where says where on the machine the person finds the item, for

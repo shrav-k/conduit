@@ -18,8 +18,9 @@
     invocation is dispatched; an invocation ends; a provider call is made, or ends; an
     instance's lifecycle state changes; an object is registered, unregistered or removed; an
     object's revision changes; a read of the records export of DL8 presents an admitted
-    client's token; an enrollment opens, closes or expires (ENR-001, ENR-007 to ENR-009,
-    PRV-013); the engine is asked to stop, or stops (OPS-037).
+    client's token; an evidence read gives evidence or reports refused (PND-017); an
+    enrollment opens, closes or expires (ENR-001, ENR-007 to ENR-009, PRV-013); the engine
+    is asked to stop, or stops (OPS-037).
   then: >-
     A record of it is kept.
   observable: >-

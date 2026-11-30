@@ -74,25 +74,30 @@ all eight instances through root's three declared Conduits (OPS-036).
 ## Assertions
 
 Maps are required-field projections: every specified member must exist and match. An empty
-map asserts an empty map. Arrays have exact cardinality and order, except the arrays of a `list.v1` result, which are compared without regard to order, since OPS-036 states none; in particular an expected
-object array lists every object, including both declared Conduits and their complete operation
-lists. Object order in this runner follows the supplied first-start allocations; it is not an
-inspection ordering promise. Records follow the one source's order. Projection never permits
-an omitted required field or an extra array member. `records`, `reply`, `external_intents` and
-`required_promises`, plus `state` or `stateUnchanged`, are mandatory for a core step. Every
-emitted decision must cite known promise IDs; implementation choices are in a separate field.
-An empty intent list rejects every dispatch. Every emitted record is validated against
-`record.v1`; the fixtures additionally assert IDs, supplied times, causes and applicable causal
-fields. `stateUnchanged` compares object definitions and lifecycle, allowing required records
-and allocation bookkeeping to grow. `absent` asserts that JSON Pointers do not exist, for
-example `/reply/outcome` on an undispatched request. An `absent` item can also use `{text, under}`
-to assert that no string or key contains `text` under any listed scope. The scopes are `/reply`,
-`/records`, `/external_intents` and `/state`. A missing scope fails the step.
-`input_required` projects the step's input requests, each `{invocation, attempt, request, meta, expires}`, which the shell relays to the Interface that asked (IFC-049); a step that gives none has no such member. Every request step is checked for an
-error diagnostic naming its deciding promise whenever it reports a reason (IFC-050), and
-exactly one refusal diagnostic in the form `refusal.v1` when refused (ACC-056). An error tool
-result's first text block states its reason or outcome and its final error diagnostic messages
-(IFC-025); the runner checks that block before projections.
+map asserts an empty map. Arrays have exact cardinality and order, except the arrays of a
+`list.v1` result, which are compared without regard to order, since OPS-036 states none;
+in particular an expected object array lists every object, including both declared
+Conduits and their complete operation lists. Object order in this runner follows the
+supplied first-start allocations; it is not an inspection ordering promise. Records follow
+the one source's order. Projection never permits an omitted required field or an extra
+array member. `records`, `reply`, `external_intents` and `required_promises`, plus `state`
+or `stateUnchanged`, are mandatory for a core step. Every emitted decision must cite known
+promise IDs; implementation choices are in a separate field. An empty intent list rejects
+every dispatch. Every emitted record is validated against `record.v1`; the fixtures
+additionally assert IDs, supplied times, causes and applicable causal fields.
+`stateUnchanged` compares object definitions and lifecycle, allowing required records and
+allocation bookkeeping to grow. `absent` asserts that JSON Pointers do not exist, for
+example `/reply/outcome` on an undispatched request. An `absent` item can also use `{text,
+under}` to assert that no string or key contains `text` under any listed scope. The scopes
+are `/reply`, `/records`, `/external_intents`, `/state` and `/input_required`, the step's
+relayed input requests. A missing scope fails the step. `input_required` projects the
+step's input requests, each `{invocation, attempt, request, meta, expires}`, which the
+shell relays to the Interface that asked (IFC-049); a step that gives none has no such
+member. Every request step is checked for an error diagnostic naming its deciding promise
+whenever it reports a reason (IFC-050), and exactly one refusal diagnostic in the form
+`refusal.v1` when refused (ACC-056). An error tool result's first text block states its
+reason or outcome and its final error diagnostic messages (IFC-025); the runner checks
+that block before projections.
 
 Loader diagnostics compare exact arrays of required-field projections. `diagnostic_facts`
 checks message facts and schema keyword attribution by following the evaluation pointer from a pinned root Schema contract
@@ -310,14 +315,15 @@ A portable expectation holds no `object_facts`, `invocation_facts`, `object_coun
 `absent_objects`, `tombstone_count`, `tombstone_facts`, `tombstones`, `absent_tombstones`,
 `objectIds`, `inventory_facts` or `stored_record_facts`. `state`, `stateUnchanged` and
 `required_promises` are allowed only on the steps for which the schema requires them:
-`first-start`, `submit-files`, `register-project`, `registration-orders`, `install-archive`
-and `resolve-project`. These steps build the case's state and keep only what the schema asks.
-An `absent` pointer begins `/reply`, `/records` or `/external_intents`. The portable checker
-skips `{text, under}` items in its pointer check. The runner evaluates those items and allows
-`/state` as a scope so a case can check that a value is absent from state. A `capture` pointer
-begins `/reply` or `/records`. Whenever an actual reply ends with a reason, the expected
-reply states that reason at the same place and its diagnostic array's first item states
-`ruleId`.
+`first-start`, `submit-files`, `register-project`, `registration-orders`,
+`install-archive` and `resolve-project`. These steps build the case's state and keep only
+what the schema asks. An `absent` pointer begins `/reply`, `/records` or
+`/external_intents`. The portable checker skips `{text, under}` items in its pointer
+check. The runner evaluates those items and allows `/state` and `/input_required` as
+scopes so a case can check that a value is absent from state or from what a step relays. A
+`capture` pointer begins `/reply` or `/records`. Whenever an actual reply ends with a
+reason, the expected reply states that reason at the same place and its diagnostic array's
+first item states `ruleId`.
 
 D36 permits exceptions for recovery, crash and restore states that requests cannot reach.
 An item in `exceptions`, sorted by `case` in byte order without duplicates, has this form:

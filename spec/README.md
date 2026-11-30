@@ -404,12 +404,21 @@ ACC-055. Reconciliation through `management` has no sender limit under that prom
 ### Pending actions, sign-in and the network
 
 An Interface is a control panel only where its client shows the engine's pending actions.
-URL elicitation relies on that client honoring consent and opening the URL without letting
-it or the model inspect the page. The protocol does not keep a message or URL from a model;
-audience annotations are hints. Codes and fingerprints therefore appear only in the engine's
-own panel and with the recorded answer (PND-004, IFC-049). A model-driven console can
-misrepresent evidence: the person compares the engine panel's own rendering. Visibility of an
-action supplies no authority to answer it (PND-002, PND-009, PND-010).
+The engine renders nothing itself; it gives what a client shows. URL elicitation relies on
+that client honoring consent and opening the URL without letting it or the model inspect
+the page. The protocol does not keep a message or URL from a model; audience annotations
+are hints. Codes, fingerprints, enrollment commands and join actions that carry a secret
+therefore appear in no tool result or message: only the evidence read, which is no tool,
+gives them, to an admitted client of root, and codes and fingerprints are recorded with
+the answer (PND-004, PND-017, IFC-049). A secret-free join URL may also be relayed as URL
+elicitation, outside tool content (IFC-049, ENR-003). A request presenting the root
+Interface's own token (DL13) gets none, so a program that holds only that token sees no
+code; a program under the engine's operating-system user that reads a client token's file
+reads them, as it can read that token, until Agents are confined (PRV-029, DL16). In v0 no
+client of another Interface receives them. A model-driven console can misrepresent
+evidence: the person compares what an admitted client of root shows with what the machine
+or the service shows. Visibility of an action supplies no authority to answer it (PND-002,
+PND-009, PND-010).
 
 A missing login ends the request that encountered it; nothing is queued. After signing in,
 the caller sends a new request. A wrong account is undone, and a failed undo, or an account other
@@ -468,23 +477,28 @@ with none adopted in v0. A partner's caller chain is recorded and is not used in
 (ruling 51, decisions 1, 4, 6, 7, 9 and 10).
 
 Managed mode enrolls an owner-controlled machine as a node under
-[promises/enrollment.yaml](promises/enrollment.yaml), with evidence rendered only at root's
-panel and the fingerprint comparison of ENR-006. Peer mode is written in batch 2 with
-appointment, keep and withhold (ruling 68, point 3); it keeps each engine's own decisions,
-records and trust domain. Another party's machine is only a peer, never a node.
+[promises/enrollment.yaml](promises/enrollment.yaml), with evidence given only by the
+evidence read to an admitted client of root (PND-017) and the fingerprint comparison of
+ENR-006. Peer mode is written in batch 2 with appointment, keep and withhold (ruling 68,
+point 3); it keeps each engine's own decisions, records and trust domain. Another party's
+machine is only a peer, never a node.
 
 ### An Interface's clients
 
-A client speaks for its Interface with an admitted client's token (CLT-001) and adds no rule
-of its own: the Interface's open Conduits decide, and it shows what the engine served
-(IFC-022; DEC-075). Root admits one with admit-client.v1 and hands over the file its result
-names (DEC-127). The token never expires in this version: a copy works until root removes
-the client (CLT-003; DEC-125, DEC-126). It goes over plain http on loopback: sent while the
-engine is down, it goes to whatever program holds that address (DL13; DEC-131). Root's own
-token is unchanged: a copy is root until the store is replaced (DL13; DEC-129). A program of
-the engine's operating-system user can read either. No Agent's run is given a client's token
-(CLT-002): a program a model drives acts through an Interface of its own, never as root's
-client (DEC-128).
+A client speaks for its Interface with an admitted client's token (CLT-001) and adds no
+rule of its own: the Interface's open Conduits decide, and it shows what the engine served
+(IFC-022; DEC-075). The evidence read answers by the token a request presents, not by
+Conduits: an admitted client of root's, never root's own or another Interface's client's
+(PND-017; DEC-128, DEC-129). DEC-156 sets the records export and DEC-155's secret read
+beside it, each an endpoint for root's admitted clients outside the operation model,
+settled by its own order. Root admits one with admit-client.v1 and hands over the file its
+result names (DEC-127). The token never expires in this version: a copy works until root
+removes the client (CLT-003; DEC-125, DEC-126). It goes over plain http on loopback: sent
+while the engine is down, it goes to whatever program holds that address (DL13; DEC-131).
+Root's own token is unchanged: a copy is root until the store is replaced (DL13; DEC-129).
+A program of the engine's operating-system user can read either. No Agent's run is given a
+client's token (CLT-002): a program a model drives acts through an Interface of its own,
+never as root's client (DEC-128).
 
 ### What access does not narrow
 

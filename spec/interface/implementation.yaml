@@ -685,69 +685,70 @@
     one.
   observable: >-
     A result for a request that has an outcome never carries
-    `io.github.shrav-k.conduit/reason`, and a result for one that ended with a reason never
-    carries `io.github.shrav-k.conduit/outcome`. The values are those of OPS-001 and
+    `io.github.shrav-k.conduit/reason`, and a result for one that ended with a reason
+    never carries `io.github.shrav-k.conduit/outcome`. The values are those of OPS-001 and
     OPS-005. `isError` keeps the protocol's meaning, the mark of a call that ended in an
-    error, and the keys beside it say why: `io.github.shrav-k.conduit/reason`, or an outcome
-    that is failed or unknown. A result whose `isError` is not true has the outcome
-    succeeded. Where the operation declares outputs, its `structuredContent` conforms to the
-    `outputSchema` of IFC-033, as the protocol requires of a tool that declares one. The
-    protocol makes `outputSchema` optional. A client that sees one may prefer
-    `structuredContent`; an empty map for an operation that declares no outputs would hide
-    its `content`. Such a tool has no `outputSchema` and its successful result no
-    `structuredContent`, preserving a plain result's content unchanged. The protocol's
+    error, and the keys beside it say why: `io.github.shrav-k.conduit/reason`, or an
+    outcome that is failed or unknown. A result whose `isError` is not true has the
+    outcome succeeded. Where the operation declares outputs, its `structuredContent`
+    conforms to the `outputSchema` of IFC-033, as the protocol requires of a tool that
+    declares one. The protocol makes `outputSchema` optional. A client that sees one may
+    prefer `structuredContent`; an empty map for an operation that declares no outputs
+    would hide its `content`. Such a tool has no `outputSchema` and its successful result
+    no `structuredContent`, preserving a plain result's content unchanged. The protocol's
     revision 2026-07-28 does not say whether a result whose `isError` is true must conform
     to `outputSchema`. This specification takes it that it need not: such a result carries
     no outputs, and may carry `diagnostics`. A result whose outcome is succeeded holds its
     outputs even where the Conduit through which its invocation was dispatched was closed
-    before it ended, under ACC-034: the result of `retire-with-resources.v1`, whose Conduit
-    CON-008 closes before it ends, is one. A repeat of an invocation that has not ended
-    reports conflict under OPS-032, and one of an invocation that succeeded, of an operation
-    that declares outputs or is implemented by a plain server, where no filter applies and
-    the engine no longer keeps its
-    outputs, or where a filter applies to the repeat and OPS-024 does not dispatch it,
-    reports conflict under OPS-034; the `ruleId` of its error diagnostic tells the two
-    apart, and its `isError` is true. What a request that is not dispatched says beyond its
-    reason, and beyond the restriction it names, it says there: `diagnostics` in the
-    `structuredContent` of its result is a list of diagnostics in the form of
-    `diagnostic.v1`, whether or not the operation's contract declares an output of that
-    name, as that of `register.v1` does. A result that ends with a reason carries there an
-    error diagnostic: one whose `level` is `error` and whose `ruleId` is the ID of the
-    promise that decided the reason. A refused result carries ACC-056's diagnostic; an
-    unavailable result carries its deciding rule's diagnostic, under IFC-050. The result of
-    a rejected registration carries its diagnostics under OBJ-023, and that of a request to
-    retire a Pool or Fleet whose members are in the way names those Resources or Agents
-    there, under LIF-020. A request that the engine does not dispatch because a restriction
-    forbids it, or cannot be evaluated or applied, names that restriction in
-    `io.github.shrav-k.conduit/restriction`, as ACC-008, ACC-014 and ACC-015 require. The ID
-    in `io.github.shrav-k.conduit/invocation` is the one by which `reconcile.v1` names the
-    invocation, under OPS-014, so a consumer learns it from the result, and a caller that
-    lost a result repeats its request under OPS-009. A call that names a tool the engine
-    does not present is answered as IFC-012 states: at the baseline revision with no tool
-    result, its reason being in the `data` of the protocol's error. IFC-032 names another,
-    and IFC-036 the requests that the protocol has a server reject with an error of its own.
-    The `content` member is always present in a tool result, as the protocol requires, and
-    may be an empty list where the result is not an error and its outcome did not come from
-    a plain implementation. The text block of an error is there because the protocol has a
-    client give its model a tool result that is an error, and lets it keep `_meta`, and a
-    protocol error, from the model. The protocol recommends that a result with
-    `structuredContent` also carry it serialized in `content`; whether the engine does so,
-    and what else it puts there, is DL12 of the implementation-defined list. A plain
-    implementation's `content` is passed on because an existing server answers in text,
-    which no contract can describe, under CTR-012. The content of a succeeded plain
-    invocation is kept and returned unchanged on a repeat under OPS-009 for as long as DL10
-    keeps outputs, whether or not the operation declares outputs; after its expiry a repeat
-    reports conflict under OPS-034. It is never dispatched again to recover that content.
-    This specification gives `content` no other meaning: an operation's outputs are in
-    `structuredContent`. io.github.shrav-k.conduit/pendingAction names the action IDs raised
-    or holding the request (PND-005, PND-007). A call reporting a lapsed login of a login
-    Resource also names in pendingAction the Resource's unanswered sign-in action
-    and unanswered one-at-a-time notice, in that order where present, whether the report
-    raised them or found them unanswered (PND-005). For an Interface's own result
+    before it ended, under ACC-034: the result of `retire-with-resources.v1`, whose
+    Conduit CON-008 closes before it ends, is one. A repeat of an invocation that has not
+    ended reports conflict under OPS-032, and one of an invocation that succeeded, of an
+    operation that declares outputs or is implemented by a plain server, where no filter
+    applies and the engine no longer keeps its outputs, or where a filter applies to the
+    repeat and OPS-024 does not dispatch it, reports conflict under OPS-034; the `ruleId`
+    of its error diagnostic tells the two apart, and its `isError` is true. What a request
+    that is not dispatched says beyond its reason, and beyond the restriction it names, it
+    says there: `diagnostics` in the `structuredContent` of its result is a list of
+    diagnostics in the form of `diagnostic.v1`, whether or not the operation's contract
+    declares an output of that name, as that of `register.v1` does. A result that ends
+    with a reason carries there an error diagnostic: one whose `level` is `error` and
+    whose `ruleId` is the ID of the promise that decided the reason. A refused result
+    carries ACC-056's diagnostic; an unavailable result carries its deciding rule's
+    diagnostic, under IFC-050. The result of a rejected registration carries its
+    diagnostics under OBJ-023, and that of a request to retire a Pool or Fleet whose
+    members are in the way names those Resources or Agents there, under LIF-020. A request
+    that the engine does not dispatch because a restriction forbids it, or cannot be
+    evaluated or applied, names that restriction in
+    `io.github.shrav-k.conduit/restriction`, as ACC-008, ACC-014 and ACC-015 require. The
+    ID in `io.github.shrav-k.conduit/invocation` is the one by which `reconcile.v1` names
+    the invocation, under OPS-014, so a consumer learns it from the result, and a caller
+    that lost a result repeats its request under OPS-009. A call that names a tool the
+    engine does not present is answered as IFC-012 states: at the baseline revision with
+    no tool result, its reason being in the `data` of the protocol's error. IFC-032 names
+    another, and IFC-036 the requests that the protocol has a server reject with an error
+    of its own. The `content` member is always present in a tool result, as the protocol
+    requires, and may be an empty list where the result is not an error and its outcome
+    did not come from a plain implementation. The text block of an error is there because
+    the protocol has a client give its model a tool result that is an error, and lets it
+    keep `_meta`, and a protocol error, from the model. The protocol recommends that a
+    result with `structuredContent` also carry it serialized in `content`; whether the
+    engine does so, and what else it puts there, is DL12 of the implementation-defined
+    list. A plain implementation's `content` is passed on because an existing server
+    answers in text, which no contract can describe, under CTR-012. The content of a
+    succeeded plain invocation is kept and returned unchanged on a repeat under OPS-009
+    for as long as DL10 keeps outputs, whether or not the operation declares outputs;
+    after its expiry a repeat reports conflict under OPS-034. It is never dispatched again
+    to recover that content. This specification gives `content` no other meaning: an
+    operation's outputs are in `structuredContent`.
+    io.github.shrav-k.conduit/pendingAction names the action IDs raised or holding the
+    request (PND-005, PND-007) and, in a sign-in.v1 result for a device login, the sign-in
+    action IFC-049 names. A call reporting a lapsed login of a login Resource also names
+    in pendingAction the Resource's unanswered sign-in action and unanswered one-at-a-time
+    notice, in that order where present, whether the report raised them or found them
+    unanswered (PND-005). For an Interface's own result
     io.github.shrav-k.conduit/unanswered is the nonzero count under PND-002; it is absent
-    for Agents. Neither key holds evidence values or prompts (PND-004).
-    pendingAction is a list of action IDs, including when it names one action, and carries
-    no evidence value.
+    for Agents. Neither key holds evidence values or prompts (PND-004). pendingAction is a
+    list of action IDs, including when it names one action, and carries no evidence value.
 
 
 
@@ -1582,52 +1583,61 @@
   then: >-
     For sign-in.v1 the request must declare {"elicitation": {"url": {}}} in
     _meta.io.modelcontextprotocol/clientCapabilities; without it the engine answers -32021
-    with data.requiredCapabilities naming URL elicitation, sending no elicitation. It does so
-    after the access decision and before any part is dispatched; the request is not
+    with data.requiredCapabilities naming URL elicitation, sending no elicitation. It does
+    so after the access decision and before any part is dispatched; the request is not
     dispatched and reports invalid, recorded so, and the error holds in its data
-    io.github.shrav-k.conduit/reason with the value invalid, as IFC-036 has such an error hold
-    it. An enroll-machine.v1 request without it succeeds with enrollment and pendingAction IDs
-    at once and shows the action only at root's panel (ENR-003). With that capability tools/call
-    may return InputRequiredResult with resultType input_required and exactly one
-    inputRequests entry: elicitation/create with mode url, message and url. The message
-    for enrollment names the enrollment and what follows, but holds no code, fingerprint
-    or part of an enrollment action. For sign-in the engine writes the message: it names the
-    instance, its Type and package, its node, the URL's host, the expected account and what
-    the person brings back, if anything; for device it says the code is in the engine's
-    panel. For carried: false it says that nothing comes back through the Interface, and that
-    the person completes the login on that node's machine, at it or over a connection Conduit
-    manages.
-    No text from the hook is relayed. No message holds a code or fingerprint.
-    The URL is HTTPS only,
-    contains no credential or personal data and is not pre-authenticated. No tool content,
+    io.github.shrav-k.conduit/reason with the value invalid, as IFC-036 has such an error
+    hold it. An enroll-machine.v1 request without it succeeds with enrollment and
+    pendingAction IDs at once and the action is given only by the evidence read (ENR-003,
+    PND-017). With that capability tools/call may return InputRequiredResult with
+    resultType input_required and exactly one inputRequests entry: elicitation/create with
+    mode url, message and url. The message for enrollment names the enrollment and what
+    follows, but holds no code, fingerprint or part of an enrollment action. For sign-in
+    the engine writes the message: it names the instance, its Type and package, its node,
+    the URL's host, the expected account and what the person brings back, if anything; for
+    device it says, where the hook gave a code, that an admitted client of root shows it
+    and no message does, and otherwise that the person reads the code where the program
+    shows it on the instance's node. For carried: false it says that nothing comes back
+    through the Interface, and that the person completes the login on that node's machine,
+    at it or over a connection Conduit manages. No text from the hook is relayed. A
+    sign-in-hook.v1 part that carries Conduit's keys may give a device login's user code
+    in its InputRequiredResult's `_meta` as `io.github.shrav-k.conduit/deviceCode`, a
+    string of 1 to 64 characters, which the engine keeps under PND-005 and relays nowhere;
+    a value of another form is not kept, and the message then says that the hook gave no
+    usable code and where the person reads it. A plain sign-in-hook.v1 part's deviceCode
+    is not kept, and the message says where the program shows the code on the instance's
+    node. No message holds a code or fingerprint. The URL is HTTPS only, contains no
+    credential or personal data and is not pre-authenticated. No tool content,
     structuredContent or record holds it. Every command action and any enrollment action
-    carrying a secret is shown only in the engine's own panel, never relayed (ENR-003).
+    carrying a secret is given only by the evidence read, never relayed (ENR-003,
+    PND-017).
   observable: >-
     There is no elicitationId or completion notification. The engine correlates retries
-    through its own integrity-protected requestState, an opaque value bound to the Interface
-    that the request establishes under IFC-022, to the admitted client whose token it
-    presented, or none (CLT-001), and to the originating invocation, expiring with DL18. The
-    client echoes it exactly; the engine treats it as attacker-controlled and rejects
-    tampering, replay of a consumed state or another principal. Each retry consumes its
-    state; another input-required response issues a fresh state for that same invocation.
-    For sign-in, accept means consent, not completion: retries poll under PND-010, blocking
-    or returning another InputRequiredResult until the account appears or the wait ends. The
-    engine checks the expected account under PND-011. A client need never retry; no later
-    hook runs on its behalf. Enrollment differs: once enroll.v1 succeeds and ENR-001's
-    evidence-kind checks pass, the enrollment opens and its pending action is raised once.
-    No subsequent client action changes either. A retry, accepting, declining or cancelling,
-    gets the two IDs immediately with no polling, and the invocation succeeds; the person
-    sees the join at the panel (ENR-004). If no retry arrives within DL18, the invocation
-    ends succeeded with those same outputs, returned on a repeat under OPS-009. This is the
-    enrollment exception to DL18's unknown ending. Task input requests are surfaced by
-    tasks/get and fulfilled by tasks/update with no requestState, subject to IFC-016's
-    access checks and the same expiry: sign-in polls the account; enrollment returns its IDs
-    on any answer or at DL18. Only tools/call, resources/read and prompts/get support the
-    protocol's InputRequiredResult; this specification exposes the URL action by tools/call.
-    Codes and fingerprints go only to the engine's panel and recorded answer (PND-004); no
-    pending machine evidence is relayed (PND-008). A sign-in-hook.v1 URL matches exactly one
-    login the instance's Type states, and the one asked for where present (PND-010). Its
-    origin and path equal authorization; it has no user information, fragment or repeated
+    through its own integrity-protected requestState, an opaque value bound to the
+    Interface that the request establishes under IFC-022, to the admitted client whose
+    token it presented, or none (CLT-001), and to the originating invocation, expiring
+    with DL18. The client echoes it exactly; the engine treats it as attacker-controlled
+    and rejects tampering, replay of a consumed state or another principal. Each retry
+    consumes its state; another input-required response issues a fresh state for that same
+    invocation. For sign-in, accept means consent, not completion: retries poll under
+    PND-010, blocking or returning another InputRequiredResult until the account appears
+    or the wait ends. The engine checks the expected account under PND-011. A client need
+    never retry; no later hook runs on its behalf. Enrollment differs: once enroll.v1
+    succeeds and ENR-001's evidence-kind checks pass, the enrollment opens and its pending
+    action is raised once. No subsequent client action changes either. A retry, accepting,
+    declining or cancelling, gets the two IDs immediately with no polling, and the
+    invocation succeeds; the person sees the join through the evidence read (ENR-004). If
+    no retry arrives within DL18, the invocation ends succeeded with those same outputs,
+    returned on a repeat under OPS-009. This is the enrollment exception to DL18's unknown
+    ending. Task input requests are surfaced by tasks/get and fulfilled by tasks/update
+    with no requestState, subject to IFC-016's access checks and the same expiry: sign-in
+    polls the account; enrollment returns its IDs on any answer or at DL18. Only
+    tools/call, resources/read and prompts/get support the protocol's InputRequiredResult;
+    this specification exposes the URL action by tools/call. Codes and fingerprints go
+    only to the evidence read and the recorded answer (PND-004, PND-017); no pending
+    machine evidence is relayed (PND-008). A sign-in-hook.v1 URL matches exactly one login
+    the instance's Type states, and the one asked for where present (PND-010). Its origin
+    and path equal authorization; it has no user information, fragment or repeated
     parameter. For device it is authorization itself, with no query, code or client. For
     redirect, page and service, client_id equals clientId, response_type is code, and
     redirect_uri is for redirect http:// with the stated host, one stated port (or 1024 to
@@ -1635,33 +1645,38 @@
     page. For redirect and page, code_challenge_method is S256, code_challenge is 43
     base64url-alphabet characters (RFC 7636), and state is at least 22 RFC 3986 unreserved
     characters. A URL failing a check is not relayed: sign-in.v1 ends failed with a
-    diagnostic naming IFC-049, the check and field, holding no URL value, code or state. The
-    engine never opens, fetches or follows a relayed URL.
+    diagnostic naming IFC-049, the check and field, holding no URL value, code or state.
+    The engine never opens, fetches or follows a relayed URL.
     `io.github.shrav-k.conduit/signInLogin` optionally holds {name} in an Interface's
-    sign-in.v1 request _meta, asking for that login. In each sign-in.v1 InputRequiredResult
-    and its final result it holds {name, return, node, acceptsReturn} for the relayed login:
-    node names the instance's node as object.v1 names an object; acceptsReturn is true
-    exactly where PND-013's first check passes. After a retry carrying a return it also
-    holds returned and, where PND-013 gives them, reason or error. It is in the result's own
-    _meta, never in its input request, which holds only mode, message and url.
-    `io.github.shrav-k.conduit/signInReturn` holds {value, via} in an Interface's retry
-    _meta, via being listener or paste, and {value} in the engine's sign-in-hook.v1 retry
-    (IFC-006). It is kept nowhere (PND-014). PND-013 alone accepts it, only from the
-    Interface and the client, or none, that received the sign-in, in its bound invocation.
-    No Agent receives a sign-in's URL, login metadata or return (PND-002, IFC-016). Where
-    Conduit manages the connection over which a person completes a login stating carried:
-    false (spec/README.md), the connection meets these conditions; nothing here changes a
-    login stating carried: true. The channel that carries the return ends at each end in a
-    program that is not Conduit's: the node's own server for the route, and that route's
-    client on the person's side. No process running Conduit's code decrypts, terminates or
-    copies it, and no engine, Interface or provider log, record or diagnostic holds what
-    passes over it. A forward opens only after the engine relayed this sign-in's URL under
-    this rule, for the port its redirect_uri names, to that node's loopback only, and closes
-    when sign-in.v1 ends, signed in, failed or unknown at DL18. Where the local port cannot
-    be bound, the Interface says so, naming the port, and opens no forward on another port.
-    A carried: false login's paste route, the person's own delivery, on the node, of the
-    return or of a page login's code, is held by no engine or Interface process, and no
-    result, record, diagnostic or log of either holds a page login's code, as PND-014 holds
-    for a carried value. The connection Conduit manages for a carried: false sign-in does
-    not bind the person who completes the login; the expected account (PND-011) remains the
+    sign-in.v1 request _meta, asking for that login. In each sign-in.v1
+    InputRequiredResult and its final result it holds {name, return, node, acceptsReturn}
+    for the relayed login: node names the instance's node as object.v1 names an object;
+    acceptsReturn is true exactly where PND-013's first check passes. After a retry
+    carrying a return it also holds returned and, where PND-013 gives them, reason or
+    error. It is in the result's own _meta, never in its input request, which holds only
+    mode, message and url. Where the relayed login's return is device, each
+    InputRequiredResult and the final result also name, in their own `_meta` as
+    `io.github.shrav-k.conduit/pendingAction`, the instance's sign-in action that holds
+    its code or, where the hook gave none, the one unanswered when the login was relayed,
+    where there is one (IFC-025). `io.github.shrav-k.conduit/signInReturn` holds {value,
+    via} in an Interface's retry _meta, via being listener or paste, and {value} in the
+    engine's sign-in-hook.v1 retry (IFC-006). It is kept nowhere (PND-014). PND-013 alone
+    accepts it, only from the Interface and the client, or none, that received the
+    sign-in, in its bound invocation. No Agent receives a sign-in's URL, login metadata or
+    return (PND-002, IFC-016). Where Conduit manages the connection over which a person
+    completes a login stating carried: false (spec/README.md), the connection meets these
+    conditions; nothing here changes a login stating carried: true. The channel that
+    carries the return ends at each end in a program that is not Conduit's: the node's own
+    server for the route, and that route's client on the person's side. No process running
+    Conduit's code decrypts, terminates or copies it, and no engine, Interface or provider
+    log, record or diagnostic holds what passes over it. A forward opens only after the
+    engine relayed this sign-in's URL under this rule, for the port its redirect_uri
+    names, to that node's loopback only, and closes when sign-in.v1 ends, signed in,
+    failed or unknown at DL18. Where the local port cannot be bound, the Interface says
+    so, naming the port, and opens no forward on another port. A carried: false login's
+    paste route, the person's own delivery, on the node, of the return or of a page
+    login's code, is held by no engine or Interface process, and no result, record,
+    diagnostic or log of either holds a page login's code, as PND-014 holds for a carried
+    value. The connection Conduit manages for a carried: false sign-in does not bind the
+    person who completes the login; the expected account (PND-011) remains the
     only binding.

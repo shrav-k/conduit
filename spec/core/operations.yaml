@@ -1805,14 +1805,17 @@ metadata:
   name: sign-in-hook.v1
   description: >-
     Begin the client login and return URL-mode elicitation to the engine inside sign-in.v1
-    or setup (CTR-013, PND-011). No consumer calls it and no model work starts. Codes go only to
-    the engine panel (PND-004). It does not prove completion; account-hook checks that.
-    Start one of its Type's stated logins, the one signInLogin asks for where present, or fail
-    with a diagnostic naming PND-010 and why; give its URL under IFC-049. On the engine's
-    retry carrying signInReturn and the hook call's own requestState, give the value only to
-    the program waiting on that login: for redirect, a request to the relayed redirect_uri
-    port and path on its own machine's loopback; for page, the program's input (PND-013).
-    Contact no other host. Succeed where the program took it; otherwise fail with a diagnostic
+    or setup (CTR-013, PND-011). No consumer calls it and no model work starts. Where it
+    carries Conduit's keys it may give a device login's user code in its
+    InputRequiredResult's _meta as io.github.shrav-k.conduit/deviceCode, which the engine
+    keeps as the sign-in action's evidence and relays nowhere (IFC-049, PND-005, PND-004).
+    It does not prove completion; account-hook checks that. Start one of its Type's stated
+    logins, the one signInLogin asks for where present, or fail with a diagnostic naming
+    PND-010 and why; give its URL under IFC-049. On the engine's retry carrying
+    signInReturn and the hook call's own requestState, give the value only to the program
+    waiting on that login: for redirect, a request to the relayed redirect_uri port and
+    path on its own machine's loopback; for page, the program's input (PND-013). Contact
+    no other host. Succeed where the program took it; otherwise fail with a diagnostic
     naming PND-013 and the cause, holding no return value, code, state, URL value,
     error_description or error_uri.
 spec:
@@ -1890,10 +1893,11 @@ metadata:
     Open an enrollment through the machine provider, and raise its pending action at root.
     Reserved to the root Interface and authorized against management. labels names labels
     beyond the three descriptive ones; expires is bounded by DL5. require accepts only
-    attestation. headless without acceptWeakerCheck needs both attestation and a fingerprint;
-    acceptWeakerCheck is valid only with headless and records --accept-weaker-check.
-    The result gives only enrollment and pendingAction IDs. A secret-free URL may be relayed
-    under IFC-049; command and secret-bearing actions appear only at root's own panel.
+    attestation. headless without acceptWeakerCheck needs both attestation and a
+    fingerprint; acceptWeakerCheck is valid only with headless and records
+    --accept-weaker-check. The result gives only enrollment and pendingAction IDs. A
+    secret-free URL may be relayed under IFC-049; command and secret-bearing actions are
+    given only by the evidence read (PND-017).
 spec:
   inputSchema:
     type: object

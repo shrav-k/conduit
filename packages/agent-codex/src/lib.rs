@@ -1,4 +1,5 @@
 //! Client adapter. This source is copied into each independently buildable package.
+pub mod admission;
 mod client_version;
 pub mod history;
 mod usage;
@@ -648,8 +649,8 @@ pub fn account_arguments() -> Vec<String> {
         .into()
 }
 
-/// Codex's refresh endpoint override, set on the account check's child alone and stripped
-/// from every other child's environment (ruling 86, point 5).
+/// Codex's refresh endpoint override, set on the account check, usage-limit read and
+/// admission read children, and stripped from every other child (ruling 86, point 5).
 pub const REFRESH_OVERRIDE_VARIABLE: &str = "CODEX_REFRESH_TOKEN_URL_OVERRIDE";
 /// An endpoint that never resolves (RFC 6761), so that the check completes no refresh.
 pub const REFRESH_BLOCKED: &str = "https://refresh.invalid/oauth/token";
@@ -753,7 +754,18 @@ fn account_answer(result: &Value) -> Option<AccountReport> {
 enum AppServerDeadline {
     Account(Duration),
     RateLimit(Instant),
+    // Admission sends excludeResetCreditDetails and waits for the read's cleanup.
+    Admission(Duration),
 }
+
+#[derive(Debug)]
+struct ReadTimedOut;
+impl std::fmt::Display for ReadTimedOut {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("admission hook (read): read timed out")
+    }
+}
+impl std::error::Error for ReadTimedOut {}
 
 async fn read_app_server<T>(
     c: &Config,
@@ -766,7 +778,9 @@ async fn read_app_server<T>(
 ) -> Result<T> {
     let now = Instant::now();
     let (until, budget) = match deadline {
-        AppServerDeadline::Account(budget) => (now + budget, budget),
+        AppServerDeadline::Account(budget) | AppServerDeadline::Admission(budget) => {
+            (now + budget, budget)
+        }
         AppServerDeadline::RateLimit(until) => {
             let budget = until.saturating_duration_since(now);
             ensure!(!budget.is_zero(), "account hook: no time left for the read");
@@ -827,6 +841,7 @@ async fn read_app_server<T>(
     .await;
     let mut seen = BTreeMap::new();
     let mut scan_failed = false;
+    let admission_timed_out = reply.is_err() && matches!(deadline, AppServerDeadline::Admission(_));
     let answer = match reply {
         Err(_) => Err(format!("no answer within {} seconds", budget.as_secs())),
         Ok(Reply::Eof) => {
@@ -868,6 +883,9 @@ async fn read_app_server<T>(
     } else {
         cleanup.await.note()
     };
+    if admission_timed_out {
+        return Err(ReadTimedOut.into());
+    }
     match (answer, stop_note) {
         (Ok(report), None) => Ok(report),
         (Ok(_), Some(note)) => bail!("account hook (stop): {note}"),
@@ -2091,6 +2109,7 @@ pub struct Session {
     usage_totals: Option<usage::Totals>,
     client_version: Option<Option<String>>,
     history: Option<Arc<history::History>>,
+    admission: Option<Arc<admission::Admission>>,
 }
 impl Session {
     pub fn new(config: Config) -> Self {
@@ -2107,7 +2126,24 @@ impl Session {
             usage_totals: None,
             client_version: None,
             history: None,
+            admission: None,
         }
+    }
+
+    pub fn enable_admission(&mut self) -> Arc<admission::Admission> {
+        let admission = self
+            .admission
+            .get_or_insert_with(|| {
+                Arc::new(admission::Admission::new(
+                    self.config.clone(),
+                    self.tree.clone(),
+                ))
+            })
+            .clone();
+        if self.retired {
+            admission.retire();
+        }
+        admission
     }
 
     pub fn enable_history(&mut self) -> Arc<history::History> {
@@ -2488,6 +2524,9 @@ impl Session {
             bail!("{error}");
         }
         self.retired = true;
+        if let Some(admission) = &self.admission {
+            admission.retire();
+        }
         if let Some(history) = &self.history {
             history.retire();
         }

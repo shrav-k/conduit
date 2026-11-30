@@ -702,6 +702,23 @@ fn login(args: &[String]) {
 fn rate_limit_server(script: &Value) {
     for line in io::stdin().lock().lines() {
         let request: Value = serde_json::from_str(&line.unwrap()).unwrap();
+        let mut log = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open("rate-limit-requests.jsonl")
+            .unwrap();
+        let blocked = std::env::var_os(agent_adapter::REFRESH_OVERRIDE_VARIABLE)
+            .is_some_and(|value| value == agent_adapter::REFRESH_BLOCKED);
+        let revoke_absent = std::env::var_os(agent_adapter::REVOKE_OVERRIDE_VARIABLE).is_none();
+        let home_matches = std::env::var_os("CODEX_HOME")
+            .is_some_and(|home| std::path::Path::new(&home).ends_with("state/codex-home"));
+        writeln!(
+            log,
+            "{}",
+            json!({"method":request["method"],"params":request["params"],
+            "refreshBlocked":blocked,"revokeAbsent":revoke_absent,"homeMatches":home_matches})
+        )
+        .unwrap();
         match request["method"].as_str() {
             Some("initialize") => emit(json!({"id":request["id"], "result":{}})),
             Some("account/rateLimits/read") => {

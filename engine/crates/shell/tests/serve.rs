@@ -1,6 +1,7 @@
 //! Process coverage for the joined HTTP adapter and unchanged npm filesystem runner.
 mod common;
 mod package_target;
+mod wait_support;
 
 use conduit_shell::{Config, MissingExecutor, Shell, boundary};
 use fs2::FileExt;
@@ -25,7 +26,7 @@ use std::{
         atomic::{AtomicUsize, Ordering},
         mpsc,
     },
-    time::{Duration, Instant},
+    time::Duration,
 };
 
 struct Server(Child);
@@ -122,13 +123,12 @@ fn durable(store: &Path, reply: &CallToolResult, prefix: &str) {
 }
 // Notification delivery, startup and shutdown waits bound hangs, not speed.
 async fn changed(changes: &AtomicUsize, target: usize) {
-    tokio::time::timeout(Duration::from_secs(600), async {
+    wait_support::future("tools changed notification", wait_support::HANG, async {
         while changes.load(Ordering::SeqCst) < target {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
     })
-    .await
-    .unwrap();
+    .await;
 }
 
 #[test]
@@ -323,8 +323,7 @@ fn real_npm_serve_s1_tokens_access_t7_and_shutdown() {
         let upgraded_group: Vec<_>=fs::read_dir(store.join("run-groups")).unwrap().map(|e| serde_json::from_slice::<Value>(&fs::read(e.unwrap().path()).unwrap()).unwrap()).filter(|v| v["engine"]==server.0.id()).map(|v| v["group"].as_i64().unwrap() as i32).filter(|g| !groups.contains(g)).collect();
         assert_eq!(upgraded_group.len(),1);
         cli(&store,"retire",&["Resource/shared-upgraded"]);
-        let start=Instant::now();
-        while unsafe { libc::kill(-upgraded_group[0],0) } == 0 { assert!(start.elapsed()<Duration::from_secs(600)); std::thread::sleep(Duration::from_millis(10)); }
+        wait_support::until("upgraded run group exit", wait_support::HANG, Duration::from_millis(10), || unsafe { libc::kill(-upgraded_group[0], 0) } != 0);
         assert!(state(&store)["objects"].as_array().unwrap().iter().all(|o| o["name"]!="shared-upgraded" && o["name"]!="upgraded"));
         a.cancel().await.unwrap(); b.cancel().await.unwrap();
     });
@@ -354,9 +353,7 @@ fn real_npm_serve_s1_tokens_access_t7_and_shutdown() {
 fn start_server(store: &Path, port: u16) -> Server {
     let mut server = spawn_server(store, Stdio::piped());
     let ready = server_output_event(server.0.stdout.take().unwrap(), |_| true);
-    let line = ready
-        .recv_timeout(Duration::from_secs(600))
-        .expect("server startup timed out")
+    let line = wait_support::receive("server ready line", wait_support::HANG, &ready)
         .expect("cannot read the server ready line")
         .unwrap_or_else(|| {
             panic!(
@@ -441,27 +438,17 @@ fn terminate_server(server: &mut Server) {
             .unwrap()
             .success()
     );
-    let start = Instant::now();
-    loop {
-        if let Some(status) = server.0.try_wait().unwrap() {
-            assert!(status.success());
-            break;
-        }
-        assert!(start.elapsed() < Duration::from_secs(600));
-        std::thread::sleep(Duration::from_millis(20));
-    }
+    assert!(wait_support::child("server exit", wait_support::HANG, &mut server.0).success());
 }
 fn stop_server(server: &mut Server, store: &Path, groups: &[i32]) {
     terminate_server(server);
     for &group in groups {
-        let start = Instant::now();
-        while unsafe { libc::kill(-group, 0) } == 0 {
-            assert!(
-                start.elapsed() < Duration::from_secs(600),
-                "run group survived serve"
-            );
-            std::thread::sleep(Duration::from_millis(20));
-        }
+        wait_support::until(
+            "run group exit after serve",
+            wait_support::HANG,
+            Duration::from_millis(20),
+            || unsafe { libc::kill(-group, 0) } != 0,
+        );
         assert_eq!(
             std::io::Error::last_os_error().raw_os_error(),
             Some(libc::ESRCH)
@@ -1248,9 +1235,7 @@ fn serve_prints_one_ready_line_once_it_answers() {
         stdout.read_to_end(&mut rest).unwrap();
         rest
     });
-    let line = ready
-        .recv_timeout(Duration::from_secs(10))
-        .expect("serve did not print its ready line");
+    let line = wait_support::receive("server ready line", wait_support::HANG, &ready);
     assert!(line.ends_with('\n'));
     assert_eq!(
         serde_json::from_str::<Value>(&line).unwrap(),
@@ -1276,9 +1261,7 @@ fn serve_prints_one_ready_line_once_it_answers() {
         line.contains("cannot write ready line")
     });
     assert!(
-        diagnostic
-            .recv_timeout(Duration::from_secs(600))
-            .expect("server startup timed out")
+        wait_support::receive("server startup diagnostic", wait_support::HANG, &diagnostic)
             .expect("cannot read the server startup diagnostic")
             .is_some(),
         "server exited without reporting that it cannot write its ready line"

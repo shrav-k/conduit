@@ -1,4 +1,5 @@
 mod common;
+mod wait_support;
 use conduit_shell::{
     Config, Execution, Executor, MissingExecutor, Shell, boundary, runner::Runner,
 };
@@ -207,18 +208,11 @@ fn lines(path: &Path) -> Vec<Value> {
         .collect()
 }
 #[track_caller]
-fn until(ready: impl FnMut() -> bool) {
+fn until(what: &str, ready: impl FnMut() -> bool) {
     // This bounds a hang, not the speed of startup, cancellation or cleanup.
-    until_for(Duration::from_secs(600), ready);
+    wait_support::until(what, wait_support::HANG, Duration::from_millis(10), ready);
 }
-#[track_caller]
-fn until_for(timeout: Duration, mut ready: impl FnMut() -> bool) {
-    let deadline = Instant::now() + timeout;
-    while !ready() {
-        assert!(Instant::now() < deadline, "wait deadline");
-        std::thread::sleep(Duration::from_millis(10));
-    }
-}
+
 fn call_count(parent: &Path) -> usize {
     lines(&parent.join("shared/wire.jsonl"))
         .iter()
@@ -321,7 +315,9 @@ fn scripted_server() {
                     std::process::exit(0);
                 }
                 if mode == "release" {
-                    until_for(Duration::from_secs(60), || root.join("release").exists());
+                    until("stop-test provider: release file", || {
+                        root.join("release").exists()
+                    });
                 }
                 if mode == "hang" || mode == "cancel" || mode == "cut-provider" {
                     held_id = value["id"].clone();
@@ -544,14 +540,13 @@ fn sign_in_relays_url_from_rmcp_stdio_provider() {
             let task = tokio::spawn(serve(shell.clone(), executor, stop.clone()));
             let url = &shell.config.engine_url;
             let http = reqwest::Client::builder().no_proxy().build().unwrap();
-            tokio::time::timeout(Duration::from_secs(10), async {
+            wait_support::future("engine server port", wait_support::HANG, async {
                 while http.get(url).send().await.is_err() {
                     assert!(!task.is_finished(), "engine server exited before binding");
                     tokio::time::sleep(Duration::from_millis(10)).await;
                 }
             })
-            .await
-            .expect("engine server did not bind");
+            .await;
             let mut client = ClientConfig::default();
             client.capabilities.elicitation =
                 Some(ElicitationCapability::new().with_url(UrlElicitationCapability::new()));
@@ -616,7 +611,10 @@ fn deferred_setup_and_dispatch_reenter_the_completion_executor() {
     let executor: Arc<dyn Executor> = observer.clone();
     runner.set_completion_executor(Arc::downgrade(&executor));
     establish(&shell, &runner);
-    until(|| observer.0.load(std::sync::atomic::Ordering::SeqCst) == 2);
+    until(
+        "deferred_setup_and_dispatch_reenter_the_completion_executor: completion executor callback",
+        || observer.0.load(std::sync::atomic::Ordering::SeqCst) == 2,
+    );
     let reply = invoke(
         &shell,
         &runner,
@@ -625,7 +623,10 @@ fn deferred_setup_and_dispatch_reenter_the_completion_executor() {
         json!({"path":"hello.txt"}),
     );
     assert_eq!(outcome(&shell, &reply), "succeeded", "{reply}");
-    until(|| observer.0.load(std::sync::atomic::Ordering::SeqCst) == 3);
+    until(
+        "deferred_setup_and_dispatch_reenter_the_completion_executor: completion executor callback",
+        || observer.0.load(std::sync::atomic::Ordering::SeqCst) == 3,
+    );
 }
 
 #[test]
@@ -831,22 +832,25 @@ fn serve_signal_during_setup_ends_run_and_starts_no_later_part() {
             .spawn()
             .unwrap(),
     );
-    let startup = Instant::now();
-    while !["shared", "history"].iter().any(|name| {
-        fs::read_to_string(parent.path().join(name).join("pid"))
-            .is_ok_and(|s| s.parse::<i32>().is_ok())
-    }) {
-        assert!(
-            server.0.try_wait().unwrap().is_none(),
-            "serve exited during setup: {}",
-            fs::read_to_string(parent.path().join("serve.stderr")).unwrap()
-        );
-        assert!(
-            startup.elapsed() < Duration::from_secs(600),
-            "serve never started the first setup run"
-        );
-        std::thread::sleep(Duration::from_millis(10));
-    }
+    wait_support::until(
+        "first setup run pid",
+        wait_support::HANG,
+        Duration::from_millis(10),
+        || {
+            if ["shared", "history"].iter().any(|name| {
+                fs::read_to_string(parent.path().join(name).join("pid"))
+                    .is_ok_and(|s| s.parse::<i32>().is_ok())
+            }) {
+                return true;
+            }
+            assert!(
+                server.0.try_wait().unwrap().is_none(),
+                "serve exited during setup: {}",
+                fs::read_to_string(parent.path().join("serve.stderr")).unwrap()
+            );
+            false
+        },
+    );
     let first = ["shared", "history"]
         .into_iter()
         .find(|name| {
@@ -863,17 +867,16 @@ fn serve_signal_during_setup_ends_run_and_starts_no_later_part() {
         0
     );
     let shutdown_started = Instant::now();
-    let mut status = None;
-    until_for(Duration::from_secs(180), || {
-        status = server.0.try_wait().unwrap();
-        status.is_some()
-    });
+    let status = wait_support::child("serve exit during setup", wait_support::HANG, &mut server.0);
     eprintln!(
         "SIGTERM shutdown completed in {:?}",
         shutdown_started.elapsed()
     );
-    assert!(status.unwrap().success());
-    until(|| unsafe { libc::kill(pid, 0) } != 0);
+    assert!(status.success());
+    until(
+        "setup run process exit",
+        || unsafe { libc::kill(pid, 0) } != 0,
+    );
     for name in ["shared", "history"] {
         if name != first {
             assert!(!parent.path().join(name).join("pid").exists());
@@ -1083,7 +1086,10 @@ fn plain_wire_environment_workdir_records_and_restart() {
         .parse::<i32>()
         .unwrap();
     drop(shell);
-    until(|| unsafe { libc::kill(pid, 0) } != 0); // Runner may still be held.
+    until(
+        "plain_wire_environment_workdir_records_and_restart: process exit",
+        || unsafe { libc::kill(pid, 0) } != 0,
+    ); // Runner may still be held.
     drop(runner);
     let shell = open(parent.path(), Config::default());
     let runner = new_runner(&shell);
@@ -1167,7 +1173,10 @@ fn dispatch_deadline_cancels_the_held_request_before_the_next_call() {
                 &runner,
             )
             .unwrap();
-        until(|| call_count(parent.path()) == 2);
+        until(
+            "dispatch_deadline_cancels_the_held_request_before_the_next_call: provider call count",
+            || call_count(parent.path()) == 2,
+        );
         let wire = lines(&parent.path().join("shared/wire.jsonl"));
         let cancellation = wire
             .iter()
@@ -1310,7 +1319,10 @@ fn implementation_input_request_reaches_the_core_and_its_retry_is_sent_as_writte
         runner.dispatch(&retry).unwrap(),
         Execution::Deferred
     ));
-    until(|| call_count(parent.path()) == 2);
+    until(
+        "implementation_input_request_reaches_the_core_and_its_retry_is_sent_as_written: provider call count",
+        || call_count(parent.path()) == 2,
+    );
     let wire = lines(&wire_path);
     let second = wire
         .iter()
@@ -1335,11 +1347,15 @@ fn deadlines_exit_repair_write_and_cancel() {
         let shell = open(
             parent.path(),
             Config {
-                initialize_timeout: Duration::from_secs(1),
-                call_timeout: if mode == "cancel" {
-                    Duration::from_secs(30)
+                initialize_timeout: if mode == "no-initialize" {
+                    Duration::from_secs(1)
                 } else {
+                    wait_support::HANG
+                },
+                call_timeout: if mode == "hang" {
                     Duration::from_millis(400)
+                } else {
+                    wait_support::HANG
                 },
                 ..Config::default()
             },
@@ -1373,18 +1389,24 @@ fn deadlines_exit_repair_write_and_cancel() {
             .begin(input(&shell, "agent-b", tool, args), &runner)
             .unwrap();
         if mode == "cancel" {
-            until(|| call_count(parent.path()) == 1);
+            until(
+                "deadlines_exit_repair_write_and_cancel: provider call count",
+                || call_count(parent.path()) == 1,
+            );
             shell
                 .submit(
                     json!({"kind":"cancel","invocation":ticket.invocation().unwrap()}),
                     &runner,
                 )
                 .unwrap();
-            until(|| {
-                lines(&parent.path().join("shared/wire.jsonl"))
-                    .iter()
-                    .any(|v| v["method"] == "notifications/cancelled")
-            });
+            until(
+                "deadlines_exit_repair_write_and_cancel: provider cancellation notification",
+                || {
+                    lines(&parent.path().join("shared/wire.jsonl"))
+                        .iter()
+                        .any(|v| v["method"] == "notifications/cancelled")
+                },
+            );
             let wire = lines(&parent.path().join("shared/wire.jsonl"));
             assert_eq!(
                 wire.iter().find(|v| v["method"] == "tools/call").unwrap()["id"],
@@ -1439,9 +1461,13 @@ fn cancel_setup_initializing_starts_no_later_part() {
             &runner,
         )
         .unwrap();
-    until(|| {
-        fs::read_to_string(parent.path().join("shared/pid")).is_ok_and(|s| s.parse::<i32>().is_ok())
-    });
+    until(
+        "cancel_setup_initializing_starts_no_later_part: provider pid file",
+        || {
+            fs::read_to_string(parent.path().join("shared/pid"))
+                .is_ok_and(|s| s.parse::<i32>().is_ok())
+        },
+    );
     let pid = fs::read_to_string(parent.path().join("shared/pid"))
         .unwrap()
         .parse::<i32>()
@@ -1453,7 +1479,10 @@ fn cancel_setup_initializing_starts_no_later_part() {
         )
         .unwrap();
     assert_eq!(outcome(&shell, &ticket.wait().unwrap()), "unknown");
-    until(|| unsafe { libc::kill(pid, 0) } != 0);
+    until(
+        "cancel_setup_initializing_starts_no_later_part: process exit",
+        || unsafe { libc::kill(pid, 0) } != 0,
+    );
     assert_eq!(runner.running_count(), 0);
     assert!(!parent.path().join("history/pid").exists());
 }
@@ -1594,9 +1623,10 @@ fn a_killed_run_leaves_nothing_after_the_next_open() {
         .stderr(Stdio::null())
         .spawn()
         .unwrap();
-    until_for(Duration::from_secs(60), || {
-        parent.path().join("ready").is_file()
-    });
+    until(
+        "a_killed_run_leaves_nothing_after_the_next_open: engine readiness file",
+        || parent.path().join("ready").is_file(),
+    );
     let store = parent.path().join("store");
     for name in ["runs", "work", "run-groups"] {
         assert!(!entry_names(&store.join(name)).is_empty());
@@ -1613,8 +1643,8 @@ fn a_killed_run_leaves_nothing_after_the_next_open() {
     child.kill().unwrap();
     child.wait().unwrap();
     for pid in pids {
-        until_for(
-            Duration::from_secs(60),
+        until(
+            "a_killed_run_leaves_nothing_after_the_next_open: process exit",
             || unsafe { libc::kill(pid, 0) } != 0,
         );
     }
@@ -1713,9 +1743,10 @@ fn a_running_runs_directories_are_never_removed() {
     let count = entry_names(&groups).len();
     let stop = json!({"subject":id(&shell,"history"),"operation":format!("{}#stop.v1",shell.context.core_package)});
     runner.builtin_runner(&stop, None).unwrap();
-    until_for(Duration::from_secs(60), || {
-        history.iter().all(|path| !path.exists()) && entry_names(&groups).len() == count - 1
-    });
+    until(
+        "a_running_runs_directories_are_never_removed: stopped run's directories and group removal",
+        || history.iter().all(|path| !path.exists()) && entry_names(&groups).len() == count - 1,
+    );
     assert!(shared.iter().all(|path| path.exists()));
     let inspect = json!({"subject":id(&shell,"shared"),"operation":format!("{}#inspect-run.v1",shell.context.core_package)});
     assert!(
@@ -1752,9 +1783,10 @@ fn replaced_run_entry_never_removes_a_live_runs_work() {
     fs::rename(&live, &ended).unwrap();
     let stop = json!({"subject":id(&shell,"shared"),"operation":format!("{}#stop.v1",shell.context.core_package)});
     runner.builtin_runner(&stop, None).unwrap();
-    until_for(Duration::from_secs(60), || {
-        entry_names(&parent.path().join("store/run-groups")).len() == 1
-    });
+    until(
+        "replaced_run_entry_never_removes_a_live_runs_work: stopped run's group removal",
+        || entry_names(&parent.path().join("store/run-groups")).len() == 1,
+    );
     assert!(
         ended.join("marker").exists(),
         "stopping one run removed a live run's replacement work directory"
@@ -1781,9 +1813,10 @@ fn killed_engine_ends_run_and_descendant_and_does_not_pass_token() {
         .unwrap();
     // FST-002's expanded first-start publication and setup happen in the child.
     // Startup and post-kill waits guard progress, without asserting its speed.
-    until_for(Duration::from_secs(600), || {
-        parent.path().join("ready").is_file()
-    });
+    until(
+        "killed_engine_ends_run_and_descendant_and_does_not_pass_token: engine readiness file",
+        || parent.path().join("ready").is_file(),
+    );
     let environment: Value =
         serde_json::from_slice(&fs::read(parent.path().join("shared/environment.json")).unwrap())
             .unwrap();
@@ -1800,7 +1833,10 @@ fn killed_engine_ends_run_and_descendant_and_does_not_pass_token() {
     child.kill().unwrap();
     child.wait().unwrap();
     for pid in pids {
-        until(|| unsafe { libc::kill(pid, 0) } != 0);
+        until(
+            "killed_engine_ends_run_and_descendant_and_does_not_pass_token: process exit",
+            || unsafe { libc::kill(pid, 0) } != 0,
+        );
     }
     let shell = open(parent.path(), Config::default());
     let runner = new_runner(&shell);
@@ -1881,15 +1917,22 @@ fn dropping_runner_during_initialize_ends_group_with_shell_still_open() {
             &runner,
         )
         .unwrap();
-    until(|| {
-        fs::read_to_string(parent.path().join("shared/pid")).is_ok_and(|s| s.parse::<i32>().is_ok())
-    });
+    until(
+        "dropping_runner_during_initialize_ends_group_with_shell_still_open: provider pid file",
+        || {
+            fs::read_to_string(parent.path().join("shared/pid"))
+                .is_ok_and(|s| s.parse::<i32>().is_ok())
+        },
+    );
     let pid = fs::read_to_string(parent.path().join("shared/pid"))
         .unwrap()
         .parse::<i32>()
         .unwrap();
     drop(runner);
-    until(|| unsafe { libc::kill(pid, 0) } != 0);
+    until(
+        "dropping_runner_during_initialize_ends_group_with_shell_still_open: process exit",
+        || unsafe { libc::kill(pid, 0) } != 0,
+    );
     assert!(shell.state().unwrap().started);
 }
 
@@ -1917,7 +1960,7 @@ fn stop_test_output(command: &mut Command, parent: &Path) -> (std::process::Exit
             .unwrap(),
     );
     let mut status = None;
-    until_for(Duration::from_secs(60), || {
+    until("stop_test_output: process exit", || {
         status = child.0.try_wait().unwrap();
         status.is_some()
     });
@@ -1952,7 +1995,7 @@ fn check_signal_stop(mode: &str, seconds: &str, second: bool) {
             .spawn()
             .unwrap(),
     );
-    until_for(Duration::from_secs(60), || {
+    until("check_signal_stop: engine readiness file", || {
         assert!(
             serve.0.try_wait().unwrap().is_none(),
             "serve exited before readiness"
@@ -1971,7 +2014,7 @@ fn check_signal_stop(mode: &str, seconds: &str, second: bool) {
         );
         tx.send(result).unwrap();
     });
-    until_for(Duration::from_secs(60), || {
+    until("check_signal_stop: provider call on the wire", || {
         assert!(rx.try_recv().is_err(), "call ended before dispatch");
         lines(&parent.path().join("history/wire.jsonl"))
             .iter()
@@ -1980,7 +2023,7 @@ fn check_signal_stop(mode: &str, seconds: &str, second: bool) {
     assert_eq!(unsafe { libc::kill(serve.0.id() as i32, libc::SIGTERM) }, 0);
     if mode == "release" {
         // Poll a new request until the signal's stop transition has committed.
-        until_for(Duration::from_secs(60), || {
+        until("check_signal_stop: the signal's stop transition", || {
             let (_, reply) = stop_test_output(
                 stop_test_command(parent.path())
                     .args(["call", "--store"])
@@ -1997,7 +2040,7 @@ fn check_signal_stop(mode: &str, seconds: &str, second: bool) {
         fs::write(parent.path().join("history/release"), b"release").unwrap();
     } else if second {
         // Establish that the first signal has committed its ask before the second signal.
-        until_for(Duration::from_secs(60), || {
+        until("check_signal_stop: the first signal's ask", || {
             let (_, reply) = stop_test_output(
                 stop_test_command(parent.path())
                     .args(["call", "--store"])
@@ -2037,7 +2080,7 @@ fn check_signal_stop(mode: &str, seconds: &str, second: bool) {
         );
     }
     let mut status = None;
-    until_for(Duration::from_secs(60), || {
+    until("check_signal_stop: serve process exit", || {
         status = serve.0.try_wait().unwrap();
         status.is_some()
     });
@@ -2241,9 +2284,10 @@ fn graceful_stop_delivers_cut_retirement_to_runtime_provider() {
                 &executor,
             )
             .unwrap();
-        until_for(Duration::from_secs(60), || {
-            ticket.try_reply().unwrap().is_some()
-        });
+        until(
+            "graceful_stop_delivers_cut_retirement_to_runtime_provider: setup reply",
+            || ticket.try_reply().unwrap().is_some(),
+        );
         assert_eq!(
             outcome(&shell, &ticket.try_reply().unwrap().unwrap()),
             "succeeded",
@@ -2274,11 +2318,14 @@ fn graceful_stop_delivers_cut_retirement_to_runtime_provider() {
         outcome(&shell, &retirement.try_reply().unwrap().unwrap()),
         "unknown"
     );
-    until_for(Duration::from_secs(10), || {
-        lines(&temp.path().join("wire.jsonl"))
-            .iter()
-            .any(|v| v["method"] == "tools/call" && v["params"]["name"] == "stop.v1")
-    });
+    until(
+        "graceful_stop_delivers_cut_retirement_to_runtime_provider: stop.v1 call on the wire",
+        || {
+            lines(&temp.path().join("wire.jsonl"))
+                .iter()
+                .any(|v| v["method"] == "tools/call" && v["params"]["name"] == "stop.v1")
+        },
+    );
     let settled = shell.state().unwrap();
     let stop_records: Vec<_> = settled
         .records

@@ -1,10 +1,11 @@
+mod wait_support;
 use serde_json::{Value, json};
 use std::{
     fs,
     net::{TcpListener, TcpStream},
     path::{Path, PathBuf},
     process::{Child, Command, Output, Stdio},
-    time::{Duration, Instant},
+    time::Duration,
 };
 
 const API: &str = "github.com/shrav-k/conduit/v0";
@@ -30,15 +31,18 @@ impl Server {
             .spawn()
             .unwrap();
         let mut server = Self { child, directory };
-        let start = Instant::now();
-        while TcpStream::connect(address).is_err() {
-            assert!(server.child.try_wait().unwrap().is_none(), "server exited");
-            assert!(
-                start.elapsed() < Duration::from_secs(30),
-                "server did not start"
-            );
-            std::thread::sleep(Duration::from_millis(20));
-        }
+        wait_support::until(
+            "server port",
+            wait_support::HANG,
+            Duration::from_millis(20),
+            || {
+                if TcpStream::connect(address).is_ok() {
+                    return true;
+                }
+                assert!(server.child.try_wait().unwrap().is_none(), "server exited");
+                false
+            },
+        );
         server
     }
 

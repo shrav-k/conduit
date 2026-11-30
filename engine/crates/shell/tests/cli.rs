@@ -1,3 +1,4 @@
+mod wait_support;
 use serde_json::Value;
 use std::path::Path;
 use std::process::{Command, Output};
@@ -400,7 +401,6 @@ fn https_refuses_loopback_dns_names_before_writing_address_or_roots() {
 
 #[test]
 fn serve_management_commands_and_fixed_audience() {
-    use std::time::{Duration, Instant};
     let parent = tempfile::tempdir().unwrap();
     let store = parent.path().join("store");
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
@@ -439,15 +439,18 @@ fn serve_management_commands_and_fixed_audience() {
             .spawn()
             .unwrap(),
     );
-    let start = Instant::now();
-    loop {
-        if std::net::TcpStream::connect(("127.0.0.1", port)).is_ok() {
-            break;
-        }
-        assert!(server.0.try_wait().unwrap().is_none(), "server exited");
-        assert!(start.elapsed() < Duration::from_secs(600));
-        std::thread::sleep(Duration::from_millis(20));
-    }
+    wait_support::until(
+        "server port",
+        wait_support::HANG,
+        std::time::Duration::from_millis(20),
+        || {
+            if std::net::TcpStream::connect(("127.0.0.1", port)).is_ok() {
+                return true;
+            }
+            assert!(server.0.try_wait().unwrap().is_none(), "server exited");
+            false
+        },
+    );
     let tools = command(&store, "tools", &[]);
     let tools: Value = serde_json::from_slice(&tools.stdout).unwrap();
     assert_eq!(tools["cacheScope"], "private");
@@ -596,15 +599,7 @@ fn serve_management_commands_and_fixed_audience() {
     let pid = server.0.id().to_string();
     let signal = Command::new("kill").args(["-TERM", &pid]).status().unwrap();
     assert!(signal.success());
-    let start = Instant::now();
-    loop {
-        if let Some(status) = server.0.try_wait().unwrap() {
-            assert!(status.success());
-            break;
-        }
-        assert!(start.elapsed() < Duration::from_secs(600));
-        std::thread::sleep(Duration::from_millis(20));
-    }
+    assert!(wait_support::child("server exit", wait_support::HANG, &mut server.0).success());
     let records = command(&store, "records", &[]);
     assert!(
         String::from_utf8(records.stdout)
@@ -838,10 +833,7 @@ fn registration_does_not_install_s1_packages() {
 #[test]
 fn root_defaults_allow_startup_setup_and_inspection_while_serving() {
     use serde_json::json;
-    use std::{
-        fs,
-        time::{Duration, Instant},
-    };
+    use std::fs;
     let parent = tempfile::tempdir().unwrap();
     let store = parent.path().join("store");
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
@@ -906,16 +898,22 @@ fn root_defaults_allow_startup_setup_and_inspection_while_serving() {
             .spawn()
             .unwrap(),
     );
-    let start = Instant::now();
-    while std::net::TcpStream::connect(("127.0.0.1", port)).is_err() {
-        assert!(
-            server.0.try_wait().unwrap().is_none(),
-            "{}",
-            fs::read_to_string(&stderr).unwrap()
-        );
-        assert!(start.elapsed() < Duration::from_secs(600));
-        std::thread::sleep(Duration::from_millis(10));
-    }
+    wait_support::until(
+        "server port",
+        wait_support::HANG,
+        std::time::Duration::from_millis(10),
+        || {
+            if std::net::TcpStream::connect(("127.0.0.1", port)).is_ok() {
+                return true;
+            }
+            assert!(
+                server.0.try_wait().unwrap().is_none(),
+                "{}",
+                fs::read_to_string(&stderr).unwrap()
+            );
+            false
+        },
+    );
     let before: Value =
         serde_json::from_slice(&fs::read(store.join("state.json")).unwrap()).unwrap();
     assert!(

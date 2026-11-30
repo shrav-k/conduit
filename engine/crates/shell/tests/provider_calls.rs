@@ -1,5 +1,6 @@
 mod run_v2;
 mod runtime_support;
+mod wait_support;
 use conduit_shell::{Config, Executor, MissingExecutor, Shell, boundary, runner::Runner};
 use runtime_support::*;
 use serde_json::{Value, json};
@@ -28,7 +29,9 @@ fn id(shell: &Shell, name: &str) -> String {
 }
 fn invoke(shell: &Shell, executor: &dyn Executor, tool: &str, arguments: Value) -> Value {
     let ticket = shell.begin(json!({"kind":"invoke","request":{"identity":{"kind":"instance","id":id(shell,"root")},"tool":tool,"arguments":arguments}}), executor).unwrap();
-    deadline(|| ticket.try_reply().unwrap().is_some());
+    deadline("invoke: invocation reply", || {
+        ticket.try_reply().unwrap().is_some()
+    });
     ticket.try_reply().unwrap().unwrap()
 }
 fn outcome(shell: &Shell, result: &Value) -> String {
@@ -38,12 +41,8 @@ fn outcome(shell: &Shell, result: &Value) -> String {
         .into()
 }
 #[track_caller]
-fn deadline(mut ready: impl FnMut() -> bool) {
-    let end = Instant::now() + Duration::from_secs(45);
-    while !ready() {
-        assert!(Instant::now() < end, "progress deadline");
-        std::thread::sleep(Duration::from_millis(10));
-    }
+fn deadline(what: &str, ready: impl FnMut() -> bool) {
+    wait_support::until(what, wait_support::HANG, Duration::from_millis(10), ready);
 }
 fn log(path: &Path) -> Vec<Value> {
     fs::read_to_string(path.join("messages"))
@@ -59,7 +58,7 @@ struct Fixture {
 }
 impl Fixture {
     fn new(mode: &str) -> Self {
-        Self::with_initialize_timeout(mode, Duration::from_secs(5))
+        Self::with_initialize_timeout(mode, wait_support::HANG)
     }
     fn with_initialize_timeout(mode: &str, initialize_timeout: Duration) -> Self {
         Self::with_store(mode, initialize_timeout, false, |_, shell| shell)
@@ -83,7 +82,7 @@ impl Fixture {
                     Some("https://engine.test/mcp".into())
                 },
                 pass_environment: vec!["CARGO_MANIFEST_DIR".into()],
-                call_timeout: Duration::from_secs(5),
+                call_timeout: wait_support::HANG,
                 initialize_timeout,
                 ..Config::default()
             },
@@ -509,7 +508,10 @@ fn runtime_provider_setup_discovers_materializes_bridges_and_drop_ends_bridge() 
     );
     let groups = groups(&fixture);
     drop(fixture.runner);
-    deadline(|| groups.iter().all(|pid| unsafe { libc::kill(*pid, 0) } != 0));
+    deadline(
+        "runtime_provider_setup_discovers_materializes_bridges_and_drop_ends_bridge: process exit",
+        || groups.iter().all(|pid| unsafe { libc::kill(*pid, 0) } != 0),
+    );
 }
 #[test]
 fn runtime_provider_reason_reads_as_unknown() {
@@ -739,8 +741,14 @@ fn runtime_provider_retirement_stops_bridge_and_keeps_provider_stop_outcome() {
             run["params"]["arguments"]["machine"]
         );
         assert_eq!(stop["params"]["arguments"]["instance"], subject);
-        deadline(|| fixture.runner.running_count() == 1);
-        deadline(|| groups.iter().any(|pid| unsafe { libc::kill(*pid, 0) } != 0));
+        deadline(
+            "runtime_provider_retirement_stops_bridge_and_keeps_provider_stop_outcome: process exit",
+            || fixture.runner.running_count() == 1,
+        );
+        deadline(
+            "runtime_provider_retirement_stops_bridge_and_keeps_provider_stop_outcome: process exit",
+            || groups.iter().any(|pid| unsafe { libc::kill(*pid, 0) } != 0),
+        );
     }
 }
 #[test]
@@ -755,7 +763,10 @@ fn runtime_provider_inspection_repairs_ended_session_and_refuses_changed_unprove
     assert_eq!(outcome(&fixture.shell, &reply), "succeeded", "{reply}");
     let reply = fixture.call();
     assert_eq!(outcome(&fixture.shell, &reply), "unknown", "{reply}");
-    deadline(|| fixture.runner.running_count() == 1);
+    deadline(
+        "runtime_provider_inspection_repairs_ended_session_and_refuses_changed_unproved_url: bridge session cleanup",
+        || fixture.runner.running_count() == 1,
+    );
     fs::write(fixture.temp.path().join("mode"), "success").unwrap();
     let reply = fixture.setup();
     assert_eq!(
@@ -787,7 +798,10 @@ fn runtime_provider_inspection_repairs_ended_session_and_refuses_changed_unprove
             .any(|s| s.contains("certificate did not prove the instance"))
     );
     assert!(!fixture.temp.path().join("bad-gate-count").exists());
-    deadline(|| fixture.runner.running_count() == 1);
+    deadline(
+        "runtime_provider_inspection_repairs_ended_session_and_refuses_changed_unproved_url: bridge session cleanup",
+        || fixture.runner.running_count() == 1,
+    );
     let state = fixture.shell.state().unwrap();
     let object = state
         .objects
@@ -863,7 +877,10 @@ fn runtime_provider_reproves_an_explicitly_repeated_url() {
     assert_eq!(run_part(&status)["diagnostics"][0]["ruleId"], "PRV-028");
     assert_eq!(running(&status)["status"], "True");
     assert!(!fixture.temp.path().join("replacement-count").exists());
-    deadline(|| fixture.runner.running_count() == 1);
+    deadline(
+        "runtime_provider_reproves_an_explicitly_repeated_url: bridge session cleanup",
+        || fixture.runner.running_count() == 1,
+    );
 }
 
 #[test]
@@ -891,7 +908,10 @@ fn runtime_provider_preserves_running_when_proved_endpoint_fails_initialize() {
     assert!(message.contains("MCP session could not be initialized"));
     assert!(!message.contains("https://"));
     assert!(fixture.temp.path().join("replacement-count").exists());
-    deadline(|| fixture.runner.running_count() == 1);
+    deadline(
+        "runtime_provider_preserves_running_when_proved_endpoint_fails_initialize: bridge session cleanup",
+        || fixture.runner.running_count() == 1,
+    );
 }
 
 #[test]
@@ -979,11 +999,14 @@ fn runtime_provider_cancel_during_bridge_initialize_ends_group_without_stopping_
             &fixture.runner,
         )
         .unwrap();
-    deadline(|| {
-        fs::read_to_string(fixture.temp.path().join("gate-count"))
-            .ok()
-            .is_some_and(|count| count == "1")
-    });
+    deadline(
+        "runtime_provider_cancel_during_bridge_initialize_ends_group_without_stopping_provider_run: bridge initialization at the gate",
+        || {
+            fs::read_to_string(fixture.temp.path().join("gate-count"))
+                .ok()
+                .is_some_and(|count| count == "1")
+        },
+    );
     let bridge_group = *groups(&fixture)
         .iter()
         .find(|group| !before_groups.contains(group))
@@ -998,12 +1021,15 @@ fn runtime_provider_cancel_during_bridge_initialize_ends_group_without_stopping_
         assert!(Instant::now() < end, "cancelled bridge group did not end");
         std::thread::sleep(Duration::from_millis(10));
     }
-    deadline(|| {
-        fs::read_dir(fixture.temp.path().join("store/http-bridges"))
-            .unwrap()
-            .next()
-            .is_none()
-    });
+    deadline(
+        "runtime_provider_cancel_during_bridge_initialize_ends_group_without_stopping_provider_run: bridge session cleanup",
+        || {
+            fs::read_dir(fixture.temp.path().join("store/http-bridges"))
+                .unwrap()
+                .next()
+                .is_none()
+        },
+    );
     assert_eq!(fixture.runner.running_count(), 1);
     let messages = log(fixture.temp.path());
     assert_eq!(

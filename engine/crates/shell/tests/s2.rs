@@ -1,5 +1,6 @@
 //! S2's dry run on the engine, with a fresh loopback stub and store per test.
 mod package_target;
+mod wait_support;
 
 use axum::{
     Router,
@@ -50,7 +51,7 @@ const LINEAR: &str = "example.org/conduit/scenario-s2-linear";
 const META: &str = "io.github.shrav-k.conduit/";
 const READ: &str = "read.read-issue.v1";
 const UPDATE: &str = "write.update-issue.v1";
-const WAIT: Duration = Duration::from_secs(20);
+
 // Match the response timeout in packages/scenario-s2-linear/README.md.
 const AWARE_REQUEST_DEADLINE: Duration = Duration::from_secs(2);
 static SCENARIO: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
@@ -74,18 +75,11 @@ fn cargo(directory: &Path, args: &[&str]) {
         .stderr(log.try_clone().unwrap())
         .spawn()
         .unwrap();
-    let deadline = Instant::now() + Duration::from_secs(480);
-    let status = loop {
-        if let Some(status) = child.try_wait().unwrap() {
-            break status;
-        }
-        if Instant::now() >= deadline {
-            let _ = child.kill();
-            let _ = child.wait();
-            panic!("offline build timed out in {}", directory.display());
-        }
-        std::thread::sleep(Duration::from_millis(25));
-    };
+    let status = wait_support::child(
+        "offline package build",
+        wait_support::BUILD_HANG,
+        &mut child,
+    );
     if !status.success() {
         use std::io::{Read, Seek};
         let mut log = log;
@@ -302,13 +296,15 @@ async fn relay(
         parts.headers.remove(key);
     }
     let body = to_bytes(body, 1 << 20).await.ok()?;
-    let answer = http
-        .request(parts.method, upstream)
-        .headers(parts.headers)
-        .body(body)
-        .send()
-        .await
-        .ok()?;
+    let answer = wait_support::http(
+        "proxied HTTP response",
+        http.request(parts.method, upstream)
+            .headers(parts.headers)
+            .body(body)
+            .send(),
+    )
+    .await
+    .ok()?;
     let status = answer.status();
     let mut headers = answer.headers().clone();
     for key in [header::CONNECTION, header::TRANSFER_ENCODING] {
@@ -321,13 +317,16 @@ async fn relay(
     {
         let mut events = SseAudit::default();
         Body::from_stream(answer.bytes_stream().map(move |chunk| {
+            let chunk = wait_support::http_result("proxied HTTP event stream", chunk);
             if let Ok(bytes) = &chunk {
                 events.receive(bytes, &audit);
             }
             chunk
         }))
     } else {
-        let bytes = answer.bytes().await.ok()?;
+        let bytes = wait_support::http("proxied HTTP response body", answer.bytes())
+            .await
+            .ok()?;
         audit.inbound(&bytes);
         Body::from(bytes)
     };
@@ -361,9 +360,13 @@ async fn s2_wire_audit_detects_a_marker_in_an_unknown_notification_field() {
     }));
     let (_proxy, url) =
         AgentProxy::start(http(), format!("http://{address}/mcp"), audit.clone()).await;
-    let response = http().get(url).send().await.unwrap();
+    let response = wait_support::http("proxy HTTP response", http().get(url).send())
+        .await
+        .unwrap();
     assert_eq!(response.status(), StatusCode::OK);
-    response.bytes().await.unwrap();
+    wait_support::http("proxy HTTP response body", response.bytes())
+        .await
+        .unwrap();
     assert!(
         audit.inbound_leak.load(Ordering::SeqCst),
         "the wire audit missed a notification marker"
@@ -458,20 +461,19 @@ fn private_file(path: &Path, value: &str) {
         .write_all(value.as_bytes())
         .unwrap();
 }
-async fn until(mut ready: impl FnMut() -> bool) {
-    timeout(WAIT, async {
+async fn until(what: &str, mut ready: impl FnMut() -> bool) {
+    wait_support::future(what, wait_support::HANG, async {
         while !ready() {
             sleep(Duration::from_millis(10)).await;
         }
     })
-    .await
-    .expect("progress deadline");
+    .await;
 }
 fn http() -> reqwest::Client {
     reqwest::Client::builder()
         .no_proxy()
         .redirect(reqwest::redirect::Policy::none())
-        .timeout(WAIT)
+        .timeout(wait_support::HANG)
         .build()
         .unwrap()
 }
@@ -515,9 +517,12 @@ impl S2 {
         } = scenario;
         // Each scenario owns fresh processes. Run them one at a time so another
         // startup cannot compete with the two-second in-flight-close window.
-        let scenario = timeout(Duration::from_secs(900), SCENARIO.lock())
-            .await
-            .expect("another S2 scenario did not finish");
+        let scenario = wait_support::future(
+            "S2 scenario lock",
+            wait_support::BUILD_HANG,
+            SCENARIO.lock(),
+        )
+        .await;
         let started = Instant::now();
         let artifacts = artifacts();
         let temp = tempfile::tempdir().unwrap();
@@ -545,7 +550,7 @@ impl S2 {
             .kill_on_drop(true)
             .spawn()
             .unwrap();
-        let info: Value = timeout(WAIT, async {
+        let info: Value = wait_support::future("stub readiness", wait_support::HANG, async {
             loop {
                 if let Ok(bytes) = fs::read(&connection)
                     && let Ok(info) = serde_json::from_slice(&bytes)
@@ -559,8 +564,7 @@ impl S2 {
                 sleep(Duration::from_millis(10)).await;
             }
         })
-        .await
-        .expect("stub did not start");
+        .await;
         let field = |name: &str| info[name].as_str().unwrap().to_owned();
         let audit = Arc::new(Audit::default());
         let old = field("api_key");
@@ -758,8 +762,9 @@ impl S2 {
         format!("http://127.0.0.1:{}/mcp", self.port)
     }
     async fn cli(&self, verb: &str, args: &[&str]) -> Output {
-        let output = timeout(
-            WAIT,
+        let output = wait_support::async_output(
+            &format!("conduit {verb} child exit"),
+            wait_support::HANG,
             Command::new(env!("CARGO_BIN_EXE_conduit"))
                 .env_clear()
                 .env("CONDUIT_CONFIG_DIR", self.temp.path().join("config"))
@@ -768,17 +773,9 @@ impl S2 {
                 .arg(&self.store)
                 .args(args)
                 .stdin(Stdio::null())
-                .kill_on_drop(true)
-                .output(),
+                .kill_on_drop(true),
         )
-        .await
-        .unwrap_or_else(|_| {
-            panic!(
-                "conduit {verb} {} timed out",
-                args.first().copied().unwrap_or("")
-            )
-        })
-        .unwrap();
+        .await;
         self.audit.bytes(&output.stdout, "conduit stdout");
         self.audit.bytes(&output.stderr, "conduit stderr");
         output
@@ -838,7 +835,7 @@ impl S2 {
             .kill_on_drop(true)
             .spawn()
             .unwrap();
-        timeout(WAIT, async {
+        wait_support::future("serve port", wait_support::HANG, async {
             while tokio::net::TcpStream::connect(("127.0.0.1", self.port))
                 .await
                 .is_err()
@@ -850,8 +847,7 @@ impl S2 {
                 sleep(Duration::from_millis(10)).await;
             }
         })
-        .await
-        .expect("serve did not listen");
+        .await;
         self.serve_logs.push((stdout, stderr));
         self.engine = Some(child);
     }
@@ -859,10 +855,8 @@ impl S2 {
         let mut child = self.engine.take().unwrap();
         let pid = child.id().unwrap() as i32;
         assert_eq!(unsafe { libc::kill(pid, libc::SIGTERM) }, 0);
-        let status = timeout(WAIT, child.wait())
-            .await
-            .expect("serve did not stop")
-            .unwrap();
+        let status =
+            wait_support::async_child("serve child exit", wait_support::HANG, &mut child).await;
         assert_eq!(
             status.success(),
             startup_succeeded,
@@ -912,8 +906,9 @@ impl S2 {
         let notices = Arc::new(Mutex::new(0));
         let (proxy, url) =
             AgentProxy::start(self.http.clone(), self.url(), self.audit.clone()).await;
-        let service = timeout(
-            WAIT,
+        let service = wait_support::future(
+            "Agent connection",
+            wait_support::HANG,
             Consumer {
                 notices: notices.clone(),
             }
@@ -923,7 +918,6 @@ impl S2 {
             )),
         )
         .await
-        .expect("Agent connection timed out")
         .expect("Agent initialization failed");
         self.audit
             .value(&service.peer_info(), "Agent initialization result");
@@ -936,10 +930,13 @@ impl S2 {
         )
     }
     async fn tools(&self, agent: &Session) -> Vec<String> {
-        let list = timeout(WAIT, agent.list_tools(None))
-            .await
-            .expect("tools/list timed out")
-            .unwrap();
+        let list = wait_support::future(
+            "Agent tools/list reply",
+            wait_support::HANG,
+            agent.list_tools(None),
+        )
+        .await
+        .unwrap();
         self.audit.value(&list, "Agent tool list");
         assert!(
             list.tools
@@ -971,9 +968,12 @@ impl S2 {
                 .unwrap(),
             );
         }
-        match timeout(WAIT, agent.call_tool(request))
-            .await
-            .expect("Agent call timed out")
+        match wait_support::future(
+            &format!("Agent {tool} reply"),
+            wait_support::HANG,
+            agent.call_tool(request),
+        )
+        .await
         {
             Ok(result) => {
                 self.audit.value(&result, "Agent MCP result");
@@ -997,18 +997,18 @@ impl S2 {
             Some(body) => self.http.post(url).json(&body),
             None => self.http.get(url),
         };
-        let reply = request
-            .header("Authorization", &self.control_token)
-            .send()
-            .await
-            .expect("stub request failed");
+        let reply = wait_support::http(
+            "stub control HTTP response",
+            request.header("Authorization", &self.control_token).send(),
+        )
+        .await
+        .expect("stub request failed");
         assert!(
             reply.status().is_success(),
             "stub control {path} returned {}",
             reply.status()
         );
-        reply
-            .json()
+        wait_support::http("stub control response body", reply.json())
             .await
             .expect("stub control did not return JSON")
     }
@@ -1251,13 +1251,12 @@ async fn s2_filter_current_read() {
         title_edit.clone(),
     ]);
 
-    timeout(Duration::from_secs(30), async {
+    wait_support::future("clock past filter deadline", wait_support::HANG, async {
         while Utc::now() < deadline {
             sleep(Duration::from_millis(25)).await;
         }
     })
-    .await
-    .expect("filter deadline did not pass");
+    .await;
     let before = h.count().await;
     let later_a = h
         .call(&a, TIMED_READ, read_a, Some("read-a"))
@@ -1638,12 +1637,12 @@ async fn s2_dependent_call_after_close() {
             "/barrier/arm",
             Some(json!({
                 "match":{"field":"issue","identifier":"SYN-1"},
-                "timeout_ms":WAIT.as_millis()
+                "timeout_ms":Duration::from_secs(20).as_millis()
             })),
         )
         .await;
     let (answer, ()) = tokio::join!(h.read(&a, "SYN-1"), async {
-        let control = json!({"id":barrier["id"],"timeout_ms":(WAIT / 2).as_millis()});
+        let control = json!({"id":barrier["id"],"timeout_ms":Duration::from_secs(10).as_millis()});
         let reached = h.control("/barrier/wait", Some(control.clone())).await;
         assert_eq!(reached["state"], "reached");
         timeout(AWARE_REQUEST_DEADLINE, async {
@@ -1680,7 +1679,11 @@ async fn s2_cached_tool_refused() {
     assert!(h.tools(&a).await.iter().any(|name| name == READ));
     let route = h.route("agent-a", "read");
     close(&h, &route).await;
-    until(|| *notices.lock().unwrap() >= 1).await;
+    until(
+        "s2_cached_tool_refused: tool list change notification",
+        || *notices.lock().unwrap() >= 1,
+    )
+    .await;
     assert!(!h.tools(&a).await.iter().any(|name| name == READ));
     let a_id = h.object("Agent", "agent-a")["id"].clone();
     let never = "absent.read-issue.v1";
@@ -1730,7 +1733,11 @@ async fn s2_cached_tool_refused() {
         )
         .await;
     assert_eq!(meta(&setup, "outcome"), "succeeded");
-    until(|| *notices.lock().unwrap() >= 2).await;
+    until(
+        "s2_cached_tool_refused: tool list change notification",
+        || *notices.lock().unwrap() >= 2,
+    )
+    .await;
     issue(&h.read(&a, "SYN-1").await, "SYN-1");
     issue(&h.read(&b, "SYN-2").await, "SYN-2");
     drop((a, b));

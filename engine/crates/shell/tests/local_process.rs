@@ -1,5 +1,6 @@
 //! R-1 qualification against the installed local-process runtime and its real TLS gate.
 mod package_target;
+mod wait_support;
 
 use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD as B64};
 use conduit_shell::{Config, MissingExecutor, Shell, boundary, runner::Runner};
@@ -22,15 +23,13 @@ use std::{
     path::{Path, PathBuf},
     process::Command,
     sync::{Arc, OnceLock},
-    thread,
-    time::{Duration, Instant},
+    time::Duration,
 };
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 const PACKAGE: &str = "example.org/conduit/provider-local-process";
 const HTTPS: &str = "https://engine.test/mcp";
 const DOMAIN: &str = "runtime.test";
-const WAIT: Duration = Duration::from_secs(45);
 
 fn repository() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -72,12 +71,8 @@ fn archive() -> &'static (String, String) {
 }
 
 #[track_caller]
-fn until(mut ready: impl FnMut() -> bool) {
-    let deadline = Instant::now() + WAIT;
-    while !ready() {
-        assert!(Instant::now() < deadline, "progress deadline");
-        thread::sleep(Duration::from_millis(10));
-    }
+fn until(what: &str, ready: impl FnMut() -> bool) {
+    wait_support::until(what, wait_support::HANG, Duration::from_millis(10), ready);
 }
 
 struct Engine {
@@ -109,8 +104,8 @@ impl Engine {
                 Config {
                     trust_domain: Some(DOMAIN.into()),
                     engine_https_url: Some(HTTPS.into()),
-                    initialize_timeout: Duration::from_secs(10),
-                    call_timeout: Duration::from_secs(10),
+                    initialize_timeout: wait_support::HANG,
+                    call_timeout: wait_support::HANG,
                     stop_grace: Duration::from_millis(500),
                     ..Config::default()
                 },
@@ -140,7 +135,9 @@ impl Engine {
         let ticket = self.shell.begin(json!({"kind":"invoke","request":{
             "identity":{"kind":"instance","id":self.id("root")},"tool":tool,"arguments":arguments
         }}), &self.runner).unwrap();
-        until(|| ticket.try_reply().unwrap().is_some());
+        until("invoke: invocation reply", || {
+            ticket.try_reply().unwrap().is_some()
+        });
         ticket.try_reply().unwrap().unwrap()
     }
 
@@ -648,12 +645,11 @@ fn local_process_gate_admits_only_the_engine() {
         .build()
         .unwrap()
         .block_on(async {
-            tokio::time::timeout(Duration::from_secs(5), async {
+            wait_support::future("two refused gate requests", wait_support::HANG, async {
                 refused_initialize(&connector, port, None).await;
                 refused_initialize(&connector, port, Some(&proof)).await;
             })
-            .await
-            .expect("gate requests did not finish");
+            .await;
         });
     engine.turn("a");
     assert_eq!(
@@ -701,7 +697,10 @@ fn local_process_new_bridge_initializes_the_run_once() {
     let bridge = bridges[0];
     assert!(bridge > 1 && unsafe { libc::getpgid(run) } != bridge);
     assert_eq!(unsafe { libc::kill(-bridge, libc::SIGKILL) }, 0);
-    until(|| engine.runner.running_count() == 1);
+    until(
+        "local_process_new_bridge_initializes_the_run_once: bridge session cleanup",
+        || engine.runner.running_count() == 1,
+    );
     assert!(!absent(run));
     engine.succeeds(&engine.setup("a"));
     engine.turn("a");
@@ -729,7 +728,10 @@ fn local_process_run_state_follows_the_provider() {
     );
     let first = pid(&fixture.observation("a"));
     fs::write(fixture.temp.path().join("a/exit"), []).unwrap();
-    until(|| absent(first));
+    until(
+        "local_process_run_state_follows_the_provider: provider process exit",
+        || absent(first),
+    );
     assert_eq!(pid(&fixture.observation("a")), first);
     assert_eq!(engine.calls("a", "run.v1", "made").len(), 1);
 
@@ -758,7 +760,10 @@ fn local_process_run_state_follows_the_provider() {
             .iter()
             .any(|o| o["id"] == id)
     );
-    until(|| absent(first) && absent(second));
+    until(
+        "local_process_run_state_follows_the_provider: provider process exit",
+        || absent(first) && absent(second),
+    );
     assert!(!private.exists());
 }
 
@@ -770,7 +775,10 @@ fn local_process_provider_runs_again_after_restart() {
     engine.turn("a");
     let before = pid(&fixture.observation("a"));
     drop(fixture.engine.take());
-    until(|| absent(before));
+    until(
+        "local_process_provider_runs_again_after_restart: bridge session cleanup",
+        || absent(before),
+    );
 
     fixture.engine = Some(Engine::open(&fixture.temp.path().join("store")));
     assert_eq!(fixture.engine().runner.running_count(), 0);
@@ -797,7 +805,10 @@ fn local_process_upgrade_with_ambiguous_history_requires_explicit_provider_setup
     let made_before = engine.calls("a", "inspect-run.v1", "made").len();
     let before = pid(&fixture.observation("a"));
     drop(fixture.engine.take());
-    until(|| absent(before));
+    until(
+        "local_process_upgrade_with_ambiguous_history_requires_explicit_provider_setup: provider process exit",
+        || absent(before),
+    );
 
     // Order 221 stored the setup and ordinary shutdown observation, but
     // did not track the launch or end cause of a non-secret runtime provider.

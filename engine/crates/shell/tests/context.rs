@@ -1,3 +1,4 @@
+mod wait_support;
 use serde_json::{Value, json};
 use std::{
     fs,
@@ -7,7 +8,6 @@ use std::{
     path::{Path, PathBuf},
     process::{Child, Command, Output, Stdio},
     sync::mpsc,
-    time::Duration,
 };
 
 struct Lab {
@@ -84,9 +84,7 @@ impl Lab {
             let _ = send.send(result);
             let _ = std::io::copy(&mut out, &mut std::io::sink());
         });
-        let ready = receive
-            .recv_timeout(Duration::from_secs(90))
-            .expect("serve readiness timeout")
+        let ready = wait_support::receive("server ready line", wait_support::HANG, &receive)
             .expect("cannot read ready line");
         assert_eq!(
             serde_json::from_str::<Value>(&ready).expect("serve must print its JSON ready line"),

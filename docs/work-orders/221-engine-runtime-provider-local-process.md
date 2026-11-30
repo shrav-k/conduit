@@ -45,7 +45,7 @@ IFC-017; the run itself is the provider's, behind the contract. TLS is rustls's,
 and an existing tool terminates TLS at the engine's `https` address (`tailscale serve`,
 [ruling 77](https://github.com/shrav-k/conduit/blob/077fa47ecd4d2172d4f9204c6fcbf0f43a4e2b9d/docs/proposals/ruling-77/README.md), point 3).
 
-**Preservation tests served** ([the tests](../AUDIT.md#preservation-tests); ruling 92 point 1): 2,
+**Preservation tests served** ([the tests](../../HOW-WE-WORK.md#preservation-tests); ruling 92 point 1): 2,
 since the gate makes a Conduit binding on a server the engine does not run itself (PRV-025); and
 7, since each provider call is recorded (PRV-005, REC-001).
 

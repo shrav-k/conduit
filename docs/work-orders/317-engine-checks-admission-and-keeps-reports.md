@@ -57,7 +57,7 @@ fails at its step 1, which accepts a `default` under `/admission`, and
 Control dispatch stores no settings: `engine/CONFORMANCE.md` says so in order 288's paragraph
 ("Control dispatch stores no settings under REV-007"). No package states `admission`.
 
-**Preservation tests** ([the tests](../AUDIT.md#preservation-tests); HOW-WE-WORK rule 1): 2, a
+**Preservation tests** ([the tests](../../HOW-WE-WORK.md#preservation-tests); HOW-WE-WORK rule 1): 2, a
 check here only refuses: a CTR-015 fault rejects an install, a registration, a replacement or a
 control, and nothing is granted; 6, no inspection starts a call to fill the status, and no call
 is dispatched, held or queued on a report; 7, each report is in its hook's end record, and the

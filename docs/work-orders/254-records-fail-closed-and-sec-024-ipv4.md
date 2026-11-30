@@ -33,7 +33,7 @@ records together before any intent (conformance/README.md), so a record that can
 the shell's fault, which order 255 tests. SEC-024's refusals are portable, whatever DL17 says; a
 spelling of `::1` that counts is not, so order 255 adds two to its unit test.
 
-**Preservation tests** ([the tests](../AUDIT.md#preservation-tests); HOW-WE-WORK rule 1): serves
+**Preservation tests** ([the tests](../../HOW-WE-WORK.md#preservation-tests); HOW-WE-WORK rule 1): serves
 2, as no access is acted on without the record that makes it inspectable, and 6, as an
 invocation whose end cannot be recorded ends unknown and nothing repeats it (OPS-012).
 

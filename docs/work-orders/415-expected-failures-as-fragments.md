@@ -35,7 +35,7 @@ path in `tools/*.py` or the engine's `.rs` files, tests included, that does not 
 their merges conflict there; the coordinator's private resolver unions the lists, and a script
 removes the entries of cases a later order makes pass.
 
-**Preservation tests** ([the tests](../AUDIT.md#preservation-tests); HOW-WE-WORK rule 1). None is
+**Preservation tests** ([the tests](../../HOW-WE-WORK.md#preservation-tests); HOW-WE-WORK rule 1). None is
 at stake: no promise, case or index piece changes; every listed case keeps its entry, byte for
 byte; `engine/STANDING.md` keeps every row. Each existing runner and tool test keeps what it
 asserts.

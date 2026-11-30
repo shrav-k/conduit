@@ -24,7 +24,7 @@ cancelled`), and the engine's own runner then ends every run (DL16's rows of
 progress across a restart unknown; PRV-026 ([order 303](303-resource-runs-return-with-serve.md))
 runs each Resource on the engine's own runner again at the next start.
 
-**Preservation tests** ([the tests](../AUDIT.md#preservation-tests); HOW-WE-WORK rule 1): 6, a
+**Preservation tests** ([the tests](../../HOW-WE-WORK.md#preservation-tests); HOW-WE-WORK rule 1): 6, a
 call cut at the end of the grace period ends unknown, never failed, and is not dispatched again
 without a repeat (IMP-007, OPS-012); 2, every request a stopping engine still takes is decided as
 any other (ACC-001); 7, each request turned away and each call cut is recorded naming OPS-037,

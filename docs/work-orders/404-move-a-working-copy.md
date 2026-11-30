@@ -42,7 +42,7 @@ Conduit's keys (IFC-006) name no consumer's invocation. So the move changes noth
 copy is as its caller last read it (decision 3), which refuses the move after a turn whose writes
 `changes.v1` shows. Order 408's `wo slot` checks its ledger for a turn of the pair before it reads.
 
-**Preservation tests** ([the tests](../AUDIT.md#preservation-tests); HOW-WE-WORK rule 1): 2, only a
+**Preservation tests** ([the tests](../../HOW-WE-WORK.md#preservation-tests); HOW-WE-WORK rule 1): 2, only a
 Conduit listing `move.v1` reaches it, and `read` and `read-write` keep their lists (PKG-031); 3,
 the copy stays its Resource's; 6, a refused move changes nothing; 7, the move's record keeps its
 inputs (`records`).

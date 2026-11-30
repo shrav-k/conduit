@@ -38,7 +38,7 @@ archive, so its digest moves with them (PKG-004).
 and PKG-007's "uses a package" include a package reached through a contract of the object's
 submission; the list adds it, and only it. Change no promise.
 
-**Preservation tests** ([the tests](../AUDIT.md#preservation-tests); HOW-WE-WORK rule 1): 2, every
+**Preservation tests** ([the tests](../../HOW-WE-WORK.md#preservation-tests); HOW-WE-WORK rule 1): 2, every
 access can be inspected: inspection shows each package the object's meaning depends on; 5, every
 management action is available to an agent: one inspection shows which pin moved. Newly shown, to
 whoever may inspect the object (ACC-033): a package's address, version and digest, which the

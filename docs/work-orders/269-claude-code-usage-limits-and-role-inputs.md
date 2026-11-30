@@ -52,7 +52,7 @@ No result reports tokens.
   valid structured output ... the response has no `structured_output` field"; the error subtype
   `error_max_structured_output_retries`.
 
-**Preservation tests** ([the tests](../AUDIT.md#preservation-tests); HOW-WE-WORK rule 1): 4, both
+**Preservation tests** ([the tests](../../HOW-WE-WORK.md#preservation-tests); HOW-WE-WORK rule 1): 4, both
 packages give one shape (`usage.v1`, `limit`, the two places, `structured`); 2, a role's text and
 schema are inspectable config; 6, nothing is read or retried at a limit. None at risk: the
 instructions file is the run's own, never in the shared account home.

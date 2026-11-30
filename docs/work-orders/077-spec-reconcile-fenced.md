@@ -27,7 +27,7 @@ The owner's decision, in the record's words:
 > Either no copy of its dispatch remains in flight, or the implementation confirms that the
 > attempt can no longer act. This is the fenced control of experiment 012.
 
-[IN_FORCE.md](../../IN_FORCE.md) holds it as *spec pending* in topic 7, at line 151, which begins
+[IN_FORCE.md](../archive/IN_FORCE.md) holds it as *spec pending* in topic 7, at line 151, which begins
 "- *Spec pending*: an actor may record that an unknown invocation's effect did not occur
 (OPS-014) only once its attempt is fenced".
 [Experiment 012](../../experiments/012-model-checking/README.md) holds the evidence:

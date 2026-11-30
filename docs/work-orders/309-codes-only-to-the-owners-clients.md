@@ -28,7 +28,7 @@ them.
 `### An Interface's clients` paragraph in `spec/README.md`, to which decision 8 adds the evidence
 read's admission rule.
 
-**Preservation tests** ([the tests](../AUDIT.md#preservation-tests); HOW-WE-WORK rule 1): 3, no
+**Preservation tests** ([the tests](../../HOW-WE-WORK.md#preservation-tests); HOW-WE-WORK rule 1): 3, no
 code or fingerprint reaches an Agent; 6, the read and a device code dispatch nothing; 7, each read
 is recorded, naming the client. At risk: 3, a program under the engine's operating-system user
 that reads a client token's file can make the read too, until Agents are confined (ruling 84); 8,

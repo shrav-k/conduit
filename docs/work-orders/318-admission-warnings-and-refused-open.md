@@ -41,7 +41,7 @@ Agent's implementation, a calling Agent learning a hold or a warning from its ow
 result. The owner's strikes of order 316's choices (DEC-168 to DEC-170) are in its spec as the
 tree holds it; none bears on this order.
 
-**Preservation tests** ([the tests](../AUDIT.md#preservation-tests); HOW-WE-WORK rule 1): 1, the
+**Preservation tests** ([the tests](../../HOW-WE-WORK.md#preservation-tests); HOW-WE-WORK rule 1): 1, the
 warning decides nothing and holds no later call, and nothing of it reaches the called Agent's
 turn or implementation: the caller learns it from its own request's result, as DEC-099 has a
 caller learn a hold; 2, the refusal only narrows: no Conduit is opened, and nothing is granted;

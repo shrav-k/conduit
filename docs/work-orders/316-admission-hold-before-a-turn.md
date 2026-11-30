@@ -36,7 +36,7 @@ report) stand behind it. Order 314 wrote what a login reports and how the engine
 order writes the hold that acts on it: PND-016, `admission-hold.v1`, DL21, PND-005's clause and
 the login's status, and ends the sentences of IFC-054 and CTR-015 that say no call is held yet.
 
-**Preservation tests** ([the tests](../AUDIT.md#preservation-tests); HOW-WE-WORK rule 1): 1, the
+**Preservation tests** ([the tests](../../HOW-WE-WORK.md#preservation-tests); HOW-WE-WORK rule 1): 1, the
 hold decides on what the login's package reported, never on an Agent's reasoning, and nothing of
 it reaches a turn; 2, the ask grants nothing, goes through no Conduit, a caller with no access
 starts none, and a call whose Conduit closes while it waits is refused when its wait ends; 6, the

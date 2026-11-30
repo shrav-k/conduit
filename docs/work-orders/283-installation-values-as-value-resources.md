@@ -26,7 +26,7 @@ so all clients get one answer (SCT-004).
 checks they are, so CONTRIBUTING's rule 8 asks no case and the no-case ratchet holds; the engine
 order adds the cases. ACC-057 has no modelled row to mark (DEC-033).
 
-**Preservation tests** ([the tests](../AUDIT.md#preservation-tests); HOW-WE-WORK rule 1): 6,
+**Preservation tests** ([the tests](../../HOW-WE-WORK.md#preservation-tests); HOW-WE-WORK rule 1): 6,
 nothing repeats an effect implicitly: a changed value changes no instance until it is replaced.
 At risk: 3, a shared thing is owned once and never copied to an agent: one value Resource owns
 it, but each instance naming it, an Agent too, holds a copy as configuration, as an argument's

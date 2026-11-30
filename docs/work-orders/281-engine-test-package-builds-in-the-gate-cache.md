@@ -61,7 +61,7 @@ folders. From the next engine gate on, three figures show it:
 
 The coordinator reads them and records them.
 
-**Preservation tests** ([the tests](../AUDIT.md#preservation-tests); HOW-WE-WORK rule 1): none
+**Preservation tests** ([the tests](../../HOW-WE-WORK.md#preservation-tests); HOW-WE-WORK rule 1): none
 served and none at risk. No promise, case, engine source or package changes. Every test checks
 what it checks today; only where its builds land under the gate changes. The gate still runs every
 row it runs today, in full on the Mac (DEC-060).

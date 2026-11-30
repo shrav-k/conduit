@@ -4,19 +4,19 @@
     python3 tools/check_roadmap.py
 
 ROADMAP.md, at the root of the repository, holds the order of the work and one row for each
-experiment and probe, in its register. docs/AUDIT.md, the plan audit, holds the rows of the
+experiment and probe, in its register. docs/archive/AUDIT.md, the plan audit, holds the rows of the
 other action items, and docs/archive/plan-audit-history.md those that were done or superseded
 before ruling 39 moved them there. An action item's row is a row of a Markdown table whose
 first cell is `A` followed by digits, such as `A70`, or a link whose text is one. The checks:
 
   1. Each action item from A1 to the highest number has exactly one row across
-     docs/AUDIT.md, ROADMAP.md and the history: no number is missing, and none has two rows.
+     docs/archive/AUDIT.md, ROADMAP.md and the history: no number is missing, and none has two rows.
      A number that ROADMAP.md lists as "Held for an open pull request: A75, A76." counts as
      present, and must have no row until that line is removed.
-  2. Each action item that docs/AUDIT.md or ROADMAP.md cites, as `A70` or as a range
+  2. Each action item that docs/archive/AUDIT.md or ROADMAP.md cites, as `A70` or as a range
      `A51 to A54`, has a row in one of the three.
   3. Each action item of ROADMAP.md has its row in the register. Each action item of
-     docs/AUDIT.md or of the register whose status, or state, does not begin with the word
+     docs/archive/AUDIT.md or of the register whose status, or state, does not begin with the word
      done, superseded or dropped is cited in the Items column of the roadmap's order of the
      work.
   4. Each directory experiments/NNN-name/ is listed in experiments/README.md and linked from
@@ -58,7 +58,7 @@ from check_docs import anchors
 
 ROOT = Path(__file__).resolve().parents[1]
 ROADMAP = ROOT / "ROADMAP.md"
-AUDIT = ROOT / "docs" / "AUDIT.md"
+AUDIT = ROOT / "docs" / "archive" / "AUDIT.md"
 HISTORY = ROOT / "docs" / "archive" / "plan-audit-history.md"
 EXPERIMENTS = ROOT / "experiments"
 INDEX = EXPERIMENTS / "README.md"

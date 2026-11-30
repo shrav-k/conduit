@@ -25,7 +25,7 @@ reads only what a client already reports, in the core schemas the engine checks 
 a report has no paid state, needs every window's percentage and IDs of letters alone, and a later
 null `usageAllowed` in `newest` hides an earlier `false`.
 
-**Preservation tests** ([the tests](../AUDIT.md#preservation-tests); HOW-WE-WORK rule 1): 7,
+**Preservation tests** ([the tests](../../HOW-WE-WORK.md#preservation-tests); HOW-WE-WORK rule 1): 7,
 each signal names the record source, instance and invocation that reported it; 6, an inspection
 starts no call to fill it, and nothing depends on it (IFC-053); at risk, 4, no vendor assumed:
 every new member is optional or null where a client gives no field, and the spec names none

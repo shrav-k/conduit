@@ -70,7 +70,7 @@ change below is the coordinator's, open to the owner's strike
   refusal of a login named for a plain sign-in hook (ruling 86, point 3 (c));
 - `--login` stays and is sent as given: the engine refuses it before any part where the instance's
   sign-in hook is plain, as in every 0.2.0 Agent package, the default login's name included
-  ([IN_FORCE.md](../../IN_FORCE.md), topic 9's line on ruling 86, point 1), and the help and
+  ([IN_FORCE.md](../archive/IN_FORCE.md), topic 9's line on ruling 86, point 1), and the help and
   `engine/README.md` say so; the command does not refuse it itself, since a keyed hook takes it;
 - the line about a return the command does not carry is kept: no 0.2.0 package's output sets
   `acceptsReturn` true, since PND-013's first check needs a keyed hook, but the keyed fixture of

@@ -33,7 +33,7 @@ holds this, with its `-z`, `.mailmap` and `refs/replace` guards. The method as r
 work-order identity, author included. On `main`, `0e937eee` (#9) is a collaborator's pull request
 squash-merged on GitHub: its author is the collaborator, its committer GitHub.
 
-**Preservation tests** ([the tests](../AUDIT.md#preservation-tests); HOW-WE-WORK rule 1): 7,
+**Preservation tests** ([the tests](../../HOW-WE-WORK.md#preservation-tests); HOW-WE-WORK rule 1): 7,
 everything an agent does is attributable: Agents' and the coordinator's commits stay on the
 work-order identity, and a human's carry their own listed name, never an unlisted one; 8, no rule
 assumes exactly one owner: a second human contributes under their own name. None at risk: the row

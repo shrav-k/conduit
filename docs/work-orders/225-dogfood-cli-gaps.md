@@ -31,7 +31,7 @@ turn tools while `conduit serve` holds the store. It found five gaps in the comm
 
 G-2 is the first three; G-3 the last two.
 
-**Preservation tests served** ([the tests](../AUDIT.md#preservation-tests); ruling 92 point 1):
+**Preservation tests served** ([the tests](../../HOW-WE-WORK.md#preservation-tests); ruling 92 point 1):
 7, everything an Agent does through Conduit is attributable: a turn's result can be tied to the
 build that served it, and an action to the Agent it waits on; and 2, every access can be
 inspected: the setup view is root's `inspect.v1`, narrowed.

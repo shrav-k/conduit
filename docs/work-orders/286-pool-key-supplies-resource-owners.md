@@ -31,7 +31,7 @@ only `apiVersion` and `packages: {}` (DEC-040): nothing changes there.
 (DEC-038) or not before the rerun. This order rewrites no K3 case or S1 example, whose form stays
 legal, and adds no ID to `conformance/s1-promises.yaml`.
 
-**Preservation tests** ([the tests](../AUDIT.md#preservation-tests); HOW-WE-WORK rule 1): 3, a
+**Preservation tests** ([the tests](../../HOW-WE-WORK.md#preservation-tests); HOW-WE-WORK rule 1): 3, a
 shared thing is owned once: a Resource keeps one owner, a Pool (POOL-001), now named once per
 file; 2, every access is a grant that can be inspected and revoked: the key makes no Conduit, and
 root's default Conduit to the Pool is FLEET-005's. At risk: ownership is authority, so the key

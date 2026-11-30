@@ -35,7 +35,7 @@ cache; no Go; Docker not running. The tests use a stand-in. **Live use waits for
 sitting**: installing the server, making and storing the token, one read of an issue and a pull
 request. This order reaches no GitHub host.
 
-**Preservation tests served** ([the tests](../AUDIT.md#preservation-tests); ruling 92 point 1):
+**Preservation tests served** ([the tests](../../HOW-WE-WORK.md#preservation-tests); ruling 92 point 1):
 3, owned once and never copied to an Agent (the Pool's token reaches the server alone); 2,
 inspected and revoked (one repository, by a Conduit listing its operations); 7, attributable
 (each read is a recorded request through a named Conduit).

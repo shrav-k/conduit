@@ -35,7 +35,7 @@ Order 400's What follows asks 401 only to regenerate STANDING and stop on any ot
 This order adds the word merge, the changelog's keep-both merge and the fragment step, since each
 keeps both sides or stops.
 
-**Preservation tests** ([the tests](../AUDIT.md#preservation-tests); HOW-WE-WORK rule 1). None is
+**Preservation tests** ([the tests](../../HOW-WE-WORK.md#preservation-tests); HOW-WE-WORK rule 1). None is
 at stake: no promise, case, engine source or package changes. No hunk keeps one side over a
 changed other, and no merged line joins two list items or two table rows.
 

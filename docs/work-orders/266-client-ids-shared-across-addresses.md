@@ -41,7 +41,7 @@ path, its preflight gains it with no CLI change; it sends no `confirmClientIds`,
 the archives in hand stops its run before any `install.v1`, and one with a held Type at the
 engine's conflict reply (263's exit 1).
 
-**Preservation tests** ([the tests](../AUDIT.md#preservation-tests); HOW-WE-WORK rule 1): 7,
+**Preservation tests** ([the tests](../../HOW-WE-WORK.md#preservation-tests); HOW-WE-WORK rule 1): 7,
 everything is attributable: a Type cannot take another package's login identity unseen, and the
 confirming install's record keeps what root confirmed; 2, access is inspectable. 5 is not at
 risk: `spec/` reserves confirming to root, as ACC-032 reserves `purge.v1`.

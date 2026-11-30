@@ -35,7 +35,7 @@ timed or run on a team seat. `agent-claude-code` passes `--disable-slash-command
 references document `/usage`, sent as a prompt, returning a `usage_report`, and local commands
 "such as `/voice` or `/usage`" that "bypass the query loop". No run has confirmed either.
 
-**Preservation tests** ([the tests](../AUDIT.md#preservation-tests); HOW-WE-WORK rule 1): 6,
+**Preservation tests** ([the tests](../../HOW-WE-WORK.md#preservation-tests); HOW-WE-WORK rule 1): 6,
 nothing starts model work implicitly: the probe sends no app-server method but `initialize`,
 `initialized` and the read and no prompt but `/usage`, refuses any other before it is sent, and
 stops a client at the first sign of model work it sees; whether `/usage` reaches a model is L1's

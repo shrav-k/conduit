@@ -37,7 +37,7 @@ the form; the flags are 248's and 249's.
   do, test 1 checks decision 10's lines. Test 4 checks a sign-in either way.
 - Case 07 needs 04 to 06's state, which apply cannot reach before 248: 241's harness replays it.
 
-**Preservation tests** ([the tests](../AUDIT.md#preservation-tests); HOW-WE-WORK rule 1): 6,
+**Preservation tests** ([the tests](../../HOW-WE-WORK.md#preservation-tests); HOW-WE-WORK rule 1): 6,
 nothing repeats an effect implicitly (each request carries its plan's key, is journaled before
 it is sent and is never sent again on apply's own initiative); and 2, every access can be
 revoked (T7's revoke is a bare apply). None at risk; no promise or vector changes.

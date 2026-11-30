@@ -211,7 +211,7 @@ differs from what it says:
   lists, and 048a-1's item 2. Item 3 of both lists is replaced by ruling 86, point 1: the items
   stay plain in 0.2.0.
 - [Q1](https://github.com/shrav-k/conduit/blob/077fa47ecd4d2172d4f9204c6fcbf0f43a4e2b9d/docs/proposals/review-signin-2026-11-16/README.md#q1-the-v2-descriptions-as-020-freezes-them)
-  and the line of [IN_FORCE.md](../../IN_FORCE.md) that begins "*Spec pending, order 050*: the
+  and the line of [IN_FORCE.md](../archive/IN_FORCE.md) that begins "*Spec pending, order 050*: the
   two `.v2` descriptions hold six sentences", which gives the owner's answer.
 - The promises CTR-013, MAN-017, TPL-005, TPL-019, PKG-020, IFC-025, PND-010 and NAM-024, in
   `spec/`, and the case files they name.

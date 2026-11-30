@@ -219,7 +219,7 @@ intermediated by third-party developers (E010, AN1, question 4). **Inference:** 
 path matters, since a gateway that receives a claude.ai token, even by accident, is intermediating
 it. The binary must not be modified and no built-in authentication method removed (E010, AN1); the
 route uses documented settings only. The packages' removal of `ANTHROPIC_API_KEY` is the tension
-that ruling 83 left [waiting for the owner](../AUDIT.md#waiting-for-the-owner); the route does not
+that ruling 83 left [waiting for the owner](../archive/AUDIT.md#waiting-for-the-owner); the route does not
 change it. OpenAI calls API keys "the right default for automation" (E010, OA3), and asks gateways
 to keep upstream credentials on the gateway (doc CX4) and applications to use a service account (doc
 OA5). Nothing read limits how many Agents one key serves, beyond rate limits and the holder's

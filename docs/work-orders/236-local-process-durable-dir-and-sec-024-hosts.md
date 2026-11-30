@@ -48,7 +48,7 @@ dotted-decimal form of four octets is allowed by this grammar", its section 3.2.
 reads both as 127.0.0.1, so deciding on `Url::host()` would admit hosts that SEC-024 says do not
 count. The check is right. This order pins its reading with a test and a comment.
 
-**Preservation tests** ([the tests](../AUDIT.md#preservation-tests);
+**Preservation tests** ([the tests](../../HOW-WE-WORK.md#preservation-tests);
 ruling 92, point 1): part 1 serves 6, nothing repeats an effect implicitly: the owed stop is no
 longer lost with the state directory, but kept for the operator; whether a later Resource refuses
 a new run beside it (the owner's rule MC4-002, in the provider's README) is the owner's choice,

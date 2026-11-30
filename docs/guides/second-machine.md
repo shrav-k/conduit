@@ -28,7 +28,7 @@ three. Tell the coordinator where a step differs.
 ## How the computer joins
 
 [Ruling 77](https://github.com/shrav-k/conduit/blob/077fa47ecd4d2172d4f9204c6fcbf0f43a4e2b9d/docs/proposals/ruling-77/README.md) settles it for now
-([IN_FORCE.md, topic 10](../../IN_FORCE.md#10-placement-nodes-machines-identity-and-enrollment));
+([IN_FORCE.md, topic 10](../archive/IN_FORCE.md#10-placement-nodes-machines-identity-and-enrollment));
 the owner may revisit any point.
 
 - **An SSH provider:** a machine provider, SSH-M, not yet built, and a runtime provider, SSH-R

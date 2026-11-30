@@ -43,7 +43,7 @@ stores it, and `inspect.v1` shows the stored value; the reply leaves it out. A r
 OPS-009 answers the kept outputs, which `registration_boundary` and the `register.v1` branch of
 `records.rs` take from `t.reply["objects"]`.
 
-**Preservation tests** ([the tests](../AUDIT.md#preservation-tests); HOW-WE-WORK rule 1): 5,
+**Preservation tests** ([the tests](../../HOW-WE-WORK.md#preservation-tests); HOW-WE-WORK rule 1): 5,
 every management action is available to an agent: the result now gives the revision that the
 caller's next revision-checked change names; 6, nothing repeats an effect implicitly: a repeat
 still answers its kept result and dispatches nothing. Newly shown: an opaque revision (REV-001)

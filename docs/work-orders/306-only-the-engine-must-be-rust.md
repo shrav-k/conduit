@@ -42,7 +42,7 @@ package: `tools/*.py`, `tools/tests/` and `.github/workflows/` hold no language 
 `rust_manifests` in `tools/gate.py` and the discovery step of `checks.yml` find Rust directories
 by their `Cargo.toml` and fail nothing that has none.
 
-**Preservation tests** ([the tests](../AUDIT.md#preservation-tests); HOW-WE-WORK rule 1): 4,
+**Preservation tests** ([the tests](../../HOW-WE-WORK.md#preservation-tests); HOW-WE-WORK rule 1): 4,
 nothing assumes a particular vendor's agent; read with ruling 40 (everything but connection and
 access is a provider behind a contract any existing tool can implement), nothing assumes one
 language's package either. None is at risk: the rule is about the work, not Conduit's behavior,

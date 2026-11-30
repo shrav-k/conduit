@@ -3,7 +3,7 @@ Not binding.
 # The safety catalogue
 
 The classification is the coordinator’s, open to the owner to strike under
-[IN_FORCE.md, topic 15](../../IN_FORCE.md#15-how-the-work-is-governed).
+[IN_FORCE.md, topic 15](../archive/IN_FORCE.md#15-how-the-work-is-governed).
 Written from `spec/` as of commit `e94c057`. The proof lane updates this catalogue when a promise changes.
 Work order 181 added the rows of the 17 promises it lacked, CTR-014, ENR-001 to ENR-012, PKG-032,
 PND-008, PND-013 and PRV-030, read from `spec/` as of commit `6ef168a2`.
@@ -25,7 +25,7 @@ Recount the classification rows from the repository root:
 awk '/^## /{s=$0} /^\| [A-Z]+-[0-9]+ \|/{n[s]++} END{for(k in n) print n[k], k}' docs/implementation/SAFETY_CATALOGUE.md
 ```
 
-A safety promise guards an unsafe outcome under the [tracker’s definition](../AUDIT.md#how-to-use-this-document).
+A safety promise guards an unsafe outcome under the [tracker’s definition](../archive/AUDIT.md#how-to-use-this-document).
 The test includes what binds a gate, provider or implementation, and counts overlapping
 safeguards separately: access that should not be granted, secret or identity material
 disclosed, an effect lost or repeated or performed without authorization, or a wrong
@@ -826,7 +826,7 @@ and OPS-023 puts OPS-034 conflict before ACC-015 unavailability. None is counted
 ## Not yet written
 
 These are prospective additions or changes, not classifications of text outside `spec/`.
-References identify the pending lines by [IN_FORCE.md](../../IN_FORCE.md) topic and their
+References identify the pending lines by [IN_FORCE.md](../archive/IN_FORCE.md) topic and their
 ruling citations. Lines already marked **In spec/**, including those below older pending
 headings, are not counted again.
 

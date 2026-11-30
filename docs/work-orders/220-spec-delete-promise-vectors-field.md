@@ -23,7 +23,7 @@ amends ruling 78 point 17: the field is deleted, not reworded. This order writes
 It changes no behavior, no case and no promise's meaning. The owner's choice goes into the ruling
 record and the ledger through the coordinator, not through this order.
 
-**Preservation tests served** ([the tests](../AUDIT.md#preservation-tests); ruling 92 point 1):
+**Preservation tests served** ([the tests](../../HOW-WE-WORK.md#preservation-tests); ruling 92 point 1):
 none of the nine directly. The order keeps one place per fact (ruling 92 point 7). Which cases
 test a promise is recorded once, in the case tags. Those tags are what coverage of every test is
 judged by, and the empty field said otherwise on 518 promises.
@@ -99,7 +99,7 @@ The second `3` shows that each of those cases already tags its promise.
    "A promise keeps the exact form `id`, `layer`, `level`, `when`, `then`, `observable`, with
    folded `>-` text indented four spaces and lines under 97 characters; which cases test it is
    recorded only by the cases' `promises` tags." The rest of the rule stays.
-7. **[IN_FORCE.md](../../IN_FORCE.md), topic 2.** The bullet starting "*Spec pending, ruling 78*:
+7. **[IN_FORCE.md](../archive/IN_FORCE.md), topic 2.** The bullet starting "*Spec pending, ruling 78*:
    17 NS2's writing rules" loses ", and a promise's `vectors` field is reworded: the manifest's
    case tags are the one record of which cases test a promise" and gains "and " before "a rule is
    added", so it reads "Rule 1 (one obligation per promise) is reworded to say what a promise may

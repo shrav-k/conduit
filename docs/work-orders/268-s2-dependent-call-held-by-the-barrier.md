@@ -42,7 +42,7 @@ ACC-039, IFC-020): an invocation dispatched through a Conduit ends after it clos
 call through it is refused. The barrier makes the order: it holds the read until the test
 releases it, and the test closes in between.
 
-**Preservation tests** ([the tests](../AUDIT.md#preservation-tests); HOW-WE-WORK rule 1): 2, every
+**Preservation tests** ([the tests](../../HOW-WE-WORK.md#preservation-tests); HOW-WE-WORK rule 1): 2, every
 access can be revoked, which the test keeps pinning; none at risk.
 
 **Should this exist** ([HOW-WE-WORK rule 3](../../HOW-WE-WORK.md#1-the-rules-of-the-work)).

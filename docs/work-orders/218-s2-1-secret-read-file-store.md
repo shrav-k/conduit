@@ -32,11 +32,11 @@ read that serves it: a setup of an instance whose run needs a secret makes the e
 secret through the instance's own Conduit to a secret Resource, an entry of a Pool, by a request
 for `get-secret.v1`; the engine gives the value to that one run on its own runner, and puts it in
 nothing else. The store is the file store that ships with the reference engine
-([IN_FORCE.md, topic 12](../../IN_FORCE.md#12-secrets): 41 items 13a and 13b;
+([IN_FORCE.md, topic 12](../archive/IN_FORCE.md#12-secrets): 41 items 13a and 13b;
 [packages/provider-file](../../packages/provider-file/README.md)). The read path is not
 store-specific: S2-2's keychain store plugs into it unchanged.
 
-**Preservation tests served** ([the tests](../AUDIT.md#preservation-tests); ruling 92 point 1):
+**Preservation tests served** ([the tests](../../HOW-WE-WORK.md#preservation-tests); ruling 92 point 1):
 2, every access is a relationship that can be inspected and revoked (a read is a request through
 one Conduit, refused where that Conduit is closed); 3, a shared thing is owned once and never
 copied to an Agent (the value reaches the one run and no result, record or Agent); and 7,

@@ -12,7 +12,7 @@ replays your launch arguments against the real clients, with probes that sign in
 ## What and why
 
 [Ruling 70](https://github.com/shrav-k/conduit/blob/077fa47ecd4d2172d4f9204c6fcbf0f43a4e2b9d/docs/proposals/ruling-70/README.md)
-([IN_FORCE.md, topic 9](../../IN_FORCE.md#9-fleets-interfaces-pending-actions-sign-in-and-what-agents-reach))
+([IN_FORCE.md, topic 9](../archive/IN_FORCE.md#9-fleets-interfaces-pending-actions-sign-in-and-what-agents-reach))
 says that Agents run code. The first build's `codex.v1` and `claude-code.v1` turn the clients'
 own shell, code execution and file tools off. So an Agent that Conduit starts cannot build or test
 anything. This order adds `codex.v2` and `claude-code.v2` beside the `.v1` Types, in

@@ -37,7 +37,7 @@ the outcome and the outputs `records` keeps (REC-002). Both Agent packages are
 `.v2` turn names its class, `usage-limit` among them, in its `content`; order 260 adds the
 window and reset time that DEC-046's pause reads from the result.
 
-**Preservation tests** ([the tests](../AUDIT.md#preservation-tests); HOW-WE-WORK rule 1):
+**Preservation tests** ([the tests](../../HOW-WE-WORK.md#preservation-tests); HOW-WE-WORK rule 1):
 serves 7, as model work through Conduit is attributed with what it used; 4, as the member names
 its client and fixes what each count means. None at risk: the numbers permit nothing (2, 6).
 

@@ -36,7 +36,7 @@ This order is the plan's step A. It:
 - replaces `docs/README.md` with a map that routes each reader by what they came for and lists no
   single order and no single ruling;
 - keeps one dated statement of where the work stands, the tracker's
-  [Where things stand](../AUDIT.md#where-things-stand), which every other entry document links
+  [Where things stand](../archive/AUDIT.md#where-things-stand), which every other entry document links
   instead of stating the state itself;
 - rewrites the accounts guide from the merged sign-in orders, fixes the other guides' dated
   lines, and fixes the Overview's named wrong lines, leaving its full re-read to a later order;
@@ -57,7 +57,7 @@ one-line note on DA12 in section 5.
 **Why now.** Every entry document a visitor meets was last brought up to date between
 2026-11-10 and 2026-11-12. The README's first paragraph says the language has five families
 where [spec/definitions.md](../../spec/definitions.md) says six, and the README never names
-[IN_FORCE.md](../../IN_FORCE.md). The map stops at ruling 67. The same state of the build is
+[IN_FORCE.md](../archive/IN_FORCE.md). The map stops at ruling 67. The same state of the build is
 written in six places at six dates. This directory's index calls itself the open orders while
 most of the files it lists have merged. At the checkpoint, sign-in through Conduit and the Agent
 packages 0.2.0 first exist on `main`, so a quick start can run, which is why the review advised
@@ -131,7 +131,7 @@ Rulings that bind how it is done:
 - [Ruling 90's record](https://github.com/shrav-k/conduit/blob/077fa47ecd4d2172d4f9204c6fcbf0f43a4e2b9d/docs/proposals/ruling-90/README.md), and its row in
   [the ledger](https://github.com/shrav-k/conduit/blob/077fa47ecd4d2172d4f9204c6fcbf0f43a4e2b9d/docs/proposals/ruling-log.md).
 - [Ruling 89](https://github.com/shrav-k/conduit/blob/077fa47ecd4d2172d4f9204c6fcbf0f43a4e2b9d/docs/proposals/ruling-89/README.md): points 2, 3 and 5.
-- [IN_FORCE.md](../../IN_FORCE.md): topics 13 and 15.
+- [IN_FORCE.md](../archive/IN_FORCE.md): topics 13 and 15.
 - [CONTRIBUTING.md, "Keeping decisions and documents current"](../../CONTRIBUTING.md#keeping-decisions-and-documents-current).
 - The Records of orders [048b-join](048b-join-build-sign-in-through-the-interface.md),
   [050n](050n-agent-packages-joined.md) and [051b-2](051b2-cli-sign-in.md), and those of the
@@ -444,7 +444,7 @@ read", ROADMAP.md's rows, IN_FORCE.md's topics 13 and 15 and ruling 89:
   that the runner reports how many there are, as `spec/README.md` does.
 - `### At the handover of 2026-11-12`: keep the heading; condense its text to at most five
   lines that say it was the state at that date and point at
-  [the handover's queue](../implementation/HANDOVER.md#the-queue), which keeps that state as a
+  [the handover's queue](https://github.com/shrav-k/conduit/blob/25e754009bf66da94ff590edeaf2e577e19b18de/docs/implementation/HANDOVER.md#the-queue), which keeps that state as a
   dated section (section 11). Before condensing, check each fact of the section against
   HANDOVER's dated queue, keep any that is missing there in the five lines or add it to the
   dated part (at the time of writing, order 074 among those merged since 2026-11-11, and the
@@ -497,7 +497,7 @@ Trim it to near 150 lines, as IN_FORCE.md, topic 15 asks, not far under:
   tracker's `#where-things-stand` for where the work stands. Keep the first sentence, DA11's
   description.
 - The reading-order paragraph after it becomes one sentence that sends the reader to
-  [AGENTS.md, "Read first"](../../AGENTS.md#read-first) for the order, and to the map for
+  [AGENTS.md, "Read first"](https://github.com/shrav-k/conduit/blob/25e754009bf66da94ff590edeaf2e577e19b18de/AGENTS.md#read-first) for the order, and to the map for
   everything else, keeping the links to the cold readers' instructions and to `engine/`'s
   "Running it".
 - In "What binds", repoint `docs/README.md#records-of-rulings` at `docs/proposals/README.md`.

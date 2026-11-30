@@ -33,7 +33,7 @@ expected account or none, though IN_FORCE.md topic 9 says such an answer "change
 nothing". A `sign-in-hook.v1` part ending unknown after a successful sign-in, a note of the review,
 is by design (`end_hook_wait`).
 
-**Preservation tests** ([the tests](../AUDIT.md#preservation-tests); HOW-WE-WORK rule 1): 6,
+**Preservation tests** ([the tests](../../HOW-WE-WORK.md#preservation-tests); HOW-WE-WORK rule 1): 6,
 nothing repeats an effect implicitly: a late answer no longer turns an ended wait into a sign-in
 or a prompt nobody asked for; 5, every management action is available to an agent: the caller
 learns from the result what to send next. None at risk.

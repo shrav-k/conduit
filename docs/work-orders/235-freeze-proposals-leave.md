@@ -25,7 +25,7 @@ the first build's register and runs, and 30 other topic folders. Two live inputs
 under `docs/` (the tree: 41,057,098). 1,127 relative links in 121 staying Markdown files point
 into it, at 132 paths, and 42 more in experiment 028's two files.
 
-**Preservation tests** ([the tests](../AUDIT.md#preservation-tests); ruling 92, point 1): none
+**Preservation tests** ([the tests](../../HOW-WE-WORK.md#preservation-tests); ruling 92, point 1): none
 served and none at risk. No promise, engine code, package or case changes.
 
 **Should this exist** (ruling 92, point 3). Yes: removing a file and linking its last version is

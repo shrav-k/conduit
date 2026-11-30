@@ -32,7 +32,7 @@ repository name.
    is a missing program exited 0. That assertion prints nothing, so the run left no steps to
    read. `pending_agent_lists_that_agents_actions_alone` uses the same fixture.
 
-**Preservation tests** ([the tests](../AUDIT.md#preservation-tests);
+**Preservation tests** ([the tests](../../HOW-WE-WORK.md#preservation-tests);
 [ruling 92](https://github.com/shrav-k/conduit/blob/077fa47ecd4d2172d4f9204c6fcbf0f43a4e2b9d/docs/proposals/ruling-92/README.md), point 1): none at risk, and no promise, case or
 engine code changes. Order 225's `inspect --setup` and `pending --agent` serve 2 (every access
 can be inspected) and 7 (everything is attributable); their tests should fail only when those

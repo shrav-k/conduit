@@ -29,7 +29,7 @@ turns only (Recommended)": no lever reaches a turn. DEC-123, "Wait in the reques
 reports and declares: the report, the hook that gives it, its keeping and its end. The hold that
 acts on it is the next spec order's.
 
-**Preservation tests** ([the tests](../AUDIT.md#preservation-tests); HOW-WE-WORK rule 1): 1, the
+**Preservation tests** ([the tests](../../HOW-WE-WORK.md#preservation-tests); HOW-WE-WORK rule 1): 1, the
 report decides from what a client reported, never from an Agent's reasoning, and nothing of it
 reaches a turn; 3, an account is owned once, as its login Resources in a Pool (DEC-116); 6, the
 hook starts no model work and changes nothing of the login; 7, each report is in its hook's end

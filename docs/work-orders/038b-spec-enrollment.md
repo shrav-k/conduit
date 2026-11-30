@@ -15,7 +15,7 @@ the engine enforces; ruling 68, point 3 (R2) adds that the person types the fing
 the machine and the engine compares it. This order writes enrollment into `spec/`, as SPEC-C2 of
 [the batch 1 plan](https://github.com/shrav-k/conduit/blob/077fa47ecd4d2172d4f9204c6fcbf0f43a4e2b9d/docs/proposals/spec-batch-1/README.md) (its order 038b, lines 457 to 465, about
 1 to 1.2k lines). It stages, as exact patches, the edits the engine would reject today, for build
-orders 049a and 049b. It is off the rerun path. [IN_FORCE.md](../../IN_FORCE.md) holds the
+orders 049a and 049b. It is off the rerun path. [IN_FORCE.md](../archive/IN_FORCE.md) holds the
 decisions as *spec pending* at lines 215 to 222, and names this order at lines 182 and 210.
 
 Line numbers in this order are those of `main` at cfd7b23. Where a line has moved since, find it

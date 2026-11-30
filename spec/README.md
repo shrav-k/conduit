@@ -87,10 +87,10 @@ run on its own runner ended with it, for the setup that last asked for that run 
 
 ## Status
 
-Status on 2026-11-11: draft, begun 2026-11-05. Incomplete, and not a release. Every area has
-been written as promises, and the core package, the JSON Schemas of documents and the
-manifest's format have been written as documents. The first build has a strict loader, a pure
-core on S1 and a runnable engine shell in [engine/](../engine/README.md).
+Status: a draft, incomplete, and not a release. Every area has been written as promises, and
+the core package, the JSON Schemas of documents and the manifest's format have been written
+as documents. The first build has a strict loader, a pure core on S1 and a runnable engine
+shell in [engine/](../engine/README.md).
 Portable vectors under [conformance/](../conformance/README.md) test slices of promises, and
 the [manifest](../conformance/manifest.yaml) records the coverage and its gaps; the runner reports
 how many there are.
@@ -101,7 +101,9 @@ core, vectors and promises, and no unsafe finding in the latest round of readers
 This page describes the specification as it stands now. The decision records are listed under
 [Where the reasons are](#where-the-reasons-are).
 
-Accepted decisions still waiting to be written are listed in [IN_FORCE.md](../IN_FORCE.md).
+Accepted decisions still waiting to be written are the [decision log](../docs/decisions/log.md)'s
+entries not done, and the spec-pending lines of the
+[archived IN_FORCE.md](../docs/archive/IN_FORCE.md) until a later order places them.
 The promises here determine the language; those decisions supply no missing promise.
 
 The specification alone binds. Nothing under [docs/protocol](https://github.com/shrav-k/conduit/blob/e271d1c711c9baa799c8d3e55708aedbd9be7fd1/docs/protocol/README.md) binds:
@@ -381,7 +383,7 @@ requires a Conduit to the Agent. Registering an Agent needs `management` as well
 existing Fleet, and in this version root alone sends that registration on its own behalf
 (ACC-057). A Fleet is never a caller and receives no credential or presented server.
 
-Two named exceptions to the [preservation tests](../docs/AUDIT.md#preservation-tests) apply.
+Two named exceptions to the [preservation tests](../HOW-WE-WORK.md#preservation-tests) apply.
 For test 2, root's defaults can be revoked only by retiring their targets; no request closes
 them (FLEET-005, ACC-024). For test 5, sign-in and answering pending actions are for Interfaces
 only; an Agent's own-Fleet management scope carries neither operation. The operation lists of
@@ -699,7 +701,7 @@ third finds whitespace errors in what was changed, and needs a Git working tree.
 The fourth, `check_docs.py`, covers the whole repository: it checks the links between all its
 Markdown files, those under `spec/` among them. It is not for a copy that holds `spec/` alone,
 because files under `spec/` link to records under `docs/`. These are the four checks that
-[AGENTS.md](../AGENTS.md#checks) lists, and that page says what each needs. None of them is a
+[CONTRIBUTING.md](../CONTRIBUTING.md#checks) lists, and that page says what each needs. None of them is a
 conformance vector: no promise is tested yet.
 
 ## Existing standards first

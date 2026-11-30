@@ -55,7 +55,7 @@ the dogfood store moves "After slimming, at a gate (Recommended)".
    lists no package. None checks `state.json`'s bytes, memory against disk, the public
    `management.install.v1`, or a keep that succeeds before the state write fails.
 
-**Preservation tests** ([the tests](../AUDIT.md#preservation-tests); HOW-WE-WORK rule 1): 3, a
+**Preservation tests** ([the tests](../../HOW-WE-WORK.md#preservation-tests); HOW-WE-WORK rule 1): 3, a
 shared thing is owned once: each installed archive is kept once, earlier installs too, and one
 program copy serves every run of its digest; 6, nothing repeats an effect implicitly: the move
 runs before recovery, installs and sends nothing, and a run executes the same bytes as today.

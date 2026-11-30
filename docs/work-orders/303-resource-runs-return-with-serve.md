@@ -21,7 +21,7 @@ they are. Today only providers and secret Resources run again, each when a call 
 it (PRV-026, OBS-004); every other Resource that names no `runtime` (PRV-006), the web UI
 package's (DEC-109) among them, stays stopped until the owner sets it up again.
 
-**Preservation tests** ([the tests](../AUDIT.md#preservation-tests); HOW-WE-WORK rule 1): 7,
+**Preservation tests** ([the tests](../../HOW-WE-WORK.md#preservation-tests); HOW-WE-WORK rule 1): 7,
 each read for such a run is a request recorded for the caller of the setup that last asked for
 it (SEC-011, SEC-015); 2, a closed Conduit or a filter stops the read and the run (SEC-012). At
 risk: 6: the engine runs again only what its own stop ended, dispatching no invocation again

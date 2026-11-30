@@ -41,7 +41,7 @@ The `invalid/` examples named `SCT-*` are rejected under SUB-005, as SCT-001 and
 a schema rejection; the name gives the promise its `sectioned.v1` clause encodes, as for every
 file there. SUB-005 holds at installation too (PKG-023), so install is in scope.
 
-**Preservation tests** ([the tests](../AUDIT.md#preservation-tests); ruling 92, point 1): it
+**Preservation tests** ([the tests](../../HOW-WE-WORK.md#preservation-tests); ruling 92, point 1): it
 serves 2: an access the short form makes stays inspectable from the text, since each
 rejection names the `consumes` item, `operator` or member that made the Conduit. None is at
 risk: nothing registered, sent or recorded changes (SCT-015's cases).

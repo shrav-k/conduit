@@ -48,7 +48,7 @@ list of known differences, as `by-rule-outcomes.txt` keeps A83's. Not taken: the
 (245 would match cases no one has run); the cases moved into `conformance/` (they are author
 expectations, not vectors).
 
-**Preservation tests** ([the tests](../AUDIT.md#preservation-tests); rule 1): serves 2 (access
+**Preservation tests** ([the tests](../../HOW-WE-WORK.md#preservation-tests); rule 1): serves 2 (access
 can be inspected and revoked: each case's open Conduits and tombstones are read back) and 6 (no
 effect repeats implicitly: each request is sent once, with its case's key). None at risk: no
 promise, engine source, package or conformance case changes.

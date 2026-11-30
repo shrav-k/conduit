@@ -60,7 +60,7 @@ succeeds. `access-ask-admission-refused` fails as no engine offers `request-acce
 (ACC-058). `engine/STANDING.md` gives PND-016 and IFC-054 `7 | 2`, CTR-015
 `3 | 1` and ACC-056 `9 | 3`.
 
-**Preservation tests** ([the tests](../AUDIT.md#preservation-tests); HOW-WE-WORK rule 1): 1, the
+**Preservation tests** ([the tests](../../HOW-WE-WORK.md#preservation-tests); HOW-WE-WORK rule 1): 1, the
 warning decides nothing and reaches no Agent's implementation: a warned call is sent exactly as a
 call within the levers (DEC-120), on the report the package gave (DEC-094); 2, the refusal only
 narrows: nothing is opened or granted, and an Interface's client still tunes; 6, the warning

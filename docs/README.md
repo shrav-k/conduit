@@ -6,13 +6,7 @@ documents.
 
 ## Reading paths
 
-Read first, in [AGENTS.md's order](../AGENTS.md#read-first):
-
-1. [spec/README.md](../spec/README.md): the layers, contents and form of a promise.
-2. [spec/definitions.md](../spec/definitions.md): the terms in force.
-3. [IN_FORCE.md](../IN_FORCE.md): every decision in force that the specification does not hold.
-4. [docs/AUDIT.md](AUDIT.md): the state of the work, what waits for the owner and the action items.
-5. [ROADMAP.md](../ROADMAP.md): the order of the work and experiment register.
+Start at [AGENTS.md](../AGENTS.md#start-here), the index of every live document.
 
 The top [README](../README.md) introduces Conduit. The specification's
 [reading paths](../spec/README.md#reading-paths) serve document authors, contract and provider
@@ -30,9 +24,9 @@ numbered promises, with definitions, schemas, examples and the core package.
 
 | Location | What to find |
 | --- | --- |
-| [IN_FORCE.md](../IN_FORCE.md) | Decisions in force outside `spec/`, and accepted language decisions marked *spec pending*. |
+| [IN_FORCE.md](archive/IN_FORCE.md) | Decisions in force outside `spec/`, and accepted language decisions marked *spec pending*. |
 | [the ledger](https://github.com/shrav-k/conduit/blob/077fa47ecd4d2172d4f9204c6fcbf0f43a4e2b9d/docs/proposals/ruling-log.md) | The chronological ledger: what was ruled, when, the owner's words and each ruling's status. |
-| [AUDIT.md](AUDIT.md) | State of the work, open questions, authority, purpose and action items. |
+| [AUDIT.md](archive/AUDIT.md) | State of the work, open questions, authority, purpose and action items. |
 | [ROADMAP.md](../ROADMAP.md) | The work's order, experiment states, scenarios and measures. |
 | [AGENTS.md](../AGENTS.md), [CONTRIBUTING.md](../CONTRIBUTING.md) | Contributor rules, promise editing, document upkeep, checks and attribution. |
 | [OVERVIEW.md](OVERVIEW.md) | A tour of the language. |

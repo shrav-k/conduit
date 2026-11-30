@@ -28,7 +28,7 @@ calls carry `io.github.shrav-k.conduit/invocation` and `io.github.shrav-k.condui
 (PKG-020, IFC-006, IFC-007). The engine sends them once DEC-067's engine order merges; these
 tests send them themselves, so this order runs first.
 
-**Preservation tests** ([the tests](../AUDIT.md#preservation-tests); HOW-WE-WORK rule 1): 7,
+**Preservation tests** ([the tests](../../HOW-WE-WORK.md#preservation-tests); HOW-WE-WORK rule 1): 7,
 everything an agent does is attributable: each turn is kept with its invocation and caller; 2,
 every access can be inspected and revoked: `history` is its own template; 6, `history.v1` starts
 no model work or client; 1, it holds no reasoning or tool call. None at risk (NAM-024).

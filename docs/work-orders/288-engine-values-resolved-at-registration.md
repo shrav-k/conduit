@@ -38,7 +38,7 @@ order builds (What follows): the whole does not fit one turn.
 - No path stores a control's values: a succeeded control leaves `config` and `revision` as they
   were, and `engine/CONFORMANCE.md` calls control dispatch unfinished.
 
-**Preservation tests** ([the tests](../AUDIT.md#preservation-tests); HOW-WE-WORK rule 1): 6,
+**Preservation tests** ([the tests](../../HOW-WE-WORK.md#preservation-tests); HOW-WE-WORK rule 1): 6,
 nothing repeats an effect implicitly: a value is written once, at registration, and retiring a
 value Resource or registering another under its name changes no instance (OBJ-010). At risk: 3,
 a shared thing is owned once and never copied to an agent: each instance holds a copy as

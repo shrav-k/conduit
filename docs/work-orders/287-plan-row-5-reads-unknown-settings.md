@@ -39,7 +39,7 @@ longer names it, so K3's line as written would name nothing that made the settin
 row text therefore changes (decision 1): the line gains `control=` and `invocation=`, from the
 served status. No promise and nothing under `spec/` changes.
 
-**Preservation tests** ([the tests](../AUDIT.md#preservation-tests); HOW-WE-WORK rule 1): 2,
+**Preservation tests** ([the tests](../../HOW-WE-WORK.md#preservation-tests); HOW-WE-WORK rule 1): 2,
 every access can be inspected: plan prints what inspection serves; 6, nothing repeats an effect
 implicitly: plan stops a step over a setting a control left unknown, after reconciliation too;
 7, everything an agent does is attributable: the line names the control and its invocation.

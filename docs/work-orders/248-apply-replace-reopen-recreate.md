@@ -38,7 +38,7 @@ under these flags, so they are here. K3 has no printed form for an operand that 
 bound, a lost sign-in or a Conduit outside the file: decision 7 gives them. IN_FORCE.md topic 6
 still gives the bounds to "CLI order 052b" and 250 leaves it, so decision 9 changes it.
 
-**Preservation tests** ([the tests](../AUDIT.md#preservation-tests); ruling 92, point 1): 2,
+**Preservation tests** ([the tests](../../HOW-WE-WORK.md#preservation-tests); ruling 92, point 1): 2,
 a revoked grant stays revoked until a flag that names it reopens it, and no edit lifts a
 tombstone; 6, no lift, reopening or resend that the command did not name; 5, the plan shows each
 bound that stops or starts covering a replaced object. Test 2 is at risk from an implicit lift;

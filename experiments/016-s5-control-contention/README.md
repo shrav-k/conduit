@@ -122,7 +122,7 @@ and three [counting rules](../../docs/implementation/FIRST_BUILD.md#counting-rul
 “Provider work apart”, “A client's concepts count” and “Requests and time without access”.
 **Ruled counting rules**: [ruling 63](https://github.com/shrav-k/conduit/blob/077fa47ecd4d2172d4f9204c6fcbf0f43a4e2b9d/docs/proposals/ruling-63/README.md)'s lines,
 [ruling 68 R1](https://github.com/shrav-k/conduit/blob/077fa47ecd4d2172d4f9204c6fcbf0f43a4e2b9d/docs/proposals/ruling-68/README.md)'s panel actions apart, and
-[IN_FORCE.md topic 13](../../IN_FORCE.md#13-proof-the-build-experiments-and-measurement)'s
+[IN_FORCE.md topic 13](../../docs/archive/IN_FORCE.md#13-proof-the-build-experiments-and-measurement)'s
 per-run rules, except S1's local name `project`. S1's A70 comparison/bar, T3's reach-around rule
 and T4/T5's better-baseline rules do not carry over. No numeric bar or comparison is proposed;
 observed time and mistakes precede any target (ruling 46, point 3).
@@ -144,7 +144,7 @@ observed time and mistakes precede any target (ruling 46, point 3).
 
 Every row, its name and its safety classification is **proposed, for the owner's
 acceptance**. Safety means failure could grant access, leak a secret, lose/repeat an effect
-or report a wrong result under [the tracker](../../docs/AUDIT.md#how-to-use-this-document).
+or report a wrong result under [the tracker](../../docs/archive/AUDIT.md#how-to-use-this-document).
 The safety promise column names the future required tag; it does not assert tagging exists.
 
 | ID and proposed name | Promises cited; observation | Safety; safety promise |
@@ -197,7 +197,7 @@ Q1–Q4; supplies account/sign-in only if an optional replay is selected.
 ## What `spec/` does not yet decide
 
 - **G3:** Safety vector field/tagging is *spec pending* in
-  [IN_FORCE.md topic 13](../../IN_FORCE.md#13-proof-the-build-experiments-and-measurement).
+  [IN_FORCE.md topic 13](../../docs/archive/IN_FORCE.md#13-proof-the-build-experiments-and-measurement).
   Names and classifications here do not fill that specification gap.
 - No additional missing control/reconciliation rule is established here: REV-010 already
   specifies original values applied to the current configuration, revision requirements,
@@ -258,7 +258,7 @@ that these lines cite are in
   further setup. No actor records that an unknown effect did not occur, so S5-T5's
   `occurred: false` branches change with the later order that writes points 5 and 6 into
   `spec/`. This amends ruling 75 D1 for these passages; points 5 and 6 are marked spec pending
-  in topic 7 of [IN_FORCE.md](../../IN_FORCE.md) until that order lands.
+  in topic 7 of [IN_FORCE.md](../../docs/archive/IN_FORCE.md) until that order lands.
 - **2026-11-14, the coordinator's (decision D68):** M1 names the right next step for each of its
   five conflict classes; M2's branches are listed; the fixture's own contract checks that a
   readback equals what was sent; and a branch in which an Agent's control lands between plan and

@@ -7,7 +7,7 @@ later, by the engine builders. Each is fixed in the language itself.
 
 This register feeds condition G7 of the
 [readiness gate](implementation/INDEPENDENT_BUILDS.md#readiness-gate). The
-[plan audit](AUDIT.md) tracks the surrounding work.
+[plan audit](archive/AUDIT.md) tracks the surrounding work.
 
 **What this register covers.** It covers the first sweep, which read the protocol topics under
 [docs/protocol](https://github.com/shrav-k/conduit/blob/e271d1c711c9baa799c8d3e55708aedbd9be7fd1/docs/protocol/README.md) before the [specification](../spec/README.md) existed. The
@@ -18,7 +18,7 @@ found in, such as handler, plugin, grant, provision, host and join; the terms in
 
 **These defects were found against a stronger claim than the one now in force.** The readers were
 asked where two engines could differ in any observable behavior. On 2026-11-05 the owner adopted
-the [layered claim](AUDIT.md#layered-claim): the language determines what declarations mean, and
+the [layered claim](archive/AUDIT.md#layered-claim): the language determines what declarations mean, and
 behavior beyond a few shared conventions belongs to type contracts and a runtime profile. Each
 defect below was then re-triaged by layer, as the
 [triage by layer](#triage-by-layer) describes. Only those assigned to the language

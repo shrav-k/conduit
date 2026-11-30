@@ -62,7 +62,7 @@ reason under IFC-026" unknown. Its claim to have performed nothing is not relied
 treats a result that contradicts itself. No contract decision is needed to read it so; whether a
 provider call should have a reason form of its own is the owner's question (What follows).
 
-**Preservation tests** ([the tests](../AUDIT.md#preservation-tests); ruling 92, point 1): 4,
+**Preservation tests** ([the tests](../../HOW-WE-WORK.md#preservation-tests); ruling 92, point 1): 4,
 nothing assumes a particular vendor's agent: the gate no longer needs a server that tolerates a
 second `initialize`; 6, nothing repeats an effect implicitly: a late reply to a cancelled
 request still answers nothing later, and a `run.v1` whose provider may have started a run is not

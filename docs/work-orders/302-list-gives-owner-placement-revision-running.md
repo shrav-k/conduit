@@ -20,7 +20,7 @@ revision and the status of its Running condition. Any client (the CLI, the web U
 DEC-109 and DEC-110, the owner's app) can then route `inspect.v1`, `answer.v1` and `sign-in.v1`
 to an instance's owner and show whether it runs without inspecting each one.
 
-**Preservation tests** ([the tests](../AUDIT.md#preservation-tests); HOW-WE-WORK rule 1): 3,
+**Preservation tests** ([the tests](../../HOW-WE-WORK.md#preservation-tests); HOW-WE-WORK rule 1): 3,
 listing adds no inspection authority and discloses nothing about omitted items (OPS-036 stays as
 it is on both counts); 7, the listing request's record is unchanged.
 

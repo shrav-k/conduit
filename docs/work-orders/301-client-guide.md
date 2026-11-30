@@ -12,7 +12,7 @@ this page now (P); before DEC-074's client token, a client uses the `conduit` CL
 opens root's token file (C); an app now, its engine needs after the panel (A); the gate admits
 listed humans (G). The page, checked on `d7e63ebd`, says so.
 
-**Preservation tests** ([the tests](../AUDIT.md#preservation-tests)): 2, "Every access is a
+**Preservation tests** ([the tests](../../HOW-WE-WORK.md#preservation-tests)): 2, "Every access is a
 relationship with a grant that can be inspected and revoked"; 4, "Nothing assumes a particular
 vendor's agent". At risk: 7, "Everything an agent does through Conduit is attributable": until
 DEC-074's token, a client acts as root and records name root, as section 1 says.

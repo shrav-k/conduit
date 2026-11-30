@@ -39,7 +39,7 @@ a second order, the run side ("What follows").
 source, in the store's `packages/HEX`, the cache's layout; none of their bytes in `state.json`;
 a missing or altered copy stops the store opening; older stores keep their members.
 
-**Preservation tests** ([the tests](../AUDIT.md#preservation-tests); HOW-WE-WORK rule 1): 3, a
+**Preservation tests** ([the tests](../../HOW-WE-WORK.md#preservation-tests); HOW-WE-WORK rule 1): 3, a
 shared thing is owned once: one copy of each archive, the source of its members now and of what
 a provider carries in the second order; 6, nothing repeats an effect implicitly: restoring reads
 a copy and installs nothing. None at risk: no promise or record changes; replies change only by

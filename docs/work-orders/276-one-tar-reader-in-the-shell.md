@@ -65,7 +65,7 @@ gzip; or DL7, which leaves the tar formats and extensions to the engine, as the 
 | 19 | A member `.` that is not a directory | refuses, PKG-022 | keeps it at the empty path | metadata; DL7, as row 17: the root is every member's parent |
 | 20 | A well-formed archive whose manifest lists `example.org/b` before `example.org/a` | reads it | reads it, in that order | both |
 
-**Preservation tests** ([the tests](../AUDIT.md#preservation-tests); HOW-WE-WORK rule 1): none
+**Preservation tests** ([the tests](../../HOW-WE-WORK.md#preservation-tests); HOW-WE-WORK rule 1): none
 at risk. No command accepts, refuses or prints anything new, and no promise, case or core source
 changes.
 

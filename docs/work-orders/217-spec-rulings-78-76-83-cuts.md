@@ -17,10 +17,10 @@ against a store, `codex`, `claude` or the dogfood harness, and sign in nowhere.
 it today builds what the owner cut. The rulings consolidation's section 2.1 listed these cuts; the
 owner chose to write them in one specification order now. Each item below names its ruling's own
 words, which this order does not restate (ruling 92 point 7), and the
-[IN_FORCE.md](../../IN_FORCE.md) lines marked *spec pending* for it; once `spec/` holds the item,
+[IN_FORCE.md](../archive/IN_FORCE.md) lines marked *spec pending* for it; once `spec/` holds the item,
 those lines go.
 
-**Preservation tests served** ([the tests](../AUDIT.md#preservation-tests); ruling 92 point 1):
+**Preservation tests served** ([the tests](../../HOW-WE-WORK.md#preservation-tests); ruling 92 point 1):
 2, every access is a relationship that can be inspected and revoked (a scope is ordinary Conduits;
 a dropped Conduit is closed); 3, a shared thing is never copied to an Agent (no API key in the
 example); 6, nothing repeats an effect implicitly (an unknown stays unknown; no "did not occur"

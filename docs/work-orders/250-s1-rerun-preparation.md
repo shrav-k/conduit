@@ -18,7 +18,7 @@ path, user or machine name, or private repository name.
 ## What and why
 
 **The gap.** v0's author bar is S1's rerun against A70
-([IN_FORCE.md, topic 13](../../IN_FORCE.md#13-proof-the-build-experiments-and-measurement)),
+([IN_FORCE.md, topic 13](../archive/IN_FORCE.md#13-proof-the-build-experiments-and-measurement)),
 registered to measure the short form, plan and apply, `init`'s skeleton and `install`'s pins. On
 2026-11-21 none was built; the owner held the rerun ("Hold it; write the chain now"), to go on a
 new pin from `main`. Orders 240 to 249 and 263 build them. This last order, batch 1's 053
@@ -44,7 +44,7 @@ cascades are 249's flags, and `render` is dropped (Rec.). Decisions 4 and 5 cite
 under DEC-004 where one exists, else mark both as the coordinator's.
 Answer 2: agree.
 
-**Preservation tests** ([the tests](../AUDIT.md#preservation-tests); HOW-WE-WORK rule 1): serves
+**Preservation tests** ([the tests](../../HOW-WE-WORK.md#preservation-tests); HOW-WE-WORK rule 1): serves
 2 (T7's close and `--reopen`), 4 (both vendors' Types), 6 (no turn but root's calls; apply answers
 no sign-in; a stopped plan sends nothing) and 7 (each Agent's own identity). None at risk; no
 promise or case changes. Rule 8: refusals and a close are exercised.

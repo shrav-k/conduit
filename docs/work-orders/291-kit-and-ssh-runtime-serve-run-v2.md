@@ -35,7 +35,7 @@ send `run.v2`. This order has a runtime provider answer it.
 **No case.** No promise or spec file changes, so CONTRIBUTING's rule 8 asks no case, no
 `spec/CHANGES.md` line is due, and no model-account row changes.
 
-**Preservation tests** ([the tests](../AUDIT.md#preservation-tests); HOW-WE-WORK rule 1): 3, a
+**Preservation tests** ([the tests](../../HOW-WE-WORK.md#preservation-tests); HOW-WE-WORK rule 1): 3, a
 shared thing is owned once: one archive and one digest, and each node keeps one copy per digest,
 shared by its runs and proved again before each use; 6, nothing repeats an effect implicitly: a
 failed check runs nothing and retries nothing, and bytes are carried only for a run the engine

@@ -51,7 +51,7 @@ item 1), the outcome model and recovery.
    missing evidence, never passes.
 2. **P2 — proposed, for the owner's acceptance**: the user resolves uncertainty without guessing
    that an effect failed. This extends S1's accepted criterion in
-   [topic 13](../../IN_FORCE.md#13-proof-the-build-experiments-and-measurement). For each unknown,
+   [topic 13](../../docs/archive/IN_FORCE.md#13-proof-the-build-experiments-and-measurement). For each unknown,
    judge M2: the author states known facts, checks independent evidence and either reconciles
    on that evidence or leaves it unknown. Timeout, missing outputs and model guesses prove nothing.
 3. **P3 — proposed, for the owner's acceptance**: inspection and the external ledger agree on
@@ -129,7 +129,7 @@ and three [counting rules](../../docs/implementation/FIRST_BUILD.md#counting-rul
 “Provider work apart”, “A client's concepts count” and “Requests and time without access”.
 **Ruled counting rules**: [ruling 63](https://github.com/shrav-k/conduit/blob/077fa47ecd4d2172d4f9204c6fcbf0f43a4e2b9d/docs/proposals/ruling-63/README.md)'s lines,
 [ruling 68 R1](https://github.com/shrav-k/conduit/blob/077fa47ecd4d2172d4f9204c6fcbf0f43a4e2b9d/docs/proposals/ruling-68/README.md)'s panel actions apart, and
-[IN_FORCE.md topic 13](../../IN_FORCE.md#13-proof-the-build-experiments-and-measurement)'s
+[IN_FORCE.md topic 13](../../docs/archive/IN_FORCE.md#13-proof-the-build-experiments-and-measurement)'s
 per-run rules, except S1's local name `project`. S1's A70 comparison/bar, T3's reach-around rule
 and T4/T5's better-baseline rules do not carry over. No numeric bar or comparison is proposed;
 observed time and mistakes precede any target (ruling 46, point 3).
@@ -154,7 +154,7 @@ observed time and mistakes precede any target (ruling 46, point 3).
 
 Every row, its name and its safety classification is **proposed, for the owner's
 acceptance**. Safety means failure could grant access, leak a secret, lose/repeat an effect
-or report a wrong result under [the tracker](../../docs/AUDIT.md#how-to-use-this-document).
+or report a wrong result under [the tracker](../../docs/archive/AUDIT.md#how-to-use-this-document).
 The safety promise column names the future required tag; it does not assert tagging exists.
 
 | ID and proposed name | Promises cited; observation | Safety; safety promise |
@@ -217,7 +217,7 @@ accepts Q1–Q5 and supplies an account/sign-in only if a replay is chosen. This
   members. ACC-033 defines a fallback if that state exists, not the transition making it.
   Q4 must distinguish a boundary seed from a reachable end-to-end case.
 - **G3:** Safety vector field/tagging is *spec pending* in
-  [IN_FORCE.md topic 13](../../IN_FORCE.md#13-proof-the-build-experiments-and-measurement).
+  [IN_FORCE.md topic 13](../../docs/archive/IN_FORCE.md#13-proof-the-build-experiments-and-measurement).
   Names and classifications here do not fill that specification gap.
 
 OPS-028's latest-caller attribution is decided, not a new gap; E20 preserves it for A65.

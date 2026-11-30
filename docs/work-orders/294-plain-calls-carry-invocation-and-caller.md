@@ -30,7 +30,7 @@ REC-002), and the wrapper, which holds the text, cannot name the invocation or t
 this order and an engine order come before the package orders that DEC-067's status names. The
 owner may strike both: a history without invocation and caller needs neither.
 
-**Preservation tests** ([the tests](../AUDIT.md#preservation-tests); HOW-WE-WORK rule 1): 7,
+**Preservation tests** ([the tests](../../HOW-WE-WORK.md#preservation-tests); HOW-WE-WORK rule 1): 7,
 everything an agent does through Conduit is attributable: a plain server learns which invocation
 it serves and for whom; 4, any plain item may opt in, so nothing assumes a vendor's agent; 6, the
 call starts nothing more. None at risk.

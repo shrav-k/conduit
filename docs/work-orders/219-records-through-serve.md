@@ -24,7 +24,7 @@ start sets every instance up again, between every two orders. `inspect`, `pendin
 author commands already work while serve runs, through serve (`author::run`, and the fallback in
 `main.rs` on the lease's refusal). This order makes `records` do the same, with the same output.
 
-**Preservation tests served** ([the tests](../AUDIT.md#preservation-tests); ruling 92 point 1):
+**Preservation tests served** ([the tests](../../HOW-WE-WORK.md#preservation-tests); ruling 92 point 1):
 7, everything an Agent does through Conduit is attributable, now while it acts and without
 stopping it.
 

@@ -1,7 +1,7 @@
 # Research
 
 Nothing here binds. The [specification](../../spec/README.md) governs; the
-[tracker](../AUDIT.md) holds open work and the [archive index](../archive/README.md#removed-from-the-tree)
+[tracker](../archive/AUDIT.md) holds open work and the [archive index](../archive/README.md#removed-from-the-tree)
 identifies removed packets and the contracts they inform.
 
 | Research | What remains |

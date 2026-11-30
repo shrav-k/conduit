@@ -47,7 +47,7 @@ usage-limit` alone, and role text and report schemas ride in each message.
   (seconds) for the next reset"), and `rateLimitReachedType`, "the server-classified limit state",
   its values unlisted: Codex's one structured signal.
 
-**Preservation tests** ([the tests](../AUDIT.md#preservation-tests); HOW-WE-WORK rule 1): 4, both
+**Preservation tests** ([the tests](../../HOW-WE-WORK.md#preservation-tests); HOW-WE-WORK rule 1): 4, both
 packages give one shape (`usage.v1`, `limit`, the two places); 2, a role's text and schema are
 inspectable config; 6, the limit read starts no model work. At risk, 3: the read uses the shared
 login, refresh blocked.

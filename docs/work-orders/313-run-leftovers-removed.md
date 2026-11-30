@@ -46,7 +46,7 @@ run, which may outlive the engine, keeps its own identity copy: `provider-local-
 provider keep those files as it keeps a secret's value. A later bridge to that run gets fresh
 files (`bridge_process`).
 
-**Preservation tests** ([the tests](../AUDIT.md#preservation-tests); HOW-WE-WORK rule 1): 6, the
+**Preservation tests** ([the tests](../../HOW-WE-WORK.md#preservation-tests); HOW-WE-WORK rule 1): 6, the
 removal and the sweep start nothing, stop nothing and send nothing again, and no run is ended in
 order to clean it; 7, no record, reply or attribution changes, and no record ever named these
 entries. None at risk: no promise names them (DL13 and DL16 are the engine's rows), and

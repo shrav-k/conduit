@@ -41,7 +41,7 @@ Type names, the `_meta` key, the clearing at a run's end), an engine order chang
 `spec/`, and this order alone fills one turn. Its engine order follows the spec on this order's
 path: the member taken beside usage, the check and warning, and the kept state.
 
-**Preservation tests** ([the tests](../AUDIT.md#preservation-tests); HOW-WE-WORK rule 1): 7,
+**Preservation tests** ([the tests](../../HOW-WE-WORK.md#preservation-tests); HOW-WE-WORK rule 1): 7,
 each window names the instance, invocation and record that reported it; 3, one kept entry per
 window and instance, the end record its source; 4, any client's windows, under its package's
 fixed IDs; 6, an inspection starts no call, and no number permits or holds anything. None at risk:

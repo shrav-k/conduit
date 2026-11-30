@@ -415,7 +415,7 @@ Before stage 2's first turn:
    as the working tree, or by plain file reads; and each of its guards answers held, broken or
    unknown, an unknown checked again before the next turn
    ([D58](https://github.com/shrav-k/conduit/blob/077fa47ecd4d2172d4f9204c6fcbf0f43a4e2b9d/docs/proposals/full-review/decisions.md);
-   [IN_FORCE.md, topic 15](../../IN_FORCE.md#15-how-the-work-is-governed)). A22 no longer runs
+   [IN_FORCE.md, topic 15](../../docs/archive/IN_FORCE.md#15-how-the-work-is-governed)). A22 no longer runs
    first ([ruling 84](https://github.com/shrav-k/conduit/blob/077fa47ecd4d2172d4f9204c6fcbf0f43a4e2b9d/docs/proposals/ruling-84/README.md), point 1).
    Until then the harness may submit these documents without `reader-1` and `turn-reader-1`,
    and stage 2 begins with its Codex slots (ruling 89, point 5).
@@ -670,7 +670,7 @@ the lift to the owner.
 An allowance's end is a pause, not a stop. When the ChatGPT Codex allowance runs out, the Codex
 Agents' turns wait for it; when the Claude allowance runs low, A77's paired reads stop first and
 dispatch next, and nothing merges unread
-([IN_FORCE.md, topic 15](../../IN_FORCE.md#15-how-the-work-is-governed)). No API key is used, and
+([IN_FORCE.md, topic 15](../../docs/archive/IN_FORCE.md#15-how-the-work-is-governed)). No API key is used, and
 no Agent names one. A read of `reader-1` that is lost, or still invalid after its repair turn, is
 run outside Conduit as the method runs the fresh read, so that nothing merges unread.
 

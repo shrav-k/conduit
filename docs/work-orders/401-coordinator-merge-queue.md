@@ -38,7 +38,7 @@ As order 400's What follows asks, this order regenerates STANDING and stops on a
 conflict. Order 401b adds the word merge, the changelog's keep-both merge and the fragment step.
 The kit's pick of the replayed order text, and its merge of the expected failures by case id, go.
 
-**Preservation tests** ([the tests](../AUDIT.md#preservation-tests); HOW-WE-WORK rule 1). None is
+**Preservation tests** ([the tests](../../HOW-WE-WORK.md#preservation-tests); HOW-WE-WORK rule 1). None is
 at stake: no promise, case, engine source or package changes. The queue merges only a tree the
 gate ran on, and only commits by the identity it checks. It reports by name, and does not undo,
 a merge that lands on a `main` moved since its last fetch.

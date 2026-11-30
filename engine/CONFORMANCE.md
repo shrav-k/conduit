@@ -1014,3 +1014,16 @@ such resend, fails it, since `admission-hook.v1` states no effect; a result whos
 `admission` fails `admission-report.v1` (OPS-007), end it unknown; a succeeded answer
 is kept, with its limits, as order 317 keeps a report (IFC-052, IFC-054). An ask to
 an item not marked `plain` is sent after discovery, with Conduit's keys, as before.
+
+## Operations that exclude turns (order 422)
+
+From order 422, a request for an operation whose contract is marked `excludesTurns: true`
+is not dispatched while a turn, an invocation in progress of an operation marked
+`startsModelWork: true`, is in progress on an Agent that works on its target: the target
+itself, an open Conduit's consumer, or an Agent whose configuration refers to it; and a
+turn on such an Agent is not dispatched while such an operation is in progress on it.
+Each reports unavailable under PND-018, after PND-005's and PND-011's holds, naming what
+holds it as the caller may inspect it, and nothing is queued; no turn is stopped, and an
+end of any outcome, a restart's included, releases it. Nothing is stored for it (PND-018,
+`requests-turn-exclusion-refused`, `requests-turn-exclusion-held`,
+`requests-turn-exclusion-ends`).

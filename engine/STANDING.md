@@ -42,12 +42,12 @@ Each number counts promises. The last row counts those whose Engine source is no
 
 | Promises | language | convention | interface | all |
 | --- | ---: | ---: | ---: | ---: |
-| case passes | 156 | 165 | 31 | 352 |
+| case passes | 156 | 166 | 31 | 353 |
 | expected failure | 0 | 3 | 0 | 3 |
 | reason, no case | 49 | 17 | 1 | 67 |
 | no case, no reason | 22 | 63 | 19 | 104 |
-| all | 227 | 248 | 51 | 526 |
-| named in engine source | 163 | 179 | 34 | 376 |
+| all | 227 | 249 | 51 | 527 |
+| named in engine source | 163 | 180 | 34 | 377 |
 
 ## The promises
 
@@ -429,6 +429,7 @@ Each number counts promises. The last row counts those whose Engine source is no
 | PND-013 | convention | must | 4 | 0 | outside | core, shell | case passes |
 | PND-014 | convention | must not | 2 | 0 | outside | core, shell | case passes |
 | PND-016 | convention | must | 7 | 1 | outside | core | case passes |
+| PND-018 | convention | must | 3 | 0 | outside | core | case passes |
 | POOL-001 | language | must | 8 | 0 | cases | loader, core | case passes |
 | POOL-002 | language | must | 2 | 0 | outside | core | case passes |
 | POOL-003 | convention | must | 0 | 0 | outside | core | no case, no reason |

@@ -11,6 +11,7 @@ CON-016-template-without-operations.yaml schema
 CON-020-template-names-a-consumer.yaml schema
 CTR-001-contract-name-only-a-version.yaml schema
 CTR-001-contract-name-without-version.yaml schema
+CTR-002-excludes-turns-starts-model-work.yaml schema
 CTR-002-operation-arranges-later-work.yaml schema
 CTR-002-operation-states-implementation.yaml schema
 CTR-002-output-with-default.yaml schema

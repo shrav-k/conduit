@@ -191,7 +191,7 @@
     and stating the one-at-a-time rule. pendingAction lists only IDs that exist, the hold's
     first. The notice's expiry lifts nothing: after it, the next call held back raises a new
     notice, never expiry alone.
-    Otherwise calls on one login run in parallel, subject to PND-016.
+    Otherwise calls on one login run in parallel, subject to PND-016 and PND-018.
 
 - id: PND-016
   layer: convention
@@ -200,8 +200,8 @@
     The engine would dispatch a request, or a new attempt of one (OPS-012, OPS-024), for
     an operation whose contract is marked `startsModelWork: true` to an Agent whose
     login place refers to a Resource whose Type states `admission` (CTR-015), its login:
-    OPS-023's reasons and the holds of PND-005 and PND-011 have been decided, and none
-    applies.
+    OPS-023's reasons and the holds of PND-005, PND-011 and PND-018 have been decided,
+    and none applies.
   then: >-
     Before dispatch the request is decided on the login's admission report (IFC-054).
     Where one is current, the request is dispatched if the report's `admit` is true and
@@ -209,8 +209,8 @@
     not dispatched, for the login's ask: the engine's call of `admission-hook.v1` on the
     login, at most one in progress per login, which the engine starts where none is and
     which every request so waiting on that login shares. When the ask ends, as it does
-    at the latest when DL21 ends, the holds of PND-005 and PND-011 apply to each request
-    still waiting; where neither applies, a report that IFC-054 keeps already ended
+    at the latest when DL21 ends, the holds of PND-005, PND-011 and PND-018 apply to each
+    request still waiting; where none applies, a report that IFC-054 keeps already ended
     because the levers changed decides none of them: they keep waiting for a fresh ask
     under the stored levers, shared by that login's waiting requests and bounded by DL21
     from its own start. Otherwise each is decided on the report the ask gave as on a
@@ -254,12 +254,12 @@
     inspect it, and carries no `properties.admission`. It also says that the call was
     not dispatched, started no model work and is not queued, and that a request sent
     again is decided afresh. Its request-ended record names PND-016 and the reason; no
-    second access-decision record is made. A hold of PND-005 or PND-011 that began
-    meanwhile holds the request under that promise. A report that IFC-054 keeps already
-    ended because a control stored the levers decides no waiting request. Each request
-    still waiting keeps its ID and its place among the waiters and waits for the login's
-    fresh ask; none ends merely because the report ended, and no 60 seconds follow that
-    report. The earliest request still waiting starts the fresh ask, whose records name
+    second access-decision record is made. A hold of PND-005, PND-011 or PND-018 that
+    began meanwhile holds the request under that promise. A report that IFC-054 keeps
+    already ended because a control stored the levers decides no waiting request. Each
+    request still waiting keeps its ID and its place among the waiters and waits for the
+    login's fresh ask; none ends merely because the report ended, and no 60 seconds follow
+    that report. The earliest request still waiting starts the fresh ask, whose records name
     that request in `causedBy` and its caller. Each fresh ask has its own DL21 bound; a
     later answer after that bound gives no report. If no request is still waiting, no
     fresh ask starts. Cancellation of the request that caused an ask does not change
@@ -311,6 +311,72 @@
     result that ends that attempt, and the record of that dispatch holds it.
     A login whose Type states no `admission` is not checked: its Agents' requests are
     dispatched as without this promise, and its status says so (IFC-054).
+
+- id: PND-018
+  layer: convention
+  level: must
+  when: >-
+    An operation whose contract is marked `excludesTurns: true` (CTR-002) would be
+    dispatched to its target, or the engine would dispatch a request for an operation
+    whose contract is marked `startsModelWork: true` to an Agent, either as a request or
+    a new attempt of one (OPS-012, OPS-024): OPS-023's reasons and the holds of PND-005
+    and PND-011 have been decided, and none applies.
+  then: >-
+    An Agent works on an instance where the instance is that Agent, where the Agent is
+    the consumer of an open Conduit whose target is the instance, or where the
+    Agent's configuration holds a reference to the instance (OBJ-021). A turn is an
+    invocation in progress (IFC-028) of an operation marked `startsModelWork: true` whose
+    target is an Agent, whatever that Agent's conditions report (LIF-011). A request for
+    an operation marked `excludesTurns: true` is not dispatched while a turn is in
+    progress on an Agent that works on its target, and a request that would start a turn
+    is not dispatched while an invocation of an operation so marked is in progress whose
+    target that Agent works on. Either reports unavailable, with an error diagnostic
+    whose `ruleId` is PND-018 and whose `properties.exclusion` has the form of the core
+    schema `turn-exclusion.v1`. Every such request ends finally: nothing of it is queued,
+    resumed or dispatched after it ends.
+  observable: >-
+    The engine reads which Agents work on an instance and which invocations are in
+    progress when it decides the request, from the Conduits, configurations and
+    invocations as they then stand. A closed Conduit no longer makes its consumer work
+    on its target, even while a turn dispatched before the close is in progress; the
+    Agent still works on itself and on instances its configuration refers to.
+    An invocation that has ended excludes nothing more, whatever its outcome, including
+    unknown under OPS-007, at DL10's end or at a restart under IMP-007. The engine excludes
+    only turns it dispatched and reads nothing of an Agent's own tools (CTR-014).
+    A dispatched turn runs to its end: under this promise the engine never stops, cancels
+    or delays a turn or an invocation of a marked operation. Each is sent exactly as
+    without this promise, and nothing of it reaches an Agent's implementation.
+    Only these requests are held. Two invocations of marked operations do not exclude
+    each other. A request that neither excludes turns nor would start a turn, on the
+    target or elsewhere, is decided as without this promise. An onward request a turn
+    sends for a marked operation, or one that would start a turn, is held as any other
+    request is. A turn holds its own onward request for a marked operation whose target
+    its Agent works on.
+    A request that PND-016 made wait is decided under this promise when its wait ends: an
+    invocation of a marked operation that began meanwhile holds it under PND-018. A
+    repeat of a marked request in progress reports conflict under OPS-032, which OPS-023
+    puts before unavailable. A held request's record names PND-018, under REC-001's rule
+    for a request that ends without being dispatched.
+    For a marked operation held, the diagnostic's text names its operation and target and
+    each turn in progress that holds it: the turn's operation, its Agent by kind, name
+    and ID, and its invocation, all three only where the caller may inspect that Agent.
+    Otherwise it names only a turn of an Agent that works on the target, and how many
+    such turns there are. It says that the operation was not dispatched and nothing of it
+    is queued, that the engine stops no turn for it, and that the caller waits for those
+    turns to end and sends the request again, which is decided afresh. Where a holding
+    turn is the one the request serves, the text instead says so and says that the
+    request cannot be dispatched within that turn.
+    For a turn held, the text names the Agent and the turn's operation and each
+    invocation of a marked operation in progress that holds it: its operation, its target
+    by kind, name and ID, and its invocation, all three only where the caller may inspect
+    that target. Otherwise it names only an operation that excludes turns on an instance
+    this Agent works on. It says that the turn was not dispatched, started no model work
+    and is not queued, and that it may be sent again once that invocation ends.
+    In either case the text says that each holding invocation ends at the latest when
+    the time DL10 allows a call has passed. Where the caller may not inspect a holder,
+    it says that the caller can learn whether that holder has ended only by sending the
+    request again. The fields of `turn-exclusion.v1` give the same facts, named by the
+    same inspection rule.
 
 - id: PND-010
   layer: convention

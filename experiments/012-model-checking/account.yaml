@@ -559,6 +559,8 @@
   note: Pending actions await MC9 after batch 2; not checked by MC7b.
 - id: PND-016
   class: uncatalogued
+- id: PND-018
+  class: uncatalogued
 
 - id: PND-010
   class: safety

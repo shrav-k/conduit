@@ -4017,9 +4017,8 @@ fn reject_with_client_conflicts(
     Ok(Some(rejection))
 }
 
-/// OBJ-009 / LIF-021: collect references through the same governing schemas as resolution.
-/// In particular, an author's ordinary kind/id configuration map is not a reference.
-pub(crate) fn instance_references(
+/// OBJ-021: configuration references alone, through the held Type's schema.
+pub(crate) fn config_references(
     object: &Value,
     all: &[Value],
     context: &Context,
@@ -4045,12 +4044,39 @@ pub(crate) fn instance_references(
         contexts: json!({}),
         instance_inputs: BTreeMap::new(),
     };
+    refs.schema(
+        &type_held,
+        &ty["spec"]["schema"],
+        &ty["spec"]["schema"],
+        &object["config"],
+        None,
+        false,
+        0,
+    )
+    .map_err(|f| f.text)?;
+    Ok(collected.into_inner())
+}
+
+/// OBJ-009 / LIF-021: collect references through the same governing schemas as resolution.
+/// In particular, an author's ordinary kind/id configuration map is not a reference.
+pub(crate) fn instance_references(
+    object: &Value,
+    all: &[Value],
+    context: &Context,
+) -> Result<BTreeSet<String>> {
+    let collected = RefCell::new(config_references(object, all, context)?);
+    let refs = References {
+        objects: all,
+        core: &context.core_package,
+        unresolved: None,
+        template_entries: None,
+        collected: Some(&collected),
+    };
     let inspect = |h: &Held, schema: &Value, value: &Value| -> Result<()> {
         refs.schema(h, schema, schema, value, None, false, 0)
             .map(|_| ())
             .map_err(|f| f.text)
     };
-    inspect(&type_held, &ty["spec"]["schema"], &object["config"])?;
     if let Some(held) = object.get("held") {
         let h: Held = serde_json::from_value(held.clone()).map_err(|e| e.to_string())?;
         for input in h.instance_inputs.values() {

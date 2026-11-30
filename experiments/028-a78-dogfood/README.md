@@ -1318,3 +1318,63 @@ never moves (PLC-009), so the first pair on another machine is a sixth
 ([DEC-202](../../docs/decisions/log.md#dec-202-2026-11-24-the-first-remote-lane-is-a-new-pair-on-the-windows-node)).
 *Coordinator's*: the Mac's load with five building pairs is measured from the turns' durations
 and reported with the stage's measures.
+
+## Amendment of 2026-11-30: the dogfood engine re-pinned to main
+
+Amended on 2026-11-30 (PST), by the coordinator outside every turn, after the re-pin it records:
+the owner's word came first, and this text follows it. Figures are from the store's measures and
+the coordinator's private notes, all read or measured on 2026-11-30. Times are PST. *Coordinator's* marks a line
+open to the owner's strike.
+
+**Why.** The dogfood engine had been pinned at `933eae22` (2026-11-22), the `M` of
+[the amendment of 2026-11-23](#amendment-of-2026-11-23-stage-3s-setup-steps-1-to-9), and serve had
+run since 2026-11-24 08:09. Its state file grew to 1.02 GB: 226, 296, 511, 745, 917 and 1,029 MB
+at the ends of 2026-11-20 to 25 (UTC days), while the median commit went from 0.48 s to 5.06 s.
+80% of the file (818.5 MB) was the copy of each ended call's target kept on its invocation, and
+six installed packages held 100.8 MB of members inline. After five idle days, the first call on
+2026-11-30, a new conversation sent at 09:14, answered at 09:48: the pinned build expired several
+hundred kept outputs one at a time, rewriting and syncing the whole state for each. The count of
+whole-state writes, 700 to 850, is an estimate from the kept outputs' ages, not a count.
+
+**The owner's word.** Asked as a question with options, the owner chose "Re-pin to main
+(Recommended)". Opening the store with a build of `main` is one-way:
+[order 312](../../docs/work-orders/312-package-files-by-digest.md) moves it at its first open, and
+[DEC-143](../../docs/decisions/log.md#dec-143-2026-11-23-the-dogfood-store-moves-after-the-slimming-at-a-gate)
+lets the dogfood store move "at a stage boundary or by a dated amendment". This is that amendment,
+merged after the move rather than before it.
+
+**The procedure, as run.** With no call in flight, serve was sent TERM at 09:48:46 and exited at
+09:49:32. The records were exported (5,955 lines). The stopped store was copied whole (1.9 GB)
+and the old binary kept, for rollback. The engine was built at `main`,
+`661af9030014196714083a16b4e3da05ed590146`, in release mode and offline, and serve started on it
+at 09:51. It was stopped and started a second time at 09:53, on the compacted store.
+
+**The result**, measured after the second start: the state file is 147.8 MB, from 1.02 GB; 38
+Agent tools are listed; no action is pending; a new-conversation call answered in 2.5 s. Orders
+311, 278 with 312, 313 and 411 are now in the serving build. The first open's log said that no
+per-user configuration file was read, so no mirror was tried, and that four package versions,
+agent-codex 0.2.0 and 0.2.1 and agent-claude-code 0.2.0 and 0.2.1, keep their members in the
+state, since their archives were absent from the package cache. Serve's resident memory was about
+4.5 GB after the second start; why was not investigated.
+
+**After it.** Order 322 was built, read, fixed and read again through the re-pinned engine the
+same morning: turns of 38, 35 and 18 minutes, and reads of 3 to 6 minutes.
+
+**A slip.** At 09:48:17, while the coordinator held a dispatch for the stop, a turn with an empty
+message reached `worker-4`; it ended unknown at 09:48:30. It was the coordinator's error. Its
+slot was rebuilt before the order's turn.
+
+**What it changes.** *Coordinator's*: a re-pin is none of the events that
+[end stage 3](#what-ends-stage-3), so stage 3 goes on; turns before and after 09:51 ran on
+different engines, and its measures report them apart. Rollback is only by the copy: an engine
+built before order 278 cannot read the moved store.
+
+**What follows.** Order 428, drafted and not dispatched: one state write per retention check,
+and no write for a commit that changes nothing; both defects remain on `main`. Decided and not
+yet ordered:
+[DEC-144](../../docs/decisions/log.md#dec-144-2026-11-23-the-store-reports-its-size-and-warns-nothing-refuses)'s
+size warning,
+[DEC-142](../../docs/decisions/log.md#dec-142-2026-11-23-todays-file-first-behind-the-stores-interface-then-sqlite)'s
+store, and
+[DEC-145](../../docs/decisions/log.md#dec-145-2026-11-23-finished-requests-are-remembered-for-the-stores-life-for-now)'s
+analysis of the store's growth.

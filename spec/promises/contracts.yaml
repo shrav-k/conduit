@@ -232,8 +232,9 @@
     project holds the contract. A package that holds such a contract is installed, and a
     project that holds one is submitted, as one that holds none would be.
   observable: >-
-    The core package marks five: declare-lost.v1, purge.v1, enroll-machine.v1,
-    admit-machine.v1 and refuse-machine.v1 (ENR-001, ENR-006, ENR-008). Another package
+    The core package marks seven: declare-lost.v1, purge.v1, enroll-machine.v1,
+    admit-machine.v1, refuse-machine.v1, admit-client.v1 and remove-client.v1 (ENR-001,
+    ENR-006, ENR-008, CLT-001, CLT-003). Another package
     marks an operation of its own whose effect only the root Interface is to cause, such
     as one that publishes to a shared place: a project's `directory.erase.v1` marked
     `reservedToRoot: true` is accepted, and only the root Interface's own Conduits list it

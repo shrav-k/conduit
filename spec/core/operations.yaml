@@ -341,42 +341,44 @@ metadata:
     the records that name the object, each as a CloudEvent. Where `expectedId` is given and the
     object named has another ID, the request reports conflict.
 
-    An Agent is inspected through its owning Fleet, or management where that Fleet is retired. An
-    object that does not exist has no owning Pool or Fleet. Every other object follows ACC-033. inventory
-    is present for instances other than Conduits and shows their consumed and targeting Conduits and
-    their tombstones in full (LIF-013). provenance is present for a Conduit that was opened (ACC-044).
-    inventory.scope is present for Interfaces and Agents: the targets of open Conduits listing inspect.v1
-    to Pools and Fleets other than system, with those Conduits; an Agent includes only its own Fleet.
-    inventory.administrators is present for a Pool: every consumer of an open Conduit listing an operation
-    that administers its Resources, with those Conduits. system status holds trustDomain (FST-007).
-    These lists carry no counts of hidden items. inventory.ownTools is present for every Agent:
-    it reports whether its Type states toolsDirectory and, where it does, its pointer and whether
-    a directory is named, with that directory and enforcement neither when it is. The reach is
-    neither enforced nor mediated in this version, whatever the runtime provider. Each consumes
-    entry for an open Conduit to an Agent listing an operation marked startsModelWork: true
-    carries targetOwnTools in the same form, for every consumer including root. It shows one hop
-    of own tools reach, disclosing that value and pointer in the target's configuration and no
-    other part (CTR-014, LIF-013).
-    The optional output logins holds the logins its object's Type states, present where that
-    Type states signIn (CTR-013).
-    The optional output `implementations` is present for a template or an instance, other than
-    a Conduit, a Conduit template or an object that first start makes (FST-001). It has one
-    member for each operation for which the object has an implementation selected under
-    TPL-004, its hooks among them, named by the operation's qualified reference. The member's
-    `selection` is the qualified reference of that implementation, and
-    `github.com/shrav-k/conduit/core#engine` for the engine. Its `package` is the item of
-    `packages` that holds the implementation, without its `documents`, which tells apart the
-    releases of one address and the submissions at one address, as a qualified reference does
-    not (SUB-008, NAM-009).
-    Its `item`, absent for the engine, is the implementation item as the object holds it
-    under NAM-009, a program given as a relative path shown as it was resolved and is run
-    (SUB-010, MAN-010), so two submissions with one digest, read from two directories, are
-    told apart. The item is shown as held, with each `value` and `default` of a Package or
-    Remote input marked `isSecret: true` replaced by the string "(secret: not shown)".
-    Every other literal an author wrote in an item, including a command's arguments, is
-    visible to anyone authorized to inspect the object, so secrets belong in secret
-    references (SEC-021). The `implementations` output stays in the reply and its retained
-    repeats and is omitted from recorded outputs (REC-002).
+    An Agent is inspected through its owning Fleet, or management where that Fleet is
+    retired. An object that does not exist has no owning Pool or Fleet. Every other object
+    follows ACC-033. inventory is present for instances other than Conduits and shows their
+    consumed and targeting Conduits and their tombstones in full (LIF-013). provenance is
+    present for a Conduit that was opened (ACC-044). inventory.scope is present for
+    Interfaces and Agents: the targets of open Conduits listing inspect.v1 to Pools and
+    Fleets other than system, with those Conduits; an Agent includes only its own Fleet.
+    inventory.administrators is present for a Pool: every consumer of an open Conduit
+    listing an operation that administers its Resources, with those Conduits. system status
+    holds trustDomain (FST-007). An Interface's status holds `clients`, its admitted
+    clients, each with its `id` and `name` and never a token (CLT-001). These lists carry no
+    counts of hidden items. inventory.ownTools is present for every Agent: it reports
+    whether its Type states toolsDirectory and, where it does, its pointer and whether a
+    directory is named, with that directory and enforcement neither when it is. The reach is
+    neither enforced nor mediated in this version, whatever the runtime provider. Each
+    consumes entry for an open Conduit to an Agent listing an operation marked
+    startsModelWork: true carries targetOwnTools in the same form, for every consumer
+    including root. It shows one hop of own tools reach, disclosing that value and pointer
+    in the target's configuration and no other part (CTR-014, LIF-013). The optional output
+    logins holds the logins its object's Type states, present where that Type states signIn
+    (CTR-013). The optional output `implementations` is present for a template or an
+    instance, other than a Conduit, a Conduit template or an object that first start makes
+    (FST-001). It has one member for each operation for which the object has an
+    implementation selected under TPL-004, its hooks among them, named by the operation's
+    qualified reference. The member's `selection` is the qualified reference of that
+    implementation, and `github.com/shrav-k/conduit/core#engine` for the engine. Its
+    `package` is the item of `packages` that holds the implementation, without its
+    `documents`, which tells apart the releases of one address and the submissions at one
+    address, as a qualified reference does not (SUB-008, NAM-009). Its `item`, absent for
+    the engine, is the implementation item as the object holds it under NAM-009, a program
+    given as a relative path shown as it was resolved and is run (SUB-010, MAN-010), so two
+    submissions with one digest, read from two directories, are told apart. The item is
+    shown as held, with each `value` and `default` of a Package or Remote input marked
+    `isSecret: true` replaced by the string "(secret: not shown)". Every other literal an
+    author wrote in an item, including a command's arguments, is visible to anyone
+    authorized to inspect the object, so secrets belong in secret references (SEC-021). The
+    `implementations` output stays in the reply and its retained repeats and is omitted from
+    recorded outputs (REC-002).
 spec:
   inputSchema:
     type: object
@@ -524,6 +526,15 @@ spec:
             type: array
             items:
               $ref: github.com/shrav-k/conduit/core#pending-action.v1
+          clients:
+            type: array
+            items:
+              type: object
+              properties:
+                id: {$ref: github.com/shrav-k/conduit/core#id.v1}
+                name: {$ref: github.com/shrav-k/conduit/core#name.v1}
+              required: [id, name]
+              additionalProperties: false
           trustDomain:
             $ref: github.com/shrav-k/conduit/core#trust-domain.v1
         required:
@@ -2054,3 +2065,66 @@ spec:
       id: {type: string, minLength: 1}
     required: [id]
   effect: Removes that machine from the provider's network.
+---
+apiVersion: github.com/shrav-k/conduit/v0
+kind: Operation
+metadata:
+  name: admit-client.v1
+  description: >-
+    Admits a client and writes its token's file. (CLT-001, CLT-002)
+    Reserved to the root Interface, and authorized against `management`.
+spec:
+  deduplicates: true
+  reservedToRoot: true
+  inputSchema:
+    type: object
+    properties:
+      interface: {$ref: github.com/shrav-k/conduit/core#interface-reference.v1}
+      name: {$ref: github.com/shrav-k/conduit/core#name.v1}
+    required: [interface, name]
+  outputSchema:
+    type: object
+    properties:
+      client:
+        type: object
+        properties:
+          id: {$ref: github.com/shrav-k/conduit/core#id.v1}
+          name: {$ref: github.com/shrav-k/conduit/core#name.v1}
+          interface: {$ref: github.com/shrav-k/conduit/core#object.v1}
+        required: [id, name, interface]
+        additionalProperties: false
+      file: {type: string}
+    required: [client, file]
+    additionalProperties: false
+  effect: Admits a client and writes its token's file.
+---
+apiVersion: github.com/shrav-k/conduit/v0
+kind: Operation
+metadata:
+  name: remove-client.v1
+  description: >-
+    Removes a client and deletes its token's file. (CLT-003)
+    Reserved to the root Interface, and authorized against `management`.
+spec:
+  deduplicates: true
+  reservedToRoot: true
+  inputSchema:
+    type: object
+    properties:
+      interface: {$ref: github.com/shrav-k/conduit/core#interface-reference.v1}
+      name: {$ref: github.com/shrav-k/conduit/core#name.v1}
+    required: [interface, name]
+  outputSchema:
+    type: object
+    properties:
+      client:
+        type: object
+        properties:
+          id: {$ref: github.com/shrav-k/conduit/core#id.v1}
+          name: {$ref: github.com/shrav-k/conduit/core#name.v1}
+          interface: {$ref: github.com/shrav-k/conduit/core#object.v1}
+        required: [id, name, interface]
+        additionalProperties: false
+    required: [client]
+    additionalProperties: false
+  effect: Removes a client and deletes its token's file.

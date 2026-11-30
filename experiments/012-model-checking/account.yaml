@@ -1469,7 +1469,8 @@
     the admin correction to R1. Graded from holds by FR-458. Work order 254 changed its observable: a record that
     cannot be kept when it occurs is kept late, under REC-007. R1 checks recording at creation and was not rerun
     against late recording.
-    Order 410 (DEC-176) adds the two records of the stop to its when; R1 was not rerun.'
+    Order 410 (DEC-176) adds the two records of the stop to its when; R1 was not rerun.
+    Work order 308 added the records export read to its when; R1 was not rerun against it.'
 - id: REC-002
   class: safety
   standing: static
@@ -1569,3 +1570,12 @@
   class: not safety
 - id: REV-004
   class: not safety
+
+- id: CLT-001
+  class: uncatalogued
+
+- id: CLT-002
+  class: uncatalogued
+
+- id: CLT-003
+  class: uncatalogued

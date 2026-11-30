@@ -65,6 +65,26 @@
       ]
     },
     {
+      "id": "access-client-admitted",
+      "case": "conventions/access/client-admitted/case.yaml",
+      "promises": [
+        "CLT-001",
+        "CLT-002",
+        "ACC-032",
+        "REC-002"
+      ]
+    },
+    {
+      "id": "access-client-removed",
+      "case": "conventions/access/client-removed/case.yaml",
+      "promises": [
+        "CLT-003",
+        "CLT-001",
+        "ACC-032",
+        "REC-002"
+      ]
+    },
+    {
       "id": "access-close-root-outside-bound",
       "case": "conventions/access/close-root-outside-bound/case.yaml",
       "promises": [

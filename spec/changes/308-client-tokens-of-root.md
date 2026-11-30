@@ -1,0 +1,5 @@
+- Added: CLT-001 to CLT-003, `admit-client.v1` and `remove-client.v1`, unbound: root admits a client, whose one token a file holds and no Agent's run gets, until it removes it (DEC-074, DEC-103, DEC-108, DEC-125, DEC-127, DEC-128).
+- Changed: ACC-032, ACC-058 and CTR-009, `admit-client.v1` and `remove-client.v1` are reserved to root (DEC-074, DEC-127).
+- Changed: IFC-021, IFC-022, IFC-042, IFC-049 and DL13, a client's token is its Interface's at loopback while admitted (DEC-074, DEC-125, DEC-129, DEC-131).
+- Changed: REC-001, REC-002, DL8, `record.v1` and `inspect.v1`, records and an Interface's status name its clients (DEC-074, DEC-112).
+- Added: `spec/README.md#an-interfaces-clients`, `admitted client`, `client token` (DEC-075, DEC-125, DEC-128, DEC-129, DEC-131).

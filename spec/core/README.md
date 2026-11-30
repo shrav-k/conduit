@@ -43,9 +43,10 @@ The unreleased core remains version 0.1.0. Runtime-sensitive contract edits are 
 build order 048a under [036b-staged](../../docs/work-orders/036b-staged/), and enrollment
 bindings for 049a and provider contract edits for 049b under
 [038b-staged](../../docs/work-orders/038b-staged/). Those directories contain exact patches.
-The six enrollment Operation contracts are live. The operation tables below distinguish
-active capability bindings from the bindings staged for 049a and 049b.
-Only the contracts and lists present under spec/ are active.
+The six enrollment Operation contracts are live. So are `admit-client.v1` and
+`remove-client.v1`, whose binding order 310 adds. The operation tables below distinguish
+active capability bindings from the bindings staged for 049a and 049b. Only the contracts
+and lists present under spec/ are active.
 
 The sign-in build handoff for 048a is also under
 [038c-staged](../../docs/work-orders/038c-staged/); it separates the return built after 048b.
@@ -141,6 +142,8 @@ Conduit is set up by `open.v1` and retired by `close.v1`.
 | `enroll-machine.v1` | No active capability; binding staged for 049a | — | no | yes | ENR-001, ACC-032, IFC-049 |
 | `admit-machine.v1` | No active capability; binding staged for 049a | — | no | yes | ENR-006, ENR-007, ACC-032 |
 | `refuse-machine.v1` | No active capability; binding staged for 049a | — | no | yes | ENR-008, ENR-012, ACC-032 |
+| `admit-client.v1` | No active capability; binding staged for 310 | — | yes | yes | CLT-001, CLT-002, ACC-032 |
+| `remove-client.v1` | No active capability; binding staged for 310 | — | yes | yes | CLT-003, ACC-032 |
 
 ### The hooks, and the operations of providers
 
@@ -368,45 +371,44 @@ stands at an `https` URL, which `implementation-item.v1` states (IFC-044). The e
 address at an `https` URL always accepts a token as the protocol's authorization, whichever
 machine the request comes from (IFC-042).
 
-`inspect.v1` returns `id`, `revision`, `packages`, `declared`, `status` and `records`,
-plus `inventory` for instances other than Conduits, opening `provenance` for Conduits,
+`inspect.v1` returns `id`, `revision`, `packages`, `declared`, `status` and `records`, plus
+`inventory` for instances other than Conduits, opening `provenance` for Conduits,
 `inventory.scope` for Interfaces and Agents, `inventory.administrators` for Pools (LIF-013,
 ACC-044), and `values` for an instance that a `values` entry filled and whose source map
-still has entries (INS-013).
-`inventory.ownTools` is present for every Agent: whether its Type states `toolsDirectory`,
-its pointer and whether a directory is named, with the directory and `enforcement: neither`
-when it is. The reach is neither enforced nor mediated in this version, whatever the runtime
-provider. A `consumes` entry for an open Conduit targeting an Agent and listing an operation
-marked `startsModelWork: true` carries the target's `ownTools` as `targetOwnTools`, for every
-consumer including root: one hop of own tools reach, disclosing only that configuration value
-and pointer (CTR-014, LIF-013).
-The `system` status also holds `trustDomain` (FST-007).
-`packages` is a list of each package the object refers to, directly or through a contract of its
-submitted project that it reaches (NAM-022). A package's item has `address`, `version` and
-`digest`; the core package's item has no `digest`; and the item of a submitted project has
-`address`, the digest that identifies the contracts of that submission and `version` where
-its manifest states one,
-and `documents`, the kind, name and digest of each of that submission's contract documents, taken
-as SUB-008 takes the submission's (NAM-009, PKG-005, SUB-008). `implementations`, for a template
-or an instance, other than a Conduit, a Conduit template or a first-start object, gives for
-each operation with a selected implementation its qualified reference as `selection`, the
-item of `packages` that holds it, without its `documents`, as `package` and, but for the engine,
-the item as the object holds it, a relative program resolved, as `item` (TPL-004, NAM-009).
-`inspect.v1` withholds the literals of inputs marked `isSecret: true` and omits
-`implementations` and `documents` from shared records (REC-002).
-`declared` shows each reference in its resolved form, `{kind, id}`. For an open Conduit it
-shows, under each requirement the Conduit applies, the implementation that applies it, named
-by its qualified reference; for a requirement of the core package that is
-`github.com/shrav-k/conduit/core#engine` (ACC-038). The status holds the lifecycle state, the
-shutdown of a retired instance (LIF-014, LIF-024) and `conditions`, each in the shape of
-Kubernetes `metav1.Condition`, `condition.v1` (LIF-011, OBS-002, OBS-003), among them the
-condition `Running` of an instance whose item is run (PRV-009), and `unreconciled`, the engine's
-ID for each invocation whose outcome is unknown and that was dispatched to the instance or names
-it (LIF-013). `settings` holds each setting a control left unknown, by its JSON Pointer, with the
-control and the invocation, until a later control settles it (REV-009, REV-010). The status of a
-node holds its fixed labels and, for an admitted node, the
-provider/machine/hostname triple and enrollment (PLC-008, PLC-026, ENR-010). `records` is a list of `record.v1`, each a CloudEvent whose `data` holds
-the fields of a record (REC-002).
+still has entries (INS-013). `inventory.ownTools` is present for every Agent: whether its
+Type states `toolsDirectory`, its pointer and whether a directory is named, with the
+directory and `enforcement: neither` when it is. The reach is neither enforced nor mediated
+in this version, whatever the runtime provider. A `consumes` entry for an open Conduit
+targeting an Agent and listing an operation marked `startsModelWork: true` carries the
+target's `ownTools` as `targetOwnTools`, for every consumer including root: one hop of own
+tools reach, disclosing only that configuration value and pointer (CTR-014, LIF-013). The
+`system` status also holds `trustDomain` (FST-007). An Interface's status holds `clients`
+(CLT-001). `packages` is a list of each package the object refers to, directly or through a
+contract of its submitted project that it reaches (NAM-022). A package's item has `address`,
+`version` and `digest`; the core package's item has no `digest`; and the item of a submitted
+project has `address`, the digest that identifies the contracts of that submission and
+`version` where its manifest states one, and `documents`, the kind, name and digest of each
+of that submission's contract documents, taken as SUB-008 takes the submission's (NAM-009,
+PKG-005, SUB-008). `implementations`, for a template or an instance, other than a Conduit, a
+Conduit template or a first-start object, gives for each operation with a selected
+implementation its qualified reference as `selection`, the item of `packages` that holds it,
+without its `documents`, as `package` and, but for the engine, the item as the object holds
+it, a relative program resolved, as `item` (TPL-004, NAM-009). `inspect.v1` withholds the
+literals of inputs marked `isSecret: true` and omits `implementations` and `documents` from
+shared records (REC-002). `declared` shows each reference in its resolved form, `{kind,
+id}`. For an open Conduit it shows, under each requirement the Conduit applies, the
+implementation that applies it, named by its qualified reference; for a requirement of the
+core package that is `github.com/shrav-k/conduit/core#engine` (ACC-038). The status holds
+the lifecycle state, the shutdown of a retired instance (LIF-014, LIF-024) and `conditions`,
+each in the shape of Kubernetes `metav1.Condition`, `condition.v1` (LIF-011, OBS-002,
+OBS-003), among them the condition `Running` of an instance whose item is run (PRV-009), and
+`unreconciled`, the engine's ID for each invocation whose outcome is unknown and that was
+dispatched to the instance or names it (LIF-013). `settings` holds each setting a control
+left unknown, by its JSON Pointer, with the control and the invocation, until a later
+control settles it (REV-009, REV-010). The status of a node holds its fixed labels and, for
+an admitted node, the provider/machine/hostname triple and enrollment (PLC-008, PLC-026,
+ENR-010). `records` is a list of `record.v1`, each a CloudEvent whose `data` holds the
+fields of a record (REC-002).
 
 ## Providers
 
@@ -718,6 +720,8 @@ its binding and labels are fixed when made (PLC-008, ENR-010).
 | `enroll.v1` | Operation | ENR-002: provider join action and declared evidence kinds |
 | `accept-machine.v1` | Operation | ENR-007: accept the pending machine at its provider |
 | `remove-machine.v1` | Operation | ENR-008: remove the machine at its provider |
+| `admit-client.v1` | Operation | CLT-001, CLT-002: admit a client and write its token file |
+| `remove-client.v1` | Operation | CLT-003: remove a client and delete its token file |
 | `engine` | Implementation | TPL-004 (the engine implements every operation it lists, with no selection), TPL-003 (no template or type selects one of them), MAN-012 (it states none of `command`, `package` and `remote` and no `supports`) |
 
 ## What this package does not settle

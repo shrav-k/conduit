@@ -232,6 +232,7 @@ none.
 | [promises/enrollment.yaml](promises/enrollment.yaml) | Managed machine enrollment, provider evidence, root admission and refusal, expiry, fixed labels and removal questions (rulings 50, 51, 52, 56 and 68); six contracts live, capability and engine bindings staged for 049a and 049b | Draft |
 | [promises/pending.yaml](promises/pending.yaml) | Pending actions, scope delivery, evidence, answers, sign-in, setup, notices and enrollment | Draft |
 | [promises/secrets.yaml](promises/secrets.yaml) | Secrets: how a document marks one, which Resources hold one and what else their type may offer, who may have one read, how the engine reads one before a run or a connection, and again once it has lost a connection's values, and where the value may go, a header that carries one among it | Draft |
+| [promises/clients.yaml](promises/clients.yaml) | Admitted clients: admission, a token only a file holds, removal | Draft; no vectors yet |
 | [core/](core/README.md) | The core package, written out as documents: what it exports, and the promise that needs each export | Draft; its one implementation is also an export |
 | [core/conduit.yaml](core/conduit.yaml) | The core package's manifest: its address, its version, its exports and its one implementation, the engine itself | Draft |
 | [core/operations.yaml](core/operations.yaml) | The Operation contracts: every management verb, the setup, retire and sign-in hooks and the admission hook, the operations of the three provider capabilities that the engine invokes by provider calls, and `get-secret.v1` | Draft |
@@ -471,6 +472,19 @@ Managed mode enrolls an owner-controlled machine as a node under
 panel and the fingerprint comparison of ENR-006. Peer mode is written in batch 2 with
 appointment, keep and withhold (ruling 68, point 3); it keeps each engine's own decisions,
 records and trust domain. Another party's machine is only a peer, never a node.
+
+### An Interface's clients
+
+A client speaks for its Interface with an admitted client's token (CLT-001) and adds no rule
+of its own: the Interface's open Conduits decide, and it shows what the engine served
+(IFC-022; DEC-075). Root admits one with admit-client.v1 and hands over the file its result
+names (DEC-127). The token never expires in this version: a copy works until root removes
+the client (CLT-003; DEC-125, DEC-126). It goes over plain http on loopback: sent while the
+engine is down, it goes to whatever program holds that address (DL13; DEC-131). Root's own
+token is unchanged: a copy is root until the store is replaced (DL13; DEC-129). A program of
+the engine's operating-system user can read either. No Agent's run is given a client's token
+(CLT-002): a program a model drives acts through an Interface of its own, never as root's
+client (DEC-128).
 
 ### What access does not narrow
 

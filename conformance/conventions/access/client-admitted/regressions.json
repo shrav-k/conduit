@@ -1,0 +1,462 @@
+{
+  "samples": [
+    {
+      "name": "admission complete",
+      "schema": "admit-client.v1/outputSchema",
+      "value": {
+        "client": {
+          "id": "30800000-0000-4000-8000-000000000101",
+          "name": "owner-cli",
+          "interface": {
+            "kind": "Interface",
+            "id": "00000000-0000-4000-8000-000000000005",
+            "name": "root"
+          }
+        },
+        "file": "clients/owner-cli.jwt"
+      },
+      "valid": true
+    },
+    {
+      "name": "admission missing client.id",
+      "schema": "admit-client.v1/outputSchema",
+      "value": {
+        "client": {
+          "name": "owner-cli",
+          "interface": {
+            "kind": "Interface",
+            "id": "00000000-0000-4000-8000-000000000005",
+            "name": "root"
+          }
+        },
+        "file": "clients/owner-cli.jwt"
+      },
+      "valid": false
+    },
+    {
+      "name": "admission missing file",
+      "schema": "admit-client.v1/outputSchema",
+      "value": {
+        "client": {
+          "id": "30800000-0000-4000-8000-000000000101",
+          "name": "owner-cli",
+          "interface": {
+            "kind": "Interface",
+            "id": "00000000-0000-4000-8000-000000000005",
+            "name": "root"
+          }
+        }
+      },
+      "valid": false
+    },
+    {
+      "name": "admission extra output",
+      "schema": "admit-client.v1/outputSchema",
+      "value": {
+        "client": {
+          "id": "30800000-0000-4000-8000-000000000101",
+          "name": "owner-cli",
+          "interface": {
+            "kind": "Interface",
+            "id": "00000000-0000-4000-8000-000000000005",
+            "name": "root"
+          }
+        },
+        "file": "clients/owner-cli.jwt",
+        "secret": "synthetic"
+      },
+      "valid": false
+    },
+    {
+      "name": "admission extra client",
+      "schema": "admit-client.v1/outputSchema",
+      "value": {
+        "client": {
+          "id": "30800000-0000-4000-8000-000000000101",
+          "name": "owner-cli",
+          "interface": {
+            "kind": "Interface",
+            "id": "00000000-0000-4000-8000-000000000005",
+            "name": "root"
+          },
+          "secret": "synthetic"
+        },
+        "file": "clients/owner-cli.jwt"
+      },
+      "valid": false
+    },
+    {
+      "name": "inspection complete",
+      "schema": "inspect.v1/status",
+      "value": {
+        "clients": [
+          {
+            "id": "30800000-0000-4000-8000-000000000101",
+            "name": "owner-cli"
+          }
+        ],
+        "state": "ready"
+      },
+      "valid": true
+    },
+    {
+      "name": "inspection missing id",
+      "schema": "inspect.v1/status",
+      "value": {
+        "clients": [
+          {
+            "name": "owner-cli"
+          }
+        ],
+        "state": "ready"
+      },
+      "valid": false
+    },
+    {
+      "name": "inspection missing name",
+      "schema": "inspect.v1/status",
+      "value": {
+        "clients": [
+          {
+            "id": "30800000-0000-4000-8000-000000000101"
+          }
+        ],
+        "state": "ready"
+      },
+      "valid": false
+    },
+    {
+      "name": "inspection extra member",
+      "schema": "inspect.v1/status",
+      "value": {
+        "clients": [
+          {
+            "id": "30800000-0000-4000-8000-000000000101",
+            "name": "owner-cli",
+            "jwt": "synthetic"
+          }
+        ],
+        "state": "ready"
+      },
+      "valid": false
+    },
+    {
+      "name": "admit-client.v1 complete record",
+      "schema": "record.v1",
+      "value": {
+        "specversion": "1.0",
+        "id": "30800000-0000-4000-8000-000000000102",
+        "source": "urn:conduit:first-build",
+        "type": "invocation-ended",
+        "time": "2026-11-24T12:00:00Z",
+        "data": {
+          "operation": "github.com/shrav-k/conduit/core#admit-client.v1",
+          "outcome": "succeeded",
+          "outputs": {
+            "client": {
+              "id": "30800000-0000-4000-8000-000000000101",
+              "name": "owner-cli",
+              "interface": {
+                "kind": "Interface",
+                "id": "00000000-0000-4000-8000-000000000005",
+                "name": "root"
+              }
+            }
+          }
+        }
+      },
+      "valid": true
+    },
+    {
+      "name": "admit-client.v1 record missing id",
+      "schema": "record.v1",
+      "value": {
+        "specversion": "1.0",
+        "id": "30800000-0000-4000-8000-000000000102",
+        "source": "urn:conduit:first-build",
+        "type": "invocation-ended",
+        "time": "2026-11-24T12:00:00Z",
+        "data": {
+          "operation": "github.com/shrav-k/conduit/core#admit-client.v1",
+          "outcome": "succeeded",
+          "outputs": {
+            "client": {
+              "name": "owner-cli",
+              "interface": {
+                "kind": "Interface",
+                "id": "00000000-0000-4000-8000-000000000005",
+                "name": "root"
+              }
+            }
+          }
+        }
+      },
+      "valid": false
+    },
+    {
+      "name": "admit-client.v1 record extra client",
+      "schema": "record.v1",
+      "value": {
+        "specversion": "1.0",
+        "id": "30800000-0000-4000-8000-000000000102",
+        "source": "urn:conduit:first-build",
+        "type": "invocation-ended",
+        "time": "2026-11-24T12:00:00Z",
+        "data": {
+          "operation": "github.com/shrav-k/conduit/core#admit-client.v1",
+          "outcome": "succeeded",
+          "outputs": {
+            "client": {
+              "id": "30800000-0000-4000-8000-000000000101",
+              "name": "owner-cli",
+              "interface": {
+                "kind": "Interface",
+                "id": "00000000-0000-4000-8000-000000000005",
+                "name": "root"
+              },
+              "secret": "synthetic"
+            }
+          }
+        }
+      },
+      "valid": false
+    },
+    {
+      "name": "admit-client.v1 record extra outputs",
+      "schema": "record.v1",
+      "value": {
+        "specversion": "1.0",
+        "id": "30800000-0000-4000-8000-000000000102",
+        "source": "urn:conduit:first-build",
+        "type": "invocation-ended",
+        "time": "2026-11-24T12:00:00Z",
+        "data": {
+          "operation": "github.com/shrav-k/conduit/core#admit-client.v1",
+          "outcome": "succeeded",
+          "outputs": {
+            "client": {
+              "id": "30800000-0000-4000-8000-000000000101",
+              "name": "owner-cli",
+              "interface": {
+                "kind": "Interface",
+                "id": "00000000-0000-4000-8000-000000000005",
+                "name": "root"
+              }
+            },
+            "file": "clients/owner-cli.jwt"
+          }
+        }
+      },
+      "valid": false
+    },
+    {
+      "name": "admit-client.v1 record inputs",
+      "schema": "record.v1",
+      "value": {
+        "specversion": "1.0",
+        "id": "30800000-0000-4000-8000-000000000102",
+        "source": "urn:conduit:first-build",
+        "type": "invocation-ended",
+        "time": "2026-11-24T12:00:00Z",
+        "data": {
+          "operation": "github.com/shrav-k/conduit/core#admit-client.v1",
+          "outcome": "succeeded",
+          "outputs": {
+            "client": {
+              "id": "30800000-0000-4000-8000-000000000101",
+              "name": "owner-cli",
+              "interface": {
+                "kind": "Interface",
+                "id": "00000000-0000-4000-8000-000000000005",
+                "name": "root"
+              }
+            }
+          },
+          "inputs": {
+            "name": "owner-cli"
+          }
+        }
+      },
+      "valid": false
+    },
+    {
+      "name": "remove-client.v1 complete record",
+      "schema": "record.v1",
+      "value": {
+        "specversion": "1.0",
+        "id": "30800000-0000-4000-8000-000000000102",
+        "source": "urn:conduit:first-build",
+        "type": "invocation-ended",
+        "time": "2026-11-24T12:00:00Z",
+        "data": {
+          "operation": "github.com/shrav-k/conduit/core#remove-client.v1",
+          "outcome": "succeeded",
+          "outputs": {
+            "client": {
+              "id": "30800000-0000-4000-8000-000000000101",
+              "name": "owner-cli",
+              "interface": {
+                "kind": "Interface",
+                "id": "00000000-0000-4000-8000-000000000005",
+                "name": "root"
+              }
+            }
+          }
+        }
+      },
+      "valid": true
+    },
+    {
+      "name": "remove-client.v1 record missing id",
+      "schema": "record.v1",
+      "value": {
+        "specversion": "1.0",
+        "id": "30800000-0000-4000-8000-000000000102",
+        "source": "urn:conduit:first-build",
+        "type": "invocation-ended",
+        "time": "2026-11-24T12:00:00Z",
+        "data": {
+          "operation": "github.com/shrav-k/conduit/core#remove-client.v1",
+          "outcome": "succeeded",
+          "outputs": {
+            "client": {
+              "name": "owner-cli",
+              "interface": {
+                "kind": "Interface",
+                "id": "00000000-0000-4000-8000-000000000005",
+                "name": "root"
+              }
+            }
+          }
+        }
+      },
+      "valid": false
+    },
+    {
+      "name": "remove-client.v1 record extra client",
+      "schema": "record.v1",
+      "value": {
+        "specversion": "1.0",
+        "id": "30800000-0000-4000-8000-000000000102",
+        "source": "urn:conduit:first-build",
+        "type": "invocation-ended",
+        "time": "2026-11-24T12:00:00Z",
+        "data": {
+          "operation": "github.com/shrav-k/conduit/core#remove-client.v1",
+          "outcome": "succeeded",
+          "outputs": {
+            "client": {
+              "id": "30800000-0000-4000-8000-000000000101",
+              "name": "owner-cli",
+              "interface": {
+                "kind": "Interface",
+                "id": "00000000-0000-4000-8000-000000000005",
+                "name": "root"
+              },
+              "secret": "synthetic"
+            }
+          }
+        }
+      },
+      "valid": false
+    },
+    {
+      "name": "remove-client.v1 record extra outputs",
+      "schema": "record.v1",
+      "value": {
+        "specversion": "1.0",
+        "id": "30800000-0000-4000-8000-000000000102",
+        "source": "urn:conduit:first-build",
+        "type": "invocation-ended",
+        "time": "2026-11-24T12:00:00Z",
+        "data": {
+          "operation": "github.com/shrav-k/conduit/core#remove-client.v1",
+          "outcome": "succeeded",
+          "outputs": {
+            "client": {
+              "id": "30800000-0000-4000-8000-000000000101",
+              "name": "owner-cli",
+              "interface": {
+                "kind": "Interface",
+                "id": "00000000-0000-4000-8000-000000000005",
+                "name": "root"
+              }
+            },
+            "file": "clients/owner-cli.jwt"
+          }
+        }
+      },
+      "valid": false
+    },
+    {
+      "name": "remove-client.v1 record inputs",
+      "schema": "record.v1",
+      "value": {
+        "specversion": "1.0",
+        "id": "30800000-0000-4000-8000-000000000102",
+        "source": "urn:conduit:first-build",
+        "type": "invocation-ended",
+        "time": "2026-11-24T12:00:00Z",
+        "data": {
+          "operation": "github.com/shrav-k/conduit/core#remove-client.v1",
+          "outcome": "succeeded",
+          "outputs": {
+            "client": {
+              "id": "30800000-0000-4000-8000-000000000101",
+              "name": "owner-cli",
+              "interface": {
+                "kind": "Interface",
+                "id": "00000000-0000-4000-8000-000000000005",
+                "name": "root"
+              }
+            }
+          },
+          "inputs": {
+            "name": "owner-cli"
+          }
+        }
+      },
+      "valid": false
+    }
+  ],
+  "absenceSamples": [
+    {
+      "name": "clean response",
+      "value": {
+        "client": {
+          "name": "owner-cli"
+        }
+      },
+      "reject": false
+    },
+    {
+      "name": "arbitrary reply member",
+      "value": {
+        "secret": "eyJ-synthetic-marker"
+      },
+      "reject": true
+    },
+    {
+      "name": "diagnostic message",
+      "value": {
+        "diagnostics": [
+          {
+            "message": "eyJ-synthetic-marker"
+          }
+        ]
+      },
+      "reject": true
+    },
+    {
+      "name": "record member",
+      "value": [
+        {
+          "data": {
+            "jwt": "eyJ-synthetic-marker"
+          }
+        }
+      ],
+      "reject": true
+    }
+  ]
+}

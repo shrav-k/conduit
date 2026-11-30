@@ -1088,6 +1088,27 @@
       "safety_rows": []
     },
     {
+      "id": "requests-turn-exclusion-ends",
+      "case": "conventions/requests/turn-exclusion-ends/case.yaml",
+      "promises": [
+        "PND-018"
+      ]
+    },
+    {
+      "id": "requests-turn-exclusion-held",
+      "case": "conventions/requests/turn-exclusion-held/case.yaml",
+      "promises": [
+        "PND-018"
+      ]
+    },
+    {
+      "id": "requests-turn-exclusion-refused",
+      "case": "conventions/requests/turn-exclusion-refused/case.yaml",
+      "promises": [
+        "PND-018"
+      ]
+    },
+    {
       "id": "requests-turn-names-fleet-and-login",
       "case": "conventions/requests/turn-names-fleet-and-login/case.yaml",
       "promises": [

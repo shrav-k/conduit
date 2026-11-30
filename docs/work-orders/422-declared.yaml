@@ -1,0 +1,10 @@
+# Added cases for work order 422a.
+- name: requests-turn-exclusion-ends
+  kind: added
+  cases: [requests-turn-exclusion-ends]
+- name: requests-turn-exclusion-held
+  kind: added
+  cases: [requests-turn-exclusion-held]
+- name: requests-turn-exclusion-refused
+  kind: added
+  cases: [requests-turn-exclusion-refused]

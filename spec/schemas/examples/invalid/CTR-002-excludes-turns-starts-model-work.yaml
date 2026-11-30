@@ -1,0 +1,13 @@
+# Example. It must be rejected:
+# a turn cannot exclude turns (CTR-002, PND-018).
+#
+# This file carries no change narrative; the reasons are in the records listed in spec/README.md, 'Where the reasons are'.
+
+apiVersion: github.com/shrav-k/conduit/v0
+kind: Operation
+metadata:
+  name: seal.v1
+spec:
+  effect: Seals the copy.
+  startsModelWork: true
+  excludesTurns: true

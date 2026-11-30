@@ -37,7 +37,9 @@
     Context Protocol's tool definition writes it, with the root that CTR-012 allows: the
     properties of `inputSchema` are the operation's inputs and those of `outputSchema` its
     outputs. An implementation's own ID is an ordinary string input or output. The `spec`
-    may further hold `effect`, a statement of what it changes outside itself; `startsModelWork`;
+    may further hold `effect`, a statement of what it changes outside itself;
+    `startsModelWork`; `excludesTurns`, the mark of an operation that no turn of an Agent
+    working on its target may overlap (PND-018);
     `deduplicates`, the mark of an operation whose implementation recognizes an invocation that
     it has already been sent, by the engine's ID for it, which every attempt of it carries in
     `io.github.shrav-k.conduit/invocation` under IFC-006, and applies the effect at most once
@@ -46,10 +48,13 @@
     CTR-006 states; and the booleans `idempotentHint`, `destructiveHint` and `openWorldHint`.
   observable: >-
     An operation with no `effect` changes nothing outside itself. `startsModelWork`,
-    `deduplicates` and `reservedToRoot` are booleans, and one that is absent is false; IMP-003
-    and ACC-032 state what the first and the last of them mean, OPS-012 and OPS-021 say what
+    `excludesTurns`, `deduplicates` and `reservedToRoot` are booleans, and one that is
+    absent is false; IMP-003 and ACC-032 state what the first and the last of them mean,
+    PND-018 what `excludesTurns` means, OPS-012 and OPS-021 say what
     the engine does with a repeat where `deduplicates` is declared, and CTR-009 says where
-    `reservedToRoot` may be written. `idempotentHint`, `destructiveHint` and `openWorldHint`
+    `reservedToRoot` may be written. A contract marked both `excludesTurns: true` and
+    `startsModelWork: true` is rejected by `operation-spec.v1`, under SUB-005: a turn
+    cannot exclude turns. `idempotentHint`, `destructiveHint` and `openWorldHint`
     may each be left out, and IFC-033 says what they become in the definition of a tool. An
     Operation contract states no default implementation, so one whose `spec` holds
     `implementation` is rejected: what runs for an operation is a template's selection or its

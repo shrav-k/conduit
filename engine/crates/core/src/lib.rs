@@ -21,6 +21,9 @@ mod cascade;
 mod client_ids;
 #[cfg(feature = "differential")]
 mod differential;
+mod exclusion;
+#[cfg(test)]
+mod exclusion_tests;
 pub mod explain;
 pub mod inventory;
 pub mod lifecycle;

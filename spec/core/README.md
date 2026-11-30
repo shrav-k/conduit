@@ -635,6 +635,7 @@ its binding and labels are fixed when made (PLC-008, ENR-010).
 | `admission-report.v1` | Schema | IFC-054: a login's answer to whether model work may start on it now |
 | `admission-hold.v1` | Schema | PND-016, IFC-054: why a call that starts model work on a guarded login was held, or what warned it |
 | `admission-status.v1` | Schema | IFC-054: a login's admission state in a status, or that its calls are not checked |
+| `turn-exclusion.v1` | Schema | PND-018: what held an operation that excludes turns, or a turn |
 | `name.v1` | Schema of a document's part | OBJ-001, OBJ-022 |
 | `export-name.v1` | Schema of a document's part | NAM-004 |
 | `contract-name.v1` | Schema of a document's part | CTR-001 |

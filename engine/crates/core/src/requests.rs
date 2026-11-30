@@ -1683,6 +1683,34 @@ fn invoke_inner(
     if hold_before_dispatch(t, a, c, &target, &contract, &mut route, &access_record_id)? {
         return Ok(());
     }
+    if let Some(hold) = crate::exclusion::check(
+        &t.state,
+        &target,
+        &contract,
+        op,
+        &route["caller"],
+        &route["serving"],
+        c,
+    )? {
+        t.decisions.push(decision(
+            "hold-for-turn-exclusion",
+            &["PND-018", "OPS-023", "IFC-025"],
+            &[],
+            json!({"invocations":hold.invocations}),
+            vec![],
+        ));
+        return reject_diagnostics(
+            t,
+            a,
+            c,
+            &route,
+            "unavailable",
+            "PND-018",
+            None,
+            None,
+            Some(json!([hold.diagnostic])),
+        );
+    }
     if op == c.qualified("register-replacement.v1") {
         let parent = access::object(&t.state, &route["arguments"]["instance"])
             .ok_or("replacement parent absent")?
@@ -2159,6 +2187,7 @@ fn invoke_inner(
         };
         t.external_intents.push(call);
         t.reply = json!({"pending":true,"invocation":id,"attempt":invocation["attempt"]});
+        crate::exclusion::dispatched(&mut t.state, i);
     }
     Ok(())
 }
@@ -3010,6 +3039,7 @@ fn complete_discovery(
         t.external_intents
             .push(intent(&t.state.invocations[i], &t.state, c)?);
         t.reply = json!({"pending":true,"invocation":v["id"],"attempt":v["attempt"]});
+        crate::exclusion::dispatched(&mut t.state, i);
         return Ok(());
     }
 

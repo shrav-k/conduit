@@ -1,0 +1,23 @@
+{
+  "apiVersion": "github.com/shrav-k/conduit/v0",
+  "address": "example.org/conformance/turn-exclusion",
+  "implementations": {
+    "agent": {
+      "implements": [
+        "#turn.v1"
+      ],
+      "command": [
+        "/fixture/copy-agent"
+      ]
+    },
+    "copy-script": {
+      "implements": [
+        "#seal.v1",
+        "#peek.v1"
+      ],
+      "command": [
+        "/fixture/shared-copy"
+      ]
+    }
+  }
+}

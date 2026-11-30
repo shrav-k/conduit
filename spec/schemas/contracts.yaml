@@ -30,7 +30,8 @@
 #                           (`changes` is a map from the name of an input to the pointer that
 #                           input sets), IMP-003, OPS-012, OBJ-015
 #                           (an input is optional where `required` does not list it),
-#                           ACC-032 and CTR-009 (`reservedToRoot`)
+#                           ACC-032 and CTR-009 (`reservedToRoot`), PND-018 (`excludesTurns`,
+#                           never true beside `startsModelWork: true`)
 #   requirement-spec.v1     CTR-005 (`inputs` and no other key), OBJ-015, OBJ-022
 #   applied-requirement.v1  NAM-019, CON-018 (`requirement` is required)
 #
@@ -316,7 +317,9 @@ metadata:
     property of `inputSchema` may state a `default`, which the engine fills in where the input
     is not supplied. No property of `outputSchema` states a default. An operation reserved to the root
     Interface is marked `reservedToRoot: true` on its Operation contract, in any package
-    or project (CTR-009). An Operation contract states no default implementation: a template's
+    or project (CTR-009). An operation that no turn of an Agent working on its target may
+    overlap is marked `excludesTurns: true` (PND-018). An Operation contract states no
+    default implementation: a template's
     selection or its type's default chooses what runs, and the engine implements the
     operations that the core package's implementation `engine` lists.
 spec:
@@ -336,6 +339,12 @@ spec:
                 not: {type: object, required: [default]}
     effect: {type: string, minLength: 1}
     startsModelWork: {type: boolean}
+    excludesTurns:
+      type: boolean
+      description: >-
+        The mark of an operation that no turn of an Agent working on its target may overlap:
+        it is not dispatched while such a turn is in progress, and no such turn is dispatched
+        while it is (PND-018). Absent means false. Never beside `startsModelWork: true`.
     deduplicates: {type: boolean}
     reservedToRoot:
       type: boolean
@@ -355,6 +364,11 @@ spec:
     destructiveHint: {type: boolean}
     openWorldHint: {type: boolean}
   additionalProperties: false
+  not:
+    properties:
+      startsModelWork: {const: true}
+      excludesTurns: {const: true}
+    required: [startsModelWork, excludesTurns]
   if:
     required: [changes]
   then:

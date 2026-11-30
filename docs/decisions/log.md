@@ -1780,3 +1780,19 @@ Owner's words: what the second GitHub token holds, once order 412 found that mer
 Lands in: the second fine-grained token holds Contents write and Pull requests write on this repository alone, held as a secret Resource that only root's write Conduit reaches; it is narrower than the owner's own login the merge queue uses today, which leaves the queue once it publishes through Conduit (order 414); amends DEC-173's "pull-request write"
 
 Status: accepted, not done (order 412)
+
+## DEC-213, 2026-11-30, the dogfood engine is re-pinned to main
+
+Owner's words: how to restart the dogfood engine, whose pinned build of 2026-11-22 rewrote a state file of about 1 GB at each commit, given that opening its store with a build of main is one-way (order 312) -> "Re-pin to main (Recommended)"
+
+Lands in: experiment 028's amendment of 2026-11-30: the store backed up whole and the old binary kept, the engine built at main and restarted; the amendment records it after the move (DEC-143)
+
+Status: accepted, done (the amendment of 2026-11-30)
+
+## DEC-214, 2026-11-30, a failed usage read shortens only an answer of cannot-tell
+
+Owner's words: order 323's decision 4 says "after a read that failed, 60" without saying which answers; when the package's read of the account's usage fails, which answers stay valid for 60 seconds -> "Only 'cannot tell' (Recommended)"
+
+Lands in: the Claude Code account home's .v2 (order 323, second half): the 60 seconds, or the staleness period where the previous read failed too, apply where the failed read is why the hook cannot tell; a refusal already in force keeps its own validity, to its window's reset or for the staleness period on a held refusal
+
+Status: accepted, not done (order 323's second half)

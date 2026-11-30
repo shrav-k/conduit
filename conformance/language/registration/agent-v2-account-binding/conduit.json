@@ -2,8 +2,8 @@
   "apiVersion": "github.com/shrav-k/conduit/v0",
   "packages": {
     "example.org/conduit/agent-claude-code": {
-      "version": "0.2.5",
-      "digest": "sha256:3da69a901a6f84869eaa91410fad522614e7573caf8e092f55e2d5a6b08aaf6b"
+      "version": "0.2.6",
+      "digest": "sha256:653b94df016649d4c01c69fb66c733237550bde42f22f6da71037deb0964dcd0"
     },
     "example.org/conduit/agent-codex": {
       "version": "0.2.6",

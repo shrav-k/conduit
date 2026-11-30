@@ -5,11 +5,13 @@ Maintainer: the Conduit project's owner. Lowest tested client: Claude Code 2.1.3
 2.1.318. The version checks added in 0.2.5 use the scripted client in tests.
 
 This standalone Rust crate has no dependency on another repository directory. Its lockfile
-and pinned toolchain travel with it. Its manifest exports five Agent Types, an account home
-Resource Type, and a conversation capability with two explicit operations, `turn.v1` and
-`new-conversation.v1`. The plain MCP wrapper
-exposes `turn` and `new-conversation`. The `.v2` item also exposes the hook tools `retire`, `account`,
-`sign-out` and `sign-in`. The manifest maps each versioned operation or hook to its tool. See the
+and pinned toolchain travel with it. Its manifest exports five Agent Types, two account home
+Resource Types, the `set-admission.v1` control with its `admission-controls.v1` capability and
+`admission` Conduit template, and a conversation capability with two explicit operations,
+`turn.v1` and `new-conversation.v1`. The plain MCP wrapper exposes `turn` and
+`new-conversation`. The `.v2` item also exposes the hook tools `retire`, `account`, `sign-out`
+and `sign-in`. The `login-v2` item adds `admission` and `set-admission` to the login hooks.
+The manifest maps each versioned operation or hook to its tool. See the
 [account and sign-out hooks](#the-v2-account-and-sign-out-hooks) and the
 [sign-in hook](#the-v2-sign-in-hook), which `claude-code.v2` requires with its `signIn`.
 In `.v1`, both reach inputs are required booleans.
@@ -673,6 +675,142 @@ Its retire hook logs out and empties the directory. Only the Resource's own hook
 those login operations. Set up the Resource and complete `sign-in.v1` through its owning Pool
 before setting up its Agents.
 
+## The .v2 account home and its usage guard
+
+`account-home.v2` adds required `admission` levers to the account home. The engine decides
+whether each call that starts model work may start on its login's current report. When none
+is current it asks the login's `admission` hook with `{levers, limits, previous}`. No lever,
+report or read reaches an Agent's turn; its launch and model behavior stay unchanged. This is
+mediated: the package reports what the client gave, and the engine trusts the report (DEC-094).
+The hook starts no process and opens no file in this first half of the release (323a).
+`usageRead: when-stale` currently decides as `never`; the read follows in 323b. Do not install
+0.2.6 until both halves merge. No Agent Type in this release lists this login Type.
+
+On a refusal, the call is not dispatched and starts no model work. The caller gets
+`unavailable` with a PND-016 error diagnostic whose `properties.admission` is an
+`admission-hold.v1` value. It carries the report's reason, lever, window, used percentage,
+reset and paid-usage read, with no amount, balance or currency (DEC-099). For a warning or a
+trial, the call runs and its result carries one PND-016 warning diagnostic in `_meta` under
+`io.github.shrav-k.conduit/admission`, with `dispatched: true` (IFC-054). A calling Agent
+learns the hold or warning from its own request's result.
+
+Every lever below is required, with no default. A one-trial spell is the time until a turn
+next reports whether included usage is allowed.
+
+| Lever | Words and meaning |
+| --- | --- |
+| `billing` | `included`: model work uses included usage; `paid-from-first-token`: model work is billed from its first token. |
+| `paidUsage` | `allow`: allow paid usage; `refuse`: refuse billing beyond included usage; `refuse-if-possible`: refuse whenever that billing is possible. |
+| `whenUnknown` | `refuse`: refuse the call (it reports unavailable); `one-trial`: admit one warned call per spell; `admit`: admit when the observation cannot decide. |
+| `staleAfterMinutes` | Integer 1 through 1440, called S below; an observation is current while younger than S minutes. |
+| `usageRead` | `never`: decide from reported limits alone; `when-stale`: request the read once nothing is current, implemented in 323b. |
+| `windows` | A map of window keys to one or both of `warnAt` and `refuseAt`, percentages greater than 0 and at most 100. An empty map is allowed. |
+
+`whenUnknown: admit` requires `paidUsage: allow`; the schema's `if` and `then` enforce this
+pair. No lever is an amount of money or credits, a balance or a currency.
+
+The guard decides before each call and never stops a started turn (DEC-120). An admitting
+report can admit calls for up to S minutes unless it ends sooner. So under `refuse`, a turn
+admitted while included usage remains may run past it, and a `one-trial` trial may run when
+the login cannot tell. `paidUsage` restricts which calls may start; it does not cap paid
+usage at zero.
+
+A listing Agent Type's turns report these `rate_limit_event` windows. The `.v6` Agent is a
+later release; `.v5` does not report these limits or list `account-home.v2`.
+
+| Stream `rateLimitType` | Window ID | Minutes | Scope |
+| --- | --- | --- | --- |
+| `five_hour` | `claude/all/300m` | 300 | null |
+| `seven_day` | `claude/all/10080m` | 10080 | null |
+| `seven_day_opus` | `claude/opus/10080m` | 10080 | opus |
+| `seven_day_sonnet` | `claude/sonnet/10080m` | 10080 | sonnet |
+| `overage` | No window | — | — |
+
+The allowed keys are those four IDs, `claude/all/*`, `claude/opus/*`, `claude/sonnet/*`,
+`claude/*` and `default`. Each threshold merges independently: exact ID, then that scope's
+wildcard, then `claude/*`, then `default`. Thus `claude/opus/*: {refuseAt: 85}` inherits
+`default`'s `warnAt: 80`. Reports escape keys as JSON Pointers: that refusal's pointer is
+`/admission/windows/claude~1opus~1*/refuseAt`.
+
+The stream field map is fixed. `usageAllowed` is true on `allowed` and `allowed_warning`,
+false on `rejected`, otherwise null. `usedPercent` is `utilization` times 100.
+`paidUsage.inUse` is true only from raw `isUsingOverage: true`, an `overage` event, or
+`rejected` with `overageStatus` `allowed` or `allowed_warning`; it is false only from raw
+`isUsingOverage: false`. `paidUsage.possible` comes from `overageEnabled` where given, and
+is false on `errorCode` `credits_required`. `paidUsage.resetsAt` comes from
+`overageResetsAt`, or an `overage` event's `resetsAt`. No missing signal is inferred.
+No account, plan, amount, balance, credit, currency or raw client text enters a limits or
+admission report. In particular, `group`, `is_active`, `used_credits`, `monthly_limit` and
+`currency` are never copied into an output or diagnostic. Stream `utilization` is used only
+for its percentage, never copied as an amount.
+
+A window stands while current or until its future reset, even if its observation is old:
+its used share does not fall before reset. A window with `state: unknown` decides nothing.
+The first applicable row below decides. Among qualifying windows the latest reset wins;
+null is latest, and equal resets choose the lowest ID. A current `inUse: true` also means
+paid usage is possible for row 2, without inventing a `possible` field in the report.
+
+| Row and reason | Condition and answer | Refusal lifts |
+| --- | --- | --- |
+| 1 `paid-from-first-token` | That billing with `paidUsage` other than `allow`: no. | `lever-change` |
+| 2 `paid-possible` | `refuse-if-possible` and current `possible` or `inUse` true: no. | `newer-report` |
+| 3 `paid-in-use` | `refuse` and current `inUse` true: no. | `at-time` at a future reset, else `newer-report` |
+| 4 `included-spent` | `refuse` or `refuse-if-possible` and current included usage false, or a standing window reached or at least 100%: no. | `at-time` at the deciding window's reset, else `newer-report` |
+| 5 `threshold` | A standing window at or above its merged `refuseAt`: no. | `at-time` at its reset, else `newer-report` |
+| 6 `cannot-tell` | A needed signal is missing or stale, a non-reached window with `refuseAt` has no percentage, or `windowsOmitted` is given with a default `refuseAt`: `whenUnknown` decides. `refuse-if-possible` needs a current `possible`. | A no: `newer-report`; a yes: null |
+| 7 `warning` | A standing window at or above its merged `warnAt`: yes. | null |
+| 8 `within-levers` | Otherwise: yes. | null |
+
+Under `allow`, spent included usage alone refuses nothing, whether `possible` is true or
+false; rows 5 through 8 still decide. A reached window still refuses at row 5 if its merged
+`refuseAt` applies. A null signal is no answer. For row 6, `cannotTell` is `never-observed`
+when limits are unknown, `stale` when a needed value was given but is no longer current, or
+`not-reported` otherwise. This half never reports `read-failed` or `read-timed-out`.
+
+The one-trial spell's key is `signals.usageAllowed.observedAt`, or null. Under `one-trial`,
+row 6 admits a single-use trial with validity 0 unless `previous` is a `cannot-tell` report
+at `/admission/whenUnknown` with value `one-trial` and that same key. Then it says no, lifting
+on a newer report in either `usageRead` mode. A newer included-usage observation starts a new
+spell. A read never ends a one-trial no, since it gives no `usageAllowed` signal.
+
+`previous` is the newest report, ended or single-use included. A row 2–5 refusal lifting on
+`newer-report` holds while its deciding window or signal still has that observation time.
+It decides as if current, never lapsing to a trial or to fine. A newer observation decides
+as usual. An `at-time` refusal is not held and lifts at its reset. When a control stores a
+lever change, the login's report ends (IFC-054), and the next ask decides afresh in the order
+above.
+
+Validity is in seconds, clamped to 1 through 604800 except for a trial's 0. Rows 7 and 8 use
+S × 60 minus the included-usage observation's age. `at-time` uses seconds to reset. Other
+row 2–5 refusals use S × 60 minus the deciding observation's age, or S × 60 for a held
+refusal. Rows 1 and 6 use S × 60. `observedAt` is null for row 1, the deciding signal or
+window's time for rows 2–5 and 7, included usage's time for row 8, and the spell key for
+row 6. The source method is `levers` for row 1, otherwise `limits`, with client null.
+`paidUsage` keeps the newest reported `possible` and `inUse`, and the latter's reset if
+present, otherwise the former's; missing values are null. The engine keeps the report in
+the hook's end record (IFC-054).
+
+Tune through an Interface's Conduit from the `admission` template, never an Agent's
+(DEC-119). `set-admission` accepts `levers` and `revision`, starts no process, reads and
+writes no file and keeps no copy. Its fixed successful text is:
+
+> Usage levers accepted; this implementation stores no values.
+
+Until the engine's storing of a control's values (REV-007) is built, `set-admission` stores
+nothing; the levers change only by replacing the login. Invalid control arguments are
+invalid parameters. An unreadable hook input fails with `Cannot read admission input.` and
+no report, quoting none of the input.
+
+On two machines, declare one login per machine from one template, each with its own levers
+and report (DEC-121). Both refer to the account's own usage; a control tunes one login.
+A seat whose extra usage is on with no monthly limit of its own states `paidUsage`
+`refuse` or `refuse-if-possible`, never `allow`. `refuse` lets the seat run on included usage
+and refuses once its reports show included usage spent (row 4) or paid usage in use (row 3).
+Given a current observation of enabled extra usage, `refuse-if-possible` refuses every call
+on such a seat, even while included usage remains, because paid usage is always possible
+there. Newer observations of enabled extra usage give the same refusal. A turn past included
+usage there bills credits with no cap of the seat's own.
+
 ## The .v3 Agent
 
 Set `config.login` on a `claude-code.v3` Agent to its `account-home.v1` Resource. Use the
@@ -829,3 +967,12 @@ Resource without another sign-in.
 Install the 0.2.5 archive, move the project pin to its version and digest, and replace each
 Agent that should check its client. A Claude Code `.v4` Agent replaced by a `.v5` Agent
 with the same `login` does not sign in again.
+
+## Moving to 0.2.6
+
+After both halves merge, install the archive and move the pin. A login on `account-home.v1`
+keeps working, unchecked, and its status says so. To guard one, register it under
+`account-home.v2` with its required levers and sign it in once more at the sitting (DEC-124).
+Then register its Agents under a Type listing `account-home.v2`. No Type of 0.2.6 does;
+`claude-code.v5` naming this login is invalid under CTR-015. The `.v6` Agent follows in a
+later release.

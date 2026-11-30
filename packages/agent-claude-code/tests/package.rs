@@ -74,6 +74,10 @@ fn standard_conduit_templates_keep_their_operations() {
             "- claude-code.v3",
             "- claude-code.v4",
             "- claude-code.v5",
+            "- set-admission.v1",
+            "- admission-controls.v1",
+            "- admission",
+            "- account-home.v2",
         ]),
         "template exports must immediately precede the new Types"
     );
@@ -235,4 +239,105 @@ fn claude_code_v5_keeps_its_shape() {
             &format!("      '{setup}': setup\n      '{retire}': retire"),
         );
     assert_eq!(v5.trim_end(), expected.trim_end());
+}
+
+const ADMISSION_LEVERS: &str = r#"      admission:
+        type: object
+        properties:
+          billing: {enum: [included, paid-from-first-token]}
+          paidUsage: {enum: [allow, refuse, refuse-if-possible]}
+          whenUnknown: {enum: [refuse, one-trial, admit]}
+          staleAfterMinutes: {type: integer, minimum: 1, maximum: 1440}
+          usageRead: {enum: [never, when-stale]}
+          windows:
+            type: object
+            propertyNames: {pattern: '^(default|claude/\*|claude/(all|opus|sonnet)/\*|claude/all/300m|claude/(all|opus|sonnet)/10080m)$'}
+            additionalProperties:
+              type: object
+              properties:
+                warnAt: {type: number, exclusiveMinimum: 0, maximum: 100}
+                refuseAt: {type: number, exclusiveMinimum: 0, maximum: 100}
+              minProperties: 1
+              additionalProperties: false
+        required: [billing, paidUsage, whenUnknown, staleAfterMinutes, usageRead, windows]
+        additionalProperties: false
+        if: {properties: {whenUnknown: {const: admit}}, required: [whenUnknown]}
+        then: {properties: {paidUsage: {const: allow}}}
+"#;
+
+#[test]
+fn account_home_v2_keeps_its_shape() {
+    let contracts = include_str!("../contracts.yaml");
+    let document = |name: &str| {
+        contracts
+            .split("\n---\n")
+            .find(|doc| doc.lines().any(|line| line == format!("  name: {name}")))
+            .unwrap_or_else(|| panic!("missing document {name}"))
+    };
+    let addition = "    It states `admission`: the engine decides each call that starts model work on an Agent\n    of it on its admission hook's current report, and asks the hook, with the levers at\n    `admission`, when none is current (CTR-015, PND-016). The hook decides from the usage its\n    Agents' turns reported and, under `usageRead: when-stale`, from one `/usage` read in the\n    account home that starts no model work. The README gives the levers, the decision order\n    and the read.\n";
+    let expected = document("account-home.v1")
+        .replace("account-home.v1", "account-home.v2")
+        .replace("\nspec:", &format!("\n{addition}spec:"))
+        .replace("    required: [account]", &format!("{ADMISSION_LEVERS}    required: [account, admission]"))
+        .replace("  implementation:", "  - 'github.com/shrav-k/conduit/core#admission-hook.v1'\n  implementation:")
+        .replace("'#login'", "'#login-v2'")
+        .replace("  records:", "    'github.com/shrav-k/conduit/core#admission-hook.v1': '#login-v2'\n    '#set-admission.v1': '#login-v2'\n  admission: {levers: /admission, control: '#set-admission.v1'}\n  controls: ['#set-admission.v1']\n  offers: ['#admission-controls.v1']\n  records:");
+    assert_eq!(document("account-home.v2").trim_end(), expected.trim_end());
+    assert!(!ADMISSION_LEVERS.contains("default:"));
+    assert_eq!(
+        document("set-admission.v1").trim_end(),
+        r#"apiVersion: github.com/shrav-k/conduit/v0
+kind: Operation
+metadata:
+  name: set-admission.v1
+  description: >-
+    Set this login's usage levers at `/admission` (CTR-015, REV-007). A value stored
+    there ends the login's report (IFC-054). No Agent may hold it (DEC-119).
+spec:
+  startsModelWork: false
+  changes: {levers: /admission}
+  inputSchema:
+    type: object
+    properties:
+      levers: {type: object}
+      revision: {$ref: github.com/shrav-k/conduit/core#revision.v1}
+    required: [levers, revision]
+    additionalProperties: false"#
+    );
+    assert_eq!(
+        document("admission-controls.v1").trim_end(),
+        r#"apiVersion: github.com/shrav-k/conduit/v0
+kind: Capability
+metadata:
+  name: admission-controls.v1
+spec:
+  operations: ['#set-admission.v1']"#
+    );
+    assert_eq!(
+        document("admission").trim_end(),
+        r#"apiVersion: github.com/shrav-k/conduit/v0
+kind: Conduit
+metadata:
+  name: admission
+spec:
+  capability: '#admission-controls.v1'
+  operations: ['#set-admission.v1']"#
+    );
+    let manifest = include_str!("../conduit.yaml");
+    assert!(
+        manifest
+            .split_once("implementations:")
+            .unwrap()
+            .0
+            .ends_with(
+                "- set-admission.v1\n- admission-controls.v1\n- admission\n- account-home.v2\n"
+            )
+    );
+    let login = manifest.split_once("  login:\n").unwrap().1;
+    let (v1, rest) = login.split_once("  login-v2:\n").unwrap();
+    let v2 = rest.split_once("  wrapper-v3:\n").unwrap().0;
+    let expected = v1.replace("--login-resource]", "--admission-login-resource]")
+        .replace("    command:", "    - 'github.com/shrav-k/conduit/core#admission-hook.v1'\n    - '#set-admission.v1'\n    command:")
+        + "      'github.com/shrav-k/conduit/core#admission-hook.v1': admission\n      '#set-admission.v1': set-admission\n";
+    assert_eq!(v2, expected);
 }

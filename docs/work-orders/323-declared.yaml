@@ -1,0 +1,82 @@
+- name: Claude Code package copies and pins move to 0.2.6
+  kind: fixture
+  cases: [registration-live-agents]
+  paths:
+  - conformance/language/registration/live-agents/fixture.json
+  - engine/examples/s1/conduit.yaml
+  - conformance/fixtures/agents/agent-claude-code/conduit.yaml
+  - conformance/fixtures/agents/agent-claude-code/contracts.yaml
+  - conformance/fixtures/agents/agent-claude-code/contracts.tar.gz
+- name: Claude Code archive moves to 0.2.6 in registration-agent-v2-packages
+  kind: fixture
+  cases: [registration-agent-v2-packages]
+  paths:
+  - conformance/fixtures/agents/agent-claude-code/contracts.tar.gz
+  - conformance/language/registration/agent-v2-packages/claude-code-install.json
+- name: Claude Code archive and pin move to 0.2.6 in account binding
+  kind: fixture
+  cases: [registration-agent-v2-account-binding]
+  paths:
+  - conformance/fixtures/agents/agent-claude-code/contracts.tar.gz
+  - conformance/language/registration/agent-v2-account-binding/claude-code-install.json
+  - conformance/language/registration/agent-v2-account-binding/conduit.json
+- name: installed Claude Code package version moves to 0.2.6
+  kind: expectation
+  operation: replace
+  cases: [registration-agent-v2-packages, registration-agent-v2-account-binding]
+  paths: ['/steps/*/expect/state/installed_packages/*/package/version']
+  before: '0.2.5'
+  after: '0.2.6'
+- name: installed Claude Code digest moves with its version
+  kind: expectation
+  operation: replace
+  cases: [registration-agent-v2-packages, registration-agent-v2-account-binding]
+  paths: ['/steps/*/expect/state/installed_packages/*/package/digest']
+- name: Claude Code gains the admission control
+  kind: expectation
+  operation: add
+  cases: [registration-agent-v2-packages]
+  paths: ['/steps/*/expect/reply/package/project/documents/11/kind']
+  after: Operation
+- name: admission control name
+  kind: expectation
+  operation: add
+  cases: [registration-agent-v2-packages]
+  paths: ['/steps/*/expect/reply/package/project/documents/11/metadata/name']
+  after: set-admission.v1
+- name: Claude Code gains the admission capability
+  kind: expectation
+  operation: add
+  cases: [registration-agent-v2-packages]
+  paths: ['/steps/*/expect/reply/package/project/documents/12/kind']
+  after: Capability
+- name: admission capability name
+  kind: expectation
+  operation: add
+  cases: [registration-agent-v2-packages]
+  paths: ['/steps/*/expect/reply/package/project/documents/12/metadata/name']
+  after: admission-controls.v1
+- name: Claude Code gains the admission template
+  kind: expectation
+  operation: add
+  cases: [registration-agent-v2-packages]
+  paths: ['/steps/*/expect/reply/package/project/documents/13/kind']
+  after: Conduit
+- name: admission template name
+  kind: expectation
+  operation: add
+  cases: [registration-agent-v2-packages]
+  paths: ['/steps/*/expect/reply/package/project/documents/13/metadata/name']
+  after: admission
+- name: Claude Code gains the guarded login Type
+  kind: expectation
+  operation: add
+  cases: [registration-agent-v2-packages]
+  paths: ['/steps/*/expect/reply/package/project/documents/14/kind']
+  after: Type
+- name: guarded login Type name
+  kind: expectation
+  operation: add
+  cases: [registration-agent-v2-packages]
+  paths: ['/steps/*/expect/reply/package/project/documents/14/metadata/name']
+  after: account-home.v2

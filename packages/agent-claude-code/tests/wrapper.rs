@@ -5155,3 +5155,799 @@ async fn setup_probe_stops_the_launcher_and_its_child() {
         "version probe left a scripted child or launcher running"
     );
 }
+
+fn seat_levers() -> Value {
+    json!({"billing":"included","paidUsage":"refuse","whenUnknown":"one-trial",
+        "staleAfterMinutes":60,"usageRead":"never",
+        "windows":{"default":{"warnAt":80,"refuseAt":90},"claude/opus/*":{"refuseAt":85}}})
+}
+
+fn admission_time(offset: i64) -> String {
+    let seconds = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs() as i64
+        + offset;
+    let mut time: libc::tm = unsafe { std::mem::zeroed() };
+    unsafe { libc::gmtime_r(&seconds, &mut time) };
+    format!(
+        "{:04}-{:02}-{:02}T{:02}:{:02}:{:02}Z",
+        time.tm_year + 1900,
+        time.tm_mon + 1,
+        time.tm_mday,
+        time.tm_hour,
+        time.tm_min,
+        time.tm_sec
+    )
+}
+
+fn admission_signal(value: bool, at: &str) -> Value {
+    json!({"value":value,"observedAt":at,"source":"records/observation",
+        "instance":{"id":"resource-test","kind":"Resource","name":"login"},"invocation":"invocation-test"})
+}
+
+fn admission_limits(at: &str, allowed: bool) -> Value {
+    json!({"state":"observed","windows":[],"newest":{
+        "observedAt":at,"source":"records/observation","instance":{"id":"resource-test","kind":"Resource","name":"login"},
+        "invocation":"invocation-test","usageAllowed":allowed},
+        "signals":{"usageAllowed":admission_signal(allowed, at)}})
+}
+
+fn admission_window(id: &str, at: &str, percent: Value, reset: Value) -> Value {
+    json!({"id":id,"windowMinutes":10080,"usedPercent":percent,"resetsAt":reset,
+        "state":"allowed","scope":null,"observedAt":at,"source":"records/observation",
+        "instance":{"id":"resource-test","kind":"Resource","name":"login"},"invocation":"invocation-test"})
+}
+
+// Restates admission-report.v1's required members, enums and five conditional rules.
+fn assert_admission_schema(report: &Value) {
+    let members = [
+        "admit",
+        "reason",
+        "lever",
+        "window",
+        "paidUsage",
+        "cannotTell",
+        "lifts",
+        "observedAt",
+        "source",
+        "validForSeconds",
+        "singleUse",
+    ];
+    assert_eq!(report.as_object().unwrap().len(), members.len());
+    for key in members {
+        assert!(report.get(key).is_some(), "missing {key}");
+    }
+    let admit = report["admit"].as_bool().unwrap();
+    let reason = report["reason"].as_str().unwrap();
+    assert!(
+        [
+            "within-levers",
+            "warning",
+            "cannot-tell",
+            "included-spent",
+            "paid-in-use",
+            "paid-possible",
+            "paid-from-first-token",
+            "threshold"
+        ]
+        .contains(&reason)
+    );
+    assert!(
+        [
+            json!(null),
+            json!("at-time"),
+            json!("newer-report"),
+            json!("lever-change")
+        ]
+        .contains(&report["lifts"])
+    );
+    assert!(
+        [
+            json!(null),
+            json!("never-observed"),
+            json!("not-reported"),
+            json!("stale"),
+            json!("read-failed"),
+            json!("read-timed-out")
+        ]
+        .contains(&report["cannotTell"])
+    );
+    if admit {
+        assert!(["within-levers", "warning", "cannot-tell"].contains(&reason));
+        assert!(report["lifts"].is_null());
+    } else {
+        assert!(!["within-levers", "warning"].contains(&reason));
+        assert!(report["lifts"].is_string());
+    }
+    if reason == "within-levers" {
+        assert!(report["lever"].is_null());
+    } else {
+        assert_eq!(report["lever"].as_object().unwrap().len(), 2);
+        assert!(
+            report["lever"]["pointer"]
+                .as_str()
+                .unwrap()
+                .starts_with("/admission/")
+        );
+        assert!(
+            report["lever"]["value"].is_string()
+                || report["lever"]["value"].is_number()
+                || report["lever"]["value"].is_boolean()
+        );
+    }
+    if ["threshold", "warning"].contains(&reason) {
+        assert!(report["window"].is_object());
+    }
+    if !report["window"].is_null() {
+        let w = &report["window"];
+        assert_eq!(w.as_object().unwrap().len(), 3);
+        assert!(w["id"].as_str().unwrap().starts_with("claude/"));
+        assert!(w["usedPercent"].is_null() || w["usedPercent"].as_f64().unwrap() >= 0.0);
+        assert!(w["resetsAt"].is_null() || w["resetsAt"].is_string());
+    }
+    assert_eq!(report["cannotTell"].is_string(), reason == "cannot-tell");
+    let seconds = report["validForSeconds"].as_u64().unwrap();
+    assert!(seconds <= 604800);
+    if report["singleUse"].as_bool().unwrap() {
+        assert!(admit);
+        assert_eq!(seconds, 0);
+    } else {
+        assert!(seconds >= 1);
+    }
+    assert_eq!(report["paidUsage"].as_object().unwrap().len(), 3);
+    for key in ["possible", "inUse"] {
+        assert!(report["paidUsage"][key].is_null() || report["paidUsage"][key].is_boolean());
+    }
+    assert!(
+        report["paidUsage"]["resetsAt"].is_null() || report["paidUsage"]["resetsAt"].is_string()
+    );
+    assert!(report["observedAt"].is_null() || report["observedAt"].is_string());
+    assert_eq!(report["source"].as_object().unwrap().len(), 2);
+    assert!(report["source"]["method"].is_string());
+    assert!(report["source"]["client"].is_null());
+}
+
+fn admission_expected(
+    reason: &str,
+    at: Value,
+    lever: Value,
+    window: Value,
+    lifts: Value,
+    seconds: u64,
+) -> Value {
+    json!({"admit":(["within-levers","warning"].contains(&reason)),"reason":reason,
+        "lever":lever,"window":window,"paidUsage":{"possible":null,"inUse":null,"resetsAt":null},
+        "cannotTell":null,"lifts":lifts,"observedAt":at,
+        "source":{"method":if reason == "paid-from-first-token" {"levers"} else {"limits"},"client":null},
+        "validForSeconds":seconds,"singleUse":false})
+}
+
+fn admission_lever(pointer: &str, value: Value) -> Value {
+    json!({"pointer":format!("/admission/{pointer}"),"value":value})
+}
+fn admission_deciding_window(w: &Value) -> Value {
+    json!({"id":w["id"],"usedPercent":w["usedPercent"],"resetsAt":w["resetsAt"]})
+}
+
+async fn check_admission(
+    wrapper: &mut LoginTestWrapper,
+    levers: &Value,
+    limits: &Value,
+    previous: Value,
+    mut expected: Value,
+) -> Value {
+    let seconds = || {
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_secs_f64()
+    };
+    let parse = |value: &Value| {
+        let text = std::ffi::CString::new(value.as_str().unwrap()).unwrap();
+        let mut tm: libc::tm = unsafe { std::mem::zeroed() };
+        assert!(
+            !unsafe { libc::strptime(text.as_ptr(), c"%Y-%m-%dT%H:%M:%SZ".as_ptr(), &mut tm) }
+                .is_null()
+        );
+        unsafe { libc::timegm(&mut tm) as f64 }
+    };
+    let stated = expected["validForSeconds"].as_u64().unwrap();
+    let expiry = if expected["lifts"] == "at-time" {
+        Some(parse(if expected["window"].is_null() {
+            &expected["paidUsage"]["resetsAt"]
+        } else {
+            &expected["window"]["resetsAt"]
+        }))
+    } else if stated == 3480 {
+        Some(parse(&expected["observedAt"]) + 3600.0)
+    } else {
+        None
+    };
+    let before = seconds();
+    let reply = wrapper
+        .call(
+            "admission",
+            json!({"levers":levers,"limits":limits,"previous":previous}),
+        )
+        .await;
+    let report = &reply["structuredContent"]["admission"];
+    assert_admission_schema(report);
+    let validity = report["validForSeconds"].as_u64().unwrap();
+    let after = seconds();
+    let remaining = |expiry: f64, now: f64| (expiry - now).floor().clamp(1.0, 604800.0) as u64;
+    let upper = expiry.map_or(stated, |t| remaining(t, before));
+    let lower = expiry.map_or(stated, |t| remaining(t, after));
+    assert!(
+        (lower..=upper).contains(&validity),
+        "validity {validity}, expected {upper}"
+    );
+    expected["validForSeconds"] = json!(validity);
+    assert_eq!(*report, expected);
+    assert_eq!(reply["isError"], false);
+    assert_eq!(
+        reply["content"],
+        json!([{"type":"text","text":json!({"admission":expected}).to_string()}])
+    );
+    assert!(reply.get("_meta").is_none());
+    report.clone()
+}
+
+async fn close_admission(wrapper: LoginTestWrapper, c: &Config) {
+    for file in [
+        "statuses.jsonl",
+        "logins.jsonl",
+        "logouts.jsonl",
+        "args.json",
+        "events.jsonl",
+        "evidence.json",
+        "client-started",
+    ] {
+        assert!(!c.cwd.join(file).exists(), "a client started");
+    }
+    tokio::time::timeout(Duration::from_secs(30), wrapper.close())
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn admission_login_lists_its_tools_and_tunes_by_control() {
+    let parent = tempfile::tempdir().unwrap();
+    let c = config(parent.path(), false, false);
+    for (mode, guarded) in [
+        ("--login-resource", false),
+        ("--admission-login-resource", true),
+    ] {
+        let mut wrapper = LoginTestWrapper::start(&c, Some(mode), None).await;
+        let reply = wrapper.request("tools/list", json!({})).await;
+        let mut names: Vec<_> = reply["result"]["tools"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|t| t["name"].as_str().unwrap())
+            .collect();
+        names.sort_unstable();
+        assert_eq!(
+            names,
+            if guarded {
+                vec![
+                    "account",
+                    "admission",
+                    "retire",
+                    "set-admission",
+                    "sign-in",
+                    "sign-out",
+                ]
+            } else {
+                vec!["account", "retire", "sign-in", "sign-out"]
+            }
+        );
+        if guarded {
+            let home = c.state_dir.as_ref().unwrap().join("account-home");
+            let before = if home.exists() {
+                entry_names(&home)
+            } else {
+                vec![]
+            };
+            let reply = wrapper
+                .call(
+                    "set-admission",
+                    json!({"levers":seat_levers(),"revision":"revision-test"}),
+                )
+                .await;
+            assert_eq!(reply["isError"], false);
+            assert_eq!(
+                reply["content"],
+                json!([{"type":"text","text":"Usage levers accepted; this implementation stores no values."}])
+            );
+            let after = if home.exists() {
+                entry_names(&home)
+            } else {
+                vec![]
+            };
+            assert_eq!(before, after);
+            let invalid = wrapper
+                .request(
+                    "tools/call",
+                    json!({"name":"set-admission","arguments":{"revision":"revision-test"}}),
+                )
+                .await;
+            assert_eq!(invalid["error"]["code"], -32602);
+            let unreadable = wrapper
+                .call("admission", json!({"levers":"unreadable"}))
+                .await;
+            assert_eq!(unreadable["isError"], true);
+            assert_eq!(
+                unreadable["content"],
+                json!([{"type":"text","text":"Cannot read admission input."}])
+            );
+            assert!(unreadable.get("structuredContent").is_none());
+        }
+        close_admission(wrapper, &c).await;
+    }
+}
+
+#[tokio::test]
+async fn admission_hook_decides_in_the_readme_order() {
+    let parent = tempfile::tempdir().unwrap();
+    let c = config(parent.path(), false, false);
+    let mut wrapper = LoginTestWrapper::start(&c, Some("--admission-login-resource"), None).await;
+    let at = admission_time(-120);
+    let old = admission_time(-10800);
+    let reset = admission_time(1800);
+    let base = seat_levers();
+    let normal = admission_limits(&at, true);
+    let mut levers = base.clone();
+    levers["billing"] = json!("paid-from-first-token");
+    check_admission(
+        &mut wrapper,
+        &levers,
+        &normal,
+        Value::Null,
+        admission_expected(
+            "paid-from-first-token",
+            Value::Null,
+            admission_lever("billing", json!("paid-from-first-token")),
+            Value::Null,
+            json!("lever-change"),
+            3600,
+        ),
+    )
+    .await;
+    for (policy, signal, reason) in [
+        ("refuse-if-possible", "possible", "paid-possible"),
+        ("refuse-if-possible", "inUse", "paid-possible"),
+        ("refuse", "inUse", "paid-in-use"),
+    ] {
+        let mut levers = base.clone();
+        levers["paidUsage"] = json!(policy);
+        let mut limits = normal.clone();
+        limits["signals"]["paidUsage"][signal] = admission_signal(true, &at);
+        limits["signals"]["paidUsage"][signal]["resetsAt"] = json!(reset);
+        let mut expected = admission_expected(
+            reason,
+            json!(at),
+            admission_lever("paidUsage", json!(policy)),
+            Value::Null,
+            json!(if reason == "paid-in-use" {
+                "at-time"
+            } else {
+                "newer-report"
+            }),
+            if reason == "paid-in-use" { 1800 } else { 3480 },
+        );
+        expected["paidUsage"][signal] = json!(true);
+        expected["paidUsage"]["resetsAt"] = json!(reset);
+        check_admission(&mut wrapper, &levers, &limits, Value::Null, expected).await;
+    }
+    let mut limits = normal.clone();
+    let mut window = admission_window("claude/all/10080m", &old, json!(100), json!(reset));
+    window["state"] = json!("reached");
+    limits["windows"] = json!([window]);
+    check_admission(
+        &mut wrapper,
+        &base,
+        &limits,
+        Value::Null,
+        admission_expected(
+            "included-spent",
+            json!(old),
+            admission_lever("paidUsage", json!("refuse")),
+            admission_deciding_window(&window),
+            json!("at-time"),
+            1800,
+        ),
+    )
+    .await;
+    for possible in [true, false] {
+        let mut levers = base.clone();
+        levers["paidUsage"] = json!("allow");
+        levers["windows"] = json!({});
+        let mut limits = admission_limits(&at, false);
+        limits["signals"]["paidUsage"]["possible"] = admission_signal(possible, &at);
+        limits["signals"]["paidUsage"]["possible"]["resetsAt"] = Value::Null;
+        let mut expected = admission_expected(
+            "within-levers",
+            json!(at),
+            Value::Null,
+            Value::Null,
+            Value::Null,
+            3480,
+        );
+        expected["paidUsage"]["possible"] = json!(possible);
+        check_admission(&mut wrapper, &levers, &limits, Value::Null, expected).await;
+    }
+    for (percent, reason, key, lifts) in [
+        (
+            86,
+            "threshold",
+            "claude~1opus~1*/refuseAt",
+            json!("newer-report"),
+        ),
+        (82, "warning", "default/warnAt", Value::Null),
+    ] {
+        let window = admission_window("claude/opus/10080m", &at, json!(percent), Value::Null);
+        let mut limits = normal.clone();
+        limits["windows"] = json!([window]);
+        check_admission(
+            &mut wrapper,
+            &base,
+            &limits,
+            Value::Null,
+            admission_expected(
+                reason,
+                json!(at),
+                admission_lever(
+                    &format!("windows/{key}"),
+                    json!(if percent == 86 { 85 } else { 80 }),
+                ),
+                admission_deciding_window(&window),
+                lifts,
+                3480,
+            ),
+        )
+        .await;
+    }
+    let mut limits = normal.clone();
+    window["state"] = json!("unknown");
+    limits["windows"] = json!([window]);
+    check_admission(
+        &mut wrapper,
+        &base,
+        &limits,
+        Value::Null,
+        admission_expected(
+            "within-levers",
+            json!(at),
+            Value::Null,
+            Value::Null,
+            Value::Null,
+            3480,
+        ),
+    )
+    .await;
+    let stale = admission_time(-3660);
+    let mut null_window = normal.clone();
+    null_window["windows"] = json!([admission_window(
+        "claude/all/10080m",
+        &at,
+        Value::Null,
+        Value::Null
+    )]);
+    let mut omitted = normal.clone();
+    omitted["newest"]["windowsOmitted"] = json!(1);
+    let mut stale_possible = normal.clone();
+    stale_possible["signals"]["paidUsage"]["possible"] = admission_signal(false, &stale);
+    stale_possible["signals"]["paidUsage"]["possible"]["resetsAt"] = Value::Null;
+    for (limits, cause, policy, observed, possible) in [
+        (
+            json!({"state":"unknown","windows":[]}),
+            "never-observed",
+            "refuse",
+            Value::Null,
+            Value::Null,
+        ),
+        (
+            null_window,
+            "not-reported",
+            "refuse",
+            json!(at),
+            Value::Null,
+        ),
+        (omitted, "not-reported", "refuse", json!(at), Value::Null),
+        (
+            admission_limits(&stale, true),
+            "stale",
+            "refuse",
+            json!(stale),
+            Value::Null,
+        ),
+        (
+            stale_possible,
+            "stale",
+            "refuse-if-possible",
+            json!(at),
+            json!(false),
+        ),
+    ] {
+        let mut levers = base.clone();
+        levers["whenUnknown"] = json!("refuse");
+        levers["paidUsage"] = json!(policy);
+        let mut expected = admission_expected(
+            "cannot-tell",
+            observed,
+            admission_lever("whenUnknown", json!("refuse")),
+            Value::Null,
+            json!("newer-report"),
+            3600,
+        );
+        expected["cannotTell"] = json!(cause);
+        expected["paidUsage"]["possible"] = possible;
+        check_admission(&mut wrapper, &levers, &limits, Value::Null, expected).await;
+    }
+    // A reached window refuses at its threshold even if its percentage was not reported.
+    let mut levers = base.clone();
+    levers["paidUsage"] = json!("allow");
+    let mut limits = normal.clone();
+    let mut reached = admission_window("claude/opus/10080m", &at, Value::Null, Value::Null);
+    reached["state"] = json!("reached");
+    limits["windows"] = json!([reached]);
+    check_admission(
+        &mut wrapper,
+        &levers,
+        &limits,
+        Value::Null,
+        admission_expected(
+            "threshold",
+            json!(at),
+            admission_lever("windows/claude~1opus~1*/refuseAt", json!(85)),
+            admission_deciding_window(&reached),
+            json!("newer-report"),
+            3480,
+        ),
+    )
+    .await;
+    // Null resets sort latest; equal resets then choose the lowest ID, independent of input order.
+    let a = admission_window("claude/opus/10080m", &at, json!(95), Value::Null);
+    let b = admission_window("claude/all/10080m", &at, json!(95), Value::Null);
+    let c_window = admission_window("claude/sonnet/10080m", &at, json!(95), json!(reset));
+    limits["windows"] = json!([a, c_window, b]);
+    check_admission(
+        &mut wrapper,
+        &base,
+        &limits,
+        Value::Null,
+        admission_expected(
+            "threshold",
+            json!(at),
+            admission_lever("windows/default/refuseAt", json!(90)),
+            admission_deciding_window(&b),
+            json!("newer-report"),
+            3480,
+        ),
+    )
+    .await;
+    // A malformed observation fails with the fixed text, and never echoes its input.
+    let mut invalid = normal.clone();
+    invalid["signals"]["usageAllowed"]["observedAt"] = json!("unreadable-observation");
+    let reply = wrapper
+        .call(
+            "admission",
+            json!({"levers":base,"limits":invalid,"previous":null}),
+        )
+        .await;
+    assert_eq!(reply["isError"], true);
+    assert_eq!(
+        reply["content"],
+        json!([{"type":"text","text":"Cannot read admission input."}])
+    );
+    assert!(reply.get("structuredContent").is_none());
+    close_admission(wrapper, &c).await;
+}
+
+#[tokio::test]
+async fn admission_hook_grants_one_trial_per_spell() {
+    let parent = tempfile::tempdir().unwrap();
+    let c = config(parent.path(), false, false);
+    let mut wrapper = LoginTestWrapper::start(&c, Some("--admission-login-resource"), None).await;
+    let at = admission_time(-120);
+    let old = admission_time(-7200);
+    let unknown = json!({"state":"unknown","windows":[]});
+    let mut levers = seat_levers();
+    let mut trial = admission_expected(
+        "cannot-tell",
+        Value::Null,
+        admission_lever("whenUnknown", json!("one-trial")),
+        Value::Null,
+        Value::Null,
+        0,
+    );
+    trial["admit"] = json!(true);
+    trial["singleUse"] = json!(true);
+    trial["cannotTell"] = json!("never-observed");
+    let trial = check_admission(&mut wrapper, &levers, &unknown, Value::Null, trial).await;
+    for mode in ["never", "when-stale"] {
+        levers["usageRead"] = json!(mode);
+        let mut no = trial.clone();
+        no["admit"] = json!(false);
+        no["singleUse"] = json!(false);
+        no["lifts"] = json!("newer-report");
+        no["validForSeconds"] = json!(3600);
+        let mut limits = admission_limits(&at, true);
+        limits.as_object_mut().unwrap().remove("signals");
+        limits["newest"]["usageAllowed"] = Value::Null;
+        limits["windows"] = json!([admission_window(
+            "claude/all/300m",
+            &at,
+            json!(10),
+            Value::Null
+        )]);
+        no["cannotTell"] = json!("not-reported");
+        check_admission(&mut wrapper, &levers, &limits, trial.clone(), no).await;
+    }
+    check_admission(
+        &mut wrapper,
+        &levers,
+        &admission_limits(&at, true),
+        trial,
+        admission_expected(
+            "within-levers",
+            json!(at),
+            Value::Null,
+            Value::Null,
+            Value::Null,
+            3480,
+        ),
+    )
+    .await;
+    // Old, unchanged values keep refusals even when their observations are stale.
+    let previous = admission_expected(
+        "included-spent",
+        json!(old),
+        admission_lever("paidUsage", json!("refuse")),
+        Value::Null,
+        json!("newer-report"),
+        3600,
+    );
+    check_admission(
+        &mut wrapper,
+        &levers,
+        &admission_limits(&old, false),
+        previous.clone(),
+        previous.clone(),
+    )
+    .await;
+    check_admission(
+        &mut wrapper,
+        &levers,
+        &admission_limits(&at, true),
+        previous,
+        admission_expected(
+            "within-levers",
+            json!(at),
+            Value::Null,
+            Value::Null,
+            Value::Null,
+            3480,
+        ),
+    )
+    .await;
+    levers["paidUsage"] = json!("allow");
+    levers["whenUnknown"] = json!("admit");
+    let window = admission_window("claude/opus/10080m", &old, json!(86), Value::Null);
+    let mut limits = admission_limits(&old, true);
+    limits["windows"] = json!([window]);
+    let previous = admission_expected(
+        "threshold",
+        json!(old),
+        admission_lever("windows/claude~1opus~1*/refuseAt", json!(85)),
+        admission_deciding_window(&window),
+        json!("newer-report"),
+        3600,
+    );
+    check_admission(
+        &mut wrapper,
+        &levers,
+        &limits,
+        previous.clone(),
+        previous.clone(),
+    )
+    .await;
+    let mut newer = admission_limits(&at, true);
+    newer["windows"] = json!([admission_window(
+        "claude/opus/10080m",
+        &at,
+        json!(10),
+        Value::Null
+    )]);
+    check_admission(
+        &mut wrapper,
+        &levers,
+        &newer,
+        previous,
+        admission_expected(
+            "within-levers",
+            json!(at),
+            Value::Null,
+            Value::Null,
+            Value::Null,
+            3480,
+        ),
+    )
+    .await;
+    close_admission(wrapper, &c).await;
+}
+
+#[tokio::test]
+async fn admission_hook_accepts_integer_valued_json_numbers() {
+    let parent = tempfile::tempdir().unwrap();
+    let c = config(parent.path(), false, false);
+    let mut wrapper = LoginTestWrapper::start(&c, Some("--admission-login-resource"), None).await;
+    let limits = json!({"state":"unknown","windows":[]});
+    let mut expected = admission_expected(
+        "cannot-tell",
+        Value::Null,
+        admission_lever("whenUnknown", json!("one-trial")),
+        Value::Null,
+        Value::Null,
+        0,
+    );
+    expected["admit"] = json!(true);
+    expected["singleUse"] = json!(true);
+    expected["cannotTell"] = json!("never-observed");
+    for minutes in [60_u64, 1, 1440] {
+        let mut levers = seat_levers();
+        levers["staleAfterMinutes"] = json!(minutes);
+        let integer = check_admission(
+            &mut wrapper,
+            &levers,
+            &limits,
+            Value::Null,
+            expected.clone(),
+        )
+        .await;
+        levers["staleAfterMinutes"] = json!(minutes as f64);
+        let decimal = wrapper
+            .call(
+                "admission",
+                json!({"levers":levers,"limits":limits,"previous":null}),
+            )
+            .await;
+        assert_eq!(
+            decimal["isError"], false,
+            "integer-valued decimal must yield a report"
+        );
+        assert_admission_schema(&decimal["structuredContent"]["admission"]);
+        assert_eq!(decimal["structuredContent"], json!({"admission":integer}));
+        assert_eq!(
+            decimal["content"],
+            json!([{"type":"text","text":json!({"admission":integer}).to_string()}])
+        );
+        assert!(decimal.get("_meta").is_none());
+    }
+    for invalid in [
+        json!(60.5),
+        json!(1.5),
+        json!(1439.5),
+        json!(0.0),
+        json!(1441.0),
+        json!(-1.0),
+        json!("60.0"),
+    ] {
+        let mut levers = seat_levers();
+        levers["staleAfterMinutes"] = invalid;
+        let reply = wrapper
+            .call(
+                "admission",
+                json!({"levers":levers,"limits":limits,"previous":null}),
+            )
+            .await;
+        assert_eq!(reply["isError"], true);
+        assert_eq!(
+            reply["content"],
+            json!([{"type":"text","text":"Cannot read admission input."}])
+        );
+        assert!(reply.get("structuredContent").is_none());
+    }
+    close_admission(wrapper, &c).await;
+}

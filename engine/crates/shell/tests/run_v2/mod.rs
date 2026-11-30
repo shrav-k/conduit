@@ -1,8 +1,12 @@
+// Support modules remain usable without a declaration in their including test.
+#[allow(clippy::duplicate_mod)]
+#[path = "../wait_support/mod.rs"]
+mod wait_support;
 use super::{Fixture, deadline, groups, id, invoke, log, outcome, repository, run_part};
 use conduit_core::{Input, packages::bytes_digest, step_owned};
 use conduit_shell::{MissingExecutor, Shell, boundary, local_machine};
 use serde_json::{Value, json};
-use std::{collections::BTreeMap, fs, path::Path, time::Duration};
+use std::{collections::BTreeMap, fs, path::Path};
 
 const ADDRESS: &str = "example.org/test/platform-resource";
 const VERSION: &str = "1.0.0";
@@ -169,7 +173,7 @@ impl Archive {
 fn fixture(run_v2: bool, archive: Option<&Archive>) -> Fixture {
     Fixture::with_store(
         "success",
-        Duration::from_secs(5),
+        wait_support::HANG,
         run_v2,
         |root, shell| match archive {
             Some(archive) => archive.install_legacy(root, shell),
@@ -232,7 +236,7 @@ fn placement_rejects_platform_labels_from_different_pairs() {
 #[test]
 fn run_v2_without_a_url_ends_unknown_without_a_bridge() {
     let archive = Archive::new();
-    let fixture = Fixture::with_store("no-url", Duration::from_secs(5), true, |_, shell| shell);
+    let fixture = Fixture::with_store("no-url", wait_support::HANG, true, |_, shell| shell);
     archive.install(&fixture);
     archive.register(&fixture, Some("provider"));
     let groups_before = groups(&fixture).len();
@@ -269,7 +273,10 @@ fn run_v2_without_a_url_ends_unknown_without_a_bridge() {
         "the shell must launch no bridge without a URL"
     );
     let gate_count = fixture.temp.path().join("gate-count");
-    deadline(|| gate_count.is_file());
+    deadline(
+        "run_v2_without_a_url_ends_unknown_without_a_bridge: gate observation file",
+        || gate_count.is_file(),
+    );
     assert_eq!(fs::read_to_string(gate_count).unwrap().trim(), "0");
 }
 

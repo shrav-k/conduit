@@ -1386,3 +1386,6 @@ pub fn local_machine(mut labels: BTreeMap<String, String>) -> Result<Value> {
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+#[path = "../tests/wait_support/mod.rs"]
+mod wait_support;

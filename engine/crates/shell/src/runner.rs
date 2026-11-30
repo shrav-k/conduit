@@ -2646,7 +2646,9 @@ mod provider {
                         json!({"protocolVersion":value["params"]["protocolVersion"],"capabilities":{},"serverInfo":{"name":"generic-provider","version":"1"}})
                     }
                     "server/discover" => {
-                        wait_for(|| !path.with_extension("wait").exists());
+                        wait_for("generic provider discovery release", || {
+                            !path.with_extension("wait").exists()
+                        });
                         let extensions = if path.with_extension("missing").exists() {
                             json!({})
                         } else {
@@ -2666,15 +2668,13 @@ mod provider {
                 std::io::stdout().flush().unwrap();
             }
         }
-        fn wait_for(condition: impl Fn() -> bool) {
-            let start = Instant::now();
-            while !condition() {
-                assert!(
-                    start.elapsed() < Duration::from_secs(20),
-                    "fixture timed out"
-                );
-                std::thread::sleep(Duration::from_millis(5));
-            }
+        fn wait_for(what: &str, condition: impl Fn() -> bool) {
+            crate::wait_support::until(
+                what,
+                crate::wait_support::HANG,
+                Duration::from_millis(5),
+                condition,
+            );
         }
 
         #[test]
@@ -2727,19 +2727,25 @@ mod provider {
                     .filter_map(|l| serde_json::from_str::<Value>(l).ok())
                     .any(|message| message["method"] == method)
             };
-            wait_for(|| saw(&first, "server/discover"));
+            wait_for("first provider discovery request", || {
+                saw(&first, "server/discover")
+            });
             let old = {
                 // Let the old session answer while holding the run-table lock.
                 // Its successful discovery cannot authorize the replacement.
                 let mut runs = runner.inner.runs.lock().unwrap();
                 let old = runs.get(&target).unwrap().clone();
                 fs::remove_file(first.with_extension("wait")).unwrap();
-                wait_for(|| old.discovery.get().is_some());
+                wait_for("old provider discovery result", || {
+                    old.discovery.get().is_some()
+                });
                 let replacement = runs.remove(&other).unwrap();
                 runs.insert(target.clone(), replacement);
                 old
             };
-            wait_for(|| ticket.try_reply().unwrap().is_some());
+            wait_for("replacement discovery refusal", || {
+                ticket.try_reply().unwrap().is_some()
+            });
             old.group.stop();
             let reply = ticket.try_reply().unwrap().unwrap();
             let prefix = &shell.context.meta_prefix;
@@ -2906,15 +2912,20 @@ pub(crate) mod tests {
             child.stdin.take();
             use tokio::io::AsyncReadExt;
             let mut bytes = String::new();
-            tokio::time::timeout(
-                std::time::Duration::from_secs(5),
+            crate::wait_support::future(
+                "exec child output EOF",
+                crate::wait_support::HANG,
                 child.stdout.take().unwrap().read_to_string(&mut bytes),
             )
             .await
-            .unwrap()
             .unwrap();
             group.stop();
-            let _ = child.wait().await;
+            crate::wait_support::async_child(
+                "exec child to exit after group stop",
+                crate::wait_support::HANG,
+                &mut child,
+            )
+            .await;
             bytes
         })
     }

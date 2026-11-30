@@ -1,6 +1,7 @@
 #![cfg(unix)]
 
 mod package_target;
+mod wait_support;
 
 use package_target::package_target_dir;
 use serde_json::{Value, json};
@@ -16,7 +17,7 @@ use std::{
 };
 use tokio::{
     process::{Child, Command},
-    time::{sleep, timeout},
+    time::sleep,
 };
 use uuid::Uuid;
 
@@ -25,22 +26,19 @@ const CORE: &str = "github.com/shrav-k/conduit/core";
 const FILE: &str = "example.org/conduit/provider-file";
 const GITHUB: &str = "example.org/conduit/github";
 const OUTCOME: &str = "io.github.shrav-k.conduit/outcome";
-const WAIT: Duration = Duration::from_secs(5);
 
 async fn cargo(directory: &Path, args: &[&str]) -> Vec<u8> {
-    let output = timeout(
-        Duration::from_secs(480),
+    let output = wait_support::async_output(
+        "offline package build",
+        wait_support::BUILD_HANG,
         Command::new("cargo")
             .current_dir(directory)
             .envs(package_target_dir(directory).map(|dir| ("CARGO_TARGET_DIR", dir)))
             .env("CARGO_NET_OFFLINE", "true")
             .args(args)
-            .kill_on_drop(true)
-            .output(),
+            .kill_on_drop(true),
     )
-    .await
-    .expect("offline build timed out")
-    .unwrap();
+    .await;
     if !output.status.success() {
         let start = output.stderr.len().saturating_sub(2000);
         panic!(
@@ -157,15 +155,12 @@ impl Fixture<'_> {
     }
 
     async fn cli(&self, verb: &str, args: &[&str]) -> Output {
-        let wait = if verb == "submit" {
-            Duration::from_secs(30)
-        } else {
-            WAIT
-        };
-        let output = timeout(wait, self.command(verb).args(args).output())
-            .await
-            .unwrap_or_else(|_| panic!("conduit {verb} did not finish"))
-            .unwrap();
+        let output = wait_support::async_output(
+            &format!("conduit {verb} child exit"),
+            wait_support::HANG,
+            self.command(verb).args(args),
+        )
+        .await;
         no_marker(&output.stdout, self.marker);
         no_marker(&output.stderr, self.marker);
         output
@@ -198,7 +193,7 @@ impl Fixture<'_> {
             .stderr(fs::File::create(self.home.join("serve.stderr")).unwrap())
             .spawn()
             .unwrap();
-        timeout(Duration::from_secs(20), async {
+        wait_support::future("serve port", wait_support::HANG, async {
             while tokio::net::TcpStream::connect(("127.0.0.1", port))
                 .await
                 .is_err()
@@ -210,8 +205,7 @@ impl Fixture<'_> {
                 sleep(Duration::from_millis(15)).await;
             }
         })
-        .await
-        .expect("serve did not listen");
+        .await;
         child
     }
 }
@@ -475,19 +469,16 @@ async fn github_through_the_engine() {
         0
     );
     assert!(
-        timeout(Duration::from_secs(20), serve.wait())
+        wait_support::async_child("serve child exit", wait_support::HANG, &mut serve)
             .await
-            .expect("serve did not stop")
-            .unwrap()
             .success()
     );
-    timeout(WAIT, async {
+    wait_support::future("stand-in exit", wait_support::HANG, async {
         while unsafe { libc::kill(pid, 0) } == 0 {
             sleep(Duration::from_millis(15)).await;
         }
     })
-    .await
-    .expect("stand-in survived serve");
+    .await;
     scan(&fixture.store, &marker);
     for path in ["serve.stdout", "serve.stderr"] {
         no_marker(&fs::read(fixture.home.join(path)).unwrap(), &marker);
@@ -659,21 +650,18 @@ async fn pull_requests_through_roots_write_conduit() {
         0
     );
     assert!(
-        timeout(Duration::from_secs(20), serve.wait())
+        wait_support::async_child("serve child exit", wait_support::HANG, &mut serve)
             .await
-            .expect("serve did not stop")
-            .unwrap()
             .success()
     );
-    timeout(WAIT, async {
+    wait_support::future("stand-in exit", wait_support::HANG, async {
         for pid in seen.iter().filter_map(|r| r["process"].as_i64()) {
             while unsafe { libc::kill(pid as i32, 0) } == 0 {
                 sleep(Duration::from_millis(15)).await;
             }
         }
     })
-    .await
-    .expect("stand-in survived serve");
+    .await;
     for marker in &markers {
         scan(&fixture.store, marker);
         for name in ["seen", "serve.stdout", "serve.stderr"] {

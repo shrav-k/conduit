@@ -40,9 +40,8 @@ async fn sign_in_wait_end_is_submitted_at_expiry() {
         Utc::now() + chrono::TimeDelta::milliseconds(300),
     );
     assert_eq!(count(), 0);
-    tokio::time::timeout(Duration::from_secs(10), task)
+    wait_support::future("sign-in expiry task to finish", wait_support::HANG, task)
         .await
-        .unwrap()
         .unwrap();
     assert!(started.elapsed() >= Duration::from_millis(250));
     assert_eq!(count(), 1);
@@ -73,10 +72,13 @@ async fn sign_in_wait_end_is_submitted_at_expiry() {
         Utc::now() + chrono::TimeDelta::seconds(10),
     );
     shutdown.cancel();
-    tokio::time::timeout(Duration::from_secs(5), task)
-        .await
-        .unwrap()
-        .unwrap();
+    wait_support::future(
+        "cancelled sign-in expiry task to finish",
+        wait_support::HANG,
+        task,
+    )
+    .await
+    .unwrap();
     assert_eq!(count(), 1);
 }
 
@@ -392,7 +394,7 @@ fn fixed_endpoint_shell_with_config(path: &Path, config: Config) -> Shell {
 async fn ready(url: &str) {
     install_crypto_provider();
     // Binding is a progress condition; the test makes no startup-speed promise.
-    tokio::time::timeout(Duration::from_secs(600), async {
+    wait_support::future("HTTP server to bind", wait_support::HANG, async {
         loop {
             if reqwest::get(url).await.is_ok() {
                 break;
@@ -400,8 +402,7 @@ async fn ready(url: &str) {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
     })
-    .await
-    .expect("server did not bind");
+    .await;
 }
 fn token(shell: &Shell, name: &str) -> String {
     let id = actor(shell, name);
@@ -438,13 +439,16 @@ fn durable_ending(shell: &Shell, reply: &CallToolResult) {
     );
 }
 async fn wait_changes(counter: &AtomicUsize, minimum: usize) {
-    tokio::time::timeout(Duration::from_secs(600), async {
-        while counter.load(Ordering::SeqCst) < minimum {
-            tokio::time::sleep(Duration::from_millis(10)).await;
-        }
-    })
-    .await
-    .unwrap();
+    wait_support::future(
+        "tool-list change notifications",
+        wait_support::HANG,
+        async {
+            while counter.load(Ordering::SeqCst) < minimum {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        },
+    )
+    .await;
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -525,9 +529,8 @@ async fn root_reaches_list_and_lift_unknown_id_over_mcp() {
     assert_eq!(endings[0]["data"]["reason"], "invalid");
 
     stop.cancel();
-    tokio::time::timeout(Duration::from_secs(60), task)
+    wait_support::future("HTTP server task to finish", wait_support::HANG, task)
         .await
-        .unwrap()
         .unwrap()
         .unwrap();
 }
@@ -818,10 +821,13 @@ async fn s1_http_consumers_authority_records_and_private_t7_changes() {
     assert_eq!(closed["isError"], false);
     wait_changes(&changes_a, 1).await;
     assert!(matches!(
-        tokio::time::timeout(Duration::from_secs(600), subscription_a.next())
-            .await
-            .unwrap()
-            .unwrap(),
+        wait_support::future(
+            "closed-conduit tool-list notification",
+            wait_support::HANG,
+            subscription_a.next()
+        )
+        .await
+        .unwrap(),
         Some(ServerNotification::ToolListChangedNotification(_))
     ));
     assert!(
@@ -884,11 +890,14 @@ async fn s1_http_consumers_authority_records_and_private_t7_changes() {
     assert_eq!(setup["isError"], false);
     wait_changes(&changes_a, 2).await;
     assert!(
-        tokio::time::timeout(Duration::from_secs(600), subscription_a.next())
-            .await
-            .unwrap()
-            .unwrap()
-            .is_some()
+        wait_support::future(
+            "restored-conduit tool-list notification",
+            wait_support::HANG,
+            subscription_a.next()
+        )
+        .await
+        .unwrap()
+        .is_some()
     );
     assert!(
         tokio::time::timeout(Duration::from_millis(100), subscription_b.next())
@@ -921,11 +930,14 @@ async fn s1_http_consumers_authority_records_and_private_t7_changes() {
     client_a.cancel().await.unwrap();
     client_b.cancel().await.unwrap();
     stop.cancel();
-    tokio::time::timeout(Duration::from_secs(600), task)
-        .await
-        .unwrap()
-        .unwrap()
-        .unwrap();
+    wait_support::future(
+        "HTTP consumer server task to finish",
+        wait_support::HANG,
+        task,
+    )
+    .await
+    .unwrap()
+    .unwrap();
 }
 fn instance_value(id: &str) -> Value {
     json!({"kind":"instance","id":id})
@@ -992,29 +1004,35 @@ async fn pending_http_completion_and_client_cancellation() {
         .cancel(Some("test cancellation".into()))
         .await
         .unwrap();
-    tokio::time::timeout(Duration::from_secs(600), async {
-        loop {
-            let state = shell.state().unwrap();
-            if state
-                .invocations
-                .iter()
-                .all(|i| i["state"] != "in-progress")
-            {
-                assert!(state.invocations.iter().any(|i| i["state"] == "unknown"));
-                break;
+    wait_support::future(
+        "cancelled invocation to leave in-progress",
+        wait_support::HANG,
+        async {
+            loop {
+                let state = shell.state().unwrap();
+                if state
+                    .invocations
+                    .iter()
+                    .all(|i| i["state"] != "in-progress")
+                {
+                    assert!(state.invocations.iter().any(|i| i["state"] == "unknown"));
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(10)).await;
             }
-            tokio::time::sleep(Duration::from_millis(10)).await;
-        }
-    })
-    .await
-    .unwrap();
+        },
+    )
+    .await;
     client.cancel().await.unwrap();
     stop.cancel();
-    tokio::time::timeout(Duration::from_secs(600), task)
-        .await
-        .unwrap()
-        .unwrap()
-        .unwrap();
+    wait_support::future(
+        "HTTP cancellation server task to finish",
+        wait_support::HANG,
+        task,
+    )
+    .await
+    .unwrap()
+    .unwrap();
 }
 
 const SIGN_IN_URL: &str = concat!(
@@ -1383,26 +1401,29 @@ async fn relayed_sign_in_starts_the_expiry_timer() {
     let prompt = sign_in_prompt(client.call_tool_once(request).await, "first request");
     assert_keyed_sign_in_prompt(&prompt, &login_key);
 
-    let invocation = tokio::time::timeout(Duration::from_secs(4), async {
-        loop {
-            let ended = {
-                let trace = shell.trace.lock().unwrap();
-                trace
-                    .as_ref()
-                    .unwrap()
-                    .iter()
-                    .flat_map(|t| &t.decisions)
-                    .find(|d| d.action == "sign-in-wait-ended" && d.facts["ended"] == true)
-                    .map(|d| d.facts["invocation"].clone())
-            };
-            if let Some(invocation) = ended {
-                break invocation;
+    let invocation = wait_support::future(
+        "relayed sign-in expiry in the trace",
+        wait_support::HANG,
+        async {
+            loop {
+                let ended = {
+                    let trace = shell.trace.lock().unwrap();
+                    trace
+                        .as_ref()
+                        .unwrap()
+                        .iter()
+                        .flat_map(|t| &t.decisions)
+                        .find(|d| d.action == "sign-in-wait-ended" && d.facts["ended"] == true)
+                        .map(|d| d.facts["invocation"].clone())
+                };
+                if let Some(invocation) = ended {
+                    break invocation;
+                }
+                tokio::time::sleep(Duration::from_millis(10)).await;
             }
-            tokio::time::sleep(Duration::from_millis(10)).await;
-        }
-    })
-    .await
-    .expect("the relay did not end sign-in at the timer's expiry");
+        },
+    )
+    .await;
     let state = shell.state().unwrap();
     let ended = state
         .invocations
@@ -2077,39 +2098,42 @@ async fn notification_overflow_closes_legacy_sessions_and_reconnect_delivers() {
         let _ = stream.next().await.unwrap().unwrap();
         let changes = vec![json!({"consumer":actor(&shell,"agent-a")}); 1025];
         executor.tools_changed(&changes).unwrap();
-        tokio::time::timeout(Duration::from_secs(600), async {
-            // Idle expiry must not stand in for overflow cleanup. Keep the
-            // session active while independently draining its notification stream.
-            let keepalive = async {
-                let mut interval = tokio::time::interval(Duration::from_secs(30));
-                loop {
-                    interval.tick().await;
-                    let response = http
-                        .post(url)
-                        .bearer_auth(&a)
-                        .header("accept", "application/json, text/event-stream")
-                        .header("mcp-session-id", &session)
-                        .header("mcp-protocol-version", revision)
-                        .json(&json!({"jsonrpc":"2.0","id":74,"method":"ping"}))
-                        .send()
-                        .await
-                        .unwrap();
-                    // Closure may race the ping; neither response ends the wait.
-                    assert!(matches!(response.status().as_u16(), 200 | 404));
-                    response.bytes().await.unwrap();
-                }
-            };
-            tokio::select! {
-                _ = keepalive => unreachable!(),
-                _ = async {
-                    while let Some(chunk) = stream.next().await {
-                        chunk.unwrap();
+        wait_support::future(
+            "overflowed consumer stream to end",
+            wait_support::HANG,
+            async {
+                // Idle expiry must not stand in for overflow cleanup. Keep the
+                // session active while independently draining its notification stream.
+                let keepalive = async {
+                    let mut interval = tokio::time::interval(Duration::from_secs(30));
+                    loop {
+                        interval.tick().await;
+                        let response = http
+                            .post(url)
+                            .bearer_auth(&a)
+                            .header("accept", "application/json, text/event-stream")
+                            .header("mcp-session-id", &session)
+                            .header("mcp-protocol-version", revision)
+                            .json(&json!({"jsonrpc":"2.0","id":74,"method":"ping"}))
+                            .send()
+                            .await
+                            .unwrap();
+                        // Closure may race the ping; neither response ends the wait.
+                        assert!(matches!(response.status().as_u16(), 200 | 404));
+                        response.bytes().await.unwrap();
                     }
-                } => {}
-            }
-        })
-        .await
-        .unwrap();
+                };
+                tokio::select! {
+                    _ = keepalive => unreachable!(),
+                    _ = async {
+                        while let Some(chunk) = stream.next().await {
+                            chunk.unwrap();
+                        }
+                    } => {}
+                }
+            },
+        )
+        .await;
         let response = http
             .post(url)
             .bearer_auth(&a)
@@ -2221,7 +2245,7 @@ async fn dropped_http_stream_cancels_only_its_invocation_for_every_revision() {
             .clone();
         // No notifications/cancelled or session DELETE is sent: close only this response.
         drop(read);
-        tokio::time::timeout(Duration::from_secs(600), async {
+        wait_support::future("read-response cancellation", wait_support::HANG, async {
             loop {
                 if memory.cancellations.lock().unwrap().len() == index * 2 + 1 {
                     break;
@@ -2229,8 +2253,7 @@ async fn dropped_http_stream_cancels_only_its_invocation_for_every_revision() {
                 tokio::time::sleep(Duration::from_millis(10)).await;
             }
         })
-        .await
-        .unwrap();
+        .await;
         let state = shell.writer.lock().unwrap().store.read().unwrap().state;
         assert_eq!(
             state
@@ -2262,7 +2285,7 @@ async fn dropped_http_stream_cancels_only_its_invocation_for_every_revision() {
             1
         );
         drop(write);
-        tokio::time::timeout(Duration::from_secs(600), async {
+        wait_support::future("write-response cancellation", wait_support::HANG, async {
             loop {
                 if memory.cancellations.lock().unwrap().len() == index * 2 + 2 {
                     break;
@@ -2270,8 +2293,7 @@ async fn dropped_http_stream_cancels_only_its_invocation_for_every_revision() {
                 tokio::time::sleep(Duration::from_millis(10)).await;
             }
         })
-        .await
-        .unwrap();
+        .await;
         let state = shell.writer.lock().unwrap().store.read().unwrap().state;
         assert_eq!(
             state
@@ -2776,9 +2798,8 @@ async fn root_refusal_carries_tier_two() {
     assert_eq!(refusal["conduits"].as_array().unwrap().len(), 1);
     assert_eq!(refusal["conduits"][0]["as"], "management");
     stop.cancel();
-    tokio::time::timeout(Duration::from_secs(60), task)
+    wait_support::future("retirement server task to finish", wait_support::HANG, task)
         .await
-        .unwrap()
         .unwrap()
         .unwrap();
 }
@@ -2819,9 +2840,8 @@ async fn shell_rejection_carries_diagnostic() {
         "IFC-036"
     );
     stop.cancel();
-    tokio::time::timeout(Duration::from_secs(60), task)
+    wait_support::future("rejection server task to finish", wait_support::HANG, task)
         .await
-        .unwrap()
         .unwrap()
         .unwrap();
 }
@@ -2893,11 +2913,14 @@ async fn sign_in_return_not_taken_reports_invalid_over_mcp() {
         assert!(!records.contains(withheld));
     }
     stop.cancel();
-    tokio::time::timeout(Duration::from_secs(60), task)
-        .await
-        .unwrap()
-        .unwrap()
-        .unwrap();
+    wait_support::future(
+        "sign-in-return server task to finish",
+        wait_support::HANG,
+        task,
+    )
+    .await
+    .unwrap()
+    .unwrap();
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -2966,11 +2989,14 @@ async fn forged_retry_state_is_refused_and_recorded() {
     assert_eq!(result.is_error, Some(false));
     client.cancel().await.unwrap();
     stop.cancel();
-    tokio::time::timeout(Duration::from_secs(60), task)
-        .await
-        .unwrap()
-        .unwrap()
-        .unwrap();
+    wait_support::future(
+        "forged-retry server task to finish",
+        wait_support::HANG,
+        task,
+    )
+    .await
+    .unwrap()
+    .unwrap();
 }
 
 #[test]

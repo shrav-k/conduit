@@ -1,5 +1,9 @@
 #[allow(dead_code)]
 pub mod cli;
+// Support modules remain usable without a declaration in their including test.
+#[allow(clippy::duplicate_mod)]
+#[path = "../wait_support/mod.rs"]
+mod wait_support;
 
 use crate::package_target::package_target_dir;
 use conduit_shell::{
@@ -26,13 +30,12 @@ use std::{
         Arc, Mutex, Weak,
         atomic::{AtomicBool, Ordering},
     },
-    time::Duration,
 };
-use tokio::{sync::oneshot, task::JoinHandle, time::timeout};
+use tokio::{sync::oneshot, task::JoinHandle};
 use tokio_util::sync::CancellationToken;
 
 const META: &str = "io.github.shrav-k.conduit/";
-const WAIT: Duration = Duration::from_secs(30);
+
 const FILESYSTEM: &str = "@modelcontextprotocol/server-filesystem";
 
 pub fn repository() -> PathBuf {
@@ -431,6 +434,8 @@ impl Engine {
                 boundary::context(&repository()).unwrap(),
                 Config {
                     engine_url: endpoint.clone(),
+                    initialize_timeout: wait_support::HANG,
+                    call_timeout: wait_support::HANG,
                     ..Config::default()
                 },
             )
@@ -493,12 +498,12 @@ impl Engine {
                 let _ = ready.send(());
             },
         ));
-        timeout(WAIT, started)
+        wait_support::future("server readiness", wait_support::HANG, started)
             .await
-            .expect("server startup timed out")
             .expect("server could not serve");
-        let root = timeout(
-            WAIT,
+        let root = wait_support::future(
+            "root MCP initialization",
+            wait_support::HANG,
             ().serve(StreamableHttpClientTransport::with_client(
                 reqwest::Client::builder()
                     .no_proxy()
@@ -514,7 +519,6 @@ impl Engine {
             )),
         )
         .await
-        .expect("root MCP initialization timed out")
         .unwrap_or_else(|_| panic!("root MCP initialization failed"));
         Self {
             root,
@@ -541,9 +545,12 @@ impl Engine {
                 .unwrap(),
             );
         }
-        match timeout(WAIT, self.root.call_tool(request))
-            .await
-            .unwrap_or_else(|_| panic!("{tool}: request timed out"))
+        match wait_support::future(
+            &format!("{tool} reply"),
+            wait_support::HANG,
+            self.root.call_tool(request),
+        )
+        .await
         {
             Ok(result) => serde_json::to_value(result).unwrap(),
             Err(ServiceError::McpError(error)) => json!({"protocolError":error}),
@@ -554,9 +561,8 @@ impl Engine {
     pub async fn close(self) {
         let _ = self.root.cancel().await;
         self.shutdown.cancel();
-        timeout(WAIT, self.server)
+        wait_support::future("server task end", wait_support::HANG, self.server)
             .await
-            .expect("server shutdown timed out")
             .unwrap()
             .expect("server failed");
     }

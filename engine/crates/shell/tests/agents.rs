@@ -1,6 +1,7 @@
 //! Live S1 packages with scripted native clients and a scripted filesystem (no npm).
 mod common;
 mod package_target;
+mod wait_support;
 
 use conduit_shell::{
     Config, MissingExecutor, Shell, boundary,
@@ -103,13 +104,15 @@ fn build_archive(name: &str) -> String {
     String::from_utf8(output.stdout).unwrap().trim().into()
 }
 fn cli(store: &Path, verb: &str, args: &[&str]) -> Value {
-    let o = Command::new(env!("CARGO_BIN_EXE_conduit"))
-        .arg(verb)
-        .arg("--store")
-        .arg(store)
-        .args(args)
-        .output()
-        .unwrap();
+    let o = wait_support::output(
+        &format!("conduit {verb} child exit"),
+        wait_support::HANG,
+        Command::new(env!("CARGO_BIN_EXE_conduit"))
+            .arg(verb)
+            .arg("--store")
+            .arg(store)
+            .args(args),
+    );
     assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
     serde_json::from_slice(&o.stdout).unwrap()
 }
@@ -259,6 +262,8 @@ fn setup_s1(parent: &Path) -> (Arc<Shell>, PathBuf, Duration) {
             boundary::context(&root).unwrap(),
             Config {
                 engine_url: format!("http://127.0.0.1:{port}/mcp"),
+                initialize_timeout: wait_support::HANG,
+                call_timeout: wait_support::HANG,
                 ..Config::default()
             },
         )
@@ -421,11 +426,12 @@ fn run_agents(shell: Arc<Shell>, store: &Path) {
         .unwrap()
         .port()
         .unwrap();
-    let started = Instant::now();
-    while std::net::TcpStream::connect(("127.0.0.1", port)).is_err() {
-        assert!(started.elapsed() < Duration::from_secs(600));
-        std::thread::sleep(Duration::from_millis(10));
-    }
+    wait_support::until(
+        "engine port",
+        wait_support::HANG,
+        Duration::from_millis(10),
+        || std::net::TcpStream::connect(("127.0.0.1", port)).is_ok(),
+    );
     shell.issue_client_token(&id(&shell, "root")).unwrap();
     for (name, turn, count) in [
         ("agent-a", "turn-a.turn.v1", 5),

@@ -1,5 +1,6 @@
 //! The engine's own runner reads from the installed file store through a Pool entry.
 mod package_target;
+mod wait_support;
 
 use conduit_shell::{
     Config, Execution, Executor, MissingExecutor, RunIdentity, Shell, boundary,
@@ -19,7 +20,7 @@ use std::{
     process::{Command, Output},
     sync::{Arc, Mutex},
     thread,
-    time::{Duration, Instant},
+    time::Duration,
 };
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
@@ -113,12 +114,8 @@ fn scan(dir: &Path, markers: &[&str]) {
     }
 }
 
-fn until(mut ready: impl FnMut() -> bool) {
-    let deadline = Instant::now() + Duration::from_secs(15);
-    while !ready() {
-        assert!(Instant::now() < deadline, "test condition did not occur");
-        thread::sleep(Duration::from_millis(20));
-    }
+fn until(what: &str, ready: impl FnMut() -> bool) {
+    wait_support::until(what, wait_support::HANG, Duration::from_millis(20), ready);
 }
 
 fn locate(shell: &Shell, kind: &str, entry: &str) -> Value {
@@ -226,7 +223,9 @@ impl Engine {
                 .unwrap()
                 .block_on(server::serve(shell, executor, stop))
         }));
-        until(|| TcpStream::connect(("127.0.0.1", port)).is_ok());
+        until("serve: engine port", || {
+            TcpStream::connect(("127.0.0.1", port)).is_ok()
+        });
     }
 
     fn run_intents(&self, subject: &Value) -> usize {
@@ -352,7 +351,7 @@ fn register(shell: &Shell, project: conduit_core::packages::Project, markers: &[
 fn stopped(engine: &Engine, consumer: &Value, dir: &Path) {
     fs::write(dir.join("end-run"), []).unwrap();
     let inspect = json!({"subject":consumer["id"], "operation":format!("{}#inspect-run.v1", engine.shell.context.core_package)});
-    until(|| {
+    until("stopped: provider stopped report", || {
         matches!(engine.runner.builtin_runner(&inspect, None).unwrap(),
         Execution::SetupReport(report) if report["state"] == "stopped")
     });
@@ -521,7 +520,10 @@ fn file_store_read_is_run_local_and_decided_again_after_restart() {
     );
     fs::write(parent.path().join("verify"), []).unwrap();
     let confirmed = parent.path().join("confirmed");
-    until(|| fs::read_to_string(&confirmed).is_ok_and(|file| file == digest(&second)));
+    until(
+        "file_store_read_is_run_local_and_decided_again_after_restart: second secret read confirmation",
+        || fs::read_to_string(&confirmed).is_ok_and(|file| file == digest(&second)),
+    );
     stopped(&engine, &consumer, parent.path());
     let refused = setup(&store, &markers, "Resource", name, false);
     let record = ended_read(&engine.shell, "reason", "refused");

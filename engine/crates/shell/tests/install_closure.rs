@@ -1,3 +1,4 @@
+mod wait_support;
 use conduit_core::packages::bytes_digest;
 use fs2::FileExt;
 use serde_json::{Value, json};
@@ -9,7 +10,7 @@ use std::{
     path::{Path, PathBuf},
     process::{Child, Command, Output, Stdio},
     sync::mpsc,
-    time::{Duration, Instant},
+    time::Duration,
 };
 
 const A: &str = "example.org/closure/root";
@@ -87,7 +88,7 @@ impl Lab {
             sent.send(line).unwrap();
             let _ = std::io::copy(&mut reader, &mut std::io::sink());
         });
-        let ready = received.recv_timeout(Duration::from_secs(90)).unwrap();
+        let ready = wait_support::receive("server ready line", wait_support::HANG, &received);
         assert_eq!(
             serde_json::from_str::<Value>(&ready).unwrap()["ready"]["url"],
             url
@@ -377,15 +378,14 @@ fn install_serializes_manifest_replacement() {
         });
     }
     drop(report);
-    let deadline = Instant::now() + Duration::from_secs(30);
-    let both_installed = loop {
-        if lab.packages().as_array().unwrap().len() == 2 {
-            break true;
-        }
-        if Instant::now() >= deadline {
-            break false;
-        }
-        std::thread::sleep(Duration::from_millis(30));
+    let both_installed = {
+        wait_support::until(
+            "both installs reaching the manifest lock",
+            wait_support::HANG,
+            Duration::from_millis(30),
+            || lab.packages().as_array().unwrap().len() == 2,
+        );
+        true
     };
     let early = results.recv_timeout(Duration::from_secs(1)).ok();
     let while_locked = fs::read_to_string(&file).unwrap();
@@ -394,7 +394,11 @@ fn install_serializes_manifest_replacement() {
     let mut outputs: Vec<_> = early.into_iter().collect();
     let returned_early = !outputs.is_empty();
     while outputs.len() < 2 {
-        outputs.push(results.recv_timeout(Duration::from_secs(30)).unwrap());
+        outputs.push(wait_support::receive(
+            "install results",
+            wait_support::HANG,
+            &results,
+        ));
     }
     assert!(
         both_installed,

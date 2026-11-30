@@ -24,6 +24,152 @@ fn temporary() -> tempfile::TempDir {
     fs::set_permissions(temp.path(), fs::Permissions::from_mode(0o700)).unwrap();
     temp
 }
+
+fn wait_panic_text(panic: Box<dyn std::any::Any + Send>) -> String {
+    if let Some(text) = panic.downcast_ref::<String>() {
+        text.clone()
+    } else {
+        panic.downcast_ref::<&str>().unwrap().to_string()
+    }
+}
+
+#[test]
+fn wait_names_what_it_waited_for() {
+    let panic = std::panic::catch_unwind(|| {
+        wait_support::until("a named condition", Duration::ZERO, Duration::ZERO, || {
+            false
+        });
+    })
+    .unwrap_err();
+    assert!(wait_panic_text(panic).contains("waited 0 s for a named condition"));
+}
+
+#[test]
+fn wait_kills_a_child_at_its_bound() {
+    let mut child = Command::new("sleep").arg("3600").spawn().unwrap();
+    let panic = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        wait_support::child("a sleeping test child", Duration::ZERO, &mut child);
+    }))
+    .unwrap_err();
+    let text = wait_panic_text(panic);
+    assert!(text.contains("waited 0 s for a sleeping test child"));
+    assert!(text.contains("child exit state:"));
+    assert!(child.try_wait().unwrap().is_some());
+}
+
+#[test]
+fn wait_passes_progress_slower_than_a_fixed_bound() {
+    use std::sync::{Arc, atomic::AtomicBool};
+    let ready = Arc::new(AtomicBool::new(false));
+    let progress = ready.clone();
+    let started = Instant::now();
+    let worker = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_secs(2));
+        progress.store(true, Ordering::SeqCst);
+    });
+    let panic = std::panic::catch_unwind(|| {
+        wait_support::until(
+            "delayed thread progress",
+            Duration::from_secs(1),
+            Duration::from_millis(10),
+            || ready.load(Ordering::SeqCst),
+        );
+    })
+    .unwrap_err();
+    assert!(wait_panic_text(panic).contains("waited 1 s for delayed thread progress"));
+    wait_support::until(
+        "delayed thread progress",
+        wait_support::HANG,
+        Duration::from_millis(10),
+        || ready.load(Ordering::SeqCst),
+    );
+    assert!(started.elapsed() >= Duration::from_secs(2));
+    assert!(started.elapsed() < Duration::from_secs(10));
+    worker.join().unwrap();
+    let started = Instant::now();
+    let panic = std::panic::catch_unwind(|| {
+        wait_support::until(
+            "stub readiness",
+            wait_support::HANG,
+            Duration::from_millis(10),
+            || panic!("stub exited before readiness"),
+        );
+    })
+    .unwrap_err();
+    assert_eq!(wait_panic_text(panic), "stub exited before readiness");
+    assert!(started.elapsed() < Duration::from_secs(1));
+}
+
+#[tokio::test]
+async fn wait_child_output_timeout_names_the_child_and_exit_state() {
+    use std::os::{fd::OwnedFd, unix::net::UnixStream};
+
+    for exited in [true, false] {
+        // Holding a writer keeps output collection pending even after the child exits.
+        let (reader, writer) = UnixStream::pair().unwrap();
+        let output: OwnedFd = reader.into();
+        let stdout: OwnedFd = writer.try_clone().unwrap().into();
+        let mut child = tokio::process::Command::new("sh")
+            .args(["-c", if exited { "exit 0" } else { "exec sleep 3600" }])
+            .stdin(Stdio::null())
+            .stdout(Stdio::from(stdout))
+            .stderr(Stdio::piped())
+            .kill_on_drop(true)
+            .spawn()
+            .unwrap();
+        let pid = child.id().unwrap() as libc::pid_t;
+        child.stdout = Some(tokio::process::ChildStdout::from_std(output.into()).unwrap());
+        if exited {
+            assert!(
+                wait_support::async_child("output fixture exit", wait_support::HANG, &mut child)
+                    .await
+                    .success()
+            );
+        }
+        let panic = tokio::spawn(wait_support::child_output(
+            "a child's captured reply",
+            Duration::ZERO,
+            child,
+        ))
+        .await
+        .unwrap_err();
+        let text = wait_panic_text(panic.into_panic());
+        drop(writer);
+        assert!(
+            text.contains("waited 0 s for a child's captured reply"),
+            "{text}"
+        );
+        assert!(text.contains("child exit state: Ok("), "{text}");
+        // The child is already reaped when the helper returns its panic.
+        let mut status = 0;
+        assert_eq!(
+            unsafe { libc::waitpid(pid, &mut status, libc::WNOHANG) },
+            -1
+        );
+        assert_eq!(
+            std::io::Error::last_os_error().raw_os_error(),
+            Some(libc::ECHILD)
+        );
+    }
+}
+
+#[tokio::test]
+async fn wait_child_output_collects_both_streams() {
+    let child = tokio::process::Command::new("sh")
+        .args(["-c", "printf captured-stdout; printf captured-stderr >&2"])
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .kill_on_drop(true)
+        .spawn()
+        .unwrap();
+    let output =
+        wait_support::child_output("captured test output", wait_support::HANG, child).await;
+    assert!(output.status.success());
+    assert_eq!(output.stdout, b"captured-stdout");
+    assert_eq!(output.stderr, b"captured-stderr");
+}
+
 fn repository() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..")
 }
@@ -1548,16 +1694,26 @@ fn crash_test(after_dispatch: bool) {
     }
     let mut child = command.spawn().unwrap();
     // Reaching the crash barrier checks progress, not startup speed.
-    let deadline = Instant::now() + Duration::from_secs(600);
-    while !temp.path().join("ready").exists() {
-        if let Some(status) = child.try_wait().unwrap() {
-            panic!("child exited {status}");
-        }
-        if Instant::now() > deadline {
-            child.kill().unwrap();
-            panic!("crash child did not reach barrier");
-        }
-        std::thread::sleep(Duration::from_millis(10));
+    let barrier = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        wait_support::until(
+            "crash child to reach its barrier",
+            wait_support::HANG,
+            Duration::from_millis(10),
+            || {
+                if temp.path().join("ready").exists() {
+                    return true;
+                }
+                if let Some(status) = child.try_wait().unwrap() {
+                    panic!("child exited {status}");
+                }
+                false
+            },
+        );
+    }));
+    if let Err(panic) = barrier {
+        let _ = child.kill();
+        let _ = child.wait();
+        std::panic::resume_unwind(panic);
     }
     child.kill().unwrap();
     child.wait().unwrap();

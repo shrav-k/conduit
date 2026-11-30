@@ -1,4 +1,5 @@
 mod runtime_support;
+mod wait_support;
 use runtime_support::*;
 use serde_json::json;
 use std::{path::Path, sync::atomic::Ordering, time::Duration};
@@ -58,9 +59,8 @@ fn options(cert: String, key: String, sse: bool) -> GateOptions {
     }
 }
 async fn line(lines: &mut tokio::io::Lines<BufReader<tokio::process::ChildStdout>>) -> String {
-    tokio::time::timeout(Duration::from_secs(15), lines.next_line())
+    wait_support::future("bridge line", wait_support::HANG, lines.next_line())
         .await
-        .unwrap()
         .unwrap()
         .unwrap()
 }
@@ -82,11 +82,14 @@ async fn bridge_skips_empty_data_priming_events() {
         .write_all(format!("{INIT}\n").as_bytes())
         .await
         .unwrap();
-    let first = tokio::time::timeout(Duration::from_secs(5), stdout.next_line())
-        .await
-        .expect("initialization timed out after priming")
-        .unwrap()
-        .expect("bridge exited on the initialization priming event");
+    let first = wait_support::future(
+        "bridge initialization line",
+        wait_support::HANG,
+        stdout.next_line(),
+    )
+    .await
+    .unwrap()
+    .expect("bridge exited on the initialization priming event");
     let first: serde_json::Value = serde_json::from_str(&first).unwrap();
     assert_eq!(first["id"], 1);
     stdin.write_all(b"{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/call\",\"params\":{\"name\":\"test\"}}\n").await.unwrap();
@@ -99,11 +102,13 @@ async fn bridge_skips_empty_data_priming_events() {
     assert_eq!(later["id"], 2);
     drop(stdin);
     assert!(
-        tokio::time::timeout(Duration::from_secs(5), child.wait())
-            .await
-            .unwrap()
-            .unwrap()
-            .success()
+        wait_support::async_child(
+            "bridge child exit after stdin EOF",
+            wait_support::HANG,
+            &mut child
+        )
+        .await
+        .success()
     );
 }
 
@@ -130,10 +135,12 @@ async fn bridge_exits_zero_on_stdin_eof_during_initialize() {
         .await
         .unwrap();
     drop(stdin);
-    let status = tokio::time::timeout(Duration::from_secs(5), child.wait())
-        .await
-        .expect("bridge hung at EOF with initialization still pending")
-        .unwrap();
+    let status = wait_support::async_child(
+        "bridge exit during initialization",
+        wait_support::HANG,
+        &mut child,
+    )
+    .await;
     assert_eq!(status.code(), Some(0));
     assert!(
         gate.ended.load(Ordering::SeqCst),
@@ -164,7 +171,11 @@ async fn bridge_sends_mcp_method_and_name_headers() {
         .write_all(format!("{initialize}\n").as_bytes())
         .await
         .unwrap();
-    wait(|| !gate.received.lock().unwrap().is_empty()).await;
+    wait(
+        "bridge_sends_mcp_method_and_name_headers: upstream request observation",
+        || !gate.received.lock().unwrap().is_empty(),
+    )
+    .await;
     assert!(
         gate.received.lock().unwrap()[0]
             .headers
@@ -193,10 +204,8 @@ async fn bridge_sends_mcp_method_and_name_headers() {
     }
     drop(stdin);
     assert!(
-        tokio::time::timeout(Duration::from_secs(5), child.wait())
+        wait_support::async_child("bridge child exit", wait_support::HANG, &mut child)
             .await
-            .unwrap()
-            .unwrap()
             .success()
     );
 }
@@ -225,9 +234,8 @@ async fn bridge_forwards_nested_tool_arguments_unchanged_with_headers() {
         .write_all(format!("{body}\n").as_bytes())
         .await
         .unwrap();
-    let reply = tokio::time::timeout(Duration::from_secs(5), stdout.next_line())
+    let reply = wait_support::future("bridge reply line", wait_support::HANG, stdout.next_line())
         .await
-        .expect("timed out waiting for the nested tool call reply")
         .unwrap()
         .expect("bridge exited before forwarding the nested tool call");
     let reply: serde_json::Value = serde_json::from_str(&reply).unwrap();
@@ -243,7 +251,11 @@ async fn bridge_forwards_nested_tool_arguments_unchanged_with_headers() {
         assert_eq!(call.headers["mcp-name"], "ping");
     }
     drop(stdin);
-    assert!(child.wait().await.unwrap().success());
+    assert!(
+        wait_support::async_child("bridge child exit", wait_support::HANG, &mut child)
+            .await
+            .success()
+    );
 }
 
 #[tokio::test]
@@ -253,10 +265,12 @@ async fn bridge_initial_stdin_eof_exits_successfully_without_a_session() {
     files(temp.path(), &authority);
     let mut child = spawn(temp.path(), "https://127.0.0.1:1/mcp");
     drop(child.stdin.take());
-    let result = tokio::time::timeout(Duration::from_secs(10), child.wait_with_output())
-        .await
-        .unwrap()
-        .unwrap();
+    let result = wait_support::child_output(
+        "bridge output and exit on initial EOF",
+        wait_support::HANG,
+        child,
+    )
+    .await;
     assert_eq!(result.status.code(), Some(0));
     assert!(result.stdout.is_empty());
 }
@@ -295,7 +309,7 @@ async fn bridge_preserves_bytes_headers_credentials_after_directory_removal_and_
             .write_all(b"{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}\n")
             .await
             .unwrap();
-        wait(|| {
+        wait("bridge_preserves_bytes_headers_credentials_after_directory_removal_and_deletes: upstream initialized notification", || {
             gate.received.lock().unwrap().iter().any(|r| {
                 r.body == b"{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}"
             })
@@ -303,13 +317,11 @@ async fn bridge_preserves_bytes_headers_credentials_after_directory_removal_and_
         .await;
         drop(stdin);
         assert!(
-            tokio::time::timeout(Duration::from_secs(15), child.wait())
+            wait_support::async_child("bridge child exit", wait_support::HANG, &mut child)
                 .await
-                .unwrap()
-                .unwrap()
                 .success()
         );
-        wait(|| gate.ended.load(Ordering::SeqCst)).await;
+        wait("bridge_preserves_bytes_headers_credentials_after_directory_removal_and_deletes: upstream session deletion", || gate.ended.load(Ordering::SeqCst)).await;
         let records = gate.received.lock().unwrap();
         assert!(records.iter().any(|r| r.body == INIT.as_bytes()));
         assert!(records.iter().any(|r| r.body == body.as_bytes()));
@@ -364,10 +376,8 @@ async fn bridge_refuses_wrong_uri_self_signed_other_root_and_http_without_http_b
         // does not win over the proof refusal this test is observing.
         let mut stdin = child.stdin.take().unwrap();
         let _ = stdin.write_all(format!("{INIT}\n").as_bytes()).await;
-        let status = tokio::time::timeout(Duration::from_secs(15), child.wait())
-            .await
-            .unwrap()
-            .unwrap();
+        let status =
+            wait_support::async_child("bridge child exit", wait_support::HANG, &mut child).await;
         assert_eq!(
             status.code(),
             Some(conduit_shell::http_bridge::PROOF_REFUSED),
@@ -395,10 +405,8 @@ async fn bridge_refuses_nonexplicit_authorities_before_reading_identity() {
             .kill_on_drop(true)
             .spawn()
             .unwrap();
-        let status = tokio::time::timeout(Duration::from_secs(5), child.wait())
-            .await
-            .unwrap()
-            .unwrap();
+        let status =
+            wait_support::async_child("bridge child exit", wait_support::HANG, &mut child).await;
         exits.push(status.code());
     }
     assert_eq!(
@@ -433,7 +441,11 @@ async fn bridge_presents_engine_client_certificate_and_does_not_follow_redirect(
             .all(|r| r.client_uri.as_deref() == Some(ENGINE))
     );
     drop(stdin);
-    assert!(child.wait().await.unwrap().success());
+    assert!(
+        wait_support::async_child("bridge child exit", wait_support::HANG, &mut child)
+            .await
+            .success()
+    );
     let (cert, key) = authority.issue(INSTANCE);
     let mut config = options(cert, key, false);
     config.redirect = Some(gate.url.clone());
@@ -445,10 +457,12 @@ async fn bridge_presents_engine_client_certificate_and_does_not_follow_redirect(
         .write_all(format!("{INIT}\n").as_bytes())
         .await
         .unwrap();
-    let status = tokio::time::timeout(Duration::from_secs(15), child.wait())
-        .await
-        .unwrap()
-        .unwrap();
+    let status = wait_support::async_child(
+        "bridge child exit after reconnect",
+        wait_support::HANG,
+        &mut child,
+    )
+    .await;
     assert!(!status.success());
     assert_ne!(
         status.code(),
@@ -478,7 +492,11 @@ async fn bridge_restarts_with_fresh_initialize_and_never_reuses_session() {
         assert!(session != old_session);
         old_session = session;
         drop(stdin);
-        assert!(child.wait().await.unwrap().success());
+        assert!(
+            wait_support::async_child("bridge child exit", wait_support::HANG, &mut child)
+                .await
+                .success()
+        );
     }
     let records = gate.received.lock().unwrap();
     assert_eq!(
@@ -536,7 +554,7 @@ async fn bridge_get_events_reconnect_with_a_bound_and_posts_complete_concurrentl
     }
     replies.sort();
     assert_eq!(replies, vec![2, 3]);
-    wait(|| {
+    wait("bridge_get_events_reconnect_with_a_bound_and_posts_complete_concurrently: upstream request observation", || {
         gate.received
             .lock()
             .unwrap()
@@ -555,7 +573,11 @@ async fn bridge_get_events_reconnect_with_a_bound_and_posts_complete_concurrentl
         assert!(gets[1].at.duration_since(gets[0].at) >= Duration::from_millis(950));
     }
     drop(stdin);
-    assert!(child.wait().await.unwrap().success());
+    assert!(
+        wait_support::async_child("bridge child exit", wait_support::HANG, &mut child)
+            .await
+            .success()
+    );
 }
 
 #[tokio::test]
@@ -578,10 +600,12 @@ async fn bridge_session_404_exits_while_stdin_stays_open() {
         .write_all(b"{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/list\",\"params\":{}}\n")
         .await
         .unwrap();
-    let status = tokio::time::timeout(Duration::from_secs(15), child.wait())
-        .await
-        .unwrap()
-        .unwrap();
+    let status = wait_support::async_child(
+        "bridge child exit after session 404",
+        wait_support::HANG,
+        &mut child,
+    )
+    .await;
     assert_eq!(status.code(), Some(1));
     drop(stdin);
 }

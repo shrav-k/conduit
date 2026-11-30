@@ -384,17 +384,20 @@ impl Listeners {
         ));
         let second = format!("http://{listen}/mcp");
         for url in [&engine_url, &second] {
-            tokio::time::timeout(Duration::from_secs(30), async {
-                loop {
-                    if reqwest::get(url).await.is_ok() {
-                        break;
+            wait_support::future(
+                "HTTPS fixture listeners to bind",
+                wait_support::HANG,
+                async {
+                    loop {
+                        if reqwest::get(url).await.is_ok() {
+                            break;
+                        }
+                        assert!(!task.is_finished(), "serve exited before binding");
+                        tokio::time::sleep(Duration::from_millis(10)).await;
                     }
-                    assert!(!task.is_finished(), "serve exited before binding");
-                    tokio::time::sleep(Duration::from_millis(10)).await;
-                }
-            })
-            .await
-            .unwrap();
+                },
+            )
+            .await;
         }
         let url = url::Url::parse(address).unwrap();
         let host = url[url::Position::BeforeHost..url::Position::AfterPort].to_owned();
@@ -410,11 +413,14 @@ impl Listeners {
     }
     async fn finish(self) {
         self.stop.cancel();
-        tokio::time::timeout(Duration::from_secs(30), self.task)
-            .await
-            .unwrap()
-            .unwrap()
-            .unwrap();
+        wait_support::future(
+            "HTTPS fixture server task to finish",
+            wait_support::HANG,
+            self.task,
+        )
+        .await
+        .unwrap()
+        .unwrap();
     }
     fn request(&self, second: bool, token: Option<&str>, body: &Value) -> reqwest::RequestBuilder {
         let url = if second { &self.second } else { &self.first };

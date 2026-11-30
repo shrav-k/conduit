@@ -1,4 +1,8 @@
 #![allow(dead_code)]
+// Support modules remain usable without a declaration in their including test.
+#[allow(clippy::duplicate_mod)]
+#[path = "../wait_support/mod.rs"]
+mod wait_support;
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD as B64};
 use p256::ecdsa::{Signature, VerifyingKey, signature::Verifier};
 use rustls::pki_types::{CertificateDer, PrivateKeyDer, pem::PemObject};
@@ -440,12 +444,11 @@ pub fn verify_token(token: &str, engine: &str, instance: &str, jwks: &Value) -> 
     };
     checked().is_some()
 }
-pub async fn wait(mut ready: impl FnMut() -> bool) {
-    tokio::time::timeout(Duration::from_secs(15), async {
+pub async fn wait(what: &str, mut ready: impl FnMut() -> bool) {
+    wait_support::future(what, wait_support::HANG, async {
         while !ready() {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
     })
-    .await
-    .expect("progress deadline");
+    .await;
 }

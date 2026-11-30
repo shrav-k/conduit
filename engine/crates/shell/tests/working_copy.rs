@@ -3,6 +3,7 @@
 
 #[path = "../../../../packages/git/tests/support/mod.rs"]
 mod scratch_git;
+mod wait_support;
 
 mod package_target;
 
@@ -119,16 +120,22 @@ impl Cli<'_> {
                 .spawn()
                 .unwrap(),
         );
-        let deadline = Instant::now() + Duration::from_secs(60);
-        while TcpStream::connect(("127.0.0.1", port)).is_err() {
-            assert!(
-                server.0.try_wait().unwrap().is_none(),
-                "serve exited: {}",
-                fs::read_to_string(&log).unwrap()
-            );
-            assert!(Instant::now() < deadline, "serve did not bind");
-            std::thread::sleep(Duration::from_millis(20));
-        }
+        wait_support::until(
+            "serve port",
+            wait_support::HANG,
+            Duration::from_millis(20),
+            || {
+                if TcpStream::connect(("127.0.0.1", port)).is_ok() {
+                    return true;
+                }
+                assert!(
+                    server.0.try_wait().unwrap().is_none(),
+                    "serve exited: {}",
+                    fs::read_to_string(&log).unwrap()
+                );
+                false
+            },
+        );
         server
     }
 }

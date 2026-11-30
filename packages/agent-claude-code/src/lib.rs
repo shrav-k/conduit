@@ -1,4 +1,5 @@
 //! Client adapter. This source is copied into each independently buildable package.
+pub mod admission;
 mod client_version;
 mod limit;
 mod usage;

@@ -15,6 +15,7 @@ fn shared_login_type(name: &Value) -> bool {
                 | "codex.v4"
                 | "codex.v5"
                 | "account-home.v1"
+                | "account-home.v2"
                 | "claude-code.v3"
                 | "claude-code.v4"
                 | "claude-code.v5"
@@ -55,7 +56,10 @@ fn agent_contracts_v020(path: &Path) -> Vec<Value> {
     let mut docs = documents(path);
     docs.retain(|d| {
         let name = &d["metadata"]["name"];
-        d["kind"] != "Conduit"
+        !matches!(
+            name.as_str(),
+            Some("set-admission.v1" | "admission-controls.v1")
+        ) && d["kind"] != "Conduit"
             && (d["kind"] != "Operation" || name != NEW_CONVERSATION)
             && (d["kind"] != "Type" || !shared_login_type(name))
             && !history_contract(name)

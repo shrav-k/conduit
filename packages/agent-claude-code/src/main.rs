@@ -21,7 +21,7 @@ use tokio::{
     sync::Mutex,
 };
 #[derive(Clone)]
-struct Wrapper(Arc<Mutex<Session>>, bool, Mode);
+struct Wrapper(Arc<Mutex<Session>>, bool, Mode, bool);
 
 impl Wrapper {
     fn has_login_hooks(&self) -> bool {
@@ -97,6 +97,22 @@ impl ServerHandler for Wrapper {
             .unwrap(),
             );
         }
+        if self.3 {
+            for (name, properties, required) in [
+                (
+                    "admission",
+                    json!({"levers":{"type":"object"},"limits":{"type":"object"},"previous":{"type":["object","null"]}}),
+                    vec!["levers", "limits", "previous"],
+                ),
+                (
+                    "set-admission",
+                    json!({"levers":{"type":"object"},"revision":{"type":"string","minLength":1}}),
+                    vec!["levers", "revision"],
+                ),
+            ] {
+                tools.push(serde_json::from_value(json!({"name":name,"inputSchema":{"type":"object","properties":properties,"required":required,"additionalProperties":false}})).unwrap());
+            }
+        }
         Ok(ListToolsResult::with_all_items(tools))
     }
     async fn call_tool(
@@ -104,6 +120,28 @@ impl ServerHandler for Wrapper {
         r: CallToolRequestParams,
         context: RequestContext<RoleServer>,
     ) -> Result<CallToolResponse, ErrorData> {
+        if self.3 && (r.name == "admission" || r.name == "set-admission") {
+            let input = r.arguments.map(Value::Object).unwrap_or(Value::Null);
+            let result = if r.name == "set-admission" {
+                if !agent_adapter::admission::control_readable(&input) {
+                    return Err(ErrorData::invalid_params(
+                        "Cannot read admission control input.",
+                        None,
+                    ));
+                }
+                CallToolResult::success(vec![ContentBlock::text(
+                    agent_adapter::admission::CONTROL_TEXT,
+                )])
+            } else if let Some(report) = agent_adapter::admission::answer(&input) {
+                let structured = json!({"admission":report});
+                serde_json::from_value(json!({"content":[{"type":"text","text":structured.to_string()}],"structuredContent":structured,"isError":false})).unwrap()
+            } else {
+                CallToolResult::error(vec![ContentBlock::text(
+                    agent_adapter::admission::UNREADABLE,
+                )])
+            };
+            return Ok(result.into());
+        }
         if r.name == "sign-in" && self.has_login_hooks() {
             if r.request_state.is_some() || r.input_responses.is_some() {
                 let refused =
@@ -377,10 +415,13 @@ async fn run() -> Result<()> {
     };
     let mode = match mode_args {
         [] => Mode::Agent,
-        [flag] if flag == "--login-resource" => Mode::LoginResource,
+        [flag] if flag == "--login-resource" || flag == "--admission-login-resource" => {
+            Mode::LoginResource
+        }
         [flag] if flag == "--shared-login" => Mode::SharedLoginAgent,
         _ => anyhow::bail!("unknown wrapper arguments"),
     };
+    let admission = mode_args == ["--admission-login-resource"];
     let mut config = Config::from_env(mode)?;
     if let Some(program) = program {
         config.set_client_program(std::path::Path::new(program));
@@ -417,7 +458,7 @@ async fn run() -> Result<()> {
     }
     let serving = session.clone();
     let serve = async move {
-        let service = WrapperProtocol(Wrapper(serving.clone(), v2, mode))
+        let service = WrapperProtocol(Wrapper(serving.clone(), v2, mode, admission))
             .serve(rmcp::transport::stdio())
             .await?;
         let result = service.waiting().await;

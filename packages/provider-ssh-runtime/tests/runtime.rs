@@ -1,4 +1,5 @@
 mod support;
+mod wait_support;
 use provider_ssh_runtime::{FileStore, SshBackend, codec, instance_key, parse_state, ssh};
 use runtime_provider_kit::*;
 use std::{
@@ -567,13 +568,14 @@ async fn dropped_staging_cleans_immediately_on_a_live_master() {
         .await
         .unwrap();
     drop(staged);
+    // Kept at 2 s: staging drop must clean up without a later sweep.
     tokio::time::timeout(Duration::from_secs(2), async {
         while f.directory(ID).exists() {
             tokio::task::yield_now().await;
         }
     })
     .await
-    .unwrap();
+    .expect("dropped staging did not clean up immediately");
 }
 #[tokio::test]
 async fn session_end_sends_stop_without_waiting_for_the_kit() {
@@ -586,13 +588,14 @@ async fn session_end_sends_stop_without_waiting_for_the_kit() {
         .await
         .unwrap();
     f.fake.end_sessions();
+    // Kept at 2 s: session-end handling must not rely on later kit cleanup.
     tokio::time::timeout(Duration::from_secs(2), async {
         while f.directory(ID).exists() {
             tokio::task::yield_now().await;
         }
     })
     .await
-    .unwrap();
+    .expect("session end did not stop the run without kit cleanup");
     drop(channel);
 }
 
@@ -697,12 +700,12 @@ async fn stop_published_during_staging_refuses_start_and_drops_remote_material()
     let mut request = serde_json::to_value(call(ID)).unwrap();
     request["name"] = serde_json::json!("stop.v1");
     request["arguments"] = serde_json::json!({"instance":ID,"machine":context().machine});
-    let stopped = tokio::time::timeout(
-        Duration::from_secs(2),
+    let stopped = wait_support::future(
+        "stop.v1 reply while staging is blocked",
+        wait_support::HANG,
         client.call_tool(serde_json::from_value(request).unwrap()),
     )
     .await
-    .unwrap()
     .unwrap();
     assert_eq!(stopped.is_error, Some(true));
     f.fake.stage_release.notify_one();
@@ -713,6 +716,7 @@ async fn stop_published_during_staging_refuses_start_and_drops_remote_material()
     assert!(f.fake.sessions.lock().unwrap().is_empty());
     assert!(f.directory(OTHER).exists());
     f.fake.reachable.store(true, Ordering::SeqCst);
+    // Kept: wait out the backend's own 2 s reconnect backoff, then test one drain.
     tokio::time::sleep(Duration::from_secs(3)).await;
     drain_owed_stops(&f.backend, store.as_ref()).await.unwrap();
     assert!(!f.directory(OTHER).exists());
@@ -942,6 +946,7 @@ async fn leading_hyphen_prefix_uses_option_terminators_for_sweep_show_and_stop()
         f.backend.state(&context(), ID).await.unwrap(),
         RunState::Unknown
     );
+    // Kept: wait out the backend's own 2 s reconnect backoff, then test one state call.
     tokio::time::sleep(Duration::from_secs(2)).await;
     f.backend.state(&context(), ID).await.unwrap();
     assert!(!f.fake.units.lock().unwrap().contains_key(&orphan));

@@ -1,4 +1,5 @@
 #![cfg(unix)]
+mod wait_support;
 use provider_local_machine::{EXTENSION, KEY_FILE, OUTCOME, STATE_VARIABLE, schemas};
 use rmcp::{
     RoleClient, ServiceExt,
@@ -11,7 +12,6 @@ use std::{
     fs,
     path::Path,
     process::{Command, Stdio},
-    time::Duration,
 };
 
 async fn start(path: &Path) -> RunningService<RoleClient, ()> {
@@ -20,12 +20,12 @@ async fn start(path: &Path) -> RunningService<RoleClient, ()> {
         .env_clear()
         .env(STATE_VARIABLE, path)
         .stderr(Stdio::null());
-    tokio::time::timeout(
-        Duration::from_secs(15),
+    wait_support::future(
+        "MCP initialize handshake",
+        wait_support::HANG,
         ().serve(TokioChildProcess::new(command).unwrap()),
     )
     .await
-    .unwrap()
     .unwrap()
 }
 fn call(name: &str, args: Value) -> CallToolRequestParams {

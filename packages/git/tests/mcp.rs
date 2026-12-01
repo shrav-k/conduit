@@ -1,6 +1,7 @@
 #![cfg(unix)]
 
 mod support;
+mod wait_support;
 use conduit_git::{ADDRESS, CORE, EXTENSION, MAX_BYTES, OUTCOME, PREFIX, REASON, RESTRICTION};
 use rmcp::{
     RoleClient, ServiceExt,
@@ -15,7 +16,6 @@ use std::{
     os::unix::fs::{MetadataExt, PermissionsExt, symlink},
     path::{Path, PathBuf},
     process::{Command, Output, Stdio},
-    time::Duration,
 };
 use support::Scratch;
 
@@ -30,10 +30,13 @@ impl Client {
             .env("CONDUIT_STATE_DIR", state);
         let (transport, _) = TokioChildProcess::builder(command).spawn().unwrap();
         Self(
-            tokio::time::timeout(Duration::from_secs(15), ().serve(transport))
-                .await
-                .unwrap()
-                .unwrap(),
+            wait_support::future(
+                "MCP initialize handshake",
+                wait_support::HANG,
+                ().serve(transport),
+            )
+            .await
+            .unwrap(),
         )
     }
 
@@ -43,9 +46,12 @@ impl Client {
 
     async fn raw(&self, wire: Value) -> Result<Value, ServiceError> {
         let request: CallToolRequestParams = serde_json::from_value(wire).unwrap();
-        let reply = tokio::time::timeout(Duration::from_secs(30), self.0.call_tool(request))
-            .await
-            .expect("working-copy call timed out")?;
+        let reply = wait_support::future(
+            &format!("{} reply", request.name),
+            wait_support::HANG,
+            self.0.call_tool(request),
+        )
+        .await?;
         Ok(serde_json::to_value(reply).unwrap())
     }
 }

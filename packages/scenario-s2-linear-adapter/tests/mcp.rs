@@ -1,3 +1,4 @@
+mod wait_support;
 use chrono::{Duration as ChronoDuration, Utc};
 use rmcp::{
     RoleClient, ServiceExt,
@@ -79,10 +80,13 @@ impl Session {
             errors.read_to_end(&mut bytes).await.unwrap();
             bytes
         });
-        let client = tokio::time::timeout(Duration::from_secs(10), ().serve(transport))
-            .await
-            .unwrap()
-            .unwrap();
+        let client = wait_support::future(
+            "MCP initialize handshake",
+            wait_support::HANG,
+            ().serve(transport),
+        )
+        .await
+        .unwrap();
         Self {
             client,
             child,
@@ -92,10 +96,10 @@ impl Session {
         }
     }
     async fn call(&self, request: Value) -> Value {
+        let what = format!("{} reply", request["name"].as_str().unwrap());
         let params = serde_json::from_value(request).unwrap();
-        let answer = tokio::time::timeout(Duration::from_secs(10), self.client.call_tool(params))
+        let answer = wait_support::future(&what, wait_support::HANG, self.client.call_tool(params))
             .await
-            .unwrap()
             .unwrap();
         let answer = serde_json::to_value(answer).unwrap();
         clean(answer.to_string().as_bytes(), &self.secrets);
@@ -103,10 +107,13 @@ impl Session {
     }
     async fn finish(mut self) {
         self.client.cancel().await.unwrap();
-        let status = tokio::time::timeout(Duration::from_secs(5), self.child.wait())
-            .await
-            .unwrap()
-            .unwrap();
+        let status = wait_support::future(
+            "adapter process exit after stdin closes",
+            wait_support::HANG,
+            self.child.wait(),
+        )
+        .await
+        .unwrap();
         assert!(status.success());
         clean(&self.stdout.lock().unwrap(), &self.secrets);
         clean(&self.stderr.await.unwrap(), &self.secrets);
@@ -124,11 +131,7 @@ impl Fixture {
         let key = config.api_key.clone();
         let control = config.control_token.clone();
         let stub = Stub::start(config).await.unwrap();
-        let http = reqwest::Client::builder()
-            .no_proxy()
-            .timeout(Duration::from_secs(8))
-            .build()
-            .unwrap();
+        let http = reqwest::Client::builder().no_proxy().build().unwrap();
         Self {
             stub,
             key,
@@ -156,29 +159,39 @@ impl Fixture {
         Session::start(&self.stub.graphql_url(), self.key.expose(), self.secrets()).await
     }
     async fn control(&self, route: &str, body: Value) -> Value {
-        let response = self
-            .http
-            .post(format!("{}/{}", self.stub.control_url(), route))
-            .header("Authorization", self.control.expose())
-            .json(&body)
-            .send()
-            .await
-            .unwrap();
-        assert!(response.status().is_success(), "stub control failed");
-        response.json().await.unwrap()
+        wait_support::future(
+            "stub control response and body",
+            wait_support::HANG,
+            async {
+                let response = self
+                    .http
+                    .post(format!("{}/{}", self.stub.control_url(), route))
+                    .header("Authorization", self.control.expose())
+                    .json(&body)
+                    .send()
+                    .await
+                    .unwrap();
+                assert!(response.status().is_success(), "stub control failed");
+                response.json().await.unwrap()
+            },
+        )
+        .await
     }
     async fn count(&self) -> u64 {
-        self.http
-            .get(format!("{}/count", self.stub.control_url()))
-            .header("Authorization", self.control.expose())
-            .send()
-            .await
-            .unwrap()
-            .json::<Value>()
-            .await
-            .unwrap()["api_requests"]
-            .as_u64()
-            .unwrap()
+        wait_support::future("stub count response and body", wait_support::HANG, async {
+            self.http
+                .get(format!("{}/count", self.stub.control_url()))
+                .header("Authorization", self.control.expose())
+                .send()
+                .await
+                .unwrap()
+                .json::<Value>()
+                .await
+                .unwrap()["api_requests"]
+                .as_u64()
+                .unwrap()
+        })
+        .await
     }
     fn request(&self, operation: &str, args: Value, filters: Value) -> Value {
         request(&self.stub.graphql_url(), operation, args, filters)
@@ -701,10 +714,13 @@ async fn redacts_library_protocol_error_raw_and_escaped_and_eof_delivers_last_an
             .unwrap();
         input.shutdown().await.unwrap();
         drop(input);
-        let output = tokio::time::timeout(Duration::from_secs(8), child.wait_with_output())
-            .await
-            .unwrap()
-            .unwrap();
+        let output = wait_support::future(
+            "adapter process output after early stdin close",
+            wait_support::HANG,
+            child.wait_with_output(),
+        )
+        .await
+        .unwrap();
         clean(&output.stdout, &[marker.into()]);
         clean(&output.stderr, &[marker.into()]);
         assert!(output.status.success());
@@ -795,9 +811,8 @@ async fn http_403_fails_reads_without_echoing_service_error_body() {
         assert!(answer["content"][0]["text"] == "Service authorization failed");
     }
     s.finish().await;
-    tokio::time::timeout(Duration::from_secs(8), server)
+    wait_support::future("HTTP stub server exit", wait_support::HANG, server)
         .await
-        .unwrap()
         .unwrap();
 }
 
@@ -822,9 +837,12 @@ async fn line_redactor_handles_split_escaped_secrets_under_backpressure() {
         clean(&output, &[marker.into()]);
         assert!(output == b"raw:[redacted]\nescaped:\"[redacted]\"\n");
     };
-    tokio::time::timeout(Duration::from_secs(5), async {
-        tokio::join!(write, read);
-    })
-    .await
-    .unwrap();
+    wait_support::future(
+        "redactor writer and reader completion",
+        wait_support::HANG,
+        async {
+            tokio::join!(write, read);
+        },
+    )
+    .await;
 }

@@ -1,6 +1,8 @@
 #![cfg(target_os = "macos")]
 
 mod common;
+#[allow(clippy::duplicate_mod)] // The standalone support module also loads this helper.
+mod wait_support;
 
 use common::{Client, failed, request};
 use core_foundation::{
@@ -26,12 +28,10 @@ use std::{
         Once,
         atomic::{AtomicBool, Ordering},
     },
-    time::Duration,
 };
 use tokio::{
     process::Command,
     sync::{Mutex, MutexGuard},
-    time::timeout,
 };
 
 const SECURITY: &str = "/usr/bin/security";
@@ -276,8 +276,19 @@ async fn query(setting: Setting) -> Vec<u8> {
         Setting::SearchList => ["list-keychains", "-d", "user"],
         Setting::Default => ["default-keychain", "-d", "user"],
     };
-    let output = match timeout(
-        Duration::from_secs(30),
+    // A hung query must still stop every later keychain scenario.
+    struct QueryGuard;
+    impl Drop for QueryGuard {
+        fn drop(&mut self) {
+            if std::thread::panicking() {
+                STOP.store(true, Ordering::SeqCst);
+            }
+        }
+    }
+    let _guard = QueryGuard;
+    let output = wait_support::future(
+        "read-only keychain settings query",
+        wait_support::HANG,
         Command::new(SECURITY)
             .args(arguments)
             .env_clear()
@@ -286,11 +297,7 @@ async fn query(setting: Setting) -> Vec<u8> {
             .output(),
     )
     .await
-    {
-        Ok(Ok(output)) => output,
-        Ok(Err(_)) => panic!("could not run the read-only settings query"),
-        Err(_) => stop("settings query exceeded 30 seconds, treated as a dialog"),
-    };
+    .unwrap_or_else(|_| panic!("could not run the read-only settings query"));
     assert!(
         output.status.success(),
         "settings query exited with status {:?}",

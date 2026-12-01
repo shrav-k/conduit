@@ -1,5 +1,6 @@
 #![cfg(unix)]
 
+mod wait_support;
 use conduit_github::{ADDRESS, EXTENSION, OUTCOME, PREFIX, REASON, RESTRICTION, TOKEN_VARIABLE};
 use rmcp::{
     RoleClient, ServiceExt,
@@ -24,10 +25,7 @@ use tokio::{
     io::{AsyncRead, AsyncReadExt, ReadBuf},
     process::{Child, ChildStdout, Command},
     task::JoinHandle,
-    time::timeout,
 };
-
-const WAIT: Duration = Duration::from_secs(5);
 
 fn marker() -> String {
     static NEXT: AtomicUsize = AtomicUsize::new(0);
@@ -119,8 +117,9 @@ impl Fixture {
             bytes
         });
         let raw = Arc::new(Mutex::new(Vec::new()));
-        let service = timeout(
-            WAIT,
+        let service = wait_support::future(
+            "MCP initialize handshake",
+            wait_support::HANG,
             ().serve(AsyncRwTransport::new_client(
                 Capture {
                     stdout: child.stdout.take().unwrap(),
@@ -130,7 +129,6 @@ impl Fixture {
             )),
         )
         .await
-        .expect("front startup timed out")
         .unwrap_or_else(|_| panic!("front could not initialize"));
         Front {
             child,
@@ -185,12 +183,13 @@ struct Front {
 
 impl Front {
     async fn call(&self, fixture: &Fixture, wire: Value) -> Value {
+        let what = format!("{} reply", wire["name"].as_str().unwrap());
         let request =
             serde_json::from_value(wire).unwrap_or_else(|_| panic!("invalid test request"));
-        let result = timeout(WAIT, self.service.call_tool(request))
-            .await
-            .expect("front call timed out")
-            .unwrap_or_else(|_| panic!("front returned a protocol error"));
+        let result =
+            wait_support::future(&what, wait_support::HANG, self.service.call_tool(request))
+                .await
+                .unwrap_or_else(|_| panic!("front returned a protocol error"));
         let value = serde_json::to_value(result).unwrap();
         fixture.no_leak(&self.raw.lock().unwrap());
         fixture.no_leak(value.to_string().as_bytes());
@@ -222,18 +221,15 @@ impl Front {
                 kill_process(pid, signal).unwrap();
             }
         } else {
-            timeout(WAIT, service.cancel())
+            wait_support::future("client shutdown", wait_support::HANG, service.cancel())
                 .await
-                .expect("front stdin close timed out")
                 .expect("front transport did not close");
         }
-        let status = timeout(WAIT, child.wait())
+        let status = wait_support::future("front process exit", wait_support::HANG, child.wait())
             .await
-            .expect("front did not exit")
             .unwrap();
-        let stderr = timeout(WAIT, stderr)
+        let stderr = wait_support::future("stderr reader completion", wait_support::HANG, stderr)
             .await
-            .expect("stderr did not close")
             .unwrap();
         fixture.no_leak(&stderr);
         fixture.no_leak(&raw.lock().unwrap());
@@ -272,13 +268,12 @@ fn pid_exists(pid: u64) -> bool {
 }
 
 async fn gone(pid: u64) {
-    timeout(WAIT, async {
+    wait_support::future("stand-in process exit", wait_support::HANG, async {
         while pid_exists(pid) {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
     })
-    .await
-    .expect("stand-in still running");
+    .await;
 }
 
 #[tokio::test]
@@ -574,8 +569,9 @@ async fn a_stubborn_server_stops_on_front_signals_and_abrupt_exit() {
 async fn discovery_advertises_extension_and_refuses_unsupported_requests() {
     let f = Fixture::new(true);
     let front = f.active().await;
-    let discovery = timeout(
-        WAIT,
+    let discovery = wait_support::future(
+        "MCP discovery reply",
+        wait_support::HANG,
         front.service.discover(
             serde_json::from_value(
                 json!({"io.modelcontextprotocol/protocolVersion":"2026-07-28",
@@ -585,7 +581,6 @@ async fn discovery_advertises_extension_and_refuses_unsupported_requests() {
         ),
     )
     .await
-    .expect("discover timed out")
     .expect("discover failed");
     let wire = serde_json::to_value(discovery).unwrap();
     assert_eq!(
@@ -597,14 +592,14 @@ async fn discovery_advertises_extension_and_refuses_unsupported_requests() {
         .as_object_mut()
         .unwrap()
         .remove("io.modelcontextprotocol/clientCapabilities");
-    let result = timeout(
-        WAIT,
+    let result = wait_support::future(
+        "issue.read.v1 capability refusal",
+        wait_support::HANG,
         front
             .service
             .call_tool(serde_json::from_value(missing).unwrap()),
     )
-    .await
-    .unwrap();
+    .await;
     assert!(matches!(result, Err(ServiceError::McpError(error)) if error.code.0 == -32021));
     let mut filtered = call("issue.read.v1", json!({"number":1}));
     let restriction = json!({"requirement":"example.org/unknown#limited.v1","arguments":{}});
@@ -822,16 +817,19 @@ async fn writes_are_unknown_unless_their_effect_is_known() {
                 let request = serde_json::from_value(write_call(merge)).unwrap();
                 let peer = front.service.peer().clone();
                 let pending = tokio::spawn(async move { peer.call_tool(request).await });
-                timeout(WAIT, async {
+                wait_support::future("write sent to stand-in", wait_support::HANG, async {
                     while calls(&f).len() < 2 {
                         tokio::time::sleep(Duration::from_millis(10)).await;
                     }
                 })
-                .await
-                .expect("write was not sent");
+                .await;
                 let pid = f.seen()[0]["process"].as_u64().unwrap();
                 front.finish(&f, Some(rustix::process::Signal::TERM)).await;
-                if let Ok(result) = timeout(WAIT, pending).await.unwrap().unwrap() {
+                if let Ok(result) =
+                    wait_support::future("pending write reply", wait_support::HANG, pending)
+                        .await
+                        .unwrap()
+                {
                     unknown(
                         &serde_json::to_value(result).unwrap(),
                         if merge {
@@ -953,10 +951,13 @@ async fn the_writer_runs_its_own_server_and_keeps_its_token() {
     for write in [false, true] {
         let f = Fixture::new(true);
         let front = f.start_mode(Some(&f.markers[0]), write).await;
-        let tools = timeout(WAIT, front.service.list_all_tools())
-            .await
-            .unwrap()
-            .unwrap();
+        let tools = wait_support::future(
+            "writer tool list",
+            wait_support::HANG,
+            front.service.list_all_tools(),
+        )
+        .await
+        .unwrap();
         let names: Vec<_> = tools.iter().map(|t| t.name.as_ref()).collect();
         if write {
             assert_eq!(

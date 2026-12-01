@@ -27,7 +27,9 @@ impl StandIn {
             .append(true)
             .open(self.home.join("seen"))
             .unwrap();
-        writeln!(log, "{record}").unwrap();
+        // Publish a complete JSON line; formatting directly into the file exposes fragments.
+        let line = format!("{record}\n");
+        log.write_all(line.as_bytes()).unwrap();
     }
 }
 

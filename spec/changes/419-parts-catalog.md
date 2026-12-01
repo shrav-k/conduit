@@ -1,0 +1,1 @@
+- Added: beside the files `spec/README.md#contents` lists, `.part.yaml`, the specification's catalog entry, and `AGENTS.md`, its pointer for agents; no promise changes (DEC-197).

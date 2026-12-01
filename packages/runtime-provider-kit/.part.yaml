@@ -1,0 +1,8 @@
+name: runtime-provider-kit
+kind: crate
+owner: packages
+status: built
+provides:
+- runtime-provider-kit
+dependsOn:
+- core-package

@@ -1,0 +1,12 @@
+name: engine-conformance
+kind: crate
+owner: core
+status: built
+provides:
+- conduit-conformance
+dependsOn:
+- conduit-core
+- conduit-loader
+- promises
+- core-package
+- cases

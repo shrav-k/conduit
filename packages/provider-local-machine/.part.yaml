@@ -1,0 +1,8 @@
+name: provider-local-machine
+kind: package
+owner: packages
+status: built
+provides:
+- example.org/conduit/provider-local-machine
+dependsOn:
+- core-package

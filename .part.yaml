@@ -1,0 +1,6 @@
+name: repository
+kind: group
+owner: coordinator
+status: built
+provides: []
+dependsOn: []

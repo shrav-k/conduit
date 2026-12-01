@@ -1,0 +1,9 @@
+name: engine-loader
+kind: crate
+owner: core
+status: built
+provides:
+- conduit-loader
+dependsOn:
+- promises
+- core-package

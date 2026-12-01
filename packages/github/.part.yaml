@@ -1,0 +1,8 @@
+name: github
+kind: package
+owner: packages
+status: built
+provides:
+- example.org/conduit/github
+dependsOn:
+- core-package

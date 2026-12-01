@@ -1,0 +1,10 @@
+name: engine-core
+kind: crate
+owner: core
+status: built
+provides:
+- conduit-core
+dependsOn:
+- conduit-loader
+- promises
+- core-package

@@ -1,0 +1,9 @@
+name: engine-model-check
+kind: crate
+owner: core
+status: built
+provides:
+- conduit-model-check
+dependsOn:
+- conduit-core
+- conduit-conformance

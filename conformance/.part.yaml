@@ -1,0 +1,7 @@
+name: conformance
+kind: cases
+owner: core
+status: built
+provides:
+- cases
+dependsOn: []

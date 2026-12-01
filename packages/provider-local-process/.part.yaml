@@ -1,0 +1,9 @@
+name: provider-local-process
+kind: package
+owner: packages
+status: built
+provides:
+- example.org/conduit/provider-local-process
+dependsOn:
+- core-package
+- runtime-provider-kit

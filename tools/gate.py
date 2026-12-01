@@ -54,6 +54,7 @@ NAMED = frozenset(('CONDUIT_TEST_NPM', 'SCR_AGENT_CODEX', 'RUSTUP_TOOLCHAIN',
 CREDENTIAL = re.compile('KEY|TOKEN|SECRET|PASSWORD|CREDENTIAL')
 PYTHON_GATES = (
     ('docs', ('tools/check_docs.py',)),
+    ('parts', ('tools/check_parts.py',)),
     ('names', ('tools/set_names.py', '--check')),
     ('schemas', ('tools/check_schemas.py',)),
     ('roadmap', ('tools/check_roadmap.py',)),

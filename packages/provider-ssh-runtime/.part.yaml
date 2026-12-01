@@ -1,0 +1,9 @@
+name: provider-ssh-runtime
+kind: package
+owner: packages
+status: partial
+provides:
+- example.org/conduit/provider-ssh-runtime
+dependsOn:
+- core-package
+- runtime-provider-kit

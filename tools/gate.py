@@ -25,6 +25,7 @@ import sys
 import tempfile
 import threading
 import time
+from typing import Optional
 from urllib.parse import urlsplit
 
 from check_private_paths import contributor_entry
@@ -41,6 +42,8 @@ GIT = ('git', '--no-replace-objects')
 IDENTITY_FORMAT = '--format=%H%x00%an%x00%ae%x00%cn%x00%ce'
 COMMIT_HASH = re.compile(rb'(?:[0-9a-f]{40}|[0-9a-f]{64})')
 GRACE = 10
+ROW_SILENCE_MINUTES = 40
+ROW_LIMIT_MINUTES = 180
 PIPE_WAIT = 10
 DERIVE_TIMEOUT = 10
 PUBLIC_WORDS = {
@@ -113,6 +116,9 @@ class CommandResult:
     output: str = ''
     timed_out: bool = False
     cancelled: bool = False
+    silent: bool = False
+    # Cargo's longest stretch without a process-group byte, in whole seconds; None for non-cargo or unrun rows.
+    longest_silence: Optional[int] = None
 
 
 class Cancellation:
@@ -600,7 +606,33 @@ def end_group(process):
     process.wait()
 
 
-def read_output(stream, buffer, stop):
+class OutputActivity:
+    def __init__(self):
+        self.last = time.monotonic()
+        self.longest = 0
+        self.tracking = True
+        self.lock = threading.Lock()
+
+    def append(self, buffer, chunk):
+        with self.lock:
+            now = time.monotonic()
+            buffer.extend(chunk)
+            if self.tracking:
+                self.longest = max(self.longest, now - self.last)
+                self.last = now
+
+    def freeze(self):
+        with self.lock:
+            self.tracking = False
+
+    def sample(self):
+        with self.lock:
+            now = time.monotonic()
+            quiet = now - self.last
+            return now, quiet, max(self.longest, quiet)
+
+
+def read_output(stream, buffer, stop, activity=None):
     """Reader thread: append the pipe's bytes to buffer until end of file or stop."""
     descriptor = stream.fileno()
     while not stop.is_set():
@@ -609,7 +641,10 @@ def read_output(stream, buffer, stop):
             chunk = os.read(descriptor, 65536)
             if not chunk:
                 return
-            buffer.extend(chunk)
+            if activity is None:
+                buffer.extend(chunk)
+            else:
+                activity.append(buffer, chunk)
 
 
 def redact_output(text, names=None):
@@ -621,11 +656,18 @@ def redact_output(text, names=None):
 
 
 def run_command(args, *, cwd, env, timeout, log, redact=redact_output, cancel=None,
-                on_launch=None):
+                on_launch=None, silence=None):
     """Run a command with a bounded wait for output from children that leave its group."""
     buffer = bytearray()
-    timed_out = cancelled = failed = False
-    process = reader = stop = None
+    timed_out = cancelled = failed = silent = False
+    longest_silence = None
+    process = reader = stop = activity = None
+
+    def end():
+        if activity is not None:
+            activity.freeze()  # Termination grace is not part of the row's silence.
+        end_group(process)
+
     try:
         try:
             try:
@@ -641,26 +683,39 @@ def run_command(args, *, cwd, env, timeout, log, redact=redact_output, cancel=No
                 buffer.extend(b'could not start the command\n')
             if process is not None:
                 stop = threading.Event()
-                reader = threading.Thread(target=read_output, args=(process.stdout, buffer, stop),
+                activity = OutputActivity() if silence is not None else None
+                deadline = time.monotonic() + timeout
+                reader = threading.Thread(target=read_output,
+                                          args=(process.stdout, buffer, stop, activity),
                                           daemon=True)
                 reader.start()
-                deadline = time.monotonic() + timeout
                 while True:
+                    if activity is not None:
+                        _, _, longest_silence = activity.sample()
                     if cancel and cancel.event.is_set():
                         cancelled = True
-                        end_group(process)
+                        end()
                         break
                     remaining = max(0, deadline - time.monotonic())
                     try:
-                        exit_code = process.wait(timeout=min(remaining, 0.05) if cancel else remaining)
+                        exit_code = process.wait(timeout=min(remaining, 0.05)
+                                                 if cancel or activity is not None else remaining)
+                        if activity is not None:
+                            _, _, longest_silence = activity.sample()
                         if cancel and exit_code != 0:
                             failed = True
-                            end_group(process)
+                            end()
                         break
                     except subprocess.TimeoutExpired:
-                        if time.monotonic() >= deadline:
+                        now = time.monotonic()
+                        silence_deadline = float('inf')
+                        if activity is not None:
+                            now, quiet, longest_silence = activity.sample()
+                            silence_deadline = now - quiet + silence
+                        if now >= min(deadline, silence_deadline):
                             timed_out = True
-                            end_group(process)
+                            silent = silence_deadline < deadline
+                            end()
                             break
                 # A leader can finish while a child still holds its output pipe.
                 if cancel:
@@ -668,13 +723,13 @@ def run_command(args, *, cwd, env, timeout, log, redact=redact_output, cancel=No
                     while reader.is_alive() and time.monotonic() < deadline:
                         if not (cancelled or timed_out or failed) and cancel.event.is_set():
                             cancelled = True
-                            end_group(process)
+                            end()
                         reader.join(min(max(0, deadline - time.monotonic()), 0.05))
                 else:
                     reader.join(PIPE_WAIT)
         except KeyboardInterrupt:
             if process is not None:
-                end_group(process)
+                end()
             if reader is not None and reader.ident is not None:
                 reader.join(PIPE_WAIT)
             raise
@@ -683,13 +738,17 @@ def run_command(args, *, cwd, env, timeout, log, redact=redact_output, cancel=No
                 stop.set()
             if reader is not None and reader.ident is not None:
                 reader.join()
+                if activity is not None:
+                    # Include gaps closed by late bytes, not the pipe-drain wait itself.
+                    longest_silence = max(longest_silence or 0, activity.longest)
             if process is not None:
                 process.stdout.close()
     finally:
         output = redact(bytes(buffer).decode('utf-8', errors='replace'))
         if process is not None or not cancelled:
             Path(log).write_text(output, encoding='utf-8')
-    return CommandResult(process.returncode if process else 127, output, timed_out, cancelled)
+    return CommandResult(process.returncode if process else 127, output, timed_out, cancelled,
+                         silent, int(longest_silence) if longest_silence is not None else None)
 
 
 def scrub_environment():
@@ -1048,14 +1107,16 @@ def command_text(args):
     return shlex.join(args)
 
 
-def timeout_words(minutes):
+def timeout_words(minutes, silent=False):
+    if silent:
+        return f'ended after {minutes} minutes without output, with its process group'
     return f'ended after {minutes} minutes, with its process group'
 
 
 def gate_row(name, command, required=True, reason=None, why=None):
     return dict(name=name, directory='.' if command else None, command=command,
                 required=required, result='NOT RUN', reason=reason, why=why,
-                partial=None, exit=None, seconds=None, log=None, started=None)
+                partial=None, exit=None, seconds=None, log=None, started=None, silence=None)
 
 
 def show(row, output='', findings=(), plan=False, suffix=''):
@@ -1297,18 +1358,21 @@ def run_gate(root, argv, run, machine, cleanup):
         name = redact_output(row['name'], private_names).replace(' ', '-').replace('/', '-')
         return log_directory / (f'{position:02d}-' + name + '.log')
 
-    def result_row(row, result, log, clock, minutes):
+    def result_row(row, result, log, clock, minutes, silence_minutes=None):
         if result.cancelled and row['started'] is None:
             return result.output
         if result.cancelled and not log.exists():
             # A cache probe may have launched before the main command was cancelled.
             log.write_text(result.output, encoding='utf-8')
-        row.update(seconds=round(time.monotonic() - clock, 1), log=log.relative_to(root).as_posix())
+        row.update(seconds=round(time.monotonic() - clock, 1), log=log.relative_to(root).as_posix(),
+                   silence=result.longest_silence)
         if not result.cancelled:
             failed = result.timed_out or result.exit != 0
             row.update(result='FAIL' if failed else 'PASS', exit=result.exit)
             if failed:
-                row['why'] = timeout_words(minutes) if result.timed_out else f'exit {result.exit}'
+                row['why'] = (timeout_words(silence_minutes if result.silent else minutes,
+                                            silent=result.silent)
+                              if result.timed_out else f'exit {result.exit}')
         return result.output
 
     def dispatch(row, check, *, is_test=False):
@@ -1332,7 +1396,7 @@ def run_gate(root, argv, run, machine, cleanup):
         finish(row, output, suffix=suffix)
 
     def execute(args, log, minutes, env=None, display=None, directory='.', raw_output=None,
-                name=None, cancel=None, on_launch=None):
+                name=None, cancel=None, on_launch=None, silence=None):
         def redact(text):
             if raw_output is not None:
                 raw_output.append(text)
@@ -1353,6 +1417,8 @@ def run_gate(root, argv, run, machine, cleanup):
             kwargs['cancel'] = cancel if cancel is not None else Cancellation()
         if on_launch is not None:
             kwargs['on_launch'] = on_launch
+        if silence is not None:
+            kwargs['silence'] = silence
         return run(args, **kwargs)
 
     def run_batch(engine, companions):
@@ -1867,9 +1933,13 @@ def run_gate(root, argv, run, machine, cleanup):
                                     return failure
                     # The companion rows are admitted when this row's command launches, after
                     # preparation, so they use these folders only once they are ready.
-                    result = execute([cargo, *arguments], log, 90, env, printed + ' in ' + directory,
-                                     directory=directory, name=name, cancel=cancel, on_launch=on_launch)
-                    return result_row(row, result, log, clock, 90)
+                    silence_minutes = ROW_SILENCE_MINUTES
+                    result = execute([cargo, *arguments], log, ROW_LIMIT_MINUTES, env,
+                                     printed + ' in ' + directory, directory=directory, name=name,
+                                     cancel=cancel, on_launch=on_launch,
+                                     silence=silence_minutes * 60)
+                    return result_row(row, result, log, clock, ROW_LIMIT_MINUTES,
+                                      silence_minutes=silence_minutes)
 
                 dispatch(row, check, is_test=is_test)
 

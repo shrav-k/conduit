@@ -1,4 +1,4 @@
-//! The login's admission decision. No process, file or retained state is involved.
+//! The login's pure admission decision, with an optional read joined by usage_read.
 use serde_json::{Value, json};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -63,7 +63,7 @@ fn levers_readable(v: &Value) -> bool {
 }
 
 // RFC 3339, including offsets and fractional seconds. Compare instants, not strings.
-fn instant(v: &Value) -> Option<f64> {
+pub(crate) fn instant(v: &Value) -> Option<f64> {
     let s = v.as_str()?;
     let b = s.as_bytes();
     if b.len() < 20
@@ -394,6 +394,7 @@ struct Decision<'a> {
     previous: &'a Value,
     now: f64,
     seconds: f64,
+    read_failure: Option<&'a str>,
 }
 impl Decision<'_> {
     fn current(&self, v: &Value) -> bool {
@@ -583,8 +584,15 @@ impl Decision<'_> {
                 let omitted = self.limits["newest"].get("windowsOmitted").is_some()
                     && l["windows"]["default"].get("refuseAt").is_some();
                 let missing_possible = paid == "refuse-if-possible" && !self.current(possible);
-                if !self.current(usage) || missing_window || omitted || missing_possible {
-                    let cause = if self.limits["state"] == "unknown" {
+                if self.read_failure.is_some()
+                    || !self.current(usage)
+                    || missing_window
+                    || omitted
+                    || missing_possible
+                {
+                    let cause = if let Some(failure) = self.read_failure {
+                        failure
+                    } else if self.limits["state"] == "unknown" {
                         "never-observed"
                     } else if (!usage.is_null() && !self.current(usage))
                         || (missing_possible && !possible.is_null())
@@ -665,7 +673,274 @@ pub fn answer(input: &Value) -> Option<Value> {
             previous: &input["previous"],
             now,
             seconds: input["levers"]["staleAfterMinutes"].as_f64()? * 60.0,
+            read_failure: None,
         }
         .decide(),
     )
+}
+
+/// Called only after input validation. Held refusals do not make observations current.
+pub(crate) fn wants_read(input: &Value) -> bool {
+    let levers = &input["levers"];
+    if levers["usageRead"] != "when-stale"
+        || (levers["billing"] == "paid-from-first-token" && levers["paidUsage"] != "allow")
+    {
+        return false;
+    }
+    let limits = &input["limits"];
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_secs_f64();
+    let seconds = levers["staleAfterMinutes"].as_f64().unwrap() * 60.0;
+    let current = |v: &Value| instant(&v["observedAt"]).is_some_and(|at| now - at < seconds);
+    limits["state"] == "unknown"
+        || !(limits["windows"].as_array().unwrap().iter().any(current)
+            || current(&limits["signals"]["usageAllowed"])
+            || current(&limits["signals"]["paidUsage"]["possible"])
+            || current(&limits["signals"]["paidUsage"]["inUse"]))
+}
+
+// IFC-053 orders exact instants, including fractions finer than f64 can retain.
+// Trim trailing zeros so equivalent fractional spellings compare equally.
+fn observation_order(value: &Value) -> Option<(i64, String)> {
+    instant(value)?;
+    let text = value.as_str()?;
+    let mut end = 19;
+    let fraction = if text.as_bytes().get(end) == Some(&b'.') {
+        end += 1;
+        let start = end;
+        while text.as_bytes().get(end).is_some_and(u8::is_ascii_digit) {
+            end += 1;
+        }
+        text[start..end].trim_end_matches('0').to_owned()
+    } else {
+        String::new()
+    };
+    let whole = json!(format!("{}{}", &text[..19], &text[end..]));
+    Some((instant(&whole)? as i64, fraction))
+}
+
+/// Join by observation time, without manufacturing an included-usage signal.
+pub(crate) fn after_read(input: &Value, member: Option<&Value>, failure: Option<&str>) -> Value {
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_secs_f64();
+    let mut limits = input["limits"].clone();
+    if let Some(member) = member {
+        let at = observation_order(&member["observedAt"]).unwrap();
+        // This call's member will be kept after the observations in the input.
+        let newer = |v: &Value| observation_order(&v["observedAt"]).is_none_or(|old| at >= old);
+        for w in member["windows"].as_array().unwrap() {
+            let mut w = w.clone();
+            w["observedAt"] = member["observedAt"].clone();
+            if instant(&w["resetsAt"]).is_some_and(|reset| reset <= now) {
+                w["state"] = json!("unknown");
+            }
+            let windows = limits["windows"].as_array_mut().unwrap();
+            if let Some(old) = windows.iter_mut().find(|old| old["id"] == w["id"]) {
+                if newer(old) {
+                    *old = w;
+                }
+            } else {
+                windows.push(w);
+            }
+        }
+        if member["paidUsage"]["possible"].is_boolean()
+            && newer(&limits["signals"]["paidUsage"]["possible"])
+        {
+            if !limits["signals"].is_object() {
+                limits["signals"] = json!({});
+            }
+            if !limits["signals"]["paidUsage"].is_object() {
+                limits["signals"]["paidUsage"] = json!({});
+            }
+            limits["signals"]["paidUsage"]["possible"] = json!({
+                "value":member["paidUsage"]["possible"], "observedAt":member["observedAt"], "resetsAt":null});
+        }
+        if newer(&limits["newest"]) {
+            limits["newest"] = member.clone();
+        }
+        limits["state"] = json!("observed");
+    }
+    let seconds = input["levers"]["staleAfterMinutes"].as_f64().unwrap() * 60.0;
+    let mut report = Decision {
+        levers: &input["levers"],
+        limits: &limits,
+        previous: &input["previous"],
+        now,
+        seconds,
+        read_failure: failure,
+    }
+    .decide();
+    report["source"] = json!({"method":"/usage","client":member.map(|m| &m["client"])});
+    if matches!(
+        report["cannotTell"].as_str(),
+        Some("read-failed" | "read-timed-out")
+    ) && report["singleUse"] != true
+    {
+        let repeated = matches!(
+            input["previous"]["cannotTell"].as_str(),
+            Some("read-failed" | "read-timed-out")
+        );
+        report["validForSeconds"] = json!(if repeated { seconds as u64 } else { 60 });
+    }
+    report
+}
+
+#[cfg(test)]
+mod read_merge_tests {
+    use super::*;
+
+    #[test]
+    fn observation_order_preserves_offsets_and_fractional_precision() {
+        let key = |text: &str| observation_order(&json!(text)).unwrap();
+        assert_eq!(
+            key("2030-01-01T01:00:00.1000+01:00"),
+            key("2030-01-01T00:00:00.1Z")
+        );
+        assert_eq!(key("2030-01-01T00:00:00.000Z"), key("2030-01-01T00:00:00Z"));
+        assert!(key("2030-01-01T00:00:00.000000001Z") > key("2030-01-01T00:00:00Z"));
+        assert!(key("2030-01-01T00:00:00.0000000011Z") > key("2030-01-01T00:00:00.000000001Z"));
+        assert!(key("2030-01-01T00:00:00.09Z") < key("2030-01-01T00:00:00.1Z"));
+    }
+
+    #[test]
+    fn equal_time_read_matches_retained_report() {
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_secs() as i64;
+        let at = crate::limit::utc((now - 120) * 1000).unwrap();
+        let provenance = json!({"observedAt":at,"source":"records/read",
+            "instance":{"id":"login-test","kind":"Resource","name":"login"},
+            "invocation":"read-test"});
+        for scenario in [
+            "window",
+            "possible",
+            "omitted",
+            "omitted-cleared",
+            "null-signal",
+        ] {
+            let mut levers = json!({"billing":"included","paidUsage":"refuse",
+                "whenUnknown":"one-trial","staleAfterMinutes":60,"usageRead":"when-stale","windows":{}});
+            let mut signal = provenance.clone();
+            signal["value"] = json!(true);
+            let mut newest = provenance.clone();
+            newest["usageAllowed"] = json!(true);
+            let mut limits = json!({"state":"observed","windows":[],"newest":newest,
+                "signals":{"usageAllowed":signal}});
+            let window = json!({"id":"claude/all/300m","windowMinutes":300,"usedPercent":100,
+                "resetsAt":null,"state":"reached","scope":null});
+            let mut member = json!({"client":{"name":"claude","version":"2.1.318"},
+                "method":"/usage","observedAt":at,"usageAllowed":null,"windows":[],
+                "noWindows":"no-event"});
+            let mut retained = limits.clone();
+            let reason = match scenario {
+                "window" => {
+                    let mut old = window.clone();
+                    old["usedPercent"] = json!(10);
+                    old["state"] = json!("allowed");
+                    old.as_object_mut()
+                        .unwrap()
+                        .extend(provenance.as_object().unwrap().clone());
+                    limits["windows"] = json!([old]);
+                    member.as_object_mut().unwrap().remove("noWindows");
+                    member["windows"] = json!([window]);
+                    let mut kept = window.clone();
+                    kept.as_object_mut()
+                        .unwrap()
+                        .extend(provenance.as_object().unwrap().clone());
+                    retained["windows"] = json!([kept]);
+                    "included-spent"
+                }
+                "possible" | "null-signal" => {
+                    levers["paidUsage"] = json!("refuse-if-possible");
+                    let mut old = provenance.clone();
+                    old["value"] = json!(scenario == "null-signal");
+                    old["resetsAt"] = Value::Null;
+                    limits["signals"]["paidUsage"] = json!({"possible":old});
+                    retained["signals"]["paidUsage"] = json!({"possible":old});
+                    if scenario == "possible" {
+                        retained["signals"]["paidUsage"]["possible"]["value"] = json!(true);
+                    }
+                    member["paidUsage"] = json!({"possible":if scenario == "possible" {json!(true)} else {Value::Null},
+                        "inUse":null,"resetsAt":null});
+                    "paid-possible"
+                }
+                _ => {
+                    levers["windows"] = json!({"default":{"refuseAt":90}});
+                    levers["whenUnknown"] = json!("refuse");
+                    if scenario == "omitted" {
+                        member.as_object_mut().unwrap().remove("noWindows");
+                        member["windowsOmitted"] = json!(1);
+                    } else {
+                        limits["newest"]["windowsOmitted"] = json!(1);
+                    }
+                    if scenario == "omitted" {
+                        "cannot-tell"
+                    } else {
+                        "within-levers"
+                    }
+                }
+            };
+            let mut kept_newest = provenance.clone();
+            kept_newest["usageAllowed"] = Value::Null;
+            for key in ["paidUsage", "noWindows", "windowsOmitted"] {
+                if let Some(value) = member.get(key) {
+                    kept_newest[key] = value.clone();
+                }
+            }
+            retained["newest"] = kept_newest;
+            let input = json!({"levers":levers,"limits":limits,"previous":null});
+            let retained_input = json!({"levers":levers,"limits":retained,"previous":null});
+            for serialized in [false, true] {
+                let round_trip = |v: &Value| {
+                    if serialized {
+                        serde_json::from_slice(&serde_json::to_vec(v).unwrap()).unwrap()
+                    } else {
+                        v.clone()
+                    }
+                };
+                let fresh = after_read(&round_trip(&input), Some(&round_trip(&member)), None);
+                let kept = answer(&round_trip(&retained_input)).unwrap();
+                let paid = if reason == "paid-possible" {
+                    json!(true)
+                } else {
+                    Value::Null
+                };
+                let lever = match reason {
+                    "included-spent" | "paid-possible" => {
+                        json!({"pointer":"/admission/paidUsage","value":levers["paidUsage"]})
+                    }
+                    "cannot-tell" => json!({"pointer":"/admission/whenUnknown","value":"refuse"}),
+                    _ => Value::Null,
+                };
+                let mut expected = json!({"admit":reason == "within-levers","reason":reason,"lever":lever,
+                    "window":if scenario == "window" {json!({"id":"claude/all/300m","usedPercent":100,"resetsAt":null})} else {Value::Null},
+                    "paidUsage":{"possible":paid,"inUse":null,"resetsAt":null},
+                    "cannotTell":if reason == "cannot-tell" {json!("not-reported")} else {Value::Null},
+                    "lifts":if reason == "within-levers" {Value::Null} else {json!("newer-report")},
+                    "observedAt":at,"source":{"method":"/usage","client":member["client"]},
+                    "validForSeconds":fresh["validForSeconds"],"singleUse":false});
+                assert_eq!(fresh, expected, "fresh {scenario}, serialized={serialized}");
+                assert!(report_readable(&fresh));
+                let seconds = fresh["validForSeconds"].as_u64().unwrap();
+                if reason == "cannot-tell" {
+                    assert_eq!(seconds, 3600);
+                } else {
+                    assert!((3478..=3480).contains(&seconds));
+                }
+                expected["source"] = json!({"method":"limits","client":null});
+                assert!(kept["validForSeconds"].as_u64().unwrap().abs_diff(seconds) <= 1);
+                expected["validForSeconds"] = kept["validForSeconds"].clone();
+                assert_eq!(
+                    kept, expected,
+                    "retained {scenario}, serialized={serialized}"
+                );
+                assert!(report_readable(&kept));
+            }
+        }
+    }
 }

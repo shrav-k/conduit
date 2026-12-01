@@ -4135,7 +4135,11 @@ impl LoginTestWrapper {
             .kill_on_drop(true)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
-            .stderr(Stdio::null())
+            .stderr(if mode == Some("--admission-login-resource") {
+                Stdio::piped()
+            } else {
+                Stdio::null()
+            })
             .spawn()
             .unwrap();
         let input = child.stdin.take().unwrap();
@@ -5305,7 +5309,12 @@ fn assert_admission_schema(report: &Value) {
     assert!(report["observedAt"].is_null() || report["observedAt"].is_string());
     assert_eq!(report["source"].as_object().unwrap().len(), 2);
     assert!(report["source"]["method"].is_string());
-    assert!(report["source"]["client"].is_null());
+    if !report["source"]["client"].is_null() {
+        assert_eq!(
+            report["source"]["client"],
+            json!({"name":"claude","version":"2.1.318"})
+        );
+    }
 }
 
 fn admission_expected(
@@ -5800,6 +5809,8 @@ async fn admission_hook_grants_one_trial_per_spell() {
         ),
     )
     .await;
+    // These are pure decision checks; when-stale reads are covered separately below.
+    levers["usageRead"] = json!("never");
     // Old, unchanged values keep refusals even when their observations are stale.
     let previous = admission_expected(
         "included-spent",
@@ -5950,4 +5961,926 @@ async fn admission_hook_accepts_integer_valued_json_numbers() {
         assert!(reply.get("structuredContent").is_none());
     }
     close_admission(wrapper, &c).await;
+}
+
+async fn close_usage(mut wrapper: LoginTestWrapper) {
+    use tokio::io::AsyncReadExt;
+    let mut stderr = wrapper.child.stderr.take().unwrap();
+    tokio::time::timeout(Duration::from_secs(30), async {
+        wrapper.close().await;
+        let mut text = String::new();
+        stderr.read_to_string(&mut text).await.unwrap();
+        assert!(!text.contains("read-canary"));
+    })
+    .await
+    .unwrap();
+}
+
+fn usage_group_gone(c: &Config) {
+    for pid in fs::read_to_string(c.cwd.join("usage-starts"))
+        .unwrap()
+        .lines()
+    {
+        assert!(process_gone(pid.parse().unwrap()), "read leader survived");
+    }
+    if let Ok(pid) = fs::read_to_string(c.cwd.join("usage-child-pid")) {
+        assert!(
+            process_gone(pid.parse().unwrap()),
+            "read descendant survived"
+        );
+    }
+}
+
+const READ_MEMBER: &str = "io.github.shrav-k.conduit/limits";
+
+fn usage_reply(percent: u64) -> Vec<Value> {
+    // A nonzero offset represents the same instant as the expected UTC reset.
+    let reset = admission_time(10800).replace('Z', "+01:00");
+    vec![
+        json!({"type":"system","subtype":"init","claude_code_version":"2.1.318"}),
+        json!({"nested":{"usage_report":{"rate_limits":{
+            "limits":[
+                {"kind":"session","percent":10,"resets_at":reset},
+                {"kind":"weekly_all","percent":percent,"resets_at":reset},
+                {"kind":"weekly_scoped","scope":{"surface":null,"model":["OPUS"]},"percent":10,"resets_at":reset},
+                {"kind":"other","percent":100},
+                {"kind":"weekly_scoped","scope":{"surface":"other","model":["sonnet"]},"percent":100}
+            ],
+            "extra_usage":{"is_enabled":true,"monthly_limit":null,"used_credits":"read-canary","currency":"read-canary","group":"read-canary"}
+        }}}}),
+        json!({"type":"result","duration_api_ms":0,"total_cost_usd":0,"usage":{},"modelUsage":{}}),
+    ]
+}
+
+fn plant_usage(c: &Config, events: &[Value]) {
+    fs::write(
+        c.cwd.join("usage-reply"),
+        events.iter().map(|v| format!("{v}\n")).collect::<String>(),
+    )
+    .unwrap();
+}
+
+async fn read_admission(
+    wrapper: &mut LoginTestWrapper,
+    levers: &Value,
+    limits: Value,
+    previous: Value,
+) -> Value {
+    wrapper
+        .call(
+            "admission",
+            json!({"levers":levers,"limits":limits,"previous":previous}),
+        )
+        .await
+}
+
+fn check_read_report(reply: &Value, mut expected: Value) {
+    let report = &reply["structuredContent"]["admission"];
+    assert_admission_schema(report);
+    if expected["observedAt"] == "@read" {
+        expected["observedAt"] = reply["_meta"][READ_MEMBER]["observedAt"].clone();
+    }
+    if expected["validForSeconds"] == "@bounded" {
+        let seconds = report["validForSeconds"].as_u64().unwrap();
+        if report["lifts"] == "at-time" {
+            let text =
+                std::ffi::CString::new(report["window"]["resetsAt"].as_str().unwrap()).unwrap();
+            let mut tm: libc::tm = unsafe { std::mem::zeroed() };
+            assert!(
+                !unsafe { libc::strptime(text.as_ptr(), c"%Y-%m-%dT%H:%M:%SZ".as_ptr(), &mut tm) }
+                    .is_null()
+            );
+            let reset = unsafe { libc::timegm(&mut tm) } as f64;
+            let now = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_secs_f64();
+            let lower = (reset - now).floor() as u64;
+            assert!((lower..=lower + 3).contains(&seconds));
+        } else {
+            assert!((3597..=3600).contains(&seconds));
+        }
+        expected["validForSeconds"] = json!(seconds);
+    }
+    assert_eq!(*report, expected);
+    assert_eq!(reply["isError"], false);
+    assert_eq!(
+        reply["content"],
+        json!([{"type":"text","text":json!({"admission":expected}).to_string()}])
+    );
+    assert!(!reply.to_string().contains("read-canary"));
+}
+
+#[tokio::test]
+async fn admission_hook_reads_usage_only_when_stale() {
+    let parent = tempfile::tempdir().unwrap();
+    let c = config(parent.path(), false, false);
+    let mut wrapper = LoginTestWrapper::start(&c, Some("--admission-login-resource"), None).await;
+    let mut levers = seat_levers();
+    levers["usageRead"] = json!("when-stale");
+    levers["whenUnknown"] = json!("refuse");
+    let events = usage_reply(100);
+    fs::write(c.cwd.join("usage-child"), "").unwrap();
+    plant_usage(&c, &events);
+    let before = admission_time(-3601);
+    let reply = read_admission(
+        &mut wrapper,
+        &levers,
+        json!({"state":"unknown","windows":[]}),
+        Value::Null,
+    )
+    .await;
+    let after = admission_time(-3599);
+    let member = &reply["_meta"][READ_MEMBER];
+    assert!(
+        member.is_object(),
+        "successful read must carry a limits member"
+    );
+    let observed = member["observedAt"].as_str().unwrap();
+    assert!(before.as_str() <= observed && observed <= after.as_str());
+    let raw_reset = events[1]["nested"]["usage_report"]["rate_limits"]["limits"][0]["resets_at"]
+        .as_str()
+        .unwrap();
+    let text = std::ffi::CString::new(raw_reset).unwrap();
+    let mut tm: libc::tm = unsafe { std::mem::zeroed() };
+    assert!(
+        !unsafe { libc::strptime(text.as_ptr(), c"%Y-%m-%dT%H:%M:%S".as_ptr(), &mut tm) }.is_null()
+    );
+    let utc = unsafe { libc::timegm(&mut tm) } - 3600;
+    unsafe { libc::gmtime_r(&utc, &mut tm) };
+    let reset = format!(
+        "{:04}-{:02}-{:02}T{:02}:{:02}:{:02}Z",
+        tm.tm_year + 1900,
+        tm.tm_mon + 1,
+        tm.tm_mday,
+        tm.tm_hour,
+        tm.tm_min,
+        tm.tm_sec
+    );
+    let windows = json!([
+        {"id":"claude/all/300m","windowMinutes":300,"usedPercent":10,"resetsAt":reset,"state":"allowed","scope":null},
+        {"id":"claude/all/10080m","windowMinutes":10080,"usedPercent":100,"resetsAt":reset,"state":"reached","scope":null},
+        {"id":"claude/opus/10080m","windowMinutes":10080,"usedPercent":10,"resetsAt":reset,"state":"allowed","scope":"opus"}
+    ]);
+    assert_eq!(
+        *member,
+        json!({"client":{"name":"claude","version":"2.1.318"},"method":"/usage","observedAt":observed,"usageAllowed":null,"windows":windows,"windowsOmitted":2,"paidUsage":{"possible":true,"inUse":null,"resetsAt":null}})
+    );
+    let mut expected = admission_expected(
+        "included-spent",
+        json!("@read"),
+        admission_lever("paidUsage", json!("refuse")),
+        admission_deciding_window(&windows[1]),
+        json!("at-time"),
+        7200,
+    );
+    expected["validForSeconds"] = json!("@bounded");
+    expected["source"] = json!({"method":"/usage","client":{"name":"claude","version":"2.1.318"}});
+    expected["paidUsage"]["possible"] = json!(true);
+    check_read_report(&reply, expected);
+    let evidence: Value =
+        serde_json::from_slice(&fs::read(c.cwd.join("usage-evidence")).unwrap()).unwrap();
+    assert_eq!(
+        fs::read_to_string(c.cwd.join("usage-starts"))
+            .unwrap()
+            .lines()
+            .count(),
+        1
+    );
+    let directory = c.cwd.join(".conduit-usage-read");
+    assert_eq!(
+        evidence["args"],
+        json!([
+            "--print",
+            "--input-format",
+            "stream-json",
+            "--output-format",
+            "stream-json",
+            "--verbose",
+            "--include-partial-messages",
+            "--no-session-persistence",
+            "--setting-sources",
+            "",
+            "--settings",
+            directory.join("settings.json"),
+            "--strict-mcp-config",
+            "--tools",
+            ""
+        ])
+    );
+    assert_eq!(
+        evidence["input"],
+        json!({"type":"user","message":{"role":"user","content":"/usage"},"parent_tool_use_id":null,"session_id":""})
+    );
+    assert_eq!(evidence["homeMatches"], true);
+    assert_eq!(evidence["settings"], json!({"disableAllHooks":true}));
+    assert_eq!(evidence["directoryMode"], 0o700);
+    assert_eq!(evidence["settingsMode"], 0o600);
+    assert!(!directory.exists());
+
+    plant_usage(&c, &usage_reply(10));
+    levers["staleAfterMinutes"] = json!(120);
+    levers["paidUsage"] = json!("refuse-if-possible");
+    let reply = read_admission(
+        &mut wrapper,
+        &levers,
+        json!({"state":"unknown","windows":[]}),
+        Value::Null,
+    )
+    .await;
+    let mut expected = admission_expected(
+        "paid-possible",
+        json!("@read"),
+        admission_lever("paidUsage", json!("refuse-if-possible")),
+        Value::Null,
+        json!("newer-report"),
+        3600,
+    );
+    expected["validForSeconds"] = json!("@bounded");
+    expected["source"] = json!({"method":"/usage","client":{"name":"claude","version":"2.1.318"}});
+    expected["paidUsage"]["possible"] = json!(true);
+    check_read_report(&reply, expected);
+
+    levers["staleAfterMinutes"] = json!(60);
+    levers["paidUsage"] = json!("refuse");
+    levers["whenUnknown"] = json!("one-trial");
+    let mut trial = admission_expected(
+        "cannot-tell",
+        Value::Null,
+        admission_lever("whenUnknown", json!("one-trial")),
+        Value::Null,
+        Value::Null,
+        0,
+    );
+    trial["admit"] = json!(true);
+    trial["singleUse"] = json!(true);
+    trial["cannotTell"] = json!("never-observed");
+    let reply = read_admission(
+        &mut wrapper,
+        &levers,
+        json!({"state":"unknown","windows":[]}),
+        trial.clone(),
+    )
+    .await;
+    trial["admit"] = json!(false);
+    trial["singleUse"] = json!(false);
+    trial["lifts"] = json!("newer-report");
+    trial["validForSeconds"] = json!(3600);
+    trial["cannotTell"] = json!("not-reported");
+    trial["paidUsage"]["possible"] = json!(true);
+    trial["source"] = json!({"method":"/usage","client":{"name":"claude","version":"2.1.318"}});
+    check_read_report(&reply, trial);
+
+    // Unknown scopes, duplicate IDs and unmappable rows are omitted; nullable fields
+    // and percentages preserve their meanings without copying vendor text.
+    levers["whenUnknown"] = json!("refuse");
+    let mut edge = usage_reply(10);
+    let raw_reset =
+        edge[1]["nested"]["usage_report"]["rate_limits"]["limits"][0]["resets_at"].clone();
+    let mut rows = vec![
+        json!({"kind":"session","percent":-1,"severity":"critical","resets_at":"invalid"}),
+        json!({"kind":"weekly_all","percent":null,"resets_at":raw_reset}),
+        json!({"kind":"weekly_scoped","scope":{"surface":null,"model":{"label":"SoNnEt"}},"percent":1.5,"resets_at":raw_reset}),
+        json!({"kind":"session","percent":100}),
+        json!({"kind":"weekly_scoped","scope":{"surface":null,"model":["opus","sonnet"]},"percent":100}),
+    ];
+    rows.extend((0..65).map(|_| json!({"kind":"unmapped"})));
+    edge[1]["nested"]["usage_report"]["rate_limits"]["limits"] = json!(rows);
+    edge[1]["nested"]["usage_report"]["rate_limits"]["extra_usage"]["is_enabled"] =
+        json!("unknown");
+    plant_usage(&c, &edge);
+    let reply = read_admission(
+        &mut wrapper,
+        &levers,
+        json!({"state":"unknown","windows":[]}),
+        Value::Null,
+    )
+    .await;
+    let member = &reply["_meta"][READ_MEMBER];
+    // The offset conversion was independently checked above; this reply's reset was
+    // planted immediately before this read.
+    let edge_reset = member["windows"][1]["resetsAt"].as_str().unwrap();
+    assert!(edge_reset.ends_with('Z'));
+    assert_eq!(
+        *member,
+        json!({"client":{"name":"claude","version":"2.1.318"},"method":"/usage",
+        "observedAt":member["observedAt"],"usageAllowed":null,"windowsOmitted":64,
+        "paidUsage":{"possible":null,"inUse":null,"resetsAt":null},
+        "windows":[
+            {"id":"claude/all/300m","windowMinutes":300,"usedPercent":null,"resetsAt":null,"state":"warning","scope":null},
+            {"id":"claude/all/10080m","windowMinutes":10080,"usedPercent":null,"resetsAt":edge_reset,"state":"allowed","scope":null},
+            {"id":"claude/sonnet/10080m","windowMinutes":10080,"usedPercent":1.5,"resetsAt":edge_reset,"state":"allowed","scope":"sonnet"}
+        ]})
+    );
+    let mut expected = admission_expected(
+        "cannot-tell",
+        Value::Null,
+        admission_lever("whenUnknown", json!("refuse")),
+        Value::Null,
+        json!("newer-report"),
+        3600,
+    );
+    expected["cannotTell"] = json!("not-reported");
+    expected["source"] = json!({"method":"/usage","client":{"name":"claude","version":"2.1.318"}});
+    check_read_report(&reply, expected);
+    plant_usage(&c, &usage_reply(10));
+
+    // A read is older than these stale turn observations and cannot replace them.
+    levers["staleAfterMinutes"] = json!(1);
+    levers["whenUnknown"] = json!("refuse");
+    let at = admission_time(-120);
+    let mut limits = admission_limits(&at, true);
+    limits["windows"] = json!([admission_window(
+        "claude/all/10080m",
+        &at,
+        json!(100),
+        json!(reset)
+    )]);
+    limits["signals"]["paidUsage"] = json!({"possible":{
+        "value":false,"observedAt":at,"source":"records/observation",
+        "instance":{"id":"resource-test","kind":"Resource","name":"login"},
+        "invocation":"invocation-test","resetsAt":null}});
+    let reply = read_admission(&mut wrapper, &levers, limits.clone(), Value::Null).await;
+    let mut expected = admission_expected(
+        "included-spent",
+        json!(at),
+        admission_lever("paidUsage", json!("refuse")),
+        admission_deciding_window(&limits["windows"][0]),
+        json!("at-time"),
+        7200,
+    );
+    expected["validForSeconds"] = json!("@bounded");
+    expected["source"] = json!({"method":"/usage","client":{"name":"claude","version":"2.1.318"}});
+    expected["paidUsage"]["possible"] = json!(false);
+    check_read_report(&reply, expected);
+
+    // A held refusal is not current for the read trigger, and a read with no
+    // included-usage signal cannot lift that refusal.
+    let old = admission_time(-7200);
+    let previous = admission_expected(
+        "included-spent",
+        json!(old),
+        admission_lever("paidUsage", json!("refuse")),
+        Value::Null,
+        json!("newer-report"),
+        60,
+    );
+    let before_starts = fs::read_to_string(c.cwd.join("usage-starts"))
+        .unwrap()
+        .lines()
+        .count();
+    let reply = read_admission(
+        &mut wrapper,
+        &levers,
+        admission_limits(&old, false),
+        previous.clone(),
+    )
+    .await;
+    let mut expected = previous;
+    expected["source"] = json!({"method":"/usage","client":{"name":"claude","version":"2.1.318"}});
+    expected["paidUsage"]["possible"] = json!(true);
+    check_read_report(&reply, expected);
+    assert_eq!(
+        fs::read_to_string(c.cwd.join("usage-starts"))
+            .unwrap()
+            .lines()
+            .count(),
+        before_starts + 1
+    );
+
+    // A current window alone and a current paid signal alone each suppress the read.
+    let mut window_current = admission_limits(&admission_time(-7200), true);
+    window_current["windows"] = json!([admission_window(
+        "claude/all/10080m",
+        &admission_time(0),
+        json!(10),
+        Value::Null
+    )]);
+    let mut paid_current = admission_limits(&admission_time(-7200), true);
+    let mut signal = admission_signal(false, &admission_time(0));
+    signal["resetsAt"] = Value::Null;
+    paid_current["signals"]["paidUsage"] = json!({"possible":signal});
+    let starts = fs::read_to_string(c.cwd.join("usage-starts")).unwrap();
+    for (mode, limits, billing, reason, cause) in [
+        (
+            "when-stale",
+            window_current,
+            "included",
+            "cannot-tell",
+            Some("stale"),
+        ),
+        (
+            "when-stale",
+            paid_current,
+            "included",
+            "cannot-tell",
+            Some("stale"),
+        ),
+        (
+            "never",
+            json!({"state":"unknown","windows":[]}),
+            "included",
+            "cannot-tell",
+            Some("never-observed"),
+        ),
+        (
+            "when-stale",
+            admission_limits(&admission_time(0), true),
+            "included",
+            "within-levers",
+            None,
+        ),
+        (
+            "when-stale",
+            json!({"state":"unknown","windows":[]}),
+            "paid-from-first-token",
+            "paid-from-first-token",
+            None,
+        ),
+    ] {
+        levers["usageRead"] = json!(mode);
+        levers["billing"] = json!(billing);
+        let at = if reason == "paid-from-first-token" {
+            Value::Null
+        } else {
+            limits["signals"]["usageAllowed"]["observedAt"].clone()
+        };
+        let lever = match reason {
+            "paid-from-first-token" => admission_lever("billing", json!("paid-from-first-token")),
+            "cannot-tell" => admission_lever("whenUnknown", json!("refuse")),
+            _ => Value::Null,
+        };
+        let lifts = match reason {
+            "paid-from-first-token" => json!("lever-change"),
+            "cannot-tell" => json!("newer-report"),
+            _ => Value::Null,
+        };
+        let mut expected = admission_expected(reason, at, lever, Value::Null, lifts, 60);
+        expected["cannotTell"] = json!(cause);
+        expected["paidUsage"]["possible"] =
+            limits["signals"]["paidUsage"]["possible"]["value"].clone();
+        let input = json!({"levers":levers,"limits":limits,"previous":null});
+        let reply = wrapper.call("admission", input).await;
+        if reason == "within-levers" {
+            let validity = reply["structuredContent"]["admission"]["validForSeconds"]
+                .as_u64()
+                .unwrap();
+            assert!((57..=60).contains(&validity));
+            expected["validForSeconds"] = json!(validity);
+        }
+        check_read_report(&reply, expected);
+        assert!(reply.get("_meta").is_none());
+    }
+    assert_eq!(
+        fs::read_to_string(c.cwd.join("usage-starts")).unwrap(),
+        starts
+    );
+    usage_group_gone(&c);
+    close_usage(wrapper).await;
+}
+
+#[tokio::test]
+async fn admission_usage_read_failures_answer_cannot_tell() {
+    short_usage_failure("read-timed-out").await;
+    short_usage_failure("read-failed").await;
+    stopped_usage_read(false).await;
+    stopped_usage_read(true).await;
+    for kind in [
+        "no-report",
+        "null-limits",
+        "bad-json",
+        "no-version",
+        "stream",
+        "api-time",
+        "api-retry",
+        "assistant-tokens",
+        "result-tokens",
+        "model-entry",
+        "cost",
+        "no-rows",
+        "bad-utf8",
+        "long-line",
+        "exit",
+    ] {
+        let parent = tempfile::tempdir().unwrap();
+        let c = config(parent.path(), false, false);
+        let mut events = usage_reply(10);
+        match kind {
+            "no-report" => {
+                events.remove(1);
+            }
+            "null-limits" => events[1]["nested"]["usage_report"]["rate_limits"] = Value::Null,
+            "no-version" => {
+                events.remove(0);
+            }
+            "stream" => events.insert(0, json!({"type":"stream_event"})),
+            "api-time" => events[2]["duration_api_ms"] = json!(5),
+            "api-retry" => events.insert(0, json!({"type":"system","subtype":"api_retry"})),
+            "assistant-tokens" => events.insert(
+                0,
+                json!({"type":"assistant","message":{"usage":{"input_tokens":1}}}),
+            ),
+            "result-tokens" => events[2]["usage"] = json!({"cache_read_input_tokens":1}),
+            "model-entry" => events[2]["modelUsage"] = json!({"test-model":{}}),
+            "cost" => events[2]["total_cost_usd"] = json!(0.01),
+            "no-rows" => events[1]["nested"]["usage_report"]["rate_limits"]["limits"] = json!([]),
+            "exit" => {
+                events.pop();
+            }
+            _ => {}
+        }
+        plant_usage(&c, &events);
+        fs::write(c.cwd.join("usage-child"), "").unwrap();
+        if kind == "exit" {
+            fs::write(c.cwd.join("usage-exit"), "").unwrap();
+        }
+        if kind == "bad-utf8" {
+            fs::write(c.cwd.join("usage-reply"), [0xff, b'\n']).unwrap();
+        }
+        if kind == "long-line" {
+            fs::write(c.cwd.join("usage-reply"), vec![b'x'; 1_048_577]).unwrap();
+        }
+        if kind == "bad-json" {
+            fs::write(c.cwd.join("usage-reply"), "not json\n").unwrap();
+        }
+        let mut wrapper =
+            LoginTestWrapper::start(&c, Some("--admission-login-resource"), None).await;
+        let mut levers = seat_levers();
+        levers["usageRead"] = json!("when-stale");
+        levers["whenUnknown"] = json!("refuse");
+        let mut expected = admission_expected(
+            "cannot-tell",
+            Value::Null,
+            admission_lever("whenUnknown", json!("refuse")),
+            Value::Null,
+            json!("newer-report"),
+            60,
+        );
+        expected["cannotTell"] = json!("read-failed");
+        expected["source"] = json!({"method":"/usage","client":null});
+        if matches!(
+            kind,
+            "no-report"
+                | "null-limits"
+                | "api-time"
+                | "result-tokens"
+                | "model-entry"
+                | "cost"
+                | "no-rows"
+                | "exit"
+        ) {
+            expected["source"]["client"] = json!({"name":"claude","version":"2.1.318"});
+        }
+        let reply = read_admission(
+            &mut wrapper,
+            &levers,
+            json!({"state":"unknown","windows":[]}),
+            Value::Null,
+        )
+        .await;
+        check_read_report(&reply, expected.clone());
+        usage_group_gone(&c);
+        assert!(reply.get("_meta").is_none());
+        expected["validForSeconds"] = json!(3600);
+        let reply = read_admission(
+            &mut wrapper,
+            &levers,
+            json!({"state":"unknown","windows":[]}),
+            reply["structuredContent"]["admission"].clone(),
+        )
+        .await;
+        check_read_report(&reply, expected);
+        assert!(!c.cwd.join(".conduit-usage-read").exists());
+        usage_group_gone(&c);
+        close_usage(wrapper).await;
+    }
+}
+
+async fn short_usage_failure(kind: &str) {
+    let parent = tempfile::tempdir().unwrap();
+    let mut c = config(parent.path(), false, false);
+    c.v2 = true;
+    c.mode = agent_adapter::Mode::LoginResource;
+    fs::write(c.cwd.join("usage-reply"), "@silent").unwrap();
+    fs::write(c.cwd.join("usage-child"), "").unwrap();
+    if kind == "read-failed" {
+        c.program = c.cwd.join("missing-scripted-client");
+    }
+    let session = Session::new(c.clone());
+    let mut levers = seat_levers();
+    levers["usageRead"] = json!("when-stale");
+    levers["whenUnknown"] = json!("refuse");
+    let mut input =
+        json!({"levers":levers,"limits":{"state":"unknown","windows":[]},"previous":null});
+    for validity in [60, 3600] {
+        let (report, member) = tokio::time::timeout(
+            Duration::from_secs(30),
+            session.admission_within(&input, Duration::from_secs(2)),
+        )
+        .await
+        .unwrap()
+        .unwrap();
+        assert_admission_schema(&report);
+        let mut expected = admission_expected(
+            "cannot-tell",
+            Value::Null,
+            admission_lever("whenUnknown", json!("refuse")),
+            Value::Null,
+            json!("newer-report"),
+            validity,
+        );
+        expected["cannotTell"] = json!(kind);
+        expected["source"] = json!({"method":"/usage","client":null});
+        assert_eq!(report, expected);
+        assert!(member.is_none());
+        input["previous"] = report;
+        assert!(!c.cwd.join(".conduit-usage-read").exists());
+        if kind == "read-timed-out" {
+            usage_group_gone(&c);
+        }
+    }
+}
+
+async fn stopped_usage_read(close: bool) {
+    let parent = tempfile::tempdir().unwrap();
+    let mut c = config(parent.path(), false, false);
+    c.v2 = true;
+    c.mode = agent_adapter::Mode::LoginResource;
+    fs::write(c.cwd.join("usage-reply"), "@silent").unwrap();
+    fs::write(c.cwd.join("usage-child"), "").unwrap();
+    let session = Session::new(c.clone());
+    let tree = session.tree();
+    let mut levers = seat_levers();
+    levers["usageRead"] = json!("when-stale");
+    levers["whenUnknown"] = json!("refuse");
+    let input = json!({"levers":levers,"limits":{"state":"unknown","windows":[]},"previous":null});
+    tokio::time::timeout(Duration::from_secs(30), async {
+        let reading = tokio::spawn(async move { session.admission(&input).await.unwrap() });
+        while !c.cwd.join("usage-child-pid").exists() {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        let stop = tree.stop(close).await;
+        assert!(stop.survivors.is_empty());
+        assert!(!stop.unconfirmed);
+        let (report, member) = reading.await.unwrap();
+        let mut expected = admission_expected(
+            "cannot-tell",
+            Value::Null,
+            admission_lever("whenUnknown", json!("refuse")),
+            Value::Null,
+            json!("newer-report"),
+            60,
+        );
+        expected["cannotTell"] = json!("read-failed");
+        expected["source"] = json!({"method":"/usage","client":null});
+        assert_admission_schema(&report);
+        assert_eq!(report, expected);
+        assert!(member.is_none());
+        usage_group_gone(&c);
+        assert!(!c.cwd.join(".conduit-usage-read").exists());
+    })
+    .await
+    .unwrap();
+}
+
+#[test]
+fn admission_readme_lists_read_failure_causes_in_order() {
+    let readme = include_str!("../README.md")
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
+    assert!(
+        !readme.contains("This half never reports"),
+        "README still denies read-failed and read-timed-out"
+    );
+    let paragraph = readme
+        .split("For row 6,")
+        .nth(1)
+        .unwrap()
+        .split("The one-trial")
+        .next()
+        .unwrap();
+    let positions: Vec<_> = [
+        "read-failed",
+        "read-timed-out",
+        "never-observed",
+        "stale",
+        "not-reported",
+    ]
+    .iter()
+    .map(|word| paragraph.find(word).unwrap())
+    .collect();
+    assert!(
+        positions.windows(2).all(|p| p[0] < p[1]),
+        "cannotTell causes are out of decision order"
+    );
+    assert!(paragraph.contains("nothing was read"));
+}
+
+#[tokio::test]
+async fn admission_failed_read_preserves_standing_and_held_refusals() {
+    let parent = tempfile::tempdir().unwrap();
+    let c = config(parent.path(), false, false);
+    fs::write(c.cwd.join("usage-reply"), "not JSON\n").unwrap();
+    let mut wrapper = LoginTestWrapper::start(&c, Some("--admission-login-resource"), None).await;
+    let mut levers = seat_levers();
+    levers["usageRead"] = json!("when-stale");
+    levers["whenUnknown"] = json!("refuse");
+    let old = admission_time(-7200);
+    let reset = admission_time(7200);
+    let mut limits = admission_limits(&old, true);
+    let mut window = admission_window("claude/all/10080m", &old, json!(100), json!(reset));
+    window["state"] = json!("reached");
+    limits["windows"] = json!([window]);
+    let reply = read_admission(&mut wrapper, &levers, limits, Value::Null).await;
+    let mut expected = admission_expected(
+        "included-spent",
+        json!(old),
+        admission_lever("paidUsage", json!("refuse")),
+        admission_deciding_window(&window),
+        json!("at-time"),
+        7200,
+    );
+    expected["validForSeconds"] = json!("@bounded");
+    expected["source"] = json!({"method":"/usage","client":null});
+    check_read_report(&reply, expected);
+    assert!(reply.get("_meta").is_none());
+    let previous = admission_expected(
+        "included-spent",
+        json!(old),
+        admission_lever("paidUsage", json!("refuse")),
+        Value::Null,
+        json!("newer-report"),
+        3600,
+    );
+    let reply = read_admission(
+        &mut wrapper,
+        &levers,
+        admission_limits(&old, false),
+        previous.clone(),
+    )
+    .await;
+    let mut expected = previous;
+    expected["source"] = json!({"method":"/usage","client":null});
+    check_read_report(&reply, expected);
+    assert!(reply.get("_meta").is_none());
+    usage_group_gone(&c);
+    close_usage(wrapper).await;
+}
+
+#[tokio::test]
+async fn admission_usage_read_recovers_after_wrapper_interruption() {
+    let parent = tempfile::tempdir().unwrap();
+    let c = config(parent.path(), false, false);
+    fs::write(c.cwd.join("usage-reply"), "@silent").unwrap();
+    let mut wrapper = LoginTestWrapper::start(&c, Some("--admission-login-resource"), None).await;
+    let mut levers = seat_levers();
+    levers["usageRead"] = json!("when-stale");
+    levers["staleAfterMinutes"] = json!(120);
+    levers["paidUsage"] = json!("refuse-if-possible");
+    let params = json!({"name":"admission","arguments":{"levers":levers,"limits":{"state":"unknown","windows":[]},"previous":null},
+        "_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28",
+            "io.modelcontextprotocol/clientCapabilities":{"elicitation":{"url":{}}}}});
+    wrapper
+        .send(json!({"jsonrpc":"2.0","id":100,"method":"tools/call","params":params}))
+        .await;
+    tokio::time::timeout(Duration::from_secs(30), async {
+        while !fs::read_to_string(c.cwd.join("usage-starts"))
+            .is_ok_and(|s| s.trim().parse::<i32>().is_ok())
+        {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .unwrap();
+    wrapper.child.kill().await.unwrap();
+    // SIGKILL cannot run the wrapper's cleanup; stop only the scripted read's group.
+    let pid: i32 = fs::read_to_string(c.cwd.join("usage-starts"))
+        .unwrap()
+        .trim()
+        .parse()
+        .unwrap();
+    unsafe { libc::kill(-pid, libc::SIGKILL) };
+    assert!(process_gone(pid));
+    drop(wrapper);
+    let scratch = c.cwd.join(".conduit-usage-read");
+    assert!(
+        scratch.is_dir(),
+        "interrupted read did not leave its scratch directory"
+    );
+    plant_usage(&c, &usage_reply(10));
+    let mut restarted = LoginTestWrapper::start(&c, Some("--admission-login-resource"), None).await;
+    for _ in 0..2 {
+        let reply = read_admission(
+            &mut restarted,
+            &levers,
+            json!({"state":"unknown","windows":[]}),
+            Value::Null,
+        )
+        .await;
+        assert!(
+            reply["_meta"][READ_MEMBER].is_object(),
+            "restart must recover stale scratch and read successfully"
+        );
+        let mut expected = admission_expected(
+            "paid-possible",
+            json!("@read"),
+            admission_lever("paidUsage", json!("refuse-if-possible")),
+            Value::Null,
+            json!("newer-report"),
+            3600,
+        );
+        expected["validForSeconds"] = json!("@bounded");
+        expected["paidUsage"]["possible"] = json!(true);
+        expected["source"] =
+            json!({"method":"/usage","client":{"name":"claude","version":"2.1.318"}});
+        check_read_report(&reply, expected);
+        assert!(!scratch.exists());
+    }
+    assert_eq!(
+        fs::read_to_string(c.cwd.join("usage-starts"))
+            .unwrap()
+            .lines()
+            .count(),
+        3
+    );
+    let evidence: Value =
+        serde_json::from_slice(&fs::read(c.cwd.join("usage-evidence")).unwrap()).unwrap();
+    assert_eq!(evidence["directoryMode"], 0o700);
+    assert_eq!(evidence["settingsMode"], 0o600);
+    usage_group_gone(&c);
+    close_usage(restarted).await;
+}
+
+#[test]
+fn admission_readme_explains_absent_limits_members() {
+    let text = include_str!("../README.md")
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
+    assert!(text.contains("Where `rate_limits.extra_usage` is missing or not an object, the member leaves `paidUsage` out"),
+        "README does not explain absent paidUsage");
+    assert!(text.contains("The whole limits member is absent when no read ran or the read failed"));
+    assert!(text.contains("`windowsOmitted` is absent at zero"));
+}
+
+#[tokio::test]
+async fn admission_usage_member_omits_unreported_paid_usage() {
+    let parent = tempfile::tempdir().unwrap();
+    let c = config(parent.path(), false, false);
+    let mut wrapper = LoginTestWrapper::start(&c, Some("--admission-login-resource"), None).await;
+    let mut levers = seat_levers();
+    levers["usageRead"] = json!("when-stale");
+    levers["whenUnknown"] = json!("refuse");
+    for extra in [
+        None,
+        Some(Value::Null),
+        Some(json!("unknown")),
+        Some(json!([])),
+    ] {
+        let reset = admission_time(7200);
+        let mut events = usage_reply(10);
+        let rates = &mut events[1]["nested"]["usage_report"]["rate_limits"];
+        rates["limits"].as_array_mut().unwrap().truncate(3);
+        for row in rates["limits"].as_array_mut().unwrap() {
+            row["resets_at"] = json!(reset);
+        }
+        if let Some(extra) = extra {
+            rates["extra_usage"] = extra;
+        } else {
+            rates.as_object_mut().unwrap().remove("extra_usage");
+        }
+        plant_usage(&c, &events);
+        let reply = read_admission(
+            &mut wrapper,
+            &levers,
+            json!({"state":"unknown","windows":[]}),
+            Value::Null,
+        )
+        .await;
+        let member = &reply["_meta"][READ_MEMBER];
+        assert_eq!(
+            *member,
+            json!({"client":{"name":"claude","version":"2.1.318"},"method":"/usage",
+            "observedAt":member["observedAt"],"usageAllowed":null,"windows":[
+                {"id":"claude/all/300m","windowMinutes":300,"usedPercent":10,"resetsAt":reset,"state":"allowed","scope":null},
+                {"id":"claude/all/10080m","windowMinutes":10080,"usedPercent":10,"resetsAt":reset,"state":"allowed","scope":null},
+                {"id":"claude/opus/10080m","windowMinutes":10080,"usedPercent":10,"resetsAt":reset,"state":"allowed","scope":"opus"}
+            ]})
+        );
+        let mut expected = admission_expected(
+            "cannot-tell",
+            Value::Null,
+            admission_lever("whenUnknown", json!("refuse")),
+            Value::Null,
+            json!("newer-report"),
+            3600,
+        );
+        expected["cannotTell"] = json!("not-reported");
+        expected["source"] =
+            json!({"method":"/usage","client":{"name":"claude","version":"2.1.318"}});
+        check_read_report(&reply, expected);
+    }
+    usage_group_gone(&c);
+    close_usage(wrapper).await;
 }

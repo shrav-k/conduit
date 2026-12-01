@@ -3,6 +3,7 @@ pub mod admission;
 mod client_version;
 mod limit;
 mod usage;
+pub mod usage_read;
 
 use anyhow::{Context, Result, bail, ensure};
 use serde_json::{Value, json};

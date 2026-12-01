@@ -9,6 +9,7 @@ use conduit_core::{
 use fs2::FileExt;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
 use std::ffi::{CStr, CString};
 use std::fs::{self, DirBuilder, File, OpenOptions};
 use std::io::Write;
@@ -658,13 +659,21 @@ pub(crate) struct Store {
     _lease: File,
     // DL2: accessed only under Shell's writer mutex while this Store holds its lease.
     cached: RefCell<Option<Memory>>,
+    state_digest: std::cell::Cell<Option<[u8; 32]>>,
     kept_archives: RefCell<BTreeSet<String>>,
+    #[cfg(test)]
+    pub state_write_calls: std::cell::Cell<usize>,
     #[cfg(test)]
     pub fault: RefCell<Option<WriteFault>>,
     #[cfg(test)]
     pub faults: RefCell<std::collections::VecDeque<WriteFault>>,
 }
 impl Store {
+    #[cfg(test)]
+    pub fn clear_state_digest(&self) {
+        self.state_digest.set(None);
+    }
+
     #[cfg(test)]
     pub(crate) fn sweep_for_test(&self) {
         sweep_run_leftovers(&self.cleanup);
@@ -713,7 +722,10 @@ impl Store {
             cleanup,
             _lease: lease,
             cached: RefCell::new(None),
+            state_digest: std::cell::Cell::new(None),
             kept_archives: RefCell::new(BTreeSet::new()),
+            #[cfg(test)]
+            state_write_calls: std::cell::Cell::new(0),
             #[cfg(test)]
             fault: RefCell::new(None),
             #[cfg(test)]
@@ -725,6 +737,7 @@ impl Store {
         Ok(store)
     }
     pub fn read(&self) -> Result<Stored> {
+        self.state_digest.set(None);
         let (stored, kept) = read_disk(&self.directory)?;
         self.kept_archives.replace(kept);
         Ok(stored)
@@ -924,7 +937,7 @@ impl Store {
         &self,
         state: &State,
         output_times: &BTreeMap<String, String>,
-    ) -> std::result::Result<usize, StateWriteError> {
+    ) -> std::result::Result<(usize, bool), StateWriteError> {
         // DL2: retain version-1 layout and inline files for legacy packages.
         self.cached.borrow_mut().take();
         #[derive(Serialize)]
@@ -957,6 +970,13 @@ impl Store {
             renamed: false,
             message: e.to_string(),
         })?;
+        let digest: [u8; 32] = Sha256::digest(&bytes).into();
+        if self.state_digest.get() == Some(digest) {
+            return Ok((bytes.len(), false));
+        }
+        self.state_digest.set(None);
+        #[cfg(test)]
+        self.state_write_calls.set(self.state_write_calls.get() + 1);
         atomic_write_inner(
             &self.directory,
             "state.json",
@@ -967,7 +987,8 @@ impl Store {
                 .take()
                 .or_else(|| self.faults.borrow_mut().pop_front()),
         )?;
-        Ok(bytes.len())
+        self.state_digest.set(Some(digest));
+        Ok((bytes.len(), true))
     }
     #[cfg(test)]
     pub fn write(&self, stored: &Stored) -> Result<()> {

@@ -1795,4 +1795,4 @@ Owner's words: order 323's decision 4 says "after a read that failed, 60" withou
 
 Lands in: the Claude Code account home's .v2 (order 323, second half): the 60 seconds, or the staleness period where the previous read failed too, apply where the failed read is why the hook cannot tell; a refusal already in force keeps its own validity, to its window's reset or for the staleness period on a held refusal
 
-Status: accepted, not done (order 323's second half)
+Status: done (order 323's second half, #649)

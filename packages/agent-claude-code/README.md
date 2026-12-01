@@ -682,9 +682,9 @@ whether each call that starts model work may start on its login's current report
 is current it asks the login's `admission` hook with `{levers, limits, previous}`. No lever,
 report or read reaches an Agent's turn; its launch and model behavior stay unchanged. This is
 mediated: the package reports what the client gave, and the engine trusts the report (DEC-094).
-The hook starts no process and opens no file in this first half of the release (323a).
-`usageRead: when-stale` currently decides as `never`; the read follows in 323b. Do not install
-0.2.6 until both halves merge. No Agent Type in this release lists this login Type.
+Without a read the hook starts no process and opens no file. Under
+`usageRead: when-stale` it may read `/usage` as described below. No Agent Type in this
+release lists this login Type.
 
 On a refusal, the call is not dispatched and starts no model work. The caller gets
 `unavailable` with a PND-016 error diagnostic whose `properties.admission` is an
@@ -703,7 +703,7 @@ next reports whether included usage is allowed.
 | `paidUsage` | `allow`: allow paid usage; `refuse`: refuse billing beyond included usage; `refuse-if-possible`: refuse whenever that billing is possible. |
 | `whenUnknown` | `refuse`: refuse the call (it reports unavailable); `one-trial`: admit one warned call per spell; `admit`: admit when the observation cannot decide. |
 | `staleAfterMinutes` | Integer 1 through 1440, called S below; an observation is current while younger than S minutes. |
-| `usageRead` | `never`: decide from reported limits alone; `when-stale`: request the read once nothing is current, implemented in 323b. |
+| `usageRead` | `never`: decide from reported limits alone; `when-stale`: request one read once no window or signal is current. |
 | `windows` | A map of window keys to one or both of `warnAt` and `refuseAt`, percentages greater than 0 and at most 100. An empty map is allowed. |
 
 `whenUnknown: admit` requires `paidUsage: allow`; the schema's `if` and `then` enforce this
@@ -726,6 +726,19 @@ later release; `.v5` does not report these limits or list `account-home.v2`.
 | `seven_day_sonnet` | `claude/sonnet/10080m` | 10080 | sonnet |
 | `overage` | No window | — | — |
 
+The `/usage` read maps `usage_report.rate_limits.limits` by `kind`:
+
+| Read `kind` | Window ID | Minutes | Scope |
+| --- | --- | --- | --- |
+| `session` | `claude/all/300m` | 300 | null |
+| `weekly_all` | `claude/all/10080m` | 10080 | null |
+| `weekly_scoped`, Opus only | `claude/opus/10080m` | 10080 | opus |
+| `weekly_scoped`, Sonnet only | `claude/sonnet/10080m` | 10080 | sonnet |
+
+A scoped row must have null `scope.surface`. Strings under `scope.model` must contain
+`opus` or `sonnet`, ignoring ASCII case, but not both. Other rows and duplicate IDs are
+omitted and counted in `windowsOmitted`, capped at 64 and absent at zero.
+
 The allowed keys are those four IDs, `claude/all/*`, `claude/opus/*`, `claude/sonnet/*`,
 `claude/*` and `default`. Each threshold merges independently: exact ID, then that scope's
 wildcard, then `claude/*`, then `default`. Thus `claude/opus/*: {refuseAt: 85}` inherits
@@ -744,6 +757,21 @@ admission report. In particular, `group`, `is_active`, `used_credits`, `monthly_
 `currency` are never copied into an output or diagnostic. Stream `utilization` is used only
 for its percentage, never copied as an amount.
 
+The read maps a nonnegative numeric `percent` to `usedPercent`, otherwise null, and
+an RFC 3339 `resets_at` to UTC, otherwise null. State is `reached` at 100% or more,
+then `warning` for `severity` `warning` or `critical`, otherwise `allowed`.
+`usageAllowed` is always null: the bars give no included-usage signal. An object at
+`rate_limits.extra_usage` gives `paidUsage.possible` from boolean `is_enabled`,
+otherwise null; `inUse` and `resetsAt` are null. Where `rate_limits.extra_usage` is missing
+or not an object, the member leaves `paidUsage` out (IFC-052: the client gave no paid-usage
+field). The whole limits member is absent when no read ran or the read failed;
+`windowsOmitted` is absent at zero. No other field is copied, including `utilization`
+from the read. A read replaces each window, the non-null possible signal and newest-member
+metadata when its observation is later or equal: this call's later-kept member wins ties,
+as in the engine's retained status (IFC-053).
+Null signals leave earlier values intact. Windows at or past their reset are unknown
+when deciding, as in the engine's limits status (IFC-053).
+
 A window stands while current or until its future reset, even if its observation is old:
 its used share does not fall before reset. A window with `state: unknown` decides nothing.
 The first applicable row below decides. Among qualifying windows the latest reset wins;
@@ -757,15 +785,16 @@ paid usage is possible for row 2, without inventing a `possible` field in the re
 | 3 `paid-in-use` | `refuse` and current `inUse` true: no. | `at-time` at a future reset, else `newer-report` |
 | 4 `included-spent` | `refuse` or `refuse-if-possible` and current included usage false, or a standing window reached or at least 100%: no. | `at-time` at the deciding window's reset, else `newer-report` |
 | 5 `threshold` | A standing window at or above its merged `refuseAt`: no. | `at-time` at its reset, else `newer-report` |
-| 6 `cannot-tell` | A needed signal is missing or stale, a non-reached window with `refuseAt` has no percentage, or `windowsOmitted` is given with a default `refuseAt`: `whenUnknown` decides. `refuse-if-possible` needs a current `possible`. | A no: `newer-report`; a yes: null |
+| 6 `cannot-tell` | A read failed, a needed signal is missing or stale, a non-reached window with `refuseAt` has no percentage, or `windowsOmitted` is given with a default `refuseAt`: `whenUnknown` decides. `refuse-if-possible` needs a current `possible`. | A no: `newer-report`; a yes: null |
 | 7 `warning` | A standing window at or above its merged `warnAt`: yes. | null |
 | 8 `within-levers` | Otherwise: yes. | null |
 
 Under `allow`, spent included usage alone refuses nothing, whether `possible` is true or
 false; rows 5 through 8 still decide. A reached window still refuses at row 5 if its merged
-`refuseAt` applies. A null signal is no answer. For row 6, `cannotTell` is `never-observed`
-when limits are unknown, `stale` when a needed value was given but is no longer current, or
-`not-reported` otherwise. This half never reports `read-failed` or `read-timed-out`.
+`refuseAt` applies. A null signal is no answer. For row 6, `cannotTell` is the first that
+holds: `read-failed` or `read-timed-out` where this call's `/usage` read failed or passed
+its deadline; `never-observed` where limits are unknown and nothing was read; `stale`
+where a needed value was given but is no longer current; `not-reported` otherwise.
 
 The one-trial spell's key is `signals.usageAllowed.observedAt`, or null. Under `one-trial`,
 row 6 admits a single-use trial with validity 0 unless `previous` is a `cannot-tell` report
@@ -785,10 +814,73 @@ S × 60 minus the included-usage observation's age. `at-time` uses seconds to re
 row 2–5 refusals use S × 60 minus the deciding observation's age, or S × 60 for a held
 refusal. Rows 1 and 6 use S × 60. `observedAt` is null for row 1, the deciding signal or
 window's time for rows 2–5 and 7, included usage's time for row 8, and the spell key for
-row 6. The source method is `levers` for row 1, otherwise `limits`, with client null.
+row 6. Only when row 6 decides because of `read-failed` or `read-timed-out` is validity
+60 seconds, or S × 60 if `previous` also reported either read failure. A trial still has
+validity 0. Rows 2–5 keep their own validity after a failed read, including seconds to
+reset for an `at-time` refusal and S × 60 for a held refusal. The source
+method is `/usage` when this call read, with its client and validated version, even
+if the read later failed (client null when no valid version was read); otherwise
+`levers` for row 1 or `limits`, with client null.
 `paidUsage` keeps the newest reported `possible` and `inUse`, and the latter's reset if
 present, otherwise the former's; missing values are null. The engine keeps the report in
 the hook's end record (IFC-054).
+
+### The /usage read
+
+Only `usageRead: when-stale` reads, once per hook call, when no window or signal is
+current (or limits are unknown), unless row 1 already refuses. A held refusal is not
+current for this test. The read uses the account hook's client and environment, with
+`CLAUDE_CONFIG_DIR` naming the login's one account home. It runs in its own process
+group in the session's tree. Retirement, account and sign-out calls, and shutdown on
+standard-input close, wait for an in-flight read to release the Session lock; its total
+deadline is 20 seconds, including the exit grace. A TERM stop reaches the tree at once
+without waiting for that lock.
+
+The arguments are exactly:
+
+```text
+--print --input-format stream-json --output-format stream-json --verbose
+--include-partial-messages --no-session-persistence --setting-sources ""
+--settings <file> --strict-mcp-config --tools ""
+```
+
+The fixed working directory is `.conduit-usage-read` under the run's working directory,
+created with mode 0700 and removed after the read. It holds only `settings.json`,
+mode 0600, containing `{"disableAllHooks":true}`; that is `<file>`. An interrupted run's
+leftover scratch is replaced on the next read without following symlinks. A nonblocking
+lock on the run directory prevents replacement during another active read. The name is
+reserved: whatever else stands there, a file, a FIFO or a symlink, is unlinked, and a
+directory is removed without following any link in it, so nothing outside is touched.
+The input is one user frame containing `/usage`. Every read within one run of the login
+uses the same path, so reads add at most one directory key to the home per run.
+The client writes those files
+in the account home as a turn does, shared by all Agents of the login, including any
+client-managed refresh there. No credential is copied.
+
+This costs one client start and no model work: the probe of 2026-11-24 took 1.7 seconds
+with API time 0. The read stops its group immediately on a `stream_event`, a `system`
+`api_retry`, positive token counts in assistant `message.usage` or result `usage`,
+any result `modelUsage` entry, or positive result `total_cost_usd` or
+`duration_api_ms`. These fields are signs alone and never reported. Client standard
+error is discarded.
+
+The first `usage_report` member at any depth is used, and version comes from the
+`system` `init` event's `claude_code_version`. After `result`, input closes; the read
+waits at most two seconds and stops the group. Its total deadline is 20 seconds.
+Failure to start, exit before result, invalid JSON or UTF-8, a line over 1 MiB, a sign
+of model work, no report, no version, non-object `rate_limits`, or no limits row gives
+`read-failed`; the deadline gives `read-timed-out`. No failed read carries a limits
+member. These causes take precedence over other row-6 causes; earlier refusal rows
+still decide first.
+
+A successful read carries a `limit-report.v1` in the hook result's `_meta` under
+`io.github.shrav-k.conduit/limits` (IFC-052), with client `claude` and method `/usage`.
+A `/usage` read counts as observed 60 minutes before the read.
+The vendor says it may show bars loaded within the past 60 minutes; the probe found no
+last-known note to distinguish them. Under S of 60 or less, a read is never current and
+serves rows 4 and 5 through standing windows alone. A read gives no `usageAllowed`, so
+it never ends a one-trial no. The engine keeps both the member and the admission answer
+in the hook's end record (IFC-052, IFC-054).
 
 Tune through an Interface's Conduit from the `admission` template, never an Agent's
 (DEC-119). `set-admission` accepts `levers` and `revision`, starts no process, reads and
@@ -909,7 +1001,7 @@ DEC-046 pauses only that account's lanes until the reported reset.
 | Auto memory on `.v2` and later | `autoMemoryEnabled: false` and `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1` | Off on every launch |
 | Hooks and plugins | `disableAllHooks: true` and `enabledPlugins: {}` | Off |
 | Sub-agent tools | Omitted from `--tools` | Off |
-| Slash commands and skills | `--disable-slash-commands` | Off |
+| Slash commands and skills | `--disable-slash-commands` | Off; only the .v2 account home's `/usage` read runs without the flag |
 | Setting sources | `--setting-sources ""` | User, project and local settings omitted. Whether project `CLAUDE.md` is read awaits the first real turns. |
 
 ## The vendor client
@@ -970,7 +1062,7 @@ with the same `login` does not sign in again.
 
 ## Moving to 0.2.6
 
-After both halves merge, install the archive and move the pin. A login on `account-home.v1`
+Install the archive and move the pin. A login on `account-home.v1`
 keeps working, unchecked, and its status says so. To guard one, register it under
 `account-home.v2` with its required levers and sign it in once more at the sitting (DEC-124).
 Then register its Agents under a Type listing `account-home.v2`. No Type of 0.2.6 does;

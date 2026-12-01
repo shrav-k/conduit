@@ -27,7 +27,7 @@ pub(crate) fn reset_time(value: &Value, started: SystemTime) -> Option<String> {
     utc(time)
 }
 
-fn utc(milliseconds: i64) -> Option<String> {
+pub(crate) fn utc(milliseconds: i64) -> Option<String> {
     const SECONDS_PER_DAY: i64 = 86_400;
     let seconds = milliseconds.div_euclid(1000);
     // Convert to a March-based civil calendar so February ends each year.

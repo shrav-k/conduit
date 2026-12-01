@@ -132,9 +132,13 @@ impl ServerHandler for Wrapper {
                 CallToolResult::success(vec![ContentBlock::text(
                     agent_adapter::admission::CONTROL_TEXT,
                 )])
-            } else if let Some(report) = agent_adapter::admission::answer(&input) {
+            } else if let Some((report, member)) = self.0.lock().await.admission(&input).await {
                 let structured = json!({"admission":report});
-                serde_json::from_value(json!({"content":[{"type":"text","text":structured.to_string()}],"structuredContent":structured,"isError":false})).unwrap()
+                let mut result = json!({"content":[{"type":"text","text":structured.to_string()}],"structuredContent":structured,"isError":false});
+                if let Some(member) = member {
+                    result["_meta"] = json!({agent_adapter::usage_read::MEMBER:member});
+                }
+                serde_json::from_value(result).unwrap()
             } else {
                 CallToolResult::error(vec![ContentBlock::text(
                     agent_adapter::admission::UNREADABLE,

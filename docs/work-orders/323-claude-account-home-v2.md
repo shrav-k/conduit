@@ -610,7 +610,7 @@ differences. 323b runs on 323a's branch once 323a's fix turn is done.
 
 Run on 2026-11-25 through Conduit itself, in Pacific time, on the usage guard's stack through order
 321. Drafted and checked by the coordinator's Workflow; 323a built and read on the team seats
-(DEC-179, DEC-180). 323b waits for order 324 (the plain ask).
+(DEC-179, DEC-180). 323b followed order 324 (the plain ask); its Record is below.
 
 **Worker-3's turn**, on the Business seat, built 323a: the account home's `.v2`, its admission hook
 and levers, prepared as agent-claude-code 0.2.6 and installed only in temporary test stores.
@@ -622,3 +622,79 @@ seat with extra usage on and asked for three shoulds (the README presented `refu
 `refuse-if-possible` as interchangeable for that seat; it did not say what a held or warned caller
 gets; it did not say the guard decides only before a call) and four nits. One fix turn by
 worker-3 answered those of 323a. The gate's run on the squash is the coordinator's, at the merge.
+
+323b was run on 2026-11-30 through Conduit itself, in Pacific time, on `main` at `b90567eb`,
+after order 324 and 323a merged.
+
+**Worker-3's turn**, a Codex worker in a new conversation on `main`, 13:41 to 14:11, built the
+`/usage` read and joined it to the admission hook: eight files, all in
+`packages/agent-claude-code`, with the new `src/usage_read.rs`. Its choices: `.conduit-usage-read`
+as the fixed working directory, and `admission_within` exposed so tests can shorten the deadline;
+a validated client version is kept when a later read fails, and `source.client` is null when none
+was read; IFC-053's expired-window rule applies when the read is joined locally, and the limits
+member keeps the window as reported; an existing trial test that left `usageRead: when-stale` in
+force was reset to `never` for its later hold assertions, and reads of held refusals were tested
+apart; no changelog or expected-failure fragment, since no specification text or case changed.
+It applied decision 10 by its nearest sound reading, reporting where each new test first failed.
+The three registration cases decision 9's release touches pass.
+
+**Two blind reads**, both at 14:12. The Codex verifier asked for two musts and one should: equal
+observation times were decided differently before and after the engine kept the read (the local
+join wanted a strictly newer time, the engine lets the later-kept member win a tie); an
+interrupted read left its directory, which blocked every later read in that working directory;
+and a README sentence from the first half said the hook never reports `read-failed` or
+`read-timed-out`. The Claude reader asked for one must, that same README sentence, two shoulds
+(a failed read's 60-second validity overrode whichever row decided, so a standing reached window
+under a failing read was asked again every minute; the README did not say when `paidUsage` is
+absent) and three nits (the admission call holds the session's lock for the whole read, so
+retirement, sign-out and shutdown wait behind it; the read's directory is fixed per run, not per
+login; the migration text still spoke of the order's halves).
+
+**The fix turn**, worker-3, 14:24 to 14:46, addressed all nine findings, in the same eight files.
+Its choices: the run directory itself is locked, with no extra run file; recovery removes the
+reserved scratch and symlinks there without reading stale contents, and leaves an unrelated
+ordinary file in place; observation times are compared exactly, not as floating-point numbers;
+the failed-read validity applies only where row 6 decides, as the reader asked; the lock nit was
+answered in the README, which now says retirement, sign-out and shutdown wait for the read's
+20-second deadline, not by moving the read out of the lock. It regenerated the 49 metadata
+archives, whose contents did not change, and rebuilt the package's archive.
+
+**The first confined re-read**, the Codex verifier in a fresh conversation, 14:47 to 14:51, found
+the timestamp must and the README must fixed, with regression tests. It left one must: an
+ordinary file at the reserved scratch path still blocked every later read, since the fix turn
+had chosen to preserve such a file. It left one should: which answers a failed read's 60 seconds
+covers. The coordinator's brief for this re-read worded the earlier validity should ambiguously,
+and the verifier read it opposite to the reader: it asked for the 60 seconds whichever row
+decides, where the reader had asked for them on row 6 alone.
+
+**The coordinator's fix under ruling 87**, made by a subagent acting for the coordinator outside
+the Fleet: whatever stands at the reserved scratch name when a read prepares its scratch, under
+the run directory's lock, is removed without following a link; a directory goes by a walk that
+never passes through a nested link, and any other entry is unlinked by name. The recovery test
+plants seven leftovers (symlinks to an outside directory, to an outside file and to nothing; an
+ordinary file; a FIFO; an interrupted read's directory; a directory holding symlinks to outside)
+and checks that a read then completes and that nothing outside changes. It failed before the fix
+on the ordinary file, with `Kind(AlreadyExists)`, and passes after. The README says the same.
+Removal, not a fresh unique directory, because decision 5 gives the read "one fixed path ... that
+holds nothing else".
+
+**The second confined re-read**, the Codex verifier in a fresh conversation, 15:00 to 15:03,
+passed with no finding: the seven leftovers recover, outside sentinels stay, and an active read's
+scratch survives a second read. It did not repeat a run from before the fix. The validity
+question, put to the owner, was left out of it.
+
+**The owner's decision**, DEC-214 (2026-11-30): asked which answers a failed usage read's 60
+seconds covers, since decision 4's "after a read that failed, 60" names no row, the owner chose
+"cannot tell" alone. The code and README already did this; nothing changed for it.
+
+**The coordinator's rulings and choices**: the remaining must was fixed under ruling 87 rather
+than in a second fix turn; the scratch name is reserved, so a leftover is removed, not worked
+around; the validity should went to the owner rather than being ruled, and was kept out of the
+second re-read.
+
+**Leftover shoulds and nits**: the reader's lock nit was answered by documentation alone. The
+admission call still holds the session's lock for the whole read, up to about 22 seconds with
+its grace, so retirement, sign-out and shutdown wait behind it; moving the read out of the lock is
+left for a later order. The other shoulds and nits were taken.
+
+The gate's run on the squash is the coordinator's, at the merge.

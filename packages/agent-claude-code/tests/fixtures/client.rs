@@ -683,6 +683,10 @@ fn login() {
 #[tokio::main]
 async fn main() {
     let args: Vec<_> = std::env::args().skip(1).collect();
+    if args == ["usage-fixture-child"] {
+        std::thread::sleep(std::time::Duration::from_secs(30));
+        return;
+    }
     if let [command, output] = args.as_slice()
         && command == "version-fixture-child"
     {
@@ -694,6 +698,60 @@ async fn main() {
             std::io::stdout().flush().unwrap();
         }
         std::thread::sleep(std::time::Duration::from_secs(30));
+        return;
+    }
+    if args.first().is_some_and(|a| a == "--print")
+        && std::path::Path::new("../usage-reply").exists()
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mut input = String::new();
+        io::stdin().lock().read_line(&mut input).unwrap();
+        let settings = std::path::Path::new("settings.json");
+        let home = std::path::PathBuf::from(std::env::var_os("CLAUDE_CONFIG_DIR").unwrap());
+        let work = std::env::current_dir().unwrap();
+        let state = work.parent().unwrap().parent().unwrap().join("state");
+        let evidence = json!({
+            "args":args,
+            "input":serde_json::from_str::<Value>(&input).unwrap(),
+            "homeMatches":home == state.join("account-home"),
+            "settings":serde_json::from_slice::<Value>(&std::fs::read(settings).unwrap()).unwrap(),
+            "directoryMode":std::fs::metadata(".").unwrap().permissions().mode() & 0o777,
+            "settingsMode":std::fs::metadata(settings).unwrap().permissions().mode() & 0o777
+        });
+        std::fs::write("../usage-evidence", evidence.to_string()).unwrap();
+        let mut starts = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open("../usage-starts")
+            .unwrap();
+        writeln!(starts, "{}", std::process::id()).unwrap();
+        eprintln!("read-canary");
+        if std::path::Path::new("../usage-child").exists() {
+            #[expect(
+                clippy::zombie_processes,
+                reason = "the read must stop this descendant after its leader exits"
+            )]
+            let child = Command::new(std::env::current_exe().unwrap())
+                .arg("usage-fixture-child")
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .spawn()
+                .unwrap();
+            std::fs::write("../usage-child-pid", child.id().to_string()).unwrap();
+        }
+        let reply = std::fs::read("../usage-reply").unwrap();
+        if reply == b"@silent" {
+            std::thread::sleep(std::time::Duration::from_secs(30));
+        } else {
+            io::stdout().write_all(&reply).unwrap();
+            io::stdout().flush().unwrap();
+            if std::path::Path::new("../usage-exit").exists() {
+                return;
+            }
+            let mut rest = String::new();
+            let _ = io::stdin().read_to_string(&mut rest);
+        }
         return;
     }
     if args == ["--version"] {

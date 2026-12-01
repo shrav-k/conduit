@@ -1,3 +1,4 @@
+mod wait_support;
 use rmcp::{
     RoleClient, ServiceExt,
     service::{RunningService, ServiceError},
@@ -24,12 +25,12 @@ impl Process {
             .env("S2_LINEAR_BASE_URL", endpoint)
             .env("S2_LINEAR_API_KEY", key.expose())
             .stderr(Stdio::from(stderr.reopen().unwrap()));
-        let client = tokio::time::timeout(
-            Duration::from_secs(10),
+        let client = wait_support::future(
+            "MCP initialize handshake",
+            wait_support::HANG,
             ().serve(TokioChildProcess::new(command).unwrap()),
         )
         .await
-        .expect("stdio startup timed out")
         .unwrap_or_else(|_| panic!("stdio startup failed"));
         Self {
             client,
@@ -112,40 +113,46 @@ impl Harness {
             stub: Stub::start(config).await.expect("loopback stub start"),
             key,
             control,
-            http: reqwest::Client::builder()
-                .no_proxy()
-                .timeout(Duration::from_secs(5))
-                .build()
-                .unwrap(),
+            http: reqwest::Client::builder().no_proxy().build().unwrap(),
         }
     }
     async fn start(&self) -> Process {
         Process::start(&self.stub.graphql_url(), &self.key, &self.control).await
     }
     async fn control(&self, path: &str, body: Value) -> Value {
-        let response = self
-            .http
-            .post(format!("{}/{path}", self.stub.control_url()))
-            .header("Authorization", self.control.expose())
-            .json(&body)
-            .send()
-            .await
-            .expect("loopback control response");
-        assert!(response.status().is_success(), "control request failed");
-        response.json().await.expect("control JSON")
+        wait_support::future(
+            "stub control response and body",
+            wait_support::HANG,
+            async {
+                let response = self
+                    .http
+                    .post(format!("{}/{path}", self.stub.control_url()))
+                    .header("Authorization", self.control.expose())
+                    .json(&body)
+                    .send()
+                    .await
+                    .expect("loopback control response");
+                assert!(response.status().is_success(), "control request failed");
+                response.json().await.expect("control JSON")
+            },
+        )
+        .await
     }
     async fn count(&self) -> u64 {
-        self.http
-            .get(format!("{}/count", self.stub.control_url()))
-            .header("Authorization", self.control.expose())
-            .send()
-            .await
-            .expect("loopback count")
-            .json::<Value>()
-            .await
-            .expect("count JSON")["api_requests"]
-            .as_u64()
-            .unwrap()
+        wait_support::future("stub count response and body", wait_support::HANG, async {
+            self.http
+                .get(format!("{}/count", self.stub.control_url()))
+                .header("Authorization", self.control.expose())
+                .send()
+                .await
+                .expect("loopback count")
+                .json::<Value>()
+                .await
+                .expect("count JSON")["api_requests"]
+                .as_u64()
+                .unwrap()
+        })
+        .await
     }
     fn call(&self, name: &str, args: Value, filters: Value) -> Value {
         json!({"name":name,"arguments":args,"_meta":{
@@ -767,11 +774,7 @@ async fn credential_in_service_content_is_suppressed_and_never_logged() {
         stub,
         key,
         control,
-        http: reqwest::Client::builder()
-            .no_proxy()
-            .timeout(Duration::from_secs(5))
-            .build()
-            .unwrap(),
+        http: reqwest::Client::builder().no_proxy().build().unwrap(),
     };
     let p = h.start().await;
     for name in OPERATIONS {
@@ -859,9 +862,8 @@ async fn sdk_errors_never_echo_the_key() {
     stdin.flush().await.unwrap();
     let mut answers = Vec::new();
     for _ in 0..2 {
-        let line = tokio::time::timeout(Duration::from_secs(10), lines.next_line())
+        let line = wait_support::future("server reply line", wait_support::HANG, lines.next_line())
             .await
-            .expect("no answer")
             .unwrap()
             .expect("stdout closed");
         assert!(!line.contains(key), "an answer carried the key");
@@ -898,12 +900,12 @@ async fn early_end_of_input_loses_no_answer() {
             .unwrap();
         drop(stdin);
         let mut out = String::new();
-        tokio::time::timeout(
-            Duration::from_secs(10),
+        wait_support::future(
+            "server stdout EOF after early stdin close",
+            wait_support::HANG,
             child.stdout.take().unwrap().read_to_string(&mut out),
         )
         .await
-        .expect("stdout did not close")
         .unwrap();
         let _ = child.wait().await;
         assert!(out.contains("\"id\":1"), "the discover answer was lost");

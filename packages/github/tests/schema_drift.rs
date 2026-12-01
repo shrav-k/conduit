@@ -1,3 +1,4 @@
+mod wait_support;
 const CORE: &str = "github.com/shrav-k/conduit/core";
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
@@ -172,8 +173,8 @@ fn repository_exports_and_tools_match_the_contracts() {
 async fn pull_request_exports_and_tools_match_the_contracts() {
     use conduit_github::{ADDRESS, TOKEN_VARIABLE};
     use rmcp::{ServiceExt, transport::async_rw::AsyncRwTransport};
-    use std::{process::Stdio, time::Duration};
-    use tokio::{process::Command, time::timeout};
+    use std::process::Stdio;
+    use tokio::process::Command;
     let here = Path::new(env!("CARGO_MANIFEST_DIR"));
     let manifest = documents(&here.join("conduit.yaml")).remove(0);
     let contracts = documents(&here.join("contracts.yaml"));
@@ -296,21 +297,23 @@ async fn pull_request_exports_and_tools_match_the_contracts() {
         .kill_on_drop(true)
         .spawn()
         .unwrap();
-    let wait = Duration::from_secs(5);
-    let service = timeout(
-        wait,
+    let service = wait_support::future(
+        "MCP initialize handshake",
+        wait_support::HANG,
         ().serve(AsyncRwTransport::new_client(
             child.stdout.take().unwrap(),
             child.stdin.take().unwrap(),
         )),
     )
     .await
-    .unwrap()
     .unwrap();
-    let tools = timeout(wait, service.list_all_tools())
-        .await
-        .unwrap()
-        .unwrap();
+    let tools = wait_support::future(
+        "tool discovery reply",
+        wait_support::HANG,
+        service.list_all_tools(),
+    )
+    .await
+    .unwrap();
     assert_eq!(tools.len(), 2);
     for (index, tool) in tools.iter().enumerate() {
         let spec = &named(tool.name.as_ref())["spec"];
@@ -332,6 +335,14 @@ async fn pull_request_exports_and_tools_match_the_contracts() {
         assert_eq!(spec["inputSchema"]["additionalProperties"], false);
         assert_eq!(spec["outputSchema"]["additionalProperties"], false);
     }
-    timeout(wait, service.cancel()).await.unwrap().unwrap();
-    timeout(wait, child.wait()).await.unwrap().unwrap();
+    wait_support::future("client shutdown", wait_support::HANG, service.cancel())
+        .await
+        .unwrap();
+    wait_support::future(
+        "GitHub writer process exit",
+        wait_support::HANG,
+        child.wait(),
+    )
+    .await
+    .unwrap();
 }

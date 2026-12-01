@@ -1,3 +1,5 @@
+#[path = "../wait_support/mod.rs"]
+mod wait_support;
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD as B64};
 use bytes::Bytes;
 use http_body_util::Full;
@@ -23,15 +25,14 @@ use serde_json::{Value, json};
 use std::{
     collections::BTreeMap,
     sync::Arc,
-    time::{Duration, SystemTime, UNIX_EPOCH},
+    time::{SystemTime, UNIX_EPOCH},
 };
-use tokio::{net::TcpStream, task::JoinHandle, time::timeout};
+use tokio::{net::TcpStream, task::JoinHandle};
 use tokio_rustls::TlsConnector;
 use x509_parser::{extensions::GeneralName, prelude::parse_x509_certificate};
 pub const INSTANCE: &str =
     "spiffe://gate.test/conduit/instance/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const ENGINE: &str = "spiffe://gate.test/conduit/engine";
-const WAIT: Duration = Duration::from_secs(5);
 pub struct Fixture {
     pub identity: Identity,
     pub root: CertificateDer<'static>,
@@ -231,8 +232,9 @@ impl Client {
             request = request.header("accept", accept);
         }
         // Deliberately omit Host, Origin and protocol version: the bridge need not supply them.
-        timeout(
-            WAIT,
+        wait_support::future(
+            "HTTP response headers",
+            wait_support::HANG,
             self.sender.send_request(
                 request
                     .body(Full::new(Bytes::copy_from_slice(body.as_bytes())))
@@ -240,7 +242,6 @@ impl Client {
             ),
         )
         .await
-        .unwrap()
         .unwrap()
     }
 }

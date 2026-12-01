@@ -1,4 +1,5 @@
 #![cfg(unix)]
+mod wait_support;
 use base64::{Engine, engine::general_purpose::STANDARD};
 use provider_local_directory::{CONFIG, EXTENSION, MAX_ARCHIVE_BYTES, OUTCOME, schemas};
 use rmcp::{
@@ -20,12 +21,12 @@ use url::Url;
 async fn start() -> RunningService<RoleClient, ()> {
     let mut command = tokio::process::Command::new(env!("CARGO_BIN_EXE_provider-local-directory"));
     command.env_clear().stderr(Stdio::null());
-    tokio::time::timeout(
-        Duration::from_secs(15),
+    wait_support::future(
+        "MCP initialize handshake",
+        wait_support::HANG,
         ().serve(TokioChildProcess::new(command).unwrap()),
     )
     .await
-    .unwrap()
     .unwrap()
 }
 fn config(root: &Path) -> Value {
@@ -52,12 +53,12 @@ async fn wire(
     configuration: Value,
     arguments: Value,
 ) -> Value {
-    let result = tokio::time::timeout(
-        Duration::from_secs(15),
+    let result = wait_support::future(
+        "fetch-package.v1 reply",
+        wait_support::HANG,
         client.call_tool(call(configuration, arguments)),
     )
     .await
-    .expect("provider must not hang")
     .unwrap();
     serde_json::to_value(result).unwrap()
 }
@@ -147,12 +148,12 @@ async fn discovery_and_capability_refusal_before_any_file_read() {
                 None => json!({}),
                 Some(revision) => json!({"extensions":{EXTENSION:{"revision":revision}}}),
             };
-            let error = tokio::time::timeout(
-                Duration::from_secs(5),
+            let error = wait_support::future(
+                "fetch-package.v1 capability refusal before reading the FIFO",
+                wait_support::HANG,
                 client.call_tool(serde_json::from_value(request).unwrap()),
             )
             .await
-            .unwrap()
             .unwrap_err();
             let ServiceError::McpError(error) = error else {
                 panic!("expected capability error")

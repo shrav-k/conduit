@@ -1,4 +1,6 @@
 #![cfg(unix)]
+#[allow(clippy::duplicate_mod)] // The standalone support module also loads this helper.
+mod wait_support;
 mod support {
     pub mod tls;
 }
@@ -33,12 +35,11 @@ use std::{
 use support::tls::{Client as GateClient, Fixture, INSTANCE};
 use tokio::{
     process::{Child, Command},
-    time::{sleep, timeout},
+    time::sleep,
 };
 
 const ID: &str = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const SECOND: &str = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
-const WAIT: Duration = Duration::from_secs(8);
 type Client = RunningService<RoleClient, ()>;
 
 const DURABLE_VARIABLE: &str = "LOCAL_PROCESS_DURABLE_DIR";
@@ -126,10 +127,13 @@ fn call(name: &str, arguments: Value) -> CallToolRequestParams {
     }})).unwrap()
 }
 async fn invoke(client: &Client, name: &str, args: Value) -> CallToolResult {
-    timeout(WAIT, client.call_tool(call(name, args)))
-        .await
-        .expect("provider call timed out")
-        .expect("provider call failed")
+    wait_support::future(
+        &format!("{name} reply"),
+        wait_support::HANG,
+        client.call_tool(call(name, args)),
+    )
+    .await
+    .expect("provider call failed")
 }
 #[track_caller]
 fn outcome(result: &CallToolResult, expected: &str) {
@@ -151,7 +155,7 @@ fn state(root: &Path, id: &str) -> PathBuf {
 }
 async fn ready(root: &Path, id: &str) -> Vec<i32> {
     let path = state(root, id).join("pids.json");
-    timeout(WAIT, async {
+    wait_support::future("fixture pids file", wait_support::HANG, async {
         loop {
             if let Ok(bytes) = fs::read(&path)
                 && let Ok(pids) = serde_json::from_slice::<Vec<i32>>(&bytes)
@@ -162,9 +166,8 @@ async fn ready(root: &Path, id: &str) -> Vec<i32> {
         }
     })
     .await
-    .expect("test run did not start")
 }
-/// Waits until the fixture has recorded `expected` starts, then returns the count read.
+/// Returns the recorded count once it reaches `expected`; panics at the hang bound if it never does.
 async fn starts(root: &Path, id: &str, expected: usize) -> usize {
     let path = state(root, id).join("starts");
     let read = || {
@@ -172,11 +175,15 @@ async fn starts(root: &Path, id: &str, expected: usize) -> usize {
             .map(|s| s.lines().count())
             .unwrap_or(0)
     };
-    let _ = timeout(WAIT, async {
-        while read() < expected {
-            sleep(Duration::from_millis(10)).await;
-        }
-    })
+    wait_support::future(
+        &format!("fixture start count to reach {expected}"),
+        wait_support::HANG,
+        async {
+            while read() < expected {
+                sleep(Duration::from_millis(10)).await;
+            }
+        },
+    )
     .await;
     read()
 }
@@ -195,13 +202,16 @@ fn alive(pid: i32) -> bool {
     unsafe { libc::kill(pid, 0) == 0 }
 }
 async fn gone(pids: &[i32]) {
-    timeout(WAIT, async {
-        while pids.iter().any(|p| alive(*p)) {
-            sleep(Duration::from_millis(10)).await;
-        }
-    })
-    .await
-    .expect("a process survived group stop");
+    wait_support::future(
+        "every process in the stopped group to exit",
+        wait_support::HANG,
+        async {
+            while pids.iter().any(|p| alive(*p)) {
+                sleep(Duration::from_millis(10)).await;
+            }
+        },
+    )
+    .await;
 }
 struct Provider {
     child: Child,
@@ -251,10 +261,13 @@ impl Provider {
         }
         let mut child = command.spawn().unwrap();
         let transport = (child.stdout.take().unwrap(), child.stdin.take().unwrap());
-        let client = timeout(WAIT, ().serve(transport))
-            .await
-            .unwrap()
-            .expect("provider initialization failed");
+        let client = wait_support::future(
+            "MCP initialize handshake",
+            wait_support::HANG,
+            ().serve(transport),
+        )
+        .await
+        .expect("provider initialization failed");
         Self {
             child,
             client,
@@ -269,7 +282,13 @@ impl Provider {
     }
     async fn close(mut self) {
         let _ = self.client.cancel().await;
-        timeout(WAIT, self.child.wait()).await.unwrap().unwrap();
+        wait_support::future(
+            "local-process provider exit",
+            wait_support::HANG,
+            self.child.wait(),
+        )
+        .await
+        .unwrap();
     }
     fn safe(&self, fixture: &Fixture, results: &[&CallToolResult]) {
         let mut bytes = fs::read(&self.log).unwrap();
@@ -471,13 +490,12 @@ async fn kill_guard(pids: &[i32]) -> SurvivingGroup {
     let cleanup = SurvivingGroup(group);
     assert!(unsafe { libc::kill(group, libc::SIGKILL) } == 0);
     // Wait for the provider to reap its guard and the flock to become available.
-    timeout(WAIT, async {
+    wait_support::future("guard reaping", wait_support::HANG, async {
         while alive(group) {
             sleep(Duration::from_millis(10)).await;
         }
     })
-    .await
-    .unwrap();
+    .await;
     assert!(pids.iter().all(|pid| alive(*pid)));
     cleanup
 }
@@ -538,13 +556,16 @@ async fn killed_guard_cannot_confirm_stop_or_admit_a_duplicate_after_restart() {
     // permits confirmation, identity cleanup, and another run of this instance.
     cleanup.end();
     gone(&pids).await;
-    timeout(WAIT, async {
-        while unsafe { libc::kill(-group, 0) } == 0 {
-            sleep(Duration::from_millis(10)).await;
-        }
-    })
-    .await
-    .expect("terminated group did not disappear");
+    wait_support::future(
+        "terminated group disappearance",
+        wait_support::HANG,
+        async {
+            while unsafe { libc::kill(-group, 0) } == 0 {
+                sleep(Duration::from_millis(10)).await;
+            }
+        },
+    )
+    .await;
     outcome(
         &invoke(&provider.client, "stop.v1", args(ID)).await,
         "succeeded",
@@ -631,7 +652,13 @@ async fn startup_output(state: &Path, durable: Option<&Path>) -> std::process::O
     if let Some(durable) = durable {
         command.env(DURABLE_VARIABLE, durable);
     }
-    timeout(WAIT, command.output()).await.unwrap().unwrap()
+    wait_support::future(
+        "startup command output",
+        wait_support::HANG,
+        command.output(),
+    )
+    .await
+    .unwrap()
 }
 
 async fn refuses_start(state: &Path, durable: Option<&Path>, expected: &[&str], case: &str) {
@@ -1186,13 +1213,12 @@ async fn backend_guard_enforces_lifetime_and_inventory_finds_orphans() {
     gone(&pids).await;
     // The backend proves the group gone only once its last member is reaped, and a task of the
     // backend collects the guard. Until then it answers running or unknown, so wait for stopped.
-    timeout(WAIT, async {
+    wait_support::future("backend stopped state", wait_support::HANG, async {
         while backend.state(&context(), ID).await.unwrap() != RunState::Stopped {
             sleep(Duration::from_millis(10)).await;
         }
     })
-    .await
-    .expect("the backend never proved the run's group gone");
+    .await;
     backend.stop(&context(), ID).await.unwrap();
     drop(channel);
     assert!(!root.path().join("runs").join(instance_key(ID)).exists());
@@ -1240,12 +1266,12 @@ fn priority(pid: i32) -> i32 {
 async fn invoke_with_config(client: &Client, arguments: Value, config: Value) -> CallToolResult {
     let mut request = serde_json::to_value(call("run.v1", arguments)).unwrap();
     request["_meta"][names::key("config")] = config;
-    timeout(
-        WAIT,
+    wait_support::future(
+        "run.v1 reply with explicit configuration",
+        wait_support::HANG,
         client.call_tool(serde_json::from_value(request).unwrap()),
     )
     .await
-    .expect("provider call timed out")
     .expect("provider call failed")
 }
 

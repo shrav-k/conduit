@@ -3,6 +3,8 @@ mod reasons;
 #[path = "runtime/run_v2.rs"]
 mod run_v2;
 mod support;
+#[allow(clippy::duplicate_mod)] // The standalone support module also loads this helper.
+mod wait_support;
 use rmcp::{ServiceExt, service::ServiceError};
 use runtime_provider_kit::*;
 use serde_json::json;
@@ -109,10 +111,13 @@ async fn stop_published_during_state_lookup_blocks_start(unsaved: bool, in_progr
         None
     };
     h.backend.resume_state.notify_one();
-    let refused = tokio::time::timeout(Duration::from_secs(3), run)
-        .await
-        .unwrap()
-        .unwrap();
+    let refused = wait_support::future(
+        "refused run reply after state lookup",
+        wait_support::HANG,
+        run,
+    )
+    .await
+    .unwrap();
     owed_stop_refusal(&refused, &[ID]);
     assert!(h.backend.starts.load(Ordering::SeqCst) == 0);
     assert!(!h.backend.staged_valid.load(Ordering::SeqCst));
@@ -156,9 +161,12 @@ async fn stop_published_during_staging_blocks_start(unsaved: bool) {
             .await
             .unwrap()
     });
-    tokio::time::timeout(Duration::from_secs(3), h.backend.stage_entered.notified())
-        .await
-        .unwrap();
+    wait_support::future(
+        "stage entered notification",
+        wait_support::HANG,
+        h.backend.stage_entered.notified(),
+    )
+    .await;
     assert!(h.backend.staged_drops.load(Ordering::SeqCst) == 0);
     h.store.fail_save.store(unsaved, Ordering::SeqCst);
     h.backend.unavailable.store(true, Ordering::SeqCst);
@@ -174,9 +182,8 @@ async fn stop_published_during_staging_blocks_start(unsaved: bool) {
     // Permit B's stopped record to be saved; A's memory-only obligation stays in memory.
     h.store.fail_save.store(false, Ordering::SeqCst);
     h.backend.resume_stage.notify_one();
-    let refused = tokio::time::timeout(Duration::from_secs(3), run)
+    let refused = wait_support::future("refused run reply after staging", wait_support::HANG, run)
         .await
-        .unwrap()
         .unwrap();
     owed_stop_refusal(&refused, &[ID]);
     assert!(h.gate.opens.load(Ordering::SeqCst) == 0);
@@ -217,9 +224,12 @@ async fn starts_on_same_machine_share_admission() {
             .await
             .unwrap()
     });
-    tokio::time::timeout(Duration::from_secs(3), h.backend.entered.notified())
-        .await
-        .unwrap();
+    wait_support::future(
+        "entered notification",
+        wait_support::HANG,
+        h.backend.entered.notified(),
+    )
+    .await;
     outcome(
         &tokio::time::timeout(Duration::from_secs(3), h.call("run.v1", run_args()))
             .await
@@ -230,9 +240,8 @@ async fn starts_on_same_machine_share_admission() {
     assert!(h.backend.starts.load(Ordering::SeqCst) == 2);
     h.backend.resume_start.notify_one();
     outcome(
-        &tokio::time::timeout(Duration::from_secs(3), run)
+        &wait_support::future("released run reply", wait_support::HANG, run)
             .await
-            .unwrap()
             .unwrap(),
         "succeeded",
     );
@@ -251,31 +260,38 @@ async fn same_machine_stop_waits_for_in_progress_start_then_proceeds() {
             .await
             .unwrap()
     });
-    tokio::time::timeout(Duration::from_secs(3), h.backend.entered.notified())
-        .await
-        .unwrap();
+    wait_support::future(
+        "entered notification",
+        wait_support::HANG,
+        h.backend.entered.notified(),
+    )
+    .await;
     let loads = h.store.loads.load(Ordering::SeqCst);
     let peer = h.client.peer().clone();
     let stop = tokio::spawn(async move { peer.call_tool(call("stop.v1", args())).await.unwrap() });
     // The stop has read both its drain and instance records. With this synchronous fake
     // store it then runs to the admission await before yielding to this test.
-    eventually(|| h.store.loads.load(Ordering::SeqCst) >= loads + 2).await;
+    // Kept at 3 s: the stop must read before the ordinary interval drain can supply these loads.
+    eventually(
+        "ledger reload while start holds admission",
+        Duration::from_secs(3),
+        || h.store.loads.load(Ordering::SeqCst) >= loads + 2,
+    )
+    .await;
     assert!(!stop.is_finished());
     assert!(h.backend.stops.load(Ordering::SeqCst) == 0);
     assert!(h.backend.launches.load(Ordering::SeqCst) == 0);
     assert!(h.store.load().await.unwrap().iter().all(|r| !r.owed_stop));
     h.backend.resume_start.notify_one();
     outcome(
-        &tokio::time::timeout(Duration::from_secs(3), run)
+        &wait_support::future("run reply after start release", wait_support::HANG, run)
             .await
-            .unwrap()
             .unwrap(),
         "succeeded",
     );
     outcome(
-        &tokio::time::timeout(Duration::from_secs(3), stop)
+        &wait_support::future("stop reply after start release", wait_support::HANG, stop)
             .await
-            .unwrap()
             .unwrap(),
         "succeeded",
     );
@@ -507,7 +523,11 @@ async fn channel_end_stops_tree_and_updates_ledger() {
     let h = Harness::new().await;
     outcome(&h.call("run.v1", run_args()).await, "succeeded");
     h.backend.end_channel();
-    eventually(|| !h.backend.runs.lock().unwrap().contains_key(ID)).await;
+    // Kept at 3 s: channel-end handling must beat the unrelated 30 s lifetime cleanup.
+    eventually("channel end removes run", Duration::from_secs(3), || {
+        !h.backend.runs.lock().unwrap().contains_key(ID)
+    })
+    .await;
     let records = h.store.load().await.unwrap();
     assert!(records.len() == 1 && records[0].state == RunState::Stopped && !records[0].owed_stop);
     assert!(h.backend.stops.load(Ordering::SeqCst) > 0);
@@ -519,7 +539,11 @@ async fn gate_end_stops_tree() {
     outcome(&h.call("run.v1", run_args()).await, "succeeded");
     let handle = h.gate.handles.lock().unwrap()[0].clone();
     handle.close().await;
-    eventually(|| !h.backend.runs.lock().unwrap().contains_key(ID)).await;
+    // Kept at 3 s: gate-end handling must beat the unrelated 30 s lifetime cleanup.
+    eventually("gate end removes run", Duration::from_secs(3), || {
+        !h.backend.runs.lock().unwrap().contains_key(ID)
+    })
+    .await;
     h.close().await;
 }
 #[tokio::test]
@@ -530,7 +554,11 @@ async fn configured_lifetime_is_backstop() {
     })
     .await;
     outcome(&h.call("run.v1", run_args()).await, "succeeded");
-    eventually(|| !h.backend.runs.lock().unwrap().contains_key(ID)).await;
+    // Kept at 3 s: the configured 90 ms lifetime must not fall back to the ordinary 30 s lifetime.
+    eventually("lifetime removes run", Duration::from_secs(3), || {
+        !h.backend.runs.lock().unwrap().contains_key(ID)
+    })
+    .await;
     assert!(h.backend.launches.load(Ordering::SeqCst) == 1);
     h.close().await;
 }
@@ -555,7 +583,11 @@ async fn lifetime_stop_uses_the_newest_call_context() {
         "succeeded",
     );
     h.backend.contexts.lock().unwrap().clear();
-    eventually(|| !h.backend.runs.lock().unwrap().contains_key(ID)).await;
+    // Kept at 3 s: the configured 1500 ms lifetime must not fall back to the ordinary 30 s lifetime.
+    eventually("new lifetime removes run", Duration::from_secs(3), || {
+        !h.backend.runs.lock().unwrap().contains_key(ID)
+    })
+    .await;
     {
         let contexts = h.backend.contexts.lock().unwrap();
         assert!(!contexts.is_empty());
@@ -624,9 +656,12 @@ async fn blocked_start_does_not_delay_unrelated_stop(interval: bool) {
     let peer = h.client.peer().clone();
     let run =
         tokio::spawn(async move { peer.call_tool(call("run.v1", run_args())).await.unwrap() });
-    tokio::time::timeout(Duration::from_secs(3), h.backend.entered.notified())
-        .await
-        .unwrap();
+    wait_support::future(
+        "entered notification",
+        wait_support::HANG,
+        h.backend.entered.notified(),
+    )
+    .await;
     h.backend.seed(OTHER);
     let mut other = record(OTHER);
     other.context.machine.hostname = "other-machine".into();
@@ -635,7 +670,13 @@ async fn blocked_start_does_not_delay_unrelated_stop(interval: bool) {
     h.store.save(&other).await.unwrap();
 
     if interval {
-        eventually(|| !h.backend.runs.lock().unwrap().contains_key(OTHER)).await;
+        // Kept at 3 s: the configured interval must stop the other run while start remains blocked.
+        eventually(
+            "unrelated interval stop removes run",
+            Duration::from_secs(3),
+            || !h.backend.runs.lock().unwrap().contains_key(OTHER),
+        )
+        .await;
     } else {
         let mut input = args();
         input["instance"] = json!(OTHER);
@@ -677,16 +718,21 @@ async fn stop_overtakes_run_paused_in_initial_ledger_read() {
     let peer = h.client.peer().clone();
     let run =
         tokio::spawn(async move { peer.call_tool(call("run.v1", run_args())).await.unwrap() });
+    // Kept at 3 s: run.v1's initial ledger read must reach the pause before an unrelated interval
+    // drain's load can take it.
     tokio::time::timeout(Duration::from_secs(3), h.store.load_entered.notified())
         .await
-        .unwrap();
+        .expect("run.v1's initial ledger read reached the pause before the interval drain");
     outcome(&h.call("stop.v1", args()).await, "succeeded");
     h.store.resume_load.notify_one();
     outcome(
-        &tokio::time::timeout(Duration::from_secs(3), run)
-            .await
-            .unwrap()
-            .unwrap(),
+        &wait_support::future(
+            "cancelled run reply after ledger read",
+            wait_support::HANG,
+            run,
+        )
+        .await
+        .unwrap(),
         "failed",
     );
     assert!(h.backend.starts.load(Ordering::SeqCst) == 0);
@@ -701,9 +747,12 @@ async fn unreadable_ledger_stop_still_cancels_inflight_start() {
     let peer = h.client.peer().clone();
     let run =
         tokio::spawn(async move { peer.call_tool(call("run.v1", run_args())).await.unwrap() });
-    tokio::time::timeout(Duration::from_secs(3), h.backend.entered.notified())
-        .await
-        .unwrap();
+    wait_support::future(
+        "entered notification",
+        wait_support::HANG,
+        h.backend.entered.notified(),
+    )
+    .await;
     h.store.fail_load.store(true, Ordering::SeqCst);
     outcome(&h.call("stop.v1", args()).await, "unknown");
     outcome(&run.await.unwrap(), "failed");
@@ -750,13 +799,24 @@ async fn interval_and_each_call_drain_owed_stops() {
     h.backend.unavailable.store(true, Ordering::SeqCst);
     outcome(&h.call("stop.v1", args()).await, "unknown");
     h.backend.unavailable.store(false, Ordering::SeqCst);
-    eventually(|| h.backend.runs.lock().unwrap().is_empty()).await;
-    eventually(|| {
-        serde_json::from_slice::<Vec<RunRecord>>(&h.store.bytes())
-            .unwrap()
-            .iter()
-            .all(|r| !r.owed_stop)
-    })
+    // Kept at 3 s: the configured interval must not fall back to ordinary 30 s cleanup.
+    eventually(
+        "interval drain removes runs",
+        Duration::from_secs(3),
+        || h.backend.runs.lock().unwrap().is_empty(),
+    )
+    .await;
+    // Kept at 3 s: the configured interval must persist cleanup before an ordinary 30 s retry.
+    eventually(
+        "interval drain clears obligations",
+        Duration::from_secs(3),
+        || {
+            serde_json::from_slice::<Vec<RunRecord>>(&h.store.bytes())
+                .unwrap()
+                .iter()
+                .all(|r| !r.owed_stop)
+        },
+    )
     .await;
     h.backend.seed(ID);
     let mut owed = record(ID);
@@ -836,9 +896,10 @@ async fn transport_loss_with_unreadable_ledger_closes_gate_and_stops_tree() {
     let handle = h.gate.handles.lock().unwrap()[0].clone();
     store.fail_load.store(true, Ordering::SeqCst);
     let directory = h.finish().await;
+    // Kept at 3 s: requested cleanup must close the gate before lifetime expiry can.
     tokio::time::timeout(Duration::from_secs(3), handle.ended())
         .await
-        .unwrap();
+        .expect("requested cleanup did not end the gate before lifetime expiry");
     assert!(backend.runs.lock().unwrap().is_empty());
     let records: Vec<RunRecord> = serde_json::from_slice(&store.bytes()).unwrap();
     assert!(records.len() == 1);
@@ -856,9 +917,10 @@ async fn unreadable_ledger_stop_closes_gate_and_persists_owed_historical_and_cal
     let mut input = args();
     input["machine"]["hostname"] = json!("new-machine");
     outcome(&h.call("stop.v1", input).await, "unknown");
+    // Kept at 3 s: requested cleanup must close the gate before lifetime expiry can.
     tokio::time::timeout(Duration::from_secs(3), handle.ended())
         .await
-        .unwrap();
+        .expect("requested cleanup did not end the gate before lifetime expiry");
     let records: Vec<RunRecord> = serde_json::from_slice(&h.store.bytes()).unwrap();
     assert!(records.len() == 2 && records.iter().all(|r| r.owed_stop));
     assert!(
@@ -1261,7 +1323,8 @@ async fn unsaved_obligation_drains(interval: bool) {
     h.store.fail_save.store(false, Ordering::SeqCst);
     h.backend.unavailable.store(false, Ordering::SeqCst);
     if interval {
-        eventually(|| {
+        // Kept at 3 s: the configured interval must not fall back to the ordinary 30 s drain.
+        eventually("unsaved obligation drain", Duration::from_secs(3), || {
             let records: Vec<RunRecord> = serde_json::from_slice(&h.store.bytes()).unwrap();
             records[0].state == RunState::Stopped && !records[0].owed_stop
         })
@@ -1426,7 +1489,11 @@ async fn interval_drain_preserves_fresher_context_than_saved_ledger() {
     stale.owed_stop = true;
     h.backend.contexts.lock().unwrap().clear();
     h.store.save(&stale).await.unwrap();
-    eventually(|| h.backend.stops.load(Ordering::SeqCst) > 0).await;
+    // Kept at 3 s: the configured interval must not fall back to the ordinary 30 s drain.
+    eventually("interval stop invocation", Duration::from_secs(3), || {
+        h.backend.stops.load(Ordering::SeqCst) > 0
+    })
+    .await;
     assert!(
         h.backend
             .contexts
@@ -1455,16 +1522,23 @@ async fn waiting_drain_rechecks_memory_after_confirmed_stop_clears_unsaved_oblig
         let loads = h.store.loads.load(Ordering::SeqCst);
         let second = h.client.call_tool(call("inspect-run.v1", args()));
         let release = async {
-            eventually(|| h.store.loads.load(Ordering::SeqCst) > loads).await;
+            // Kept at 3 s: the second inspection must load before an unrelated interval drain can do so.
+            eventually(
+                "ledger reload during concurrent drain",
+                Duration::from_secs(3),
+                || h.store.loads.load(Ordering::SeqCst) > loads,
+            )
+            .await;
             h.backend.resume_stop.notify_one();
         };
         let (second, ()) = tokio::join!(second, release);
         outcome(&second.unwrap(), "succeeded");
     };
+    // Kept at 3 s: both inspections must finish without an unrelated interval drain.
     let (first, ()) =
         tokio::time::timeout(Duration::from_secs(3), async { tokio::join!(first, check) })
             .await
-            .unwrap();
+            .expect("concurrent inspections waited for unrelated interval cleanup");
     let first = first.unwrap();
     assert!(first.structured_content.unwrap()["state"] == "stopped");
     assert!(h.backend.stops.load(Ordering::SeqCst) == before + 1);
@@ -1575,6 +1649,7 @@ async fn stop_v1_cancels_start_paused_in_staging_or_start() {
         let peer = h.client.peer().clone();
         let run =
             tokio::spawn(async move { peer.call_tool(call("run.v1", run_args())).await.unwrap() });
+        // Kept at 3 s: stop.v1 must cancel the operation before lifetime expiry can.
         tokio::time::timeout(Duration::from_secs(3), async {
             if staging {
                 h.backend.stage_entered.notified().await;
@@ -1585,7 +1660,7 @@ async fn stop_v1_cancels_start_paused_in_staging_or_start() {
             outcome(&run.await.unwrap(), "failed");
         })
         .await
-        .unwrap();
+        .expect("stop.v1 did not cancel staging or start before lifetime expiry");
         assert!(h.backend.starts.load(Ordering::SeqCst) == usize::from(!staging));
         assert!(h.backend.launches.load(Ordering::SeqCst) == 0);
         assert!(h.backend.runs.lock().unwrap().is_empty());
@@ -1612,21 +1687,32 @@ async fn stop_v1_during_own_drain_cancels_waiting_start() {
     let peer = h.client.peer().clone();
     let run =
         tokio::spawn(async move { peer.call_tool(call("run.v1", run_args())).await.unwrap() });
+    // Kept at 3 s: run.v1's own drain must reach the paused stop before an unrelated interval
+    // drain can do so.
     tokio::time::timeout(Duration::from_secs(3), h.backend.stop_entered.notified())
         .await
-        .unwrap();
+        .expect("run.v1's own drain reached the paused stop before the interval drain");
     let loads = h.store.loads.load(Ordering::SeqCst);
     let peer = h.client.peer().clone();
     let stop = tokio::spawn(async move { peer.call_tool(call("stop.v1", args())).await.unwrap() });
     // stop.v1 advances the epoch before its first load, even while the drain holds the lock.
-    eventually(|| h.store.loads.load(Ordering::SeqCst) > loads).await;
+    // Kept at 3 s: stop.v1 must load before an unrelated interval drain can do so.
+    eventually(
+        "ledger reload during own drain",
+        Duration::from_secs(3),
+        || h.store.loads.load(Ordering::SeqCst) > loads,
+    )
+    .await;
     h.backend.resume_stop.notify_one();
-    tokio::time::timeout(Duration::from_secs(3), async {
-        outcome(&stop.await.unwrap(), "succeeded");
-        outcome(&run.await.unwrap(), "failed");
-    })
-    .await
-    .unwrap();
+    wait_support::future(
+        "stop and cancelled run replies",
+        wait_support::HANG,
+        async {
+            outcome(&stop.await.unwrap(), "succeeded");
+            outcome(&run.await.unwrap(), "failed");
+        },
+    )
+    .await;
     assert!(h.backend.stages.load(Ordering::SeqCst) == 0);
     assert!(h.backend.starts.load(Ordering::SeqCst) == 0);
     assert!(h.backend.runs.lock().unwrap().is_empty());
@@ -1644,17 +1730,18 @@ async fn another_calls_drain_before_operation_lock_does_not_cancel_start() {
     let peer = h.client.peer().clone();
     let run =
         tokio::spawn(async move { peer.call_tool(call("run.v1", run_args())).await.unwrap() });
+    // Kept at 3 s: run.v1's initial ledger read must reach the pause before an unrelated interval
+    // drain's load can take it.
     tokio::time::timeout(Duration::from_secs(3), h.store.load_entered.notified())
         .await
-        .unwrap();
+        .expect("run.v1's initial ledger read reached the pause before the interval drain");
     let mut other = args();
     other["instance"] = json!(SECOND_ID);
     outcome(&h.call("inspect-run.v1", other).await, "succeeded");
     h.store.resume_load.notify_one();
     outcome(
-        &tokio::time::timeout(Duration::from_secs(3), run)
+        &wait_support::future("run reply after unrelated drain", wait_support::HANG, run)
             .await
-            .unwrap()
             .unwrap(),
         "succeeded",
     );

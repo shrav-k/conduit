@@ -1,17 +1,18 @@
 mod common;
+#[allow(clippy::duplicate_mod)] // The standalone support module also loads this helper.
+mod wait_support;
 
 use common::{Client, failed, request, with_meta};
 use provider_keychain::{EXTENSION, OUTCOME, PREFIX, REASON, RESTRICTION};
 use rmcp::service::ServiceError;
 use serde_json::json;
-use std::time::Duration;
-use tokio::time::timeout;
 
 #[tokio::test]
 async fn discovery_advertises_the_extension_and_requires_it_for_reads() {
     let client = Client::start().await;
-    let discovery = timeout(
-        Duration::from_secs(5),
+    let discovery = wait_support::future(
+        "MCP discovery reply",
+        wait_support::HANG,
         client.service().discover(
             serde_json::from_value(json!({
                 "io.modelcontextprotocol/protocolVersion":"2026-07-28",
@@ -21,17 +22,19 @@ async fn discovery_advertises_the_extension_and_requires_it_for_reads() {
         ),
     )
     .await
-    .expect("discovery timed out")
     .unwrap_or_else(|_| panic!("discovery failed"));
     let info = serde_json::to_value(discovery).unwrap();
     assert_eq!(
         info["capabilities"]["extensions"][EXTENSION]["revision"],
         "v0"
     );
-    let tools = timeout(Duration::from_secs(5), client.service().list_all_tools())
-        .await
-        .expect("tool listing timed out")
-        .unwrap_or_else(|_| panic!("tool listing failed"));
+    let tools = wait_support::future(
+        "MCP tool listing reply",
+        wait_support::HANG,
+        client.service().list_all_tools(),
+    )
+    .await
+    .unwrap_or_else(|_| panic!("tool listing failed"));
     assert_eq!(tools.len(), 1);
     assert_eq!(tools[0].name, "get-secret.v1");
     let tool = serde_json::to_value(&tools[0]).unwrap();
@@ -40,16 +43,16 @@ async fn discovery_advertises_the_extension_and_requires_it_for_reads() {
         json!({}),
         json!({"extensions":{EXTENSION:{"revision":"wrong"}}}),
     ] {
-        let response = timeout(
-            Duration::from_secs(5),
+        let response = wait_support::future(
+            "get-secret.v1 capability refusal",
+            wait_support::HANG,
             client.service().call_tool(with_meta(
                 request(json!({})),
                 "io.modelcontextprotocol/clientCapabilities",
                 capabilities,
             )),
         )
-        .await
-        .expect("extension refusal timed out");
+        .await;
         let Err(ServiceError::McpError(error)) = response else {
             panic!("missing or unsupported extension was not refused");
         };

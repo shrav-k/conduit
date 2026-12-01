@@ -1,3 +1,4 @@
+mod wait_support;
 use rmcp::{
     RoleClient, ServiceExt,
     model::*,
@@ -13,7 +14,7 @@ use std::{
     os::unix::fs::{MetadataExt, PermissionsExt},
     path::{Path, PathBuf},
     process::Stdio,
-    time::{Duration, Instant},
+    time::Duration,
 };
 
 struct Fixture {
@@ -49,30 +50,28 @@ impl Fixture {
         serde_json::from_slice(&output.stdout).unwrap_or_else(|_| panic!("invalid readback JSON"))
     }
     async fn reached(&self, label: &str, barrier: &str, attempt: u64) -> PathBuf {
-        let start = Instant::now();
-        loop {
-            for entry in fs::read_dir(&self.control).unwrap() {
-                let path = entry.unwrap().path();
-                if path.extension().is_some_and(|s| s == "reached") {
-                    let v: Value = serde_json::from_slice(&fs::read(&path).unwrap())
-                        .unwrap_or_else(|_| panic!("invalid reached file"));
-                    if v["details"]["label"] == label
-                        && v["barrier"] == barrier
-                        && v["details"]["attempt"] == attempt
-                    {
-                        assert!(v["version"] == 1 && v["package"] == ADDRESS);
-                        assert!(v["call"] == v["details"]["call"]);
-                        assert!(fs::metadata(&path).unwrap().mode() & 0o777 == 0o600);
-                        return path;
+        wait_support::future("server barrier reached", wait_support::HANG, async {
+            loop {
+                for entry in fs::read_dir(&self.control).unwrap() {
+                    let path = entry.unwrap().path();
+                    if path.extension().is_some_and(|s| s == "reached") {
+                        let v: Value = serde_json::from_slice(&fs::read(&path).unwrap())
+                            .unwrap_or_else(|_| panic!("invalid reached file"));
+                        if v["details"]["label"] == label
+                            && v["barrier"] == barrier
+                            && v["details"]["attempt"] == attempt
+                        {
+                            assert!(v["version"] == 1 && v["package"] == ADDRESS);
+                            assert!(v["call"] == v["details"]["call"]);
+                            assert!(fs::metadata(&path).unwrap().mode() & 0o777 == 0o600);
+                            return path;
+                        }
                     }
                 }
+                tokio::time::sleep(Duration::from_millis(5)).await;
             }
-            assert!(
-                start.elapsed() < Duration::from_secs(20),
-                "server barrier was never reached"
-            );
-            tokio::time::sleep(Duration::from_millis(5)).await;
-        }
+        })
+        .await
     }
     async fn release(&self, reached: &Path, verdict: &str) {
         let release = reached.with_extension("release");
@@ -84,14 +83,16 @@ impl Fixture {
     }
     async fn acknowledged(&self, reached: &Path) {
         let ack = reached.with_extension("acknowledged");
-        let start = Instant::now();
-        while !ack.exists() {
-            assert!(
-                start.elapsed() < Duration::from_secs(20),
-                "server never acknowledged release"
-            );
-            tokio::time::sleep(Duration::from_millis(5)).await;
-        }
+        wait_support::future(
+            "server release acknowledgement",
+            wait_support::HANG,
+            async {
+                while !ack.exists() {
+                    tokio::time::sleep(Duration::from_millis(5)).await;
+                }
+            },
+        )
+        .await;
         assert!(fs::metadata(ack).unwrap().mode() & 0o777 == 0o600);
     }
     async fn finish(&self, process: &Process, request: Value, label: &str, attempt: u64) -> Value {

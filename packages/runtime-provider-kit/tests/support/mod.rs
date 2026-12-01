@@ -1,3 +1,5 @@
+#[path = "../wait_support/mod.rs"]
+mod wait_support;
 use async_trait::async_trait;
 use rmcp::{RoleClient, ServiceExt, service::RunningService};
 use runtime_provider_kit::*;
@@ -497,9 +499,10 @@ impl Harness {
     }
     pub async fn finish(self) -> tempfile::TempDir {
         self.client.cancel().await.unwrap();
+        // Kept at 3 s: shutdown must cancel held work before its 30 s lifetime does.
         let _ = tokio::time::timeout(Duration::from_secs(3), self.task)
             .await
-            .unwrap()
+            .expect("runtime server shutdown waited for lifetime cleanup")
             .unwrap();
         self.directory
     }
@@ -507,12 +510,11 @@ impl Harness {
         drop(self.finish().await);
     }
 }
-pub async fn eventually(mut condition: impl FnMut() -> bool) {
-    tokio::time::timeout(Duration::from_secs(3), async {
+pub async fn eventually(what: &str, bound: Duration, mut condition: impl FnMut() -> bool) {
+    wait_support::future(what, bound, async {
         while !condition() {
             tokio::time::sleep(Duration::from_millis(5)).await;
         }
     })
-    .await
-    .expect("condition not reached");
+    .await;
 }

@@ -1,4 +1,5 @@
 #![cfg(unix)]
+mod wait_support;
 use provider_file::{EXTENSION, MAX_VALUE_BYTES, OPERATION, OUTCOME, PREFIX, REASON, RESTRICTION};
 use rmcp::{
     RoleClient, ServiceExt,
@@ -12,7 +13,7 @@ use std::{
     os::unix::fs::{PermissionsExt, symlink},
     path::Path,
     process::Stdio,
-    time::{Duration, SystemTime},
+    time::SystemTime,
 };
 use tokio::{io::AsyncReadExt, task::JoinHandle};
 
@@ -40,18 +41,24 @@ impl Client {
                 .expect("capture provider stderr");
             bytes
         });
-        let service = tokio::time::timeout(Duration::from_secs(15), ().serve(transport))
-            .await
-            .expect("provider startup timed out")
-            .unwrap_or_else(|_| panic!("provider startup failed"));
+        let service = wait_support::future(
+            "MCP initialize handshake",
+            wait_support::HANG,
+            ().serve(transport),
+        )
+        .await
+        .unwrap_or_else(|_| panic!("provider startup failed"));
         Self { service, stderr }
     }
 
     async fn call(&self, request: CallToolRequestParams) -> Value {
-        let result = tokio::time::timeout(Duration::from_secs(5), self.service.call_tool(request))
-            .await
-            .expect("call timed out")
-            .unwrap_or_else(|_| panic!("MCP call failed"));
+        let result = wait_support::future(
+            "get-secret.v1 reply",
+            wait_support::HANG,
+            self.service.call_tool(request),
+        )
+        .await
+        .unwrap_or_else(|_| panic!("MCP call failed"));
         serde_json::to_value(result).expect("serialize result")
     }
 
@@ -60,10 +67,10 @@ impl Client {
             .cancel()
             .await
             .unwrap_or_else(|_| panic!("provider shutdown failed"));
-        let bytes = tokio::time::timeout(Duration::from_secs(20), self.stderr)
-            .await
-            .expect("stderr capture timed out")
-            .expect("stderr task failed");
+        let bytes =
+            wait_support::future("stderr reader completion", wait_support::HANG, self.stderr)
+                .await
+                .expect("stderr task failed");
         assert!(bytes.is_empty(), "provider wrote a stderr line");
     }
 }
@@ -189,9 +196,12 @@ async fn discovery_and_extension_refusal_read_nothing() {
             "io.modelcontextprotocol/clientCapabilities",
             capabilities,
         );
-        let result = tokio::time::timeout(Duration::from_secs(5), client.service.call_tool(call))
-            .await
-            .expect("call timed out");
+        let result = wait_support::future(
+            "get-secret.v1 capability refusal",
+            wait_support::HANG,
+            client.service.call_tool(call),
+        )
+        .await;
         let Err(ServiceError::McpError(error)) = result else {
             panic!("expected capability error")
         };

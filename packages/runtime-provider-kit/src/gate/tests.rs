@@ -1,3 +1,5 @@
+#[path = "../../tests/wait_support/mod.rs"]
+mod wait_support;
 use super::*;
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD as B64};
 use http_body_util::Full;
@@ -32,7 +34,6 @@ use tokio_rustls::TlsConnector;
 use x509_parser::{extensions::GeneralName, prelude::parse_x509_certificate};
 const INSTANCE: &str = "spiffe://gate.test/conduit/instance/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const ENGINE: &str = "spiffe://gate.test/conduit/engine";
-const WAIT: Duration = Duration::from_secs(5);
 
 struct Fixture {
     identity: Identity,
@@ -255,8 +256,9 @@ impl Client {
             request = request.header("accept", accept);
         }
         // Deliberately omit Host, Origin and protocol version: the bridge need not supply them.
-        timeout(
-            WAIT,
+        wait_support::future(
+            "HTTP response headers",
+            wait_support::HANG,
             self.sender.send_request(
                 request
                     .body(Full::new(Bytes::copy_from_slice(body.as_bytes())))
@@ -265,7 +267,6 @@ impl Client {
         )
         .await
         .unwrap()
-        .unwrap()
     }
 }
 struct Run(BufReader<DuplexStream>);
@@ -273,10 +274,13 @@ impl Run {
     async fn line(&mut self) -> Vec<u8> {
         let mut line = Vec::new();
         assert!(
-            timeout(WAIT, self.0.read_until(b'\n', &mut line))
-                .await
-                .unwrap()
-                .unwrap()
+            wait_support::future(
+                "run's line from the bridge",
+                wait_support::HANG,
+                self.0.read_until(b'\n', &mut line)
+            )
+            .await
+            .unwrap()
                 > 0
         );
         line.pop();
@@ -304,25 +308,30 @@ impl Run {
     async fn eof(&mut self) {
         let mut byte = [0];
         assert!(
-            timeout(WAIT, self.0.read(&mut byte))
-                .await
-                .unwrap()
-                .unwrap()
+            wait_support::future(
+                "run's channel EOF",
+                wait_support::HANG,
+                self.0.read(&mut byte)
+            )
+            .await
+            .unwrap()
                 == 0
         );
     }
 }
 async fn body(response: Response<Incoming>) -> Bytes {
-    timeout(WAIT, response.into_body().collect())
-        .await
-        .unwrap()
-        .unwrap()
-        .to_bytes()
+    wait_support::future(
+        "HTTP response body",
+        wait_support::HANG,
+        response.into_body().collect(),
+    )
+    .await
+    .unwrap()
+    .to_bytes()
 }
 async fn frame(body: &mut Incoming) -> Bytes {
-    timeout(WAIT, body.frame())
+    wait_support::future("next HTTP response frame", wait_support::HANG, body.frame())
         .await
-        .unwrap()
         .unwrap()
         .unwrap()
         .into_data()
@@ -562,7 +571,15 @@ async fn byte_bridge_sessions_and_two_reply_formats() {
     let response = get2
         .send(Method::GET, "", Some(&token), Some(&session), None)
         .await;
-    assert!(timeout(WAIT, stream.frame()).await.unwrap().is_none());
+    assert!(
+        wait_support::future(
+            "replaced GET stream EOF",
+            wait_support::HANG,
+            stream.frame()
+        )
+        .await
+        .is_none()
+    );
     let mut stream = response.into_body();
     let note = r#"{"jsonrpc":"2.0","method":"notifications/newGet"}"#;
     run.write(note).await;
@@ -572,7 +589,15 @@ async fn byte_bridge_sessions_and_two_reply_formats() {
         .await;
     assert!(response.status() == StatusCode::OK);
     assert!(body(response).await.is_empty());
-    assert!(timeout(WAIT, stream.frame()).await.unwrap().is_none());
+    assert!(
+        wait_support::future(
+            "deleted session GET stream EOF",
+            wait_support::HANG,
+            stream.frame()
+        )
+        .await
+        .is_none()
+    );
     let response = post
         .send(Method::GET, "", Some(&token), Some(&session), None)
         .await;
@@ -1195,7 +1220,15 @@ async fn replacement_delete_and_close_cancel_requests() {
                 .await;
             assert!(old.status() == StatusCode::NOT_FOUND);
             assert!(body(old).await.is_empty());
-            assert!(timeout(WAIT, get.frame()).await.unwrap().is_none());
+            assert!(
+                wait_support::future(
+                    "reinitialized session GET stream EOF",
+                    wait_support::HANG,
+                    get.frame()
+                )
+                .await
+                .is_none()
+            );
             assert!(body(response).await.is_empty());
         } else if id == 12 {
             let delete = client
@@ -1208,7 +1241,15 @@ async fn replacement_delete_and_close_cancel_requests() {
                 cancel["method"] == "notifications/cancelled"
                     && cancel["params"]["requestId"] == id
             );
-            assert!(timeout(WAIT, get.frame()).await.unwrap().is_none());
+            assert!(
+                wait_support::future(
+                    "deleted session pending GET stream EOF",
+                    wait_support::HANG,
+                    get.frame()
+                )
+                .await
+                .is_none()
+            );
             assert!(body(response).await.is_empty());
             session = cached_initialize(&mut client, &token, 20).await;
         } else {
@@ -1222,8 +1263,8 @@ async fn replacement_delete_and_close_cancel_requests() {
             drop(get);
         }
     }
-    timeout(WAIT, handle.close()).await.unwrap();
-    timeout(WAIT, handle.ended()).await.unwrap();
+    wait_support::future("gate close", wait_support::HANG, handle.close()).await;
+    wait_support::future("gate end", wait_support::HANG, handle.ended()).await;
 }
 
 #[tokio::test]
@@ -1314,9 +1355,8 @@ async fn keepalive_settings_read_back_from_accepted_socket() {
     let (handle, _run) = fixture.open_with(config.clone()).await;
     for _ in 0..2 {
         let _client = fixture.connect(handle.as_ref()).await;
-        let socket = timeout(WAIT, accepted.recv())
+        let socket = wait_support::future("accepted socket", wait_support::HANG, accepted.recv())
             .await
-            .unwrap()
             .unwrap()
             .unwrap();
         assert!(socket.keepalive().unwrap());
@@ -1339,18 +1379,23 @@ async fn close_channel_eof_and_cancelled_or_invalid_opens() {
         .trim_end_matches("/mcp")
         .to_owned();
     let mut handshake = TcpStream::connect(&address).await.unwrap();
-    timeout(WAIT, handle.close()).await.unwrap();
-    timeout(WAIT, handle.close()).await.unwrap();
+    wait_support::future("first gate close", wait_support::HANG, handle.close()).await;
+    wait_support::future("second gate close", wait_support::HANG, handle.close()).await;
     run.eof().await;
     let mut byte = [0];
     assert!(matches!(
-        timeout(WAIT, handshake.read(&mut byte)).await.unwrap(),
+        wait_support::future(
+            "handshake socket EOF or error after close",
+            wait_support::HANG,
+            handshake.read(&mut byte)
+        )
+        .await,
         Ok(0) | Err(_)
     ));
     assert!(TcpStream::connect(&address).await.is_err());
     let (handle, run) = fixture.open().await;
     drop(run);
-    timeout(WAIT, handle.ended()).await.unwrap();
+    wait_support::future("gate end", wait_support::HANG, handle.ended()).await;
     assert!(
         TcpStream::connect(
             handle
@@ -1605,7 +1650,7 @@ async fn protocol_refusals_limits_and_unmatched_responses() {
     run.write(note).await;
     assert!(frame(&mut get).await == format!("data: {note}\n\n"));
     run.0.get_mut().write_all(&[b'x'; 130]).await.unwrap();
-    timeout(WAIT, handle.ended()).await.unwrap();
+    wait_support::future("gate end", wait_support::HANG, handle.ended()).await;
 }
 
 #[tokio::test]
@@ -1620,11 +1665,14 @@ async fn close_finishes_when_run_stops_reading_its_channel() {
     let _response = client
         .send(Method::POST, &message, Some(&token), Some(&session), None)
         .await;
-    timeout(WAIT, handle.close()).await.unwrap();
+    wait_support::future("first gate close", wait_support::HANG, handle.close()).await;
     let mut remainder = Vec::new();
-    timeout(WAIT, run.0.read_to_end(&mut remainder))
-        .await
-        .unwrap()
-        .unwrap();
-    timeout(WAIT, handle.close()).await.unwrap();
+    wait_support::future(
+        "remaining channel bytes after close",
+        wait_support::HANG,
+        run.0.read_to_end(&mut remainder),
+    )
+    .await
+    .unwrap();
+    wait_support::future("second gate close", wait_support::HANG, handle.close()).await;
 }

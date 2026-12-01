@@ -1,4 +1,5 @@
 import contextlib
+from dataclasses import replace
 import errno
 import importlib.util
 import io
@@ -41,12 +42,14 @@ class FakeRunner:
         self.package_names = {}
         self.resolved_packages = {}
 
-    def __call__(self, args, *, cwd, env, timeout, log, redact, cancel=None, on_launch=None):
+    def __call__(self, args, *, cwd, env, timeout, log, redact, cancel=None, on_launch=None,
+                 silence=None):
         if cancel is not None and cancel.event.is_set():
             return gate.CommandResult(None, cancelled=True)
         if on_launch is not None:
             on_launch()
-        call = dict(args=list(args), cwd=cwd, env=dict(env), timeout=timeout, log=log)
+        call = dict(args=list(args), cwd=cwd, env=dict(env), timeout=timeout, log=log,
+                    silence=silence)
         self.calls.append(call)
         if self.inspect:
             self.inspect(call)
@@ -78,7 +81,7 @@ class FakeRunner:
             result = self.responses.get(key, gate.CommandResult(0, 'checked\n'))
         output = redact(result.output)
         Path(log).write_text(output)
-        return gate.CommandResult(result.exit, output, result.timed_out)
+        return replace(result, output=output)
 
 
 class FakeMachine(gate.Machine):
@@ -221,7 +224,8 @@ class FreshnessCargoTests(unittest.TestCase):
                 if path.is_file():
                     os.utime(path, (1_700_000_000, 1_700_000_000))
 
-            def run(args, *, cwd, env, timeout, log, redact, cancel=None, on_launch=None):
+            def run(args, *, cwd, env, timeout, log, redact, cancel=None, on_launch=None,
+                    silence=None):
                 if args[1] == 'test' or args == ['rustc', '-vV']:
                     if on_launch is not None:
                         on_launch()
@@ -231,7 +235,7 @@ class FreshnessCargoTests(unittest.TestCase):
                     Path(log).write_text(output)
                     return gate.CommandResult(result.returncode, output)
                 return fixture.fake(args, cwd=cwd, env=env, timeout=timeout, log=log,
-                                    redact=redact, cancel=cancel, on_launch=on_launch)
+                                    redact=redact, cancel=cancel, on_launch=on_launch, silence=silence)
 
             out, err = io.StringIO(), io.StringIO()
             options = ['--base', 'base'] + (['--target-cache', str(cache)] if cached else [])
@@ -1445,7 +1449,8 @@ class GateTests(unittest.TestCase):
                          CARGO_TERM_COLOR='never', CARGO_BUILD_JOBS='6', RUST_TEST_THREADS='4'))
         for row in record['gates']:
             self.assertEqual(set(row), {'name', 'directory', 'command', 'required', 'result',
-                                       'reason', 'why', 'partial', 'exit', 'seconds', 'log', 'started'})
+                                       'reason', 'why', 'partial', 'exit', 'seconds', 'log', 'started',
+                                       'silence'})
             self.assertIn(row['result'] + ' ' + row['name'], output)
             if row['command']:
                 self.assertIn(row['command'], output)
@@ -1920,7 +1925,7 @@ class GateTests(unittest.TestCase):
                                     ('experiments/005-macos-keychain', []),
                                     ('packages/skipped', [triple[0]]), ('engine', triple)):
             self.assertEqual([call['args'] for call in checks if call['cwd'] == self.root / directory], commands)
-        self.assertTrue(all(call['timeout'] == 5400 for call in checks))
+        self.assertTrue(all(call['timeout'] == 180 * 60 for call in checks))
         for call in cargo_calls:
             for name, value in dict(CARGO_NET_OFFLINE='true', RUSTUP_AUTO_INSTALL='0',
                                     CARGO_TERM_COLOR='never', CARGO_BUILD_JOBS='5').items():
@@ -1957,8 +1962,8 @@ class GateTests(unittest.TestCase):
         code, output, _ = self.invoke('--all')
         self.assertEqual(code, 1)
         self.assertEqual(self.row('rust packages/p clippy')['result'], 'FAIL')
-        self.assertEqual(self.row('engine test')['why'], gate.timeout_words(90))
-        self.assertIn('ended after 90 minutes, with its process group', output)
+        self.assertEqual(self.row('engine test')['why'], gate.timeout_words(180))
+        self.assertIn('ended after 180 minutes, with its process group', output)
         for args in (('--jobs', '0'), ('--test-threads', 'x')):
             with self.subTest(args=args), self.assertRaises(SystemExit) as stopped:
                 self.invoke(*args)
@@ -2608,7 +2613,7 @@ class GateTests(unittest.TestCase):
                 self.assertIn(f'stopped at {failure} under --merge-queue, so ', output.splitlines()[-1])
                 self.assertIn('required, not run: none;', output.splitlines()[-1])
                 if failure.endswith(' clippy'):
-                    self.assertIn('ended after 90 minutes', self.row(failure)['why'])
+                    self.assertIn('ended after 180 minutes', self.row(failure)['why'])
                 if failure not in ('engine test', 'tool tests'):
                     self.assertFalse(any(name == 'tool tests' for name in seen))
 
@@ -3011,6 +3016,135 @@ sys.exit(7)
                     self.assertTrue(any(path.startswith(sibling + '/') for path in reads), (directory, sibling))
         self.assertIn(('packages/provider-local-process', 'tools/check_schemas.py', 'tests/package.rs',
                        'import check_schemas'), gate.RUST_READS)
+
+    def test_a_silent_command_ends_at_the_silence_limit(self):
+        for cancel in (None, gate.Cancellation()):
+            with self.subTest(cancel=cancel is not None):
+                wait = subprocess.Popen.wait
+                delayed = False
+
+                def delayed_wait(process, *args, **kwargs):
+                    nonlocal delayed
+                    if not delayed:
+                        delayed = True
+                        time.sleep(2.1)
+                    return wait(process, *args, **kwargs)
+
+                started = time.monotonic()
+                with mock.patch.object(subprocess.Popen, 'wait', delayed_wait):
+                    result = gate.run_command(
+                        [sys.executable, '-c',
+                         'import os, time; print(os.getpid(), flush=True); time.sleep(30)'],
+                        cwd=self.root, env={}, timeout=60, silence=1,
+                        log=self.parent / 'silent.log', cancel=cancel)
+                self.assertLess(time.monotonic() - started, 10)
+                self.assertTrue(result.timed_out)
+                self.assertTrue(result.silent)
+                self.assertGreaterEqual(result.longest_silence, 1)
+                with self.assertRaises(ProcessLookupError):
+                    os.killpg(int(result.output.strip()), 0)
+
+    def test_longest_silence_includes_output_after_the_leader_exits(self):
+        for cancel in (None, gate.Cancellation()):
+            with self.subTest(cancel=cancel is not None):
+                result = gate.run_command(
+                    [sys.executable, '-c', 'import os, time\n'
+                     'if os.fork():\n    os._exit(0)\n'
+                     'time.sleep(1.3)\nprint("late output", flush=True)\n'],
+                    cwd=self.root, env={}, timeout=10, silence=5,
+                    log=self.parent / 'late-output.log', cancel=cancel)
+                self.assertEqual(result.exit, 0)
+                self.assertEqual(result.output, 'late output\n')
+                self.assertFalse(result.timed_out)
+                self.assertFalse(result.silent)
+                self.assertGreaterEqual(result.longest_silence, 1)
+
+    def test_a_command_that_keeps_printing_outlasts_the_silence_limit(self):
+        for cancel in (None, gate.Cancellation()):
+            for output in ('print("progress", flush=True)', 'os.write(2, b".")'):
+                with self.subTest(cancel=cancel is not None, output=output):
+                    result = gate.run_command(
+                        [sys.executable, '-c', 'import os, time\n'
+                         'for _ in range(15):\n'
+                         f'    {output}\n    time.sleep(0.2)\n'],
+                        cwd=self.root, env={}, timeout=60, silence=1,
+                        log=self.parent / 'printing.log', cancel=cancel)
+                    self.assertEqual(result.exit, 0)
+                    self.assertFalse(result.timed_out)
+                    self.assertFalse(result.silent)
+                    self.assertIn(result.longest_silence, (0, 1))
+
+    def test_the_cap_still_ends_a_command_that_prints(self):
+        for cancel in (None, gate.Cancellation()):
+            with self.subTest(cancel=cancel is not None):
+                started = time.monotonic()
+                result = gate.run_command(
+                    [sys.executable, '-c', 'import time\n'
+                     'for _ in range(150):\n'
+                     '    print("progress", flush=True)\n    time.sleep(0.2)\n'],
+                    cwd=self.root, env={}, timeout=2, silence=1,
+                    log=self.parent / 'cap.log', cancel=cancel)
+                self.assertLess(time.monotonic() - started, 10)
+                self.assertTrue(result.timed_out)
+                self.assertFalse(result.silent)
+
+    def test_cargo_rows_run_under_the_silence_limit_and_the_cap(self):
+        self.crates('packages/probe', 'experiments/probe')
+        self.assertEqual(self.invoke('--all', installed='gitleaks')[0], 0)
+        cargo_rows = []
+        for call in self.fake.calls:
+            if call['args'][0] == 'cargo' and call['args'][1] in ('fmt', 'clippy', 'test'):
+                cargo_rows.append(call)
+                self.assertEqual(call['timeout'], 180 * 60)
+                self.assertEqual(call['silence'], 40 * 60)
+            else:
+                self.assertIsNone(call['silence'])
+                minutes = (5 if call['args'][0] == 'cargo' else
+                           10 if call['args'][0] == 'gitleaks' else 15)
+                self.assertEqual(call['timeout'], minutes * 60)
+        self.assertEqual({(call['cwd'].relative_to(self.root).as_posix(), call['args'][1])
+                          for call in cargo_rows},
+                         {('packages/probe', 'fmt'), ('packages/probe', 'clippy'),
+                          ('packages/probe', 'test'), ('experiments/probe', 'test'),
+                          ('engine', 'fmt'), ('engine', 'clippy'), ('engine', 'test')})
+        for command in ('fmt', 'clippy', 'test'):
+            self.fake.responses[command] = gate.CommandResult(0, longest_silence=7)
+        self.fake.responses['test'] = gate.CommandResult(
+            -15, timed_out=True, silent=True, longest_silence=2400)
+        self.assertEqual(self.invoke('--all', installed='gitleaks')[0], 1)
+        for row in self.record()['gates']:
+            if row['name'].endswith(' test'):
+                self.assertEqual(row['result'], 'FAIL')
+                self.assertEqual(row['why'],
+                                 'ended after 40 minutes without output, with its process group')
+                self.assertEqual(row['silence'], 2400)
+            elif row['name'].endswith((' fmt', ' clippy')):
+                self.assertEqual(row['silence'], 7)
+            else:
+                self.assertIsNone(row['silence'])
+        self.assertEqual(self.invoke()[0], 0)
+        self.assertTrue(any(row['result'] == 'NOT RUN' for row in self.record()['gates']))
+        self.assertTrue(all(row['silence'] is None for row in self.record()['gates']))
+
+    def test_silence_words_use_the_limit_passed_to_the_command(self):
+        self.crates('packages/probe')
+        self.fake.responses['test'] = gate.CommandResult(-15, timed_out=True, silent=True)
+        limits = {}
+
+        def inspect(call):
+            if call['args'][:2] == ['cargo', 'test']:
+                limits[call['cwd']] = call['silence'] // 60
+                gate.ROW_SILENCE_MINUTES += 1
+
+        self.fake.inspect = inspect
+        with mock.patch.object(gate, 'ROW_SILENCE_MINUTES', 40):
+            self.assertEqual(self.invoke('--all')[0], 1)
+        self.assertTrue(limits)
+        for directory, minutes in limits.items():
+            relative = directory.relative_to(self.root).as_posix()
+            name = 'engine test' if relative == 'engine' else 'rust ' + relative + ' test'
+            self.assertEqual(self.row(name)['why'],
+                             f'ended after {minutes} minutes without output, with its process group')
 
     def test_a_command_past_its_timeout_is_ended_with_its_children(self):
         processes = []

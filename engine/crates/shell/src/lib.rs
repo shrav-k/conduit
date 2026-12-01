@@ -210,9 +210,9 @@ struct CommitMeasures {
     write_time: Duration,
 }
 impl CommitMeasures {
-    fn written(&mut self, (bytes, elapsed): (usize, Duration)) {
+    fn written(&mut self, (bytes, wrote, elapsed): (usize, bool, Duration)) {
         self.state_bytes = bytes;
-        self.writes += 1;
+        self.writes += u64::from(wrote);
         self.write_time += elapsed;
     }
 }
@@ -683,7 +683,7 @@ impl Shell {
         writer: &Writer,
         stored: &mut Memory,
         transition: &Transition,
-    ) -> std::result::Result<(usize, Duration), PersistenceError> {
+    ) -> std::result::Result<(usize, bool, Duration), PersistenceError> {
         let now = Utc::now().to_rfc3339_opts(SecondsFormat::Nanos, true);
         stored.output_times.retain(|id, _| {
             transition
@@ -709,11 +709,11 @@ impl Shell {
         }
         // DL2/REC-003/OPS-013: persist records and outcomes before advancing memory.
         let started = Instant::now();
-        let bytes = writer
+        let (bytes, wrote) = writer
             .store
             .write_state(&transition.state, &stored.output_times)
             .map_err(PersistenceError::Write)?;
-        Ok((bytes, started.elapsed()))
+        Ok((bytes, wrote, started.elapsed()))
     }
 
     fn retention(
@@ -746,6 +746,7 @@ impl Shell {
         }
         outputs.sort();
         let mut total: usize = outputs.iter().map(|v| v.2).sum();
+        let mut last: Option<Transition> = None;
         for (time, id, size) in outputs {
             if total > self.config.max_output_bytes
                 || now
@@ -753,16 +754,22 @@ impl Shell {
                     .to_std()
                     .is_ok_and(|age| age > self.config.max_output_age)
             {
-                // DL10: only expiry writes; both retention checks use the in-memory commit.
-                let state = Arc::unwrap_or_clone(std::mem::take(&mut stored.state));
+                // DL10: step in order, then persist all expiries of this check together.
+                let state = match last.take() {
+                    Some(t) => t.state,
+                    None => Arc::unwrap_or_clone(std::mem::take(&mut stored.state)),
+                };
                 let input = json!({"kind":"expire-outputs","invocation":id});
                 let started = Instant::now();
                 let t = self.transition(state, &writer.store, input)?;
                 measures.step_time += started.elapsed();
-                measures.written(self.persist(writer, stored, &t)?);
-                stored.state = Arc::new(t.state);
+                last = Some(t);
                 total -= size;
             }
+        }
+        if let Some(t) = last {
+            measures.written(self.persist(writer, stored, &t)?);
+            stored.state = Arc::new(t.state);
         }
         Ok(())
     }

@@ -13,7 +13,7 @@ mod usage_tests;
 use super::*;
 use conduit_core::access::Identity;
 use std::fs;
-use std::os::unix::fs::PermissionsExt;
+use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -294,7 +294,7 @@ fn commit_measures_one_line_per_commit() {
     assert_eq!(lines[2]["input"], "list-tools");
     for (index, line) in lines.iter().enumerate() {
         check_keys(line, (index == 0).then_some("openMicros"));
-        assert_eq!(line["writes"], 1);
+        assert_eq!(line["writes"], if index == 2 { 0 } else { 1 });
         let at = line["at"].as_str().unwrap();
         DateTime::parse_from_rfc3339(at).unwrap();
         assert!(at.ends_with('Z'));
@@ -312,6 +312,7 @@ fn commit_measures_one_line_per_commit() {
         shell.state().unwrap().invocations.len()
     );
     let original = fs::read(&path).unwrap();
+    shell.writer.lock().unwrap().store.clear_state_digest();
     *shell.writer.lock().unwrap().store.fault.borrow_mut() = Some(store::WriteFault::Write);
     assert!(shell.submit(input.clone(), &MissingExecutor).is_err());
     assert_eq!(fs::read(&path).unwrap(), original);
@@ -764,6 +765,149 @@ fn missing_executor_is_reported_to_core() {
     assert!(missing(&json!({"kind":"unknown-intent"}), &shell.context).is_err());
 }
 
+fn retained_output_count(shell: &Shell) -> usize {
+    shell
+        .state()
+        .unwrap()
+        .invocations
+        .iter()
+        .filter(|v| retained_results(v).next().is_some())
+        .count()
+}
+
+fn state_write_calls(shell: &Shell) -> usize {
+    shell.writer.lock().unwrap().store.state_write_calls.get()
+}
+
+fn last_commit_measures(path: &Path) -> Value {
+    let lines = fs::read_to_string(path.join("commit-measures.jsonl")).unwrap();
+    serde_json::from_str(lines.lines().last().unwrap()).unwrap()
+}
+
+fn complete_two_retained_calls(shell: &Shell, path: &Path) -> usize {
+    let executor = Scripted {
+        replies: Mutex::new(VecDeque::from([
+            json!({"kind":"complete","completion":{"kind":"result","result":{"content":[{"type":"text","text":"a".repeat(1000)}]}}}),
+            json!({"kind":"complete","completion":{"kind":"result","result":{"content":[{"type":"text","text":"b".repeat(1000)}]}}}),
+        ])),
+        directory: path.into(),
+        dispatched: AtomicUsize::new(0),
+    };
+    for key in ["older", "newer"] {
+        shell
+            .submit(
+                invoke(shell, "agent-b", "project.file.write.v1", Some(key)),
+                &executor,
+            )
+            .unwrap();
+    }
+    assert_eq!(executor.dispatched.load(Ordering::SeqCst), 2);
+    let count = retained_output_count(shell);
+    println!("retained outputs: {count}");
+    assert!(count >= 2);
+    count
+}
+
+#[test]
+fn a_commit_that_expires_many_outputs_writes_the_state_once() {
+    let temp = temporary();
+    let mut shell = established(temp.path());
+    complete_two_retained_calls(&shell, temp.path());
+    shell.config.max_output_age = Duration::ZERO;
+    let before = state_write_calls(&shell);
+    shell
+        .submit(
+            json!({"kind":"list-tools","identity":{"kind":"instance","id":actor(&shell,"root")}}),
+            &MissingExecutor,
+        )
+        .unwrap();
+    assert_eq!(retained_output_count(&shell), 0);
+    assert_eq!(state_write_calls(&shell) - before, 1);
+    let measures = last_commit_measures(temp.path());
+    assert_eq!(measures["writes"], 1);
+    assert_eq!(
+        measures["stateBytes"],
+        fs::metadata(temp.path().join("state.json")).unwrap().len()
+    );
+    assert_memory_equals_disk(&shell);
+}
+
+#[test]
+fn a_commit_that_changes_nothing_leaves_the_state_file_untouched() {
+    let temp = temporary();
+    let shell = established(temp.path());
+    let input =
+        json!({"kind":"list-tools","identity":{"kind":"instance","id":actor(&shell,"root")}});
+    let reply = shell.submit(input.clone(), &MissingExecutor).unwrap();
+    let path = temp.path().join("state.json");
+    let bytes = fs::read(&path).unwrap();
+    let metadata = fs::metadata(&path).unwrap();
+    let before = state_write_calls(&shell);
+    assert_eq!(shell.submit(input, &MissingExecutor).unwrap(), reply);
+    assert_eq!(fs::read(&path).unwrap(), bytes);
+    let after = fs::metadata(&path).unwrap();
+    assert_eq!(after.modified().unwrap(), metadata.modified().unwrap());
+    assert_eq!(after.ino(), metadata.ino());
+    assert_eq!(state_write_calls(&shell), before);
+    let measures = last_commit_measures(temp.path());
+    assert_eq!(measures["writes"], 0);
+    assert_eq!(measures["stateBytes"], after.len());
+    shell
+        .begin(
+            invoke(&shell, "agent-b", "project.file.write.v1", None),
+            &Deferred,
+        )
+        .unwrap();
+    assert!(state_write_calls(&shell) > before);
+    assert_ne!(fs::metadata(&path).unwrap().ino(), metadata.ino());
+    assert_memory_equals_disk(&shell);
+}
+
+#[test]
+fn a_failed_expiry_write_keeps_every_output_for_the_next_commit() {
+    let temp = temporary();
+    let mut shell = established(temp.path());
+    let outputs = complete_two_retained_calls(&shell, temp.path());
+    shell.config.max_output_age = Duration::ZERO;
+    let input =
+        json!({"kind":"list-tools","identity":{"kind":"instance","id":actor(&shell,"root")}});
+    *shell.writer.lock().unwrap().store.fault.borrow_mut() = Some(store::WriteFault::Write);
+    let error = match shell.commit(input.clone()) {
+        Err(error) => error,
+        Ok(_) => panic!("fault did not fail the expiry commit"),
+    };
+    assert!(error.contains("injected state write failure"));
+    assert_memory_equals_disk(&shell);
+    assert_eq!(retained_output_count(&shell), outputs);
+    let before = state_write_calls(&shell);
+    shell.submit(input, &MissingExecutor).unwrap();
+    assert_eq!(retained_output_count(&shell), 0);
+    assert_eq!(state_write_calls(&shell) - before, 1);
+    assert_eq!(last_commit_measures(temp.path())["writes"], 1);
+    assert_memory_equals_disk(&shell);
+}
+
+#[test]
+fn a_directory_sync_failure_leaves_due_expiries_in_the_renamed_state() {
+    let temp = temporary();
+    let mut shell = established(temp.path());
+    complete_two_retained_calls(&shell, temp.path());
+    shell.config.max_output_age = Duration::ZERO;
+    let input =
+        json!({"kind":"list-tools","identity":{"kind":"instance","id":actor(&shell,"root")}});
+    let before = state_write_calls(&shell);
+    *shell.writer.lock().unwrap().store.fault.borrow_mut() = Some(store::WriteFault::DirectorySync);
+    let error = match shell.commit(input) {
+        Err(error) => error,
+        Ok(_) => panic!("directory sync fault did not fail the expiry commit"),
+    };
+    assert!(error.contains("injected state write failure: DirectorySync"));
+    assert_eq!(state_write_calls(&shell) - before, 1);
+    // The next read reloads the renamed file, even though its directory sync failed.
+    assert_memory_equals_disk(&shell);
+    assert_eq!(retained_output_count(&shell), 0);
+}
+
 #[test]
 fn retention_cap_oldest_first_and_age_survive_restart() {
     let temp = temporary();
@@ -812,25 +956,40 @@ fn retention_cap_oldest_first_and_age_survive_restart() {
     };
     let before_measures = read_measures();
     let before_outputs = count_outputs();
-    shell
-        .submit(
+    let committed = shell
+        .commit_input(
             invoke(&shell, "agent-b", "project.file.write.v1", Some("newer")),
+            true,
+        )
+        .unwrap();
+    let after_invoke_outputs = count_outputs();
+    shell
+        .drive_committed(
+            committed.intents,
+            committed.notifications,
+            committed.admission_asks,
+            committed.fault_endings.is_some(),
             &executor,
         )
         .unwrap();
+    committed.ticket.wait().unwrap();
     let after_measures = read_measures();
     let after_outputs = count_outputs();
-    assert!(before_measures.iter().all(|line| line["writes"] == 1));
+    assert!(
+        before_measures
+            .iter()
+            .all(|line| line["writes"].as_u64().unwrap() <= 1)
+    );
     assert_eq!(after_measures.len(), before_measures.len() + 2);
     let appended = &after_measures[before_measures.len()..];
     assert_eq!(appended[0]["input"], "invoke");
     assert_eq!(appended[1]["input"], "complete");
     let invoke_writes = appended[0]["writes"].as_u64().unwrap();
     let complete_writes = appended[1]["writes"].as_u64().unwrap();
-    assert!(complete_writes >= 2);
+    assert_eq!(complete_writes, 2);
     assert_eq!(
-        invoke_writes + complete_writes,
-        (2 + before_outputs + 1 - after_outputs) as u64
+        invoke_writes,
+        1 + u64::from(after_invoke_outputs < before_outputs)
     );
     println!(
         "retention measures: writes {invoke_writes}, {complete_writes}; outputs before {before_outputs}, after {after_outputs}"
@@ -2053,6 +2212,7 @@ fn state_write_fault_is_private_to_its_store_and_state_file() {
     assert_memory_equals_disk(&other);
 
     let input = json!({"kind":"list-tools","identity":{"kind":"instance","id":root}});
+    shell.writer.lock().unwrap().store.clear_state_digest();
     let error = shell.submit(input.clone(), &MissingExecutor).unwrap_err();
     assert!(error.contains("injected state write failure"));
     assert_memory_equals_disk(&shell);

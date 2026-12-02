@@ -1,0 +1,665 @@
+{
+  "read-issue.v1": {
+    "idempotentHint": true,
+    "openWorldHint": true,
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "issue": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9-]{1,64}$",
+          "not": {
+            "pattern": "^-|[^A-Za-z0-9-]"
+          }
+        }
+      },
+      "required": [
+        "issue"
+      ],
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "issue": {
+          "type": "object",
+          "properties": {
+            "identifier": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9-]{1,64}$",
+              "not": {
+                "pattern": "^-|[^A-Za-z0-9-]"
+              }
+            },
+            "title": {
+              "type": "string"
+            },
+            "description": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "state": {
+              "type": "string"
+            },
+            "closed": {
+              "type": "boolean"
+            },
+            "updatedAt": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "answer": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "comments": {
+              "type": "array",
+              "maxItems": 50,
+              "items": {
+                "type": "object",
+                "properties": {
+                  "body": {
+                    "type": "string"
+                  },
+                  "createdAt": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "answer": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "body",
+                  "createdAt",
+                  "answer"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "identifier",
+            "title",
+            "description",
+            "state",
+            "closed",
+            "updatedAt",
+            "answer",
+            "comments"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "issue"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "list-issues.v1": {
+    "idempotentHint": true,
+    "openWorldHint": true,
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "limit": {
+          "type": "integer",
+          "minimum": 1
+        }
+      },
+      "required": [
+        "limit"
+      ],
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "issues": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "identifier": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9-]{1,64}$",
+                "not": {
+                  "pattern": "^-|[^A-Za-z0-9-]"
+                }
+              },
+              "title": {
+                "type": "string"
+              },
+              "description": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "state": {
+                "type": "string"
+              },
+              "closed": {
+                "type": "boolean"
+              },
+              "updatedAt": {
+                "type": "string",
+                "format": "date-time"
+              }
+            },
+            "required": [
+              "identifier",
+              "title",
+              "description",
+              "state",
+              "closed",
+              "updatedAt"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "issues"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "update-issue.v1": {
+    "idempotentHint": false,
+    "openWorldHint": true,
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "issue": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9-]{1,64}$",
+          "not": {
+            "pattern": "^-|[^A-Za-z0-9-]"
+          }
+        },
+        "title": {
+          "type": "string"
+        },
+        "description": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "issue"
+      ],
+      "additionalProperties": false,
+      "anyOf": [
+        {
+          "required": [
+            "title"
+          ]
+        },
+        {
+          "required": [
+            "description"
+          ]
+        }
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "issue": {
+          "type": "object",
+          "properties": {
+            "identifier": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9-]{1,64}$",
+              "not": {
+                "pattern": "^-|[^A-Za-z0-9-]"
+              }
+            },
+            "title": {
+              "type": "string"
+            },
+            "description": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "state": {
+              "type": "string"
+            },
+            "closed": {
+              "type": "boolean"
+            },
+            "updatedAt": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          "required": [
+            "identifier",
+            "title",
+            "description",
+            "state",
+            "closed",
+            "updatedAt"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "issue"
+      ],
+      "additionalProperties": false
+    },
+    "effect": "Changes only supplied title and description, with consequent updatedAt."
+  },
+  "create-issue.v1": {
+    "idempotentHint": false,
+    "openWorldHint": true,
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string"
+        },
+        "description": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "title"
+      ],
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "issue": {
+          "type": "object",
+          "properties": {
+            "identifier": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9-]{1,64}$",
+              "not": {
+                "pattern": "^-|[^A-Za-z0-9-]"
+              }
+            },
+            "title": {
+              "type": "string"
+            },
+            "description": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "state": {
+              "type": "string"
+            },
+            "closed": {
+              "type": "boolean"
+            },
+            "updatedAt": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          "required": [
+            "identifier",
+            "title",
+            "description",
+            "state",
+            "closed",
+            "updatedAt"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "issue"
+      ],
+      "additionalProperties": false
+    },
+    "effect": "Creates one open issue in the Resource's tracker."
+  },
+  "comment-issue.v1": {
+    "idempotentHint": false,
+    "openWorldHint": true,
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "issue": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9-]{1,64}$",
+          "not": {
+            "pattern": "^-|[^A-Za-z0-9-]"
+          }
+        },
+        "body": {
+          "type": "string",
+          "minLength": 1,
+          "not": {
+            "pattern": "^Answer recorded through Conduit[.]"
+          }
+        }
+      },
+      "required": [
+        "issue",
+        "body"
+      ],
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "issue": {
+          "type": "object",
+          "properties": {
+            "identifier": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9-]{1,64}$",
+              "not": {
+                "pattern": "^-|[^A-Za-z0-9-]"
+              }
+            },
+            "title": {
+              "type": "string"
+            },
+            "description": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "state": {
+              "type": "string"
+            },
+            "closed": {
+              "type": "boolean"
+            },
+            "updatedAt": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          "required": [
+            "identifier",
+            "title",
+            "description",
+            "state",
+            "closed",
+            "updatedAt"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "issue"
+      ],
+      "additionalProperties": false
+    },
+    "effect": "Adds one comment to the named issue."
+  },
+  "set-issue-state.v1": {
+    "idempotentHint": false,
+    "openWorldHint": true,
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "issue": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9-]{1,64}$",
+          "not": {
+            "pattern": "^-|[^A-Za-z0-9-]"
+          }
+        },
+        "state": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "issue",
+        "state"
+      ],
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "issue": {
+          "type": "object",
+          "properties": {
+            "identifier": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9-]{1,64}$",
+              "not": {
+                "pattern": "^-|[^A-Za-z0-9-]"
+              }
+            },
+            "title": {
+              "type": "string"
+            },
+            "description": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "state": {
+              "type": "string"
+            },
+            "closed": {
+              "type": "boolean"
+            },
+            "updatedAt": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          "required": [
+            "identifier",
+            "title",
+            "description",
+            "state",
+            "closed",
+            "updatedAt"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "issue"
+      ],
+      "additionalProperties": false
+    },
+    "effect": "Changes the named open issue to another open state."
+  },
+  "close-issue.v1": {
+    "idempotentHint": false,
+    "openWorldHint": true,
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "issue": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9-]{1,64}$",
+          "not": {
+            "pattern": "^-|[^A-Za-z0-9-]"
+          }
+        },
+        "resolution": {
+          "type": "string",
+          "enum": [
+            "completed",
+            "not-planned"
+          ]
+        }
+      },
+      "required": [
+        "issue",
+        "resolution"
+      ],
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "issue": {
+          "type": "object",
+          "properties": {
+            "identifier": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9-]{1,64}$",
+              "not": {
+                "pattern": "^-|[^A-Za-z0-9-]"
+              }
+            },
+            "title": {
+              "type": "string"
+            },
+            "description": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "state": {
+              "type": "string"
+            },
+            "closed": {
+              "type": "boolean"
+            },
+            "updatedAt": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          "required": [
+            "identifier",
+            "title",
+            "description",
+            "state",
+            "closed",
+            "updatedAt"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "issue"
+      ],
+      "additionalProperties": false
+    },
+    "effect": "Closes the named issue with the supplied resolution."
+  },
+  "answer-issue.v1": {
+    "idempotentHint": false,
+    "openWorldHint": true,
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "issue": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9-]{1,64}$",
+          "not": {
+            "pattern": "^-|[^A-Za-z0-9-]"
+          }
+        },
+        "answer": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "issue",
+        "answer"
+      ],
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "issue": {
+          "type": "object",
+          "properties": {
+            "identifier": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9-]{1,64}$",
+              "not": {
+                "pattern": "^-|[^A-Za-z0-9-]"
+              }
+            },
+            "title": {
+              "type": "string"
+            },
+            "description": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "state": {
+              "type": "string"
+            },
+            "closed": {
+              "type": "boolean"
+            },
+            "updatedAt": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          "required": [
+            "identifier",
+            "title",
+            "description",
+            "state",
+            "closed",
+            "updatedAt"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "issue"
+      ],
+      "additionalProperties": false
+    },
+    "effect": "Adds one answer comment to the named issue."
+  },
+  "issue-scope.v1": {
+    "inputs": {
+      "issues": {
+        "schema": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9-]{1,64}$",
+            "not": {
+              "pattern": "^-|[^A-Za-z0-9-]"
+            }
+          }
+        }
+      },
+      "deadline": {
+        "schema": {
+          "type": "string",
+          "format": "date-time"
+        }
+      }
+    }
+  }
+}

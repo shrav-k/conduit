@@ -1,0 +1,45 @@
+apiVersion: github.com/shrav-k/conduit/v0
+kind: Type
+metadata:
+  name: team.v1
+spec:
+  family: Resource
+  schema:
+    type: object
+    properties:
+      baseUrl:
+        type: string
+        format: uri
+      apiKey:
+        $ref: github.com/shrav-k/conduit/core#secret-reference.v1
+      testClock:
+        type: string
+        format: date-time
+      team:
+        type: string
+        pattern: ^[A-Z0-9]{1,10}$
+        not:
+          pattern: ^[0-9]|[^A-Z0-9]
+    required:
+    - baseUrl
+    - team
+    - apiKey
+    additionalProperties: false
+  offers:
+  - example.org/conduit/tracker#issue-reading.v1
+  - example.org/conduit/tracker#issue-working.v1
+  - example.org/conduit/tracker#issue-coordinating.v1
+  - example.org/conduit/tracker#issue-answering.v1
+  implementation:
+    example.org/conduit/tracker#read-issue.v1: '#linear'
+    example.org/conduit/tracker#list-issues.v1: '#linear'
+    example.org/conduit/tracker#update-issue.v1: '#linear'
+    example.org/conduit/tracker#create-issue.v1: '#linear'
+    example.org/conduit/tracker#comment-issue.v1: '#linear'
+    example.org/conduit/tracker#set-issue-state.v1: '#linear'
+    example.org/conduit/tracker#close-issue.v1: '#linear'
+    example.org/conduit/tracker#answer-issue.v1: '#linear'
+  requires: []
+  records:
+    inputs: true
+    outputs: false

@@ -1,0 +1,10 @@
+name: linear
+kind: package
+owner: packages
+status: built
+provides:
+- example.org/conduit/linear
+- linear-stand-in
+dependsOn:
+- core-package
+- example.org/conduit/tracker

@@ -82,6 +82,10 @@ OWN_PATHS_ONLY = {
 }
 # directory, path read, evidence file within the directory, literal evidence in that file.
 RUST_READS = (
+    ('packages/tracker', 'spec/', 'tests/schema_drift.rs', '"../../spec'),
+    ('packages/linear', 'spec/', 'tests/schema_drift.rs', '"../../spec'),
+    ('packages/linear', 'packages/tracker/contracts.yaml',
+     'tests/schema_drift.rs', '"../tracker/contracts.yaml'),
     ('packages/git', 'spec/', 'tests/schema_drift.rs', '"../../spec'),
     ('packages/github', 'spec/', 'tests/schema_drift.rs', '"../../spec'),
     ('packages/provider-file', 'spec/', 'tests/schema_drift.rs', '"../../spec'),

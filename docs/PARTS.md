@@ -33,6 +33,7 @@ Statuses are `built` (in use), `partial` (in use with a named piece still to bui
 | [agent-codex](../packages/agent-codex/AGENTS.md) | `packages/agent-codex` | package | packages | built | `example.org/conduit/agent-codex` | `core-package` |
 | [git](../packages/git/AGENTS.md) | `packages/git` | package | packages | partial | `example.org/conduit/git` | `core-package` |
 | [github](../packages/github/AGENTS.md) | `packages/github` | package | packages | built | `example.org/conduit/github` | `core-package` |
+| [linear](../packages/linear/AGENTS.md) | `packages/linear` | package | packages | built | `example.org/conduit/linear`, `linear-stand-in` | `core-package`, `example.org/conduit/tracker` |
 | [provider-file](../packages/provider-file/AGENTS.md) | `packages/provider-file` | package | packages | built | `example.org/conduit/provider-file` | `core-package` |
 | [provider-keychain](../packages/provider-keychain/AGENTS.md) | `packages/provider-keychain` | package | packages | partial | `example.org/conduit/provider-keychain` | `core-package` |
 | [provider-local-directory](../packages/provider-local-directory/AGENTS.md) | `packages/provider-local-directory` | package | packages | built | `example.org/conduit/provider-local-directory` | `core-package` |
@@ -44,5 +45,6 @@ Statuses are `built` (in use), `partial` (in use with a named piece still to bui
 | [scenario-s2-linear-adapter](../packages/scenario-s2-linear-adapter/AGENTS.md) | `packages/scenario-s2-linear-adapter` | package | packages | built | `example.org/conduit/scenario-s2-linear-adapter` | `core-package`, `example.org/conduit/scenario-s2-linear-restrictions`, `s2-linear-stub` |
 | [scenario-s2-linear-restrictions](../packages/scenario-s2-linear-restrictions/AGENTS.md) | `packages/scenario-s2-linear-restrictions` | package | packages | built | `example.org/conduit/scenario-s2-linear-restrictions` |  |
 | [scenario-s4-effect](../packages/scenario-s4-effect/AGENTS.md) | `packages/scenario-s4-effect` | package | packages | built | `example.org/conduit/scenario-s4-effect` |  |
+| [tracker](../packages/tracker/AGENTS.md) | `packages/tracker` | package | packages | built | `example.org/conduit/tracker` |  |
 | [spec](../spec/AGENTS.md) | `spec` | spec | core | partial | `promises`, `core-package` |  |
 | [tools](../tools/AGENTS.md) | `tools` | tools | coordinator | built |  | `promises`, `core-package`, `cases` |

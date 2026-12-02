@@ -1,0 +1,27 @@
+apiVersion: github.com/shrav-k/conduit/v0
+address: example.org/conduit/linear
+version: 0.1.0
+packages:
+  example.org/conduit/tracker:
+    version: 0.1.0
+    digest: sha256:8a50205adedd9580762189879f73e9ed46426af13ea85dae1b398639e34f2528
+exports:
+- team.v1
+implementations:
+  linear:
+    implements:
+    - example.org/conduit/tracker#read-issue.v1
+    - example.org/conduit/tracker#list-issues.v1
+    - example.org/conduit/tracker#update-issue.v1
+    - example.org/conduit/tracker#create-issue.v1
+    - example.org/conduit/tracker#comment-issue.v1
+    - example.org/conduit/tracker#set-issue-state.v1
+    - example.org/conduit/tracker#close-issue.v1
+    - example.org/conduit/tracker#answer-issue.v1
+    command:
+    - bin/conduit-linear
+    environment:
+      LINEAR_BASE_URL: /baseUrl
+      LINEAR_API_KEY: /apiKey
+    supports:
+    - example.org/conduit/tracker#issue-scope.v1

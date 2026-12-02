@@ -1,0 +1,678 @@
+apiVersion: github.com/shrav-k/conduit/v0
+kind: Operation
+metadata:
+  name: read-issue.v1
+  description: Read one exact, case-sensitive issue identifier. An absent issue fails. Return
+    at most the 50 newest comments, newest first. A comment is an answer only when its first
+    line is exactly "Answer recorded through Conduit.", followed by an empty line, and its
+    author is the Resource's own login. A missing or null author never identifies the login;
+    a missing empty line means the comment is not an answer. The answer is the newest such
+    comment's text after the marker and empty line, or null; search all comments even if the
+    answer is older than the returned 50. No model work starts. Nothing changes.
+spec:
+  idempotentHint: true
+  openWorldHint: true
+  inputSchema:
+    type: object
+    properties:
+      issue:
+        type: string
+        pattern: ^[A-Za-z0-9-]{1,64}$
+        not:
+          pattern: ^-|[^A-Za-z0-9-]
+    required:
+    - issue
+    additionalProperties: false
+  outputSchema:
+    type: object
+    properties:
+      issue:
+        type: object
+        properties:
+          identifier:
+            type: string
+            pattern: ^[A-Za-z0-9-]{1,64}$
+            not:
+              pattern: ^-|[^A-Za-z0-9-]
+          title:
+            type: string
+          description:
+            type:
+            - string
+            - 'null'
+          state:
+            type: string
+          closed:
+            type: boolean
+          updatedAt:
+            type: string
+            format: date-time
+          answer:
+            type:
+            - string
+            - 'null'
+          comments:
+            type: array
+            maxItems: 50
+            items:
+              type: object
+              properties:
+                body:
+                  type: string
+                createdAt:
+                  type: string
+                  format: date-time
+                answer:
+                  type: boolean
+              required:
+              - body
+              - createdAt
+              - answer
+              additionalProperties: false
+        required:
+        - identifier
+        - title
+        - description
+        - state
+        - closed
+        - updatedAt
+        - answer
+        - comments
+        additionalProperties: false
+    required:
+    - issue
+    additionalProperties: false
+---
+apiVersion: github.com/shrav-k/conduit/v0
+kind: Operation
+metadata:
+  name: list-issues.v1
+  description: List distinct existing issues in ascending ASCII identifier order, applying
+    every scope before limit. Open and closed issues are returned alike, with closed telling
+    them apart. Missing issues are omitted. Return no count or cursor. No model work starts.
+    Nothing changes.
+spec:
+  idempotentHint: true
+  openWorldHint: true
+  inputSchema:
+    type: object
+    properties:
+      limit:
+        type: integer
+        minimum: 1
+    required:
+    - limit
+    additionalProperties: false
+  outputSchema:
+    type: object
+    properties:
+      issues:
+        type: array
+        items:
+          type: object
+          properties:
+            identifier:
+              type: string
+              pattern: ^[A-Za-z0-9-]{1,64}$
+              not:
+                pattern: ^-|[^A-Za-z0-9-]
+            title:
+              type: string
+            description:
+              type:
+              - string
+              - 'null'
+            state:
+              type: string
+            closed:
+              type: boolean
+            updatedAt:
+              type: string
+              format: date-time
+          required:
+          - identifier
+          - title
+          - description
+          - state
+          - closed
+          - updatedAt
+          additionalProperties: false
+    required:
+    - issues
+    additionalProperties: false
+---
+apiVersion: github.com/shrav-k/conduit/v0
+kind: Operation
+metadata:
+  name: update-issue.v1
+  description: Set only supplied title and/or description; omission preserves a field and
+    null clears description. The service may advance updatedAt. Change no container, parent
+    or placement. An absent issue fails. Return the issue after the change. No model work
+    starts. No implementation retries or deduplicates a write. A write it cannot confirm answers
+    unknown (OPS-012); the engine dispatches no repeat of it, so a caller seeing unknown reads
+    the issue before writing again.
+spec:
+  idempotentHint: false
+  openWorldHint: true
+  inputSchema:
+    type: object
+    properties:
+      issue:
+        type: string
+        pattern: ^[A-Za-z0-9-]{1,64}$
+        not:
+          pattern: ^-|[^A-Za-z0-9-]
+      title:
+        type: string
+      description:
+        type:
+        - string
+        - 'null'
+    required:
+    - issue
+    additionalProperties: false
+    anyOf:
+    - required:
+      - title
+    - required:
+      - description
+  outputSchema:
+    type: object
+    properties:
+      issue:
+        type: object
+        properties:
+          identifier:
+            type: string
+            pattern: ^[A-Za-z0-9-]{1,64}$
+            not:
+              pattern: ^-|[^A-Za-z0-9-]
+          title:
+            type: string
+          description:
+            type:
+            - string
+            - 'null'
+          state:
+            type: string
+          closed:
+            type: boolean
+          updatedAt:
+            type: string
+            format: date-time
+        required:
+        - identifier
+        - title
+        - description
+        - state
+        - closed
+        - updatedAt
+        additionalProperties: false
+    required:
+    - issue
+    additionalProperties: false
+  effect: Changes only supplied title and description, with consequent updatedAt.
+---
+apiVersion: github.com/shrav-k/conduit/v0
+kind: Operation
+metadata:
+  name: create-issue.v1
+  description: Create a new open issue in the Resource's own tracker and return it. No model
+    work starts. No implementation retries or deduplicates a write. A write it cannot confirm
+    answers unknown (OPS-012); the engine dispatches no repeat of it, so a caller seeing unknown
+    reads the issue before writing again.
+spec:
+  idempotentHint: false
+  openWorldHint: true
+  inputSchema:
+    type: object
+    properties:
+      title:
+        type: string
+      description:
+        type:
+        - string
+        - 'null'
+    required:
+    - title
+    additionalProperties: false
+  outputSchema:
+    type: object
+    properties:
+      issue:
+        type: object
+        properties:
+          identifier:
+            type: string
+            pattern: ^[A-Za-z0-9-]{1,64}$
+            not:
+              pattern: ^-|[^A-Za-z0-9-]
+          title:
+            type: string
+          description:
+            type:
+            - string
+            - 'null'
+          state:
+            type: string
+          closed:
+            type: boolean
+          updatedAt:
+            type: string
+            format: date-time
+        required:
+        - identifier
+        - title
+        - description
+        - state
+        - closed
+        - updatedAt
+        additionalProperties: false
+    required:
+    - issue
+    additionalProperties: false
+  effect: Creates one open issue in the Resource's tracker.
+---
+apiVersion: github.com/shrav-k/conduit/v0
+kind: Operation
+metadata:
+  name: comment-issue.v1
+  description: Add one ordinary comment and return the issue. The reserved answer marker prefix
+    is forbidden by the input schema. No model work starts. No implementation retries or deduplicates
+    a write. A write it cannot confirm answers unknown (OPS-012); the engine dispatches no
+    repeat of it, so a caller seeing unknown reads the issue before writing again.
+spec:
+  idempotentHint: false
+  openWorldHint: true
+  inputSchema:
+    type: object
+    properties:
+      issue:
+        type: string
+        pattern: ^[A-Za-z0-9-]{1,64}$
+        not:
+          pattern: ^-|[^A-Za-z0-9-]
+      body:
+        type: string
+        minLength: 1
+        not:
+          pattern: ^Answer recorded through Conduit[.]
+    required:
+    - issue
+    - body
+    additionalProperties: false
+  outputSchema:
+    type: object
+    properties:
+      issue:
+        type: object
+        properties:
+          identifier:
+            type: string
+            pattern: ^[A-Za-z0-9-]{1,64}$
+            not:
+              pattern: ^-|[^A-Za-z0-9-]
+          title:
+            type: string
+          description:
+            type:
+            - string
+            - 'null'
+          state:
+            type: string
+          closed:
+            type: boolean
+          updatedAt:
+            type: string
+            format: date-time
+        required:
+        - identifier
+        - title
+        - description
+        - state
+        - closed
+        - updatedAt
+        additionalProperties: false
+    required:
+    - issue
+    additionalProperties: false
+  effect: Adds one comment to the named issue.
+---
+apiVersion: github.com/shrav-k/conduit/v0
+kind: Operation
+metadata:
+  name: set-issue-state.v1
+  description: Move an open issue to an exactly named open state. A closed issue, closed state
+    or absent state fails without changing anything. Return the issue after the change. No
+    model work starts. Closed is true exactly when the issue is in a state the service counts
+    as resolved (done or not planned), the states close-issue.v1 moves to. Every other state
+    is open, and only open states are valid for set-issue-state.v1. No implementation retries
+    or deduplicates a write. A write it cannot confirm answers unknown (OPS-012); the engine
+    dispatches no repeat of it, so a caller seeing unknown reads the issue before writing
+    again.
+spec:
+  idempotentHint: false
+  openWorldHint: true
+  inputSchema:
+    type: object
+    properties:
+      issue:
+        type: string
+        pattern: ^[A-Za-z0-9-]{1,64}$
+        not:
+          pattern: ^-|[^A-Za-z0-9-]
+      state:
+        type: string
+    required:
+    - issue
+    - state
+    additionalProperties: false
+  outputSchema:
+    type: object
+    properties:
+      issue:
+        type: object
+        properties:
+          identifier:
+            type: string
+            pattern: ^[A-Za-z0-9-]{1,64}$
+            not:
+              pattern: ^-|[^A-Za-z0-9-]
+          title:
+            type: string
+          description:
+            type:
+            - string
+            - 'null'
+          state:
+            type: string
+          closed:
+            type: boolean
+          updatedAt:
+            type: string
+            format: date-time
+        required:
+        - identifier
+        - title
+        - description
+        - state
+        - closed
+        - updatedAt
+        additionalProperties: false
+    required:
+    - issue
+    additionalProperties: false
+  effect: Changes the named open issue to another open state.
+---
+apiVersion: github.com/shrav-k/conduit/v0
+kind: Operation
+metadata:
+  name: close-issue.v1
+  description: Close the issue with resolution completed or not-planned and return it. No
+    model work starts. Closed is true exactly when the issue is in a state the service counts
+    as resolved (done or not planned), the states close-issue.v1 moves to. Every other state
+    is open, and only open states are valid for set-issue-state.v1. Closing an already-closed
+    issue fails and changes nothing. No implementation retries or deduplicates a write. A
+    write it cannot confirm answers unknown (OPS-012); the engine dispatches no repeat of
+    it, so a caller seeing unknown reads the issue before writing again.
+spec:
+  idempotentHint: false
+  openWorldHint: true
+  inputSchema:
+    type: object
+    properties:
+      issue:
+        type: string
+        pattern: ^[A-Za-z0-9-]{1,64}$
+        not:
+          pattern: ^-|[^A-Za-z0-9-]
+      resolution:
+        type: string
+        enum:
+        - completed
+        - not-planned
+    required:
+    - issue
+    - resolution
+    additionalProperties: false
+  outputSchema:
+    type: object
+    properties:
+      issue:
+        type: object
+        properties:
+          identifier:
+            type: string
+            pattern: ^[A-Za-z0-9-]{1,64}$
+            not:
+              pattern: ^-|[^A-Za-z0-9-]
+          title:
+            type: string
+          description:
+            type:
+            - string
+            - 'null'
+          state:
+            type: string
+          closed:
+            type: boolean
+          updatedAt:
+            type: string
+            format: date-time
+        required:
+        - identifier
+        - title
+        - description
+        - state
+        - closed
+        - updatedAt
+        additionalProperties: false
+    required:
+    - issue
+    additionalProperties: false
+  effect: Closes the named issue with the supplied resolution.
+---
+apiVersion: github.com/shrav-k/conduit/v0
+kind: Operation
+metadata:
+  name: answer-issue.v1
+  description: Write one comment whose first line is exactly "Answer recorded through Conduit.",
+    then an empty line, then the supplied answer. Return the issue. Only this operation records
+    an answer. No model work starts. No implementation retries or deduplicates a write. A
+    write it cannot confirm answers unknown (OPS-012); the engine dispatches no repeat of
+    it, so a caller seeing unknown reads the issue before writing again.
+spec:
+  idempotentHint: false
+  openWorldHint: true
+  inputSchema:
+    type: object
+    properties:
+      issue:
+        type: string
+        pattern: ^[A-Za-z0-9-]{1,64}$
+        not:
+          pattern: ^-|[^A-Za-z0-9-]
+      answer:
+        type: string
+        minLength: 1
+    required:
+    - issue
+    - answer
+    additionalProperties: false
+  outputSchema:
+    type: object
+    properties:
+      issue:
+        type: object
+        properties:
+          identifier:
+            type: string
+            pattern: ^[A-Za-z0-9-]{1,64}$
+            not:
+              pattern: ^-|[^A-Za-z0-9-]
+          title:
+            type: string
+          description:
+            type:
+            - string
+            - 'null'
+          state:
+            type: string
+          closed:
+            type: boolean
+          updatedAt:
+            type: string
+            format: date-time
+        required:
+        - identifier
+        - title
+        - description
+        - state
+        - closed
+        - updatedAt
+        additionalProperties: false
+    required:
+    - issue
+    additionalProperties: false
+  effect: Adds one answer comment to the named issue.
+---
+apiVersion: github.com/shrav-k/conduit/v0
+kind: Capability
+metadata:
+  name: issue-reading.v1
+spec:
+  operations:
+  - '#read-issue.v1'
+  - '#list-issues.v1'
+---
+apiVersion: github.com/shrav-k/conduit/v0
+kind: Capability
+metadata:
+  name: issue-working.v1
+spec:
+  operations:
+  - '#read-issue.v1'
+  - '#list-issues.v1'
+  - '#comment-issue.v1'
+  - '#set-issue-state.v1'
+---
+apiVersion: github.com/shrav-k/conduit/v0
+kind: Capability
+metadata:
+  name: issue-coordinating.v1
+spec:
+  operations:
+  - '#read-issue.v1'
+  - '#list-issues.v1'
+  - '#update-issue.v1'
+  - '#create-issue.v1'
+  - '#comment-issue.v1'
+  - '#set-issue-state.v1'
+  - '#close-issue.v1'
+---
+apiVersion: github.com/shrav-k/conduit/v0
+kind: Capability
+metadata:
+  name: issue-answering.v1
+spec:
+  operations:
+  - '#read-issue.v1'
+  - '#answer-issue.v1'
+---
+apiVersion: github.com/shrav-k/conduit/v0
+kind: Requirement
+metadata:
+  name: issue-scope.v1
+  description: 'Tracker filter, applied by the target''s implementations, not by the engine.
+    F1: Judge every call independently from the filters sent with that call (IFC-018/019).
+    Two Conduits with different arguments are judged apart. Use the call''s own arguments
+    and the filter''s current inputs on every call, never an earlier answer: changed authorization
+    data is seen at once. F2: For every operation taking issue, forbid an issue outside issues,
+    judged by exact case-sensitive identifier from the arguments before any lookup. Refusal
+    never depends on whether that issue exists. An issue in scope that does not exist has
+    a failed outcome, not a refusal. For list-issues.v1, return only existing issues whose
+    identifiers are in issues, never more, whatever the service holds; apply scope before
+    limit. Create is forbidden under any issue-scope filter: no new issue is in its list.
+    F3: Return only identifier, title, description, state, closed and updatedAt; read additionally
+    returns answer and at most the 50 newest comments, each with body, createdAt and answer.
+    Description and answer are text or null. State is the service state name; closed is boolean;
+    times are RFC 3339. No relations, parent or sub-issues. Text mentions remain content,
+    never traversed. F4: Forbid a call received at or after deadline, judged by the implementation''s
+    own clock at receipt. Compare instants across offsets. Judge the deadline once: a call
+    allowed at receipt completes even if the deadline passes while it runs. This includes
+    repeated reads, dispatched again under OPS-024 and judged afresh. Tests may set the implementation''s
+    clock for qualification. F5: Carry this filter on any onward request serving the call:
+    name the served invocation under IFC-020 so the engine carries its filters under ACC-017.
+    An onward recipient applies the filter to its own call, including its own receipt time.
+    This contract neither requires nor claims an onward request. F6: Forbidden means perform
+    nothing of the call and answer in IFC-026''s form, in place of an outcome: refused under
+    io.github.shrav-k.conduit/reason in the result''s _meta, the received filter item (requirement
+    and arguments) under io.github.shrav-k.conduit/restriction, and isError: true. Return
+    no issue output and no io.github.shrav-k.conduit/outcome. Cannot apply is only IFC-019''s
+    case of an argument for an input the supported requirement version does not declare; answer
+    unavailable in the same form, performing nothing. The scope, projection and receipt-time
+    rules F1-F4 are this package''s own grounds, not additional core rules. No other package-specific
+    refusal or cannot-apply ground is defined here.'
+spec:
+  inputs:
+    issues:
+      schema:
+        type: array
+        minItems: 1
+        uniqueItems: true
+        items:
+          type: string
+          pattern: ^[A-Za-z0-9-]{1,64}$
+          not:
+            pattern: ^-|[^A-Za-z0-9-]
+    deadline:
+      schema:
+        type: string
+        format: date-time
+---
+apiVersion: github.com/shrav-k/conduit/v0
+kind: Conduit
+metadata:
+  name: read
+spec:
+  capability: '#issue-reading.v1'
+  operations:
+  - '#read-issue.v1'
+  - '#list-issues.v1'
+---
+apiVersion: github.com/shrav-k/conduit/v0
+kind: Conduit
+metadata:
+  name: work
+spec:
+  capability: '#issue-working.v1'
+  operations:
+  - '#read-issue.v1'
+  - '#list-issues.v1'
+  - '#comment-issue.v1'
+  - '#set-issue-state.v1'
+---
+apiVersion: github.com/shrav-k/conduit/v0
+kind: Conduit
+metadata:
+  name: coordinate
+spec:
+  capability: '#issue-coordinating.v1'
+  operations:
+  - '#read-issue.v1'
+  - '#list-issues.v1'
+  - '#update-issue.v1'
+  - '#create-issue.v1'
+  - '#comment-issue.v1'
+  - '#set-issue-state.v1'
+  - '#close-issue.v1'
+---
+apiVersion: github.com/shrav-k/conduit/v0
+kind: Conduit
+metadata:
+  name: answer
+spec:
+  capability: '#issue-answering.v1'
+  operations:
+  - '#read-issue.v1'
+  - '#answer-issue.v1'

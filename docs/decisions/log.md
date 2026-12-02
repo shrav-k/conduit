@@ -1796,3 +1796,19 @@ Owner's words: order 323's decision 4 says "after a read that failed, 60" withou
 Lands in: the Claude Code account home's .v2 (order 323, second half): the 60 seconds, or the staleness period where the previous read failed too, apply where the failed read is why the hook cannot tell; a refusal already in force keeps its own validity, to its window's reset or for the staleness period on a held refusal
 
 Status: done (order 323's second half, #649)
+
+## DEC-215, 2026-12-01, all tracking moves to a tracker reached through Conduit
+
+Owner's words: to the proposal of a tracker contract and a Linear provider -> "Let's start, I can give you a real linear workspace for this"; then DEC-194 ("Tracking stays in ROADMAP + open index; no GitHub issues"): how far it should be reopened for Linear, with the options coordinator state only (Recommended), trial first, decide later, or move all tracking -> "Move all tracking"
+
+Lands in: all tracking moves to a ticket tracker reached through Conduit, in a Linear workspace the owner provides; supersedes DEC-194 and DEC-031's answer on tracking, whose entries stay as they are; HOW-WE-WORK section 8, rule 3; orders 431 and 431b (the packages), a later order that moves the tracking, and order 430 (`wo status`) for live facts
+
+Status: accepted, not done (no tracking has moved)
+
+## DEC-216, 2026-12-01, the tracker and Linear packages are new general packages
+
+Owner's words: order 431 (a tracker contract and a Linear provider): how the general packages should be made, given that S2's are "not for general use", with the options new general packages, S2 untouched (Recommended), new but still marked until a live run, or extend S2 in place -> "New general packages (Recommended)"
+
+Lands in: order 431: new packages `tracker` and `linear` at 0.1.0, for general use, their READMEs saying they are qualified against a stand-in only until the live run; S2's packages, tests and marking stay as they are
+
+Status: accepted, not done (order 431)

@@ -6,7 +6,7 @@ use crate::lock;
 use crate::message::Message;
 use crate::order_text;
 use crate::process::Runner;
-use crate::store::{self, LedgerLine, QueueEntry, RETRY, State, View};
+use crate::store::{self, LedgerLine, QueueEntry, RETRY, View};
 use crate::time;
 use crate::worktree;
 use crate::{EXIT_OK, EXIT_USAGE};
@@ -18,17 +18,18 @@ pub const USAGE: &str = "\
 usage: wo queue add NAME [--onto COMMIT] [--after NAME]... --config FILE
        wo queue run [--no-wait] --config FILE
        wo queue status --config FILE
-       wo queue retry NAME --config FILE";
+       wo queue retry NAME --config FILE\n       wo status --config FILE [--json]";
 
 /// Runs `wo` with its arguments, less the program's name; returns the exit status.
 pub fn main(args: &[String]) -> i32 {
     match args.first().map(String::as_str) {
         Some("queue") => queue(&args[1..]),
+        Some("status") => live_status(&args[1..]),
         Some("--help" | "-h" | "help") => {
             println!("{USAGE}");
             EXIT_OK
         }
-        _ => usage("the first argument is not `queue`"),
+        _ => usage("the first argument is not `queue` or `status`"),
     }
 }
 
@@ -211,48 +212,9 @@ fn status(config: &Config) -> i32 {
         println!("the queue is empty");
     }
     for item in &queue {
-        let view = View::of(&item.name, &ledger);
-        let state = view.state(held);
-        let step = view
-            .last_step()
-            .map(|line| line.step.clone())
-            .unwrap_or_else(|| "-".into());
-        let end = view.end.as_ref();
-        let pr = end
-            .and_then(|line| line.pr)
-            .map(|pr| pr.to_string())
-            .unwrap_or_else(|| "-".into());
-        let commit = end.and_then(|line| line.commit.clone());
-        let record = view.gate_record().unwrap_or_else(|| "-".into());
-        let holds = if state == State::Merged {
-            let shown = match commit
-                .as_deref()
-                .and_then(|commit| git.is_ancestor(commit, &base_ref))
-            {
-                Some(true) => "yes",
-                Some(false) => "no",
-                None => "unknown",
-            };
-            format!("{base}_holds_commit={shown}")
-        } else {
-            let head = git.commit(&format!("refs/heads/{}", item.branch)).ok();
-            let shown = match head
-                .as_deref()
-                .and_then(|head| git.is_ancestor(head, &base_ref))
-            {
-                Some(true) => "yes",
-                Some(false) => "no",
-                None => "unknown",
-            };
-            format!("{base}_holds_head={shown}")
-        };
         println!(
-            "{} branch={} state={} attempt={} step={step} pr={pr} commit={} gate_record={record} {holds}",
-            item.name,
-            item.branch,
-            state.word(),
-            view.attempt,
-            commit.as_deref().unwrap_or("-"),
+            "{}",
+            store::status_line(item, &ledger, held, &git, &base_ref, &base)
         );
     }
     EXIT_OK
@@ -311,5 +273,32 @@ fn retryable(config: &Config, name: &str, ledger: &[LedgerLine]) -> Result<View,
         )),
         Some("merged") => Err(format!("{name} merged in attempt {}", view.attempt)),
         Some(_) => Ok(view),
+    }
+}
+
+fn live_status(rest: &[String]) -> i32 {
+    let mut config = None;
+    let mut json = false;
+    let mut args = rest.iter();
+    while let Some(arg) = args.next() {
+        match arg.as_str() {
+            "--config" => match args.next() {
+                Some(value) => config = Some(PathBuf::from(value)),
+                None => return usage("--config needs a value"),
+            },
+            "--json" => json = true,
+            _ => return usage("wo status takes only --config FILE and --json"),
+        }
+    }
+    let Some(path) = config else {
+        return usage("--config FILE is required");
+    };
+    match config::load(&path) {
+        Ok(config) => crate::status::run(&config, json),
+        Err(why) => {
+            let why = why.replace(path.to_string_lossy().as_ref(), "--config");
+            eprintln!("wo status: {}", crate::status::safe_error(&why));
+            EXIT_USAGE
+        }
     }
 }

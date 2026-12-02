@@ -31,6 +31,14 @@ pub struct Gate {
     pub cache: Option<Cache>,
 }
 
+/// Optional sources read by `wo status` alone.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Status {
+    pub turns: Option<PathBuf>,
+    pub drafts: Option<PathBuf>,
+    pub gate_caches: Option<Vec<PathBuf>>,
+}
+
 /// One `wo queue` configuration.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Config {
@@ -47,6 +55,7 @@ pub struct Config {
     pub pr_footer: String,
     pub trailers: Vec<String>,
     pub legacy_lock: Option<PathBuf>,
+    pub status: Status,
 }
 
 impl Config {
@@ -114,7 +123,7 @@ pub fn parse(text: &str) -> Result<Config, String> {
     let top = value
         .as_object()
         .ok_or("it is not a JSON object".to_string())?;
-    keys(top, "the configuration", TOP, &["legacy_lock"])?;
+    keys(top, "the configuration", TOP, &["legacy_lock", "status"])?;
     let identity = object(top, "identity")?;
     keys(identity, "identity", &["name", "email"], &[])?;
     let gate = object(top, "gate")?;
@@ -142,7 +151,34 @@ pub fn parse(text: &str) -> Result<Config, String> {
         Some(Value::String(text)) => text.clone(),
         _ => return Err("pr_footer is not a string".into()),
     };
+    let mut status = Status::default();
+    if top.contains_key("status") {
+        let obj = object(top, "status")?;
+        keys(obj, "status", &[], &["turns", "drafts", "gate_caches"])?;
+        for (key, slot) in [("turns", &mut status.turns), ("drafts", &mut status.drafts)] {
+            if obj.contains_key(key) {
+                *slot = Some(path_value(obj, key).map_err(|e| format!("status.{e}"))?);
+            }
+        }
+        if let Some(value) = obj.get("gate_caches") {
+            let list = value
+                .as_array()
+                .ok_or("status.gate_caches is not an array")?;
+            status.gate_caches = Some(
+                list.iter()
+                    .enumerate()
+                    .map(|(n, v)| {
+                        let p = v.as_str().map(PathBuf::from).filter(|p| p.is_absolute());
+                        p.ok_or_else(|| {
+                            format!("status.gate_caches[{}] is not an absolute path", n + 1)
+                        })
+                    })
+                    .collect::<Result<_, _>>()?,
+            );
+        }
+    }
     Ok(Config {
+        status,
         clone: path_value(top, "clone")?,
         worktrees: path_value(top, "worktrees")?,
         state: path_value(top, "state")?,

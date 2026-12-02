@@ -1,4 +1,4 @@
-//! The coordinator's Rust tooling (DEC-174): the binary `wo` and its merge queue, `wo queue`.
+//! The coordinator's Rust tooling (DEC-174): the binary `wo`, its merge queue `wo queue`, and its live state `wo status`.
 //!
 //! The queue merges each work order's branch in turn: it rebases the branch on the commit
 //! `REMOTE/BASE` names when the entry starts, settles only the conflicts it is allowed to,
@@ -18,6 +18,7 @@ pub mod order_text;
 pub mod process;
 pub mod rebase;
 pub mod run;
+pub mod status;
 pub mod store;
 pub mod time;
 pub mod worktree;

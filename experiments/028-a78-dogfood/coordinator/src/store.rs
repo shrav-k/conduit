@@ -128,11 +128,16 @@ impl LedgerLine {
 /// Reads a JSON-lines file; a missing file has no lines, and a last line with no newline is
 /// skipped.
 pub fn read_values(path: &Path) -> Result<Vec<Value>, String> {
+    read_values_as(path, false)
+}
+
+/// Reads a JSON-lines file as `read_values` does, but with `required` a missing file is an error.
+fn read_values_as(path: &Path, required: bool) -> Result<Vec<Value>, String> {
     let text = match fs::read(path) {
         Ok(bytes) => {
             String::from_utf8(bytes).map_err(|_| format!("{} is not UTF-8", path.display()))?
         }
-        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(error) if !required && error.kind() == ErrorKind::NotFound => return Ok(Vec::new()),
         Err(error) => return Err(format!("{} cannot be read: {error}", path.display())),
     };
     let mut values = Vec::new();
@@ -152,7 +157,16 @@ pub fn read_values(path: &Path) -> Result<Vec<Value>, String> {
 
 /// Reads `queue.jsonl`.
 pub fn read_queue(path: &Path) -> Result<Vec<QueueEntry>, String> {
-    read_values(path)?
+    queue_entries(read_values(path)?, path)
+}
+
+/// Reads `queue.jsonl` for `wo status`, where a missing file could not be read.
+pub fn read_queue_required(path: &Path) -> Result<Vec<QueueEntry>, String> {
+    queue_entries(read_values_as(path, true)?, path)
+}
+
+fn queue_entries(values: Vec<Value>, path: &Path) -> Result<Vec<QueueEntry>, String> {
+    values
         .iter()
         .enumerate()
         .map(|(number, value)| {
@@ -167,7 +181,16 @@ pub fn read_queue(path: &Path) -> Result<Vec<QueueEntry>, String> {
 
 /// Reads `ledger.jsonl`.
 pub fn read_ledger(path: &Path) -> Result<Vec<LedgerLine>, String> {
-    read_values(path)?
+    ledger_lines(read_values(path)?, path)
+}
+
+/// Reads `ledger.jsonl` for `wo status`, where a missing file could not be read.
+pub fn read_ledger_required(path: &Path) -> Result<Vec<LedgerLine>, String> {
+    ledger_lines(read_values_as(path, true)?, path)
+}
+
+fn ledger_lines(values: Vec<Value>, path: &Path) -> Result<Vec<LedgerLine>, String> {
+    values
         .iter()
         .enumerate()
         .map(|(number, value)| {
@@ -319,4 +342,58 @@ impl View {
             .chain(self.steps.iter().rev())
             .find_map(|line| line.gate_record.clone())
     }
+}
+
+/// The entry line shared by both status commands; queue output stays byte for byte the same.
+pub fn status_line(
+    item: &QueueEntry,
+    ledger: &[LedgerLine],
+    held: bool,
+    git: &crate::git::Git<'_>,
+    base_ref: &str,
+    base: &str,
+) -> String {
+    let view = View::of(&item.name, ledger);
+    let state = view.state(held);
+    let step = view
+        .last_step()
+        .map(|line| line.step.clone())
+        .unwrap_or_else(|| "-".into());
+    let end = view.end.as_ref();
+    let pr = end
+        .and_then(|line| line.pr)
+        .map(|pr| pr.to_string())
+        .unwrap_or_else(|| "-".into());
+    let commit = end.and_then(|line| line.commit.clone());
+    let record = view.gate_record().unwrap_or_else(|| "-".into());
+    let holds = if state == State::Merged {
+        let shown = match commit
+            .as_deref()
+            .and_then(|commit| git.is_ancestor(commit, base_ref))
+        {
+            Some(true) => "yes",
+            Some(false) => "no",
+            None => "unknown",
+        };
+        format!("{base}_holds_commit={shown}")
+    } else {
+        let head = git.commit(&format!("refs/heads/{}", item.branch)).ok();
+        let shown = match head
+            .as_deref()
+            .and_then(|head| git.is_ancestor(head, base_ref))
+        {
+            Some(true) => "yes",
+            Some(false) => "no",
+            None => "unknown",
+        };
+        format!("{base}_holds_head={shown}")
+    };
+    format!(
+        "{} branch={} state={} attempt={} step={step} pr={pr} commit={} gate_record={record} {holds}",
+        item.name,
+        item.branch,
+        state.word(),
+        view.attempt,
+        commit.as_deref().unwrap_or("-"),
+    )
 }

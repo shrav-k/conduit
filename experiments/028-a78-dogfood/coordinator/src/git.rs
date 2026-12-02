@@ -23,14 +23,22 @@ pub const FIXED: &[&str] = &[
 /// Git in one directory.
 #[derive(Debug, Clone)]
 pub struct Git<'a> {
-    runner: &'a Runner,
+    runner: Option<&'a Runner>,
     dir: PathBuf,
 }
 
 impl<'a> Git<'a> {
     pub fn new(runner: &'a Runner, dir: &Path) -> Self {
         Self {
-            runner,
+            runner: Some(runner),
+            dir: dir.to_path_buf(),
+        }
+    }
+
+    /// A reader uses the queue's fixed options and environment, without adding an identity.
+    pub fn read_only(dir: &Path) -> Self {
+        Self {
+            runner: None,
             dir: dir.to_path_buf(),
         }
     }
@@ -48,14 +56,34 @@ impl<'a> Git<'a> {
 
     /// Runs git to its end, whatever its status.
     pub fn run(&self, args: &[&str]) -> Result<Finished, String> {
-        self.runner
-            .run(&Self::argv(args), &self.dir, &BTreeMap::new(), None)
+        if let Some(runner) = self.runner {
+            return runner.run(&Self::argv(args), &self.dir, &BTreeMap::new(), None);
+        }
+        let output = std::process::Command::new("git")
+            .args(FIXED)
+            .arg("--no-optional-locks")
+            .args(args)
+            .env("PYTHONDONTWRITEBYTECODE", "1")
+            .env("GIT_EDITOR", "true")
+            .current_dir(&self.dir)
+            .stdin(std::process::Stdio::null())
+            .output()
+            .map_err(|error| format!("git could not start: {error}"))?;
+        Ok(Finished {
+            code: output.status.code(),
+            stdout: String::from_utf8_lossy(&output.stdout).into_owned(),
+            stderr: String::from_utf8_lossy(&output.stderr).into_owned(),
+        })
     }
 
     /// Runs git with `input` on standard input.
     pub fn run_input(&self, args: &[&str], input: &str) -> Result<Finished, String> {
-        self.runner
-            .run(&Self::argv(args), &self.dir, &BTreeMap::new(), Some(input))
+        self.runner.ok_or("read-only git takes no input")?.run(
+            &Self::argv(args),
+            &self.dir,
+            &BTreeMap::new(),
+            Some(input),
+        )
     }
 
     /// Runs git and gives its standard output, trimmed, or why it failed.

@@ -198,3 +198,18 @@ pub fn legacy_lock(
         }
     }
 }
+
+/// The same nonblocking, read-only probe as `queue_lock_held`, retaining read errors.
+/// A missing lock is free and is never created.
+pub fn read_queue_lock(path: &Path) -> Result<bool, String> {
+    let file = match File::open(path) {
+        Ok(file) => file,
+        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(false),
+        Err(error) => return Err(format!("queue.lock: {error}")),
+    };
+    match file.try_lock() {
+        Ok(()) => Ok(false),
+        Err(TryLockError::WouldBlock) => Ok(true),
+        Err(TryLockError::Error(error)) => Err(format!("queue.lock: {error}")),
+    }
+}

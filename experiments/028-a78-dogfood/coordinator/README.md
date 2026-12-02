@@ -1,6 +1,6 @@
 # The coordinator's Rust tooling
 
-The coordinator's tooling lives here, inside experiment 028
+The coordinator's `wo queue` and `wo status` tooling lives here, inside experiment 028
 ([DEC-174](../../../docs/decisions/log.md#dec-174-2026-11-23-the-coordinators-rust-tooling-lives-in-experiment-028)),
 and is Rust (DEC-132). Work order 401 made it, and order 401b added the merges of a stopped
 rebase's prose and changelog and the fragment step. The crate is `a78-coordinator`, edition 2024
@@ -257,6 +257,7 @@ nothing expands `~` or a variable.
 | `pr_footer` | Text after each pull request's body |
 | `trailers` | The trailer lines' prefixes, at least one |
 | `legacy_lock` | Optional: the stopgap's lock directory |
+| `status` | Optional object: optional absolute `turns` and `drafts` directories, and optional `gate_caches` list of absolute target-cache directories; used only by `wo status` |
 
 A message is well formed when it meets all of these:
 
@@ -286,6 +287,175 @@ An example, every value a placeholder:
   "gh": ["<argv prefix of GitHub's CLI>"],
   "pr_footer": "<text after each pull request's body>",
   "trailers": ["<a trailer line's prefix>"],
-  "legacy_lock": "<absolute path of the kit's lock directory>"
+  "legacy_lock": "<absolute path of the kit's lock directory>",
+  "status": {
+    "turns": "<absolute path of the turn files' directory>",
+    "drafts": "<absolute path of the drafts' directory>",
+    "gate_caches": ["<absolute path of a gate target-cache directory>"]
+  }
 }
 ```
+
+## `wo status`
+
+`wo status --config FILE [--json]` computes the coordinator's live state on each call.
+It reads the queue's configuration, with the same required keys and refusals, plus the optional
+`status` object above. Unknown keys are refused at every level. A configuration without `status`
+still loads, and `wo queue` ignores these additional sources.
+
+Status writes nothing: no file, directory, index, ref or lock file is created or changed. It
+opens `queue.lock` for reading and tries its nonblocking lock; a missing lock stays missing.
+It starts only git and `ps`, never fetches, and uses the queue's fixed git options and environment
+without adding the configured identity. Every git command has `--no-optional-locks`, including
+`git status`, so reading a worktree does not refresh its index.
+
+### Sources and output
+
+The person's form prints these sources in this order, each line starting with its name and a
+colon. An unavailable source says `SOURCE: could not read: WHY`, naming the configuration key or
+failed git command and its error, limited to 200 characters. An omitted optional source says
+`SOURCE: not configured`. Independent sources still print after a failure.
+
+| Source | What it reads and prints |
+| --- | --- |
+| `main` | The full commit at the clone's last-fetched `REMOTE/BASE`, and `FETCH_HEAD`'s modification time in UTC RFC 3339; without that file, `could not read`. It never contacts the remote. |
+| `merged` | Commits reachable from that ref whose subjects begin `Work order ID:` or `Work order ID,`, with ID beginning with a digit and ending at that delimiter. Prints the count, then the newest ten IDs, full commits and PR numbers from a final `(#N)`. |
+| `queue` | Each entry line from the same formatter as `wo queue status`, or `empty`, then whether a run holds `queue.lock`. Both `state/queue.jsonl` and `state/ledger.jsonl` must be readable; a missing journal or state directory is an error. This does not change `wo queue` journal behavior. |
+| `legacy-lock` | Where configured, `free` if the lock directory is absent, otherwise `held` and the first line of its `owner`, limited to 200 characters. A missing owner file gives `held, no owner line`; an owner file that exists but cannot be read is an error. |
+| `gate-caches` | The collection name used when `status.gate_caches` is not configured or the collection cannot be read. Individual cache results use `gate-cache N`. |
+| `gate-cache N` | In configured order, starting at 1 for both the line label and `status.gate_caches[N]`: `free` or the lock's `pid`, `head`, `started`, and `running` or `not running` from `ps -p PID -o pid=`. No other lock field is printed. A missing cache directory or malformed lock is an error. |
+| `worktree NAME` | Only registered worktrees directly under `worktrees`, in name order: branch or `detached`, 12-character head, `clean` or changed-path count including untracked files, and rebase, merge, cherry-pick or revert operations. For `wo/ID-...` with digit-leading ID, reports `merged as COMMIT (#N)` or `no merge names ID`; other branches say `no order ID`. |
+| `worktree NAME` (gate) | Among JSON records directly under its `target/gate/`, selects the newest by `started` matching its head, otherwise the newest by `started`; prints `result`, 12-character `head`, `started` and `finished`. Null `finished` means `incomplete`; no records means `no gate record`. Malformed records are errors. Equal start times use filename order. |
+| `worktrees` | Counts all registered worktrees outside the configured parent as `N others`, without naming them. Unregistered directories are ignored. |
+| `branches` | Counts local `wo/` branches and those whose IDs are named by `merged`; never lists branches. |
+| `turn TURN` | Reads only `TURN-done.txt` files directly under `status.turns`, in the form below. Prints every running turn and the five most recently modified ended turns. |
+| `turns` | Counts `TURN-args.json` names without a matching done file: `N without a done file`. No arguments file is opened; those names cannot establish whether a turn runs. |
+| `draft ID` | Names only `*.md` files one directory below `status.drafts`, taking the digit-leading prefix before the first `-` as ID. Reports `not on main` unless the fetched ref holds `docs/work-orders/ID-*.md` or a merge subject names ID. Lists these in ID order and counts the rest as `drafts: N on main`. No draft content is read. |
+
+### Literal text forms
+
+Uppercase words below are placeholders. `C` is a full commit, `HEAD` is twelve characters,
+`T`, `S` and `F` are UTC RFC 3339 times, and `WHY` is the bounded, path-redacted reason.
+A merge's ` (#N)` suffix is omitted when there is no PR number. Each operation adds its own
+`; OP in progress`, where OP is `rebase`, `merge`, `cherry-pick` or `revert`.
+
+```text
+main: C last fetched T
+main: C last fetched: could not read: WHY
+merged: N orders
+merged: ID C (#N)
+queue: NAME branch=B state=S attempt=N step=LAST pr=N commit=C gate_record=PATH REMOTE/BASE_holds_commit=yes|no|unknown
+queue: NAME branch=B state=S attempt=N step=LAST pr=N commit=C gate_record=PATH REMOTE/BASE_holds_head=yes|no|unknown
+queue: empty
+queue: queue.lock held by a run
+queue: queue.lock free
+legacy-lock: free
+legacy-lock: held OWNER
+legacy-lock: held, no owner line
+gate-cache N: free
+gate-cache N: held pid=P head=H started=S running
+gate-cache N: held pid=P head=H started=S not running
+worktree NAME: BRANCH HEAD clean; MERGE
+worktree NAME: BRANCH HEAD N changed paths; MERGE
+worktree NAME: BRANCH HEAD clean; OP in progress; MERGE
+worktree NAME: BRANCH HEAD N changed paths; OP in progress; MERGE
+worktree NAME: gate RESULT head=HEAD started=S finished=F
+worktree NAME: gate incomplete head=HEAD started=S finished=-
+worktree NAME: gate could not read: WHY
+worktree NAME: no gate record
+worktrees: N others
+branches: N wo/ branches, M merged
+branches: N wo/ branches, merged could not read: WHY
+turn TURN: running start HH:MM:SS modified T
+turn TURN: ended exit N modified T
+turns: N without a done file
+draft ID: not on main
+draft ID: could not read: WHY
+drafts: N on main
+```
+
+`BRANCH` is the branch or `detached`. `MERGE` is `merged as C (#N)`, `no merge names ID`,
+`no order ID`, or `merge could not read: WHY`. Queue placeholders use `-` when unknown,
+as in `wo queue status`; PATH is redacted to a configuration key or `<path>` when absolute.
+The drafts count includes only drafts known to be on main; unknown drafts have their own lines.
+
+Whole-source failure and optional-source forms use exactly these names:
+
+| Source | Unconfigured form | Failure form |
+| --- | --- | --- |
+| Main | Required | `main: could not read: WHY` |
+| Merges | Required | `merged: could not read: WHY` |
+| Queue | Required | `queue: could not read: WHY` |
+| Legacy lock | `legacy-lock: not configured` | `legacy-lock: could not read: WHY` |
+| Gate caches | `gate-caches: not configured` | `gate-caches: could not read: WHY` |
+| One gate cache | Part of configured list | `gate-cache N: could not read: WHY` |
+| Worktree list | Required | `worktrees: could not read: WHY` |
+| One worktree | Part of registered list | `worktree NAME: could not read: WHY` |
+| Branches | Required | `branches: could not read: WHY` |
+| Turns | `turns: not configured` | `turns: could not read: WHY` |
+| One turn | Part of configured directory | `turn TURN: could not read: WHY` |
+| Drafts | `drafts: not configured` | `drafts: could not read: WHY` |
+
+A configured collection retains readable entries and reports failures by entry. `worktrees` is
+required, so it has no `not configured` form. A failed sub-read uses the partial forms above:
+a bad gate record leaves the worktree's git line intact, and a missing fetch timestamp leaves
+the main commit intact.
+
+A dispatch's done file starts with `start HH:MM:SS`. When its call ends it appends `TURN exit N`,
+where TURN is the filename less `-done.txt`. Without that line, status reports `running`, the
+start time and the file's UTC modification time. With it, status reports `ended`, the exit number
+and modification time. It opens no message, arguments, result or report file. A malformed done
+file is unreadable. Modification-time ties use turn-name order.
+
+A gate in progress may appear as a held lock with a running process or an incomplete record.
+Status reports both facts without declaring any record stale; a held lock with no process says
+`not running`.
+
+No output contains absolute paths. Configured paths become their keys, and any other absolute
+path in an allowed text field or diagnostic becomes `<path>`, including paths embedded after punctuation. Key replacement precedes redaction; a configured directory followed by a child path is written as `KEY.CHILD`. This applies to queue record paths
+and owner lines too. Output contains no file contents beyond the fields described above, and
+no private location is compiled in.
+
+### JSON and exit status
+
+`--json` emits exactly one object on standard output. Every source object has `source` (its
+configuration key or git command), `read` (`true`, `false`, or `"not configured"`) and `why`
+(null when read or not configured, otherwise the bounded reason). All lists are complete; the
+person's ten-merge and five-ended-turn limits do not apply. The members are:
+
+| Member | Facts |
+| --- | --- |
+| `main` | `commit`, `fetched` (timestamp or `"could not read"`); a failed timestamp has `errors.fetched` |
+| `merged` | `entries`: objects with `id`, `commit`, `pr` (number or null) |
+| `queue` | `lines`: shared entry strings; `held`: whether a run holds the queue lock |
+| `legacy_lock` | `held`, `owner` (null when free or the held directory has no owner file) |
+| `gate_caches` | `entries` in configuration order; each has its own source metadata and `held`; held entries add `pid`, `head`, `started`, `running` |
+| `worktrees` | `others` and name-sorted `entries`; each has source metadata, `name`, `branch`, 12-character `head`, `changed`, `operations`, `id` (or null), `merge` (a merged entry or null), and `gate` |
+| `branches` | `count`, `merged`: counts; unreadable merge history makes `merged` `"could not read"` and adds `errors.merged`, keeping `count` |
+| `turns` | `without_done` and modification-time-ordered `entries`, each with source metadata, `name`, `state`, `start`, `exit` (null while running), `modified` |
+| `drafts` | ID-sorted `entries`, each with `id`, `on_main` (boolean or `"could not read"`); an unknown result adds `errors.on_main` |
+
+Each gate-cache entry's `source` is `status.gate_caches[N]`, with N starting at **1**, matching
+`gate-cache N`. Each worktree entry's `source` is `worktrees`; each turn entry's is
+`status.turns`. A worktree's gate object has source metadata with `source: "worktrees gate record"`.
+
+A worktree's `gate` has `record: false` when none exists. Otherwise it has `record: true`,
+`result`, 12-character `head`, `started`, and `finished` (null when incomplete). When the gate
+read fails, it instead has `record: "could not read"`, `read: false` and `why`; the worktree's
+branch, head, changed count and operations remain present. Unreadable merge history makes only
+its `merge` field `"could not read"`, adding `errors.merge`, while keeping those git facts and
+the gate result. A known merge remains a merged entry; a known absence remains null.
+
+For scalar sub-facts, `errors` maps each failed field to an object with `source`, `read: false`
+and `why`. The fetch timestamp uses source `clone.FETCH_HEAD`; merge-dependent facts use
+`git log`. Fields successfully read retain their original types. A draft whose text is on main
+still has `on_main: true` when merge history is unreadable; otherwise its result is unknown,
+not false. Each error reason is limited to 200 characters after path protection.
+
+An entirely failed entry keeps its source metadata and name where applicable. Every containing
+source has `read: false` if any nested fact failed, retaining its known facts and other entries.
+
+Exit 0 means every configured source was read; exit 1 means at least one could not be read;
+exit 2 is a usage or configuration error. Handoff files remain in use: this command does not yet
+read the engine's store. Their retirement still requires that follow-up and DEC-183's second
+cold dry run from main alone.

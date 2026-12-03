@@ -1874,3 +1874,11 @@ Owner's words: order 431b's second finding, that the record of a refusal before 
 Lands in: order 437: REC-002 says which records of a request that was not dispatched hold the operation; the engine records it wherever the tool's name resolves to one; a conformance case
 
 Status: accepted, not done (order 437)
+
+## DEC-224, 2026-12-03, the dogfood engine is re-pinned to main again
+
+Owner's words: on 2026-12-02 -> "Plan around the re-pin" (DEC-220); on 2026-12-03, whether to stop the dogfood engine and re-pin it to main -> "Do it"
+
+Lands in: experiment 028's amendment of 2026-12-03: the store backed up and the records exported, the engine rebuilt at main 266f3067 and restarted; the amendment records it after the move (DEC-143, as under DEC-213)
+
+Status: accepted, done (the amendment of 2026-12-03)

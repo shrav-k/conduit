@@ -1378,3 +1378,49 @@ size warning,
 store, and
 [DEC-145](../../docs/decisions/log.md#dec-145-2026-11-23-finished-requests-are-remembered-for-the-stores-life-for-now)'s
 analysis of the store's growth.
+
+## Amendment of 2026-12-03: the dogfood engine re-pinned to main again
+
+Amended on 2026-12-03 (PST), by the coordinator outside every turn, after the re-pin it records:
+the owner's word came first, and this text follows it. Figures are from the coordinator's private
+notes, all read or measured on 2026-12-03. Times are PST. *Coordinator's* marks a line open to the
+owner's strike.
+
+**Why.** Since [the amendment of 2026-11-30](#amendment-of-2026-11-30-the-dogfood-engine-re-pinned-to-main)
+the engine had run the build of `main` at `661af903`. That build lacked
+[order 428](../../docs/work-orders/428-store-writes-once-per-commit.md)'s fix, one whole-state
+write per retention check, and everything merged since, including the tracker and client work.
+On it, the first call after the engine had idled took over two minutes.
+
+**The owner's word.** On 2026-12-02 the owner said "Plan around the re-pin"
+([DEC-220](../../docs/decisions/log.md#dec-220-2026-12-02-the-dogfood-engines-re-pin-is-planned-and-linear-comes-after-the-ui)).
+On 2026-12-03, asked plainly whether to stop the dogfood engine and re-pin it to `main`, the owner
+said "Do it"
+([DEC-224](../../docs/decisions/log.md#dec-224-2026-12-03-the-dogfood-engine-is-re-pinned-to-main-again)).
+The move is under
+[DEC-143](../../docs/decisions/log.md#dec-143-2026-11-23-the-dogfood-store-moves-after-the-slimming-at-a-gate)'s
+gate, by this dated amendment, merged after the move rather than before it, as on 2026-11-30.
+
+**The procedure, as run.** No Agent turn was in flight. Serve was sent TERM at 00:09:49 and exited
+at 00:10:05, 16 s later. The records were exported with the old binary (6,883 lines). The store was
+backed up before the switch (581 MB, copied in 1.5 s). The engine was built at `main`,
+`266f3067a5d73611d4c87590991fce2d7de7f173`, which includes
+[order 435](../../docs/work-orders/435-root-admits-and-removes-a-client.md), merged just before.
+Serve started on it at 00:10:19 and answered at 00:11:33.
+
+**The result.** The first open's log held only the expected lines: no per-user configuration file
+was read, and four older Agent package versions keep their members in the state. The tool list was
+the same before and after (90 tools); inspect showed 60 lines before and 60 after; no action was
+pending. A tools call answered 1.9 s after the start. The state file was 144 MB before the stop and
+157 MB after the first calls; why it grew was not investigated. Serve runs at nice 5, since it was
+started from a session shell.
+
+**After it.** Every Agent was given a new conversation. Orders
+[436](../../docs/work-orders/436-tracker-work-template-takes-the-scope.md) and
+[437](../../docs/work-orders/437-a-refusal-before-dispatch-records-its-operation.md) were then
+built on the new build, and every turn stopped cleanly.
+
+**What it changes.** *Coordinator's*: a re-pin is none of the events that
+[end stage 3](#what-ends-stage-3), so stage 3 goes on; turns before and after 00:10 on 2026-12-03
+ran on different engines, and its measures report them apart. Rollback is only through the backup;
+nothing one-way in this move is known.

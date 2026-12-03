@@ -3,6 +3,9 @@
 For someone who builds a client of Conduit (an app, a panel, a tool) in a repository of their
 own, in any language. This page is a guide and binds nothing: `spec/` alone binds, and
 `engine/CONFORMANCE.md` states the first build's choices; both win where this page differs.
+Read on `main` at `ab0ed463`, 2026-12-02. Try the [demo store](clients/demo-store.md),
+read [what changed since 2026-11-22](clients/changes-since-2026-11-22.md), and compare the
+[first-start tools](clients/tools-at-first-start.json).
 Words used here, most defined in `spec/definitions.md`:
 
 - **Engine**: the program that holds Conduit's state and decides every request. This
@@ -38,12 +41,12 @@ A client decides nothing: the engine alone decides each request (`spec/definitio
   engine served. The spec paragraph that says so is decided, not yet written (DEC-075).
 - **a cache of permissions.** Each request is decided anew, and no decision is reused
   (ACC-036). Send an effectful request only when the person acts, and show the answer.
-- **the engine's panel.** Code and fingerprint evidence, including device codes, stays off the
-  wire and is shown only in the engine's own panel (PND-004, DEC-063, IFC-049). That panel is not
-  built yet (DEC-075, order 051c), so today a client cannot complete a login that needs a device
-  code shown there. Login returns are different: PND-013 permits a page's opaque code or a
-  redirect return containing an authorization code through `signInReturn`, subject to its
-  checks. Such a return is neither evidence nor a prompt (PND-004).
+- **a renderer inside the engine.** DEC-103 dropped the engine's panel: Interfaces' clients
+  show what only a person may see. PND-004 and PND-017 specify an evidence read only for an
+  admitted client of root; ordinary results and records still withhold codes and fingerprints.
+  The engine part is not built, so no client can obtain a device code today. Login returns
+  are different: PND-013 permits an opaque page code or a redirect authorization-code return
+  through `signInReturn`, subject to its checks. Such a return is neither evidence nor a prompt.
 - **a keeper of secrets.** Documents, state, results and records hold only a secret's reference
   (SEC-001, SEC-010).
 
@@ -78,27 +81,39 @@ The first build's choices (`engine/CONFORMANCE.md`, "Consumer server" and the DL
 - The optional https address admits only tokens given to runs under a runtime provider. Root's
   token is refused there, so no client can act as root over https today.
 
-### Not built yet, as of `main` at `d7e63ebd`
+### Not built yet, as of `main` at `ab0ed463`
 
 | What | Decided in | State |
 | --- | --- | --- |
-| The client's own token (section 1) | DEC-074 | No order yet. Open: how it is issued, the claim's name, how a record names the client (REC-002 would change). |
+| The client's own token (section 1) | DEC-074, DEC-108, DEC-136; CLT-001 to CLT-003 | Orders 308 (#641) and 309 (#642) specify admission and removal, one token in a file, and client attribution in records. The engine part is not built; these promises remain expected failures. |
 | Root's acts opened to a scoped Interface, one at a time | DEC-074 | After the token. |
-| An authorization server (OAuth 2.1, RFC 9728 metadata) | DEC-074, DL13, IFC-042 | After the engine's panel. |
-| The engine's panel | DEC-075 | Order 051c, not written yet. An app may be built now; its engine needs follow the panel (DEC-091). |
-| `conduit plan --output json`; `conduit apply --expect sha256:HEX` | DEC-065, DEC-075 | Not built. `plan` prints text only. |
+| An authorization server (OAuth 2.1, RFC 9728 metadata) | DEC-074, DL13, IFC-042 | Deferred; the client token does not require a token endpoint (DEC-125). |
+| Codes and fingerprints through the evidence read | DEC-103, DEC-136; PND-004, PND-017 | Specified by order 309 (#642), engine part not built; expected failures. The engine renders nothing. |
+| A full HTTP API | DEC-154 | After the client token; not built. Its spec and engine orders are still pending, so it has no separate promise IDs yet. |
+| `conduit plan --output json` | DEC-065, DEC-075 | Not built; no separate promise ID for the CLI flag. `plan` prints text and a digest on stderr. `apply --expect sha256:HEX` is built (order 292, #575). |
 | A change feed | left to the engine (DL8) | Not built: a client polls. |
-| An Agent's request for access, as a new pending kind | DEC-064, DEC-079 | Ruled for v0; designed; no order yet. |
+| An Agent's request for access, as a new pending kind | DEC-064, DEC-079; ACC-058 | Asking and withdrawing are specified by order 298 (#582); engine part remains an expected failure. |
 | Health conditions reported by implementations | DEC-066, DEC-079 | Ruled for v0; not built. |
 | `history.v1`: an Agent's replies made readable | DEC-067, DEC-079 | Ruled for v0; not built. |
-| Usage limits kept and shown | DEC-077 | Kept and shown by `inspect.v1` (order 289); no Agent package reports them yet. |
+| Usage limits kept and shown | DEC-077 | Kept and shown by `inspect.v1` (order 289); current Agent packages also report limits and admission information. The registration-only demo fixture does not. |
 
-DEC-074's steps, in order: the panel; the client token's spec and engine orders; then one order
-per root-only act opened to a scoped Interface, each with its own guard.
+DEC-103 removed the panel from that sequence. DEC-108 puts the client token first, then
+its web UI; DEC-154 puts the full HTTP API after the token. DEC-074's later steps open
+root-only acts to other Interfaces one at a time, each with its own guard.
+
+## Trying a client today
+
+The recipe and dated evidence live under `docs/clients/`:
+
+- [Demo store and connection checklist](clients/demo-store.md): no account or login needed.
+- [Changes since 2026-11-22](clients/changes-since-2026-11-22.md): what a client must handle.
+- [First-start tools snapshot](clients/tools-at-first-start.json): the operations root sees.
 
 ## 3. Connecting and authenticating today
 
-There are two ways in. A client uses only the first today (section 1).
+A client today runs the CLI as root (DEC-090). MCP at the loopback address with root's
+helper token is not the client's to use: never open that token file. A browser app needs
+its own backend that runs the CLI; a browser `Origin` gets HTTP 403 (IFC-036).
 
 **Through the CLI.** The engine runs on macOS or Linux only (DL16). Install rustup and the
 toolchain that `engine/rust-toolchain.toml` pins. In `engine/`, run
@@ -120,9 +135,9 @@ the directory `CONDUIT_CONFIG_DIR` names, or else in `.config/conduit` under you
 | `conduit apply [DIR]` | prints the plan, then sends it as root with no prompt. Both take approval flags; see `conduit plan --help` and `conduit apply --help` |
 | `conduit sign-in KIND/NAME` | the engine's message and URL; opens the browser only after `y` |
 
-`conduit apply` and the approval flags are built. The statements in `engine/CLI.md` that they
-are not built and that passing an approval flag makes the shipped planner exit 2 are stale;
-use the command help above for current usage.
+`conduit apply`, `--expect`, `--reopen`, `--recreate` and `--replace` are built.
+`engine/CLI.md` now describes them correctly; `--prune`, `--adopt`, `--with-resources`
+and `--with-agents` remain unbuilt. Use that page and command help for current usage.
 
 `conduit answer` sends only `dismissed`, for a setup action. Acknowledge a notice with
 `conduit call` and `answer.v1`. A sign-in is answered by `conduit sign-in`. A further
@@ -132,8 +147,8 @@ raises only setup, notice and sign-in actions. `conduit sign-in` asks the person
 run it where the person sees it.
 
 DEC-075 rules that a document change from an app reaches the engine only through
-`conduit plan --output json` and `conduit apply --expect sha256:HEX`. Neither is built, so an
-app has no ruled way to send document changes yet.
+`conduit plan --output json` and `conduit apply --expect sha256:HEX`. The latter is built
+(order 292, #575), but JSON planning is not, so that app document-change path remains incomplete.
 
 **MCP directly** waits for DEC-074's client token (section 1): then send requests to the URL in
 `context.json`, with that token as a Bearer token.
@@ -172,8 +187,10 @@ Everything here is a draft until v0, and nothing promises compatibility yet.
 Inside your own client, you decide. What changes a promise in `spec/`, the engine, this contract,
 the decision log or how the project works goes to the owner, who rules.
 
-Open a pull request; the project keeps its tracking in this repository, not in GitHub issues,
-for now (DEC-031). In its description give:
+Open a pull request. DEC-215 supersedes DEC-194 and DEC-031's answer on tracking:
+all tracking is to move to a tracker reached through Conduit; no tracking has moved yet.
+Until that move, tracking stays in this repository, in `ROADMAP.md` and the open index
+(DEC-194), not in GitHub issues. In the pull request description give:
 
 1. the question, in one line, and what your client needs and why;
 2. the promise IDs it touches;
@@ -219,11 +236,12 @@ request. Two rows:
 
 - **private paths**: the tree holds no home-directory path, no email address outside the
   reserved example domains, and no private name (`tools/check_private_paths.py`).
-- **identity**: it fails any commit not made under the neutral identity `AGENTS.md` names, which
-  is for Agents and the coordinator. The owner has ruled (DEC-089) that it will also pass
-  commits by a contributor listed in a file the owner approves, and that a squash keeps them as
-  author. Until that is built, a gate run on a person's branch ends in FAIL even if every other
-  row passes. Give that result unchanged in your pull request. The coordinator squashes the
-  branch as the work-order identity and reruns the gate before the merge, following the
-  [merge procedure](implementation/METHOD_AS_RUN.md#7-merge-and-the-record), so main names that
-  identity as author until DEC-089 is built.
+- **identity**: DEC-089 is built (order 300, #579). A person's commits pass this row once
+  their owner-approved `Name <e-mail>` line is merged on main and present at the branch's
+  merge base. The gate reads `CONTRIBUTORS` at that merge base and checks author and
+  committer separately: each must exactly match an admitted name and e-mail pair
+  (or the work-order identity). Approval alone, or a line added only on the branch,
+  does not admit the identity. A squash keeps the person as author.
+  Until the line is present at the merge base, the old procedure holds: give the gate's FAIL unchanged in
+  the pull request; the coordinator squashes as the work-order identity and reruns the gate
+  before merge, following the [merge procedure](implementation/METHOD_AS_RUN.md#7-merge-and-the-record).

@@ -787,7 +787,7 @@ Owner's words: whose name goes on a second contributor's commits -> "His own, if
 
 Lands in: HOW-WE-WORK.md: the neutral work-order identity is only for commits made by Agents and the coordinator; a human contributor commits under their own name, if they agree
 
-Status: accepted, not done (order 300)
+Status: done (order 300, #579)
 
 ## DEC-089, 2026-11-22, the gate admits commits by listed human contributors
 
@@ -795,7 +795,7 @@ Owner's words: how a human contributor's commits pass the gate's identity row ->
 
 Lands in: tools/gate.py's identity row admits, beside the neutral identity, the contributors a root file lists, which the owner approves; squash merges keep the contributor as author
 
-Status: accepted, not done (order 300)
+Status: done (order 300, #579)
 
 ## DEC-090, 2026-11-22, a client uses the conduit CLI until DEC-074's client token exists
 
@@ -819,7 +819,7 @@ Owner's words: where the page for client builders goes -> "Into the repo now (Re
 
 Lands in: docs/clients.md, linked from CONTRIBUTING.md, marked a guide; spec/ and engine/CONFORMANCE.md bind
 
-Status: accepted, not done (order 301)
+Status: done (order 301, #580)
 
 ## DEC-093, 2026-11-23, the usage guard is a feature Conduit offers, declared on the login Resource with explicit flags
 

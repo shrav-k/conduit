@@ -1,6 +1,8 @@
 //! Durable boundary for the pure core, with an optional owned stdio runner.
 pub mod author;
 pub mod boundary;
+#[cfg(test)]
+mod client_tests;
 pub mod diagnostics;
 pub mod http_bridge;
 mod https;
@@ -196,6 +198,8 @@ struct Writer {
     held_records: VecDeque<RecordFault>,
     open_micros: Option<u64>,
     unwritten: u64,
+    // CLT-003: keep failed cleanup pending even when a later commit changes no clients.
+    client_files_dirty: bool,
 }
 
 fn micros(duration: Duration) -> u64 {
@@ -270,6 +274,8 @@ pub struct Shell {
     evidence: Mutex<VecDeque<Value>>,
     #[cfg(test)]
     trace: Mutex<Option<Vec<Transition>>>,
+    #[cfg(test)]
+    client_file_fault: std::sync::atomic::AtomicBool,
 }
 
 fn local_engine_url(address: &str) -> Result<url::Url> {
@@ -330,6 +336,7 @@ impl Shell {
                 held_records: VecDeque::new(),
                 open_micros: None,
                 unwritten: 0,
+                client_files_dirty: false,
             }),
             authority,
             context,
@@ -338,6 +345,8 @@ impl Shell {
             evidence: Mutex::new(VecDeque::new()),
             #[cfg(test)]
             trace: Mutex::new(None),
+            #[cfg(test)]
+            client_file_fault: std::sync::atomic::AtomicBool::new(false),
         };
         // An open is a restart boundary, even for an empty store. No intent is replayed.
         let recover = json!({"kind":"recover"});
@@ -875,6 +884,35 @@ impl Shell {
         let (mut t, input) =
             self.transition_input(state, &writer.store, input, &writer.held_records)?;
         measures.step_time += step_started.elapsed();
+        let mut client_file = None;
+        if !prewrite_failed
+            && let Some(admission) = t.decisions.iter().find(|d| d.action == "admit-client")
+        {
+            let client = &admission.facts["client"];
+            let write = (|| {
+                #[cfg(test)]
+                if self
+                    .client_file_fault
+                    .load(std::sync::atomic::Ordering::SeqCst)
+                {
+                    return Err("injected admitted client file failure".into());
+                }
+                let id = client["id"].as_str().ok_or("client ID absent")?;
+                let interface = client["interface"]["id"]
+                    .as_str()
+                    .ok_or("client Interface absent")?;
+                let token =
+                    self.authority
+                        .admitted_client_token(interface, id, &self.config.engine_url)?;
+                writer.store.write_admitted_client(id, token.as_bytes())
+            })();
+            match write {
+                Ok(file) => client_file = Some(file),
+                Err(_) => conduit_core::client_file_failed(&mut t, &self.context)?,
+            }
+        }
+        writer.client_files_dirty |= kind == "recover"
+            || Store::admitted_client_files(&before) != Store::admitted_client_files(&t.state);
         let failed = if prewrite_failed {
             Some(false)
         } else {
@@ -904,8 +942,19 @@ impl Shell {
                     measures.written(written);
                     None
                 }
-                Err(PersistenceError::Write(error)) if covered => Some(error.renamed),
-                Err(error) => return Err(error.into()),
+                Err(error) => {
+                    // CLT-001: readback can recover a renamed admission. Its synced file
+                    // must stay; reopening sweeps it if the state rename did not survive.
+                    if !matches!(&error, PersistenceError::Write(error) if error.renamed)
+                        && let Some(file) = &client_file
+                    {
+                        file.remove().map_err(|e| e.to_string())?;
+                    }
+                    match error {
+                        PersistenceError::Write(error) if covered => Some(error.renamed),
+                        error => return Err(error.into()),
+                    }
+                }
             }
         };
         let mut kept_fault = false;
@@ -935,6 +984,12 @@ impl Shell {
                         writer.held_records.push_back(fault);
                     }
                     stored = writer.store.take()?;
+                    // CLT-003: the state read back is what the reply reports; reconcile
+                    // client files against it before replying, as after a kept fault.
+                    if writer.client_files_dirty {
+                        writer.store.clean_admitted_clients(&stored.state)?;
+                        writer.client_files_dirty = false;
+                    }
                 }
                 Err(error) => return Err(error.into()),
             }
@@ -944,6 +999,12 @@ impl Shell {
         // whose delete fails remains the retry marker, including across restart.
         if failed.is_none() {
             writer.store.clean_state_directories(&t.state)?;
+        }
+        // CLT-003: a successfully persisted recovery is authoritative too. Do this
+        // before publishing any reply, and clear the retry marker only after cleanup.
+        if (failed.is_none() || kept_fault) && writer.client_files_dirty {
+            writer.store.clean_admitted_clients(&t.state)?;
+            writer.client_files_dirty = false;
         }
         #[cfg(test)]
         if let Some(trace) = self

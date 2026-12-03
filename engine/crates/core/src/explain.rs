@@ -134,6 +134,14 @@ pub(crate) fn dispatch_record_read_back(operation: &str, rule: &str) -> Value {
 
 pub const REASON_CAUSES: &[(&str, &str)] = &[
     (
+        "CLT-001",
+        "Admission needs a live non-template Interface and a name not already admitted there.",
+    ),
+    (
+        "CLT-003",
+        "Removal needs a client admitted under the named Interface.",
+    ),
+    (
         "REC-007",
         "A request is dispatched only once its record is kept; the engine could not keep it, and keeps it if its store can be written while it runs.",
     ),
@@ -746,7 +754,7 @@ fn acc033_target(state: &State, route: &Value, c: &Context) -> String {
             }
             "management".into()
         }
-        Some("replace.v1" | "unregister.v1" | "install.v1" | "declare-lost.v1" | "purge.v1") => {
+        Some("replace.v1" | "unregister.v1" | "install.v1" | "declare-lost.v1" | "purge.v1" | "admit-client.v1" | "remove-client.v1") => {
             "management".into()
         }
         _ if op.contains('#') => "the named instance itself".into(),

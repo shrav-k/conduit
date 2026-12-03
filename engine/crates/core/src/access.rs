@@ -686,7 +686,9 @@ pub(crate) fn routing<'a>(
             | "register-replacement.v1"
             | "install.v1"
             | "declare-lost.v1"
-            | "purge.v1",
+            | "purge.v1"
+            | "admit-client.v1"
+            | "remove-client.v1",
         ) => Some(mgmt),
         Some("set-up.v1" | "retire.v1" | "sign-in.v1") => match named {
             Some(o)

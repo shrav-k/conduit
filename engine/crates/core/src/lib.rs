@@ -19,6 +19,8 @@ mod admission_tests;
 pub mod archives;
 mod cascade;
 mod client_ids;
+mod clients;
+pub use clients::file_failed as client_file_failed;
 #[cfg(feature = "differential")]
 mod differential;
 mod exclusion;

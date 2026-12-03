@@ -10,6 +10,8 @@ pub(crate) fn handles(op: &str, c: &Context) -> bool {
         "inspect.v1",
         "list.v1",
         "purge.v1",
+        "admit-client.v1",
+        "remove-client.v1",
         "replace.v1",
         "register.v1",
         "answer.v1",
@@ -34,6 +36,9 @@ pub(crate) fn preflight(
     c: &Context,
     a: &Allocation<'_>,
 ) -> Result<Option<PreflightRejection>> {
+    if let Some(rejection) = crate::clients::preflight(s, route, c) {
+        return Ok(Some(rejection));
+    }
     let args = &route["arguments"];
     if route["operation"] == c.qualified("answer.v1") {
         let time = &a.evidence.time;
@@ -294,7 +299,9 @@ pub(crate) fn execute(
     let v = t.state.invocations[i].clone();
     let args = &v["arguments"];
     let mut outputs;
-    if v["operation"] == c.qualified("answer.v1") {
+    if crate::clients::handles(&v["operation"], c) {
+        outputs = crate::clients::execute(t, a, c, i)?;
+    } else if v["operation"] == c.qualified("answer.v1") {
         let time = &a.evidence.time;
         let id = args["action"].as_str().ok_or("answer action has no ID")?;
         let value = args["answer"]
@@ -446,6 +453,7 @@ pub(crate) fn execute(
         t.state.invocations[i]["object"] = o["id"].clone();
         let mut declared = o.clone();
         for field in [
+            "_clients",
             "held",
             "schema_environment",
             "contract_scope",
@@ -508,6 +516,9 @@ pub(crate) fn execute(
             }
         }
         let mut status = o.get("status").cloned().unwrap_or(json!({}));
+        if o["kind"] == "Interface" {
+            status["clients"] = o.get("_clients").cloned().unwrap_or(json!([]));
+        }
         if let Some(limits) = crate::limits::status(&t.state, &o, &a.evidence.time, c) {
             status["limits"] = limits;
         }

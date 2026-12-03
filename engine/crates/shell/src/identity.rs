@@ -154,13 +154,27 @@ impl Authority {
             self.data.engine_id
         )
     }
+    pub(crate) fn admitted_client_token(
+        &self,
+        instance: &str,
+        client: &str,
+        address: &str,
+    ) -> Result<String> {
+        self.sign_claims(&self.instance_id(instance), address, Some(client))
+    }
     fn signed_token(&self, subject: &str, audience: &str) -> Result<String> {
+        self.sign_claims(subject, audience, None)
+    }
+    fn sign_claims(&self, subject: &str, audience: &str, client: Option<&str>) -> Result<String> {
         let header = B64.encode(br#"{"alg":"ES256","typ":"JWT","kid":"store"}"#);
         let issued = chrono::Utc::now();
         let expires = issued
             .checked_add_months(chrono::Months::new(100 * 12))
             .ok_or("identity expiration out of range")?;
-        let claims = json!({"sub":subject,"aud":[audience],"iat":issued.timestamp(),"exp":expires.timestamp(),"jti":Uuid::new_v4().to_string()});
+        let mut claims = json!({"sub":subject,"aud":[audience],"iat":issued.timestamp(),"exp":expires.timestamp(),"jti":Uuid::new_v4().to_string()});
+        if let Some(client) = client {
+            claims["client_id"] = json!(client);
+        }
         let payload =
             B64.encode(serde_json::to_vec(&claims).map_err(|_| "claims encoding failed")?);
         let signed = format!("{header}.{payload}");
@@ -338,7 +352,8 @@ impl Authority {
             .verify(format!("{header}.{payload}").as_bytes(), &signature)
             .ok()?;
         let claims: Value = serde_json::from_slice(&B64.decode(payload).ok()?).ok()?;
-        if !claims["aud"].as_array()?.iter().any(|aud| aud == address)
+        if claims.get("client_id").is_some()
+            || !claims["aud"].as_array()?.iter().any(|aud| aud == address)
             || claims["iat"].as_i64().is_none()
             || claims["exp"].as_i64()? <= chrono::Utc::now().timestamp()
             || Uuid::parse_str(claims["jti"].as_str()?).is_err()

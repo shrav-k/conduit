@@ -41,7 +41,7 @@ pub const REVISIONS: [&str; 3] = ["2025-06-18", "2025-11-25", "2026-07-28"];
 // The list names the core package's operations that the shell passes to the core.
 // None is a temporary stub since order 048a-5b; an operation not yet built would
 // answer unavailable and name the order that builds it (OPS-005).
-pub(crate) const EXECUTABLE_ENGINE_OPERATIONS: [&str; 18] = [
+pub(crate) const EXECUTABLE_ENGINE_OPERATIONS: [&str; 20] = [
     "install.v1",
     "retire-with-resources.v1",
     "retire-with-agents.v1",
@@ -55,6 +55,8 @@ pub(crate) const EXECUTABLE_ENGINE_OPERATIONS: [&str; 18] = [
     "replace.v1",
     "inspect.v1",
     "purge.v1",
+    "admit-client.v1",
+    "remove-client.v1",
     "reconcile.v1",
     "list.v1",
     "lift.v1",

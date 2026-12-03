@@ -505,6 +505,13 @@ pub(crate) fn record_content(t: &Transition, c: &Context, data: &mut Value) -> R
                 })
                 .flatten()
         });
+    // REC-002/CLT-002: client calls keep no inputs and only the client output.
+    if crate::clients::handles(&data["operation"], c) {
+        if let Some(client) = outputs.as_ref().and_then(|outputs| outputs.get("client")) {
+            data["outputs"] = json!({"client":client});
+        }
+        return Ok(());
+    }
     let target = if let Some(v) = invocation {
         v["held_target"].clone()
     } else if let Some(o) = access::object(&t.state, &data["target"]) {

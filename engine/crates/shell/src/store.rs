@@ -669,6 +669,77 @@ pub(crate) struct Store {
     pub faults: RefCell<std::collections::VecDeque<WriteFault>>,
 }
 impl Store {
+    // CLT-001/CLT-002: only a newly created entry in the pinned private directory receives bytes.
+    pub(crate) fn write_admitted_client(&self, id: &str, bytes: &[u8]) -> Result<CleanupEntry> {
+        if Uuid::parse_str(id).is_err() {
+            return Err("invalid admitted client ID".into());
+        }
+        private_directory(&self.directory.join("clients"))?;
+        let directory = self
+            .cleanup
+            .child(
+                c"clients",
+                self.cleanup.stat(c"clients").map_err(|e| e.to_string())?,
+            )
+            .map_err(|e| e.to_string())?;
+        directory.verify().map_err(|e| e.to_string())?;
+        let name = CString::new(format!("{id}.jwt")).map_err(|_| "invalid client filename")?;
+        let mut file = directory
+            .open_at(&name, libc::O_WRONLY | libc::O_CREAT | libc::O_EXCL)
+            .map_err(|e| e.to_string())?;
+        let entry = CleanupEntry {
+            parent: directory.clone(),
+            name,
+            identity: CleanupDirectory::file_identity(&file).map_err(|e| e.to_string())?,
+            directory: None,
+        };
+        let result = (|| -> std::io::Result<()> {
+            file.set_permissions(fs::Permissions::from_mode(0o600))?;
+            file.write_all(bytes)?;
+            file.sync_all()?;
+            directory.verify()?;
+            directory.file.sync_all()
+        })();
+        if let Err(error) = result {
+            let _ = entry.remove();
+            return Err(error.to_string());
+        }
+        Ok(entry)
+    }
+
+    pub(crate) fn admitted_client_files(state: &State) -> BTreeSet<String> {
+        state
+            .objects
+            .iter()
+            .filter(|o| o["kind"] == "Interface" && o.get("spec").is_none())
+            .flat_map(|o| o["_clients"].as_array().into_iter().flatten())
+            .filter_map(|client| client["id"].as_str())
+            .map(|id| format!("{id}.jwt"))
+            .collect()
+    }
+
+    // CLT-003: reconcile files only against committed Interface membership.
+    pub(crate) fn clean_admitted_clients(&self, state: &State) -> Result<()> {
+        private_directory(&self.directory.join("clients"))?;
+        let directory = self
+            .cleanup
+            .child(
+                c"clients",
+                self.cleanup.stat(c"clients").map_err(|e| e.to_string())?,
+            )
+            .map_err(|e| e.to_string())?;
+        let admitted = Self::admitted_client_files(state);
+        for name in directory.names().map_err(|e| e.to_string())? {
+            if !name.to_str().is_ok_and(|name| admitted.contains(name))
+                && let Some(entry) =
+                    CleanupEntry::capture(directory.clone(), &name).map_err(|e| e.to_string())?
+            {
+                entry.remove().map_err(|e| e.to_string())?;
+            }
+        }
+        directory.file.sync_all().map_err(|e| e.to_string())
+    }
+
     #[cfg(test)]
     pub fn clear_state_digest(&self) {
         self.state_digest.set(None);

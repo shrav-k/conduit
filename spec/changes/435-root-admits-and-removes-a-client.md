@@ -1,0 +1,1 @@
+- Changed: `object-management.v1`, `management.v1`, `root-management` and the core's implementation list `admit-client.v1` and `remove-client.v1` (CLT-001, CLT-003; DEC-074, DEC-127).

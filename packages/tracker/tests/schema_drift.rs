@@ -201,6 +201,36 @@ fn every_operation_schema_and_requirement_input_compiles() {
 }
 
 #[test]
+fn work_takes_the_issue_scope_as_required_inputs() {
+    let docs = contracts();
+    let work = &docs["work"]["spec"];
+    let inputs = work["inputs"].as_object().expect("work declares inputs");
+    assert_eq!(inputs.len(), 2);
+    for name in ["issues", "deadline"] {
+        let input = &inputs[name];
+        assert!(input.get("default").is_none());
+        assert!(input.get("optional").is_none());
+        assert_eq!(
+            input["schema"],
+            docs["issue-scope.v1"]["spec"]["inputs"][name]["schema"]
+        );
+        assert_eq!(
+            input["to"],
+            json!([format!("/requirements/scope/arguments/{name}")])
+        );
+    }
+    assert_eq!(
+        work["requirements"],
+        json!({"scope": {"requirement": "#issue-scope.v1"}})
+    );
+    for name in ["read", "coordinate", "answer"] {
+        let spec = &docs[name]["spec"];
+        assert!(spec.get("inputs").is_none());
+        assert!(spec.get("requirements").is_none());
+    }
+}
+
+#[test]
 fn requirement_arguments_require_scope_and_offset_deadline() {
     let docs = contracts();
     let inputs = docs["issue-scope.v1"]["spec"]["inputs"]

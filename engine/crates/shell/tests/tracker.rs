@@ -393,24 +393,6 @@ fn filter(issues: &[&str], deadline: DateTime<Utc>) -> Value {
     json!({"requirement":format!("{RULES}#issue-scope.v1"),
         "arguments":{"issues":issues,"deadline":deadline.to_rfc3339()}})
 }
-fn scoped_work(deadline: DateTime<Utc>) -> Value {
-    let documents =
-        conduit_loader::read_file(&repo().join("packages/tracker/contracts.yaml")).unwrap();
-    let mut work = documents
-        .into_iter()
-        .map(|doc| doc.root.to_json())
-        .find(|doc| doc["kind"] == "Conduit" && doc["metadata"]["name"] == "work")
-        .expect("tracker exports work");
-    let spec = &mut work["spec"];
-    let capability = spec["capability"].as_str().unwrap();
-    spec["capability"] = json!(format!("{RULES}{capability}"));
-    for operation in spec["operations"].as_array_mut().unwrap() {
-        *operation = json!(format!("{RULES}{}", operation.as_str().unwrap()));
-    }
-    spec["requirements"] = json!({"scope":filter(&["SYN-1"], deadline)});
-    work["metadata"]["name"] = json!("scoped-work");
-    work
-}
 
 fn private_file(path: &Path, value: &str) {
     OpenOptions::new()
@@ -559,8 +541,7 @@ impl Tracker {
         ]).await;
         let team = h.entry("team");
         let target = team["name"].as_str().unwrap();
-        // #work has no inputs: INS-001/003 prohibit adding a spec or undeclared
-        // argument to its instance. Keep its grant in a local filtered template.
+        // The package owns the worker grant; its required inputs carry the scope.
         let mut documents = vec![
             doc(
                 "Type",
@@ -569,7 +550,6 @@ impl Tracker {
                 "schema":{"type":"object","additionalProperties":false},
                 "offers":[],"requires":[],"records":{"inputs":false,"outputs":false}}}),
             ),
-            scoped_work(h.deadline),
             doc(
                 "Fleet",
                 "tracker-fleet",
@@ -577,15 +557,20 @@ impl Tracker {
             ),
         ];
         for (agent, template) in [
-            ("worker", "scoped-work".to_owned()),
+            ("worker", format!("{RULES}#work")),
             ("coordinator", format!("{RULES}#coordinate")),
         ] {
+            let mut tracker = json!({"from":template,"target":named("Resource",target)});
+            if agent == "worker" {
+                tracker["arguments"] =
+                    json!({"issues":["SYN-1"],"deadline":h.deadline.to_rfc3339()});
+            }
             let name = format!("{agent}-template");
             documents.push(doc(
                 "Agent",
                 &name,
                 json!({"spec":{"type":"#scripted.v1",
-                "conduits":{"tracker":{"from":template,"target":named("Resource",target)}}}}),
+                "conduits":{"tracker":tracker}}}),
             ));
             documents.push(doc(
                 "Agent",
@@ -593,6 +578,48 @@ impl Tracker {
                 json!({"from":name,"owner":"tracker-fleet"}),
             ));
         }
+        let missing_scope = vec![
+            documents[0].clone(),
+            documents[1].clone(),
+            doc(
+                "Agent",
+                "missing-scope-template",
+                json!({"spec":{
+                "type":"#scripted.v1","conduits":{"tracker":{
+                    "from":format!("{RULES}#work"),"target":named("Resource",target)
+                }}}}),
+            ),
+            doc(
+                "Agent",
+                "missing-scope",
+                json!({
+                    "from":"missing-scope-template","owner":"tracker-fleet"
+                }),
+            ),
+        ];
+        let before = h.state();
+        let rejected = h.submit("missing-scope", missing_scope).await;
+        assert!(!conduit_shell::author::succeeded(&rejected));
+        assert_eq!(meta(&rejected, "reason"), "invalid");
+        let diagnostics = rejected["structuredContent"]["diagnostics"]
+            .as_array()
+            .unwrap();
+        assert!(
+            diagnostics.iter().any(|diagnostic| {
+                diagnostic["ruleId"] == "INS-004"
+                    && diagnostic["message"]["text"].as_str().is_some_and(|text| {
+                        matches!(
+                            text,
+                            "unnamed: missing input issues" | "unnamed: missing input deadline"
+                        )
+                    })
+            }),
+            "missing-scope diagnostics: {diagnostics:?}"
+        );
+        assert!(
+            before["objects"] == h.state()["objects"],
+            "rejected Agent registered objects"
+        );
         h.register("agents", documents).await;
         h.stop(true).await;
         {
@@ -653,21 +680,30 @@ impl Tracker {
             )
         })
     }
-    async fn register(&self, project: &str, documents: Vec<Value>) {
+    async fn submit(&self, project: &str, documents: Vec<Value>) -> Value {
         let packages = artifacts()
             .packages
             .iter()
             .map(|(address, _, digest)| {
+                let version = match *address {
+                    RULES => "0.2.0",
+                    LINEAR => "0.1.1",
+                    FILE => "0.1.0",
+                    _ => unreachable!("unexpected tracker test package"),
+                };
                 (
                     address.to_string(),
-                    json!({"version":"0.1.0","digest":digest}),
+                    json!({"version":version,"digest":digest}),
                 )
             })
             .collect::<serde_json::Map<_, _>>();
-        let result = self.root("management.register.v1",json!({
+        self.root("management.register.v1",json!({
             "manifest":{"apiVersion":API,"address":format!("example.org/tests/tracker/{project}"),"packages":packages},
             "documents":documents
-        })).await;
+        })).await
+    }
+    async fn register(&self, project: &str, documents: Vec<Value>) {
+        let result = self.submit(project, documents).await;
         assert!(
             conduit_shell::author::succeeded(&result),
             "registration {project} failed: {}",

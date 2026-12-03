@@ -2,7 +2,7 @@
 
 Qualified against a stand-in only; not yet run against a real Linear workspace.
 
-The contracts-only package `example.org/conduit/tracker`, version `0.1.0`, has no
+The contracts-only package `example.org/conduit/tracker`, version `0.2.0`, has no
 Type, service or implementation binary. [contracts.yaml](contracts.yaml) declares its
 operations, capabilities, templates and filter; [conduit.yaml](conduit.yaml) exports
 them. Tickets are data in a service. One Pool owns one tracker Resource and its
@@ -34,12 +34,12 @@ reserved to root. No implementation retries or deduplicates a write. A write it
 cannot confirm answers `unknown` (OPS-012); the engine dispatches no repeat of it, so
 a caller seeing `unknown` reads the issue before writing again.
 
-| Template | Capability | Operations |
-| --- | --- | --- |
-| `read` | `issue-reading.v1` | read, list |
-| `work` | `issue-working.v1` | read, list, comment, set-state |
-| `coordinate` | `issue-coordinating.v1` | read, list, update, create, comment, set-state, close |
-| `answer` | `issue-answering.v1` | read, answer |
+| Template | Capability | Operations | Inputs |
+| --- | --- | --- | --- |
+| `read` | `issue-reading.v1` | read, list | none |
+| `work` | `issue-working.v1` | read, list, comment, set-state | `issues`, `deadline` |
+| `coordinate` | `issue-coordinating.v1` | read, list, update, create, comment, set-state, close | none |
+| `answer` | `issue-answering.v1` | read, answer | none |
 
 One Conduit holds one capability and may select fewer operations. The coordinator
 capability does not include answer. These capabilities may be held by any Interface.
@@ -61,13 +61,38 @@ provider's choice. An answer maps to one comment, without vendor-specific fields
 
 ## Provider-mediated scope
 
-`issue-scope.v1` carries a nonempty unique list of identifiers and an offset-bearing
-RFC 3339 deadline. Its F1-F6 clauses are in the contract. Providers judge each call
-and each received filter independently, before lookup for every issue input. Create
-is forbidden under any scope. Lists intersect scopes before limiting. Receipt at or
-after the deadline is refused; admission before it remains valid during the call.
-Unknown requirement inputs are unavailable. Both results carry the received filter,
-`isError: true`, and no outcome or issue output (IFC-019/026).
+`work` applies `issue-scope.v1` under `scope` from its two required inputs,
+`issues` and `deadline`, so a Conduit from it is always scoped. Both must be supplied
+under `arguments` or `values`. If either is missing, the declaration is rejected
+at registration with a diagnostic naming a missing input (INS-004), and nothing is
+registered.
+
+An input may fill the requirement's `arguments` but cannot remove the requirement
+(INS-012). Even an optional input left out would leave the requirement applied
+(INS-008). A wider worker needs a template of the holder's own, whose width its
+reader sees.
+
+`read`, `coordinate` and `answer` apply no requirement, so a Conduit from any of them
+reaches every issue of the Resource's tracker through its listed operations. `read`
+is an observer's grant over all the work; a scoped worker already reads through
+`work`. `answer` serves whatever issue a question is raised on, which no scope can
+name ahead. `coordinate` must create, which any scope forbids.
+
+`issues` is a nonempty list of unique identifiers: the only issues a Conduit from
+`work` may read, list, comment on or set the state of. A call naming any other issue
+is refused before lookup, whether or not it exists, so the refusal reveals nothing
+about it. List returns only existing issues from `issues`; multiple scopes are
+intersected before limiting (F2).
+
+`deadline` is an offset-bearing RFC 3339 instant. Every call received at or after it
+is refused; a call admitted before it remains valid during the call (F4). Providers
+judge each call and each received filter independently. The filter's F1-F6 clauses
+are in the contract.
+
+Unknown requirement inputs receive an unavailable answer. A refusal (reason
+`refused`) or an unavailable answer (reason `unavailable`) carries the received
+filter under `restriction` and `isError: true`, with no outcome or issue output
+(IFC-019/026).
 
 The filter is mediated by the provider, not enforced outside Conduit. An unconfined
 v0 Agent can still reach a key store with its own tools (DEC-018). Closing a Conduit

@@ -645,12 +645,32 @@ kind: Conduit
 metadata:
   name: work
 spec:
+  inputs:
+    issues:
+      schema:
+        type: array
+        minItems: 1
+        uniqueItems: true
+        items:
+          type: string
+          pattern: ^[A-Za-z0-9-]{1,64}$
+          not:
+            pattern: ^-|[^A-Za-z0-9-]
+      to: [/requirements/scope/arguments/issues]
+    deadline:
+      schema:
+        type: string
+        format: date-time
+      to: [/requirements/scope/arguments/deadline]
   capability: '#issue-working.v1'
   operations:
   - '#read-issue.v1'
   - '#list-issues.v1'
   - '#comment-issue.v1'
   - '#set-issue-state.v1'
+  requirements:
+    scope:
+      requirement: '#issue-scope.v1'
 ---
 apiVersion: github.com/shrav-k/conduit/v0
 kind: Conduit

@@ -3,8 +3,10 @@
 For someone who builds a client of Conduit (an app, a panel, a tool) in a repository of their
 own, in any language. This page is a guide and binds nothing: `spec/` alone binds, and
 `engine/CONFORMANCE.md` states the first build's choices; both win where this page differs.
-Read on `main` at `ab0ed463`, 2026-12-02. Try the [demo store](clients/demo-store.md),
-read [what changed since 2026-11-22](clients/changes-since-2026-11-22.md), and compare the
+Read on `main` at `ab0ed463`, 2026-12-02; the client token's state, the first-start tools and
+the changes of orders 435 to 437 brought up to `83edc85c` on 2026-12-03. Try the
+[demo store](clients/demo-store.md), read
+[what changed since 2026-11-22](clients/changes-since-2026-11-22.md), and compare the
 [first-start tools](clients/tools-at-first-start.json).
 Words used here, most defined in `spec/definitions.md`:
 
@@ -25,14 +27,15 @@ Words used here, most defined in `spec/definitions.md`:
 A client is a program that speaks to the engine for an Interface. It may act for any Interface
 it holds a credential for; what it may do is set by that Interface's open Conduits (IFC-022). It
 is an MCP client of the server the engine presents to that Interface (IFC-012), or a program
-that runs the `conduit` command and reads its output. Until DEC-074's client token exists, a
-client is only the second and never opens root's token file (DEC-090), and records name root, not
-your client.
+that runs the `conduit` command and reads its output. Until the engine accepts DEC-074's client
+token (order 435b, not built), a client is only the second and never opens root's token file
+(DEC-090), and records name root, not your client.
 
 The owner's app, in v0, is a client of root's Interface on the engine's machine (DEC-074). In
 whole, DEC-074 decides: the app presents a token whose subject is root, with a claim naming the
 client and no scope; Conduits alone decide what it may do (IFC-022); records name the client;
-all of it on the engine's machine. That token is not built yet (section 2).
+all of it on the engine's machine. Root can now admit such a client and the engine writes its
+token to a file (order 435), but no request is accepted with that token yet (section 2).
 
 A client decides nothing: the engine alone decides each request (`spec/definitions.md`,
 "engine"). So a client is not:
@@ -81,11 +84,24 @@ The first build's choices (`engine/CONFORMANCE.md`, "Consumer server" and the DL
 - The optional https address admits only tokens given to runs under a runtime provider. Root's
   token is refused there, so no client can act as root over https today.
 
-### Not built yet, as of `main` at `ab0ed463`
+### Built and not built, as of `main` at `83edc85c`
 
-| What | Decided in | State |
+**Built by order 435 (#660).** On a store first started at or after `266f3067`, root's
+`management` Conduit lists `admit-client.v1` and `remove-client.v1`, both reserved to root
+(ACC-032). `management.admit-client.v1` takes an Interface and a name, and its result is
+`{client: {id, name, interface}, file}`. `file` is `clients/<client-id>.jwt`, relative to the
+store's directory: a file of mode 0600 in a directory of mode 0700, which only the engine's
+operating-system user can read. The token is in that file alone, never in a reply or a record.
+`management.remove-client.v1` takes the Interface and the name, answers `{client}` and deletes
+the file. An Interface's inspection shows `status.clients`, a list of `{id, name}`, empty where
+none. The records of admission and removal hold no inputs and only `outputs.client`. A store
+first started before that commit does not list the two operations, and root's
+`admit-client.v1` there is refused under ACC-001. The engine's choices are the row "DL13:
+admitted clients' files" of `engine/CONFORMANCE.md`.
+
+| Not built | Decided in | State |
 | --- | --- | --- |
-| The client's own token (section 1) | DEC-074, DEC-108, DEC-136; CLT-001 to CLT-003 | Orders 308 (#641) and 309 (#642) specify admission and removal, one token in a file, and client attribution in records. The engine part is not built; these promises remain expected failures. |
+| The engine accepting a client's token | DEC-074, DEC-108, DEC-136; CLT-002, CLT-003 | Until order 435b, a token naming a client establishes no instance: `/mcp` answers it HTTP 401. So no client acts with its own token yet, and no record names a client (`data.client`): today's CLI calls are root's. |
 | Root's acts opened to a scoped Interface, one at a time | DEC-074 | After the token. |
 | An authorization server (OAuth 2.1, RFC 9728 metadata) | DEC-074, DL13, IFC-042 | Deferred; the client token does not require a token endpoint (DEC-125). |
 | Codes and fingerprints through the evidence read | DEC-103, DEC-136; PND-004, PND-017 | Specified by order 309 (#642), engine part not built; expected failures. The engine renders nothing. |
@@ -150,8 +166,9 @@ DEC-075 rules that a document change from an app reaches the engine only through
 `conduit plan --output json` and `conduit apply --expect sha256:HEX`. The latter is built
 (order 292, #575), but JSON planning is not, so that app document-change path remains incomplete.
 
-**MCP directly** waits for DEC-074's client token (section 1): then send requests to the URL in
-`context.json`, with that token as a Bearer token.
+**MCP directly** waits for the engine to accept DEC-074's client token (order 435b; section 2):
+then send requests to the URL in `context.json`, with the token from the client's file as a
+Bearer token. Today that token is answered HTTP 401.
 
 Once a client speaks MCP, the first two points hold; the third holds now:
 

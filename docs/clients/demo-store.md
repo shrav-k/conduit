@@ -1,7 +1,8 @@
 # A demo store for a client
 
 This is a guide and binds nothing; `spec/` alone binds. Run on 2026-12-02 at
-`ab0ed463`. Start with the [client guide](../clients.md) and the
+`ab0ed463`; on 2026-12-03 step 4's first-start reads and the snapshot were taken again at
+`83edc85c`, and the other outputs below are still the first run's. Start with the [client guide](../clients.md) and the
 [changes since 2026-11-22](changes-since-2026-11-22.md).
 
 This uses only the binary built below, a temporary clone and a new demo store. No login,
@@ -137,8 +138,9 @@ conduit inspect
 ```
 
 The redirected tools command printed no stdout to the terminal; its JSON has
-`"cacheScope": "private"` and 26 tools under `management.`, `access.` and `system.`.
-Inspection printed 8 JSON lines, including root, management, access, system, the local
+`"cacheScope": "private"` and 28 tools under `management.`, `access.` and `system.` (26 at
+`ab0ed463`; order 435 added `management.admit-client.v1` and `management.remove-client.v1`).
+Inspection printed 8 JSON lines, at both commits, including root, management, access, system, the local
 machine and root's three Conduits. Each serving command also identifies the demo context
 on stderr, for example:
 
@@ -152,12 +154,17 @@ First inspection line, shortened:
 {"consumedConduits":[],"inventory":{"administrators":[{"conduits":[{"id":"<id>","kind":"Conduit","name":"root-pool-<id>"}],"consumer":{"id":"<id>","kind":"Interface","name":"root"}}],"consumes":[],"targetOf":[{"capability":"github.com/shrav-k/conduit/core#pool-management.v1","conduit":{"id":"<id>","kind":"Conduit","name":"root-pool-<id>"},"consumer":{"id":"<id>","kind":"Interface","name":"root"},"localName":"system","operations":["github.com/shrav-k/conduit/core#register.v1","github.com/shrav-k/conduit/core#register-replacement.v1","github.com/shrav-k/conduit/core#inspect.v1","github.com/shrav-k/conduit/core#list.v1","github.com/shrav-k/conduit/core#set-up.v1","github.com/shrav-k/conduit/core#retire.v1","github.com/shrav-k/conduit/core#reconcile.v1","github.com/shrav-k/conduit/core#sign-in.v1","github.com/shrav-k/conduit/core#answer.v1"],...type":"access-decision"},{"data":{"attempt":1,"caller":"<id>","conduit":"<id>","consumer":"<id>","invocation":"<id>","operation":"github.com/shrav-k/conduit/core#inspect.v1","target":"<id>"},"id":"<id>","source":"urn:conduit:first-build","specversion":"1.0","time":"2026-12-02T23:11:06.078Z","type":"invocation-dispatched"}],"recordsComplete":true,"revision":"<id>","status":{"conditions":[],"state":"ready","trustDomain":"<id>","unreconciled":[]}}}}
 ```
 
-[The snapshot](tools-at-first-start.json) was made at `ab0ed463` on 2026-12-02; two fresh stores produced byte-identical files.
+[The snapshot](tools-at-first-start.json) was made at `83edc85c` on 2026-12-03, with this
+recipe's isolation (a temporary store and `CONDUIT_CONFIG_DIR`, a checked free port, the engine
+stopped by its own PID); two fresh stores produced byte-identical files.
 Regenerate before installing anything: `conduit tools | PYTHONDONTWRITEBYTECODE=1 python3 -m json.tool --sort-keys > "$DEMO/tools-first.json"`.
 
 This is what root is presented, including descriptions, annotations, input schemas and
-output schemas where the held operation declares outputs. Operations specified in `spec/core/` but absent here, such as `admit-client.v1`
-and `get-secret.v1`, are not presented to root today.
+output schemas where the held operation declares outputs. Operations specified in `spec/core/` but absent here, such as
+`get-secret.v1`, are not presented to root today. A store first started before `266f3067`
+(order 435) lacks the two client tools, and root's `admit-client.v1` there is refused under
+ACC-001. Admitting a client writes its token file, but the engine does not accept that token
+yet (order 435b): see the [client guide](../clients.md#built-and-not-built-as-of-main-at-83edc85c).
 
 ## 5. Install the registration-only Agent fixture
 
@@ -521,6 +528,9 @@ Leave serve running while the app connects; run step 12 when the session ends.
 The shell function is not available to a separately launched backend. The backend must
 run the absolute demo binary and set the demo config on **every** CLI subprocess (DEC-090).
 Do not give the browser root's helper token: its own `Origin` receives HTTP 403.
+The paths below are this recipe's, under `$DEMO`. If the app connects to a demo built some
+other way, take that build's own absolute binary and config directory from whoever set it up;
+never a path copied from another machine or from this page.
 
 For the owner, in the same shell, print the two paths for the backend's settings:
 
@@ -564,10 +574,12 @@ once and correct its settings before sending another command. Never try a write 
 which engine it reached. This explicit invocation was checked in the recorded demo run.
 
 - First-start objects: `conduit inspect` at step 4 has 8 lines; `conduit tools` has
-  cacheScope private and 26 tools. Preserve that read separately from later inspection.
+  cacheScope private and 28 tools. Preserve that read separately from later inspection.
 - Project objects: `conduit inspect` after loading names workspace, demo, agent-a,
   failing-a, failing-b, greeting and their templates, in 19 lines. Read each line's
-  `object.kind`, `object.name` and `result.structuredContent.status.state`; the Agent and value are ready, while
+  `object.kind`, `object.name` and, for an instance, `result.structuredContent.status.state`.
+  A template's line has no lifecycle state (LIF-012): show it as a template, not as an
+  unknown or missing state. The Agent and value are ready, while
   failing-a and failing-b remain registered after setup fails. To inspect those Resources
   individually, use their owning Pool's tools:
 

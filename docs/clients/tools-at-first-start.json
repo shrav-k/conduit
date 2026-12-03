@@ -496,6 +496,161 @@
         },
         {
             "annotations": {},
+            "description": "Admits a client and writes its token's file. (CLT-001, CLT-002) Reserved to the root Interface, and authorized against `management`.\n\nTarget: Resource management, of Type github.com/shrav-k/conduit/core#management.v1.\n\nThe type of the `management` Resource.",
+            "inputSchema": {
+                "$defs": {
+                    "github.com/shrav-k/conduit/core#id.v1": {
+                        "minLength": 1,
+                        "type": "string"
+                    },
+                    "github.com/shrav-k/conduit/core#interface-reference.v1": {
+                        "anyOf": [
+                            {
+                                "$ref": "#/$defs/github.com~1shrav-k~1conduit~1core%23name.v1"
+                            },
+                            {
+                                "additionalProperties": false,
+                                "properties": {
+                                    "kind": {
+                                        "const": "Interface"
+                                    },
+                                    "name": {
+                                        "$ref": "#/$defs/github.com~1shrav-k~1conduit~1core%23name.v1"
+                                    }
+                                },
+                                "required": [
+                                    "kind",
+                                    "name"
+                                ],
+                                "type": "object"
+                            },
+                            {
+                                "additionalProperties": false,
+                                "properties": {
+                                    "id": {
+                                        "$ref": "#/$defs/github.com~1shrav-k~1conduit~1core%23id.v1"
+                                    },
+                                    "kind": {
+                                        "const": "Interface"
+                                    }
+                                },
+                                "required": [
+                                    "kind",
+                                    "id"
+                                ],
+                                "type": "object"
+                            }
+                        ]
+                    },
+                    "github.com/shrav-k/conduit/core#name.v1": {
+                        "maxLength": 63,
+                        "pattern": "^[a-z][a-z0-9-]*$",
+                        "type": "string"
+                    }
+                },
+                "properties": {
+                    "interface": {
+                        "$ref": "#/$defs/github.com~1shrav-k~1conduit~1core%23interface-reference.v1"
+                    },
+                    "name": {
+                        "$ref": "#/$defs/github.com~1shrav-k~1conduit~1core%23name.v1"
+                    }
+                },
+                "required": [
+                    "interface",
+                    "name"
+                ],
+                "type": "object"
+            },
+            "name": "management.admit-client.v1",
+            "outputSchema": {
+                "$defs": {
+                    "github.com/shrav-k/conduit/core#id.v1": {
+                        "minLength": 1,
+                        "type": "string"
+                    },
+                    "github.com/shrav-k/conduit/core#name.v1": {
+                        "maxLength": 63,
+                        "pattern": "^[a-z][a-z0-9-]*$",
+                        "type": "string"
+                    },
+                    "github.com/shrav-k/conduit/core#object.v1": {
+                        "properties": {
+                            "id": {
+                                "$ref": "#/$defs/github.com~1shrav-k~1conduit~1core%23id.v1"
+                            },
+                            "kind": {
+                                "enum": [
+                                    "Interface",
+                                    "Agent",
+                                    "Resource",
+                                    "Pool",
+                                    "Fleet",
+                                    "Conduit"
+                                ]
+                            },
+                            "name": {
+                                "$ref": "#/$defs/github.com~1shrav-k~1conduit~1core%23name.v1"
+                            },
+                            "nested": {
+                                "properties": {
+                                    "instance": {
+                                        "$ref": "#/$defs/github.com~1shrav-k~1conduit~1core%23id.v1"
+                                    },
+                                    "name": {
+                                        "$ref": "#/$defs/github.com~1shrav-k~1conduit~1core%23name.v1"
+                                    }
+                                },
+                                "required": [
+                                    "instance",
+                                    "name"
+                                ],
+                                "type": "object"
+                            }
+                        },
+                        "required": [
+                            "kind",
+                            "name",
+                            "id"
+                        ],
+                        "type": "object"
+                    }
+                },
+                "additionalProperties": false,
+                "properties": {
+                    "client": {
+                        "additionalProperties": false,
+                        "properties": {
+                            "id": {
+                                "$ref": "#/$defs/github.com~1shrav-k~1conduit~1core%23id.v1"
+                            },
+                            "interface": {
+                                "$ref": "#/$defs/github.com~1shrav-k~1conduit~1core%23object.v1"
+                            },
+                            "name": {
+                                "$ref": "#/$defs/github.com~1shrav-k~1conduit~1core%23name.v1"
+                            }
+                        },
+                        "required": [
+                            "id",
+                            "name",
+                            "interface"
+                        ],
+                        "type": "object"
+                    },
+                    "file": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "client",
+                    "file"
+                ],
+                "type": "object"
+            }
+        },
+        {
+            "annotations": {},
             "description": "Answer a setup with dismissed, a notice with acknowledged or a machine-removal with kept (PND-008, PND-009). Only an Interface on its own behalf, through the target authorizing inspection of the subject (ACC-033). No hook or model work runs. All other kinds name their own answering operation; answered, expired or void actions conflict.\n\nTarget: Resource management, of Type github.com/shrav-k/conduit/core#management.v1.\n\nThe type of the `management` Resource.",
             "inputSchema": {
                 "$defs": {
@@ -8613,6 +8768,157 @@
                 "required": [
                     "objects",
                     "diagnostics"
+                ],
+                "type": "object"
+            }
+        },
+        {
+            "annotations": {},
+            "description": "Removes a client and deletes its token's file. (CLT-003) Reserved to the root Interface, and authorized against `management`.\n\nTarget: Resource management, of Type github.com/shrav-k/conduit/core#management.v1.\n\nThe type of the `management` Resource.",
+            "inputSchema": {
+                "$defs": {
+                    "github.com/shrav-k/conduit/core#id.v1": {
+                        "minLength": 1,
+                        "type": "string"
+                    },
+                    "github.com/shrav-k/conduit/core#interface-reference.v1": {
+                        "anyOf": [
+                            {
+                                "$ref": "#/$defs/github.com~1shrav-k~1conduit~1core%23name.v1"
+                            },
+                            {
+                                "additionalProperties": false,
+                                "properties": {
+                                    "kind": {
+                                        "const": "Interface"
+                                    },
+                                    "name": {
+                                        "$ref": "#/$defs/github.com~1shrav-k~1conduit~1core%23name.v1"
+                                    }
+                                },
+                                "required": [
+                                    "kind",
+                                    "name"
+                                ],
+                                "type": "object"
+                            },
+                            {
+                                "additionalProperties": false,
+                                "properties": {
+                                    "id": {
+                                        "$ref": "#/$defs/github.com~1shrav-k~1conduit~1core%23id.v1"
+                                    },
+                                    "kind": {
+                                        "const": "Interface"
+                                    }
+                                },
+                                "required": [
+                                    "kind",
+                                    "id"
+                                ],
+                                "type": "object"
+                            }
+                        ]
+                    },
+                    "github.com/shrav-k/conduit/core#name.v1": {
+                        "maxLength": 63,
+                        "pattern": "^[a-z][a-z0-9-]*$",
+                        "type": "string"
+                    }
+                },
+                "properties": {
+                    "interface": {
+                        "$ref": "#/$defs/github.com~1shrav-k~1conduit~1core%23interface-reference.v1"
+                    },
+                    "name": {
+                        "$ref": "#/$defs/github.com~1shrav-k~1conduit~1core%23name.v1"
+                    }
+                },
+                "required": [
+                    "interface",
+                    "name"
+                ],
+                "type": "object"
+            },
+            "name": "management.remove-client.v1",
+            "outputSchema": {
+                "$defs": {
+                    "github.com/shrav-k/conduit/core#id.v1": {
+                        "minLength": 1,
+                        "type": "string"
+                    },
+                    "github.com/shrav-k/conduit/core#name.v1": {
+                        "maxLength": 63,
+                        "pattern": "^[a-z][a-z0-9-]*$",
+                        "type": "string"
+                    },
+                    "github.com/shrav-k/conduit/core#object.v1": {
+                        "properties": {
+                            "id": {
+                                "$ref": "#/$defs/github.com~1shrav-k~1conduit~1core%23id.v1"
+                            },
+                            "kind": {
+                                "enum": [
+                                    "Interface",
+                                    "Agent",
+                                    "Resource",
+                                    "Pool",
+                                    "Fleet",
+                                    "Conduit"
+                                ]
+                            },
+                            "name": {
+                                "$ref": "#/$defs/github.com~1shrav-k~1conduit~1core%23name.v1"
+                            },
+                            "nested": {
+                                "properties": {
+                                    "instance": {
+                                        "$ref": "#/$defs/github.com~1shrav-k~1conduit~1core%23id.v1"
+                                    },
+                                    "name": {
+                                        "$ref": "#/$defs/github.com~1shrav-k~1conduit~1core%23name.v1"
+                                    }
+                                },
+                                "required": [
+                                    "instance",
+                                    "name"
+                                ],
+                                "type": "object"
+                            }
+                        },
+                        "required": [
+                            "kind",
+                            "name",
+                            "id"
+                        ],
+                        "type": "object"
+                    }
+                },
+                "additionalProperties": false,
+                "properties": {
+                    "client": {
+                        "additionalProperties": false,
+                        "properties": {
+                            "id": {
+                                "$ref": "#/$defs/github.com~1shrav-k~1conduit~1core%23id.v1"
+                            },
+                            "interface": {
+                                "$ref": "#/$defs/github.com~1shrav-k~1conduit~1core%23object.v1"
+                            },
+                            "name": {
+                                "$ref": "#/$defs/github.com~1shrav-k~1conduit~1core%23name.v1"
+                            }
+                        },
+                        "required": [
+                            "id",
+                            "name",
+                            "interface"
+                        ],
+                        "type": "object"
+                    }
+                },
+                "required": [
+                    "client"
                 ],
                 "type": "object"
             }

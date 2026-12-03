@@ -1,0 +1,22 @@
+{
+  "snapshots": [
+    {
+      "source": "preinstalled-snapshot",
+      "address": "example.org/skew",
+      "version": "1.0.0",
+      "digest": "sha256:e3cbb0ffce0b897930c80117937271bacce411eb074a8c49c3a9586513d5c45c",
+      "project": {
+        "files": {
+          "conduit.json": "package",
+          "contracts.json": "contracts"
+        }
+      }
+    }
+  ],
+  "project": {
+    "files": {
+      "conduit.json": "manifest",
+      "documents.json": "documents"
+    }
+  }
+}

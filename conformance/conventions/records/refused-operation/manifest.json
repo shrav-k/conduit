@@ -1,0 +1,26 @@
+{
+  "apiVersion": "github.com/shrav-k/conduit/v0",
+  "address": "example.org/implementation",
+  "packages": {
+    "example.org/skew": {
+      "version": "1.0.0",
+      "digest": "sha256:e3cbb0ffce0b897930c80117937271bacce411eb074a8c49c3a9586513d5c45c"
+    }
+  },
+  "implementations": {
+    "fixture-server": {
+      "command": [
+        "fixture-server"
+      ],
+      "plain": true,
+      "implements": [
+        "example.org/skew#read.v1",
+        "github.com/shrav-k/conduit/core#setup-hook.v1"
+      ],
+      "tools": {
+        "example.org/skew#read.v1": "read",
+        "github.com/shrav-k/conduit/core#setup-hook.v1": "setup_hook"
+      }
+    }
+  }
+}

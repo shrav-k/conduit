@@ -143,6 +143,15 @@
       ]
     },
     {
+      "id": "records-refused-operation",
+      "case": "conventions/records/refused-operation/case.yaml",
+      "promises": [
+        "REC-002",
+        "ACC-001",
+        "ACC-056"
+      ]
+    },
+    {
       "id": "records-replace",
       "case": "conventions/records/replace/case.yaml",
       "promises": [

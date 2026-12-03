@@ -631,6 +631,12 @@ pub(crate) fn record(
     event: &str,
     mut data: Value,
 ) -> Result<()> {
+    // Request boundaries opt in only when the request is taken and its authority
+    // can be established (OPS-023, ACC-037). Never retain this internal marker.
+    let resolve_operation = data
+        .as_object_mut()
+        .and_then(|fields| fields.remove("_resolveOperation"))
+        .is_some_and(|value| value == true);
     if crate::stop::cutting(&t.state)
         && matches!(event, "invocation-ended" | "request-ended")
         && data.get("invocation").is_some()
@@ -657,6 +663,18 @@ pub(crate) fn record(
     } else if event != "pending-action-answered" {
         // The answer event carries its own defined data. Enrich other request records.
         record_content(t, c, &mut data)?;
+    }
+    // REC-002 attribution follows the boundary's examination condition, not the
+    // reported reason. Enrich after retention so this changes no kept inputs.
+    if matches!(event, "access-decision" | "request-ended")
+        && resolve_operation
+        && data.get("invocation").is_none_or(Value::is_null)
+        && data.get("operation").is_none_or(Value::is_null)
+        && let Some(tool) = data["tool"].as_str()
+        && let Some(operation) =
+            crate::explain::tool_operation(&t.state, &data["consumer"], tool, c)
+    {
+        data["operation"] = json!(operation);
     }
     if let Some(fields) = data.as_object_mut() {
         // These route facts explain refusals; they are not record members.
@@ -1273,6 +1291,11 @@ fn invoke_inner(
         }
     }
     route["tool"] = json!(request.tool);
+    // The OPS-037 rejection returned above without opting in. An unreadable request
+    // can report invalid even when ACC-037's examination prohibition still applies.
+    if route.get("operation").is_none_or(Value::is_null) {
+        route["_resolveOperation"] = json!(request.authority_readable);
+    }
     // OPS-029 follows authorization. Preserve the caller's spelling for its diagnostic
     // even when access evaluation has no resolved object from which to build a route.
     if v.rules.contains(&"OPS-029") {

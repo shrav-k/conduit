@@ -1,0 +1,40 @@
+[
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Operation",
+    "metadata": {
+      "name": "read.v1"
+    },
+    "spec": {
+      "inputSchema": {
+        "type": "object"
+      },
+      "effect": "A scripted fixture read."
+    }
+  },
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Operation",
+    "metadata": {
+      "name": "create.v1"
+    },
+    "spec": {
+      "inputSchema": {
+        "type": "object"
+      },
+      "effect": "A scripted fixture read."
+    }
+  },
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Capability",
+    "metadata": {
+      "name": "cap.v1"
+    },
+    "spec": {
+      "operations": [
+        "#read.v1"
+      ]
+    }
+  }
+]

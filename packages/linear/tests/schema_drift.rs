@@ -127,10 +127,10 @@ fn bundled_operation_and_filter_schemas_match_pinned_contracts_when_present() {
     );
     let manifest = documents(&root.join("conduit.yaml")).remove(0);
     let address = conduit_linear::CONTRACTS;
-    assert!(manifest["packages"][address]["version"] == "0.1.0");
+    assert!(manifest["packages"][address]["version"] == "0.2.0");
     assert!(
         manifest["packages"][address]["digest"]
-            == "sha256:8a50205adedd9580762189879f73e9ed46426af13ea85dae1b398639e34f2528"
+            == "sha256:ee28630c625f4d1f97d7454ca15c4eef4477358b4436e574d59709b29c68ed7f"
     );
     let item = &manifest["implementations"]["linear"];
     assert!(item["command"] == json!(["bin/conduit-linear"]));

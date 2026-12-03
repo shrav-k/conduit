@@ -2,9 +2,11 @@
 
 Qualified against a stand-in only; not yet run against a real Linear workspace.
 
-`example.org/conduit/linear` version `0.1.0` implements the vendor-neutral [tracker
-contracts](../tracker/README.md). [conduit.yaml](conduit.yaml) pins them by version
-and archive digest. [contracts.yaml](contracts.yaml) exports Resource Type `team.v1`.
+`example.org/conduit/linear` version `0.1.1` implements the vendor-neutral [tracker
+contracts](../tracker/README.md). [conduit.yaml](conduit.yaml) pins tracker at `0.2.0`
+by archive digest
+`sha256:ee28630c625f4d1f97d7454ca15c4eef4477358b4436e574d59709b29c68ed7f`.
+[contracts.yaml](contracts.yaml) exports Resource Type `team.v1`.
 One Pool owns the team Resource and its secret Resource once; tickets remain service
 data. No Resource or Pool is made per ticket, and no Agent holds the key. Nothing in
 this package migrates repository tracking.
@@ -28,7 +30,8 @@ already delivered (SEC-014). Required environment bindings satisfy MAN-017.
 The Type offers all four tracker capabilities through item `linear`, with no required
 operations, and records inputs but not outputs. Each write is therefore a recorded
 request. The item declares `issue-scope.v1` support and is not `plain`. Standard
-templates `read`, `work`, `coordinate` and `answer` belong to tracker. The
+templates `read`, `work`, `coordinate` and `answer` belong to tracker; `work` carries
+the `issue-scope.v1` scope as its required inputs `issues` and `deadline`. The
 coordinator capability excludes answer; any Interface may hold the answer capability.
 No operation is reserved to root or starts model work.
 

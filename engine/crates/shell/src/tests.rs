@@ -2023,6 +2023,8 @@ fn first_start_presents_final_lists_and_unbuilt_operations_name_their_orders() {
                 "install",
                 "declare-lost",
                 "purge",
+                "admit-client",
+                "remove-client",
                 "list",
                 "answer",
             ],

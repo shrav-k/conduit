@@ -191,6 +191,8 @@
                 "@core#install.v1",
                 "@core#declare-lost.v1",
                 "@core#purge.v1",
+                "@core#admit-client.v1",
+                "@core#remove-client.v1",
                 "@core#list.v1",
                 "@core#answer.v1"
               ],

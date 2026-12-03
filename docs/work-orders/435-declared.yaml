@@ -1,0 +1,45 @@
+# Expectation changes for work order 435: the two new management operations.
+- name: e4-inventory-from-first-start
+  kind: expectation
+  cases: [e4-inventory-from-first-start]
+  paths: ["/steps/0/expect/state/objects/5/operations/*"]
+- name: first-start
+  kind: expectation
+  cases: [first-start]
+  paths: ["/steps/0/expect/state/objects/5/operations/*"]
+- name: first-start-lifecycle-protected
+  kind: expectation
+  cases: [first-start-lifecycle-protected]
+  paths: ["/steps/0/expect/state/objects/5/operations/*"]
+- name: first-start-protected
+  kind: expectation
+  cases: [first-start-protected]
+  paths: ["/steps/0/expect/state/objects/5/operations/*"]
+- name: first-start-repeat
+  kind: expectation
+  cases: [first-start-repeat]
+  paths: ["/steps/0/expect/state/objects/5/operations/*", "/steps/1/expect/state/objects/5/operations/*"]
+- name: first-start-root-system
+  kind: expectation
+  cases: [first-start-root-system]
+  paths: ["/steps/0/expect/state/objects/5/operations/*"]
+- name: first-start-trust-domain
+  kind: expectation
+  cases: [first-start-trust-domain]
+  paths: ["/steps/0/expect/state/objects/5/operations/*", "/steps/1/expect/state/objects/5/operations/*"]
+- name: list-from-first-start
+  kind: expectation
+  cases: [list-from-first-start]
+  paths: ["/steps/0/expect/state/objects/5/operations/*"]
+- name: s1-whole
+  kind: expectation
+  cases: [s1-whole]
+  paths: ["/steps/0/expect/state/objects/5/operations/*"]
+- name: access-client-admitted uses the required Interface reference
+  kind: input
+  cases: [access-client-admitted]
+  paths: ["/steps/3/input/request/arguments/object"]
+- name: access-client-removed uses the required Interface reference
+  kind: input
+  cases: [access-client-removed]
+  paths: ["/steps/5/input/request/arguments/object"]

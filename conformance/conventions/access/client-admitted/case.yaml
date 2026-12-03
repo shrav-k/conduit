@@ -818,7 +818,10 @@
           },
           "tool": "management.inspect.v1",
           "arguments": {
-            "object": "root"
+            "object": {
+              "kind": "Interface",
+              "name": "root"
+            }
           }
         }
       },

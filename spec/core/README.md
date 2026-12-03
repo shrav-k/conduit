@@ -43,8 +43,8 @@ The unreleased core remains version 0.1.0. Runtime-sensitive contract edits are 
 build order 048a under [036b-staged](../../docs/work-orders/036b-staged/), and enrollment
 bindings for 049a and provider contract edits for 049b under
 [038b-staged](../../docs/work-orders/038b-staged/). Those directories contain exact patches.
-The six enrollment Operation contracts are live. So are `admit-client.v1` and
-`remove-client.v1`, whose binding order 310 adds. The operation tables below distinguish
+The six enrollment Operation contracts are live. Both `admit-client.v1` and
+`remove-client.v1` are live and bound. The operation tables below distinguish
 active capability bindings from the bindings staged for 049a and 049b. Only the contracts
 and lists present under spec/ are active.
 
@@ -142,8 +142,8 @@ Conduit is set up by `open.v1` and retired by `close.v1`.
 | `enroll-machine.v1` | No active capability; binding staged for 049a | — | no | yes | ENR-001, ACC-032, IFC-049 |
 | `admit-machine.v1` | No active capability; binding staged for 049a | — | no | yes | ENR-006, ENR-007, ACC-032 |
 | `refuse-machine.v1` | No active capability; binding staged for 049a | — | no | yes | ENR-008, ENR-012, ACC-032 |
-| `admit-client.v1` | No active capability; binding staged for 310 | — | yes | yes | CLT-001, CLT-002, ACC-032 |
-| `remove-client.v1` | No active capability; binding staged for 310 | — | yes | yes | CLT-003, ACC-032 |
+| `admit-client.v1` | `object-management.v1` | — | yes | yes | CLT-001, CLT-002, ACC-032 |
+| `remove-client.v1` | `object-management.v1` | — | yes | yes | CLT-003, ACC-032 |
 
 ### The hooks, and the operations of providers
 

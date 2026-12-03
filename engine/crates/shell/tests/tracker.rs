@@ -1004,20 +1004,14 @@ impl Tracker {
         } else {
             assert_eq!(data["outcome"], "succeeded");
         }
-        if reason == Some("refused")
-            && data["ruleId"] == "ACC-001"
-            && data.get("operation").is_none()
-        {
-            // These pre-dispatch refusals record only the tool spelling, not the
-            // resolved operation. Full operation attribution remains unverified.
+        assert!(
+            data["operation"] == format!("{RULES}#{operation}"),
+            "request record must name the requested tracker operation"
+        );
+        if reason == Some("refused") && data["ruleId"] == "ACC-001" {
             assert!(
                 data["tool"] == format!("tracker.{operation}"),
                 "pre-dispatch refusal record must name the requested tool"
-            );
-        } else {
-            assert!(
-                data["operation"] == format!("{RULES}#{operation}"),
-                "request record must name the requested tracker operation"
             );
         }
     }

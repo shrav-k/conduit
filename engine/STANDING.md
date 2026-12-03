@@ -53,7 +53,7 @@ Each number counts promises. The last row counts those whose Engine source is no
 
 | ID | Layer | Level | Cases | Expected failures | S1 | Engine source | Standing |
 | --- | --- | --- | ---: | ---: | --- | --- | --- |
-| ACC-001 | convention | must | 8 | 0 | cases | core, shell | case passes |
+| ACC-001 | convention | must | 9 | 0 | cases | core, shell | case passes |
 | ACC-002 | convention | must | 1 | 0 | cases | core | case passes |
 | ACC-003 | convention | must | 2 | 0 | cases | core | case passes |
 | ACC-005 | convention | must | 11 | 0 | cases | core | case passes |
@@ -86,7 +86,7 @@ Each number counts promises. The last row counts those whose Engine source is no
 | ACC-053 | convention | must | 24 | 0 | outside | core, shell | case passes |
 | ACC-054 | convention | must | 7 | 0 | outside | core, shell | case passes |
 | ACC-055 | convention | must | 12 | 0 | outside | core | case passes |
-| ACC-056 | convention | must | 9 | 2 | outside | core | case passes |
+| ACC-056 | convention | must | 10 | 2 | outside | core | case passes |
 | ACC-057 | convention | must | 2 | 0 | outside | core | case passes |
 | ACC-058 | convention | must | 5 | 5 | outside | none | expected failure |
 | CLT-001 | convention | must | 2 | 0 | outside | core, shell | case passes |
@@ -480,7 +480,7 @@ Each number counts promises. The last row counts those whose Engine source is no
 | PRV-029 | convention | must | 0 | 0 | outside | core, shell | no case, no reason |
 | PRV-030 | convention | must not | 0 | 0 | outside | none | no case, no reason |
 | REC-001 | convention | must | 15 | 0 | cases | core | case passes |
-| REC-002 | convention | must | 31 | 1 | cases | core, shell | case passes |
+| REC-002 | convention | must | 32 | 1 | cases | core, shell | case passes |
 | REC-003 | convention | must not | 8 | 0 | cases | core, shell | case passes |
 | REC-004 | convention | must | 5 | 0 | cases | core | case passes |
 | REC-005 | convention | must | 2 | 0 | cases | core | case passes |

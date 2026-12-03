@@ -523,78 +523,99 @@ pub(crate) fn tier(state: &State, route: &Value, c: &Context) -> Result<u8> {
 }
 
 /// A tool's spelling is resolved through the sending instance, even for onward calls.
+fn tool_path<'a>(state: &'a State, sender: &Value, tool: &str) -> Option<&'a Value> {
+    let (local, _) = tool.split_once('.')?;
+    state.objects.iter().find(|p| {
+        p["kind"] == "Conduit"
+            && p["state"] != "retired"
+            && p["state"] != "closed"
+            && !sender.is_null()
+            && access::id(&p["consumer"]) == sender
+            && p.get("local_name")
+                .or_else(|| p["nested"].get("name"))
+                .unwrap_or(&p["name"])
+                == local
+    })
+}
+
+/// REC-002: resolve only through the sender's Conduit and the contracts it names.
+/// The target's Type and its offered operations do not participate.
+pub(crate) fn tool_operation(
+    state: &State,
+    sender: &Value,
+    tool: &str,
+    c: &Context,
+) -> Option<String> {
+    let path = tool_path(state, sender, tool)?;
+    let (_, name) = tool.split_once('.')?;
+    if let Some(op) = path["operations"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .find(|op| {
+            op.rsplit_once('#')
+                .is_some_and(|(address, n)| !address.is_empty() && n == name)
+        })
+    {
+        return Some(op.to_owned());
+    }
+    let mut contracts = if let Some(held) = path.get("held") {
+        json!({"schema_environment":held["environment"],"contract_scope":held["scope"]})
+    } else if path.get("schema_environment").is_some() {
+        json!({"schema_environment":path["schema_environment"],"contract_scope":path["contract_scope"]})
+    } else {
+        json!({"schema_environment":c.core_environment,"contract_scope":"core"})
+    };
+    if let Some(cap) = path["capability"].as_str()
+        && let Ok((env, scope, doc)) = schemas::operation(&contracts, cap, &c.core_package)
+        && doc["kind"] == "Capability"
+    {
+        contracts["contract_scope"] = json!(scope);
+        // Capability members resolve in the Capability's own pinned scope.
+        for member in doc["spec"]["operations"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+            .filter(|member| member.rsplit_once('#').is_some_and(|(_, n)| n == name))
+        {
+            if let Ok((env, scope, op)) = schemas::operation(&contracts, member, &c.core_package)
+                && op["kind"] == "Operation"
+            {
+                return Some(format!("{}#{name}", env.scopes.get(&scope)?.address));
+            }
+        }
+        // Then the package holding that Capability, independent of the target's Type.
+        if let Some(held) = env.scopes.get(&scope)
+            && held
+                .contracts
+                .get(name)
+                .is_some_and(|op| op["kind"] == "Operation")
+        {
+            return Some(format!("{}#{name}", held.address));
+        }
+    }
+    c.core_environment
+        .scopes
+        .values()
+        .find(|scope| scope.address == c.core_package)
+        .filter(|scope| {
+            scope
+                .contracts
+                .get(name)
+                .is_some_and(|op| op["kind"] == "Operation")
+        })
+        .map(|_| c.qualified(name))
+}
+
 pub(crate) fn access_route(state: &State, request: &access::AccessRequest, c: &Context) -> Value {
     let sender = access::established(state, &request.identity).ok();
-    let path = request.tool.split_once('.').and_then(|(local, _)| {
-        state.objects.iter().find(|p| {
-            p["kind"] == "Conduit"
-                && p["state"] != "retired"
-                && sender.is_some_and(|s| access::id(&p["consumer"]) == &s["id"])
-                && p.get("local_name")
-                    .or_else(|| p["nested"].get("name"))
-                    .unwrap_or(&p["name"])
-                    == local
-        })
-    });
-    let operation = path
-        .and_then(|p| {
-            let (_, name) = request.tool.split_once('.')?;
-            // The found Conduit's own listed operation names its package exactly.
-            if let Some(op) = p["operations"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .filter_map(Value::as_str)
-                .find(|op| op.rsplit_once('#').is_some_and(|(_, n)| n == name))
-            {
-                return Some(op.to_owned());
-            }
-            let target =
-                crate::registration::publication_object(access::object(state, &p["target"])?, c)
-                    .ok()?;
-            // Then the Conduit's own Capability, which pins the package of each member exactly.
-            if let Some(cap) = p["capability"].as_str()
-                && let Ok((env, scope, doc)) = schemas::operation(&target, cap, &c.core_package)
-                && doc["kind"] == "Capability"
-                && let Some(held) = env.scopes.get(&scope)
-                && let Some(op) = doc["spec"]["operations"]
-                    .as_array()
-                    .into_iter()
-                    .flatten()
-                    .filter_map(Value::as_str)
-                    .filter_map(|member| {
-                        let (address, n) = member.rsplit_once('#')?;
-                        (n == name).then(|| {
-                            let address = if address.is_empty() {
-                                &held.address
-                            } else {
-                                address
-                            };
-                            format!("{address}#{name}")
-                        })
-                    })
-                    .find(|qualified| {
-                        schemas::operation(&target, qualified, &c.core_package)
-                            .is_ok_and(|(_, _, doc)| doc["kind"] == "Operation")
-                    })
-            {
-                return Some(op);
-            }
-            // Then the target's own contract scope, then the core, independent of publication
-            // and opening; never the environment's order, since packages may share an export name.
-            [format!("#{name}"), c.qualified(name)]
-                .into_iter()
-                .find_map(|reference| {
-                    let (env, scope, doc) =
-                        schemas::operation(&target, &reference, &c.core_package).ok()?;
-                    if doc["kind"] != "Operation" {
-                        return None;
-                    }
-                    Some(format!("{}#{name}", env.scopes.get(&scope)?.address))
-                })
-        })
-        .unwrap_or_else(|| request.tool.clone());
-    json!({"consumer":sender.map(|s| &s["id"]), "tool":request.tool,
+    let sender_id = sender.map(|s| &s["id"]).unwrap_or(&Value::Null);
+    let path = tool_path(state, sender_id, &request.tool);
+    let operation =
+        tool_operation(state, sender_id, &request.tool, c).unwrap_or_else(|| request.tool.clone());
+    json!({"consumer":sender_id, "tool":request.tool,
         "operation":operation, "conduit":path.map(|p| &p["id"]), "target":path.map(|p| &p["target"]), "arguments":request.arguments,
         "serving":request.serving})
 }
@@ -1350,6 +1371,149 @@ pub(crate) mod tests {
             client_capabilities: None,
             sign_in_login: None,
             sign_in_return: None,
+        }
+    }
+
+    #[test]
+    fn refused_request_records_the_operation_its_tool_resolves_to() {
+        let (mut s, c) = inspector_fixture();
+        let mut environment = json!({"scopes":{
+            "implementation":{"address":"example.org/implementation","version":null,
+                "manifest":{"example.org/tracker":"tracker"},"contracts":{}},
+            "tracker":{"address":"example.org/tracker","version":null,"manifest":{},
+                "contracts":{
+                    "working.v1":{"kind":"Capability","spec":{"operations":["#read.v1"]}},
+                    "read.v1":{"kind":"Operation","spec":{}},
+                    "create.v1":{"kind":"Operation","spec":{}}
+                }}
+        }});
+        environment["scopes"]["core"] =
+            serde_json::to_value(&c.core_environment.scopes["core"]).unwrap();
+        item_mut(&mut s, "x")["schema_environment"] = environment.clone();
+        item_mut(&mut s, "x")["contract_scope"] = json!("implementation");
+        item_mut(&mut s, "x")["schema_environment"]["scopes"]["implementation"]["contracts"]["only-target.v1"] =
+            json!({"kind":"Operation","spec":{}});
+        let path = item_mut(&mut s, "v-x");
+        path["schema_environment"] = environment;
+        path["contract_scope"] = json!("implementation");
+        path["capability"] = json!("example.org/tracker#working.v1");
+        path["operations"] = json!(["example.org/tracker#read.v1"]);
+        assert!(tool_operation(&s, &json!("v"), "x.only-target.v1", &c).is_none());
+        for (tool, operation) in [
+            (
+                "x.create.v1",
+                Some("example.org/tracker#create.v1".to_owned()),
+            ),
+            ("x.list.v1", Some(c.qualified("list.v1"))),
+            ("missing.create.v1", None),
+            ("x.unknown.v1", None),
+            ("x.only-target.v1", None),
+        ] {
+            let r = request("v", tool, json!({}));
+            for invoke in [false, true] {
+                let mut t = transition(s.clone());
+                if invoke {
+                    crate::requests::invoke(&mut t, &evidence(), &r, None, &c).unwrap();
+                } else {
+                    access::decide(&mut t, &evidence(), &r, &c).unwrap();
+                }
+                assert!(t.external_intents.is_empty());
+                assert_eq!(t.records.len(), 2);
+                for (record, event) in t.records.iter().zip(["access-decision", "request-ended"]) {
+                    assert_eq!(record["type"], event);
+                    let data = &record["data"];
+                    assert_eq!(data["reason"], "refused");
+                    assert_eq!(data["ruleId"], "ACC-001");
+                    assert_eq!(data["tool"], tool);
+                    assert!(data.get("_resolveOperation").is_none());
+                    assert_eq!(
+                        data.get("operation"),
+                        operation.as_ref().map(|op| json!(op)).as_ref()
+                    );
+                }
+                let diagnostics = if invoke {
+                    &t.reply["error"]["data"]["diagnostics"]
+                } else {
+                    &t.reply["diagnostics"]
+                };
+                assert_eq!(
+                    diagnostics[0]["properties"]["refusal"]["operation"],
+                    operation.as_deref().unwrap_or(tool)
+                );
+            }
+        }
+        for invoke in [false, true] {
+            for (readable, authority_readable) in [(false, false), (true, false), (false, true)] {
+                let mut t = transition(s.clone());
+                let mut r = request("v", "x.create.v1", json!({}));
+                r.readable = readable;
+                r.authority_readable = authority_readable;
+                if invoke {
+                    crate::requests::invoke(&mut t, &evidence(), &r, None, &c).unwrap();
+                } else {
+                    access::decide(&mut t, &evidence(), &r, &c).unwrap();
+                }
+                assert_eq!(t.records.len(), 2);
+                for record in &t.records {
+                    if authority_readable {
+                        assert_eq!(record["data"]["operation"], "example.org/tracker#create.v1");
+                    } else {
+                        assert!(
+                            record["data"].get("operation").is_none(),
+                            "unestablished authority must prevent resolution even when the request is unreadable"
+                        );
+                    }
+                    assert!(record["data"].get("_resolveOperation").is_none());
+                    assert_eq!(
+                        record["data"]["reason"],
+                        if readable { "unavailable" } else { "invalid" }
+                    );
+                    assert_eq!(
+                        record["data"]["ruleId"],
+                        if readable { "ACC-037" } else { "OPS-023" }
+                    );
+                }
+            }
+        }
+        for invoke in [false, true] {
+            let mut stopping = transition(s.clone());
+            stopping.state.stop = Some(crate::stop::StopState::Asked);
+            let r = request("v", "x.create.v1", json!({}));
+            if invoke {
+                crate::requests::invoke(&mut stopping, &evidence(), &r, None, &c).unwrap();
+            } else {
+                assert!(
+                    crate::stop::reject_input(
+                        &mut stopping,
+                        &crate::Input::Access {
+                            evidence: evidence(),
+                            request: r
+                        },
+                        &c,
+                    )
+                    .unwrap()
+                );
+            }
+            assert!(!stopping.records.is_empty());
+            for record in &stopping.records {
+                assert!(
+                    record["data"].get("operation").is_none(),
+                    "OPS-037 must not resolve the tool of a request the engine does not take"
+                );
+                assert!(record["data"].get("_resolveOperation").is_none());
+                assert_eq!(record["data"]["ruleId"], "OPS-037");
+            }
+        }
+        // Root has the same resolution, and target contracts contribute nothing.
+        item_mut(&mut s, "v-x")["consumer"] = json!("root");
+        item_mut(&mut s, "x")["schema_environment"] = json!({});
+        assert_eq!(
+            tool_operation(&s, &json!("root"), "x.create.v1", &c).as_deref(),
+            Some("example.org/tracker#create.v1")
+        );
+        for state in ["closed", "retired"] {
+            item_mut(&mut s, "v-x")["state"] = json!(state);
+            assert!(tool_operation(&s, &json!("root"), "x.create.v1", &c).is_none());
         }
     }
 
@@ -2405,9 +2569,13 @@ pub(crate) mod tests {
             .contracts
             .retain(|name, _| name == "list.v1" || name == "type.v1");
         project.contracts.get_mut("list.v1").unwrap()["spec"]["reservedToRoot"] = json!(true);
+        project.contracts.insert(
+            "cap.v1".into(),
+            json!({"kind":"Capability","spec":{"operations":[]}}),
+        );
         env.scopes.insert("project".into(), project);
         s.objects.push(json!({"kind":"Resource","id":"files","name":"files","from":c.qualified("files"),"type":c.qualified("type.v1"),"state":"ready","config":{},"schema_environment":env,"contract_scope":"project"}));
-        s.objects.push(json!({"kind":"Conduit","id":"agent-files","name":"agent-files","consumer":"agent","target":"files","local_name":"files","state":"ready","open":true,"operations":["example.org/p#list.v1"]}));
+        s.objects.push(json!({"kind":"Conduit","id":"agent-files","name":"agent-files","consumer":"agent","target":"files","local_name":"files","state":"ready","open":true,"operations":["example.org/p#list.v1"],"capability":"example.org/p#cap.v1","schema_environment":env,"contract_scope":"project"}));
         let want = json!("example.org/p#list.v1");
         let r = request("agent", "files.list.v1", json!({}));
         assert_eq!(access_route(&s, &r, &c)["operation"], want);
@@ -2424,8 +2592,8 @@ pub(crate) mod tests {
             t.reply["diagnostics"][0]["properties"]["refusal"]["operation"],
             want
         );
-        // A refusal before selection: the closed Conduit lists no operation, so the spelling
-        // resolves in the target's own contract scope.
+        // A refusal before selection: the unopened Conduit lists no operation, so the
+        // spelling resolves in its Capability's package.
         let path = s
             .objects
             .iter_mut()
@@ -2475,7 +2643,7 @@ pub(crate) mod tests {
         let target = json!({"schema_environment":env,"contract_scope":"adapter"});
         assert!(schemas::operation(&target, "example.org/dep#fetch.v1", &c.core_package).is_ok());
         s.objects.push(json!({"kind":"Resource","id":"files","name":"files","from":c.qualified("files"),"type":c.qualified("type.v1"),"state":"ready","config":{},"schema_environment":env,"contract_scope":"adapter"}));
-        s.objects.push(json!({"kind":"Conduit","id":"agent-files","name":"agent-files","consumer":"agent","target":"files","local_name":"files","state":"ready","open":false,"capability":"example.org/adapter#cap.v1","operations":[]}));
+        s.objects.push(json!({"kind":"Conduit","id":"agent-files","name":"agent-files","consumer":"agent","target":"files","local_name":"files","state":"ready","open":false,"capability":"example.org/adapter#cap.v1","operations":[],"schema_environment":env,"contract_scope":"adapter"}));
         let r = request("agent", "files.fetch.v1", json!({}));
         assert_eq!(
             access_route(&s, &r, &c)["operation"],

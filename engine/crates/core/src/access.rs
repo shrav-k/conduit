@@ -1429,6 +1429,10 @@ pub(crate) fn decide(
             data[key] = value.clone();
         }
     }
+    // OPS-023 can report invalid while ACC-037's condition still forbids resolution.
+    if data.get("operation").is_none_or(Value::is_null) {
+        data["_resolveOperation"] = json!(request.authority_readable);
+    }
     if let Some(serving) = &request.serving {
         data["serving"] = json!(serving);
     }

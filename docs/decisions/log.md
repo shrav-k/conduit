@@ -1812,3 +1812,65 @@ Owner's words: order 431 (a tracker contract and a Linear provider): how the gen
 Lands in: order 431: new packages `tracker` and `linear` at 0.1.0, for general use, their READMEs saying they are qualified against a stand-in only until the live run; S2's packages, tests and marking stay as they are
 
 Status: accepted, not done (order 431)
+
+## DEC-217, 2026-12-02, the second contributor's app plugs into his own engine
+
+Owner's words: when the second contributor's app plugs into an engine, which engine and under what identity, with the options his own engine (Recommended), a demo engine on this Mac, or the owner's engine under an Interface of its own -> "His own engine (Recommended)"
+
+Lands in: the second contributor's app connects, as a client, to an engine he runs himself (DEC-087, DEC-122); the preparation for his client UI's alpha
+
+Status: accepted, not done (his app has not yet connected)
+
+## DEC-218, 2026-12-02, the second contributor's UI is tested on this machine against the dogfood engine
+
+Owner's words: unprompted, after the coordinator began a separate demo engine so that his UI could not reach the live one, citing DEC-122 -> "We will also be using his repo to test his ui on this machine"; then -> "It's ok if it connects to this dogfood engine and services, that's a good test"
+
+Bears on DEC-122, whose words are "Their own accounts only (Recommended)" and which lands as "a contributor's Agents never name a login Resource of the owner's accounts; they name logins of the contributor's own accounts". The owner's words above do not change it.
+
+Coordinator's reading, not the owner's words: the owner runs the second contributor's UI on this machine as a client of the owner's own engine; this gives the second contributor no remote use of the owner's logins, and DEC-122 stands for his Agents.
+
+Lands in: the trial of his UI on this machine against experiment 028's engine and its services
+
+Status: accepted, not done (the trial has not run)
+
+## DEC-219, 2026-12-02, the dogfood work is tracked through the second contributor's UI too
+
+Owner's words: unprompted -> "I want to track our dogfood work through his ui also"
+
+Lands in: order 433: the tracking that DEC-215 moves to the tracker is read and worked through the second contributor's UI as well
+
+Status: accepted, not done (order 433)
+
+## DEC-220, 2026-12-02, the dogfood engine's re-pin is planned, and Linear comes after the UI
+
+Owner's words: the re-pin of the dogfood engine and the Linear key, asked as "say the word on the re-pin; the key is yours to place" -> "Plan around the re-pin, we don't need linear before the ui, in fact linear will be a good test of the ui and whether we can add and create new resources and pools. Hopefully I can provide the linear api key directly through the ui"
+
+Lands in: the dogfood engine is re-pinned to main by a dated amendment of experiment 028, as under DEC-213 (DEC-143's gate); the Linear work (order 433) comes after the UI and tests it, adding and creating the tracker's Resources and Pools through it
+
+Coordinator's note: SEC-001, SEC-007 and SEC-008 as written make a secret field a reference to a Resource, never a value written in, so entering the key's value through a client is not decided here and waits for a ruling.
+
+Status: accepted, not done (no re-pin yet; order 433)
+
+## DEC-221, 2026-12-02, the stalled call of order 431b is ended, once
+
+Owner's words: order 431b's stalled build turn: may the coordinator end the one stalled call so that it can be dispatched again (Recommended: yes), and is the Mac staying plugged in -> "Yes end the stalled call, Mac is plugged in now"
+
+Lands in: a one-off: the coordinator ended that one `conduit call`, and the turn was dispatched again (order 431b's Record); the standing rule that the coordinator never ends a running `conduit call` is unchanged
+
+Status: accepted, done (the call ended on 2026-12-02)
+
+## DEC-222, 2026-12-02, the tracker's templates gain scope inputs
+
+Owner's words: order 431b's first finding, that the tracker package's templates declare no inputs, so that a Conduit made from `#work` cannot carry the issue scope (INS-001, INS-003), with the options a later order gives the templates scope inputs (Recommended), or local templates become the documented pattern -> "1. Let's try your recommendation"
+
+Lands in: order 436: the tracker's `work` template takes the scope of `issue-scope.v1` as inputs, and `read` and `answer` as the owner rules on order 436's question, in a new version of the package, with `linear`'s pin moved; the engine's tracker test uses the package's own template
+
+Status: accepted, not done (order 436)
+
+## DEC-223, 2026-12-02, a refusal before dispatch records the operation its tool's name resolves to
+
+Owner's words: order 431b's second finding, that the record of a refusal before dispatch (ACC-001) holds the tool but no operation, with the options the engine records the operation the tool's name resolves to, with a vector (Recommended), or the spec says such a refusal records only the tool -> "2. Again as you recommend"
+
+Lands in: order 437: REC-002 says which records of a request that was not dispatched hold the operation; the engine records it wherever the tool's name resolves to one; a conformance case
+
+Status: accepted, not done (order 437)

@@ -27,7 +27,7 @@ Statuses are `built` (in use), `partial` (in use with a named piece still to bui
 | [engine-loader](../engine/crates/loader/AGENTS.md) | `engine/crates/loader` | crate | core | built | `conduit-loader` | `promises`, `core-package` |
 | [engine-model-check](../engine/crates/model-check/AGENTS.md) | `engine/crates/model-check` | crate | core | built | `conduit-model-check` | `conduit-core`, `conduit-conformance` |
 | [engine-shell](../engine/crates/shell/AGENTS.md) | `engine/crates/shell` | crate | core | partial | `conduit-shell`, `conduit` | `conduit-core`, `conduit-loader`, `promises`, `core-package`, `cases` |
-| [experiments](../experiments/AGENTS.md) | `experiments` | evidence | coordinator | partial | `s2-linear-stub` | `conduit-core`, `conduit-loader`, `promises`, `core-package`, `cases` |
+| [experiments](../experiments/AGENTS.md) | `experiments` | evidence | coordinator | partial | `s2-linear-stub` | `conduit-core`, `conduit-shell`, `conduit-loader`, `promises`, `core-package`, `cases` |
 | [packages](../packages/AGENTS.md) | `packages` | group | packages | built |  |  |
 | [agent-claude-code](../packages/agent-claude-code/AGENTS.md) | `packages/agent-claude-code` | package | packages | built | `example.org/conduit/agent-claude-code` | `core-package` |
 | [agent-codex](../packages/agent-codex/AGENTS.md) | `packages/agent-codex` | package | packages | built | `example.org/conduit/agent-codex` | `core-package` |

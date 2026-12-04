@@ -1,0 +1,18 @@
+[package]
+name = "root-adopts-probe"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[lib]
+doctest = false
+
+[[bin]]
+name = "adopt-probe"
+path = "src/main.rs"
+
+[dependencies]
+conduit-shell = { path = "../../../engine/crates/shell" }
+conduit-core = { path = "../../../engine/crates/core" }
+serde_json = "=1.0.154"
+tempfile = "=3.27.0"

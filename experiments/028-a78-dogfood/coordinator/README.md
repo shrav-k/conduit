@@ -1,6 +1,7 @@
 # The coordinator's Rust tooling
 
-The coordinator's `wo queue` and `wo status` tooling lives here, inside experiment 028
+The coordinator's `wo queue`, `wo status` and `wo engine status` tooling lives here, inside
+experiment 028
 ([DEC-174](../../../docs/decisions/log.md#dec-174-2026-11-23-the-coordinators-rust-tooling-lives-in-experiment-028)),
 and is Rust (DEC-132). Work order 401 made it, and order 401b added the merges of a stopped
 rebase's prose and changelog and the fragment step. The crate is `a78-coordinator`, edition 2024
@@ -257,6 +258,7 @@ nothing expands `~` or a variable.
 | `pr_footer` | Text after each pull request's body |
 | `trailers` | The trailer lines' prefixes, at least one |
 | `legacy_lock` | Optional: the stopgap's lock directory |
+| `engine` | Optional object: required absolute `pin` file path and optional absolute `backups` directory path; used only by `wo engine status` |
 | `status` | Optional object: optional absolute `turns` and `drafts` directories, and optional `gate_caches` list of absolute target-cache directories; used only by `wo status` |
 
 A message is well formed when it meets all of these:
@@ -288,6 +290,10 @@ An example, every value a placeholder:
   "pr_footer": "<text after each pull request's body>",
   "trailers": ["<a trailer line's prefix>"],
   "legacy_lock": "<absolute path of the kit's lock directory>",
+  "engine": {
+    "pin": "<absolute path of the engine pin file>",
+    "backups": "<absolute path of the backups directory>"
+  },
   "status": {
     "turns": "<absolute path of the turn files' directory>",
     "drafts": "<absolute path of the drafts' directory>",
@@ -459,3 +465,136 @@ Exit 0 means every configured source was read; exit 1 means at least one could n
 exit 2 is a usage or configuration error. Handoff files remain in use: this command does not yet
 read the engine's store. Their retirement still requires that follow-up and DEC-183's second
 cold dry run from main alone.
+
+## `wo engine status`
+
+`wo engine status --config FILE [--json]` compares the engine's recorded pin with the clone's
+last-fetched `REMOTE/BASE`. It reads the same configuration as `wo queue` and `wo status`, with
+the same required keys and refusals. The optional `engine` object above requires `pin`, an
+absolute file path, and accepts `backups`, an optional absolute directory path. Unknown keys
+are refused. Without `engine`, this command exits 2 saying `engine is not configured`;
+`wo queue` and `wo status` continue to work and ignore it. `wo engine` without `status`, or
+with another word, is a usage error. `wo --help` lists the command. A malformed `engine` object
+is refused by every `wo` command that reads configuration, as any configuration error is.
+
+It creates, writes, truncates, renames or removes nothing, opens nothing for writing and takes
+no lock. It starts only git, with the queue's fixed options and environment without adding the
+configured identity, and `--no-optional-locks`. It never fetches: the comparison uses the remote
+tracking ref as last fetched, even if the remote has since moved.
+
+### The pin and the comparison
+
+The pin is one JSON object. Every field below is required, and unknown fields are refused:
+
+| Field | Holds |
+| --- | --- |
+| `format` | The number `1` |
+| `commit` | The full 40-character hexadecimal commit the engine was built from |
+| `serving_since` | When that build began serving, UTC RFC 3339: `YYYY-MM-DDTHH:MM:SS[.fraction]Z`, with a real calendar date and time; details below |
+| `previous` | The full 40-character commit of the previous build, or null |
+| `backup` | The name of the backup taken just before the switch to `commit`, under `engine.backups`; it would restore the store for `previous` and says nothing about a backup for a later update. One nonempty path component, with no `/`, neither `.` nor `..`, or null |
+
+In `serving_since`, the separator may be uppercase `T` or lowercase `t`; the final `Z` must
+be uppercase. Fractional seconds are optional and, when present, have a period followed by one
+or more digits. The four-digit year and calendar date must be valid; hours are 00–23 and minutes
+00–59. Seconds are 00–59, or 60 only at 23:59 on June 30 or December 31. The recorded spelling
+is printed unchanged, unlike `main`'s timestamp, which uses uppercase `T` and whole seconds.
+An impossible date or time reports `serving_since is not a real UTC date and time`; malformed
+timestamp spelling reports `serving_since must be UTC RFC 3339 with Z`.
+
+A missing or malformed pin is `could not read`, naming its rule. Invalid JSON reports only the
+parser's line and column, without file excerpts. With a backup name and `engine.backups`, the backup state is `present` when the named child is a directory, otherwise
+`missing`. Without the directory configuration it is `not checked`; a null backup is `none`.
+
+`main` uses the same code and output as `wo status`: the fetched commit and `FETCH_HEAD`'s
+modification time. The behind count is `git rev-list --first-parent PIN..REMOTE/BASE`, newest
+first. A pin the clone does not hold, or that is not an ancestor of that fetched commit, makes
+`behind` unreadable, saying which. A missing fetch timestamp still leaves the commit available
+for comparison. Independent sources and readable merge flags remain in the output after an error.
+`behind` cannot be read when the pin or `main`'s commit cannot be read, saying which; an ancestry
+check that git cannot complete also makes it unreadable. Then neither `merge` nor `flags:` lines
+print, and JSON `count` and `merges` are absent.
+
+### An order's flag
+
+The subject rule is shared with `wo status`: a work order's subject begins `Work order ID:` or
+`Work order ID,`, with a digit-leading ID; a final `(#N)` gives its pull request number. For each
+such commit, git reads the single `docs/work-orders/ID-*.md` held by that commit, never the current
+head's copy. Within `## What follows`, ending at the next line beginning `## `, an author writes:
+
+```text
+- **Engine update:** none.
+```
+
+The prefix is exact, followed by one of these words and a period; text after the period is allowed:
+
+- `none`: the merge changes nothing the engine in use runs.
+- `needed`: it changes what the engine does, which the engine lacks until updated.
+- `one-way`: a build before it cannot read the store a build after it writes, so an update across
+  it cannot be undone without a backup taken before that update.
+
+No such line gives `unflagged`. Two or more such lines, an unknown word or a missing period,
+no single order text, and an unreadable commit subject give `could not read`, naming the cause.
+A subject naming no order is `not an order`. Orders from 438 onward carry the line; older merged texts stay unchanged and
+are `unflagged` when they have no line.
+
+Each flag word is the order author's own statement, unchecked against the change. `unflagged`
+and `not an order` say nothing either way about the engine; a person must inspect those commits,
+and they get no `merge` line. Exit 100 means only that commits are behind, not that an update is
+needed, even when every flag is `none`: read the `flags:` line. Backup state never changes the
+exit status.
+
+### Text and JSON output
+
+Each line begins with its source's name and a colon, in this order. `C` is a full commit and `T`
+is UTC RFC 3339. `C|none` and the backup alternatives below denote choices. The ` (#N)` suffix
+is omitted without a pull request number. Merge lines appear only for `one-way`, `needed` and
+unreadable flags, newest first; the flags summary counts every commit in a readable range.
+
+```text
+engine: running C since T; previous C|none; backup NAME present|missing|not checked|none
+engine: could not read: WHY
+main: C last fetched T
+main: C last fetched: could not read: WHY
+main: could not read: WHY
+behind: up to date
+behind: N commits since the running build
+behind: could not read: WHY
+merge ID C (#N): one-way|needed
+merge ID C (#N): could not read: WHY
+flags: A one-way, B needed, C none, D unflagged, E not an order, F could not read
+```
+
+A null backup prints `backup none`, without a name. An unknown merge ID prints `-`. Reasons are
+limited to 200 characters after path protection. No output line holds an absolute path: the pin and backups directory are named
+`engine.pin` and `engine.backups`, configured paths use their keys, and other absolute paths
+become `<path>` through the shared `wo status` redaction. No file contents are printed beyond
+the pin's fields and the flag's word; explanations following a flag stay out of output.
+
+`--json` prints exactly one JSON object on standard output, with these members. Each has
+`source`, `read` (true or false) and `why` (null when read):
+
+| Member | `source` | Additional fields |
+| --- | --- | --- |
+| `engine` | `engine.pin` | The pin's five fields and `backup_state`: `present`, `missing`, `not checked` or `none` |
+| `main` | `git rev-parse` | The same member as `wo status`, including its partial timestamp error form |
+| `behind` | `git rev-list --first-parent` | `count` and `merges`, every commit in the range, newest first; each has `commit`, `id` (or null), `pr` (or null), `flag` and `why` |
+
+A merge flag is `one-way`, `needed`, `none`, `unflagged`, `not an order` or `could not read`.
+A failed flag makes `behind.read` false but retains the count and every merge; its reason is
+`git rev-list --first-parent: one or more merge flags could not be read`. A failed range has no
+count or merges. A wholly unreadable pin or main source retains only its source metadata.
+
+| Exit | When |
+| --- | --- |
+| 0 | Every source and flag was read, and the pin is up to date |
+| 1 | Any source or merge flag could not be read, even when behind |
+| 2 | A usage or configuration error, including no configured engine |
+| 100 | Every source and flag was read, and one or more commits are behind |
+
+The pin is a record, not proof of which process serves. This command reads no process, store,
+`context.json` or backup contents; it checks only whether a named backup directory exists.
+It builds no release, rehearses no update, stops or starts no engine, and takes, restores or rolls
+back no backup. It writes no pin and provides no pin-writing command. Until a later update order
+writes it, the coordinator writes the pin by hand at each re-pin. `wo status` gains no engine
+line, and handoff-file retirement still requires DEC-183's remaining work.

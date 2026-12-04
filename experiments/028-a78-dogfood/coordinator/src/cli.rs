@@ -18,18 +18,19 @@ pub const USAGE: &str = "\
 usage: wo queue add NAME [--onto COMMIT] [--after NAME]... --config FILE
        wo queue run [--no-wait] --config FILE
        wo queue status --config FILE
-       wo queue retry NAME --config FILE\n       wo status --config FILE [--json]";
+       wo queue retry NAME --config FILE\n       wo status --config FILE [--json]\n       wo engine status --config FILE [--json]";
 
 /// Runs `wo` with its arguments, less the program's name; returns the exit status.
 pub fn main(args: &[String]) -> i32 {
     match args.first().map(String::as_str) {
         Some("queue") => queue(&args[1..]),
         Some("status") => live_status(&args[1..]),
+        Some("engine") => engine_status(&args[1..]),
         Some("--help" | "-h" | "help") => {
             println!("{USAGE}");
             EXIT_OK
         }
-        _ => usage("the first argument is not `queue` or `status`"),
+        _ => usage("the first argument is not `queue`, `status` or `engine`"),
     }
 }
 
@@ -298,6 +299,43 @@ fn live_status(rest: &[String]) -> i32 {
         Err(why) => {
             let why = why.replace(path.to_string_lossy().as_ref(), "--config");
             eprintln!("wo status: {}", crate::status::safe_error(&why));
+            EXIT_USAGE
+        }
+    }
+}
+
+fn engine_status(rest: &[String]) -> i32 {
+    if rest.first().map(String::as_str) != Some("status") {
+        return usage("wo engine needs status");
+    }
+    let mut config = None;
+    let mut json = false;
+    let mut args = rest[1..].iter();
+    while let Some(arg) = args.next() {
+        match arg.as_str() {
+            "--config" => match args.next() {
+                Some(value) => config = Some(PathBuf::from(value)),
+                None => return usage("--config needs a value"),
+            },
+            "--json" => json = true,
+            _ => return usage("wo engine status takes only --config FILE and --json"),
+        }
+    }
+    let Some(path) = config else {
+        return usage("--config FILE is required");
+    };
+    match config::load(&path) {
+        Ok(config) if config.engine.is_none() => {
+            eprintln!("wo engine status: engine is not configured");
+            EXIT_USAGE
+        }
+        Ok(config) => crate::engine::run(&config, json),
+        Err(why) => {
+            let why = why.replace(path.to_string_lossy().as_ref(), "--config");
+            eprintln!(
+                "wo engine status: {}",
+                crate::cut(&crate::status::safe_error(&why), 200)
+            );
             EXIT_USAGE
         }
     }

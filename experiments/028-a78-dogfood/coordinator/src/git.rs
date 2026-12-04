@@ -143,6 +143,46 @@ impl<'a> Git<'a> {
         }
     }
 
+    /// Commits after a pin along the base's first-parent line, newest first.
+    pub fn first_parent_since(&self, pin: &str, base: &str) -> Result<Vec<String>, String> {
+        Ok(self
+            .text(&[
+                "rev-list",
+                "--first-parent",
+                &format!("{pin}..{base}"),
+                "--",
+            ])?
+            .lines()
+            .map(str::to_owned)
+            .collect())
+    }
+
+    /// A commit's subject, without the rest of its message.
+    pub fn subject(&self, commit: &str) -> Result<String, String> {
+        self.text(&["show", "-s", "--format=%s", commit, "--"])
+    }
+
+    /// The single order text held at this commit; never consults a working tree.
+    pub fn order_text_at(&self, commit: &str, id: &str) -> Result<String, String> {
+        let listing = self.text(&["ls-tree", "-z", commit, "--", crate::order_text::ORDERS])?;
+        let prefix = format!("{}{id}-", crate::order_text::ORDERS);
+        let paths: Vec<_> = listing
+            .split('\0')
+            .filter_map(|item| {
+                let (meta, path) = item.split_once('\t')?;
+                (meta.contains(" blob ") && path.starts_with(&prefix) && path.ends_with(".md"))
+                    .then_some(path)
+            })
+            .collect();
+        match paths.as_slice() {
+            [path] => self
+                .blob(commit, path)?
+                .ok_or_else(|| "order text is missing".into()),
+            [] => Err("no single order text: none at the merge commit".into()),
+            _ => Err("no single order text: multiple texts at the merge commit".into()),
+        }
+    }
+
     /// The paths `git status` reports, untracked ones included, as `XY path` lines.
     pub fn status_lines(&self) -> Result<Vec<String>, String> {
         let finished = self.run(&[

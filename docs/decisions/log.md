@@ -1882,3 +1882,15 @@ Owner's words: on 2026-12-02 -> "Plan around the re-pin" (DEC-220); on 2026-12-0
 Lands in: experiment 028's amendment of 2026-12-03: the store backed up and the records exported, the engine rebuilt at main 266f3067 and restarted; the amendment records it after the move (DEC-143, as under DEC-213)
 
 Status: accepted, done (the amendment of 2026-12-03)
+
+## DEC-225, 2026-12-03, orders 438 and 439 are dispatched, with the probe in the register as experiment 034
+
+Owner's words: whether orders 438 (the status command and pin file) and 439 (the probe) should be dispatched now, including adding the probe to the experiment register as experiment 034 -> "dispatch now"
+
+Lands in: orders 438 and 439, dispatched on 2026-12-03; the probe as the roadmap's row A91, in `experiments/034-root-adopts-operations`
+
+Coordinator's reading, open to the owner's strike: the answer chooses none of the three ways an older store may gain root's two client operations (adopt, migrate, add at start), sets no update strategy for the engine, and does not apply the adopt path to the dogfood store, which needs the owner's word and a dated amendment of experiment 028.
+
+What followed, as the orders' Records state it: order 438 merged as bb246f15; order 439 merged as 53c0bacf, and answered its Q1, root gains the two operations by registering and opening a Conduit of its own, which publishes `clients.admit-client.v1` and `clients.remove-client.v1`, but not its Q2: the double did not load (SCH-001).
+
+Status: accepted, done (orders 438, #665, and 439, #666)

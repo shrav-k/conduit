@@ -1678,6 +1678,58 @@ fn admission_single_use_report_spent_once() {
 }
 
 #[test]
+fn removed_client_cannot_dispatch_after_admission_wait() {
+    for plain in [true, false] {
+        let time = "2026-11-21T13:01:00Z";
+        let mut s = GuardScenario::new(guarded());
+        let root = subject(&s.state, "Interface", "root")["id"].clone();
+        let client = json!({"id":"app-client","name":"app"});
+        s.state
+            .objects
+            .iter_mut()
+            .find(|o| o["id"] == root)
+            .unwrap()["_clients"] = json!([client]);
+        let e = s.evidence(time);
+        let pending = step(&s.state, serde_json::from_value(json!({
+            "kind":"invoke", "evidence":{"time":e.time,"ids":e.ids,"revisions":e.revisions,"suffixes":e.suffixes}, "request":{
+                "identity":{"kind":"instance","id":root,"client":client},
+                "tool":"call-a.turn.v1","arguments":{}
+            }
+        })).unwrap(), &s.c).unwrap();
+        let (a, k) = waiting(&pending);
+        s.state = pending.state;
+        // Exercise both release routes: direct dispatch and discovery first.
+        s.state
+            .invocations
+            .iter_mut()
+            .find(|v| v["id"] == a)
+            .unwrap()["plain"] = json!(plain);
+        s.state
+            .objects
+            .iter_mut()
+            .find(|o| o["id"] == root)
+            .unwrap()["_clients"] = json!([]);
+        s.discover_ask(&k, time);
+        let ended = s.finish(
+            &k,
+            time,
+            result("succeeded", json!({"admission":report_one()})),
+        );
+        assert_eq!(ended.external_intents.len(), 0);
+        let end = ended
+            .records
+            .iter()
+            .find(|r| r["type"] == "request-ended" && r["data"]["invocation"] == a)
+            .unwrap();
+        assert_eq!(end["data"]["reason"], "refused");
+        assert_eq!(end["data"]["ruleId"], "IFC-022");
+        assert!(end["data"].get("caller").is_none());
+        assert!(end["data"].get("client").is_none());
+        assert!(ended.request_replies.iter().any(|r| r.invocation == a));
+    }
+}
+
+#[test]
 fn admission_wait_checks_dispatch_once() {
     let time = "2026-11-21T13:01:00Z";
     let mut s = GuardScenario::new(guarded());

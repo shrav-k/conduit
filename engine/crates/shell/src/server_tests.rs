@@ -1266,6 +1266,86 @@ fn scan_sign_in_store(authority: &Path, directory: &Path, markers: &[&str]) {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn sign_in_retry_is_bound_to_the_authenticated_client() {
+    let temp = temporary();
+    let case = repository().join("conformance/conventions/requests/sign-in-hold");
+    let shell = Arc::new(fixed_case_shell(temp.path(), &case, 11));
+    let helper = sign_in_root_token(&shell, temp.path());
+    let mut proofs = Vec::new();
+    for name in ["app-a", "app-b"] {
+        let reply = shell
+            .submit(
+                json!({"kind":"invoke","request":{
+                    "identity":{"kind":"instance","id":actor(&shell,"root")},
+                    "tool":"management.admit-client.v1","arguments":{"interface":"root","name":name}
+                }}),
+                &MissingExecutor,
+            )
+            .unwrap();
+        assert!(
+            reply["isError"] == false,
+            "test client admission must succeed"
+        );
+        let file = reply["structuredContent"]["file"].as_str().unwrap();
+        proofs.push(std::fs::read_to_string(temp.path().join(file)).unwrap());
+    }
+    let script = Arc::new(SignInScript::new(&shell, false));
+    let stop = CancellationToken::new();
+    let task = script.serve(&shell, &stop).await;
+    let owner = url_client(
+        &shell.config.engine_url,
+        &proofs[0],
+        &shell.context.meta_prefix,
+    )
+    .await;
+    let other = url_client(
+        &shell.config.engine_url,
+        &proofs[1],
+        &shell.context.meta_prefix,
+    )
+    .await;
+    let root = url_client(
+        &shell.config.engine_url,
+        &helper,
+        &shell.context.meta_prefix,
+    )
+    .await;
+    let first = sign_in_prompt(
+        owner.call_tool_once(sign_in_request()).await,
+        "client sign-in",
+    );
+    for stranger in [&other, &root] {
+        let response = stranger
+            .call_tool_once(sign_in_retry(&first, "accept"))
+            .await;
+        assert!(
+            matches!(response, Err(rmcp::ServiceError::McpError(ref e))
+            if e.data.as_ref().is_some_and(|d| d["diagnostics"][0]["ruleId"] == "IFC-049")),
+            "another principal must not consume the request state"
+        );
+    }
+    let second = sign_in_prompt(
+        owner.call_tool_once(sign_in_retry(&first, "accept")).await,
+        "rightful retry",
+    );
+    assert!(first["requestState"] != second["requestState"]);
+    // Finish the scripted login so shutdown need not wait for a pending sign-in.
+    *script.account.lock().unwrap() = json!("primary-account");
+    let reply = sign_in_reply(
+        owner.call_tool_once(sign_in_retry(&second, "accept")).await,
+        "rightful completion",
+    );
+    assert!(
+        matches!(reply, CallToolResponse::Complete(ref result) if result.is_error != Some(true))
+    );
+    owner.cancel().await.unwrap();
+    other.cancel().await.unwrap();
+    root.cancel().await.unwrap();
+    stop.cancel();
+    task.await.unwrap().unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn sign_in_relays_through_the_interface_and_polls_to_signed_in() {
     let temp = temporary();
     let case = repository().join("conformance/conventions/requests/sign-in-hold");
@@ -2950,7 +3030,7 @@ async fn forged_retry_state_is_refused_and_recorded() {
     for (with_responses, text, added) in [
         (
             true,
-            "requestState is not one this engine issued to this Interface: it was altered, issued to another Interface, or forgotten at a restart",
+            "requestState is not one this engine issued to this Interface and client: it was altered, issued to another Interface or client, or forgotten at a restart",
             1,
         ),
         (

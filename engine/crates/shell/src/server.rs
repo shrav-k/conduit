@@ -71,17 +71,34 @@ pub(crate) const UNFINISHED_ENGINE_OPERATIONS: [(&str, &str); 3] = [
     ("request-access.v1", "DEC-064"),
     ("withdraw-access-request.v1", "DEC-064"),
 ];
-fn instance(id: &str) -> Value {
-    json!({"kind":"instance","id":id})
+fn instance(identity: &Authenticated) -> Value {
+    let mut value = json!({"kind":"instance","id":identity.id});
+    if let Some(client) = &identity.client {
+        value["client"] = json!(client);
+    }
+    value
+}
+fn relay_owner(identity: &Authenticated) -> String {
+    // IFC-049 binds state to the Interface and client ID, or no client. A JSON
+    // pair is unambiguous even if an identifier contains punctuation.
+    json!([
+        identity.id,
+        identity.client.as_ref().map(|client| &client.id)
+    ])
+    .to_string()
 }
 fn reference(value: &Value) -> &Value {
     value.get("id").unwrap_or(value)
 }
-async fn instance_exists(shell: Arc<Shell>, identity: String) -> Result<bool> {
+async fn instance_exists(shell: Arc<Shell>, identity: Authenticated) -> Result<bool> {
     tokio::task::spawn_blocking(move || {
-        shell
-            .state()
-            .map(|s| s.objects.iter().any(|o| o["id"] == identity))
+        shell.state().map(|s| {
+            Identity::Instance {
+                id: identity.id,
+                client: identity.client,
+            }
+            .is_current(&s)
+        })
     })
     .await
     .map_err(|_| "instance observation task failed".to_string())?
@@ -183,6 +200,12 @@ struct AdmissionTimers {
     shutdown: CancellationToken,
 }
 
+#[cfg(test)]
+pub(crate) struct SubscriptionGate {
+    pub arrived: tokio::sync::oneshot::Sender<()>,
+    pub resume: tokio::sync::oneshot::Receiver<()>,
+}
+
 pub struct ServingExecutor {
     inner: Arc<dyn Executor>,
     changes: broadcast::Sender<String>,
@@ -192,6 +215,8 @@ pub struct ServingExecutor {
     stop_finished: watch::Sender<Option<Result<()>>>,
     #[cfg(test)]
     pub(crate) sign_in_wait_limit: Option<chrono::TimeDelta>,
+    #[cfg(test)]
+    pub(crate) subscription_gate: Mutex<Option<SubscriptionGate>>,
 }
 impl ServingExecutor {
     pub fn new(inner: Arc<dyn Executor>) -> Self {
@@ -204,6 +229,18 @@ impl ServingExecutor {
             stop_finished: watch::channel(None).0,
             #[cfg(test)]
             sign_in_wait_limit: None,
+            #[cfg(test)]
+            subscription_gate: Mutex::new(None),
+        }
+    }
+}
+#[cfg(test)]
+impl ServingExecutor {
+    async fn before_subscription(&self) {
+        let gate = self.subscription_gate.lock().unwrap().take();
+        if let Some(gate) = gate {
+            let _ = gate.arrived.send(());
+            let _ = gate.resume.await;
         }
     }
 }
@@ -283,8 +320,11 @@ impl Executor for ServingExecutor {
         Ok(())
     }
 }
-#[derive(Clone)]
-struct Authenticated(String);
+#[derive(Clone, PartialEq, Eq)]
+struct Authenticated {
+    id: String,
+    client: Option<conduit_core::access::Client>,
+}
 #[derive(Clone, Default)]
 struct Audit(Arc<AtomicU8>);
 #[derive(Clone)]
@@ -305,7 +345,7 @@ struct Handler {
     executor: Arc<ServingExecutor>,
     shutdown: CancellationToken,
     responses: Arc<AtomicUsize>,
-    sessions: Arc<Mutex<BTreeMap<String, String>>>,
+    sessions: Arc<Mutex<BTreeMap<String, Authenticated>>>,
     session_manager: Arc<LocalSessionManager>,
     relay: Arc<Mutex<relay::States>>,
     https: bool,
@@ -325,12 +365,12 @@ impl Handler {
     fn identity(
         &self,
         context: &RequestContext<RoleServer>,
-    ) -> std::result::Result<String, ErrorData> {
+    ) -> std::result::Result<Authenticated, ErrorData> {
         context
             .extensions
             .get::<Parts>()
             .and_then(|p| p.extensions.get::<Authenticated>())
-            .map(|a| a.0.clone())
+            .cloned()
             .ok_or_else(|| internal("missing authenticated request context"))
     }
     fn handled(&self, context: &RequestContext<RoleServer>) {
@@ -348,6 +388,7 @@ struct Pending {
     shell: Arc<Shell>,
     executor: Arc<ServingExecutor>,
     ticket: Ticket,
+    identity: Authenticated,
 }
 impl Drop for Pending {
     fn drop(&mut self) {
@@ -356,14 +397,30 @@ impl Drop for Pending {
         {
             let shell = self.shell.clone();
             let executor = self.executor.clone();
+            let identity = self.identity.clone();
             tokio::task::spawn_blocking(move || {
-                shell.begin(
-                    json!({"kind":"cancel","invocation":invocation}),
-                    executor.as_ref(),
-                )
+                if revoked_client(&shell, &identity) {
+                    return Ok(());
+                }
+                shell
+                    .begin(
+                        json!({"kind":"cancel","invocation":invocation}),
+                        executor.as_ref(),
+                    )
+                    .map(|_| ())
             });
         }
     }
+}
+fn revoked_client(shell: &Shell, identity: &Authenticated) -> bool {
+    identity.client.is_some()
+        && shell.state().is_ok_and(|state| {
+            !Identity::Instance {
+                id: identity.id.clone(),
+                client: identity.client.clone(),
+            }
+            .is_current(&state)
+        })
 }
 pub(crate) fn end_sign_in_wait_at(
     shell: Arc<Shell>,
@@ -426,7 +483,18 @@ impl ServerHandler for Handler {
                 .clone();
             let manager = self.session_manager.clone();
             let sessions = self.sessions.clone();
+            #[cfg(test)]
+            self.executor.before_subscription().await;
             let mut changes = self.executor.changes.subscribe();
+            if !instance_exists(self.shell.clone(), identity.clone())
+                .await
+                .map_err(internal)?
+            {
+                return Err(ErrorData::invalid_request(
+                    "Interface or client admission ended under IFC-022",
+                    None,
+                ));
+            }
             let peer = context.peer;
             let shutdown = self.shutdown.clone();
             let shell = self.shell.clone();
@@ -435,7 +503,7 @@ impl ServerHandler for Handler {
                     tokio::select! {
                         _=shutdown.cancelled()=>break,
                         event=changes.recv()=>match event {
-                            Ok(id) if id == identity => {
+                            Ok(id) if id == identity.id => {
                                 let exists = instance_exists(shell.clone(), identity.clone()).await.unwrap_or(false);
                                 if !exists {
                                     let session = binding.wait_for(Option::is_some).await.ok().and_then(|value| value.clone());
@@ -499,13 +567,21 @@ impl ServerHandler for Handler {
     }
     async fn listen(&self, context: SubscriptionContext) -> std::result::Result<(), ErrorData> {
         let identity = self.identity(context.request_context())?;
+        #[cfg(test)]
+        self.executor.before_subscription().await;
         let mut changes = self.executor.changes.subscribe();
+        if !instance_exists(self.shell.clone(), identity.clone())
+            .await
+            .map_err(internal)?
+        {
+            return Ok(());
+        }
         loop {
             tokio::select! {
                 _=context.cancelled()=>return Ok(()),
                 _=self.shutdown.cancelled()=>return Ok(()),
                 event=changes.recv()=>match event {
-                    Ok(id) if id == identity=> {
+                    Ok(id) if id == identity.id=> {
                         if !instance_exists(self.shell.clone(), identity.clone()).await.map_err(internal)? { return Ok(()); }
                         context.sink().notify_tool_list_changed().await.map_err(|_|internal("subscription closed"))?;
                     },
@@ -533,7 +609,7 @@ impl ServerHandler for Handler {
         if stop_state(&self.shell).await.map_err(internal)?.is_none() {
             let shell = self.shell.clone();
             let consumer = identity.clone();
-            let inventory = tokio::task::spawn_blocking(move || unfinished(&shell, &consumer))
+            let inventory = tokio::task::spawn_blocking(move || unfinished(&shell, &consumer.id))
                 .await
                 .map_err(|_| internal("tool inventory task failed"))?;
             if stop_state(&self.shell).await.map_err(internal)?.is_none()
@@ -581,7 +657,7 @@ impl ServerHandler for Handler {
                     .relay
                     .lock()
                     .map_err(|_| internal("relay lock poisoned"))?
-                    .take(state, &identity, &request.name, Utc::now());
+                    .take(state, &relay_owner(&identity), &request.name, Utc::now());
                 taken.into_result().map(|(invocation, attempt)| {
                     Some(json!({
                         "kind":"respond","invocation":invocation,"attempt":attempt,
@@ -628,12 +704,14 @@ impl ServerHandler for Handler {
         };
         let shell = self.shell.clone();
         let executor = self.executor.clone();
+        let pending_identity = identity.clone();
         let pending = tokio::task::spawn_blocking(move || {
             let ticket = shell.begin(input, executor.as_ref())?;
             Ok::<_, String>(Pending {
                 shell,
                 executor,
                 ticket,
+                identity: pending_identity,
             })
         })
         .await
@@ -644,9 +722,13 @@ impl ServerHandler for Handler {
             if let Some(reply) = pending.ticket.try_reply().map_err(internal)? {
                 if let Some(value) = reply.get("inputRequired") {
                     let result = match self.relay.lock() {
-                        Ok(mut states) => {
-                            relay::relay(value, &mut states, &identity, &request.name, Utc::now())
-                        }
+                        Ok(mut states) => relay::relay(
+                            value,
+                            &mut states,
+                            &relay_owner(&identity),
+                            &request.name,
+                            Utc::now(),
+                        ),
                         Err(_) => Err("relay lock poisoned".into()),
                     };
                     return match result {
@@ -702,7 +784,7 @@ impl ServerHandler for Handler {
             }
             tokio::select! {
                 _=async { tokio::select! { _=context.ct.cancelled()=>{}, _=response_lifetime.cancelled()=>{} } }=> {
-                    if let Some(invocation)=pending.ticket.invocation() {
+                    if !revoked_client(&self.shell, &identity) && let Some(invocation)=pending.ticket.invocation() {
                         let shell=self.shell.clone(); let executor=self.executor.clone();let invocation=invocation.to_owned();
                         tokio::task::spawn_blocking(move ||shell.begin(json!({"kind":"cancel","invocation":invocation}),executor.as_ref())).await.map_err(|_|internal("cancel task failed"))?.map_err(internal)?;
                     }
@@ -731,7 +813,7 @@ pub(crate) fn sign_in_members(meta: &Value, prefix: &str) -> serde_json::Map<Str
 
 async fn record_rejection(
     handler: &Handler,
-    identity: Option<&str>,
+    identity: Option<&Authenticated>,
     body: &Value,
     readable: bool,
 ) -> Result<()> {
@@ -765,7 +847,7 @@ async fn verified_instance(
     shell: &Arc<Shell>,
     headers: &HeaderMap,
     https: bool,
-) -> Result<Option<String>> {
+) -> Result<Option<Authenticated>> {
     let token = headers
         .get("authorization")
         .and_then(|v| v.to_str().ok())
@@ -784,7 +866,7 @@ async fn verified_instance(
     .await
     .map_err(|_| "token verification task failed")??;
     Ok(match identity {
-        Identity::Instance { id } => Some(id),
+        Identity::Instance { id, client } => Some(Authenticated { id, client }),
         _ => None,
     })
 }
@@ -806,14 +888,15 @@ async fn records(State(shell): State<Arc<Shell>>, method: Method, headers: Heade
         return StatusCode::FORBIDDEN.into_response();
     }
     let identity = match verified_instance(&shell, &headers, false).await {
-        Ok(Some(id)) => id,
+        Ok(Some(identity)) if identity.client.is_none() => identity,
+        Ok(Some(_)) => return unauthorized(),
         Ok(None) => return unauthorized(),
         Err(_) => return StatusCode::INTERNAL_SERVER_ERROR.into_response(),
     };
     let response = tokio::task::spawn_blocking(move || -> Result<Response> {
         let state = shell.state()?;
         if !state.objects.iter().any(|object| {
-            object["id"] == identity
+            object["id"] == identity.id
                 && object["kind"] == "Interface"
                 && object["name"] == "root"
                 && object.get("spec").is_none()
@@ -839,7 +922,7 @@ async fn authenticate(State(handler): State<Handler>, request: Request, next: Ne
     let bytes = match to_bytes(body, 4 * 1024 * 1024).await {
         Ok(b) => b,
         Err(_) => {
-            if record_rejection(&handler, identity.as_deref(), &Value::Null, false)
+            if record_rejection(&handler, identity.as_ref(), &Value::Null, false)
                 .await
                 .is_err()
             {
@@ -850,7 +933,7 @@ async fn authenticate(State(handler): State<Handler>, request: Request, next: Ne
     };
     let value: Value = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
     if !origin_allowed(&parts.headers, handler.address()) {
-        if record_rejection(&handler, identity.as_deref(), &value, false)
+        if record_rejection(&handler, identity.as_ref(), &value, false)
             .await
             .is_err()
         {
@@ -919,7 +1002,7 @@ async fn authenticate(State(handler): State<Handler>, request: Request, next: Ne
     let (session_binding, session_receiver) = watch::channel(None);
     parts.extensions.insert(SessionBinding(session_receiver));
     parts.extensions.insert(ResponseLifetime(response_lifetime));
-    parts.extensions.insert(Authenticated(identity.clone()));
+    parts.extensions.insert(identity.clone());
     parts.extensions.insert(audit.clone());
     let prefix = &handler.shell.context.meta_prefix;
     let meta = &value["params"]["_meta"];

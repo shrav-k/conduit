@@ -350,6 +350,9 @@ pub(crate) fn execute(
         outputs = json!({"objects":t.reply["objects"],"diagnostics":t.reply["diagnostics"]});
         for r in &mut t.records[start..] {
             r["data"]["invocation"] = v["id"].clone();
+            if let Some(client) = v.get("client") {
+                r["data"]["client"] = client.clone();
+            }
         }
         for r in &mut t.state.records {
             if let Some(new) = t.records[start..].iter().find(|n| n["id"] == r["id"]) {
@@ -954,7 +957,10 @@ mod answer_tests {
             Input::Invoke {
                 evidence: evidence(step, time),
                 request: AccessRequest {
-                    identity: Identity::Instance { id: route.0.into() },
+                    identity: Identity::Instance {
+                        id: route.0.into(),
+                        client: None,
+                    },
                     tool: route.1.into(),
                     arguments: args,
                     serving: None,
@@ -1080,7 +1086,10 @@ mod answer_tests {
                 Input::Invoke {
                     evidence,
                     request: AccessRequest {
-                        identity: Identity::Instance { id: "root".into() },
+                        identity: Identity::Instance {
+                            id: "root".into(),
+                            client: None,
+                        },
                         tool: tool.into(),
                         arguments,
                         serving: None,

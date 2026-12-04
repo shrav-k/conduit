@@ -637,3 +637,147 @@ fn a_provider_that_ends_during_a_read_is_not_relaunched_after_shutdown() {
     assert_eq!(engine.run_intents(&provider["id"]), 0);
     assert_eq!(engine.run_intents(&consumer["id"]), 0);
 }
+
+#[test]
+fn no_agent_run_is_given_a_client_token() {
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    let repository = repository();
+    let (archive, package_digest) = pack(&repository);
+    for (kind, newline) in [("Agent", false), ("Agent", true), ("Resource", false)] {
+        let parent = tempfile::tempdir().unwrap();
+        let store = parent.path().join("store");
+        let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let port = listener.local_addr().unwrap().port();
+        drop(listener);
+        let mut engine = Engine::new(&store, &repository, port);
+        let shell = engine.shell.clone();
+        shell.submit(json!({"kind":"first-start","machine":conduit_shell::local_machine(BTreeMap::new()).unwrap()}), &MissingExecutor).unwrap();
+        let root = locate(&shell, "Interface", "root");
+        let invoke = |tool: &str, arguments: Value| {
+            shell.submit(json!({"kind":"invoke","request":{"identity":{"kind":"instance","id":root["id"]},"tool":tool,"arguments":arguments}}), &MissingExecutor).unwrap()
+        };
+        let admitted = invoke(
+            "management.admit-client.v1",
+            json!({"interface":"root","name":"app"}),
+        );
+        assert_eq!(admitted["isError"], false);
+        let token_file = store.join(admitted["structuredContent"]["file"].as_str().unwrap());
+        let token = fs::read_to_string(&token_file).unwrap();
+        if newline {
+            let mut file = fs::OpenOptions::new()
+                .append(true)
+                .open(&token_file)
+                .unwrap();
+            file.write_all(b"\n").unwrap();
+        }
+        boundary::install_package(&shell, &repository, &archive).unwrap();
+        let mut project = project(&repository);
+        let manifest = project.manifest.as_mut().unwrap();
+        manifest["packages"][PACKAGE] =
+            json!({"version":"0.1.0","digest":format!("sha256:{package_digest}")});
+        manifest["implementations"]
+            .as_object_mut()
+            .unwrap()
+            .remove("store-exec");
+        manifest["implementations"]["consumer-exec"]["command"] = script_command("scripted_server");
+        project.documents.retain(|doc| {
+            !["scripted-secret.v1", "read-filter.v1"]
+                .contains(&doc["metadata"]["name"].as_str().unwrap())
+        });
+        for doc in &mut project.documents {
+            match doc["metadata"]["name"].as_str().unwrap() {
+                "consumer.v1" => doc["spec"]["family"] = json!(kind),
+                "consumer" => {
+                    doc["kind"] = json!(kind);
+                    doc["spec"]["config"]["directory"] = json!(parent.path());
+                }
+                "store" => {
+                    doc["spec"] = json!({"type":format!("{PACKAGE}#file-secret.v1"),"config":{"path":token_file}})
+                }
+                "secret-pool" => {
+                    doc["spec"]["entries"]
+                        .as_object_mut()
+                        .unwrap()
+                        .remove("consumer");
+                }
+                _ => {}
+            }
+            if doc["kind"] == "Conduit" {
+                doc["spec"].as_object_mut().unwrap().remove("requirements");
+            }
+        }
+        register(&shell, project, &[]);
+        let provider = locate(&shell, "Resource", "store");
+        let api = shell.context.templates["root-management"]["apiVersion"].clone();
+        let core = &shell.context.core_package;
+        let mut docs = vec![
+            json!({"apiVersion":api,"kind":"Fleet","metadata":{"name":"client-test-fleet"},"from":format!("{core}#fleet")}),
+        ];
+        docs.push(json!({"apiVersion":api,"kind":kind,"metadata":{"name":"client-test-consumer"},"from":"consumer","owner":if kind=="Agent" {json!("client-test-fleet")} else {json!("demo")},"arguments":{"source":{"kind":"Resource","name":provider["name"]}}}));
+        let registered = invoke("management.register.v1", json!({"documents":docs}));
+        assert_eq!(registered["isError"], false, "consumer registration");
+        engine.serve(port);
+        let setup = shell
+            .submit(
+                json!({"kind":"invoke","request":{
+                    "identity":{"kind":"instance","id":root["id"]},"tool":"demo.set-up.v1",
+                    "arguments":{"instance":{"kind":"Resource","name":provider["name"]}}
+                }}),
+                engine.executor.as_ref(),
+            )
+            .unwrap();
+        assert_eq!(setup["isError"], false, "file provider setup");
+        // This request really presents the admitted file's token over loopback HTTP.
+        let reply = runtime.block_on(async {
+        let client = reqwest::Client::new();
+        let response = client.post(&shell.config.engine_url).bearer_auth(&token)
+            .header("accept", "application/json, text/event-stream")
+            .json(&json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"secret-client-test","version":"1"}}}))
+            .send().await.unwrap();
+        assert_eq!(response.status(), 200);
+        let session = response.headers()["mcp-session-id"]
+            .to_str()
+            .unwrap()
+            .to_owned();
+        no_marker(
+            &response.bytes().await.unwrap(),
+            &[&token, token.split('.').nth(2).unwrap()],
+        );
+        let response = client
+            .post(&shell.config.engine_url)
+            .bearer_auth(&token)
+            .header("accept", "application/json, text/event-stream")
+            .header("mcp-session-id", &session)
+            .header("mcp-protocol-version", "2025-06-18")
+            .json(&json!({"jsonrpc":"2.0","method":"notifications/initialized"}))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(response.status(), 202);
+        let response = client.post(&shell.config.engine_url).bearer_auth(&token).header("accept","application/json, text/event-stream").header("mcp-protocol-version","2025-06-18").header("mcp-session-id", &session).json(&json!({"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":if kind=="Agent" {"client-test-fleet.set-up.v1"} else {"demo.set-up.v1"},"arguments":{"instance":{"kind":kind,"name":"client-test-consumer"}}}})).send().await.unwrap();
+        assert_eq!(response.status(), 200);
+        response.bytes().await.unwrap()
+        });
+        no_marker(&reply, &[&token, token.split('.').nth(2).unwrap()]);
+        let consumer = locate(&shell, kind, "client-test-consumer");
+        if kind == "Agent" {
+            let read = ended_read(&shell, "reason", "unavailable");
+            assert_eq!(read["data"]["ruleId"], "CLT-002");
+            assert_eq!(engine.run_intents(&consumer["id"]), 0);
+        } else {
+            ended_read(&shell, "outcome", "succeeded");
+            assert_eq!(engine.run_intents(&consumer["id"]), 1);
+        }
+        let bytes = serde_json::to_vec(&shell.state().unwrap().records).unwrap();
+        let count = [&token, token.split('.').nth(2).unwrap()]
+            .iter()
+            .filter(|part| {
+                bytes
+                    .windows(part.len())
+                    .any(|window| window == part.as_bytes())
+            })
+            .count();
+        assert_eq!(count, 0);
+        drop(engine);
+    }
+}

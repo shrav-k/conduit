@@ -1,7 +1,7 @@
 //! Access only: a permit is not an invocation or a dispatch. The next stage must consume
 //! the permit atomically with this state. Identity and state availability are boundary facts.
 use crate::{Allocation, Context, Evidence, Result, State, Transition, decision, pending, schemas};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::{borrow::Cow, cell::OnceCell, collections::BTreeSet};
 
@@ -9,8 +9,39 @@ use std::{borrow::Cow, cell::OnceCell, collections::BTreeSet};
 #[serde(tag = "kind", rename_all = "kebab-case", deny_unknown_fields)]
 pub enum Identity {
     None,
-    Instance { id: String },
+    Instance {
+        id: String,
+        #[serde(default)]
+        client: Option<Client>,
+    },
     Unreadable,
+}
+
+/// Attribution, never a grant. Kept only inside record and invocation values.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Client {
+    pub id: String,
+    pub name: String,
+}
+impl Identity {
+    pub fn is_current(&self, state: &State) -> bool {
+        established(state, self).is_ok()
+    }
+    pub(crate) fn record_client(&self, state: &State, data: &mut Value) {
+        if self.is_current(state)
+            && let Self::Instance {
+                client: Some(client),
+                ..
+            } = self
+        {
+            data["client"] = json!(client);
+        } else {
+            // An explicit absence prevents a repeat inheriting the earlier caller's client.
+            // The recorder removes this transient null before writing the record.
+            data["client"] = Value::Null;
+        }
+    }
 }
 
 /// PND-013 and PND-014: the value of an Interface's `signInReturn`. Only PND-013's
@@ -314,7 +345,10 @@ pub(crate) fn established<'a>(
         Identity::Unreadable => Err(("unavailable", "ACC-037")),
         Identity::None => Err(("refused", "IFC-032")),
         // FLEET-004: no credential or presented server names a Fleet.
-        Identity::Instance { id: instance } => state
+        Identity::Instance {
+            id: instance,
+            client,
+        } => state
             .objects
             .iter()
             .find(|o| {
@@ -322,6 +356,12 @@ pub(crate) fn established<'a>(
                     && o.get("spec").is_none()
                     && o["kind"] != "Conduit"
                     && o["kind"] != "Fleet"
+                    && client.as_ref().is_none_or(|client| {
+                        o["kind"] == "Interface"
+                            && o["_clients"].as_array().is_some_and(|clients| {
+                                clients.iter().any(|held| held["id"] == client.id)
+                            })
+                    })
             })
             .ok_or(("refused", "IFC-022")),
     }
@@ -1461,6 +1501,7 @@ pub(crate) fn decide(
             data["caller"] = parent["caller"].clone();
         }
     }
+    request.identity.record_client(&t.state, &mut data);
     if data.get("caller").is_none() {
         data["identity"] = json!(match request.identity {
             Identity::Unreadable => "unreadable",

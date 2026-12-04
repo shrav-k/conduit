@@ -909,6 +909,7 @@ mod explanation_regressions {
                 request: AccessRequest {
                     identity: Identity::Instance {
                         id: root["id"].as_str().unwrap().into(),
+                        client: None,
                     },
                     tool: tool.into(),
                     arguments,
@@ -1317,7 +1318,10 @@ mod explanation_regressions {
                         suffixes: vec![],
                     },
                     request: AccessRequest {
-                        identity: Identity::Instance { id: "guest".into() },
+                        identity: Identity::Instance {
+                            id: "guest".into(),
+                            client: None,
+                        },
                         tool: "management.install.v1".into(),
                         arguments: args.clone(),
                         serving,
@@ -1394,6 +1398,7 @@ mod explanation_regressions {
                     request: AccessRequest {
                         identity: Identity::Instance {
                             id: root["id"].as_str().unwrap().into(),
+                            client: None,
                         },
                         tool: "management.install.v1".into(),
                         arguments,

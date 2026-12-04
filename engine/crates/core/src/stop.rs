@@ -293,7 +293,7 @@ fn kept_repeat(
     c: &Context,
 ) -> Result<bool> {
     let Some(key) = key else { return Ok(false) };
-    let access::Identity::Instance { id } = &request.identity else {
+    let access::Identity::Instance { id, .. } = &request.identity else {
         return Ok(false);
     };
     if !state
@@ -379,7 +379,7 @@ pub(crate) fn takes(
         return true;
     }
     let sender = match &request.identity {
-        access::Identity::Instance { id } => json!(id),
+        access::Identity::Instance { id, .. } => json!(id),
         _ => Value::Null,
     };
     let answer = request.tool.ends_with(".answer.v1")
@@ -410,6 +410,7 @@ pub(crate) fn request_route(
         .ok()
         .map(|o| o["id"].clone());
     let mut route = json!({"tool":request.tool,"consumer":consumer,"caller":consumer});
+    request.identity.record_client(state, &mut route);
     if consumer.is_none() {
         route["identityStatus"] = json!(
             if matches!(request.identity, access::Identity::Unreadable) {

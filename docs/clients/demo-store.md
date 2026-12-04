@@ -163,8 +163,8 @@ This is what root is presented, including descriptions, annotations, input schem
 output schemas where the held operation declares outputs. Operations specified in `spec/core/` but absent here, such as
 `get-secret.v1`, are not presented to root today. A store first started before `266f3067`
 (order 435) lacks the two client tools, and root's `admit-client.v1` there is refused under
-ACC-001. Admitting a client writes its token file, but the engine does not accept that token
-yet (order 435b): see the [client guide](../clients.md#built-and-not-built-as-of-main-at-83edc85c).
+ACC-001. Admitting a client writes its token file; order 435b accepts it at the loopback MCP
+address: see the [client guide](../clients.md#built-and-not-built-order-435b-based-on-6033770d).
 
 ## 5. Install the registration-only Agent fixture
 

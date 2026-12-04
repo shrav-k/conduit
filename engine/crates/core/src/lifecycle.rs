@@ -522,6 +522,7 @@ fn request_for(
         let request = access::AccessRequest {
             identity: access::Identity::Instance {
                 id: parent["sender"].as_str().unwrap().into(),
+                client: None,
             },
             tool: format!("{}.{local}", p["local_name"].as_str().unwrap()),
             arguments: arguments.clone(),
@@ -2230,7 +2231,10 @@ mod explanation_tests {
             Input::Invoke {
                 evidence: evidence(),
                 request: access::AccessRequest {
-                    identity: access::Identity::Instance { id: "agent".into() },
+                    identity: access::Identity::Instance {
+                        id: "agent".into(),
+                        client: None,
+                    },
                     tool: "management.set-up.v1".into(),
                     arguments: json!({"instance":state.objects[1]["config"]["pool"]}),
                     serving: Some("serving-hook".into()),
@@ -2537,7 +2541,7 @@ mod explanation_tests {
                 Input::Invoke {
                     evidence: evidence_for(serial, 0),
                     request: access::AccessRequest {
-                        identity: access::Identity::Instance { id: root.clone() },
+                        identity: access::Identity::Instance { id: root.clone(), client: None },
                         tool: format!("{pool}.set-up.v1"),
                         arguments: json!({"instance":{"kind":"Resource","name":format!("{pool}-member")}}),
                         serving: None,

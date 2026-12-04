@@ -15,6 +15,10 @@ pub enum Completion {
     Result {
         result: Value,
     },
+    // Shell-only signature classification of a secret completion, never durable.
+    ClientToken {
+        result: Value,
+    },
     ProtocolError {
         code: i64,
         #[serde(default)]
@@ -443,12 +447,14 @@ pub(crate) fn record_content(t: &Transition, c: &Context, data: &mut Value) -> R
         .state
         .invocations
         .iter()
-        .find(|v| v["id"] == data["invocation"]);
+        .find(|v| v["id"] == data["invocation"])
+        .filter(|_| data["identityStatus"] != "not-established");
     if let Some(v) = invocation {
         for (dest, source) in [
             ("idempotencyKey", "key"),
             ("target", "target"),
             ("caller", "caller"),
+            ("client", "client"),
             ("consumer", "sender"),
             ("conduit", "conduit"),
             ("operation", "operation"),
@@ -458,8 +464,11 @@ pub(crate) fn record_content(t: &Transition, c: &Context, data: &mut Value) -> R
             ("requiredCapabilities", "requiredCapabilities"),
             ("extensionRevision", "extensionRevision"),
         ] {
-            if data.get(dest).is_none_or(Value::is_null)
-                && let Some(value) = v.get(source)
+            if (if dest == "client" {
+                data.get(dest).is_none()
+            } else {
+                data.get(dest).is_none_or(Value::is_null)
+            }) && let Some(value) = v.get(source)
             {
                 data[dest] = value.clone();
             }
@@ -1354,6 +1363,7 @@ fn invoke_inner(
             access_data["caller"] = parent["caller"].clone();
         }
     }
+    request.identity.record_client(&t.state, &mut access_data);
     if access_data.get("caller").is_none() {
         access_data["identityStatus"] = json!(if matches!(
             request.identity,
@@ -1372,7 +1382,13 @@ fn invoke_inner(
     if !route.is_object() {
         route = json!({});
     }
-    for field in ["caller", "consumer", "identityStatus", "idempotencyKey"] {
+    for field in [
+        "caller",
+        "client",
+        "consumer",
+        "identityStatus",
+        "idempotencyKey",
+    ] {
         if let Some(value) = access_data.get(field) {
             route[field] = value.clone();
         }
@@ -1932,6 +1948,9 @@ fn invoke_inner(
     }
     let plain = implementation["item"]["plain"] == true;
     let mut invocation = json!({"id":id,"key":key,"sender":route["consumer"],"caller":route["caller"],"target":route["target"],"conduit":route["conduit"],"operation":op,"arguments":route["arguments"],"digest":digest,"filters":route["filters"],"state":"in-progress","plain":plain,"contract":contract,"held_target":target,"implementation":implementation,"needs_result":plain || contract["spec"].get("outputSchema").is_some(),"attempt":previous.as_ref().and_then(|v|v["attempt"].as_u64()).unwrap_or(0)+1,"wire_retried":false,"config":target["config"],"revision":target["revision"]});
+    if let Some(client) = route.get("client").filter(|client| !client.is_null()) {
+        invocation["client"] = client.clone();
+    }
     if let Some(changes) = contract["spec"]["changes"].as_object() {
         invocation["control_sent"] = json!(false);
         invocation["control_inputs"] = json!(
@@ -2222,6 +2241,41 @@ fn invoke_inner(
     Ok(())
 }
 
+/// IFC-022/CLT-003: a permitted request waiting on a prerequisite has not
+/// dispatched yet. The admission must still hold when that prerequisite ends.
+pub(crate) fn refuse_revoked_client(
+    t: &mut Transition,
+    a: &mut Allocation<'_>,
+    c: &Context,
+    i: usize,
+) -> Result<bool> {
+    let v = t.state.invocations[i].clone();
+    let Some(client) = v.get("client").filter(|client| !client.is_null()) else {
+        return Ok(false);
+    };
+    let identity = access::Identity::Instance {
+        id: v["sender"]
+            .as_str()
+            .ok_or("client invocation has no sender")?
+            .into(),
+        client: Some(
+            serde_json::from_value(client.clone()).map_err(|_| "invalid invocation client")?,
+        ),
+    };
+    if identity.is_current(&t.state) {
+        return Ok(false);
+    }
+    // Do not recover the former caller, client or arguments from this invocation.
+    let route = json!({"invocation":v["id"],"attempt":v["attempt"],
+        "operation":v["operation"],"identityStatus":"not-established","dispatched":false});
+    reject(t, a, c, &route, "refused", "IFC-022", None, None)?;
+    fault_reply(t, &v)?;
+    if let Some(restored) = restore_or_remove_invocation(&mut t.state, i, &v) {
+        compact_ended_invocation(&mut t.state.invocations[restored], c);
+    }
+    Ok(true)
+}
+
 /// PND-016: the same prepared invocation, after its wait and dispatch check.
 pub(crate) fn dispatch_waiting(
     t: &mut Transition,
@@ -2229,6 +2283,9 @@ pub(crate) fn dispatch_waiting(
     c: &Context,
     i: usize,
 ) -> Result<()> {
+    if refuse_revoked_client(t, a, c, i)? {
+        return Ok(());
+    }
     let v = &mut t.state.invocations[i];
     v.as_object_mut().unwrap().remove("admission_wait");
     v.as_object_mut().unwrap().remove("admission_tool");
@@ -2669,7 +2726,7 @@ fn complete_call(
             }
             lapse = Some(sign_in::Trigger::UrlElicitation);
         }
-        Completion::Result { result } => {
+        Completion::Result { result } | Completion::ClientToken { result } => {
             if plain {
                 content = result.get("content").cloned().unwrap_or(json!([]));
                 if result.get("resultType").is_none_or(|v| v == "complete") {
@@ -3015,6 +3072,9 @@ fn complete_discovery(
     v: &Value,
     completion: Completion,
 ) -> Result<()> {
+    if refuse_revoked_client(t, a, c, i)? {
+        return crate::lifecycle::child_answered(t, a, c, v, "refused");
+    }
     let extension = mark(c, "implementation-interface");
     let has_extension = matches!(completion, Completion::Result { result }
         if result["capabilities"]["extensions"][&extension]["revision"] == "v0");
@@ -3079,6 +3139,9 @@ fn complete_discovery(
         "conduit":v["conduit"],"operation":operation,"arguments":v["arguments"],
         "serving":v["serving"],"idempotencyKey":v["key"]
     });
+    // This attempt may be removed or replaced by its predecessor below.
+    // Keep its attribution in the rejection route, never recover the predecessor's.
+    route["client"] = v["client"].clone();
     if let Some(cause) = v.get("causedBy") {
         route["causedBy"] = cause.clone();
     }
@@ -4079,7 +4142,10 @@ mod tests {
             Input::Invoke {
                 evidence,
                 request: AccessRequest {
-                    identity: Identity::Instance { id: caller.into() },
+                    identity: Identity::Instance {
+                        id: caller.into(),
+                        client: None,
+                    },
                     tool: "owners.inspect.v1".into(),
                     arguments: json!({"object":{"kind":"Resource","name":"shared"}}),
                     serving: None,
@@ -4180,7 +4246,10 @@ mod tests {
             "capability":c.qualified("capability.v1"),"operations":[operation]
         }));
         let request = AccessRequest {
-            identity: Identity::Instance { id: "root".into() },
+            identity: Identity::Instance {
+                id: "root".into(),
+                client: None,
+            },
             tool: "settings.configure.v1".into(),
             arguments: json!({"revision":"initial-revision","limit":20}),
             serving: None,
@@ -4944,7 +5013,7 @@ mod tests {
             Input::Invoke {
                 evidence: unused_evidence(&state),
                 request: AccessRequest {
-                    identity: Identity::Instance { id: "root".into() },
+                    identity: Identity::Instance { id: "root".into(), client: None },
                     tool: "owners.reconcile.v1".into(),
                     arguments: json!({"invocation":"first-control","occurred":true,"checked":"observed"}),
                     serving: None,
@@ -5244,7 +5313,10 @@ mod tests {
                 Input::Invoke {
                     evidence: unused_evidence(&state),
                     request: AccessRequest {
-                        identity: Identity::Instance { id: "root".into() },
+                        identity: Identity::Instance {
+                            id: "root".into(),
+                            client: None,
+                        },
                         tool: "owners.reconcile.v1".into(),
                         arguments: json!({"invocation":"s1","occurred":true,"checked":"observed"}),
                         serving: None,
@@ -5608,7 +5680,10 @@ mod tests {
                 json!({"limit":{"requirement":"example.org/filter#limit.v1","arguments":{}}});
         }
         let request = AccessRequest {
-            identity: Identity::Instance { id: "root".into() },
+            identity: Identity::Instance {
+                id: "root".into(),
+                client: None,
+            },
             tool: "management.reserved.v1".into(),
             arguments: json!({}),
             serving: None,
@@ -5633,6 +5708,143 @@ mod tests {
             c,
         )
         .unwrap()
+    }
+
+    fn client_discovery_fixture() -> (State, Context, AccessRequest) {
+        let (mut state, c, mut request) = repeat_fixture(false);
+        let client = access::Client {
+            id: "app-client".into(),
+            name: "app".into(),
+        };
+        state
+            .objects
+            .iter_mut()
+            .find(|o| o["id"] == "root")
+            .unwrap()["_clients"] = json!([client]);
+        request.identity = Identity::Instance {
+            id: "root".into(),
+            client: Some(client),
+        };
+        (state, c, request)
+    }
+
+    #[test]
+    fn removed_client_cannot_dispatch_after_discovery() {
+        for remove_interface in [false, true] {
+            let (state, c, request) = client_discovery_fixture();
+            let mut pending = invoke_repeat(&state, &c, &request);
+            assert_eq!(
+                pending.external_intents[0]["call"]["method"],
+                "server/discover"
+            );
+            if remove_interface {
+                pending.state.objects.retain(|o| o["id"] != "root");
+            } else {
+                pending
+                    .state
+                    .objects
+                    .iter_mut()
+                    .find(|o| o["id"] == "root")
+                    .unwrap()["_clients"] = json!([]);
+            }
+            let refused = complete_step(&pending, &c, advertised_extension(&c));
+            assert_eq!(refused.external_intents.len(), 0);
+            let end = refused
+                .records
+                .iter()
+                .find(|r| r["type"] == "request-ended")
+                .unwrap();
+            assert_eq!(end["data"]["reason"], "refused");
+            assert_eq!(end["data"]["ruleId"], "IFC-022");
+            assert!(end["data"].get("caller").is_none());
+            assert!(end["data"].get("client").is_none());
+            assert_eq!(refused.request_replies.len(), 1);
+        }
+        // Once actually dispatched, removal does not cancel completion (CLT-003).
+        let (state, c, request) = client_discovery_fixture();
+        let pending = invoke_repeat(&state, &c, &request);
+        let mut sent = complete_step(&pending, &c, advertised_extension(&c));
+        assert_eq!(sent.external_intents.len(), 1);
+        sent.state
+            .objects
+            .iter_mut()
+            .find(|o| o["id"] == "root")
+            .unwrap()["_clients"] = json!([]);
+        let ended = complete_step(&sent, &c, Completion::Missing);
+        assert!(
+            ended
+                .records
+                .iter()
+                .any(|r| r["type"] == "invocation-ended")
+        );
+    }
+
+    #[test]
+    fn failed_discovery_records_the_current_attempt_client() {
+        for client_now in [true, false] {
+            for retry in [false, true] {
+                let (state, c, mut request) = client_discovery_fixture();
+                let expected = if client_now {
+                    Some(json!({"id":"app-client","name":"app"}))
+                } else {
+                    None
+                };
+                if !client_now {
+                    request.identity = Identity::Instance {
+                        id: "root".into(),
+                        client: None,
+                    };
+                }
+                let prior = if retry {
+                    let mut previous_request = request.clone();
+                    previous_request.identity = if client_now {
+                        Identity::Instance {
+                            id: "root".into(),
+                            client: None,
+                        }
+                    } else {
+                        Identity::Instance {
+                            id: "root".into(),
+                            client: Some(access::Client {
+                                id: "app-client".into(),
+                                name: "app".into(),
+                            }),
+                        }
+                    };
+                    let pending = invoke_repeat(&state, &c, &previous_request);
+                    answer(
+                        &pending,
+                        &c,
+                        Completion::Result {
+                            result: json!({"_meta":{"test/outcome":"failed"},"isError":true}),
+                        },
+                    )
+                    .state
+                } else {
+                    state
+                };
+                let pending = invoke_repeat(&prior, &c, &request);
+                assert_eq!(
+                    pending.external_intents[0]["call"]["method"],
+                    "server/discover"
+                );
+                let refused = complete_step(
+                    &pending,
+                    &c,
+                    Completion::Result {
+                        result: json!({"capabilities":{}}),
+                    },
+                );
+                let end = refused
+                    .records
+                    .iter()
+                    .find(|r| r["type"] == "request-ended")
+                    .unwrap();
+                assert_eq!(end["data"]["caller"], "root");
+                assert_eq!(end["data"].get("client"), expected.as_ref());
+                assert_eq!(end["data"]["ruleId"], "IFC-037");
+            }
+        }
     }
 
     #[test]

@@ -287,6 +287,7 @@ pub(crate) fn provenance(s: &State, v: &Value, c: &Context) -> Result<Value> {
                         .as_str()
                         .ok_or("setup sender absent")?
                         .into(),
+                    client: None,
                 },
                 tool: format!("{}.open.v1", p["local_name"].as_str().unwrap_or("")),
                 arguments: v["arguments"].clone(),

@@ -39,7 +39,7 @@ pub fn safe_error(text: &str) -> String {
     out
 }
 
-fn protect(value: &mut Value, config: &Config) {
+pub(crate) fn protect(value: &mut Value, config: &Config) {
     match value {
         Value::String(s) => {
             let mut paths = vec![
@@ -79,7 +79,7 @@ fn protect(value: &mut Value, config: &Config) {
     }
 }
 
-fn source(key: &str, result: Read) -> Value {
+pub(crate) fn source(key: &str, result: Read) -> Value {
     match result {
         Ok(mut v) => {
             v["source"] = json!(key);
@@ -140,7 +140,7 @@ fn short(head: &str) -> String {
     head.chars().take(12).collect()
 }
 
-fn main_state(config: &Config, git: &Git<'_>) -> Read {
+pub(crate) fn main_state(config: &Config, git: &Git<'_>) -> Read {
     let commit = git.text(&[
         "rev-parse",
         "--verify",
@@ -164,20 +164,25 @@ fn merged(config: &Config, git: &Git<'_>) -> Read {
         .lines()
         .filter_map(|line| {
             let (commit, subject) = line.split_once('\t')?;
-            let rest = subject.strip_prefix("Work order ")?;
-            let end = rest.find([':', ','])?;
-            let id = &rest[..end];
-            if !id.starts_with(|c: char| c.is_ascii_digit()) {
-                return None;
-            }
-            let pr = subject
-                .strip_suffix(')')
-                .and_then(|s| s.rsplit_once("(#"))
-                .and_then(|(_, s)| s.parse::<u64>().ok());
+            let (id, pr) = order_subject(subject)?;
             Some(json!({"id":id,"commit":commit,"pr":pr}))
         })
         .collect();
     Ok(json!({"entries":entries}))
+}
+/// The subject rule shared by live status and engine status.
+pub(crate) fn order_subject(subject: &str) -> Option<(&str, Option<u64>)> {
+    let rest = subject.strip_prefix("Work order ")?;
+    let end = rest.find([':', ','])?;
+    let id = &rest[..end];
+    if !id.starts_with(|c: char| c.is_ascii_digit()) {
+        return None;
+    }
+    let pr = subject
+        .strip_suffix(')')
+        .and_then(|s| s.rsplit_once("(#"))
+        .and_then(|(_, s)| s.parse::<u64>().ok());
+    Some((id, pr))
 }
 fn merge_for<'a>(merged: &'a Value, id: &str) -> Option<&'a Value> {
     merged["entries"].as_array()?.iter().find(|v| v["id"] == id)
@@ -466,14 +471,14 @@ fn drafts(path: &Path, config: &Config, git: &Git<'_>, merged: &Value) -> Read {
     Ok(json!({"entries":entries}))
 }
 
-fn failed(v: &Value) -> bool {
+pub(crate) fn failed(v: &Value) -> bool {
     match v {
         Value::Object(o) => o.get("read") == Some(&json!(false)) || o.values().any(failed),
         Value::Array(a) => a.iter().any(failed),
         _ => false,
     }
 }
-fn finish(v: &mut Value) {
+pub(crate) fn finish(v: &mut Value) {
     match v {
         Value::Array(a) => a.iter_mut().for_each(finish),
         Value::Object(o) => o.values_mut().for_each(finish),
@@ -549,8 +554,7 @@ fn word(v: &Value) -> &str {
 fn pr(v: &Value) -> String {
     v.as_u64().map(|n| format!(" (#{n})")).unwrap_or_default()
 }
-fn render(r: &Value) {
-    let v = &r["main"];
+pub(crate) fn render_main(v: &Value) {
     if !unavailable("main", v) {
         if v["fetched"] == "could not read" {
             println!(
@@ -566,6 +570,9 @@ fn render(r: &Value) {
             );
         }
     }
+}
+fn render(r: &Value) {
+    render_main(&r["main"]);
     let v = &r["merged"];
     if !unavailable("merged", v) {
         let a = v["entries"].as_array().expect("merged entries");

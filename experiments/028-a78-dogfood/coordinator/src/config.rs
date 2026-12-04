@@ -39,6 +39,13 @@ pub struct Status {
     pub gate_caches: Option<Vec<PathBuf>>,
 }
 
+/// The pin and optional backup directory read by `wo engine status` alone.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Engine {
+    pub pin: PathBuf,
+    pub backups: Option<PathBuf>,
+}
+
 /// One `wo queue` configuration.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Config {
@@ -56,6 +63,7 @@ pub struct Config {
     pub trailers: Vec<String>,
     pub legacy_lock: Option<PathBuf>,
     pub status: Status,
+    pub engine: Option<Engine>,
 }
 
 impl Config {
@@ -123,7 +131,12 @@ pub fn parse(text: &str) -> Result<Config, String> {
     let top = value
         .as_object()
         .ok_or("it is not a JSON object".to_string())?;
-    keys(top, "the configuration", TOP, &["legacy_lock", "status"])?;
+    keys(
+        top,
+        "the configuration",
+        TOP,
+        &["legacy_lock", "status", "engine"],
+    )?;
     let identity = object(top, "identity")?;
     keys(identity, "identity", &["name", "email"], &[])?;
     let gate = object(top, "gate")?;
@@ -177,7 +190,22 @@ pub fn parse(text: &str) -> Result<Config, String> {
             );
         }
     }
+    let engine = if top.contains_key("engine") {
+        let obj = object(top, "engine")?;
+        keys(obj, "engine", &["pin"], &["backups"])?;
+        Some(Engine {
+            pin: path_value(obj, "pin").map_err(|e| format!("engine.{e}"))?,
+            backups: if obj.contains_key("backups") {
+                Some(path_value(obj, "backups").map_err(|e| format!("engine.{e}"))?)
+            } else {
+                None
+            },
+        })
+    } else {
+        None
+    };
     Ok(Config {
+        engine,
         status,
         clone: path_value(top, "clone")?,
         worktrees: path_value(top, "worktrees")?,

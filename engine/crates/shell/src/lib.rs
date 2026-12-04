@@ -818,7 +818,7 @@ impl Shell {
         Ok(())
     }
 
-    fn commit_input(&self, input: Value, fail_closed: bool) -> Result<Committed> {
+    fn commit_input(&self, mut input: Value, fail_closed: bool) -> Result<Committed> {
         let mut writer = self.writer.lock().map_err(|_| "writer lock poisoned")?;
         let started = Instant::now();
         let kind = input["kind"].as_str().unwrap_or("").to_string();
@@ -835,6 +835,16 @@ impl Shell {
         let mut measures = CommitMeasures::default();
         // DL2: taking memory leaves the cache empty on every failed step/write.
         let mut stored = writer.store.take()?;
+        if read_value
+            .as_ref()
+            .is_some_and(|(_, value)| self.authority.is_client_token(value))
+            && input["completion"]["kind"] == "result"
+            && stored.state.invocations.iter().any(|invocation| {
+                invocation["id"] == input["invocation"] && invocation["secret_read"].is_object()
+            })
+        {
+            input["completion"]["kind"] = json!("client-token");
+        }
         let previous_asks: BTreeSet<_> = stored
             .state
             .admission_asks
@@ -1132,7 +1142,14 @@ impl Shell {
         for o in before.objects.iter().filter(|o| {
             o.get("spec").is_none() && (o["kind"] == "Agent" || o["kind"] == "Interface")
         }) {
-            if !stored.state.objects.iter().any(|n| n["id"] == o["id"]) {
+            if !stored.state.objects.iter().any(|n| n["id"] == o["id"])
+                || o["kind"] == "Interface"
+                    && stored
+                        .state
+                        .objects
+                        .iter()
+                        .any(|n| n["id"] == o["id"] && n["_clients"] != o["_clients"])
+            {
                 notifications.push(json!({"consumer":o["id"],"method":"consumer-ended"}));
             }
         }

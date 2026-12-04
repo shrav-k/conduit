@@ -233,54 +233,6 @@ fn the_open_deletes_token_files_no_admitted_client_names() {
     assert!(fs::read(path).unwrap() == bytes);
 }
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn a_token_naming_a_client_is_refused_until_acceptance() {
-    install_crypto_provider();
-    let temp = tempfile::tempdir().unwrap();
-    let shell = Arc::new(established(temp.path()));
-    let reply = admit(&shell);
-    let token = fs::read_to_string(
-        temp.path()
-            .join(reply["structuredContent"]["file"].as_str().unwrap()),
-    )
-    .unwrap();
-    let shutdown = tokio_util::sync::CancellationToken::new();
-    let executor = Arc::new(server::ServingExecutor::new(Arc::new(MissingExecutor)));
-    let (ready, waiting) = tokio::sync::oneshot::channel();
-    let task = tokio::spawn(server::serve_with_ready(
-        shell.clone(),
-        executor,
-        shutdown.clone(),
-        move || {
-            let _ = ready.send(());
-        },
-    ));
-    tokio::time::timeout(Duration::from_secs(15), waiting)
-        .await
-        .unwrap()
-        .unwrap();
-    let response = reqwest::Client::new()
-        .post(&shell.config.engine_url)
-        .bearer_auth(&token)
-        .json(&json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"management.inspect.v1","arguments":{"object":{"kind":"Interface","name":"root"}}}}))
-        .send()
-        .await
-        .unwrap();
-    assert_eq!(response.status(), 401);
-    let state = shell.state().unwrap();
-    assert!(
-        state.records.last().unwrap()["data"]
-            .get("caller")
-            .is_none()
-    );
-    shutdown.cancel();
-    tokio::time::timeout(Duration::from_secs(15), task)
-        .await
-        .unwrap()
-        .unwrap()
-        .unwrap();
-}
-
 #[test]
 fn a_store_started_before_this_order_answers_by_its_existing_rules() {
     let temp = tempfile::tempdir().unwrap();
@@ -556,4 +508,710 @@ fn an_interface_removal_whose_recovery_write_also_fails_deletes_before_reply() {
     let files = file_count(temp.path());
     assert!(reply["_meta"][format!("{}outcome", shell.context.meta_prefix)] == "succeeded");
     assert_eq!(files, 0);
+}
+
+// HTTP fixtures hold credentials only in memory, and assertions never format them.
+struct ClientHttp {
+    temp: tempfile::TempDir,
+    shell: Arc<Shell>,
+    executor: Arc<server::ServingExecutor>,
+    stop: tokio_util::sync::CancellationToken,
+    task: tokio::task::JoinHandle<Result<()>>,
+    second: String,
+}
+impl ClientHttp {
+    async fn start() -> Self {
+        install_crypto_provider();
+        let temp = tempfile::tempdir().unwrap();
+        let mut shell = established(temp.path());
+        let second = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let listen = second.local_addr().unwrap();
+        shell.config.engine_https_url = Some("https://engine.example:8443/mcp".into());
+        shell.config.https_listen = Some(listen);
+        drop(second);
+        let shell = Arc::new(shell);
+        let executor = Arc::new(server::ServingExecutor::new(Arc::new(MissingExecutor)));
+        let stop = tokio_util::sync::CancellationToken::new();
+        let (ready, waiting) = tokio::sync::oneshot::channel();
+        let task = tokio::spawn(server::serve_with_ready(
+            shell.clone(),
+            executor.clone(),
+            stop.clone(),
+            move || {
+                let _ = ready.send(());
+            },
+        ));
+        tokio::time::timeout(Duration::from_secs(15), waiting)
+            .await
+            .unwrap()
+            .unwrap();
+        Self {
+            temp,
+            shell,
+            executor,
+            stop,
+            task,
+            second: format!("http://{listen}/mcp"),
+        }
+    }
+    fn root_token(&self) -> String {
+        self.shell
+            .authority
+            .token(&root(&self.shell), &self.shell.config.engine_url)
+            .unwrap()
+    }
+    fn admit(&self, interface: &str) -> (Value, String) {
+        let reply = self.call(
+            "management.admit-client.v1",
+            json!({"interface":interface,"name":"app"}),
+        );
+        let client = &reply["structuredContent"]["client"];
+        let token = fs::read_to_string(
+            self.temp
+                .path()
+                .join(reply["structuredContent"]["file"].as_str().unwrap()),
+        )
+        .unwrap();
+        (json!({"id":client["id"],"name":client["name"]}), token)
+    }
+    fn call(&self, tool: &str, arguments: Value) -> Value {
+        let reply = self.shell.submit(json!({"kind":"invoke","request":{"identity":{"kind":"instance","id":root(&self.shell)},"tool":tool,"arguments":arguments}}), self.executor.as_ref()).unwrap();
+        assert!(reply["isError"] == false, "fixture operation must succeed");
+        reply
+    }
+    fn post(&self, token: &str, body: Value) -> reqwest::RequestBuilder {
+        reqwest::Client::new()
+            .post(&self.shell.config.engine_url)
+            .bearer_auth(token)
+            .header("accept", "application/json, text/event-stream")
+            .header("mcp-protocol-version", "2025-06-18")
+            .json(&body)
+    }
+    async fn initialize(&self, token: &str) -> String {
+        let response = self.post(token, json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"client-test","version":"1"}}})).send().await.unwrap();
+        assert_eq!(response.status(), 200);
+        let session = response.headers()["mcp-session-id"]
+            .to_str()
+            .unwrap()
+            .to_owned();
+        let bytes = response.bytes().await.unwrap();
+        let count = [
+            token.as_bytes(),
+            token.split('.').nth(2).unwrap().as_bytes(),
+        ]
+        .iter()
+        .filter(|part| contains(&bytes, part))
+        .count();
+        assert_eq!(count, 0);
+        let response = self
+            .post(
+                token,
+                json!({"jsonrpc":"2.0","method":"notifications/initialized"}),
+            )
+            .header("mcp-session-id", &session)
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(response.status(), 202);
+        session
+    }
+    async fn rpc(&self, token: &str, session: &str, body: Value) -> Value {
+        let response = self
+            .post(token, body)
+            .header("mcp-session-id", session)
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(response.status(), 200);
+        let bytes = response.bytes().await.unwrap();
+        if let Ok(value) = serde_json::from_slice(&bytes) {
+            return value;
+        }
+        std::str::from_utf8(&bytes)
+            .unwrap()
+            .lines()
+            .filter_map(|line| line.strip_prefix("data: "))
+            .find_map(|line| serde_json::from_str(line).ok())
+            .expect("one RPC reply")
+    }
+    async fn export(&self, token: &str) -> reqwest::Response {
+        reqwest::Client::new()
+            .get(self.shell.config.engine_url.replace("/mcp", "/records"))
+            .bearer_auth(token)
+            .send()
+            .await
+            .unwrap()
+    }
+    fn attributed(&self, since: usize, caller: &str, client: Option<&Value>) {
+        let state = self.shell.state().unwrap();
+        assert!(state.records.len() > since);
+        for record in &state.records[since..] {
+            assert_eq!(record["data"]["caller"], caller);
+            assert_eq!(record["data"].get("client"), client);
+        }
+    }
+    async fn finish(self) {
+        self.stop.cancel();
+        tokio::time::timeout(Duration::from_secs(15), self.task)
+            .await
+            .unwrap()
+            .unwrap()
+            .unwrap();
+    }
+}
+fn inspect_call() -> Value {
+    json!({"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"management.inspect.v1","arguments":{"object":{"kind":"Interface","name":"root"}}}})
+}
+fn list_call() -> Value {
+    json!({"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}})
+}
+fn operator(http: &ClientHttp) -> String {
+    let api = &http.shell.context.templates["root-management"]["apiVersion"];
+    let core = &http.shell.context.core_package;
+    http.call("management.register.v1", json!({"documents":[
+        {"apiVersion":api,"kind":"Interface","metadata":{"name":"operator-template"},"spec":{"type":format!("{core}#interface.v1")}},
+        {"apiVersion":api,"kind":"Interface","metadata":{"name":"operator"},"from":"operator-template"},
+        {"apiVersion":api,"kind":"Conduit","metadata":{"name":"operator-grant"},"spec":{"capability":format!("{core}#object-management.v1"),"operations":[format!("{core}#list.v1")]}},
+        {"apiVersion":api,"kind":"Conduit","metadata":{"name":"operator-management"},"from":"operator-grant","consumer":{"kind":"Interface","name":"operator"},"target":{"kind":"Resource","name":"management"}}
+    ]}));
+    http.call("access.open.v1", json!({"conduit":"operator-management"}));
+    http.shell
+        .state()
+        .unwrap()
+        .objects
+        .iter()
+        .find(|o| o["kind"] == "Interface" && o["name"] == "operator" && o.get("spec").is_none())
+        .unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .into()
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_client_of_root_is_root_and_its_records_name_the_client() {
+    let http = ClientHttp::start().await;
+    let (client, token) = http.admit("root");
+    let own = http.root_token();
+    let session = http.initialize(&token).await;
+    let root_session = http.initialize(&own).await;
+    assert_eq!(
+        http.rpc(&token, &session, list_call()).await["result"],
+        http.rpc(&own, &root_session, list_call()).await["result"]
+    );
+    for (proof, binding, attribution) in [
+        (&token, &session, Some(&client)),
+        (&own, &root_session, None),
+    ] {
+        let since = http.shell.state().unwrap().records.len();
+        let reply = http.rpc(proof, binding, inspect_call()).await;
+        assert_eq!(reply["result"]["isError"], false);
+        http.attributed(since, &root(&http.shell), attribution);
+    }
+    let since = http.shell.state().unwrap().records.len();
+    let response = http
+        .post(&token, inspect_call())
+        .header("origin", "https://foreign.example")
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(response.status(), 403);
+    http.attributed(since, &root(&http.shell), Some(&client));
+    for (proof, binding) in [(&token, &root_session), (&own, &session)] {
+        assert_eq!(
+            http.post(proof, inspect_call())
+                .header("mcp-session-id", binding)
+                .send()
+                .await
+                .unwrap()
+                .status(),
+            401
+        );
+    }
+    let prefix = &http.shell.context.meta_prefix;
+    let mut call = inspect_call();
+    call["params"]["_meta"] =
+        json!({format!("{prefix}idempotencyKey"):uuid::Uuid::new_v4().to_string()});
+    let since = http.shell.state().unwrap().records.len();
+    let response = http.post(&token, call).send().await.unwrap();
+    let reply: Value = response.json().await.unwrap();
+    assert_eq!(reply["error"]["code"], -32021);
+    http.attributed(since, &root(&http.shell), Some(&client));
+    let since = http.shell.state().unwrap().records.len();
+    let response = http
+        .post(&token, Value::Null)
+        .body(vec![b' '; 4 * 1024 * 1024 + 1])
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(response.status(), 413);
+    http.attributed(since, &root(&http.shell), Some(&client));
+    let since = http.shell.state().unwrap().records.len();
+    let response = http
+        .post(
+            &token,
+            json!({"jsonrpc":"2.0","id":7,"method":"tools/call","params":{}}),
+        )
+        .header("mcp-session-id", &session)
+        .send()
+        .await
+        .unwrap();
+    let _ = response.bytes().await.unwrap();
+    http.attributed(since, &root(&http.shell), Some(&client));
+    let key = uuid::Uuid::new_v4().to_string();
+    let call = json!({"jsonrpc":"2.0","id":8,"method":"tools/call","params":{"name":"management.admit-client.v1","arguments":{"interface":"root","name":"repeat-probe"},"_meta":{
+        format!("{prefix}idempotencyKey"):key,"io.modelcontextprotocol/clientCapabilities":{"extensions":{format!("{prefix}implementation-interface"):{"revision":"v0"}}}
+    }}});
+    assert_eq!(
+        http.rpc(&token, &session, call.clone()).await["result"]["isError"],
+        false
+    );
+    let since = http.shell.state().unwrap().records.len();
+    assert_eq!(
+        http.rpc(&own, &root_session, call).await["result"]["isError"],
+        false
+    );
+    http.attributed(since, &root(&http.shell), None);
+    let since = http.shell.state().unwrap().records.len();
+    let response = http.export(&token).await;
+    assert_eq!(response.status(), 401);
+    assert!(response.bytes().await.unwrap().is_empty());
+    assert_eq!(http.shell.state().unwrap().records.len(), since);
+    assert_eq!(http.export(&own).await.status(), 200);
+    http.finish().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_client_of_another_interface_reaches_only_its_conduits() {
+    let http = ClientHttp::start().await;
+    let id = operator(&http);
+    let (client, token) = http.admit("operator");
+    let session = http.initialize(&token).await;
+    let reply = http.rpc(&token, &session, list_call()).await;
+    let tools = reply["result"]["tools"].as_array().unwrap();
+    assert_eq!(tools.len(), 1);
+    let tool = tools[0]["name"].as_str().unwrap();
+    let since = http.shell.state().unwrap().records.len();
+    let reply = http.rpc(&token, &session, json!({"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":tool,"arguments":{}}})).await;
+    assert_eq!(reply["result"]["isError"], false);
+    http.attributed(since, &id, Some(&client));
+    let since = http.shell.state().unwrap().records.len();
+    let reply = http.rpc(&token, &session, json!({"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"management.admit-client.v1","arguments":{"interface":"root","name":"other"}}})).await;
+    assert_eq!(
+        reply["error"]["data"][format!("{}reason", http.shell.context.meta_prefix)],
+        "refused"
+    );
+    http.attributed(since, &id, Some(&client));
+    assert_eq!(http.export(&token).await.status(), 401);
+    let mismatched = http
+        .shell
+        .authority
+        .admitted_client_token(
+            &root(&http.shell),
+            client["id"].as_str().unwrap(),
+            &http.shell.config.engine_url,
+        )
+        .unwrap();
+    assert_eq!(
+        http.post(&mismatched, inspect_call())
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        401
+    );
+    assert!(
+        http.shell.state().unwrap().records.last().unwrap()["data"]
+            .get("caller")
+            .is_none()
+    );
+    http.finish().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_removed_client_is_refused_at_the_next_request() {
+    let http = ClientHttp::start().await;
+    let (client, token) = http.admit("root");
+    let session = http.initialize(&token).await;
+    let stream = reqwest::Client::new()
+        .get(&http.shell.config.engine_url)
+        .bearer_auth(&token)
+        .header("accept", "text/event-stream")
+        .header("mcp-session-id", &session)
+        .header("mcp-protocol-version", "2025-06-18")
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(stream.status(), 200);
+    http.call(
+        "management.remove-client.v1",
+        json!({"interface":"root","name":"app"}),
+    );
+    assert!(http.shell.authority.is_client_token(&token));
+    let _ = tokio::time::timeout(Duration::from_secs(5), stream.bytes())
+        .await
+        .expect("revoked stream ends");
+    assert_eq!(
+        http.post(&token, inspect_call())
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        401
+    );
+    assert!(
+        http.shell.state().unwrap().records.last().unwrap()["data"]
+            .get("caller")
+            .is_none()
+    );
+    let reply = http.shell.submit(json!({"kind":"invoke","request":{"identity":{"kind":"instance","id":root(&http.shell),"client":client},"tool":"management.inspect.v1","arguments":{"object":{"kind":"Interface","name":"root"}}}}), &MissingExecutor).unwrap();
+    assert_eq!(
+        reply["_meta"][format!("{}reason", http.shell.context.meta_prefix)],
+        "refused"
+    );
+    let state = http.shell.state().unwrap();
+    let record = &state.records.last().unwrap()["data"];
+    assert_eq!(record["ruleId"], "IFC-022");
+    assert!(record.get("caller").is_none());
+    drop(state);
+    operator(&http);
+    let (_, token) = http.admit("operator");
+    http.call(
+        "management.retire.v1",
+        json!({"instance":{"kind":"Interface","name":"operator"}}),
+    );
+    assert_eq!(
+        http.post(&token, inspect_call())
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        401
+    );
+    assert!(
+        http.shell.state().unwrap().records.last().unwrap()["data"]
+            .get("caller")
+            .is_none()
+    );
+    http.finish().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_client_token_is_refused_at_the_https_address() {
+    let http = ClientHttp::start().await;
+    let (client, token) = http.admit("root");
+    http.initialize(&token).await;
+    let alternate = http
+        .shell
+        .authority
+        .client_token_for_audience(
+            &root(&http.shell),
+            client["id"].as_str().unwrap(),
+            http.shell.config.engine_https_url.as_deref().unwrap(),
+        )
+        .unwrap();
+    for proof in [&token, &alternate] {
+        let response = reqwest::Client::new()
+            .post(&http.second)
+            .header("host", "engine.example:8443")
+            .bearer_auth(proof)
+            .json(&inspect_call())
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(response.status(), 401);
+    }
+    // A valid signature and audience cannot turn another family into an Interface.
+    let id = uuid::Uuid::new_v4().to_string();
+    {
+        let writer = http.shell.writer.lock().unwrap();
+        let mut stored = writer.store.read().unwrap();
+        stored
+            .state
+            .objects
+            .push(json!({"id":id,"kind":"Agent","name":"subject-probe","_clients":[client]}));
+        writer.store.write(&stored).unwrap();
+    }
+    let non_interface = http
+        .shell
+        .authority
+        .admitted_client_token(
+            &id,
+            client["id"].as_str().unwrap(),
+            &http.shell.config.engine_url,
+        )
+        .unwrap();
+    assert_eq!(
+        http.post(&non_interface, inspect_call())
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        401
+    );
+    http.finish().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_client_admitted_through_roots_own_conduit_is_root() {
+    let http = ClientHttp::start().await;
+    {
+        let writer = http.shell.writer.lock().unwrap();
+        let mut stored = writer.store.read().unwrap();
+        let conduit = stored
+            .state
+            .objects
+            .iter_mut()
+            .find(|o| o["kind"] == "Conduit" && o["local_name"] == "management")
+            .unwrap();
+        conduit["operations"].as_array_mut().unwrap().retain(|op| {
+            !["admit-client.v1", "remove-client.v1"]
+                .iter()
+                .any(|name| op == &format!("{}#{name}", http.shell.context.core_package))
+        });
+        writer.store.write(&stored).unwrap();
+    }
+    let api = &http.shell.context.templates["root-management"]["apiVersion"];
+    let core = &http.shell.context.core_package;
+    http.call("management.register.v1", json!({"documents":[
+        {"apiVersion":api,"kind":"Conduit","metadata":{"name":"client-operations"},"spec":{"capability":format!("{core}#object-management.v1"),"operations":[format!("{core}#admit-client.v1"),format!("{core}#remove-client.v1")]}},
+        {"apiVersion":api,"kind":"Conduit","metadata":{"name":"clients"},"from":"client-operations","consumer":{"kind":"Interface","name":"root"},"target":{"kind":"Resource","name":"management"}}
+    ]}));
+    http.call("access.open.v1", json!({"conduit":"clients"}));
+    let reply = http.call(
+        "clients.admit-client.v1",
+        json!({"interface":"root","name":"app"}),
+    );
+    let token = fs::read_to_string(
+        http.temp
+            .path()
+            .join(reply["structuredContent"]["file"].as_str().unwrap()),
+    )
+    .unwrap();
+    let admitted = &reply["structuredContent"]["client"];
+    let client = json!({"id":admitted["id"],"name":admitted["name"]});
+    let session = http.initialize(&token).await;
+    let own = http.root_token();
+    let root_session = http.initialize(&own).await;
+    assert_eq!(
+        http.rpc(&token, &session, list_call()).await["result"],
+        http.rpc(&own, &root_session, list_call()).await["result"]
+    );
+    let since = http.shell.state().unwrap().records.len();
+    http.rpc(&token, &session, inspect_call()).await;
+    http.attributed(since, &root(&http.shell), Some(&client));
+    http.call(
+        "clients.remove-client.v1",
+        json!({"interface":"root","name":"app"}),
+    );
+    assert_eq!(
+        http.post(&token, inspect_call())
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        401
+    );
+    http.finish().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_client_token_appears_in_no_reply_record_or_log() {
+    let http = ClientHttp::start().await;
+    let (client, token) = http.admit("root");
+    let session = http.initialize(&token).await;
+    let signature = token.split('.').nth(2).unwrap().as_bytes();
+    let mut replies = vec![
+        http.rpc(&token, &session, list_call())
+            .await
+            .to_string()
+            .into_bytes(),
+        http.rpc(&token, &session, inspect_call())
+            .await
+            .to_string()
+            .into_bytes(),
+    ];
+    let response = http.export(&token).await;
+    assert_eq!(response.status(), 401);
+    replies.push(response.bytes().await.unwrap().to_vec());
+    let response = reqwest::Client::new()
+        .post(&http.second)
+        .header("host", "engine.example:8443")
+        .bearer_auth(&token)
+        .json(&inspect_call())
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(response.status(), 401);
+    replies.push(response.bytes().await.unwrap().to_vec());
+    let token_path = http
+        .temp
+        .path()
+        .join("clients")
+        .join(format!("{}.jwt", client["id"].as_str().unwrap()));
+    check_other_files(http.temp.path(), &token_path, token.as_bytes(), signature);
+    http.call(
+        "management.remove-client.v1",
+        json!({"interface":"root","name":"app"}),
+    );
+    let response = http.post(&token, inspect_call()).send().await.unwrap();
+    assert_eq!(response.status(), 401);
+    replies.push(response.bytes().await.unwrap().to_vec());
+    replies.push(serde_json::to_vec(&http.shell.state().unwrap().records).unwrap());
+    let count = replies
+        .iter()
+        .filter(|bytes| contains(bytes, token.as_bytes()) || contains(bytes, signature))
+        .count();
+    assert_eq!(count, 0);
+    check_other_files(http.temp.path(), &token_path, token.as_bytes(), signature);
+    http.finish().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn client_registration_attributes_every_record() {
+    let http = ClientHttp::start().await;
+    let (client, token) = http.admit("root");
+    let helper = http.root_token();
+    for (proof, attribution, name) in [
+        (&token, Some(&client), "from-client"),
+        (&helper, None, "from-helper"),
+    ] {
+        let session = http.initialize(proof).await;
+        let since = http.shell.state().unwrap().records.len();
+        let reply = http.rpc(proof, &session, json!({"jsonrpc":"2.0","id":4,"method":"tools/call","params":{
+            "name":"management.register.v1", "arguments":{"documents":[{
+                "apiVersion":http.shell.context.templates["root-management"]["apiVersion"],
+                "kind":"Interface","metadata":{"name":name},"spec":{"type":format!("{}#interface.v1",http.shell.context.core_package)}
+            }]}
+        }})).await;
+        assert_eq!(reply["result"]["isError"], false);
+        assert!(
+            http.shell.state().unwrap().records[since..]
+                .iter()
+                .any(|r| r["type"] == "object-change")
+        );
+        http.attributed(since, &root(&http.shell), attribution);
+    }
+    http.finish().await;
+}
+
+#[test]
+fn client_guide_states_loopback_token_risks() {
+    let guide = include_str!("../../../../docs/clients.md");
+    for phrase in [
+        "no expiry",
+        "holds the port",
+        "operating-system user",
+        "remove the client and admit it again",
+        "DEC-125",
+        "DEC-131",
+    ] {
+        assert!(
+            guide.contains(phrase),
+            "client guide must explain each DL13 risk"
+        );
+    }
+}
+
+fn pause_subscription(
+    http: &ClientHttp,
+) -> (
+    tokio::sync::oneshot::Receiver<()>,
+    tokio::sync::oneshot::Sender<()>,
+) {
+    let (arrived, waiting) = tokio::sync::oneshot::channel();
+    let (resume, release) = tokio::sync::oneshot::channel();
+    *http.executor.subscription_gate.lock().unwrap() = Some(server::SubscriptionGate {
+        arrived,
+        resume: release,
+    });
+    (waiting, resume)
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn removal_between_authentication_and_initialize_subscription_is_observed() {
+    let http = ClientHttp::start().await;
+    let (_, token) = http.admit("root");
+    let (waiting, resume) = pause_subscription(&http);
+    let request = http.post(&token, json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{
+        "protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"client-test","version":"1"}
+    }}));
+    let response = tokio::spawn(async move { request.send().await.unwrap() });
+    tokio::time::timeout(Duration::from_secs(10), waiting)
+        .await
+        .unwrap()
+        .unwrap();
+    http.call(
+        "management.remove-client.v1",
+        json!({"interface":"root","name":"app"}),
+    );
+    resume.send(()).unwrap();
+    let bytes = response.await.unwrap().bytes().await.unwrap();
+    let reply: Value = serde_json::from_slice(&bytes)
+        .ok()
+        .or_else(|| {
+            std::str::from_utf8(&bytes)
+                .unwrap()
+                .lines()
+                .filter_map(|line| line.strip_prefix("data: "))
+                .find_map(|line| serde_json::from_str(line).ok())
+        })
+        .expect("one initialize reply");
+    assert!(
+        reply.get("error").is_some(),
+        "revoked initialize must not open a session"
+    );
+    http.finish().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn removal_between_authentication_and_listen_subscription_is_observed() {
+    use rmcp::{
+        ClientServiceExt,
+        model::{ProtocolVersion, SubscriptionFilterBuilder},
+        service::ClientLifecycleMode,
+        transport::{
+            StreamableHttpClientTransport,
+            streamable_http_client::StreamableHttpClientTransportConfig,
+        },
+    };
+    let http = ClientHttp::start().await;
+    let (_, token) = http.admit("root");
+    let client = ()
+        .serve_with_lifecycle(
+            StreamableHttpClientTransport::with_client(
+                reqwest::Client::new(),
+                StreamableHttpClientTransportConfig::with_uri(http.shell.config.engine_url.clone())
+                    .auth_header(token),
+            ),
+            ClientLifecycleMode::Discover {
+                preferred_versions: vec![ProtocolVersion::V_2026_07_28],
+            },
+        )
+        .await
+        .unwrap();
+    let (waiting, resume) = pause_subscription(&http);
+    let mut subscription = client
+        .listen(
+            SubscriptionFilterBuilder::default()
+                .tools_list_changed()
+                .build(),
+        )
+        .await
+        .unwrap();
+    tokio::time::timeout(Duration::from_secs(10), waiting)
+        .await
+        .unwrap()
+        .unwrap();
+    http.call(
+        "management.remove-client.v1",
+        json!({"interface":"root","name":"app"}),
+    );
+    resume.send(()).unwrap();
+    let ended = tokio::time::timeout(Duration::from_secs(2), subscription.next()).await;
+    assert!(
+        matches!(ended, Ok(Ok(None))),
+        "revoked listen must close without another notification"
+    );
+    client.cancel().await.unwrap();
+    http.finish().await;
 }

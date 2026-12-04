@@ -4,7 +4,8 @@ For someone who builds a client of Conduit (an app, a panel, a tool) in a reposi
 own, in any language. This page is a guide and binds nothing: `spec/` alone binds, and
 `engine/CONFORMANCE.md` states the first build's choices; both win where this page differs.
 Read on `main` at `ab0ed463`, 2026-12-02; the client token's state, the first-start tools and
-the changes of orders 435 to 437 brought up to `83edc85c` on 2026-12-03. Try the
+the changes of orders 435 to 437 brought up to `83edc85c` on 2026-12-03; token acceptance by
+order 435b is based on `6033770d`, 2026-12-04. Try the
 [demo store](clients/demo-store.md), read
 [what changed since 2026-11-22](clients/changes-since-2026-11-22.md), and compare the
 [first-start tools](clients/tools-at-first-start.json).
@@ -27,15 +28,15 @@ Words used here, most defined in `spec/definitions.md`:
 A client is a program that speaks to the engine for an Interface. It may act for any Interface
 it holds a credential for; what it may do is set by that Interface's open Conduits (IFC-022). It
 is an MCP client of the server the engine presents to that Interface (IFC-012), or a program
-that runs the `conduit` command and reads its output. Until the engine accepts DEC-074's client
-token (order 435b, not built), a client is only the second and never opens root's token file
-(DEC-090), and records name root, not your client.
+that runs the `conduit` command and reads its output. Both kinds are built. Direct MCP uses
+the admitted client's own file, never root's helper token file; records name the Interface and
+the client. CLI calls still name root alone; the CLI's client flag (DEC-136) is not built.
 
 The owner's app, in v0, is a client of root's Interface on the engine's machine (DEC-074). In
 whole, DEC-074 decides: the app presents a token whose subject is root, with a claim naming the
 client and no scope; Conduits alone decide what it may do (IFC-022); records name the client;
 all of it on the engine's machine. Root can now admit such a client and the engine writes its
-token to a file (order 435), but no request is accepted with that token yet (section 2).
+token to a file (order 435); the loopback listener accepts it from order 435b (section 2).
 
 A client decides nothing: the engine alone decides each request (`spec/definitions.md`,
 "engine"). So a client is not:
@@ -84,7 +85,7 @@ The first build's choices (`engine/CONFORMANCE.md`, "Consumer server" and the DL
 - The optional https address admits only tokens given to runs under a runtime provider. Root's
   token is refused there, so no client can act as root over https today.
 
-### Built and not built, as of `main` at `83edc85c`
+### Built and not built, order 435b, based on `6033770d`
 
 **Built by order 435 (#660).** On a store first started at or after `266f3067`, root's
 `management` Conduit lists `admit-client.v1` and `remove-client.v1`, both reserved to root
@@ -99,9 +100,19 @@ first started before that commit does not list the two operations, and root's
 `admit-client.v1` there is refused under ACC-001. The engine's choices are the row "DL13:
 admitted clients' files" of `engine/CONFORMANCE.md`.
 
+**Built by order 435b.** Root admits the client with `admit-client.v1`, then hands over the
+private file (DEC-127). The app sends that file's token as its Bearer credential to the
+loopback MCP address. Each request acts as its Interface and its records name the client;
+only that Interface's open Conduits decide access. `remove-client.v1` makes the next request
+answer 401 and ends that client's open streams and sessions; dispatched invocations finish.
+Removing the client, or its Interface, is the token's only revocation (DL13, CLT-003). It
+deletes the engine's file, not copies already handed over. Restoring a backup taken while the client was admitted accepts its
+token again: remove the client again after a restore. `/records` still accepts root's own
+token alone; a client's token receives 401, with no export and no read record. Serving and
+recording that read waits for the records-read order (DEC-112, DEC-156, REC-001).
+
 | Not built | Decided in | State |
 | --- | --- | --- |
-| The engine accepting a client's token | DEC-074, DEC-108, DEC-136; CLT-002, CLT-003 | Until order 435b, a token naming a client establishes no instance: `/mcp` answers it HTTP 401. So no client acts with its own token yet, and no record names a client (`data.client`): today's CLI calls are root's. |
 | Root's acts opened to a scoped Interface, one at a time | DEC-074 | After the token. |
 | An authorization server (OAuth 2.1, RFC 9728 metadata) | DEC-074, DL13, IFC-042 | Deferred; the client token does not require a token endpoint (DEC-125). |
 | Codes and fingerprints through the evidence read | DEC-103, DEC-136; PND-004, PND-017 | Specified by order 309 (#642), engine part not built; expected failures. The engine renders nothing. |
@@ -127,9 +138,9 @@ The recipe and dated evidence live under `docs/clients/`:
 
 ## 3. Connecting and authenticating today
 
-A client today runs the CLI as root (DEC-090). MCP at the loopback address with root's
-helper token is not the client's to use: never open that token file. A browser app needs
-its own backend that runs the CLI; a browser `Origin` gets HTTP 403 (IFC-036).
+A client uses its admitted token over MCP, or runs the CLI as root (DEC-090). Root's
+helper token is not the client's to use: never open that token file. Make MCP calls from
+a native or backend layer; a foreign browser `Origin` gets HTTP 403 (IFC-036).
 
 **Through the CLI.** The engine runs on macOS or Linux only (DL16). Install rustup and the
 toolchain that `engine/rust-toolchain.toml` pins. In `engine/`, run
@@ -166,11 +177,32 @@ DEC-075 rules that a document change from an app reaches the engine only through
 `conduit plan --output json` and `conduit apply --expect sha256:HEX`. The latter is built
 (order 292, #575), but JSON planning is not, so that app document-change path remains incomplete.
 
-**MCP directly** waits for the engine to accept DEC-074's client token (order 435b; section 2):
-then send requests to the URL in `context.json`, with the token from the client's file as a
-Bearer token. Today that token is answered HTTP 401.
+**MCP directly.** On an engine built with order 435b and a store first started with order
+435 or later:
 
-Once a client speaks MCP, the first two points hold; the third holds now:
+1. The owner, as root, runs `conduit call management.admit-client.v1
+   '{"interface":"root","name":"contributor-app"}'`. The result names the client and its
+   file under the store, never the token.
+2. The owner copies that file, mode 0600, to where the app reads it (DEC-127).
+3. The app sends `initialize`, `tools/list` and `tools/call` to the URL in `context.json`
+   (`http://127.0.0.1:3000/mcp` by default), with `Authorization: Bearer` followed by the
+   file's content. For example, call `management.list.v1` with `{}`. The records name the
+   client. After `management.remove-client.v1`, its next request answers 401.
+
+The token has no expiry and travels as plain http on loopback (DL13, DEC-125, DEC-131); send
+it only while you have confirmed that the engine is serving at that address, because any
+program that holds the port while the engine does not gets the token and a leaked copy acts
+as the client until the client or its Interface is removed. Keep the copied file readable by
+the app's user alone, since any program of the engine's operating-system user, an Agent's run
+on the engine's own runner among them, can read the engine's copy (DL13); if a copy may have
+leaked, remove the client and admit it again.
+
+A client of root acts as root and may call every tool root may call, its reserved operations
+included (DEC-074, DEC-128), but not the records export (`/records` answers 401; section 2).
+For fewer grants, register a separate Interface, open only
+its required Conduits and admit the client under it. The client's token works only at the
+http loopback listener, never the https address. A session belongs to the Interface and
+client pair that opened it; root's helper token cannot continue a client's session or vice versa.
 
 - **No foreign Origin.** A browser or webview sends its own `Origin`, and the engine answers
   HTTP 403 to each such call (IFC-036). Make engine calls from a native or backend layer.

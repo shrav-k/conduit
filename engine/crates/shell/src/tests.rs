@@ -1356,7 +1356,7 @@ fn identities_verify_revoke_and_never_enter_state_records_or_output() {
     let files = desc["fileNames"].as_array().unwrap();
     let token = fs::read_to_string(identity.directory.join(files[3].as_str().unwrap())).unwrap();
     assert!(
-        matches!(shell.verify_token(Some(&token)).unwrap(),Identity::Instance { id: got } if got == id)
+        matches!(shell.verify_token(Some(&token)).unwrap(),Identity::Instance { id: got, .. } if got == id)
     );
     assert!(matches!(shell.verify_token(None).unwrap(), Identity::None));
     assert!(matches!(

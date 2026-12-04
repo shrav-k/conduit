@@ -443,6 +443,9 @@ fn settle_ended(
                 )?;
                 continue;
             }
+            if requests::refuse_revoked_client(t, a, c, i)? {
+                continue;
+            }
             let v = t.state.invocations[i].clone();
             let mut route = json!({"target":v["target"],"caller":v["caller"],"consumer":v["sender"],
                 "conduit":v["conduit"],"operation":v["operation"],"serving":v["serving"],

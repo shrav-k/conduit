@@ -35,7 +35,7 @@ impl Taken {
                 attempt,
             } => Ok((invocation, attempt)),
             Self::NotIssued => Err(
-                "requestState is not one this engine issued to this Interface: it was altered, issued to another Interface, or forgotten at a restart",
+                "requestState is not one this engine issued to this Interface and client: it was altered, issued to another Interface or client, or forgotten at a restart",
             ),
             Self::Consumed => Err(
                 "requestState was already used: each retry consumes its state, and an answer that asks again carries a fresh one",
@@ -168,6 +168,58 @@ mod tests {
 
     const T0: &str = "2026-11-18T12:00:00Z";
     const X: &str = "2026-11-18T12:10:00Z";
+
+    #[test]
+    fn request_states_separate_clients_and_helper_without_consuming() {
+        use super::super::{Authenticated, relay_owner};
+        let principals = [
+            Authenticated {
+                id: "interface".into(),
+                client: Some(conduit_core::access::Client {
+                    id: "app-a".into(),
+                    name: "a".into(),
+                }),
+            },
+            Authenticated {
+                id: "interface".into(),
+                client: Some(conduit_core::access::Client {
+                    id: "app-b".into(),
+                    name: "b".into(),
+                }),
+            },
+            Authenticated {
+                id: "interface".into(),
+                client: None,
+            },
+        ];
+        let now = T0.parse().unwrap();
+        let expires = X.parse().unwrap();
+        for (owner_index, owner) in principals.iter().enumerate() {
+            let mut states = States::default();
+            let state = states
+                .issue(
+                    &relay_owner(owner),
+                    "sign-in",
+                    "invocation",
+                    1,
+                    expires,
+                    now,
+                )
+                .unwrap();
+            for (index, other) in principals.iter().enumerate() {
+                if index != owner_index {
+                    assert_eq!(
+                        states.take(&state, &relay_owner(other), "sign-in", now),
+                        Taken::NotIssued
+                    );
+                }
+            }
+            assert!(matches!(
+                states.take(&state, &relay_owner(owner), "sign-in", now),
+                Taken::Accepted { .. }
+            ));
+        }
+    }
 
     #[test]
     fn request_states_bind_interface_tool_and_single_use() {

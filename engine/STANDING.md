@@ -171,7 +171,7 @@ Each number counts promises. The last row counts those whose Engine source is no
 | IFC-019 | interface | must | 0 | 0 | outside | none | no case, no reason |
 | IFC-020 | interface | must | 8 | 0 | cases | core | case passes |
 | IFC-021 | interface | must | 2 | 0 | cases | core | case passes |
-| IFC-022 | interface | must | 3 | 0 | cases | core | case passes |
+| IFC-022 | interface | must | 3 | 0 | cases | core, shell | case passes |
 | IFC-023 | interface | may | 0 | 0 | reason | none | reason, no case |
 | IFC-025 | interface | must | 38 | 2 | cases | loader, core | case passes |
 | IFC-026 | interface | must | 4 | 0 | outside | core, shell | case passes |

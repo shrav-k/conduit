@@ -333,10 +333,9 @@ impl Authority {
             return Identity::None;
         };
         self.verified_instance(token, address, state)
-            .map(|id| Identity::Instance { id })
             .unwrap_or(Identity::Unreadable)
     }
-    fn verified_instance(&self, token: &str, address: &str, state: &State) -> Option<String> {
+    fn signed_claims(&self, token: &str) -> Option<Value> {
         let mut parts = token.split('.');
         let (header, payload, signature) = (parts.next()?, parts.next()?, parts.next()?);
         if parts.next().is_some() {
@@ -351,9 +350,24 @@ impl Authority {
             .verifying_key()
             .verify(format!("{header}.{payload}").as_bytes(), &signature)
             .ok()?;
-        let claims: Value = serde_json::from_slice(&B64.decode(payload).ok()?).ok()?;
-        if claims.get("client_id").is_some()
-            || !claims["aud"].as_array()?.iter().any(|aud| aud == address)
+        serde_json::from_slice(&B64.decode(payload).ok()?).ok()
+    }
+    pub(crate) fn is_client_token(&self, value: &str) -> bool {
+        self.signed_claims(value.trim())
+            .is_some_and(|claims| claims.get("client_id").is_some())
+    }
+    #[cfg(test)]
+    pub(crate) fn client_token_for_audience(
+        &self,
+        instance: &str,
+        client: &str,
+        address: &str,
+    ) -> Result<String> {
+        self.sign_claims(&self.instance_id(instance), address, Some(client))
+    }
+    fn verified_instance(&self, token: &str, address: &str, state: &State) -> Option<Identity> {
+        let claims = self.signed_claims(token)?;
+        if !claims["aud"].as_array()?.iter().any(|aud| aud == address)
             || claims["iat"].as_i64().is_none()
             || claims["exp"].as_i64()? <= chrono::Utc::now().timestamp()
             || Uuid::parse_str(claims["jti"].as_str()?).is_err()
@@ -366,7 +380,31 @@ impl Authority {
         if id.to_string() != instance || !exists(state, instance) {
             return None;
         }
-        Some(instance.into())
+        let client = if let Some(client) = claims.get("client_id") {
+            if !address.starts_with("http://") {
+                return None;
+            }
+            let interface = state.objects.iter().find(|object| {
+                object["id"] == instance
+                    && object["kind"] == "Interface"
+                    && object.get("spec").is_none()
+            })?;
+            let admitted = interface["_clients"].as_array()?.iter().find(|held| {
+                held["id"]
+                    .as_str()
+                    .is_some_and(|id| Some(id) == client.as_str())
+            })?;
+            Some(conduit_core::access::Client {
+                id: admitted["id"].as_str()?.into(),
+                name: admitted["name"].as_str()?.into(),
+            })
+        } else {
+            None
+        };
+        Some(Identity::Instance {
+            id: instance.into(),
+            client,
+        })
     }
 }
 

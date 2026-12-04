@@ -460,6 +460,19 @@ pub(crate) fn complete(
         t.reply = json!({"ignored":true});
         return Ok(());
     }
+    let completion = match completion {
+        requests::Completion::ClientToken { result } => {
+            if t.state
+                .objects
+                .iter()
+                .any(|object| object["id"] == v["sender"] && object["kind"] == "Agent")
+            {
+                return end(t, a, c, i, "unavailable", Some("CLT-002"), None);
+            }
+            requests::Completion::Result { result }
+        }
+        other => other,
+    };
     let mut outcome = "unknown";
     if let requests::Completion::Result { result } = completion {
         let meta = &result["_meta"];

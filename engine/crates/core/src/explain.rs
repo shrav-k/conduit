@@ -1362,7 +1362,10 @@ pub(crate) mod tests {
     }
     fn request(sender: &str, tool: &str, args: Value) -> AccessRequest {
         AccessRequest {
-            identity: Identity::Instance { id: sender.into() },
+            identity: Identity::Instance {
+                id: sender.into(),
+                client: None,
+            },
             tool: tool.into(),
             arguments: args,
             serving: None,

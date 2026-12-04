@@ -668,7 +668,7 @@ fn reply_context(input: &Input) -> Option<(String, Option<String>)> {
             evidence, request, ..
         } => {
             let caller = match &request.identity {
-                access::Identity::Instance { id } if request.serving.is_none() => Some(id),
+                access::Identity::Instance { id, .. } if request.serving.is_none() => Some(id),
                 _ => None,
             };
             (evidence, caller)
@@ -1427,6 +1427,9 @@ fn end_request(
         let mut data = json!({"caller":route["caller"],
             "consumer":route["consumer"], "conduit":route["conduit"], "target":route["target"],
             "operation":route["operation"], "reason":reason, "ruleId":rule, "dispatched":false});
+        if let Some(client) = route.get("client").filter(|client| !client.is_null()) {
+            data["client"] = client.clone();
+        }
         if let Some(tier) = refusal_tier {
             data["refusalTier"] = json!(tier);
         }

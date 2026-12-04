@@ -76,12 +76,15 @@ UNREACHED_WHY = ('the branch changes nothing in these, in a directory they depen
 NOT_BUILT_WHY = ('listed in macos_only of checks.yml, which CI does not build; '
                  'the gate does not run it either')
 OWN_PATHS_ONLY = {
+    'experiments/034-root-adopts-operations/probe': ('A91 is a dated probe whose result is recorded; '
+                                                   'an engine change does not rerun it'),
     'experiments/011-short-form-spike': ('A79 is finished and its result is recorded. '
                                         'Order 049a1 still runs its tests. '
                                         "CI's rust job tests it on each pull request"),
 }
 # directory, path read, evidence file within the directory, literal evidence in that file.
 RUST_READS = (
+    ('experiments/034-root-adopts-operations/probe', 'spec/', 'src/lib.rs', '.join("spec")'),
     ('packages/tracker', 'spec/', 'tests/schema_drift.rs', '"../../spec'),
     ('packages/linear', 'spec/', 'tests/schema_drift.rs', '"../../spec'),
     ('packages/linear', 'packages/tracker/contracts.yaml',

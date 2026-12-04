@@ -6,6 +6,7 @@ provides:
 - s2-linear-stub
 dependsOn:
 - conduit-core
+- conduit-shell
 - conduit-loader
 - promises
 - core-package

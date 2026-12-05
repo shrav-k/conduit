@@ -1865,7 +1865,7 @@ Owner's words: order 431b's first finding, that the tracker package's templates 
 
 Lands in: order 436: the tracker's `work` template takes the scope of `issue-scope.v1` as inputs, and `read` and `answer` as the owner rules on order 436's question, in a new version of the package, with `linear`'s pin moved; the engine's tracker test uses the package's own template
 
-Status: accepted, not done (order 436)
+Status: done (order 436, #661)
 
 ## DEC-223, 2026-12-02, a refusal before dispatch records the operation its tool's name resolves to
 
@@ -1873,7 +1873,7 @@ Owner's words: order 431b's second finding, that the record of a refusal before 
 
 Lands in: order 437: REC-002 says which records of a request that was not dispatched hold the operation; the engine records it wherever the tool's name resolves to one; a conformance case
 
-Status: accepted, not done (order 437)
+Status: done (order 437, #662)
 
 ## DEC-224, 2026-12-03, the dogfood engine is re-pinned to main again
 
@@ -1894,3 +1894,13 @@ Coordinator's reading, open to the owner's strike: the answer chooses none of th
 What followed, as the orders' Records state it: order 438 merged as bb246f15; order 439 merged as 53c0bacf, and answered its Q1, root gains the two operations by registering and opening a Conduit of its own, which publishes `clients.admit-client.v1` and `clients.remove-client.v1`, but not its Q2: the double did not load (SCH-001).
 
 Status: accepted, done (orders 438, #665, and 439, #666)
+
+## DEC-226, 2026-12-04, the dogfood store is replaced by a new one when order 435b lands
+
+Owner's words: own question -> "Can we not replace with a new store now?"; then, whether to replace the dogfood store: keep it and let root adopt the two client operations through a Conduit of its own (Recommended), replace when 435b lands, or replace as soon as possible -> "Replace when 435b lands"; then, whether experiment 028's stage-4 record may merge (stage 3 ends at the new store's first start; it starts on Agent packages 0.2.5; the next install of either ends stage 4), the coordinator sending the two engine stops -> "Merge, I send the stops (Recommended)": the owner sends both, at the owner's terminal
+
+Lands in: experiment 028's stage 4, merged before the switch, the new store's first start: stage 3 ends there, and goes on if the sitting stops before it; one sitting, held after order 435b has merged, which moves the old store aside whole and in which the owner signs three accounts in again; the coordinator's reading: the build is one of main that holds order 435b
+
+Coordinator's reading, open to the owner's strike: the third answer approves the record with that one change and the three points asked; it is not the word to start the sitting, stop the engine or replace the store, which comes at the sitting; every other choice in stage 4 is the coordinator's, a new stage rather than stage 3 kept going among them; no rule is set for other stores.
+
+Status: accepted, not done (the sitting; order 435b merged, #668)

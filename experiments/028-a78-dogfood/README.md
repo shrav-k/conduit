@@ -12,6 +12,8 @@ Stage 2, on the store initialized again with the Agent packages 0.2.0, or 0.2.1 
 initialized with them, is [registered below](#stage-2-registered-before-its-first-turn).
 Stage 3, the multi-account Fleet on the Agent packages 0.2.4, is
 [registered below](#stage-3-registered-before-its-first-turn).
+Stage 4, the same Fleet on a new store first started by a build of `main` that holds order 435b,
+is [registered below](#stage-4-registered-before-its-first-turn-on-a-new-store).
 
 ## The setup as run
 
@@ -1424,3 +1426,227 @@ built on the new build, and every turn stopped cleanly.
 [end stage 3](#what-ends-stage-3), so stage 3 goes on; turns before and after 00:10 on 2026-12-03
 ran on different engines, and its measures report them apart. Rollback is only through the backup;
 nothing one-way in this move is known.
+
+## Stage 4: registered before its first turn, on a new store
+
+Registered on 2026-12-04 by the coordinator, outside every turn, before the switch it describes
+and before stage 4's first turn
+([ruling 45](https://github.com/shrav-k/conduit/blob/077fa47ecd4d2172d4f9204c6fcbf0f43a4e2b9d/docs/proposals/ruling-45/README.md)).
+It applies the owner's
+[DEC-226](../../docs/decisions/log.md#dec-226-2026-12-04-the-dogfood-store-is-replaced-by-a-new-one-when-order-435b-lands):
+asked whether to replace the dogfood store with a new one, the owner answered "Replace when 435b
+lands". That answer chooses two things: a new store, and its timing, after order 435b has merged.
+Asked on 2026-12-04 whether this text may merge, the owner chose "Merge, I send the stops
+(Recommended)": it merges with one change, that the owner sends both engine stops, at steps 4
+and 11. That answer also approves the three points the question stated: stage 3 ends at the new
+store's first start; the new store starts on Agent packages 0.2.5; the next install of either
+Agent package ends stage 4. It is not the word to start the sitting, to stop the engine or to
+replace the store: the owner gives that word at the sitting. Every other choice in this text is
+the coordinator's, each open to the owner's strike
+([ruling 48](https://github.com/shrav-k/conduit/blob/077fa47ecd4d2172d4f9204c6fcbf0f43a4e2b9d/docs/proposals/ruling-48/README.md)),
+whether or not a line is marked *Coordinator's* (ruling 92, point 6). It changes only by a dated
+amendment, merged before the first turn it changes.
+
+**Why a new stage.** [What ends stage 3](#what-ends-stage-3) says: "Stage 3 ends when the owner
+ends it, at an upgrade of the store's Agent packages, at a new initialization or at a change of
+the account map, unless a dated amendment merged before says otherwise." A new store is a new
+initialization, so stage 3 ends at it, and this text does not say otherwise
+([DEC-056](../../docs/decisions/log.md#dec-056-2026-11-22-the-021-install-ended-stage-2): an end
+condition holds as written when no amendment merged before the event says otherwise). Those words
+would also allow an amendment that kept stage 3 going. *Coordinator's*: a new stage, because
+[stage 3's registration](#stage-3-registered-before-its-first-turn) names its orders' Agents by
+the IDs its records give them, and a new store gives every object a new ID. So the turns on the
+new store are registered as a stage of their own, before its first turn, as stages 2 and 3 were.
+Unlike the re-pins of 2026-11-30 and 2026-12-03, which ended nothing and were recorded after the
+move, this text merges before the switch.
+
+**The switch** is the new store's first start, step 7 below. **Until the switch**, nothing here
+changes stage 3. If order 435b has not merged, or the owner does not give the word at the sitting,
+stage 3 goes on as registered. *Coordinator's*: if the sitting stops before step 7, after the stop
+of step 4 or the move of step 6, the old store is moved back to its path if it was moved, served
+again with the old build, which alone has opened it, and stage 3 goes on.
+
+### Where stage 3 ends and stage 4 begins
+
+- *Approved by the owner on 2026-12-04, with this text's merge*: stage 3 ends at the switch, the
+  new store's first start. *Coordinator's*: its last turn is the last one dispatched on the old
+  store, before the stop of step 4 below. Stage 3's results cover the old store alone and are
+  read from its exports; no measure joins the two stores.
+- *Coordinator's*: the sitting begins only when no order is open: every dispatched order has
+  merged or been parked, and no call is in flight. So no order has turns on both stores. An order
+  parked at the switch and taken up after it belongs to neither stage.
+- *Coordinator's*: an order is stage 4's when root dispatches its first turn, after the switch
+  note (below) has merged, to an Agent of stage 4's documents on the new store, which the new
+  store's records name by its ID. A turn dispatched on the new store before the note merges
+  belongs to neither stage and is measured as any turn is.
+
+### Stage 4's documents
+
+- First, the Fleet `conduit-core`, which stage 3's documents name and do not declare: a document
+  holding only the first object of [stage 2's instances](stage-2/fleet/instances.yaml), the
+  Fleet, with no Agent and no account. *Coordinator's*: whether it needs a manifest of its own is
+  settled by the rehearsal (step 2) and recorded in the switch note.
+- Then stage 3's documents, as the old store holds them at the switch: the base as rendered again
+  with the model `gpt-6-astra`
+  ([the amendment of 2026-11-23](#amendment-of-2026-11-23-stage-3s-setup-steps-1-to-9)); the
+  login Resources `primary-chatgpt`, `second-chatgpt` and `second-claude`; the ten Agents of
+  [stage 3's table](#stage-3s-documents) and the fifth pair
+  ([the amendment of 2026-11-24](#amendment-of-2026-11-24-a-fifth-pair-on-the-business-seat));
+  and root's Conduits to each.
+- *Coordinator's*: not carried into the new store: stage 2's Agent `reader-1` and root's
+  `turn-reader-1`, and stage 2's Pool `trees`, its Conduit `root-trees` and its templates, which
+  stage 3 left unused. Stage 3's step 10, which was to retire `reader-1`, does not run.
+- *Approved by the owner on 2026-12-04, with this text's merge*: the new store starts on Agent
+  packages 0.2.5, agent-codex 0.2.5 and agent-claude-code 0.2.5; the next install of either Agent
+  package ends stage 4.
+- *Coordinator's*: these are the releases the rendered documents' manifests pin, by the archives
+  and digests of the amendment of 2026-11-23, step 2. Their install into the new store comes
+  before stage 4's first turn and ends nothing of it, as step 2's install ended nothing of
+  stage 3. The next install is one of either package, of any release, into the new store after
+  stage 4's first turn, and it ends stage 4 even with no instance moved. For stage 4, this
+  replaces the "0.2.5 or later" of
+  [the amendment of 2026-11-22](#amendment-of-2026-11-22-stage-3-under-dec-068-to-dec-071).
+- *Coordinator's*: the account map is stage 3's: the same three labels, each serving the Agents
+  that stage 3's tables give it, with the account values that the rendered copies hold today. The
+  owner confirms before the sitting that each is still the account wanted. If the owner gives
+  another account for a label, the switch note says so by label, with no value; a change before
+  stage 4's first turn ends nothing of it.
+
+### The switch
+
+Before the sitting, the coordinator:
+
+1. *Coordinator's*: builds the engine at a commit of `main` that holds order 435b, shown by
+   `git merge-base --is-ancestor`, in a directory of its own, and leaves the build that serves
+   today, `266f3067`, its checkout and the link through which it reads its specification as they
+   are. The commit is the first of `main` that holds order 435b, unless the owner names a later
+   one;
+2. rehearses the first start, the two installs and the submission of the documents that name no
+   account on a scratch store, with a scratch port and a scratch configuration directory, signing
+   nothing in, then stops the scratch engine and moves the scratch store aside;
+3. writes sign-in lines for the new build, which the owner checks; the old lines stay as they are,
+   for a rollback.
+
+At the sitting, on the owner's explicit word given there, the coordinator does the steps below.
+By the owner's choice of 2026-12-04
+([DEC-226](../../docs/decisions/log.md#dec-226-2026-12-04-the-dogfood-store-is-replaced-by-a-new-one-when-order-435b-lands)),
+the owner sends both engine stops, the old engine's at step 4 and the new engine's at step 11,
+at the owner's own terminal, and the coordinator sends neither. The coordinator:
+
+4. holds every dispatch and waits until no call is in flight; saves root's tool list and the
+   pending actions; asks the owner whether any account is paused by a usage limit; and tells the
+   owner that no call runs. The owner then stops the engine by its pid file, and the coordinator
+   watches for its exit and records the times of the stop and the exit;
+5. exports the old store's records with the old build, on the stopped store, under a name outside
+   the `records-restart-N` series, and keeps the old store's map of object names to IDs, read the
+   same way;
+6. moves the old store aside whole, to a directory beside it named for the day and the old pin,
+   `store-backup-<date>-pin-266f3067`. *Coordinator's*: it is moved, not copied: no second copy
+   of its three signed-in logins or its signing key is made;
+7. first starts the new store with the new build, at the old store's path and on the same loopback
+   address, `127.0.0.1:3919`, with a trust domain the engine generates. *Coordinator's*: a new
+   trust domain, not the old store's. It serves the new store and checks that root lists 28 tools,
+   `management.admit-client.v1` and `management.remove-client.v1` among them;
+8. installs the two archives, then submits the Fleet's document and the base; every setup
+   `succeeded`, and nothing is pending;
+9. submits the three login Resources one at a time, telling the owner before each second
+   account's first use; each setup raises one sign-in action;
+10. has the owner sign each one in, one at a time, at the owner's own terminal, by the new sign-in
+    lines ([DEC-133](../../docs/decisions/log.md#dec-133-2026-11-23-model-driven-programs-keep-root-until-their-interface-lands)).
+    The coordinator runs no sign-in. It checks the status of the owner's everyday Codex and Claude
+    Code logins before the first sign-in and after the last, as stage 3's setup did;
+11. submits the Agents and root's Conduits to them, with no sign-in; tells the owner that no call
+    runs, after which the owner stops the new engine by its pid file, once, and the coordinator
+    watches for its exit; exports the new store's records, under a name outside the old store's
+    series, and keeps that export; serves the store again, once (its second start), after
+    which every setup passes and no sign-in action is pending; and compares root's tool list
+    with step 4's, explaining every difference;
+12. sends every Agent a trivial turn in a new conversation, the team seats' Agents among them
+    ([DEC-179](../../docs/decisions/log.md#dec-179-2026-11-24-both-team-seats-are-used-now)),
+    telling the owner before the first turns on `second-chatgpt` and `second-claude`, and
+    skipping any account found paused. *Coordinator's*: these turns are setup evidence outside
+    every order, as the smoke turns of 2026-11-23 were, and none is stage 4's first turn;
+13. rewrites the pin file for the new build.
+
+*Coordinator's*: the sign-in actions of steps 9 and 10 are setup. For stage 4, stage 3's
+condition 8 and stop rule 3 count from step 11's second start, as for stage 3 they counted from
+step 9's.
+
+**The switch note.** The coordinator records the switch by a dated amendment, merged before stage
+4's first turn. It gives the build by its full commit hash, with the ancestry that shows order
+435b in it; in UTC, the times of the stop and the exit, the new store's first start, each
+sign-in, step 11's second start and its first answer; the old store's directory name as moved;
+the old store's export's name and line count, and the name map's line count; the name and line
+count of the new store's export of step 11; whether the everyday logins' status was the same
+before and after the sign-ins; the pin file as rewritten: the commit, serve's start time in UTC,
+the previous commit and the backup's name; the tool counts at first start, after the submissions
+and after step 11's second start, against step 4's; each account's usage-limit state as the
+owner gave it; each trivial turn's outcome; and each step that did not go as written here. It
+holds no account value, path or credential.
+
+### What is lost, and what is kept
+
+The new store holds none of the old store's state. Lost to the live system, and kept only in the
+old store, moved aside, and in its exports:
+
+- every record of the old store, from its first start on 2026-11-19 to the stop;
+- the engine's state that is no record (REC-004): kept outputs, so that a repeated idempotency key
+  is a new request; tombstones; provenance; answered actions;
+- the usage-limit windows that order 289 keeps: the new store starts with none and learns them
+  again from new turns;
+- the store's per-commit measures;
+- every object's ID; the signing key, the trust domain and every token the old store issued;
+- every conversation, which a restart ends anyway;
+- the three logins, which the owner signs in again;
+- stage 2's leftovers and `reader-1`, which are not carried.
+
+Kept: the old store, whole, never opened by a newer build; the old build and its checkout,
+unchanged; the link through which the old build reads its specification, unchanged; the old
+sign-in lines; every records export so far and step 5's; step 5's name map. Stage 3's results are
+not yet written, so these are its only evidence. *Coordinator's*: they stay on this machine at
+least until stage 3's results are written and its scrubbed records export is committed
+([DEC-058](../../docs/decisions/log.md#dec-058-2026-11-22-records-exports-committed-by-order)),
+and leave it or are deleted only on the owner's word.
+
+### Rollback
+
+On the owner's explicit word for it, which the sitting's word does not cover: hold every dispatch
+and wait as at step 4; the owner stops the new engine at the owner's own terminal, as at step
+11, and the coordinator sends no stop (*Coordinator's*: the owner's answer named the two stops of
+steps 4 and 11, not this one); export the new store's records with the new build;
+point the commands back at the old build and check its version, and that the link through which
+it reads its specification is unchanged, before anything opens a store;
+move the new store aside whole, retiring nothing in it, since a retired login Resource logs its
+login out; move the old store back to its path; serve it with the old build; check root's tools,
+the pending actions and one trivial turn on an Agent of each account, telling the owner before a
+second account's; and put the pin file back. A further dated amendment records the rollback.
+
+Its limits:
+
+- The old store is never opened by a build newer than `266f3067`, not even to export its records
+  or inspect it: an open can change a store one way, as order 312's first open did on 2026-11-30.
+  Once that happens, this rollback is gone.
+- After step 10, a rollback may need the owner's sign-ins again on the old store, if signing an
+  account in to the new store logged its login in the old one out. Not verified.
+- What was done on the new store survives a rollback only in the new store and its export.
+- *Coordinator's*: a rollback ends stage 4, and stage 3 does not start again unless the owner says
+  so.
+
+### What stage 4 claims, measures and judges
+
+*Coordinator's*: each rule of stage 3 that holds at the switch, as registered and amended up to
+it, holds for stage 4, read with "stage 4" for "stage 3": its claim, its measures, its pass
+conditions, its stop rules, what ends it (with the install rule of
+[stage 4's documents](#stage-4s-documents)) and what it cannot show. Counts those rules take over
+orders, such as stage 3's first five orders, start again at stage 4's first order. The holds on
+Agents do not carry over, since the owner lifted them: DEC-054's hold on pair 4
+([Pair 4, by measurement](#pair-4-by-measurement)), DEC-069's hold on pair 3 and `drafter`
+([the amendment of 2026-11-22](#amendment-of-2026-11-22-stage-3-under-dec-068-to-dec-071)) and
+the owner's ruling of 2026-11-23 that holds every team-seat Agent until the usage guard is merged
+([the amendment of 2026-11-23](#amendment-of-2026-11-23-stage-3s-setup-steps-1-to-9)), lifted by
+[DEC-179](../../docs/decisions/log.md#dec-179-2026-11-24-both-team-seats-are-used-now) and
+[DEC-180](../../docs/decisions/log.md#dec-180-2026-11-24-parallel-tracks-on-the-accounts). Every
+Agent of stage 4's documents takes turns from stage 4's first order. Stage 4 adds no claim about clients: no client is admitted to the new
+store by this text, and admitting one, the second contributor's UI among them
+([DEC-218](../../docs/decisions/log.md#dec-218-2026-12-02-the-second-contributors-ui-is-tested-on-this-machine-against-the-dogfood-engine)),
+is a decision of its own.

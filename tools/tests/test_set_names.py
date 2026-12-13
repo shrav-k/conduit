@@ -259,6 +259,26 @@ class TrackingFixture(unittest.TestCase):
 
 
 class ChangeReadingTests(TrackingFixture):
+    def test_binary_file_adds_no_citations(self):
+        (self.root / 'spec/archive.tar.gz').write_bytes(b'\x1f\x8b\x08\x00NAM-999 TEST-999\n')
+        for state in ['untracked', 'staged', 'committed']:
+            with self.subTest(state=state):
+                if state == 'staged':
+                    self.git('add', 'spec/archive.tar.gz')
+                elif state == 'committed':
+                    self.commit()
+                self.assertEqual(self.read_change().added, [])
+                self.assert_passes(names.check_added_citations)
+
+    def test_binary_file_edit_adds_no_citations(self):
+        path = self.root / 'spec/archive.tar.gz'
+        path.write_bytes(b'\x1f\x8b\x08\x00old\n')
+        self.commit()
+        self.base()
+        path.write_bytes(b'\x1f\x8b\x08\x00NAM-999 TEST-999\n')
+        self.assertEqual(self.read_change().added, [])
+        self.assert_passes(names.check_added_citations)
+
     def test_definition_comment_with_colons_keeps_location(self):
         path = self.root / 'spec/promises/rules.yaml'
         path.write_text(path.read_text().replace('- id: TEST-001', '- id: TEST-001 # at 10:30:00'))
@@ -362,6 +382,16 @@ class ChangeReadingTests(TrackingFixture):
 
 
 class RetiredPromiseTests(TrackingFixture):
+    def test_binary_history_cannot_retire_a_promise(self):
+        path = self.root / 'spec/archive.tar.gz'
+        path.write_bytes(b'\x1f\x8b\x08\x00\n- id: TEST-003 # \xff\n')
+        self.commit()
+        path.unlink()
+        self.commit()
+        self.base()
+        self.write('spec/promises/later.yaml', self.promise('TEST-003'))
+        self.assert_passes(names.check_retired_promises)
+
     def test_binary_attribute_cannot_hide_retirement_history(self):
         self.write('.gitattributes', 'spec/promises/later.yaml -diff\n')
         self.born_after_tag()

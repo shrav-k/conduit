@@ -1,5 +1,5 @@
 //! One bounded, non-model /usage read in the login's shared home.
-use crate::{Session, admission, client_command, client_home, limit, process};
+use crate::{Session, client_command, client_home, guard, limit, process};
 use serde_json::{Value, json};
 use std::{
     fs,
@@ -146,7 +146,7 @@ fn model_strings(value: &Value, opus: &mut bool, sonnet: &mut bool) {
 fn utc_reset(value: &Value) -> Option<String> {
     // Preserve fractional precision while normalizing the offset to UTC.
     let text = value.as_str()?;
-    admission::instant(value)?;
+    guard::instant(value)?;
     let mut end = 19;
     if text.as_bytes().get(end) == Some(&b'.') {
         end += 1;
@@ -155,7 +155,7 @@ fn utc_reset(value: &Value) -> Option<String> {
         }
     }
     let whole = format!("{}{}", &text[..19], &text[end..]);
-    let seconds = admission::instant(&json!(whole))?;
+    let seconds = guard::instant(&json!(whole))?;
     let utc = limit::utc(seconds as i64 * 1000)?;
     Some(format!("{}{}Z", utc.strip_suffix('Z')?, &text[19..end]))
 }
@@ -214,19 +214,19 @@ fn member(report: &Value, version: &str, at: f64) -> Option<Value> {
 }
 
 impl Session {
-    /// The admission hook's result and, only on a successful read, its limits member.
-    pub async fn admission(&self, input: &Value) -> Option<(Value, Option<Value>)> {
-        self.admission_within(input, DEADLINE).await
+    /// The guard hook's result and, only on a successful read, its limits member.
+    pub async fn guard(&self, input: &Value) -> Option<(Value, Option<Value>)> {
+        self.guard_within(input, DEADLINE).await
     }
 
-    /// As admission, with a shorter deadline available to scripted tests.
-    pub async fn admission_within(
+    /// As guard, with a shorter deadline available to scripted tests.
+    pub async fn guard_within(
         &self,
         input: &Value,
         deadline: Duration,
     ) -> Option<(Value, Option<Value>)> {
-        let report = admission::answer(input)?;
-        if !admission::wants_read(input) {
+        let report = guard::answer(input)?;
+        if !guard::wants_read(input) {
             return Some((report, None));
         }
         let read = self.read_usage(deadline.min(DEADLINE)).await;
@@ -234,7 +234,7 @@ impl Session {
             Ok(member) => (Some(member), None, None),
             Err(failure) => (None, Some(failure.cause), failure.version),
         };
-        let mut report = admission::after_read(input, member.as_ref(), failure);
+        let mut report = guard::after_read(input, member.as_ref(), failure);
         if let Some(version) = version {
             report["source"]["client"] = json!({"name":"claude","version":version});
         }

@@ -11,7 +11,7 @@ max-threads = 1
 [test-groups.archives-agents]
 max-threads = 1
 
-[test-groups.archives-provider-file]
+[test-groups.archives-secrets-file]
 max-threads = 1
 
 [profile.default]
@@ -22,14 +22,14 @@ fail-fast = false
 
 # agents.rs packs agent-claude-code and agent-codex.
 [[profile.default.overrides]]
-filter = 'package(conduit-shell) & binary(=agents)'
+filter = 'package(conduitd) & binary(=agents)'
 test-group = "archives-agents"
 priority = 70
 
-# github.rs, secrets.rs and tracker.rs all pack provider-file.
+# github.rs, secrets.rs and tracker.rs all pack secrets-file.
 [[profile.default.overrides]]
-filter = 'package(conduit-shell) & (binary(=github) | binary(=secrets) | binary(=tracker))'
-test-group = "archives-provider-file"
+filter = 'package(conduitd) & (binary(=github) | binary(=secrets) | binary(=tracker))'
+test-group = "archives-secrets-file"
 priority = 70
 
 [[profile.default.overrides]]
@@ -37,7 +37,7 @@ priority = 70
 # budget so other tests cannot starve the assertions that must stay strict, and start them
 # first, while every slot is free: a test that needs every slot holds back all that follow it.
 filter = '''
-package(conduit-shell) & (
+package(conduitd) & (
   test(=tests::http::authentication_waiting_for_commit_does_not_block_async_worker) |
   (binary(=runner) & test(=deadlines_exit_repair_write_and_cancel))
 )
@@ -49,7 +49,7 @@ priority = 100
 # These tests kill children, wait for process cleanup, or observe asynchronous delivery.
 # Ignored subprocess fixtures are invoked by their parent test and need no separate slot.
 filter = '''
-package(conduit-shell) & (
+package(conduitd) & (
   test(=tests::killed_after_commit_before_send) |
   test(=tests::killed_after_send_before_completion_commit) |
   test(=tests::http::authentication_waiting_for_commit_does_not_block_async_worker) |
@@ -65,7 +65,7 @@ package(conduit-shell) & (
     test(=dispatch_deadline_reports_a_cancellation_that_could_not_be_sent) |
     test(=deadlines_exit_repair_write_and_cancel) |
     test(=cancel_setup_initializing_starts_no_later_part) |
-    test(=killed_engine_ends_run_and_descendant_and_does_not_pass_token) |
+    test(=killed_controller_ends_run_and_descendant_and_does_not_pass_token) |
     test(=dropping_runner_during_initialize_ends_group_with_shell_still_open)
   )) |
   binary(=serve) |

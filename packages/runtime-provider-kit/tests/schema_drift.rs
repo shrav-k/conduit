@@ -109,9 +109,9 @@ fn all_copies_match_spec_and_every_reference_is_local() {
     for (key, value) in [
         ("corePackage", names::CORE_PACKAGE),
         ("metaPrefix", names::META_PREFIX),
-        ("engineUrlVariable", names::ENGINE_URL_VARIABLE),
+        ("controllerUrlVariable", names::CONTROLLER_URL_VARIABLE),
         ("identityDirVariable", names::IDENTITY_DIR_VARIABLE),
-        ("stateDirVariable", names::STATE_DIR_VARIABLE),
+        ("homeDirVariable", names::STATE_DIR_VARIABLE),
     ] {
         assert!(assigned[key] == value, "assigned name drifted");
     }
@@ -119,7 +119,7 @@ fn all_copies_match_spec_and_every_reference_is_local() {
     for key in [
         "x509BundleFile",
         "jwtBundleFile",
-        "engineIdFile",
+        "controllerIdFile",
         "tokenFile",
         "certificateFile",
         "keyFile",

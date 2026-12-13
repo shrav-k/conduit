@@ -33,8 +33,8 @@
       "promises": [
         "CON-004",
         "ACC-005",
-        "TPL-012",
-        "PRV-007",
+        "LIF-044",
+        "INST-001",
         "LIF-003",
         "REV-004",
         "IMP-002"
@@ -45,7 +45,7 @@
       "case": "conventions/setup/cancel/case.yaml",
       "promises": [
         "OPS-027",
-        "TPL-012",
+        "LIF-044",
         "LIF-004",
         "LIF-027"
       ]
@@ -86,8 +86,8 @@
       "id": "setup-hook-failed",
       "case": "conventions/setup/hook-failed/case.yaml",
       "promises": [
-        "TPL-012",
-        "TPL-017",
+        "LIF-044",
+        "LIF-045",
         "OPS-021",
         "OPS-028",
         "OPS-022",
@@ -98,8 +98,8 @@
       "id": "setup-hook-succeeded",
       "case": "conventions/setup/hook-succeeded/case.yaml",
       "promises": [
-        "TPL-012",
-        "TPL-017",
+        "LIF-044",
+        "LIF-045",
         "OPS-021",
         "OPS-028",
         "OPS-022",
@@ -110,8 +110,8 @@
       "id": "setup-hook-unknown",
       "case": "conventions/setup/hook-unknown/case.yaml",
       "promises": [
-        "TPL-012",
-        "TPL-017",
+        "LIF-044",
+        "LIF-045",
         "OPS-021",
         "OPS-028",
         "OPS-022",
@@ -124,7 +124,7 @@
       "promises": [
         "CON-004",
         "ACC-005",
-        "TPL-012",
+        "LIF-044",
         "OPS-022"
       ]
     },
@@ -132,10 +132,8 @@
       "id": "setup-pool-entry",
       "case": "conventions/setup/pool-entry/case.yaml",
       "promises": [
-        "TPL-012",
-        "POOL-013",
-        "POOL-015",
-        "PRV-007",
+        "LIF-044",
+        "INST-001",
         "OPS-022"
       ]
     },
@@ -144,8 +142,6 @@
       "case": "conventions/setup/restore/case.yaml",
       "promises": [
         "LIF-008",
-        "LIF-009",
-        "LIF-029",
         "CON-004",
         "ACC-005",
         "LIF-040",
@@ -156,8 +152,7 @@
       "id": "setup-restore-current-template",
       "case": "conventions/setup/restore-current-template/case.yaml",
       "promises": [
-        "LIF-009",
-        "INS-020",
+        "TPL-120",
         "CON-004",
         "LIF-040",
         "ACC-053"
@@ -167,8 +162,7 @@
       "id": "setup-restore-missing-template",
       "case": "conventions/setup/restore-missing-template/case.yaml",
       "promises": [
-        "LIF-009",
-        "INS-002",
+        "TPL-102",
         "CON-025",
         "OBJ-009"
       ]
@@ -177,8 +171,7 @@
       "id": "setup-restore-retired-target",
       "case": "conventions/setup/restore-retired-target/case.yaml",
       "promises": [
-        "LIF-009",
-        "INS-002",
+        "TPL-102",
         "CON-025",
         "OBJ-009"
       ]
@@ -217,8 +210,6 @@
       "id": "setup-review-dependencies-failed",
       "case": "conventions/setup/review-dependencies-failed/case.yaml",
       "promises": [
-        "POOL-006",
-        "POOL-013",
         "OPS-022"
       ]
     },
@@ -226,8 +217,6 @@
       "id": "setup-review-dependencies-succeeded",
       "case": "conventions/setup/review-dependencies-succeeded/case.yaml",
       "promises": [
-        "POOL-006",
-        "POOL-013",
         "OPS-022"
       ]
     },
@@ -238,7 +227,7 @@
         "IFC-026",
         "IFC-027",
         "OPS-022",
-        "TPL-012"
+        "LIF-044"
       ]
     },
     {
@@ -248,7 +237,7 @@
         "IFC-026",
         "IFC-027",
         "OPS-022",
-        "TPL-012"
+        "LIF-044"
       ]
     },
     {
@@ -258,7 +247,7 @@
         "IFC-026",
         "IFC-027",
         "OPS-022",
-        "TPL-012"
+        "LIF-044"
       ]
     },
     {
@@ -268,33 +257,31 @@
         "IFC-026",
         "IFC-027",
         "OPS-022",
-        "TPL-012"
+        "LIF-044"
       ]
     },
     {
       "id": "setup-review-pool-cancel",
       "case": "conventions/setup/review-pool-cancel/case.yaml",
       "promises": [
-        "POOL-013",
         "OPS-027",
         "OPS-022",
-        "TPL-012"
+        "LIF-044"
       ]
     },
     {
       "id": "setup-review-provider-records",
       "case": "conventions/setup/review-provider-records/case.yaml",
       "promises": [
-        "PRV-005",
-        "REC-002",
-        "POOL-013"
+        "IFC-055",
+        "REC-002"
       ]
     },
     {
       "id": "setup-review-relative-provider",
       "case": "conventions/setup/review-relative-provider/case.yaml",
       "promises": [
-        "PRV-007",
+        "INST-001",
         "SUB-010",
         "MAN-010",
         "OPS-022"
@@ -304,35 +291,34 @@
       "id": "setup-review-replacement-reference",
       "case": "conventions/setup/review-replacement-reference/case.yaml",
       "promises": [
-        "LIF-009",
         "OBJ-009",
-        "INS-006",
-        "INS-020"
+        "TPL-106",
+        "TPL-120"
       ]
     },
     {
       "id": "setup-review-retire-before-run",
       "case": "conventions/setup/review-retire-before-run/case.yaml",
       "promises": [
-        "TPL-012",
-        "PRV-007",
+        "LIF-044",
+        "INST-001",
         "OPS-022"
       ]
     },
     {
-      "id": "setup-review-retire-connection-succeeded",
-      "case": "conventions/setup/review-retire-connection-succeeded/case.yaml",
+      "id": "setup-review-retire-channel-succeeded",
+      "case": "conventions/setup/review-retire-channel-succeeded/case.yaml",
       "promises": [
-        "TPL-012",
+        "LIF-044",
         "OPS-022",
         "LIF-006"
       ]
     },
     {
-      "id": "setup-review-retire-connection-unknown",
-      "case": "conventions/setup/review-retire-connection-unknown/case.yaml",
+      "id": "setup-review-retire-channel-unknown",
+      "case": "conventions/setup/review-retire-channel-unknown/case.yaml",
       "promises": [
-        "TPL-012",
+        "LIF-044",
         "OPS-022",
         "LIF-006"
       ]
@@ -341,7 +327,7 @@
       "id": "setup-review-retire-run-succeeded",
       "case": "conventions/setup/review-retire-run-succeeded/case.yaml",
       "promises": [
-        "TPL-012",
+        "LIF-044",
         "OPS-022",
         "LIF-006"
       ]
@@ -350,19 +336,18 @@
       "id": "setup-review-retire-run-unknown",
       "case": "conventions/setup/review-retire-run-unknown/case.yaml",
       "promises": [
-        "TPL-012",
+        "LIF-044",
         "OPS-022",
         "LIF-006"
       ]
     },
     {
-      "id": "setup-run-connections",
-      "case": "conventions/setup/run-connections/case.yaml",
+      "id": "setup-run-channels",
+      "case": "conventions/setup/run-channels/case.yaml",
       "promises": [
-        "TPL-012",
-        "IFC-041",
-        "PRV-007",
-        "TPL-017",
+        "LIF-044",
+        "INST-001",
+        "LIF-045",
         "OPS-022"
       ]
     },
@@ -370,10 +355,10 @@
       "id": "setup-run-failed",
       "case": "conventions/setup/run-failed/case.yaml",
       "promises": [
-        "PRV-003",
-        "PRV-007",
+        "MCH-020",
+        "INST-001",
         "PRV-009",
-        "TPL-012",
+        "LIF-044",
         "OPS-022",
         "LIF-004",
         "LIF-027"
@@ -383,8 +368,8 @@
       "id": "setup-run-partial",
       "case": "conventions/setup/run-partial/case.yaml",
       "promises": [
-        "TPL-012",
-        "PRV-007",
+        "LIF-044",
+        "INST-001",
         "OPS-022",
         "LIF-004",
         "LIF-027"
@@ -394,10 +379,10 @@
       "id": "setup-run-unknown",
       "case": "conventions/setup/run-unknown/case.yaml",
       "promises": [
-        "PRV-003",
-        "PRV-007",
+        "MCH-020",
+        "INST-001",
         "PRV-009",
-        "TPL-012",
+        "LIF-044",
         "OPS-022",
         "LIF-004",
         "LIF-027"
@@ -407,10 +392,10 @@
       "id": "setup-run-unknown-run",
       "case": "conventions/setup/run-unknown-run/case.yaml",
       "promises": [
-        "PRV-003",
-        "PRV-007",
+        "MCH-020",
+        "INST-001",
         "PRV-009",
-        "TPL-012",
+        "LIF-044",
         "OPS-022",
         "LIF-004",
         "LIF-027"
@@ -420,9 +405,9 @@
       "id": "setup-run-v2",
       "case": "conventions/setup/run-v2/case.yaml",
       "promises": [
-        "PRV-007",
-        "PLC-007",
-        "PRV-005",
+        "INST-001",
+        "MCH-004",
+        "IFC-055",
         "REC-002"
       ]
     },
@@ -432,7 +417,7 @@
       "promises": [
         "ACC-005",
         "CON-004",
-        "TPL-012",
+        "LIF-044",
         "OPS-022",
         "LIF-004",
         "LIF-027",
@@ -445,7 +430,7 @@
       "promises": [
         "ACC-005",
         "CON-004",
-        "TPL-012",
+        "LIF-044",
         "OPS-022",
         "LIF-004",
         "LIF-027",
@@ -458,7 +443,7 @@
       "promises": [
         "ACC-005",
         "CON-004",
-        "TPL-012",
+        "LIF-044",
         "OPS-022",
         "LIF-004",
         "LIF-027",

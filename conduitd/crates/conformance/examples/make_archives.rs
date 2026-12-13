@@ -30,10 +30,10 @@ fn history_contract(name: &Value) -> bool {
     )
 }
 
-fn admission_contract(name: &Value) -> bool {
+fn guard_contract(name: &Value) -> bool {
     matches!(
         name.as_str(),
-        Some("codex-login.v2" | "set-admission.v1" | "login-admission.v1" | "admission")
+        Some("codex-login.v2" | "set-guard.v1" | "login-guard.v1" | "guard")
     )
 }
 
@@ -63,14 +63,12 @@ fn agent_contracts_v020(path: &Path) -> Vec<Value> {
     let mut docs = documents(path);
     docs.retain(|d| {
         let name = &d["metadata"]["name"];
-        !matches!(
-            name.as_str(),
-            Some("set-admission.v1" | "admission-controls.v1")
-        ) && d["kind"] != "Conduit"
+        !matches!(name.as_str(), Some("set-guard.v1" | "guard-controls.v1"))
+            && d["kind"] != "Conduit"
             && (d["kind"] != "Operation" || name != NEW_CONVERSATION)
             && (d["kind"] != "Type" || !shared_login_type(name))
             && !history_contract(name)
-            && !admission_contract(name)
+            && !guard_contract(name)
     });
     for doc in &mut docs {
         match doc["kind"].as_str() {
@@ -125,14 +123,14 @@ fn agent_fixtures(root: &Path, check: bool, generated: &mut BTreeMap<String, Vec
             && op != "conversation"
             && !shared_login_type(op)
             && !history_contract(op)
-            && !admission_contract(op)
+            && !guard_contract(op)
     });
     let mut wrapper = manifest["implementations"]["wrapper-v2"].take();
     let account = wrapper["implements"]
         .as_array()
         .unwrap()
         .iter()
-        .find(|op| op.as_str().unwrap().ends_with("#account-hook.v1"))
+        .find(|op| op.as_str().unwrap().ends_with("#model-account-hook.v1"))
         .unwrap()
         .as_str()
         .unwrap()
@@ -434,7 +432,7 @@ fn secret_archives(root: &Path, check: bool) {
             "name": "package.tar.gz",
             "address": manifest["address"],
             "version": manifest["version"],
-            "digest": conduit_core::packages::bytes_digest(&bytes),
+            "digest": conduit_controller::packages::bytes_digest(&bytes),
             "completion": {"status": "complete", "file": "package.tar.gz"},
         });
         write_fixture(&fixture.join("archive.json"), &json_bytes(&recipe), check);
@@ -520,10 +518,10 @@ fn main() {
             ])),
         );
     }
-    let instance =
+    let object =
         format!("{api}\nkind: Pool\nmetadata:\n  name: unwanted\nfrom: unused\n").into_bytes();
     for (name, path, data, kind, target) in [
-        ("instance", "instance.yaml", instance, b'0', ""),
+        ("object", "object.yaml", object, b'0', ""),
         (
             "dot-entry",
             "._contracts.yaml",
@@ -681,14 +679,17 @@ fn main() {
     for (name, bytes) in &generated {
         let path = out.join(format!("{name}.tar.gz"));
         write_fixture(&path, bytes, check);
-        println!("{name}: {}", conduit_core::packages::bytes_digest(bytes));
+        println!(
+            "{name}: {}",
+            conduit_controller::packages::bytes_digest(bytes)
+        );
     }
     let digests: BTreeMap<_, _> = generated
         .iter()
         .map(|(name, bytes)| {
             (
                 format!("{name}.tar.gz"),
-                conduit_core::packages::bytes_digest(bytes),
+                conduit_controller::packages::bytes_digest(bytes),
             )
         })
         .collect();

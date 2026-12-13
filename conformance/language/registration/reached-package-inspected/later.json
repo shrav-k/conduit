@@ -6,6 +6,6 @@
       "name": "three"
     },
     "from": "reader-one",
-    "owner": "system"
+    "owner": "core"
   }
 ]

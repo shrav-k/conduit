@@ -9,7 +9,6 @@
     "ACC-030",
     "ACC-053",
     "ACC-055",
-    "LIF-009",
     "LIF-040"
   ],
   "profile": "first-build",
@@ -506,7 +505,7 @@
         "kind": "invoke",
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "management.register.v1",
@@ -780,7 +779,7 @@
         "kind": "invoke",
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "access.open.v1",
@@ -945,7 +944,7 @@
         "kind": "invoke",
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "management.inspect.v1",
@@ -1116,7 +1115,7 @@
         "kind": "invoke",
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "access.close.v1",
@@ -1284,7 +1283,7 @@
         "kind": "invoke",
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "access.lift.v1",
@@ -1449,7 +1448,7 @@
         "kind": "invoke",
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "management.inspect.v1",
@@ -1620,7 +1619,7 @@
         "kind": "invoke",
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "management.replace.v1",
@@ -1817,12 +1816,12 @@
         "kind": "invoke",
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "management.register-replacement.v1",
           "arguments": {
-            "instance": {
+            "object": {
               "kind": "Interface",
               "name": "nested-holder"
             },
@@ -1989,7 +1988,7 @@
         "kind": "invoke",
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "access.open.v1",
@@ -2154,7 +2153,7 @@
         "kind": "invoke",
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "access.close.v1",
@@ -2322,12 +2321,12 @@
         "kind": "invoke",
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "store.retire.v1",
           "arguments": {
-            "instance": {
+            "object": {
               "kind": "Resource",
               "name": "shared"
             }
@@ -2493,7 +2492,7 @@
         "kind": "invoke",
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "access.lift.v1",
@@ -2668,7 +2667,7 @@
         "kind": "invoke",
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "$viewer"
           },
           "tool": "pool-access.lift.v1",

@@ -9,7 +9,7 @@ refused. `token` is a reference to a secret Resource.
 
 The Pool owns the token Resource and every repository Resource. Each repository
 declares a Conduit to that token Resource listing core `get-secret.v1`. During setup
-the engine reads the token through the repository's Conduit and delivers it to the
+the controller reads the token through the repository's Conduit and delivers it to the
 front as `GITHUB_PERSONAL_ACCESS_TOKEN`. A reader can use
 `from: example.org/conduit/github#read` or list fewer operations on its own Conduit.
 
@@ -19,8 +19,8 @@ contracts and README. The external binary is resolved on that path at run time
 (MAN-010). The owner makes a fine-grained personal token for the chosen repositories
 with read-only Issues, Pull requests and Metadata permissions and an expiry. Store
 it in the owner's dedicated keychain or a regular file of mode 0600 through the
-corresponding [keychain store](../provider-keychain/README.md) or
-[file store](../provider-file/README.md).
+corresponding [keychain store](../secrets-keychain/README.md) or
+[file store](../secrets-file/README.md).
 
 The front starts one child on the first eligible call with
 `stdio --read-only --toolsets issues,pull_requests` and supplies only its `PATH`,
@@ -50,7 +50,7 @@ The front shuts down on stdin EOF, SIGTERM, SIGINT, SIGHUP or SIGQUIT. A supervi
 reaps the server when the front's private lifetime socket closes, including
 after an abrupt front exit.
 An exited child is replaced on a subsequent call. A token change takes effect when the
-engine starts a fresh front. No Conduit gives an Agent the token. An unconfined v0 Agent
+controller starts a fresh front. No Conduit gives an Agent the token. An unconfined v0 Agent
 can reach its store using its own tools, as described in
 [DEC-018](https://github.com/shrav-k/conduit/blob/ef0c3231c32cb622d2ad4b24efdaabd0d2645cf6/docs/decisions/log.md#dec-018-2026-11-20-what-an-agent-reaches-enforcement-in-v0-after-s2).
 
@@ -65,8 +65,8 @@ The Pool owns both Resources. The writer Resource declares its own Conduit to it
 secret Resource listing core `get-secret.v1`.
 
 Only root's Conduit from `example.org/conduit/github#write` should name the writer,
-no Agent's. This is the project's declaration: neither the engine nor this package
-enforces a root-only writer. The engine admits operations listed by an open Conduit;
+no Agent's. This is the project's declaration: neither the controller nor this package
+enforces a root-only writer. The controller admits operations listed by an open Conduit;
 the package adds no caller check. Closing that write Conduit ends later writes
 through it. Inputs and outputs of both writes are recorded.
 
@@ -75,8 +75,8 @@ Resource's `repository` argument. Create a second fine-grained personal token fo
 that one repository alone, with Contents and Pull requests read and write and an
 expiry. Pull requests write lets it create a pull request; Contents write lets it
 merge. GitHub also adds Metadata read. Keep the token in the dedicated keychain
-through the [keychain store](../provider-keychain/README.md), or in a regular 0600
-file through the [file store](../provider-file/README.md). Leave the read token as
+through the [keychain store](../secrets-keychain/README.md), or in a regular 0600
+file through the [file store](../secrets-file/README.md). Leave the read token as
 it is ([DEC-173](https://github.com/shrav-k/conduit/blob/ef0c3231c32cb622d2ad4b24efdaabd0d2645cf6/docs/decisions/log.md#dec-173-2026-11-23-merging-through-conduit-uses-a-second-fine-grained-github-token)).
 
 The owner's ruling of 2026-11-24, DEC-212, is:
@@ -142,7 +142,7 @@ return nothing. Unknown diagnostics direct the caller to `pull-request.read.v1` 
 `pull-request.list.v1` through the read Conduit. Failed writes also direct the
 caller to read before trying again. Neither operation declares
 `deduplicates`: an unchanged repeat of an unknown invocation is unknown and the
-engine does not send it again (OPS-012). Failed and unknown results set `isError`;
+controller does not send it again (OPS-012). Failed and unknown results set `isError`;
 only a filter refusal gives a reason. Server error text is redacted and bounded to
 2 KiB, and server stderr is discarded. No response or diagnostic contains the token.
 
@@ -155,7 +155,7 @@ The fields follow [S10's measures](https://github.com/shrav-k/conduit/blob/ef0c3
 | (a) Own operations and custom code | [src/lib.rs](src/lib.rs) implements the reader; [src/writes.rs](src/writes.rs) implements the writer. Together they serve six operations, validate the configuration and calls, check the upstream tables, manage the child, and bound and redact replies. [tests/mcp.rs](tests/mcp.rs) exercises this surface over stdio. |
 | (b) Delegated backing-tool operations | GitHub's server performs issues and pull-request reads and the writer's create and squash merge. rmcp handles stdio MCP and Tokio handles child I/O and signals. Tests replace the backing binary with a local stand-in. |
 | (c) Persistent state, ownership and stop/restart | Each front, reader or writer, holds its own token only for its run and creates no persistent files. The Pool owns both secret Resources, the read token's and the write token's. Stand-in tests verify cleanup and the next-call restart. |
-| (d) Operator setup, credentials, gate and recovery | The owner installs the external server and supplies separate scoped tokens through each reader or writer Resource's secret Conduit. The loopback engine test exercises delivery with the file store. Real GitHub access and owner authorization remain for live qualification. |
+| (d) Operator setup, credentials, gate and recovery | The owner installs the external server and supplies separate scoped tokens through each reader or writer Resource's secret Conduit. The loopback controller test exercises delivery with the file store. Real GitHub access and owner authorization remain for live qualification. |
 
 ## Build and check
 

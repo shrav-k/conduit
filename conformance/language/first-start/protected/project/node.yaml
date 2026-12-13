@@ -5,5 +5,5 @@
     "name": "submitted-node"
   },
   "from": "github.com/shrav-k/conduit/core#node",
-  "owner": "system"
+  "owner": "core"
 }

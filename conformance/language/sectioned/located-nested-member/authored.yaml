@@ -5,4 +5,4 @@ interfaces:
     conduits:
       catalog:
         from: missing-template
-        target: {kind: Pool, name: system}
+        target: {kind: Pool, name: core}

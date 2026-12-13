@@ -6,7 +6,7 @@
     "interface"
   ],
   "promises": [
-    "IFC-051",
+    "LGN-007",
     "REC-002"
   ],
   "profile": "first-build",
@@ -199,7 +199,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "access.open.v1",
@@ -260,12 +260,12 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "management.set-up.v1",
           "arguments": {
-            "instance": {
+            "object": {
               "kind": "Fleet",
               "name": "fleet"
             }
@@ -321,12 +321,12 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "fleet.set-up.v1",
           "arguments": {
-            "instance": {
+            "object": {
               "kind": "Agent",
               "name": "agent"
             }
@@ -365,7 +365,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "root-turn.turn.v1",
@@ -546,7 +546,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "root-turn.turn.v1",
@@ -737,7 +737,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "root-turn.turn.v1",
@@ -850,7 +850,7 @@
               "outcome": "succeeded",
               "target": "$turnTarget",
               "usageDropped": {
-                "ruleId": "IFC-051",
+                "ruleId": "LGN-007",
                 "level": "warning",
                 "properties": {
                   "keywordLocation": "/properties/models/additionalProperties/properties/output/minimum"

@@ -5,7 +5,7 @@
   ],
   "promises": [
     "SCT-006",
-    "INS-025"
+    "TPL-125"
   ],
   "title": "All four template reference forms and their arguments are preserved",
   "profile": "first-build",

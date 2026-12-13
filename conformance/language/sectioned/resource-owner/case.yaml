@@ -39,7 +39,7 @@
           {
             "index": 0,
             "message_contains": [
-              "instance.v1"
+              "object-document.v1"
             ]
           }
         ]

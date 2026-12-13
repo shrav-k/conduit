@@ -75,13 +75,13 @@ impl Slot {
     fn pending(&self) -> Vec<RunRecord> {
         self.held_stops.lock().unwrap().values().cloned().collect()
     }
-    fn records(&self, instance: &str) -> Vec<RunRecord> {
+    fn records(&self, object: &str) -> Vec<RunRecord> {
         let contexts = self
             .contexts
             .lock()
             .unwrap()
             .values()
-            .map(|context| candidate(instance, context))
+            .map(|context| candidate(object, context))
             .collect();
         combine(self.pending(), contexts)
     }
@@ -109,7 +109,7 @@ impl<B, S, G> Clone for RuntimeServer<B, S, G> {
     }
 }
 
-/// Independent of MCP and instance registration. The caller must have exclusive ownership of
+/// Independent of MCP and object registration. The caller must have exclusive ownership of
 /// these backend/store runs (no simultaneous server or second drainer).
 pub async fn drain_owed_stops<B: RuntimeBackend, S: StateStore>(
     backend: &B,
@@ -159,7 +159,7 @@ async fn stop_attempt<B: RuntimeBackend, S: StateStore>(
     }
     // Even on a store failure, try to stop the tree.
     let intent = store.save(record).await;
-    let stopped = backend.stop(&record.context, &record.instance).await;
+    let stopped = backend.stop(&record.context, &record.object).await;
     let mut storage_failed = intent.is_err();
     let result = if intent.is_ok() && stopped.is_ok() {
         record.state = RunState::Stopped;
@@ -184,9 +184,9 @@ async fn stop_attempt<B: RuntimeBackend, S: StateStore>(
     }
 }
 
-fn candidate(instance: &str, context: &CallContext) -> RunRecord {
+fn candidate(object: &str, context: &CallContext) -> RunRecord {
     RunRecord {
-        instance: instance.into(),
+        object: object.into(),
         context: context.clone(),
         state: RunState::Unknown,
         owed_stop: false,
@@ -275,7 +275,7 @@ fn bindings_valid(input: &RunInput) -> bool {
         .keys()
         .chain(input.secrets.environment.keys())
         .all(|k| {
-            !k.eq_ignore_ascii_case(names::ENGINE_URL_VARIABLE)
+            !k.eq_ignore_ascii_case(names::CONTROLLER_URL_VARIABLE)
                 && !k.eq_ignore_ascii_case(names::IDENTITY_DIR_VARIABLE)
         })
         && !input
@@ -319,12 +319,12 @@ impl<B: RuntimeBackend, S: StateStore, G: Gate> RuntimeServer<B, S, G> {
         });
         Ok(server)
     }
-    fn slot(&self, instance: &str) -> Arc<Slot> {
+    fn slot(&self, object: &str) -> Arc<Slot> {
         self.0
             .slots
             .lock()
             .unwrap()
-            .entry(instance.into())
+            .entry(object.into())
             .or_default()
             .clone()
     }
@@ -343,7 +343,7 @@ impl<B: RuntimeBackend, S: StateStore, G: Gate> RuntimeServer<B, S, G> {
         let inventory = self.0.backend.inventory().await;
         let mut failed = loaded.is_err() || inventory.is_err();
         for mut record in combine(loaded.unwrap_or_default(), inventory.unwrap_or_default()) {
-            let slot = self.slot(&record.instance);
+            let slot = self.slot(&record.object);
             slot.refresh(&mut record, None);
             let admission = self.admission(&record.context.machine.hostname);
             let attempt = stop_attempt(
@@ -380,11 +380,11 @@ impl<B: RuntimeBackend, S: StateStore, G: Gate> RuntimeServer<B, S, G> {
             .collect();
         combine(pending, records)
     }
-    // Caller holds this instance's operation lock, then the machine's read lock.
-    // Include live intents as well as durable ones without locking another instance.
+    // Caller holds this object's operation lock, then the machine's read lock.
+    // Include live intents as well as durable ones without locking another object.
     fn owed_stop_refusal(
         &self,
-        instance: &str,
+        object: &str,
         context: &CallContext,
         ledger: Vec<RunRecord>,
     ) -> Option<CallToolResult> {
@@ -393,10 +393,10 @@ impl<B: RuntimeBackend, S: StateStore, G: Gate> RuntimeServer<B, S, G> {
             .into_iter()
             .filter(|r| {
                 r.owed_stop
-                    && r.instance != instance
+                    && r.object != object
                     && r.context.machine.hostname == context.machine.hostname
             })
-            .map(|r| r.instance)
+            .map(|r| r.object)
             .collect();
         owed.sort();
         owed.dedup();
@@ -407,7 +407,7 @@ impl<B: RuntimeBackend, S: StateStore, G: Gate> RuntimeServer<B, S, G> {
                 "failed",
                 None,
                 &format!(
-                    "machine {} still owes stops for instances {}; the start may be tried again once those stops are carried out",
+                    "machine {} still owes stops for objects {}; the start may be tried again once those stops are carried out",
                     context.machine.hostname,
                     owed.join(", ")
                 ),
@@ -416,7 +416,7 @@ impl<B: RuntimeBackend, S: StateStore, G: Gate> RuntimeServer<B, S, G> {
     }
     fn owed_stop_uncertainty(
         &self,
-        instance: &str,
+        object: &str,
         context: &CallContext,
         records: Vec<RunRecord>,
         ledger: Vec<RunRecord>,
@@ -426,13 +426,13 @@ impl<B: RuntimeBackend, S: StateStore, G: Gate> RuntimeServer<B, S, G> {
             .into_iter()
             .filter(|r| {
                 r.owed_stop
-                    && (r.instance == instance
+                    && (r.object == object
                         || r.context.machine.hostname == context.machine.hostname)
             })
             .map(|r| {
                 format!(
-                    "instance {} on machine {}",
-                    r.instance, r.context.machine.hostname
+                    "object {} on machine {}",
+                    r.object, r.context.machine.hostname
                 )
             })
             .collect();
@@ -458,7 +458,7 @@ impl<B: RuntimeBackend, S: StateStore, G: Gate> RuntimeServer<B, S, G> {
         let mut failed = loaded.is_err();
         let mut storage_failed = false;
         for record in self.drain_records(loaded.unwrap_or_default()) {
-            let slot = self.slot(&record.instance);
+            let slot = self.slot(&record.object);
             let mut known = record.clone();
             // Remember every context without waiting for an unrelated run's operation.
             slot.refresh(&mut known, call);
@@ -509,7 +509,7 @@ impl<B: RuntimeBackend, S: StateStore, G: Gate> RuntimeServer<B, S, G> {
         let loaded = self.0.store.load().await;
         let mut failed = loaded.is_err();
         for record in loaded.unwrap_or_default() {
-            let slot = self.slot(&record.instance);
+            let slot = self.slot(&record.object);
             let mut record = record;
             slot.refresh(&mut record, None);
         }
@@ -521,14 +521,14 @@ impl<B: RuntimeBackend, S: StateStore, G: Gate> RuntimeServer<B, S, G> {
             .iter()
             .map(|(id, slot)| (id.clone(), slot.clone()))
             .collect();
-        for (instance, slot) in slots {
+        for (object, slot) in slots {
             // Cancellation transfers cleanup ownership from the lifetime task to us. Always
             // close the gate and attempt every known tree, even when the ledger read failed.
             let _guard = slot.operation.lock().await;
             if let Some(gate) = slot.gate.lock().await.take() {
                 gate.close().await;
             }
-            for record in slot.records(&instance) {
+            for record in slot.records(&object) {
                 if self.stop_record(record, &slot).await.is_err() {
                     failed = true;
                 }
@@ -577,8 +577,8 @@ impl<B: RuntimeBackend, S: StateStore, G: Gate> RuntimeServer<B, S, G> {
     async fn execute(&self, name: String, mut args: Value, context: CallContext) -> CallToolResult {
         // Register before the first await: even a run stalled in its initial drain is in
         // flight and must observe a later successful stop (order 081).
-        let instance = args["instance"].as_str().unwrap().to_owned();
-        let slot = self.slot(&instance);
+        let object = args["object"].as_str().unwrap().to_owned();
+        let slot = self.slot(&object);
         let epoch = slot.flight.lock().unwrap().epoch;
         if name == "stop.v1" {
             successful_stop_policy(&slot);
@@ -592,12 +592,10 @@ impl<B: RuntimeBackend, S: StateStore, G: Gate> RuntimeServer<B, S, G> {
         }
         let _guard = slot.operation.lock().await;
         if name == "stop.v1" {
-            return self
-                .stop_instance(&instance, &context, &slot, drained)
-                .await;
+            return self.stop_object(&object, &context, &slot, drained).await;
         }
         if name == "inspect-run.v1" {
-            return self.inspect(&instance, &context, &slot).await;
+            return self.inspect(&object, &context, &slot).await;
         }
         if name == "run.v1" {
             let arguments = args.as_object_mut().unwrap();
@@ -625,18 +623,18 @@ impl<B: RuntimeBackend, S: StateStore, G: Gate> RuntimeServer<B, S, G> {
             Err(_) => return answer("unknown", None, "cannot read run ledger"),
         };
         let records = self.call_records(
-            &instance,
+            &object,
             &context,
             ledger
                 .iter()
-                .filter(|r| r.instance == instance)
+                .filter(|r| r.object == object)
                 .cloned()
                 .collect(),
         );
         let state = self.state_of(&records).await;
         if state == RunState::Unknown
             && let Some(unknown) =
-                self.owed_stop_uncertainty(&instance, &context, records, ledger.clone())
+                self.owed_stop_uncertainty(&object, &context, records, ledger.clone())
         {
             return unknown;
         }
@@ -644,12 +642,12 @@ impl<B: RuntimeBackend, S: StateStore, G: Gate> RuntimeServer<B, S, G> {
         if let Some(answer) = repeated_run_policy(state, url) {
             return answer;
         }
-        // The drain waits for known stops before taking this instance's lock. Stops can
+        // The drain waits for known stops before taking this object's lock. Stops can
         // publish during state_of: check their live intents under the machine lock.
         // Release it before staging so staging never delays a stop.
         let machine_admission = self.admission(&context.machine.hostname);
         let admission = machine_admission.read().await;
-        if let Some(refused) = self.owed_stop_refusal(&instance, &context, ledger) {
+        if let Some(refused) = self.owed_stop_refusal(&object, &context, ledger) {
             return refused;
         }
         drop(admission);
@@ -671,7 +669,7 @@ impl<B: RuntimeBackend, S: StateStore, G: Gate> RuntimeServer<B, S, G> {
         tokio::spawn(async move {
             tokio::select! { _=deadline.cancelled()=>{}, _=tokio::time::sleep(lifetime)=>deadline.cancel() }
         });
-        let mut record = candidate(&instance, &context);
+        let mut record = candidate(&object, &context);
         if self.0.store.save(&record).await.is_err() {
             cancel.cancel();
             return answer("failed", None, "cannot persist run intent");
@@ -695,7 +693,7 @@ impl<B: RuntimeBackend, S: StateStore, G: Gate> RuntimeServer<B, S, G> {
         // hold through start only; failed_start itself needs the machine's write lock.
         let admission = machine_admission.read().await;
         let refused = match self.0.store.load().await {
-            Ok(ledger) => self.owed_stop_refusal(&instance, &context, ledger),
+            Ok(ledger) => self.owed_stop_refusal(&object, &context, ledger),
             Err(_) => Some(answer("unknown", None, "cannot read run ledger")),
         };
         if let Some(refused) = refused {
@@ -714,7 +712,7 @@ impl<B: RuntimeBackend, S: StateStore, G: Gate> RuntimeServer<B, S, G> {
         let started = self
             .0
             .backend
-            .start(&context, &instance, staged, &cancel, lifetime)
+            .start(&context, &object, staged, &cancel, lifetime)
             .await;
         drop(admission);
         let channel = match started {
@@ -783,33 +781,33 @@ impl<B: RuntimeBackend, S: StateStore, G: Gate> RuntimeServer<B, S, G> {
             reason.as_deref(),
         )
     }
-    async fn records(&self, instance: &str, context: &CallContext) -> Result<Vec<RunRecord>> {
+    async fn records(&self, object: &str, context: &CallContext) -> Result<Vec<RunRecord>> {
         let records: Vec<_> = self
             .0
             .store
             .load()
             .await?
             .into_iter()
-            .filter(|r| r.instance == instance)
+            .filter(|r| r.object == object)
             .collect();
-        Ok(self.call_records(instance, context, records))
+        Ok(self.call_records(object, context, records))
     }
     fn call_records(
         &self,
-        instance: &str,
+        object: &str,
         context: &CallContext,
         records: Vec<RunRecord>,
     ) -> Vec<RunRecord> {
-        let slot = self.slot(instance);
+        let slot = self.slot(object);
         let records = combine(slot.pending(), records);
-        let mut records = combine(records, slot.records(instance));
+        let mut records = combine(records, slot.records(object));
         for record in &mut records {
             slot.refresh(record, Some(context));
         }
         // Each refresh above already saved its record's context under the mutex; writing them
         // all again here could restore a context another call installed meanwhile. Only the
         // candidate for this call's own machine is new.
-        let candidate = candidate(instance, context);
+        let candidate = candidate(object, context);
         slot.remember(&candidate);
         combine(records, vec![candidate])
     }
@@ -819,7 +817,7 @@ impl<B: RuntimeBackend, S: StateStore, G: Gate> RuntimeServer<B, S, G> {
             let observed = self
                 .0
                 .backend
-                .state(&record.context, &record.instance)
+                .state(&record.context, &record.object)
                 .await
                 .unwrap_or(RunState::Unknown);
             // An owed stop blocks a new start even if today's observation says stopped.
@@ -833,8 +831,8 @@ impl<B: RuntimeBackend, S: StateStore, G: Gate> RuntimeServer<B, S, G> {
         state
     }
     // Order 081 settles inspection of all held machines: stopped requires every state stopped.
-    async fn inspect(&self, instance: &str, context: &CallContext, slot: &Slot) -> CallToolResult {
-        let state = match self.records(instance, context).await {
+    async fn inspect(&self, object: &str, context: &CallContext, slot: &Slot) -> CallToolResult {
+        let state = match self.records(object, context).await {
             Ok(records) => self.state_of(&records).await,
             Err(_) => RunState::Unknown,
         };
@@ -844,9 +842,9 @@ impl<B: RuntimeBackend, S: StateStore, G: Gate> RuntimeServer<B, S, G> {
         }
         answer("succeeded", Some(outputs), "run state inspected")
     }
-    async fn stop_instance(
+    async fn stop_object(
         &self,
-        instance: &str,
+        object: &str,
         context: &CallContext,
         slot: &Slot,
         drained: bool,
@@ -854,9 +852,9 @@ impl<B: RuntimeBackend, S: StateStore, G: Gate> RuntimeServer<B, S, G> {
         if let Some(gate) = slot.gate.lock().await.take() {
             gate.close().await;
         }
-        let (records, readable) = match self.records(instance, context).await {
+        let (records, readable) = match self.records(object, context).await {
             Ok(records) => (records, true),
-            Err(_) => (self.call_records(instance, context, Vec::new()), false),
+            Err(_) => (self.call_records(object, context, Vec::new()), false),
         };
         // A read failure leaves uncertainty about other durable runs, but must not prevent
         // cleanup or durable stop intent for the call's machine and every held machine.
@@ -1019,7 +1017,7 @@ mod refresh_tests {
 
     fn record(revision: &str) -> RunRecord {
         RunRecord {
-            instance: "instance-a".to_string(),
+            object: "object-a".to_string(),
             context: context(revision),
             state: RunState::Running,
             owed_stop: true,

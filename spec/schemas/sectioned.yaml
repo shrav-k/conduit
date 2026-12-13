@@ -5,7 +5,7 @@
 # Checked during translation: version inheritance, missing or conflicting Agent owners,
 # at most one fleet and one pool per file, shared Fleet and Pool generation, SCT-008
 # targets, generated name lengths and cross-document name collisions.
-# After translation, the instance schema rejects a Resource with no owner (SUB-005).
+# After translation, the object schema rejects a Resource with no owner (SUB-005).
 # Package files accept only templates and apiVersion (MAN-011).
 # The wire's document.v1 remains canonical and does not reference sectioned.v1.
 # Standing: draft specification; see spec/README.md for status and coverage.
@@ -28,7 +28,7 @@ spec:
       pattern: ^[a-z]([a-z0-9]|-[a-z0-9])*-?$
       not:
         enum:
-        - system
+        - core
         - local
         - management
         - access
@@ -39,7 +39,7 @@ spec:
       pattern: ^[a-z]([a-z0-9]|-[a-z0-9])*-?$
       not:
         enum:
-        - system
+        - core
         - local
         - management
         - access
@@ -54,7 +54,7 @@ spec:
         pattern: ^[a-z]([a-z0-9]|-[a-z0-9])*-?$
         not:
           enum:
-          - system
+          - core
           - local
           - management
           - access
@@ -69,7 +69,7 @@ spec:
         pattern: ^[a-z]([a-z0-9]|-[a-z0-9])*-?$
         not:
           enum:
-          - system
+          - core
           - local
           - management
           - access
@@ -84,7 +84,7 @@ spec:
         pattern: ^[a-z]([a-z0-9]|-[a-z0-9])*-?$
         not:
           enum:
-          - system
+          - core
           - local
           - management
           - access
@@ -99,7 +99,7 @@ spec:
         pattern: ^[a-z]([a-z0-9]|-[a-z0-9])*-?$
         not:
           enum:
-          - system
+          - core
           - local
           - management
           - access
@@ -114,7 +114,7 @@ spec:
         pattern: ^[a-z]([a-z0-9]|-[a-z0-9])*-?$
         not:
           enum:
-          - system
+          - core
           - local
           - management
           - access
@@ -156,7 +156,7 @@ spec:
         pattern: ^[a-z]([a-z0-9]|-[a-z0-9])*-?$
         not:
           enum:
-          - system
+          - core
           - local
           - management
           - access
@@ -203,7 +203,7 @@ spec:
         pattern: ^[a-z]([a-z0-9]|-[a-z0-9])*-?$
         not:
           enum:
-          - system
+          - core
           - local
           - management
           - access
@@ -250,7 +250,7 @@ spec:
         pattern: ^[a-z]([a-z0-9]|-[a-z0-9])*-?$
         not:
           enum:
-          - system
+          - core
           - local
           - management
           - access
@@ -297,7 +297,7 @@ spec:
         pattern: ^[a-z]([a-z0-9]|-[a-z0-9])*-?$
         not:
           enum:
-          - system
+          - core
           - local
           - management
           - access
@@ -344,7 +344,7 @@ spec:
         pattern: ^[a-z]([a-z0-9]|-[a-z0-9])*-?$
         not:
           enum:
-          - system
+          - core
           - local
           - management
           - access

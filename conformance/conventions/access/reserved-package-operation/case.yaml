@@ -19,8 +19,8 @@
     "actor-commit-fixture": "actor-commit-fixture.json",
     "actor-commit-status-documents": "actor-commit-status-documents.json",
     "actor-commit-status-fixture": "actor-commit-status-fixture.json",
-    "committer-instance-documents": "committer-instance-documents.json",
-    "committer-instance-fixture": "committer-instance-fixture.json",
+    "committer-object-documents": "committer-object-documents.json",
+    "committer-object-fixture": "committer-object-fixture.json",
     "committer-template-documents": "committer-template-documents.json",
     "committer-template-fixture": "committer-template-fixture.json",
     "initial-documents": "initial-documents.json",
@@ -373,7 +373,7 @@
     {
       "input": {
         "kind": "register-project",
-        "file": "committer-instance-fixture",
+        "file": "committer-object-fixture",
         "request": {
           "sender": "42100000-0000-4000-8000-000000000005",
           "caller": "42100000-0000-4000-8000-000000000005",
@@ -637,7 +637,7 @@
         "kind": "invoke",
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "42100000-0000-4000-8000-000000000005"
           },
           "tool": "access.open.v1",
@@ -706,7 +706,7 @@
         "kind": "invoke",
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "42100000-0000-4000-8000-000000000005"
           },
           "tool": "access.open.v1",
@@ -775,7 +775,7 @@
         "kind": "invoke",
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "42100000-0000-4000-8000-000000000005"
           },
           "tool": "access.open.v1",
@@ -844,12 +844,12 @@
         "kind": "invoke",
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "42100000-0000-4000-8000-000000000005"
           },
           "tool": "management.set-up.v1",
           "arguments": {
-            "instance": {
+            "object": {
               "kind": "Pool",
               "name": "repos"
             }
@@ -913,12 +913,12 @@
         "kind": "invoke",
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "42100000-0000-4000-8000-000000000005"
           },
           "tool": "repos.set-up.v1",
           "arguments": {
-            "instance": {
+            "object": {
               "kind": "Resource",
               "name": "repo"
             }
@@ -982,7 +982,7 @@
         "kind": "invoke",
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "42100000-0000-4000-8000-000000000005"
           },
           "tool": "management.inspect.v1",
@@ -1054,7 +1054,7 @@
         "kind": "invoke",
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "42100000-0000-4000-8000-000000000005"
           },
           "tool": "repos.inspect.v1",
@@ -1126,7 +1126,7 @@
         "kind": "invoke",
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "42100000-0000-4000-8000-000000000005"
           },
           "tool": "management.inspect.v1",
@@ -1198,7 +1198,7 @@
         "kind": "invoke",
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "42100000-0000-4000-8000-000000000005"
           },
           "tool": "root-repo.commit.v1",
@@ -1360,7 +1360,7 @@
         "kind": "invoke",
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "$actor"
           },
           "tool": "actor-status.status.v1",
@@ -1503,7 +1503,7 @@
         "kind": "invoke",
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "$actor"
           },
           "tool": "actor-status.commit.v1",

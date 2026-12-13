@@ -5,7 +5,7 @@
     "language"
   ],
   "promises": [
-    "CTR-013",
+    "LGN-001",
     "PKG-020"
   ],
   "profile": "first-build",
@@ -59,7 +59,7 @@
                       "directory": "/directory"
                     },
                     "signIn": {
-                      "account": "/account",
+                      "modelAccount": "/account",
                       "logins": [
                         {
                           "name": "browser",
@@ -73,14 +73,14 @@
                     },
                     "requires": [
                       "github.com/shrav-k/conduit/core#sign-in-hook.v1",
-                      "github.com/shrav-k/conduit/core#account-hook.v1",
+                      "github.com/shrav-k/conduit/core#model-account-hook.v1",
                       "github.com/shrav-k/conduit/core#sign-out-hook.v1",
                       "github.com/shrav-k/conduit/core#retire-hook.v1"
                     ],
                     "implementation": {
                       "#turn.v1": "#wrapper-v2",
                       "github.com/shrav-k/conduit/core#sign-in-hook.v1": "#wrapper-v2",
-                      "github.com/shrav-k/conduit/core#account-hook.v1": "#wrapper-v2",
+                      "github.com/shrav-k/conduit/core#model-account-hook.v1": "#wrapper-v2",
                       "github.com/shrav-k/conduit/core#sign-out-hook.v1": "#wrapper-v2",
                       "github.com/shrav-k/conduit/core#retire-hook.v1": "#wrapper-v2"
                     }
@@ -131,19 +131,19 @@
                 {
                   "kind": "Operation",
                   "metadata": {
-                    "name": "set-admission.v1"
+                    "name": "set-guard.v1"
                   }
                 },
                 {
                   "kind": "Capability",
                   "metadata": {
-                    "name": "admission-controls.v1"
+                    "name": "guard-controls.v1"
                   }
                 },
                 {
                   "kind": "Conduit",
                   "metadata": {
-                    "name": "admission"
+                    "name": "guard"
                   }
                 },
                 {
@@ -160,7 +160,7 @@
                     "tools": {
                       "#turn.v1": "turn",
                       "github.com/shrav-k/conduit/core#sign-in-hook.v1": "sign-in",
-                      "github.com/shrav-k/conduit/core#account-hook.v1": "account",
+                      "github.com/shrav-k/conduit/core#model-account-hook.v1": "account",
                       "github.com/shrav-k/conduit/core#sign-out-hook.v1": "sign-out",
                       "github.com/shrav-k/conduit/core#retire-hook.v1": "retire"
                     }
@@ -179,7 +179,7 @@
               "package": {
                 "address": "example.org/conduit/agent-claude-code",
                 "version": "0.2.6",
-                "digest": "sha256:653b94df016649d4c01c69fb66c733237550bde42f22f6da71037deb0964dcd0"
+                "digest": "sha256:b405cf5d796112926e537c6057c33cf3b58a1138522506838a33bbd41264f9d1"
               }
             }
           ]
@@ -226,7 +226,7 @@
                       "directory": "/directory"
                     },
                     "signIn": {
-                      "account": "/account",
+                      "modelAccount": "/account",
                       "logins": [
                         {
                           "name": "browser",
@@ -240,14 +240,14 @@
                     },
                     "requires": [
                       "github.com/shrav-k/conduit/core#sign-in-hook.v1",
-                      "github.com/shrav-k/conduit/core#account-hook.v1",
+                      "github.com/shrav-k/conduit/core#model-account-hook.v1",
                       "github.com/shrav-k/conduit/core#sign-out-hook.v1",
                       "github.com/shrav-k/conduit/core#retire-hook.v1"
                     ],
                     "implementation": {
                       "#turn.v1": "#wrapper-v2",
                       "github.com/shrav-k/conduit/core#sign-in-hook.v1": "#wrapper-v2",
-                      "github.com/shrav-k/conduit/core#account-hook.v1": "#wrapper-v2",
+                      "github.com/shrav-k/conduit/core#model-account-hook.v1": "#wrapper-v2",
                       "github.com/shrav-k/conduit/core#sign-out-hook.v1": "#wrapper-v2",
                       "github.com/shrav-k/conduit/core#retire-hook.v1": "#wrapper-v2"
                     }
@@ -322,19 +322,19 @@
                 {
                   "kind": "Operation",
                   "metadata": {
-                    "name": "set-admission.v1"
+                    "name": "set-guard.v1"
                   }
                 },
                 {
                   "kind": "Capability",
                   "metadata": {
-                    "name": "login-admission.v1"
+                    "name": "login-guard.v1"
                   }
                 },
                 {
                   "kind": "Conduit",
                   "metadata": {
-                    "name": "admission"
+                    "name": "guard"
                   }
                 }
               ],
@@ -345,7 +345,7 @@
                     "tools": {
                       "#turn.v1": "turn",
                       "github.com/shrav-k/conduit/core#sign-in-hook.v1": "sign-in",
-                      "github.com/shrav-k/conduit/core#account-hook.v1": "account",
+                      "github.com/shrav-k/conduit/core#model-account-hook.v1": "account",
                       "github.com/shrav-k/conduit/core#sign-out-hook.v1": "sign-out",
                       "github.com/shrav-k/conduit/core#retire-hook.v1": "retire"
                     }
@@ -364,14 +364,14 @@
               "package": {
                 "address": "example.org/conduit/agent-claude-code",
                 "version": "0.2.6",
-                "digest": "sha256:653b94df016649d4c01c69fb66c733237550bde42f22f6da71037deb0964dcd0"
+                "digest": "sha256:b405cf5d796112926e537c6057c33cf3b58a1138522506838a33bbd41264f9d1"
               }
             },
             {
               "package": {
                 "address": "example.org/conduit/agent-codex",
                 "version": "0.2.7",
-                "digest": "sha256:9ff33a722188a805d14d221c5b52a5866c2b7c7c0eb350e7bb78f3c9b04aa63a"
+                "digest": "sha256:447841c01a34eded1bde9570547028de48ed09766aaff470860831d910a7c25d"
               }
             }
           ]

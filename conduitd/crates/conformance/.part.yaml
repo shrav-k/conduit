@@ -1,11 +1,11 @@
-name: engine-conformance
+name: conduit-conformance
 kind: crate
 owner: core
 status: built
 provides:
 - conduit-conformance
 dependsOn:
-- conduit-core
+- conduit-controller
 - conduit-loader
 - promises
 - core-package

@@ -6,8 +6,7 @@
     "interface"
   ],
   "promises": [
-    "LIF-009",
-    "INS-002",
+    "TPL-102",
     "CON-025",
     "OBJ-009"
   ],
@@ -29,7 +28,7 @@
     "agents-a": "../../../fixtures/s1/archives/agents.tar.gz",
     "conduit.yaml": "../../../fixtures/s1/project/conduit.yaml",
     "templates.yaml": "../../../fixtures/s1/project/templates.yaml",
-    "instances.yaml": "../../../fixtures/s1/project/instances.yaml",
+    "objects.yaml": "../../../fixtures/s1/project/objects.yaml",
     "initial": "../../../fixtures/root-system-state.json",
     "requests": "requests.json"
   },
@@ -505,7 +504,7 @@
         },
         "object_count": 30,
         "required_promises": [
-          "INS-016"
+          "TPL-116"
         ],
         "external_intents": []
       }
@@ -591,7 +590,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "access.open.v1",
@@ -690,12 +689,12 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "management.set-up.v1",
           "arguments": {
-            "instance": {
+            "object": {
               "kind": "Pool",
               "name": "workspace"
             }
@@ -792,12 +791,12 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "root-workspace.set-up.v1",
           "arguments": {
-            "instance": {
+            "object": {
               "kind": "Resource",
               "name": "shared"
             }
@@ -923,7 +922,7 @@
                 "fileNames": [
                   "ca.crt",
                   "jwks.json",
-                  "engine-id",
+                  "controller-id",
                   "token"
                 ]
               }
@@ -1107,12 +1106,12 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "root-workspace.set-up.v1",
           "arguments": {
-            "instance": {
+            "object": {
               "kind": "Resource",
               "name": "history"
             }
@@ -1238,7 +1237,7 @@
                 "fileNames": [
                   "ca.crt",
                   "jwks.json",
-                  "engine-id",
+                  "controller-id",
                   "token"
                 ]
               }
@@ -1422,12 +1421,12 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "s1.set-up.v1",
           "arguments": {
-            "instance": {
+            "object": {
               "kind": "Agent",
               "name": "agent-a"
             }
@@ -1583,12 +1582,12 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "s1.set-up.v1",
           "arguments": {
-            "instance": {
+            "object": {
               "kind": "Agent",
               "name": "agent-b"
             }
@@ -1686,7 +1685,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "access.close.v1",

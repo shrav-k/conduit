@@ -1,6 +1,6 @@
 # Example. One document, valid against the schemas, that must be rejected:
 # no pointer of a control's `changes` lies inside another (CTR-006), as no destination of a
-# template's input lies inside another's (INS-010). Here `listing` sets `/listing` and `depth`
+# template's input lies inside another's (TPL-110). Here `listing` sets `/listing` and `depth`
 # sets `/listing/depth`, which lies inside it: sent `listing: {}` alone, the control would
 # replace the whole map under REV-007 and keep the setting of the omitted `depth` under
 # REV-006. Pointers are compared as reference tokens, so `/listing` and `/listings` would not

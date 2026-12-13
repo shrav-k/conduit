@@ -5,7 +5,7 @@
     "convention"
   ],
   "promises": [
-    "PLC-007",
+    "MCH-004",
     "SUB-003"
   ],
   "title": "placement-label-linux",
@@ -87,7 +87,7 @@
       "expect": {
         "external_intents": [],
         "required_promises": [
-          "PLC-007",
+          "MCH-004",
           "SUB-003"
         ],
         "reply": {
@@ -95,7 +95,7 @@
           "reason": "invalid",
           "diagnostics": [
             {
-              "ruleId": "PLC-007"
+              "ruleId": "MCH-004"
             }
           ]
         },

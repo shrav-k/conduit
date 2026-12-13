@@ -123,17 +123,17 @@
     schema and before the value is compared with another, and the filled value is what is stored
     or sent.
   observable: >-
-    The resolved instance holds the default value there, and so does the request that an
+    The resolved object holds the default value there, and so does the request that an
     implementation receives and the `arguments` of a filter that it is sent. This is one rule
-    for every schema that governs a supplied value: the configuration of an instance, the
-    argument of a template's input under INS-006, the argument of an applied requirement under
-    NAM-019, and the argument of an operation's input in a request, under OPS-026. With the
+    for every schema that governs a supplied value: the configuration of an object, the
+    argument of a template's input under TPL-106, the argument of an applied requirement under
+    CON-033, and the argument of an operation's input in a request, under OPS-026. With the
     schema `{type: object, properties: {depth: {type: integer, default: 1}}, required:
     [depth]}`, the supplied value `{}` is valid, is equal under SCH-007 to a supplied `{depth:
     1}`, and is stored or sent as `{depth: 1}`. An absent map is not made in order to hold its
     properties' defaults. A map that is an item of a list is present when the list holds it:
     each such item takes the defaults of its own properties, and no item is added to a list. The
-    `config` of a template that writes none is present and empty, under INS-024, so the defaults
+    `config` of a template that writes none is present and empty, under TPL-124, so the defaults
     of the type's schema apply to it. A `default` that is reached only through a `$ref` written
     inside `allOf`, `anyOf`, `oneOf`, `not`, `if`, `then`, `else` or `dependentSchemas` is not
     applied: SCH-008 accepts it where it is written, and none of those eight keywords gives a
@@ -142,8 +142,8 @@
     CTR-012 lets an operation that is not a control state: the arguments as a whole are no
     input's schema, so this promise does not reach them, and OPS-026 fills only the default that
     the root's own `properties` state for an input. The `default` of an input that is left out
-    altogether is another rule: INS-007 for a template's input, OPS-026 for an operation's and
-    NAM-019 for a requirement's, and SCH-010 says what then holds for a default that is a map.
+    altogether is another rule: TPL-107 for a template's input, OPS-026 for an operation's and
+    CON-033 for a requirement's, and SCH-010 says what then holds for a default that is a map.
     An output is not a supplied value, and no default is filled into a result. Independently
     of whether a supplied value needs a default, a document is rejected under SCH-009 when
     installed or submitted if schemas that apply to one place unconditionally, through a
@@ -160,7 +160,7 @@
     The defaults of that map's own properties then apply to it, as they would to a map that a
     document supplied.
   observable: >-
-    The resolved instance holds the default map with each of its absent defaulted properties
+    The resolved object holds the default map with each of its absent defaulted properties
     filled. Whether such a default satisfies its schema is judged after they are filled in,
     under SCH-019.
 
@@ -194,7 +194,7 @@
   then: >-
     It means the same as the equivalent YAML document.
   observable: >-
-    Resolving the JSON form and the YAML form of one document gives the same objects or the same
+    Resolving the JSON form and the YAML form of one document gives the same templates or objects or the same
     diagnostics.
 
 - id: SCH-014
@@ -247,7 +247,7 @@
     also allowed, to make that character stand for itself. No other token is allowed.
   observable: >-
     Whether a string matches is what an ECMA-262 regular expression with the `u` flag gives,
-    whichever regular-expression library the engine is built with. A character outside the
+    whichever regular-expression library the controller is built with. A character outside the
     Basic Multilingual Plane is one character to a pattern, as it is to `maxLength`. A schema
     written in a contract or a template whose pattern is not such a regular expression or uses
     a token outside this list, such as `[z-a]`, `(?P<x>a)` or the ECMA-262 lookahead `(?=a)`,

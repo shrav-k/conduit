@@ -4,7 +4,7 @@
 # with for its whole life, and PRV-013 decides that claim once, when it is registered. The type
 # `git-source.v1` lists `set-schemes.v1`, which sets `/schemes`. A control that set
 # `/schemes/0`, or the whole configuration with the empty pointer, would be rejected too. A
-# provider that is to claim other schemes is a new instance. A schema cannot follow a Type's
+# provider that is to claim other schemes is a new object. A schema cannot follow a Type's
 # controls into their contracts, so this tool's rule does, comparing reference tokens.
 #
 # This file carries no change narrative; the reasons are in the records listed in spec/README.md, 'Where the reasons are'.

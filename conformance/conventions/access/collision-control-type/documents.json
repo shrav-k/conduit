@@ -118,7 +118,7 @@
       "name": "target"
     },
     "from": "target-template",
-    "owner": "system"
+    "owner": "core"
   },
   {
     "apiVersion": "github.com/shrav-k/conduit/v0",

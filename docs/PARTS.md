@@ -19,11 +19,11 @@ Statuses are `built` (in use), `partial` (in use with a named piece still to bui
 | Part | Directory | Kind | Owner | Status | Provides | Depends on |
 | --- | --- | --- | --- | --- | --- | --- |
 | [repository](../AGENTS.md) | `.` | group | coordinator | built |  |  |
-| [engine](../conduitd/AGENTS.md) | `conduitd` | group | core | partial |  |  |
-| [engine-conformance](../conduitd/crates/conformance/AGENTS.md) | `conduitd/crates/conformance` | crate | core | built | `conduit-conformance` | `conduit-core`, `conduit-loader`, `promises`, `core-package`, `cases` |
-| [engine-core](../conduitd/crates/core/AGENTS.md) | `conduitd/crates/core` | crate | core | built | `conduit-core` | `conduit-loader`, `promises`, `core-package` |
-| [engine-loader](../conduitd/crates/loader/AGENTS.md) | `conduitd/crates/loader` | crate | core | built | `conduit-loader` | `promises`, `core-package` |
-| [engine-shell](../conduitd/crates/shell/AGENTS.md) | `conduitd/crates/shell` | crate | core | partial | `conduit-shell`, `conduit` | `conduit-core`, `conduit-loader`, `promises`, `core-package`, `cases` |
+| [conduitd-workspace](../conduitd/AGENTS.md) | `conduitd` | group | core | partial |  |  |
+| [conduitd](../conduitd/crates/conduitd/AGENTS.md) | `conduitd/crates/conduitd` | crate | core | partial | `conduitd`, `conduit` | `conduit-controller`, `conduit-loader`, `promises`, `core-package`, `cases` |
+| [conduit-conformance](../conduitd/crates/conformance/AGENTS.md) | `conduitd/crates/conformance` | crate | core | built | `conduit-conformance` | `conduit-controller`, `conduit-loader`, `promises`, `core-package`, `cases` |
+| [conduit-controller](../conduitd/crates/controller/AGENTS.md) | `conduitd/crates/controller` | crate | core | built | `conduit-controller` | `conduit-loader`, `promises`, `core-package` |
+| [conduit-loader](../conduitd/crates/loader/AGENTS.md) | `conduitd/crates/loader` | crate | core | built | `conduit-loader` | `promises`, `core-package` |
 | [conformance](../conformance/AGENTS.md) | `conformance` | cases | core | built | `cases` |  |
 | [docs](../docs/AGENTS.md) | `docs` | documents | coordinator | built |  |  |
 | [packages](../packages/AGENTS.md) | `packages` | group | packages | built |  |  |
@@ -31,9 +31,9 @@ Statuses are `built` (in use), `partial` (in use with a named piece still to bui
 | [agent-codex](../packages/agent-codex/AGENTS.md) | `packages/agent-codex` | package | packages | built | `example.org/conduit/agent-codex` | `core-package` |
 | [github](../packages/github/AGENTS.md) | `packages/github` | package | packages | built | `example.org/conduit/github` | `core-package` |
 | [linear](../packages/linear/AGENTS.md) | `packages/linear` | package | packages | built | `example.org/conduit/linear`, `linear-stand-in` | `core-package`, `example.org/conduit/tracker` |
-| [provider-file](../packages/provider-file/AGENTS.md) | `packages/provider-file` | package | packages | built | `example.org/conduit/provider-file` | `core-package` |
-| [provider-keychain](../packages/provider-keychain/AGENTS.md) | `packages/provider-keychain` | package | packages | partial | `example.org/conduit/provider-keychain` | `core-package` |
 | [runtime-provider-kit](../packages/runtime-provider-kit/AGENTS.md) | `packages/runtime-provider-kit` | crate | packages | built | `runtime-provider-kit` | `core-package` |
+| [secrets-file](../packages/secrets-file/AGENTS.md) | `packages/secrets-file` | package | packages | built | `example.org/conduit/secrets-file` | `core-package` |
+| [secrets-keychain](../packages/secrets-keychain/AGENTS.md) | `packages/secrets-keychain` | package | packages | partial | `example.org/conduit/secrets-keychain` | `core-package` |
 | [tracker](../packages/tracker/AGENTS.md) | `packages/tracker` | package | packages | built | `example.org/conduit/tracker` |  |
 | [spec](../spec/AGENTS.md) | `spec` | spec | core | partial | `promises`, `core-package` |  |
 | [tools](../tools/AGENTS.md) | `tools` | tools | coordinator | built |  | `promises`, `core-package`, `cases` |

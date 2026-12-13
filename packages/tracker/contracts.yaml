@@ -149,7 +149,7 @@ metadata:
     null clears description. The service may advance updatedAt. Change no container, parent
     or placement. An absent issue fails. Return the issue after the change. No model work
     starts. No implementation retries or deduplicates a write. A write it cannot confirm answers
-    unknown (OPS-012); the engine dispatches no repeat of it, so a caller seeing unknown reads
+    unknown (OPS-012); the controller dispatches no repeat of it, so a caller seeing unknown reads
     the issue before writing again.
 spec:
   idempotentHint: false
@@ -219,7 +219,7 @@ metadata:
   name: create-issue.v1
   description: Create a new open issue in the Resource's own tracker and return it. No model
     work starts. No implementation retries or deduplicates a write. A write it cannot confirm
-    answers unknown (OPS-012); the engine dispatches no repeat of it, so a caller seeing unknown
+    answers unknown (OPS-012); the controller dispatches no repeat of it, so a caller seeing unknown
     reads the issue before writing again.
 spec:
   idempotentHint: false
@@ -279,7 +279,7 @@ metadata:
   name: comment-issue.v1
   description: Add one ordinary comment and return the issue. The reserved answer marker prefix
     is forbidden by the input schema. No model work starts. No implementation retries or deduplicates
-    a write. A write it cannot confirm answers unknown (OPS-012); the engine dispatches no
+    a write. A write it cannot confirm answers unknown (OPS-012); the controller dispatches no
     repeat of it, so a caller seeing unknown reads the issue before writing again.
 spec:
   idempotentHint: false
@@ -347,7 +347,7 @@ metadata:
     model work starts. Closed is true exactly when the issue is in a state the service counts
     as resolved (done or not planned), the states close-issue.v1 moves to. Every other state
     is open, and only open states are valid for set-issue-state.v1. No implementation retries
-    or deduplicates a write. A write it cannot confirm answers unknown (OPS-012); the engine
+    or deduplicates a write. A write it cannot confirm answers unknown (OPS-012); the controller
     dispatches no repeat of it, so a caller seeing unknown reads the issue before writing
     again.
 spec:
@@ -413,7 +413,7 @@ metadata:
     as resolved (done or not planned), the states close-issue.v1 moves to. Every other state
     is open, and only open states are valid for set-issue-state.v1. Closing an already-closed
     issue fails and changes nothing. No implementation retries or deduplicates a write. A
-    write it cannot confirm answers unknown (OPS-012); the engine dispatches no repeat of
+    write it cannot confirm answers unknown (OPS-012); the controller dispatches no repeat of
     it, so a caller seeing unknown reads the issue before writing again.
 spec:
   idempotentHint: false
@@ -479,7 +479,7 @@ metadata:
   description: Write one comment whose first line is exactly "Answer recorded through Conduit.",
     then an empty line, then the supplied answer. Return the issue. Only this operation records
     an answer. No model work starts. No implementation retries or deduplicates a write. A
-    write it cannot confirm answers unknown (OPS-012); the engine dispatches no repeat of
+    write it cannot confirm answers unknown (OPS-012); the controller dispatches no repeat of
     it, so a caller seeing unknown reads the issue before writing again.
 spec:
   idempotentHint: false
@@ -583,7 +583,7 @@ apiVersion: github.com/shrav-k/conduit/v0
 kind: Requirement
 metadata:
   name: issue-scope.v1
-  description: 'Tracker filter, applied by the target''s implementations, not by the engine.
+  description: 'Tracker filter, applied by the target''s implementations, not by the controller.
     F1: Judge every call independently from the filters sent with that call (IFC-018/019).
     Two Conduits with different arguments are judged apart. Use the call''s own arguments
     and the filter''s current inputs on every call, never an earlier answer: changed authorization
@@ -602,7 +602,7 @@ metadata:
     allowed at receipt completes even if the deadline passes while it runs. This includes
     repeated reads, dispatched again under OPS-024 and judged afresh. Tests may set the implementation''s
     clock for qualification. F5: Carry this filter on any onward request serving the call:
-    name the served invocation under IFC-020 so the engine carries its filters under ACC-017.
+    name the served invocation under IFC-020 so the controller carries its filters under ACC-017.
     An onward recipient applies the filter to its own call, including its own receipt time.
     This contract neither requires nor claims an onward request. F6: Forbidden means perform
     nothing of the call and answer in IFC-026''s form, in place of an outcome: refused under

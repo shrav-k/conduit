@@ -6,7 +6,7 @@
 # `fetch` (NAM-006, NAM-012); `exports`, which names its own documents alone (PKG-018,
 # MAN-007); and the three ways an implementation is reached (PKG-019, MAN-010): a `command`,
 # a `package` of server.json pinned by its `fileSha256`, and a `remote`, which is a plain
-# server (PKG-020). Each takes values from the instance's configuration: `environment` for the
+# server (PKG-020). Each takes values from the object's configuration: `environment` for the
 # command, `packageArguments` for the package and `headers` for the remote, each a JSON Pointer
 # into the configuration (OBJ-016), which the type's schema requires where a template selects
 # the item (MAN-017).
@@ -42,8 +42,8 @@ exports:
 
 implementations:
   # A program of the package. It also implements the core package's setup hook, which a
-  # template may select (TPL-017), and it is the one item that is run for an instance of
-  # `local-directory.v1` (TPL-019). Its variable `FILES_ROOT` takes the instance's `/path`.
+  # template may select (LIF-045), and it is the one item that is run for an object of
+  # `local-directory.v1` (TPL-019). Its variable `FILES_ROOT` takes the object's `/path`.
   files-server:
     implements:
       - '#directory.establish.v1'
@@ -62,8 +62,8 @@ implementations:
     nodeSelector:
       kubernetes.io/os: linux
   # A server published to a registry, as one server.json Package, pinned by the SHA-256 of
-  # its package file in `fileSha256`. Its named argument `--root` takes the instance's
-  # `/path`. A runtime provider that runs `npm` packages runs it (PRV-012). The hash does not
+  # its package file in `fileSha256`. Its named argument `--root` takes the object's
+  # `/path`. A runtime provider that runs `npm` packages runs it (INST-003). The hash does not
   # pin what npm resolves for this artifact's dependencies, and the `command` of files-server
   # pins nothing (MAN-010; first build finding 1-18).
   listing:
@@ -83,9 +83,9 @@ implementations:
     packageArguments:
       --root: /path
   # A remote server that knows nothing of this specification, as one server.json Remote
-  # reached over Streamable HTTP. Its header `X-Directory` takes the instance's `/path`. It
+  # reached over Streamable HTTP. Its header `X-Directory` takes the object's `/path`. It
   # reads the directories of Windows machines alone, so its label selector asks for them
-  # (PLC-007), and a template that selects it with `files-server` is rejected (PLC-025).
+  # (MCH-004), and a template that selects it with `files-server` is rejected (PLC-025).
   legacy-reader:
     implements:
       - '#directory.read.v1'

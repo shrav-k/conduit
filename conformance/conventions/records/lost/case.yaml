@@ -1,6 +1,6 @@
 {
   "id": "records-lost",
-  "title": "A known loss of records outside the engine makes the read incomplete",
+  "title": "A known loss of records outside the controller makes the read incomplete",
   "layers": [
     "convention",
     "interface"

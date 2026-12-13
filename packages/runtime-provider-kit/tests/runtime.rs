@@ -18,16 +18,16 @@ const SECOND_ID: &str = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
 
 fn second_run_args() -> serde_json::Value {
     let mut value = run_args();
-    value["instance"] = json!(SECOND_ID);
+    value["object"] = json!(SECOND_ID);
     value
 }
 
-fn owed_stop_refusal(result: &rmcp::model::CallToolResult, instances: &[&str]) {
+fn owed_stop_refusal(result: &rmcp::model::CallToolResult, objects: &[&str]) {
     outcome(result, "failed");
     let wire = serde_json::to_value(result).unwrap();
     let message = wire["content"][0]["text"].as_str().unwrap();
-    for instance in instances {
-        assert!(message.contains(instance));
+    for object in objects {
+        assert!(message.contains(object));
     }
     assert!(message.contains(&machine().hostname));
     assert!(message.contains("start may be tried again once those stops are carried out"));
@@ -39,8 +39,8 @@ fn owed_stop_unknown(result: &rmcp::model::CallToolResult, stops: &[(&str, &str)
     let wire = serde_json::to_value(result).unwrap();
     let message = wire["content"][0]["text"].as_str().unwrap();
     assert!(message.starts_with("run may still be running"));
-    for (instance, hostname) in stops {
-        assert!(message.contains(&format!("instance {instance} on machine {hostname}")));
+    for (object, hostname) in stops {
+        assert!(message.contains(&format!("object {object} on machine {hostname}")));
     }
     assert!(message.contains("start may be tried again once those stops are carried out"));
     assert!(result.structured_content.is_none());
@@ -60,7 +60,7 @@ async fn machine_owed_stop_blocks_new_run(unsaved: bool) {
     assert!(!h.backend.staged_valid.load(Ordering::SeqCst));
     assert!(h.gate.handles.lock().unwrap().is_empty());
     let records = h.store.load().await.unwrap();
-    assert!(records.len() == 1 && records[0].instance == ID);
+    assert!(records.len() == 1 && records[0].object == ID);
     assert!(records[0].owed_stop != unsaved);
     // Keep writes failing through the refusal, then let the next call drain and start.
     h.store.fail_save.store(false, Ordering::SeqCst);
@@ -102,7 +102,7 @@ async fn stop_published_during_state_lookup_blocks_start(unsaved: bool, in_progr
     let stop = tokio::spawn(async move { peer.call_tool(call("stop.v1", args())).await.unwrap() });
     h.backend.stop_entered.notified().await;
     let records = h.store.load().await.unwrap();
-    assert!(records.iter().any(|r| r.instance == ID && r.owed_stop) != unsaved);
+    assert!(records.iter().any(|r| r.object == ID && r.owed_stop) != unsaved);
     let stop = if in_progress {
         Some(stop)
     } else {
@@ -123,8 +123,8 @@ async fn stop_published_during_state_lookup_blocks_start(unsaved: bool, in_progr
     assert!(!h.backend.staged_valid.load(Ordering::SeqCst));
     assert!(h.gate.opens.load(Ordering::SeqCst) == 0);
     let records = h.store.load().await.unwrap();
-    assert!(records.iter().all(|r| r.instance != SECOND_ID));
-    assert!(records.iter().any(|r| r.instance == ID && r.owed_stop) != unsaved);
+    assert!(records.iter().all(|r| r.object != SECOND_ID));
+    assert!(records.iter().any(|r| r.object == ID && r.owed_stop) != unsaved);
     if let Some(stop) = stop {
         h.backend.resume_stop.notify_one();
         outcome(&stop.await.unwrap(), "unknown");
@@ -173,12 +173,12 @@ async fn stop_published_during_staging_blocks_start(unsaved: bool) {
     // Completing the stop before releasing staging proves that staging holds no admission.
     let stopped = tokio::time::timeout(Duration::from_secs(3), h.call("stop.v1", args()))
         .await
-        .expect("staging delayed another instance's stop");
+        .expect("staging delayed another object's stop");
     outcome(&stopped, "unknown");
     assert!(!run.is_finished());
     assert!(h.backend.stops.load(Ordering::SeqCst) == 1);
     let records = h.store.load().await.unwrap();
-    assert!(records.iter().any(|r| r.instance == ID && r.owed_stop) != unsaved);
+    assert!(records.iter().any(|r| r.object == ID && r.owed_stop) != unsaved);
     // Permit B's stopped record to be saved; A's memory-only obligation stays in memory.
     h.store.fail_save.store(false, Ordering::SeqCst);
     h.backend.resume_stage.notify_one();
@@ -197,9 +197,9 @@ async fn stop_published_during_staging_blocks_start(unsaved: bool) {
     assert!(
         records
             .iter()
-            .any(|r| { r.instance == SECOND_ID && r.state == RunState::Stopped && !r.owed_stop })
+            .any(|r| { r.object == SECOND_ID && r.state == RunState::Stopped && !r.owed_stop })
     );
-    assert!(records.iter().any(|r| r.instance == ID && r.owed_stop) != unsaved);
+    assert!(records.iter().any(|r| r.object == ID && r.owed_stop) != unsaved);
     h.backend.unavailable.store(false, Ordering::SeqCst);
     h.close().await;
 }
@@ -233,7 +233,7 @@ async fn starts_on_same_machine_share_admission() {
     outcome(
         &tokio::time::timeout(Duration::from_secs(3), h.call("run.v1", run_args()))
             .await
-            .expect("start delayed another instance's start"),
+            .expect("start delayed another object's start"),
         "succeeded",
     );
     assert!(!run.is_finished());
@@ -269,7 +269,7 @@ async fn same_machine_stop_waits_for_in_progress_start_then_proceeds() {
     let loads = h.store.loads.load(Ordering::SeqCst);
     let peer = h.client.peer().clone();
     let stop = tokio::spawn(async move { peer.call_tool(call("stop.v1", args())).await.unwrap() });
-    // The stop has read both its drain and instance records. With this synchronous fake
+    // The stop has read both its drain and object records. With this synchronous fake
     // store it then runs to the admission await before yielding to this test.
     // Kept at 3 s: the stop must read before the ordinary interval drain can supply these loads.
     eventually(
@@ -306,7 +306,7 @@ async fn same_machine_stop_waits_for_in_progress_start_then_proceeds() {
             .await
             .unwrap()
             .iter()
-            .any(|r| { r.instance == ID && r.state == RunState::Stopped && !r.owed_stop })
+            .any(|r| { r.object == ID && r.state == RunState::Stopped && !r.owed_stop })
     );
     h.close().await;
 }
@@ -328,7 +328,7 @@ async fn machine_owed_stop_preserves_already_running_repeat() {
             .await
             .unwrap()
             .iter()
-            .any(|r| r.instance == ID && r.owed_stop)
+            .any(|r| r.object == ID && r.owed_stop)
     );
     h.backend.unavailable.store(false, Ordering::SeqCst);
     h.close().await;
@@ -344,20 +344,20 @@ async fn owed_stop_on_another_machine_does_not_block_new_run() {
     outcome(&h.call("run.v1", second_run_args()).await, "succeeded");
     assert!(h.backend.starts.load(Ordering::SeqCst) == 1);
     assert!(h.store.load().await.unwrap().iter().any(|r| {
-        r.instance == ID && r.context.machine.hostname == "other-machine" && r.owed_stop
+        r.object == ID && r.context.machine.hostname == "other-machine" && r.owed_stop
     }));
     h.backend.unavailable.store(false, Ordering::SeqCst);
     h.close().await;
 }
 
 #[tokio::test]
-async fn machine_owed_stop_refusal_names_every_owed_instance() {
+async fn machine_owed_stop_refusal_names_every_owed_object() {
     let h = Harness::new().await;
     let third_id = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
     h.backend.unavailable.store(true, Ordering::SeqCst);
     outcome(&h.call("stop.v1", args()).await, "unknown");
     let mut third = args();
-    third["instance"] = json!(third_id);
+    third["object"] = json!(third_id);
     outcome(&h.call("stop.v1", third).await, "unknown");
     owed_stop_refusal(&h.call("run.v1", second_run_args()).await, &[ID, third_id]);
     assert!(h.backend.starts.load(Ordering::SeqCst) == 0);
@@ -420,7 +420,7 @@ async fn invalid_schemas_fail_without_backend_calls() {
     let before = h.backend.calls.load(Ordering::SeqCst);
     let mut invalid = Vec::new();
     for pointer in [
-        "/instance",
+        "/object",
         "/identity/files",
         "/machine/hostname",
         "/item/command",
@@ -443,7 +443,7 @@ async fn invalid_schemas_fail_without_backend_calls() {
         outcome(&h.call("run.v1", value).await, "failed");
     }
     for name in ["stop.v1", "inspect-run.v1"] {
-        outcome(&h.call(name, json!({"instance":ID})).await, "failed");
+        outcome(&h.call(name, json!({"object":ID})).await, "failed");
     }
     assert!(h.backend.calls.load(Ordering::SeqCst) == before);
     h.close().await;
@@ -596,7 +596,7 @@ async fn lifetime_stop_uses_the_newest_call_context() {
     h.close().await;
 }
 #[tokio::test]
-async fn owed_stop_survives_server_restart_and_drains_after_instance_removal_without_server() {
+async fn owed_stop_survives_server_restart_and_drains_after_object_removal_without_server() {
     let h = Harness::new().await;
     outcome(&h.call("run.v1", run_args()).await, "succeeded");
     h.backend.unavailable.store(true, Ordering::SeqCst);
@@ -612,7 +612,7 @@ async fn owed_stop_survives_server_restart_and_drains_after_instance_removal_wit
     assert!(store.load().await.unwrap()[0].owed_stop);
     assert!(server.shutdown().await.is_err());
     drop(server);
-    // No instance registry and no running provider server: the durable obligation is enough.
+    // No object registry and no running provider server: the durable obligation is enough.
     backend.unavailable.store(false, Ordering::SeqCst);
     assert!(
         drain_owed_stops(backend.as_ref(), store.as_ref())
@@ -679,7 +679,7 @@ async fn blocked_start_does_not_delay_unrelated_stop(interval: bool) {
         .await;
     } else {
         let mut input = args();
-        input["instance"] = json!(OTHER);
+        input["object"] = json!(OTHER);
         input["machine"]["hostname"] = json!("other-machine");
         let stopped = tokio::time::timeout(Duration::from_secs(3), h.call("stop.v1", input))
             .await
@@ -693,7 +693,7 @@ async fn blocked_start_does_not_delay_unrelated_stop(interval: bool) {
     assert!(
         saved
             .iter()
-            .any(|r| r.instance == OTHER && r.state == RunState::Stopped && !r.owed_stop)
+            .any(|r| r.object == OTHER && r.state == RunState::Stopped && !r.owed_stop)
     );
 
     outcome(&h.call("stop.v1", args()).await, "succeeded");
@@ -702,12 +702,12 @@ async fn blocked_start_does_not_delay_unrelated_stop(interval: bool) {
 }
 
 #[tokio::test]
-async fn blocked_start_does_not_delay_stop_call_for_another_instance() {
+async fn blocked_start_does_not_delay_stop_call_for_another_object() {
     blocked_start_does_not_delay_unrelated_stop(false).await;
 }
 
 #[tokio::test]
-async fn blocked_start_does_not_delay_interval_stop_for_another_instance() {
+async fn blocked_start_does_not_delay_interval_stop_for_another_object() {
     blocked_start_does_not_delay_unrelated_stop(true).await;
 }
 
@@ -1040,7 +1040,7 @@ async fn missing_metadata_unknown_tool_and_environment_collisions_fail_safely() 
     outcome(&h.call("other.v1", json!({})).await, "failed");
     for key in [
         "PRIVATE",
-        names::ENGINE_URL_VARIABLE,
+        names::CONTROLLER_URL_VARIABLE,
         names::IDENTITY_DIR_VARIABLE,
     ] {
         let mut value = run_args();
@@ -1588,7 +1588,7 @@ async fn unknown_run_names_own_historical_stops_and_other_stops_on_call_machine(
         h.backend.unavailable.store(true, Ordering::SeqCst);
         outcome(&h.call("stop.v1", args()).await, "unknown");
         let mut other = args();
-        other["instance"] = json!(SECOND_ID);
+        other["object"] = json!(SECOND_ID);
         outcome(&h.call("stop.v1", other).await, "unknown");
         owed_stop_unknown(
             &h.call("run.v1", run_args()).await,
@@ -1616,11 +1616,11 @@ async fn unreadable_own_state_names_every_other_owed_stop_on_call_machine() {
             outcome(&h.call("stop.v1", args()).await, "unknown");
             let third_id = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
             let mut third = args();
-            third["instance"] = json!(third_id);
+            third["object"] = json!(third_id);
             outcome(&h.call("stop.v1", third).await, "unknown");
             let mut elsewhere = args();
             let elsewhere_id = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
-            elsewhere["instance"] = json!(elsewhere_id);
+            elsewhere["object"] = json!(elsewhere_id);
             elsewhere["machine"]["hostname"] = json!("elsewhere");
             outcome(&h.call("stop.v1", elsewhere).await, "unknown");
             h.backend.fail_state.store(state_error, Ordering::SeqCst);
@@ -1736,7 +1736,7 @@ async fn another_calls_drain_before_operation_lock_does_not_cancel_start() {
         .await
         .expect("run.v1's initial ledger read reached the pause before the interval drain");
     let mut other = args();
-    other["instance"] = json!(SECOND_ID);
+    other["object"] = json!(SECOND_ID);
     outcome(&h.call("inspect-run.v1", other).await, "succeeded");
     h.store.resume_load.notify_one();
     outcome(

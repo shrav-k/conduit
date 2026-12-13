@@ -5,8 +5,7 @@
     "convention"
   ],
   "promises": [
-    "OBJ-009",
-    "POOL-016"
+    "OBJ-009"
   ],
   "title": "entry-placement-retained",
   "profile": "first-build",

@@ -1,0 +1,14 @@
+# Example. One document, valid against the schemas, that must be rejected:
+# no object document is made from the core package's template `node`, nor from
+# `core`, `management`, `access` or `root` (FST-006). The controller alone makes a node,
+# for each machine that the machine provider reports (PLC-026). A schema cannot tell: only
+# resolving `from` says which template it names.
+#
+# This file carries no change narrative; the reasons are in the records listed in spec/README.md, 'Where the reasons are'.
+
+apiVersion: github.com/shrav-k/conduit/v0
+kind: Resource
+metadata:
+  name: laptop
+from: github.com/shrav-k/conduit/core#node
+owner: core

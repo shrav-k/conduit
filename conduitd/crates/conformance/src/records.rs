@@ -74,7 +74,7 @@ pub(super) fn transition(
             .is_some_and(|op| context.is_run_operation(op))
             && (data["inputs"].get("identity").is_some() || data["inputs"].get("secrets").is_some())
         {
-            return Err("PRV-024 / REC-002: run record contains identity or secrets".into());
+            return Err("IFC-058 / REC-002: run record contains identity or secrets".into());
         }
         if r["type"] == "access-decision"
             && data["permitted"] == false
@@ -127,7 +127,7 @@ pub(super) fn transition(
                     }
                 }
             }
-            // SCH-001/LIF-021: engine-generated parts obey the same input contract.
+            // SCH-001/LIF-021: controller-generated parts obey the same input contract.
             if r["type"] == "invocation-dispatched" && v.get("cascade_parent").is_some() {
                 let (scope, core) = context
                     .core_environment
@@ -322,7 +322,7 @@ mod tests {
             meta_prefix: "test/".into(),
             templates: BTreeMap::new(),
             record_source: "urn:test".into(),
-            core_environment: conduit_core::schemas::Environment {
+            core_environment: conduit_controller::schemas::Environment {
                 scopes: BTreeMap::new(),
             },
         }

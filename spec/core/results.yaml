@@ -1,38 +1,38 @@
-# The Schema contracts that the inputs and outputs of the core operations share, and those
+# The Schema contracts that the inputs and outputs of the operations of the core package share, and those
 # that a status, a diagnostic and a record take their shape from. Each follows an existing
 # standard where one gives the shape: SARIF for a diagnostic, Kubernetes `metav1.Condition`
 # for a condition and CloudEvents for a record.
 #
 # Promises relied on:
-#   evidence-item.v1  PND-004, ENR-005 (all fields required; fingerprint is 6 to 8 characters)
-#   pending-action.v1 PND-008 (enrollment subjects and root-only machine evidence)
-#   object.v1      OBJ-003 (a generated name is learned from the result), INS-016 (the nested
-#                  instances are made with the instance), LIF-009 (`nested` names the
-#                  nested instantiation that made a nested instance, by the instance that
+#   evidence-item.v1  PND-004, MCH-016 (all fields required; fingerprint is 6 to 8 characters)
+#   pending-action.v1 MCH-022 (enrollment subjects and root-only machine evidence)
+#   object.v1      OBJ-003 (a generated name is learned from the result), TPL-116 (the nested
+#                  objects are made with the object), LIF-009 (`nested` names the
+#                  nested instantiation that made a nested object, by the object that
 #                  holds it and its name, which `register-replacement.v1` takes)
 #   diagnostic.v1  IFC-025 (a result that reports invalid or conflict carries an error
 #                  diagnostic whose `ruleId` is the ID of the promise that decided it), OBJ-008,
 #                  OBJ-023, PKG-006, LIF-020, SEC-003 (a diagnostic names the place by its JSON
 #                  Pointer and holds no part of a secret)
-#                  PND-016 (a hold on a report or for want of one carries
-#                  `properties.admission`)
-#                  IFC-054 (the warning of a warned call carries `properties.admission`)
+#                  LGN-006 (a hold on a report or for want of one carries
+#                  `properties.guard`)
+#                  LGN-010 (the warning of a warned call carries `properties.guard`)
 #                  PND-018 (a request held by a turn's exclusion carries
 #                  `properties.exclusion`)
 #   condition.v1   LIF-011, OBS-002, OBS-003, PRV-009
-#   record.v1      REC-002, LIF-013, SEC-015, SEC-018, PRV-024 (no record holds what the
+#   record.v1      REC-002, LIF-013, SEC-015, SEC-018, IFC-058 (no record holds what the
 #                  `secrets` or the `identity` of `run.v1` hold)
-#                  IFC-054 (the end record of a login's admission hook holds its report)
-#                  PND-016 (an admission ask names its triggering request in `causedBy`)
-#                  IFC-054 (the dispatch record of a warned call holds its warning in
-#                  `admissionWarning`)
-#   usage.v1       IFC-051 (what one call's model work used, by client and model)
-#   limit-report.v1 IFC-052 (the usage limits one call's client reported)
-#   limit-status.v1 IFC-053 (the newest usage limits an instance shows)
-#   admission-report.v1 IFC-054 (a login's answer to whether model work may start on it now)
-#   admission-hold.v1 PND-016, IFC-054 (why a call that starts model work on a guarded
+#                  LGN-010 (the end record of a login's guard hook holds its report)
+#                  LGN-006 (an guard ask names its triggering request in `causedBy`)
+#                  LGN-010 (the dispatch record of a warned call holds its warning in
+#                  `guardWarning`)
+#   usage.v1       LGN-007 (what one call's model work used, by client and model)
+#   limit-report.v1 LGN-008 (the usage limits one call's client reported)
+#   limit-status.v1 LGN-009 (the newest usage limits an object shows)
+#   guard-report.v1 LGN-010 (a login's answer to whether model work may start on it now)
+#   guard-hold.v1 LGN-006, LGN-010 (why a call that starts model work on a guarded
 #                  login was held, or what warned it)
-#   admission-status.v1 IFC-054 (a login's admission state in a status, or that its calls
+#   guard-status.v1 LGN-010 (a login's guard state in a status, or that its calls
 #                  are not checked)
 #   turn-exclusion.v1 PND-018 (what held an operation that excludes turns, or a turn)
 # Standing: draft specification; see spec/README.md for status and coverage.
@@ -44,8 +44,8 @@ kind: Schema
 metadata:
   name: object.v1
   description: >-
-    How a result names an object, by its kind, its name and its ID. For an instance that a nested
-    instantiation made, `nested` names that nested instantiation: `instance` is the ID of the instance
+    How a result names an object, by its kind, its name and its ID. For an object that a nested
+    instantiation made, `nested` names that nested instantiation: `object` is the ID of the object
     that holds it, the consumer of a declared Conduit or the Pool of an entry, and `name` is the name
     of the declared Conduit or of the entry.
 spec:
@@ -66,12 +66,12 @@ spec:
     nested:
       type: object
       properties:
-        instance:
+        object:
           $ref: github.com/shrav-k/conduit/core#id.v1
         name:
           $ref: github.com/shrav-k/conduit/core#name.v1
       required:
-      - instance
+      - object
       - name
   required:
   - kind
@@ -87,16 +87,16 @@ metadata:
     `ruleId` is the ID of the promise the diagnostic is about; `level` is SARIF's, and a
     diagnostic that is why a request reported any reason has the level `error`;
     `message.text` says what is wrong; and each logical location of `locations` gives in
-    `fullyQualifiedName` the JSON Pointer of the place it is about. An engine may add what
+    `fullyQualifiedName` the JSON Pointer of the place it is about. A controller may add what
     else SARIF's `result` holds. For a rejection by a schema, `properties` carries
     `keywordLocation`, and `absoluteKeywordLocation` where known, as JSON Schema 2020-12's
     output format names them (SUB-005). A refusal carries properties.refusal in the form
     refusal.v1 (ACC-056); every reason names its deciding rule (IFC-050).
-    A hold under PND-016 on a report or for want of one carries `properties.admission` in the
-    form `admission-hold.v1`. So does the warning of IFC-054, of an attempt dispatched on a
-    report that warns, whose `level` is `warning` and whose `properties.admission` has
+    A hold under LGN-006 on a report or for want of one carries `properties.guard` in the
+    form `guard-hold.v1`. So does the warning of LGN-010, of an attempt dispatched on a
+    report that warns, whose `level` is `warning` and whose `properties.guard` has
     `dispatched` true. A request held by its dispatch check or cancelled while waiting
-    under PND-016 carries no `properties.admission`. A request held under PND-018 carries
+    under LGN-006 carries no `properties.guard`. A request held under PND-018 carries
     `properties.exclusion` in the form `turn-exclusion.v1`.
     For a translated document, `properties.translation` identifies the SCT rule and generated
     document name; SCT-014 maps its location into the authored text.
@@ -130,11 +130,11 @@ kind: Schema
 metadata:
   name: condition.v1
   description: >-
-    One condition of an instance's status, in the shape of Kubernetes `metav1.Condition`:
+    One condition of an object's status, in the shape of Kubernetes `metav1.Condition`:
     `type`, `status`, `reason`, `message` and `lastTransitionTime`, without the optional
     `observedGeneration`, since no object of Conduit has a generation. `lastHeartbeatTime`, the
     time of the last successful observation, as Kubernetes's `NodeCondition` has it, and
-    `source`, the context in which the observation was made, a URI-reference that the engine
+    `source`, the context in which the observation was made, a URI-reference that the controller
     names, as it names a record's `source`, are Conduit's additions. A condition never changes
     the lifecycle state.
 spec:
@@ -164,34 +164,34 @@ metadata:
   description: >-
     One record, as a CloudEvent of CloudEvents 1.0 whose `data` holds the fields of a record:
     the IDs of the caller, of the Conduit used and of its consumer, where a Conduit was used,
-    and of the target; the operation, by its qualified reference; the engine's ID for the
-    invocation; the engine's ID for the invocation it serves, where it serves one, such as the
+    and of the target; the operation, by its qualified reference; the controller's ID for the
+    invocation; the controller's ID for the invocation it serves, where it serves one, such as the
     setup or the retirement that a hook, a read of a secret or a part belongs to, or the
     invocation that an onward request names; the idempotency key, where the caller supplied one
-    or the engine gave one to a hook; and how the request ended, by its outcome or its reason.
+    or the controller gave one to a hook; and how the request ended, by its outcome or its reason.
     A record with no ID of its own, such as that of a provider call or of a change that no
     request asked for itself, holds in `invocation` the invocation within which it happened,
     and no `serving`. A record of `run.v1`, `stop.v1` or `inspect-run.v1` names in `subject`
-    the instance whose run it is. The time of the record is the CloudEvent's `time`. Each field
+    the object whose run it is. The time of the record is the CloudEvent's `time`. Each field
     is present where it applies, and the inputs and outputs of the operation are present where
     the type's `records` keeps them, apart from what the `secrets` and the `identity` of
-    `run.v1` hold, which no record holds. An engine names the event's `source` and `type`, and
+    `run.v1` hold, which no record holds. A controller names the event's `source` and `type`, and
     may add members. A reason records ruleId; a refusal records refusalTier without its tier-2
     list (ACC-056). pendingAction holds action IDs, and answer holds the recorded action and
     its full evidence (PND-012). Wire reads but the evidence read (PND-017) withhold code
     and fingerprint values even from answer records (PND-004). An invocation's end record
     holds in usage its result's member,
-    and in usageDropped the warning that dropped one (IFC-051). It also holds its result's
-    limits member in `limits`, or the warning that dropped it in `limitsDropped` (IFC-052). The
+    and in usageDropped the warning that dropped one (LGN-007). It also holds its result's
+    limits member in `limits`, or the warning that dropped it in `limitsDropped` (LGN-008). The
     end record of a call of an operation marked `startsModelWork: true` whose target is an
     Agent names in `fleet` the Agent's owning Fleet and, where the Agent's Type states
     `loginResource`, in `loginResource` the login Resource its login place referred to when the
-    call was made (REC-002). The end record of a login's `admission-hook.v1` call that
-    succeeded holds its report in `admission` (IFC-054). Each record of an admission ask also
-    names in `causedBy` the engine's ID for the request whose wait started it (PND-016). This
+    call was made (REC-002). The end record of a login's `guard-hook.v1` call that
+    succeeded holds its report in `guard` (LGN-010). Each record of an guard ask also
+    names in `causedBy` the controller's ID for the request whose wait started it (LGN-006). This
     optional member applies to the ask's records even if that request is cancelled before
-    dispatch; it is distinct from `serving`. The record of each dispatch that PND-016 decided
-    on a report that warns holds its warning in `admissionWarning` (IFC-054). Each record of a
+    dispatch; it is distinct from `serving`. The record of each dispatch that LGN-006 decided
+    on a report that warns holds its warning in `guardWarning` (LGN-010). Each record of a
     request presenting an admitted client's token names in `client` that client's ID and name
     (REC-002). For admit-client.v1 and remove-client.v1, no record holds inputs, and any
     outputs hold only the complete client (REC-002).
@@ -241,8 +241,8 @@ spec:
         usageDropped: {$ref: github.com/shrav-k/conduit/core#diagnostic.v1}
         limits: {$ref: github.com/shrav-k/conduit/core#limit-report.v1}
         limitsDropped: {$ref: github.com/shrav-k/conduit/core#diagnostic.v1}
-        admission: {$ref: github.com/shrav-k/conduit/core#admission-report.v1}
-        admissionWarning: {$ref: github.com/shrav-k/conduit/core#diagnostic.v1}
+        guard: {$ref: github.com/shrav-k/conduit/core#guard-report.v1}
+        guardWarning: {$ref: github.com/shrav-k/conduit/core#diagnostic.v1}
       if:
         properties:
           operation:
@@ -284,7 +284,7 @@ metadata:
   name: usage.v1
   description: >-
     What one call's model work used, as a result reports it under
-    `io.github.shrav-k.conduit/usage` and the record of its end keeps it (IFC-051): the
+    `io.github.shrav-k.conduit/usage` and the record of its end keeps it (LGN-007): the
     client and its version, and, keyed by each model's name as the client gives it, or as
     the implementation asked for it where the client names none, its tokens: `input`, every
     input token, cached ones among them; `cachedInput`, those of `input` read from the
@@ -324,7 +324,7 @@ metadata:
   name: limit-report.v1
   description: >-
     The usage limits one call's client reported, as a result carries them under
-    `io.github.shrav-k.conduit/limits` and the record of its end keeps them (IFC-052).
+    `io.github.shrav-k.conduit/limits` and the record of its end keeps them (LGN-008).
     `client` gives the client and its version, `method` gives the client's call or
     event, and `observedAt` gives the time of the report. `usageAllowed` says whether
     the vendor allows included usage, or is null where the report says neither.
@@ -398,15 +398,15 @@ kind: Schema
 metadata:
   name: limit-status.v1
   description: >-
-    The limits in an Agent's or a login Resource's status (IFC-053). An observed status
-    gives the newest report in `newest`, with its time, record source, instance,
+    The limits in an Agent's or a login Resource's status (LGN-009). An observed status
+    gives the newest report in `newest`, with its time, record source, object,
     invocation, whether the vendor allows included usage, and any paid usage, reason it
     named no windows and count of windows left out that it gave. Each window gives its
-    newest reported values, time, record source, instance and invocation. The windows
+    newest reported values, time, record source, object and invocation. The windows
     are listed by `id`, in ascending order of Unicode code points. A window's state
     reads `unknown` at or after its reset time. `signals` gives, for `usageAllowed` and
     paid usage's `possible` and `inUse`, the newest value other than null a report gave,
-    with its time, record source, instance and invocation, and for paid usage that
+    with its time, record source, object and invocation, and for paid usage that
     report's reset time; a signal no report gave other than null is absent, and so is
     `signals` where none was given. A window keeps the newest member's values whole,
     so a null `usedPercent` there replaces an earlier percentage; only `signals` keep
@@ -414,7 +414,7 @@ metadata:
     windows, no `newest` and no `signals`.
 spec:
   $defs:
-    instance:
+    object:
       $ref: github.com/shrav-k/conduit/core#object.v1
       properties:
         kind: true
@@ -422,7 +422,7 @@ spec:
         id: true
         nested:
           properties:
-            instance: true
+            object: true
             name: true
           additionalProperties: false
       additionalProperties: false
@@ -432,9 +432,9 @@ spec:
         value: {type: boolean}
         observedAt: {type: string, format: date-time}
         source: {type: string, format: uri-reference, minLength: 1}
-        instance: {$ref: '#/$defs/instance'}
+        object: {$ref: '#/$defs/object'}
         invocation: {$ref: github.com/shrav-k/conduit/core#id.v1}
-      required: [value, observedAt, source, instance, invocation]
+      required: [value, observedAt, source, object, invocation]
       additionalProperties: false
     paidSignal:
       type: object
@@ -443,9 +443,9 @@ spec:
         resetsAt: {type: [string, 'null'], format: date-time}
         observedAt: {type: string, format: date-time}
         source: {type: string, format: uri-reference, minLength: 1}
-        instance: {$ref: '#/$defs/instance'}
+        object: {$ref: '#/$defs/object'}
         invocation: {$ref: github.com/shrav-k/conduit/core#id.v1}
-      required: [value, resetsAt, observedAt, source, instance, invocation]
+      required: [value, resetsAt, observedAt, source, object, invocation]
       additionalProperties: false
   type: object
   properties:
@@ -455,7 +455,7 @@ spec:
       properties:
         observedAt: {type: string, format: date-time}
         source: {type: string, format: uri-reference, minLength: 1}
-        instance: {$ref: '#/$defs/instance'}
+        object: {$ref: '#/$defs/object'}
         invocation: {$ref: github.com/shrav-k/conduit/core#id.v1}
         usageAllowed: {type: [boolean, 'null']}
         paidUsage:
@@ -468,7 +468,7 @@ spec:
           additionalProperties: false
         noWindows: {enum: [no-event, read-failed, read-timed-out]}
         windowsOmitted: {type: integer, minimum: 1, maximum: 64}
-      required: [observedAt, source, instance, invocation, usageAllowed]
+      required: [observedAt, source, object, invocation, usageAllowed]
       additionalProperties: false
     signals:
       type: object
@@ -496,10 +496,10 @@ spec:
           scope: {type: [string, 'null'], minLength: 1}
           observedAt: {type: string, format: date-time}
           source: {type: string, format: uri-reference, minLength: 1}
-          instance: {$ref: '#/$defs/instance'}
+          object: {$ref: '#/$defs/object'}
           invocation: {$ref: github.com/shrav-k/conduit/core#id.v1}
         required: [id, windowMinutes, usedPercent, resetsAt, state, scope, observedAt, source,
-                   instance, invocation]
+                   object, invocation]
         additionalProperties: false
   required: [state, windows]
   additionalProperties: false
@@ -519,12 +519,12 @@ spec:
 apiVersion: github.com/shrav-k/conduit/v0
 kind: Schema
 metadata:
-  name: admission-report.v1
+  name: guard-report.v1
   description: >-
     A login's answer to whether model work may start on it now, which its
-    `admission-hook.v1` gives and the engine keeps (IFC-054). `admit` gives the answer
-    and `reason` why. The reasons mean: `within-levers`, admitted within all applicable
-    levers; `warning`, admitted with a window near a package lever's percentage
+    `guard-hook.v1` gives and the controller keeps (LGN-010). `allow` gives the answer
+    and `reason` why. The reasons mean: `within-levers`, allowed within all applicable
+    levers; `warning`, allowed with a window near a package lever's percentage
     threshold; `cannot-tell`, the observation cannot decide, so `whenUnknown` decides;
     `included-spent`, included usage is not allowed and `paidUsage` refuses;
     `paid-in-use`, paid usage is in use and `paidUsage` is `refuse`; `paid-possible`,
@@ -547,14 +547,14 @@ metadata:
     ends: `at-time`, when its validity ends; `newer-report`, once a newer observation
     says otherwise; `lever-change`, only once the levers change. `observedAt` and
     `source` give the observation decided on and the client's call or event read.
-    `validForSeconds` says how long the engine trusts it from the time it keeps it, and
-    `singleUse` that it admits one call alone. It holds no amount.
+    `validForSeconds` says how long the controller trusts it from the time it keeps it, and
+    `singleUse` that it allows one call alone. It holds no amount.
 spec:
   $defs:
     when: {type: [string, 'null'], format: date-time}
   type: object
   properties:
-    admit: {type: boolean}
+    allow: {type: boolean}
     reason: {enum: [within-levers, warning, cannot-tell, included-spent, paid-in-use,
                     paid-possible, paid-from-first-token, threshold]}
     lever:
@@ -598,13 +598,13 @@ spec:
       additionalProperties: false
     validForSeconds: {type: integer, minimum: 0, maximum: 604800}
     singleUse: {type: boolean}
-  required: [admit, reason, lever, window, paidUsage, cannotTell, lifts, observedAt, source,
+  required: [allow, reason, lever, window, paidUsage, cannotTell, lifts, observedAt, source,
              validForSeconds, singleUse]
   additionalProperties: false
   allOf:
   - if:
       properties:
-        admit: {const: true}
+        allow: {const: true}
     then:
       properties:
         reason: {enum: [within-levers, warning, cannot-tell]}
@@ -642,7 +642,7 @@ spec:
         singleUse: {const: true}
     then:
       properties:
-        admit: {const: true}
+        allow: {const: true}
         validForSeconds: {const: 0}
     else:
       properties:
@@ -651,31 +651,31 @@ spec:
 apiVersion: github.com/shrav-k/conduit/v0
 kind: Schema
 metadata:
-  name: admission-hold.v1
+  name: guard-hold.v1
   description: >-
-    Why a call that starts model work on an Agent of a guarded login was held (PND-016),
-    or what warned a call that was dispatched (IFC-054).
-    With `dispatched` true, as the warning of IFC-054 carries it, it describes the
-    report that admitted such a call with `warning` or `cannot-tell`. `login` names the
+    Why a call that starts model work on an Agent of a guarded login was held (LGN-006),
+    or what warned a call that was dispatched (LGN-010).
+    With `dispatched` true, as the warning of LGN-010 carries it, it describes the
+    report that allowed such a call with `warning` or `cannot-tell`. `login` names the
     login. `report` is the report that decided, null where no report of the ask decided
-    and where a single-use report admitted another call. `reportInvocation` is the ask
+    and where a single-use report allowed another call. `reportInvocation` is the ask
     that gave the report, or that gave none, null where the caller may not inspect the
     login or no ask was dispatched. `noReport` says why no report of the ask decided: it
     `failed`, ended `unknown`, passed DL21 (`deadline`) or was `not-dispatched`.
-    `singleUse` is the call a single-use report admitted, null where the caller may not
+    `singleUse` is the call a single-use report allowed, null where the caller may not
     inspect its Agent. `lifts` describes the hold's cause and how to try again: as the
     report's, `at-time` where no report of the ask decided, or `after-call` where
     another call took a single-use report and spent it at once; it is null where the
     call was dispatched. For `after-call`, a request sent again need not wait for the
-    admitted call to end: PND-016 decides it afresh, and where no report is current and
+    allowed call to end: LGN-006 decides it afresh, and where no report is current and
     no other hold applies, it waits for the login's ask. The next ask receives the spent
-    report as `previous`, unless the engine has kept a newer report (IFC-054). For other
+    report as `previous`, unless the controller has kept a newer report (LGN-010). For other
     holds, `retryAt` is when the hold's cause lapses of itself: as the report's validity
     ends, or as 60 seconds pass after an ask that gave no report. For `after-call`,
     `retryAt` is the ask's end plus 60 seconds: a retry time, not an earliest permitted
-    retry or a guarantee that the admitted call has ended. It is null for `lever-change`
+    retry or a guarantee that the allowed call has ended. It is null for `lever-change`
     and where the call was dispatched. `levers` gives the login's Type, its levers place
-    and its control (CTR-015). It holds no amount.
+    and its control (LGN-002). It holds no amount.
 spec:
   type: object
   properties:
@@ -686,7 +686,7 @@ spec:
     dispatched: {type: boolean}
     report:
       anyOf:
-      - {$ref: github.com/shrav-k/conduit/core#admission-report.v1}
+      - {$ref: github.com/shrav-k/conduit/core#guard-report.v1}
       - {type: 'null'}
     reportInvocation:
       anyOf:
@@ -730,7 +730,7 @@ spec:
         report:
           type: object
           properties:
-            admit: {const: true}
+            allow: {const: true}
             reason: {enum: [warning, cannot-tell]}
         noReport: {type: 'null'}
         singleUse: {type: 'null'}
@@ -784,28 +784,28 @@ spec:
         report:
           type: object
           properties:
-            admit: {const: false}
+            allow: {const: false}
 ---
 apiVersion: github.com/shrav-k/conduit/v0
 kind: Schema
 metadata:
-  name: admission-status.v1
+  name: guard-status.v1
   description: >-
-    A login's admission state, as the status of a Resource whose Type states `signIn`
+    A login's guard state, as the status of a Resource whose Type states `signIn`
     shows it, and as that of an Agent whose login place refers to one shows its login's
-    (IFC-054). `checked` false says that the login's Type states no `admission`, so
+    (LGN-010). `checked` false says that the login's Type states no `guard`, so
     calls on it are not checked, and nothing else is given. `checked` true says that the
-    Type states `admission`, so PND-016 checks its calls. Then `report` is the newest
-    report the engine kept, spent or ended ones included, or null where it kept none;
+    Type states `guard`, so LGN-006 checks its calls. Then `report` is the newest
+    report the controller kept, spent or ended ones included, or null where it kept none;
     `invocation` the call that gave it; `keptAt` its keep time; `validUntil` the end of
     its validity, null for a single-use report; `state` is `current` when the report may
     decide a call, `ended` when it may no longer decide one, or `none` when no report
     was kept. `ended` is null unless `state` is `ended`; otherwise it names the end:
-    `valid-for-ended`, its `validForSeconds` passed; `single-use`, it admitted its one
-    call; `newer-limits`, a newer limits member was kept (IFC-052); or `levers-changed`,
+    `valid-for-ended`, its `validForSeconds` passed; `single-use`, it allowed its one
+    call; `newer-limits`, a newer limits member was kept (LGN-008); or `levers-changed`,
     a control stored a value at or under the Type's levers place. `asking` is the ask in
-    progress (PND-016), or null where none is in progress. `noReport` is null unless
-    PND-016 holds every call after an ask that gave no report; otherwise it gives that
+    progress (LGN-006), or null where none is in progress. `noReport` is null unless
+    LGN-006 holds every call after an ask that gave no report; otherwise it gives that
     ask's `invocation`, null where it was not dispatched, its `cause`, and `until`, when
     that hold ends. The `cause` is `failed` when the ask failed, `unknown` when it ended
     with no known outcome, `deadline` when it passed DL21, or `not-dispatched` when it
@@ -817,7 +817,7 @@ spec:
     checked: {type: boolean}
     report:
       anyOf:
-      - {$ref: github.com/shrav-k/conduit/core#admission-report.v1}
+      - {$ref: github.com/shrav-k/conduit/core#guard-report.v1}
       - {type: 'null'}
     invocation:
       anyOf:
@@ -904,7 +904,7 @@ metadata:
     were dispatched: for an operation, each turn on an Agent that works on its target;
     for a turn, each invocation of a marked operation whose target the Agent works on.
     Each item gives the invocation, its operation and its target: for a turn its Agent,
-    for a marked operation the instance it excludes turns on. `invocation`, `operation`
+    for a marked operation the object it excludes turns on. `invocation`, `operation`
     and `target` are all null where the caller may not inspect that target, and all three
     are given where it may.
 spec:
@@ -940,9 +940,9 @@ metadata:
   name: provenance.v1
   description: >-
     The immutable provenance of a Conduit opening (ACC-044). A requested opening keeps the caller,
-    sending instance and invocation, and openedThrough lists the authorizing Conduit IDs. A direct
+    sending object and invocation, and openedThrough lists the authorizing Conduit IDs. A direct
     open lists its authorizing Conduit; a setup part lists every independently sufficient Conduit
-    to access in ID order. An engine-made opening states only its cause. Repeats preserve the
+    to access in ID order. A controller-made opening states only its cause. Repeats preserve the
     original provenance, and a reconciliation of an open gives none, since it opens nothing
     (ACC-044); a purge never removes it.
 spec:
@@ -985,8 +985,8 @@ metadata:
     or Fleet at closing or retirement, also by kind, name and ID. by is the actor that closed or retired
     it where one exists; provenance retains the opening provenance of a Conduit that was opened. cause
     names the closing or retiring invocation, the end tombstone that caused a closing, or the node
-    whose loss closed it under PLC-024. Engine-made objects get no tombstone. within is absent in
-    this version, meaning the engine. Visibility and lift coverage use the kept IDs, while matching
+    whose loss closed it under PLC-024. Controller-made objects get no tombstone. within is absent in
+    this version, meaning the controller. Visibility and lift coverage use the kept IDs, while matching
     uses names. Every permitted viewer sees the full tombstone, including by and provenance; there
     are no hidden counts. Resource and Agent tombstones require owner of kind Pool and Fleet,
     respectively.
@@ -1095,16 +1095,16 @@ kind: Schema
 metadata:
   name: inventory.v1
   description: >-
-    The inventory of an instance other than a Conduit (LIF-013). consumes and targetOf show its Conduits
+    The inventory of an object other than a Conduit (LIF-013). consumes and targetOf show its Conduits
     in full, with opening provenance wherever one was opened. tombstones holds the Conduit tombstones
-    at either end. Whoever may inspect the instance sees this inventory without separate authority
+    at either end. Whoever may inspect the object sees this inventory without separate authority
     to inspect each Conduit. No count or position discloses anything omitted. Additional members may
     extend this shape.
 
     scope is present for Interfaces and Agents and lists each scope target with the consumed Conduits
     that establish it. An Agent lists only its owning Fleet. administrators is present for a Pool
     and lists each administrator with its Conduits. Membership is computed from open Conduits under
-    LIF-013, never stored separately. ownTools is present for every Agent and no other instance:
+    LIF-013, never stored separately. ownTools is present for every Agent and no other object:
     stated says whether its Type states toolsDirectory; pointer and directoryNamed are present
     exactly when stated is true. directoryNamed says whether the resolved value is a string;
     directory and enforcement are present exactly when directoryNamed is true, with enforcement
@@ -1248,8 +1248,8 @@ kind: Schema
 metadata:
   name: trust-domain.v1
   description: >-
-    The unique SPIFFE trust domain named at first start, fixed for this engine and recorded as trustDomain
-    in the status of system (FST-007). It is the authority of a SPIFFE ID without the spiffe scheme
+    The unique SPIFFE trust domain named at first start, fixed for this controller and recorded as trustDomain
+    in the status of core (FST-007). It is the authority of a SPIFFE ID without the spiffe scheme
     or a path: one through 255 lowercase letters, digits, dots, hyphens or underscores. It carries
     no user information, port, query or fragment.
 spec:
@@ -1262,7 +1262,7 @@ apiVersion: github.com/shrav-k/conduit/v0
 kind: Schema
 metadata:
   name: evidence-item.v1
-  description: 'Engine evidence (PND-004): all fields required. Codes and fingerprints
+  description: 'Controller evidence (PND-004): all fields required. Codes and fingerprints
     appear only in the evidence read (PND-017) and the recorded answer, never a tool
     result, other wire message, notification or request record.'
 spec:
@@ -1297,7 +1297,7 @@ metadata:
     are extensible strings. Wire views remove code and fingerprint evidence, and disclose
     no omitted count; complete evidence is retained for the evidence read (PND-017) and
     the answer. Enrollment machine evidence is withheld entirely from wire views, even at
-    root (PND-008).
+    root (MCH-022).
 spec:
   type: object
   properties:
@@ -1346,7 +1346,7 @@ kind: Schema
 metadata:
   name: refusal.v1
   description: The two tiers of ACC-056. named echoes only the request; cause is a non-empty
-    sentence, in the engine's own words, that conveys the refusing rule's row of ACC-056.
+    sentence, in the controller's own words, that conveys the refusing rule's row of ACC-056.
     target, exists and conduits are tier-2-only. An unknown tool need not be decomposable into
     an operation; its spelling is preserved in named.tool.
 spec:

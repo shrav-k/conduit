@@ -1,6 +1,6 @@
 //! Client adapter. This source is copied into each independently buildable package.
-pub mod admission;
 mod client_version;
+pub mod guard;
 mod limit;
 mod usage;
 pub mod usage_read;
@@ -36,7 +36,7 @@ pub const HOME_VARIABLE: &str = if CLAUDE {
 } else {
     "CODEX_HOME"
 };
-/// The home's name inside the instance's state directory.
+/// The home's name inside the object's state directory.
 pub const HOME_NAME: &str = "client-home";
 /// Codex keeps its login in a file in its home (codex.v2 item 4).
 pub const CREDENTIAL_STORE: &str = "cli_auth_credentials_store=\"file\"";
@@ -163,13 +163,13 @@ impl Config {
             }
             if v2 {
                 let label = home_label(mode);
-                let state_dir = std::env::var_os("CONDUIT_STATE_DIR")
+                let state_dir = std::env::var_os("CONDUIT_HOME")
                     .filter(|dir| !dir.is_empty())
                     .map(PathBuf::from)
-                    .with_context(|| format!("{label}: CONDUIT_STATE_DIR is unset"))?;
+                    .with_context(|| format!("{label}: CONDUIT_HOME is unset"))?;
                 ensure!(
                     state_dir.is_absolute(),
-                    "{label}: CONDUIT_STATE_DIR is not an absolute path"
+                    "{label}: CONDUIT_HOME is not an absolute path"
                 );
                 c.state_dir = Some(state_dir);
                 if mode == Mode::LoginResource {
@@ -266,12 +266,12 @@ pub fn client_home(c: &Config) -> Result<PathBuf> {
     let state_dir = c
         .state_dir
         .as_ref()
-        .with_context(|| format!("{label}: CONDUIT_STATE_DIR is unset"))?;
+        .with_context(|| format!("{label}: CONDUIT_HOME is unset"))?;
     let state_dir = state_dir
         .canonicalize()
         .ok()
         .filter(|dir| dir.is_dir())
-        .with_context(|| format!("{label}: CONDUIT_STATE_DIR is not an existing directory"))?;
+        .with_context(|| format!("{label}: CONDUIT_HOME is not an existing directory"))?;
     let home = state_dir.join(if c.mode == Mode::LoginResource {
         ACCOUNT_HOME
     } else {
@@ -285,15 +285,14 @@ pub fn client_home(c: &Config) -> Result<PathBuf> {
         };
         #[cfg(not(unix))]
         let created = fs::create_dir(&home);
-        created
-            .map_err(|_| anyhow::anyhow!("{label}: cannot create the home in CONDUIT_STATE_DIR"))?;
+        created.map_err(|_| anyhow::anyhow!("{label}: cannot create the home in CONDUIT_HOME"))?;
     }
     let home = home
         .canonicalize()
         .map_err(|_| anyhow::anyhow!("{label}: the home is not a directory"))?;
     ensure!(
         home.starts_with(&state_dir) && home != state_dir,
-        "{label}: the home resolves outside CONDUIT_STATE_DIR"
+        "{label}: the home resolves outside CONDUIT_HOME"
     );
     ensure!(home.is_dir(), "{label}: the home is not a directory");
     if !CLAUDE {
@@ -419,7 +418,7 @@ pub fn header(dir: &Path) -> Result<Value> {
     Ok(json!({"Authorization": format!("Bearer {token}")}))
 }
 pub fn settings(c: &Config) -> Value {
-    let mut allow = vec!["mcp__engine__*"];
+    let mut allow = vec!["mcp__controller__*"];
     if c.peer_messaging {
         allow.extend(["SendMessage", "ListAgents", "RemoteTrigger"]);
     }
@@ -441,9 +440,9 @@ pub fn prepare(c: &Config) -> Result<()> {
             &c.cwd.join("settings.json"),
             &serde_json::to_vec(&settings(c))?,
         )?;
-        let mut mcp = json!({"mcpServers":{"engine":{"type":"http","url":c.url,"headersHelper":helper_command(c)}}});
+        let mut mcp = json!({"mcpServers":{"controller":{"type":"http","url":c.url,"headersHelper":helper_command(c)}}});
         if c.v2 {
-            mcp["mcpServers"]["engine"]["timeout"] = json!(c.timeout_millis()?);
+            mcp["mcpServers"]["controller"]["timeout"] = json!(c.timeout_millis()?);
         }
         write_run_file(&c.cwd.join("mcp.json"), &serde_json::to_vec(&mcp)?)?;
         if let Some(instructions) = &c.instructions {
@@ -525,9 +524,9 @@ pub fn arguments(c: &Config, thread: Option<&str>) -> Vec<String> {
                 },
                 "--allowedTools",
                 if c.peer_messaging {
-                    "mcp__engine__*,SendMessage,ListAgents,RemoteTrigger"
+                    "mcp__controller__*,SendMessage,ListAgents,RemoteTrigger"
                 } else {
-                    "mcp__engine__*"
+                    "mcp__controller__*"
                 },
                 "--no-session-persistence",
                 "--output-format",
@@ -619,14 +618,14 @@ pub fn arguments(c: &Config, thread: Option<&str>) -> Vec<String> {
             args.extend(["--disable".into(), feature.into()]);
         }
         for setting in [
-            format!("mcp_servers.engine.url={}", json!(c.url)),
+            format!("mcp_servers.controller.url={}", json!(c.url)),
             format!(
-                "mcp_servers.engine.http_headers_helper={}",
+                "mcp_servers.controller.http_headers_helper={}",
                 json!(helper_command(c))
             ),
-            "mcp_servers.engine.startup_readiness=\"connection\"".into(),
-            "mcp_servers.engine.required=true".into(),
-            "mcp_servers.engine.default_tools_approval_mode=\"approve\"".into(),
+            "mcp_servers.controller.startup_readiness=\"connection\"".into(),
+            "mcp_servers.controller.required=true".into(),
+            "mcp_servers.controller.default_tools_approval_mode=\"approve\"".into(),
             if c.v2 && c.directory.is_some() && c.account_services {
                 "web_search=\"live\""
             } else {
@@ -642,7 +641,7 @@ pub fn arguments(c: &Config, thread: Option<&str>) -> Vec<String> {
             args.extend([
                 "-c".into(),
                 format!(
-                    "mcp_servers.engine.tool_timeout_sec={}",
+                    "mcp_servers.controller.tool_timeout_sec={}",
                     c.timeout.as_secs()
                 ),
             ]);
@@ -711,7 +710,7 @@ const ERROR_CLASSES: &[(&str, &[&str])] = &[
 #[derive(Debug)]
 struct ClientFailure {
     class: &'static str,
-    engine_mcp: bool,
+    controller_mcp: bool,
     window: Option<&'static str>,
     resets_at: Option<String>,
     usage: Option<Value>,
@@ -721,7 +720,7 @@ impl ClientFailure {
     fn with_rejection(mut self, resets_at: Option<&Value>, started: SystemTime) -> Self {
         if let Some(resets_at) = resets_at {
             self.class = "usage-limit";
-            self.engine_mcp = false;
+            self.controller_mcp = false;
             self.resets_at = limit::reset_time(resets_at, started);
         }
         self
@@ -741,7 +740,7 @@ impl std::fmt::Display for ClientFailure {
 
 impl std::error::Error for ClientFailure {}
 
-fn engine_mcp_failure(text: &str) -> bool {
+fn controller_mcp_failure(text: &str) -> bool {
     let words: Vec<_> = text
         .split(|ch: char| !(ch.is_ascii_alphanumeric() || ch == '-' || ch == '_'))
         .filter(|word| !word.is_empty())
@@ -749,12 +748,13 @@ fn engine_mcp_failure(text: &str) -> bool {
     words.windows(3).any(|phrase| {
         matches!(
             phrase,
-            ["engine", "mcp", "server"] | ["mcp", "server", "engine"]
+            ["controller", "mcp", "server"] | ["mcp", "server", "controller"]
         )
     }) || words.windows(4).any(|phrase| {
         matches!(
             phrase,
-            ["mcp", "client", "for", "engine"] | ["mcp", "server", "for" | "named", "engine"]
+            ["mcp", "client", "for", "controller"]
+                | ["mcp", "server", "for" | "named", "controller"]
         )
     })
 }
@@ -776,8 +776,8 @@ fn classify<'a>(messages: impl IntoIterator<Item = &'a str>) -> ClientFailure {
     };
     ClientFailure {
         class,
-        engine_mcp: class == "authentication"
-            && messages.iter().any(|text| engine_mcp_failure(text)),
+        controller_mcp: class == "authentication"
+            && messages.iter().any(|text| controller_mcp_failure(text)),
         window,
         resets_at: None,
         usage: None,
@@ -1456,7 +1456,7 @@ impl Session {
             let lapse = self.config.mode == Mode::SharedLoginAgent
                 && self.stream.is_some()
                 && failure.is_some_and(|failure| {
-                    failure.class == "authentication" && !failure.engine_mcp
+                    failure.class == "authentication" && !failure.controller_mcp
                 });
             self.failed = Some((self.turns_started, cause.clone()));
             let failed = self.end_failed_turn(&cause, failure).await;
@@ -1559,7 +1559,7 @@ impl Session {
                     let names: Vec<_> = names
                         .iter()
                         .filter_map(Value::as_str)
-                        .filter(|s| s.starts_with("mcp__engine__"))
+                        .filter(|s| s.starts_with("mcp__controller__"))
                         .collect();
                     // Claude repeats session initialization on later turns, even after
                     // a catalog change (experiment 009). That is historical evidence.
@@ -1590,7 +1590,7 @@ impl Session {
                     let mut failure = classify(event["result"].as_str().into_iter().chain(errors));
                     if structured_failure {
                         failure.class = "structured-output";
-                        failure.engine_mcp = false;
+                        failure.controller_mcp = false;
                     }
                     failure.usage = usage;
                     return Err(failure.with_rejection(rejected.as_ref(), started).into());

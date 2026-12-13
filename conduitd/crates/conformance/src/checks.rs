@@ -1,6 +1,29 @@
 //! Checks applied to every step result, before expectations.
 use super::*;
 
+// V-02 removed these promises while the controller still cites them in decisions.
+// The orders that delete that citing code shorten this list. Only decision checks use it.
+const DELETED_DECISION_PROMISES: &[&str] = &[
+    "POOL-002", "POOL-003", "POOL-005", "POOL-006", "POOL-007", "POOL-009", "POOL-011", "POOL-012",
+    "POOL-013", "POOL-014", "POOL-015", "POOL-016", "POOL-017", "IFC-041", "IFC-043", "IFC-044",
+    "SEC-013", "SEC-023", "SEC-024", "LIF-009", "LIF-021", "LIF-029", "LIF-033", "LIF-037",
+];
+
+fn decision_promises(decision: &Value, known: &BTreeSet<String>) -> Result<()> {
+    let rules = decision["promises"]
+        .as_array()
+        .ok_or("decision has no promises")?;
+    if rules.is_empty()
+        || rules.iter().any(|r| {
+            r.as_str()
+                .is_none_or(|s| !known.contains(s) && !DELETED_DECISION_PROMISES.contains(&s))
+        })
+    {
+        return Err("decision lacks a requiring known promise".into());
+    }
+    Ok(())
+}
+
 pub(super) struct Checks {
     record_validator: jsonschema::Validator,
     diagnostic_validator: jsonschema::Validator,
@@ -136,14 +159,7 @@ impl Checks {
         self.reply(input, actual, context)?;
         if let Some(decisions) = actual["decisions"].as_array() {
             for d in decisions {
-                let rules = d["promises"].as_array().ok_or("decision has no promises")?;
-                if rules.is_empty()
-                    || rules
-                        .iter()
-                        .any(|r| r.as_str().is_none_or(|s| !known.contains(s)))
-                {
-                    return Err("decision lacks a requiring known promise".into());
-                }
+                decision_promises(d, known)?;
             }
             for r in next.records.iter().chain(
                 actual["records"]
@@ -162,7 +178,7 @@ impl Checks {
                     "provider-call",
                     "object-change",
                     "pending-action-answered",
-                    "engine-stop",
+                    "controller-stop",
                 ]
                 .iter()
                 .any(|e| r["type"] == *e)
@@ -178,7 +194,7 @@ impl Checks {
                         "filters",
                     ] {
                         if r["data"].get(field).is_some() {
-                            return Err(format!("PRV-005 / REC-002: provider record has {field}"));
+                            return Err(format!("IFC-055 / REC-002: provider record has {field}"));
                         }
                     }
                 }
@@ -260,6 +276,46 @@ fn rule_id(rule: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn decision_accepts_a_deleted_promise_still_cited_by_the_controller() {
+        for id in DELETED_DECISION_PROMISES {
+            decision_promises(&json!({"promises":[id]}), &BTreeSet::new()).unwrap();
+        }
+    }
+
+    #[test]
+    fn decision_rejects_a_promise_neither_defined_nor_listed() {
+        assert_eq!(
+            decision_promises(&json!({"promises":["UNKNOWN-999"]}), &BTreeSet::new()).unwrap_err(),
+            "decision lacks a requiring known promise"
+        );
+    }
+
+    #[test]
+    fn deleted_decision_promises_are_not_defined_in_the_spec() {
+        fn check(directory: &Path) {
+            for entry in std::fs::read_dir(directory).unwrap() {
+                let path = entry.unwrap().path();
+                if path.is_dir() {
+                    check(&path);
+                } else if let Ok(text) = std::fs::read_to_string(&path) {
+                    for line in text.lines() {
+                        if let Some(id) = line.strip_prefix("- id: ") {
+                            assert!(
+                                !DELETED_DECISION_PROMISES.contains(&id.trim()),
+                                "{} defines {}",
+                                path.display(),
+                                id
+                            );
+                        }
+                    }
+                }
+            }
+        }
+        check(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../spec"));
+    }
+
     fn fixture() -> (Checks, Context) {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
         let spec = Specification::read(&root.join("spec")).unwrap();
@@ -269,7 +325,7 @@ mod tests {
             meta_prefix: "test/".into(),
             templates: BTreeMap::new(),
             record_source: "urn:test".into(),
-            core_environment: conduit_core::schemas::Environment {
+            core_environment: conduit_controller::schemas::Environment {
                 scopes: BTreeMap::new(),
             },
         };
@@ -281,7 +337,7 @@ mod tests {
             Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../spec/conventions/access.yaml"),
         )
         .unwrap();
-        for (rule, cause) in conduit_core::explain::REFUSAL_CAUSES {
+        for (rule, cause) in conduit_controller::explain::REFUSAL_CAUSES {
             assert!(
                 text.lines()
                     .any(|l| l == format!("    | {rule} | {cause} |")),

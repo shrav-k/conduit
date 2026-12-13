@@ -1,4 +1,4 @@
-# The engine
+# The controller
 
 Not binding. The specification in [spec/](../spec/README.md) alone binds, and this code follows
 it: where the two differ, the code is wrong, or the difference is a finding of the first build.
@@ -6,18 +6,18 @@ it: where the two differ, the code is wrong, or the difference is a finding of t
 This is the codebase of the first build, as [ruling 46](https://github.com/shrav-k/conduit/blob/077fa47ecd4d2172d4f9204c6fcbf0f43a4e2b9d/docs/proposals/ruling-46/README.md)
 shaped it: one Cargo workspace in Rust holding the pure core (A38),
 in which every decision cites a promise, and the shell that makes it runnable, the first
-slice of the reference engine (A50). [The first build](https://github.com/shrav-k/conduit/blob/ef0c3231c32cb622d2ad4b24efdaabd0d2645cf6/docs/implementation/FIRST_BUILD.md)
+slice of the reference controller (A50). [The first build](https://github.com/shrav-k/conduit/blob/ef0c3231c32cb622d2ad4b24efdaabd0d2645cf6/docs/implementation/FIRST_BUILD.md)
 pre-registers its increments and what each must show, and the
 [roadmap](https://github.com/shrav-k/conduit/blob/ef0c3231c32cb622d2ad4b24efdaabd0d2645cf6/ROADMAP.md#the-order-of-the-work) says where it stands. Each increment logs what it
 finds in the [open log](https://github.com/shrav-k/conduit/blob/ef0c3231c32cb622d2ad4b24efdaabd0d2645cf6/docs/implementation/first-build/log-increment-4.md).
 
 It holds the strict loader of increment 1 (A43), in [crates/loader](crates/loader), whose
-package is `conduit-loader`; the pure `conduit-core` in [crates/core](crates/core); and the
+package is `conduit-loader`; the pure `conduit-controller` in [crates/controller](crates/controller); and the
 `conduit-conformance` runner in [crates/conformance](crates/conformance);
-the `conduit-shell` library with its `conduit` binary in [crates/shell](crates/shell);
+the `conduitd` library with its `conduit` binary in [crates/conduitd](crates/conduitd);
 and the `conduit-model-check` tests in [crates/model-check](https://github.com/shrav-k/conduit/blob/ef0c3231c32cb622d2ad4b24efdaabd0d2645cf6/engine/crates/model-check/README.md).
 
-Where the engine stands is generated, not narrated: [STANDING.md](https://github.com/shrav-k/conduit/blob/ef0c3231c32cb622d2ad4b24efdaabd0d2645cf6/engine/STANDING.md) gives each
+Where the controller stands is generated, not narrated: [STANDING.md](https://github.com/shrav-k/conduit/blob/ef0c3231c32cb622d2ad4b24efdaabd0d2645cf6/engine/STANDING.md) gives each
 promise's standing, [CONFORMANCE.md](https://github.com/shrav-k/conduit/blob/ef0c3231c32cb622d2ad4b24efdaabd0d2645cf6/engine/CONFORMANCE.md) each choice and limit, and the
 [roadmap](https://github.com/shrav-k/conduit/blob/ef0c3231c32cb622d2ad4b24efdaabd0d2645cf6/ROADMAP.md) the work still to do. The sections below describe the code; they do not
 claim whole-language conformance.
@@ -25,16 +25,16 @@ claim whole-language conformance.
 ## The core's boundary
 
 This describes the current code, including the retirement and install workflows added after
-increment 2. The API is [`conduit_core::step`](crates/core/src/lib.rs):
+increment 2. The API is [`conduit_controller::step`](crates/controller/src/lib.rs):
 `step(&State, Input, &Context) -> Result<Transition, String>`. No filesystem, clock, network,
 process or ambient allocation runs inside it. Unsupported paths and malformed embedding
 facts are errors, not invented Conduit reasons. Consult [CONFORMANCE.md](https://github.com/shrav-k/conduit/blob/ef0c3231c32cb622d2ad4b24efdaabd0d2645cf6/engine/CONFORMANCE.md) for
 remaining implementation limits before exposing a management operation.
 
-`cargo clippy` enforces this boundary. The core's [clippy.toml](crates/core/clippy.toml) names the
+`cargo clippy` enforces this boundary. The core's [clippy.toml](crates/controller/clippy.toml) names the
 functions, types and macros through which code reaches a file, the environment, a process, the
 network, a thread, a clock or the terminal, or depends on a random seed; Clippy applies it to
-`conduit-core` alone, and the core's `lib.rs` forbids allowing those lints. It forbids unsafe code
+`conduit-controller` alone, and the core's `lib.rs` forbids allowing those lints. It forbids unsafe code
 too, so that no foreign function can be declared. The list names entry points only: input or output
 inside a dependency's function that it does not name, a new dependency of the core, a module
 under `std::os`, and the files the core embeds when it is built are left to review.
@@ -56,7 +56,7 @@ The kebab-case tagged variants of `Input` are:
 | resolve-project | snapshots, builtin, project | Resolve documents without registration/effects |
 | register-project | snapshots, builtin, project, evidence, request | Resolve and register atomically |
 | install-archive | archive, snapshots, builtin | Pure byte/hash/archive admission |
-| invoke | evidence, request, key?, archive? | Current-authority invocation, including supported engine workflows |
+| invoke | evidence, request, key?, archive? | Current-authority invocation, including supported controller workflows |
 | complete | evidence, invocation, attempt, completion | Settle the identified dispatch attempt |
 | cancel | evidence, invocation, confirmation? | Trusted cancellation and optional implementation confirmation |
 | setup-report | evidence, invocation, report | Resume outstanding setup or retirement phase |
@@ -72,16 +72,16 @@ The kebab-case tagged variants of `Input` are:
 | submit | evidence, request, documents | Lower-level protected-template test boundary |
 | request | evidence, request, object | Lower-level resolved lifecycle test boundary |
 
-Invoke/Access use [`AccessRequest`](crates/core/src/access.rs): identity, tool, arguments,
-serving?, readable? and authority_readable?. Identity is instance/id, none or unreadable;
+Invoke/Access use [`AccessRequest`](crates/controller/src/access.rs): identity, tool, arguments,
+serving?, readable? and authority_readable?. Identity is object/id, none or unreadable;
 the availability booleans default true. The shell authenticates and supplies these trusted
 facts; a consumer cannot assert its identity or original caller. The lower-level `Request`
 contains resolved sender, caller, conduit, target and qualified operation. Its target is the
 actual Conduit target, distinct from an object named in arguments.
 
-A [`Project`](crates/core/src/packages.rs) retains manifest, ordinary loaded documents and
+A [`Project`](crates/controller/src/packages.rs) retains manifest, ordinary loaded documents and
 directory; preserve the original manifest for SUB-008. Snapshots carry source, address,
-version, digest and project. An [`ArchiveInput`](crates/core/src/archives.rs) carries name,
+version, digest and project. An [`ArchiveInput`](crates/controller/src/archives.rs) carries name,
 address, version, digest, directory and completion (complete/bytes or unavailable). Installed
 archives retain virtual file bytes/modes and directory/link entries. Case aliases, captures,
 observation recipes and fixture patches belong to the runner, not the core or consumer wire.
@@ -94,8 +94,8 @@ affected IDs. A request reply carries invocation, attempt and its reply even if 
 state was removed or restored. A pending reply is internal until completion. The shell must
 persist the transition and records before performing any intent or returning a success.
 
-The current intent producers are [requests.rs](crates/core/src/requests.rs),
-[lifecycle.rs](crates/core/src/lifecycle.rs) and [retirement.rs](crates/core/src/retirement.rs):
+The current intent producers are [requests.rs](crates/controller/src/requests.rs),
+[lifecycle.rs](crates/controller/src/lifecycle.rs) and [retirement.rs](crates/controller/src/retirement.rs):
 
 | kind | Correlation and action | Returning input |
 | --- | --- | --- |
@@ -110,14 +110,14 @@ The current intent producers are [requests.rs](crates/core/src/requests.rs),
 Use held implementation selection, not a new name lookup. A plain dispatch carries only the
 operation arguments; no Conduit metadata/config/revision/identity goes to that server.
 Conduit-aware calls carry the names-file-prefixed metadata; a setup hook omits conduit.
-The consumer’s serving key is interpreted by the engine and is not forwarded.
+The consumer’s serving key is interpreted by the controller and is not forwarded.
 
-[`Completion`](crates/core/src/requests.rs) is result/result, protocol-error/code/data?
+[`Completion`](crates/controller/src/requests.rs) is result/result, protocol-error/code/data?
 or missing. Late/duplicate completions do not change a settled or cancelled outcome.
 Plain content survives successful replay; nonplain envelopes/outputs are validated. A plain
 -32602 is failed only with no effect, control or model work, unknown otherwise. Only the safe
 category gets one -32020 repair; an effectful call is not implicitly sent again.
-[`Report`](crates/core/src/lifecycle.rs) is inspect-run/state, run/outcome/url?, stop/outcome
+[`Report`](crates/controller/src/lifecycle.rs) is inspect-run/state, run/outcome/url?, stop/outcome
 or connected/part/outcome. Correlate it with the outstanding phase; ended plans ignore late
 reports. Run success needs a provider URL where required. Cancellation confirmation is
 trusted evidence, not the caller’s assertion that an effect failed.
@@ -126,9 +126,9 @@ trusted evidence, not the caller’s assertion that an effect failed.
 
 A run intent’s identity is a descriptor, with materializeFor, environmentNames and fileNames
 read from the current run contract. The core creates no credential or directory. The shell’s
-[`materialize_identity`](crates/shell/src/lib.rs) constructs the actual identity environment
-and files through its authority, for the named instance. The address and token audience follow
-the runner: the loopback URL for the engine’s own runner, the fixed `https` URL for a runtime
+[`materialize_identity`](crates/conduitd/src/lib.rs) constructs the actual identity environment
+and files through its authority, for the named object. The address and token audience follow
+the runner: the loopback URL for the controller’s own runner, the fixed `https` URL for a runtime
 provider. `materialize_provider_identity` gives no identity without that second address, but
 still writes the store owner’s helper token with the loopback audience. For provider runs,
 `ca.crt` holds the store’s root followed by the additional stored roots; own-runner runs get
@@ -142,7 +142,7 @@ correlated completions/reports; it supplies no second interpretation of access o
 It presents authenticated MCP, current private lists and version-appropriate results/errors,
 checks cancellation ownership, and owns transport/Origin/authentication behavior. After a
 committed change, `access::tool_list_changes` computes consumer-specific list notifications;
-it is a helper, not an intent from step. Client model catalogs and routes around the engine
+it is a helper, not an intent from step. Client model catalogs and routes around the controller
 need observed shell evidence; the core cannot establish confinement. Future shell evidence
 and unfinished choices belong in [CONFORMANCE.md](https://github.com/shrav-k/conduit/blob/ef0c3231c32cb622d2ad4b24efdaabd0d2645cf6/engine/CONFORMANCE.md) and the open increment’s
 [log](https://github.com/shrav-k/conduit/blob/ef0c3231c32cb622d2ad4b24efdaabd0d2645cf6/docs/implementation/first-build/log-increment-4.md); vector work belongs in
@@ -186,18 +186,18 @@ The owner's [setup guides](https://github.com/shrav-k/conduit/blob/ef0c3231c32cb
 From this directory, with an existing parent directory for the store:
 
 ```sh
-cargo run --release -p conduit-shell -- init --store /tmp/conduit-store
+cargo run --release -p conduitd -- init --store /tmp/conduit-store
 mkdir -p /tmp/conduit-s1/shared /tmp/conduit-s1/history
-cargo run --release -p conduit-shell -- serve --store /tmp/conduit-store
+cargo run --release -p conduitd -- serve --store /tmp/conduit-store
 # In another terminal, install filesystem, history and agents in this order.
 # Use the SHA-256 of each archive (the checked-in project's manifest pins it).
-cargo run --release -p conduit-shell -- install --store /tmp/conduit-store ../conformance/fixtures/s1/archives/filesystem.tar.gz#SHA256
-cargo run --release -p conduit-shell -- install --store /tmp/conduit-store ../conformance/fixtures/s1/archives/history.tar.gz#SHA256
-cargo run --release -p conduit-shell -- install --store /tmp/conduit-store ../conformance/fixtures/s1/archives/agents.tar.gz#SHA256
-cargo run --release -p conduit-shell -- submit --store /tmp/conduit-store ../conformance/fixtures/s1/project
-cargo run --release -p conduit-shell -- inspect --store /tmp/conduit-store
+cargo run --release -p conduitd -- install --store /tmp/conduit-store ../conformance/fixtures/s1/archives/filesystem.tar.gz#SHA256
+cargo run --release -p conduitd -- install --store /tmp/conduit-store ../conformance/fixtures/s1/archives/history.tar.gz#SHA256
+cargo run --release -p conduitd -- install --store /tmp/conduit-store ../conformance/fixtures/s1/archives/agents.tar.gz#SHA256
+cargo run --release -p conduitd -- submit --store /tmp/conduit-store ../conformance/fixtures/s1/project
+cargo run --release -p conduitd -- inspect --store /tmp/conduit-store
 # Export records through serve while it runs.
-cargo run --release -p conduit-shell -- records --store /tmp/conduit-store
+cargo run --release -p conduitd -- records --store /tmp/conduit-store
 ```
 
 Bare `conduit init` creates `conduit.yaml` in the current directory with the API version and
@@ -206,14 +206,14 @@ that file and leaves it as is. This command opens no store. Use `init --store DI
 a private store and its root identity. The store, runner and labeling options require
 `--store DIR` with `init`.
 
-The CLI stores the current engine context and package cache in the absolute directory named by
+The CLI stores the current controller context and package cache in the absolute directory named by
 `CONDUIT_CONFIG_DIR`, or in `$HOME/.config/conduit` when the variable is unset or empty.
 `install ARCHIVE#SHA256` installs the named archive's missing dependencies first, one request per
 archive, and pins only the named archive at its exact version and digest in the current manifest.
 Without an archive, `install` restores the manifest's pins. The CLI looks in the per-user package
 cache, then at an absolute `file:` fetch, then in the repeatable `--mirror DIR` directories and
 the absolute mirrors in the per-user `config.json`. It keeps each verified archive in the
-per-user packages directory, named by its lowercase hex digest, even if the engine refuses the
+per-user packages directory, named by its lowercase hex digest, even if the controller refuses the
 install. A cache write failure is reported on standard error and the install continues.
 `--dry-run` prints the proposed requests and pin without sending any install or writing files.
 
@@ -242,7 +242,7 @@ successful steps persist; inspect and resume explicitly through `call`.
 `conduit --help` and `conduit COMMAND --help` describe arguments and examples without a store.
 `conduit --version` prints the crate version and build commit without a store. Uncommitted changes
 are omitted.
-`tools --as NAME` also accepts `KIND/NAME`, distinguishes absent instances from instances
+`tools --as NAME` also accepts `KIND/NAME`, distinguishes absent objects from objects
 without a client identity, and explains setup/opening when no tools are presented.
 Client initialization waits up to 10 seconds per attempt, with three attempts. Errors name
 the initialization step and elapsed wait. Authentication runs its blocking store read off
@@ -257,42 +257,42 @@ run outside it, and their completions reenter it. The whole State and records ar
 in one atomic, fsynced file before work or final replies. Pending requests have an internal
 Ticket that waits for a core ending. Transition.request_replies carries the core's exact
 final replies, correlated by invocation and attempt, so a refusal is delivered even if the
-core removes the invocation or restores its previous success. The [runner](crates/shell/src/runner.rs)
+core removes the invocation or restores its previous success. The [runner](crates/conduitd/src/runner.rs)
 executes committed run, dispatch, refresh and cancellation intents outside that mutex, returning
-completions through the shell. The engine reads secrets from the
-[file store](../packages/provider-file/README.md) for its own runner.
+completions through the shell. The controller reads secrets from the
+[file store](../packages/secrets-file/README.md) for its own runner.
 The shell calls a runtime provider's `run.v1`, `stop.v1` and `inspect-run.v1` through its
-run on the engine's own runner. A private bridge reaches the instance at the returned HTTPS
+run on the controller's own runner. A private bridge reaches the object at the returned HTTPS
 URL using the store's root. Integration tests run [local-process](https://github.com/shrav-k/conduit/blob/ef0c3231c32cb622d2ad4b24efdaabd0d2645cf6/packages/provider-local-process/README.md)
-on the Mac, beside the built-in runner. The engine checks TLS proof when a provider explicitly
+on the Mac, beside the built-in runner. The controller checks TLS proof when a provider explicitly
 reports a URL, even if the URL is unchanged. An unproved URL or a failed MCP initialization
 leaves the part unavailable and preserves the provider's running report. A provider whose
 discovery lacks Conduit's extension receives no call, and the part reports unavailable with
-the missing extension named. The engine restarts an eligible provider before a call after
-reopening the store. If an older store cannot establish that the provider's run ended at engine
-shutdown, the provider needs explicit setup. Package-relative `command` items stay on the engine's
-own runner under PRV-007. Remote connections, secrets for runs on providers, and the engine's
+the missing extension named. The controller restarts an eligible provider before a call after
+reopening the store. If an older store cannot establish that the provider's run ended at controller
+shutdown, the provider needs explicit setup. Package-relative `command` items stay on the controller's
+own runner under INST-001. Remote channels, secrets for runs on providers, and the controller's
 own inspections remain unserved. The base S1 fixture used above has no executable Agent;
 [live S1](examples/s1/README.md) supplies the real-client wrappers instead.
 
-Config sets the engine addresses and output retention. `serve` alone accepts
+Config sets the controller addresses and output retention. `serve` alone accepts
 `--https-url URL`, a canonical `https` address with path `/mcp` and no loopback host, fixed at
-first use in `engine-https-url.json`; `--https-listen ADDRESS`, a second plain HTTP listener
+first use in `controller-https-url.json`; `--https-listen ADDRESS`, a second plain HTTP listener
 at `127.0.0.1:PORT` or `[::1]:PORT`, required whenever that address is in effect; and
-`--https-roots FILE`, checked CERTIFICATE PEM roots copied to `engine-https-roots.pem` for
+`--https-roots FILE`, checked CERTIFICATE PEM roots copied to `controller-https-roots.pem` for
 provider identities materialized afterwards. The second listener serves `/mcp` only, with its
-own sessions. Config fields are `engine_https_url`, `https_listen` and `https_roots`.
+own sessions. Config fields are `controller_https_url`, `https_listen` and `https_roots`.
 The first address and output retention use CLI options `--url`,
 `--output-cap-bytes` and `--output-age-seconds`; defaults are a loopback address at port 3000
 with path /mcp, 64 MiB and seven days. Runner settings are `initialize_timeout` (30 seconds),
-`call_timeout` (120 seconds), `admission_ask_timeout` (30 seconds) and `pass_environment` (empty);
+`call_timeout` (120 seconds), `guard_ask_timeout` (30 seconds) and `pass_environment` (empty);
 CLI equivalents are `--initialize-timeout-seconds`, `--call-timeout-seconds`,
-`--admission-ask-timeout-seconds` and repeated `--pass-environment NAME`.
+`--guard-ask-timeout-seconds` and repeated `--pass-environment NAME`.
 The runner supports npm Packages over stdio, verifies their artifact SHA-256 before unpacking,
 installs dependencies without scripts, and keeps a hash-keyed cache under the store. This
 pins the artifact, not its dependency graph. Each run has a private empty working directory,
 a process group, a lifetime guard and one MCP session with no Roots capability. Dropping the
-shell or runner, or killing the engine, ends the group and its descendants. Commands at
+shell or runner, or killing the controller, ends the group and its descendants. Commands at
 relative paths run from one read-only copy of the package's files per digest, checked before
 each run; absolute commands run as given and bare program names use the permitted PATH.
 The one-way move of earlier stores at open is described in the row "DL7: storage and
@@ -315,7 +315,7 @@ nothing at the loopback HTTP address. The supported choices and remaining bounda
 
 I2-01 implements deterministic first start: exactly five ready objects and root's two open
 declared Conduits, retaining their built-in template provenance, ownership, placement and
-machine labels. `conduit-core::step` takes immutable state, an input and a supplied context,
+machine labels. `conduit-controller::step` takes immutable state, an input and a supplied context,
 and returns state, promise-citing decisions, records, external intents, a semantic reply and
 correlated final replies for dispatched request attempts.
 Time, UUID allocations, revisions, generated suffixes and the local machine report enter as
@@ -331,12 +331,12 @@ The loader adds a public compiler for a built-in Schema contract with resolved r
 rejects two initial YAML byte order marks under SUB-005, applying the admin's settlement 2-01.
 A permitted byte order mark before a later YAML document remains accepted.
 
-I2-02 adds [authored schema evaluation](crates/core/src/schemas.rs) and E05 tool publication.
+I2-02 adds [authored schema evaluation](crates/controller/src/schemas.rs) and E05 tool publication.
 Supplied exact package/project scopes keep each manifest's release pins and each Schema
 contract's local root. Authored validation uses separate in-memory resources; publication
 copies each reached contract once into the tool root and rewrites its references, preserving
 siblings, local definitions and recursion. Both paths reuse the loader's validator, formats
-and ECMA pattern engine. `patternProperties` is specialized to the finite set of instance keys,
+and ECMA pattern controller. `patternProperties` is specialized to the finite set of object keys,
 with original schema positions retained for references and `additionalProperties` handled by
 the validator. The published schema itself contains the original patterns.
 
@@ -361,7 +361,7 @@ Unsupported inputs are embedding errors, not invented Conduit reasons. The
 and the verification corrections: registration checks the existing owning Pool's authority
 before exposing protected-template diagnostics, and lifecycle records keep the Conduit's
 target distinct from the named object. Authorized vectors start from an explicit snapshot
-containing root's additional open Conduit to system; they claim no general registration or
+containing root's additional open Conduit to core; they claim no general registration or
 opening implementation.
 
 ## What increment 1 covers
@@ -388,7 +388,7 @@ a file. What reads the file system is at the edge: `read_file`, `read_project` a
   array holds its items as documents, and any other holds its value as one (SCH-018). Files are
   UTF-8, with one leading byte order mark accepted and ignored in either syntax; a noncharacter may stand in a
   string, and a surrogate that is not paired may not, nor, in YAML, a pair written as two
-  escapes. Values nest at most 128 levels deep, a limit that DL10 leaves to an engine, past
+  escapes. Values nest at most 128 levels deep, a limit that DL10 leaves to a controller, past
   which a document is rejected under SUB-011.
 - **A project's directory** (`project.rs`). The manifest is the one file named `conduit.yaml`,
   `conduit.yml` or `conduit.json`, and it holds one document (MAN-001); more than one is
@@ -408,7 +408,7 @@ a file. What reads the file system is at the edge: `read_file`, `read_project` a
   of JSON Schema 2020-12, core, section 6.4, or one that is not ECMA-262 in Unicode mode
   (`authored.rs`), as SCH-016 says. `Specification::check` gives that verdict beside the
   schemas', as reading a project does; `Specification::validate` applies the schemas alone. A
-  rejection by a schema rests on SUB-005, and names the Schema contract, the instance's place
+  rejection by a schema rests on SUB-005, and names the Schema contract, the object's place
   and the failing keyword's location (`keywordLocation`, and `absoluteKeywordLocation` where
   known, to be carried in the SARIF result's `properties`).
 
@@ -440,7 +440,7 @@ this directory, and a test writes its documents with the names it reads. As of 2
 shell CLI also reads `spec/` from this checkout; a standalone distribution carrying the core
 package (NAM-020) remains work for later.
 
-**Model checking.** The engine tests use Stateright 0.31.0 for breadth-first searches and
+**Model checking.** The controller tests use Stateright 0.31.0 for breadth-first searches and
 seeded simulations of the real core. It reuses the explorer and trace conventions from
 [experiment 012](https://github.com/shrav-k/conduit/blob/ef0c3231c32cb622d2ad4b24efdaabd0d2645cf6/experiments/012-model-checking/README.md). The order considered writing
 a new explorer, simulating a runtime or a network with Turmoil or madsim, exploring thread
@@ -469,7 +469,7 @@ in its own code, and none of it is left to chance:
   begin a document. The loader rejects such a text as not YAML rather than read it otherwise
   than YAML does; the fault is to be reported to the parser's maintainers.
 - Its lookahead stops at 255 levels of flow collections, which the loader reports, under
-  SUB-011, as the limit that DL10 leaves to an engine. The loader's own limit is 128 levels.
+  SUB-011, as the limit that DL10 leaves to a controller. The loader's own limit is 128 levels.
 
 **JSON: [serde_json](https://crates.io/crates/serde_json)**, with its `raw_value` feature. It
 checks the syntax. The values are built from the raw text of each, so that two members with one
@@ -483,19 +483,19 @@ than the profile asks, the loader gives it. Its `uuid` is replaced by a check wr
 grammar of RFC 9562 that SCH-004 cites, and its `duration`, which takes the letters as capitals
 only, by one written from the grammar of RFC 3339, appendix A, whose letters match either case,
 as ABNF has it (finding 1-13). Its `pattern`, which translates a pattern into the syntax of
-another engine as far as it can, is replaced by [regress](https://crates.io/crates/regress), an
-engine of ECMA-262's regular expressions, in Unicode mode. `regress` follows the current
+another matcher as far as it can, is replaced by [regress](https://crates.io/crates/regress), a
+matcher of ECMA-262's regular expressions, in Unicode mode. `regress` follows the current
 edition of ECMA-262. The loader tokenizes every pattern against the interoperable tokens of
 JSON Schema 2020-12, core, section 6.4, plus escaped pattern punctuation, before compiling it.
 The old patterns and their rewrites are compared with `regress`'s PikeVM backend in
-`tests/pattern_rewrites.rs`, avoiding costly backtracking in the historical patterns. The crate cannot be given another engine for `patternProperties`; no
+`tests/pattern_rewrites.rs`, avoiding costly backtracking in the historical patterns. The crate cannot be given another matcher for `patternProperties`; no
 schema of the specification uses it, and the core matches it itself when it validates the
 schemas that authors write, from increment 2, as the
 [log of increment 1](https://github.com/shrav-k/conduit/blob/077fa47ecd4d2172d4f9204c6fcbf0f43a4e2b9d/docs/proposals/first-build/README.md#settlements-register) records.
 
 ## Snapshot catalogs and project contexts (I2-03, first part)
 
-[The package module](crates/core/src/packages.rs) owns an immutable catalog of explicit
+[The package module](crates/controller/src/packages.rs) owns an immutable catalog of explicit
 preinstalled snapshots plus a separately supplied built-in package. Its `resolve-project`
 input derives schema scopes and resolves selections through each manifest's exact pins,
 without I/O. SemVer comparison ignores build metadata; digests must match exactly. The core
@@ -517,52 +517,52 @@ and Package artifact bytes are hashed only as fixture evidence. The
 [S1 vector](../conformance/language/packages/s1/case.yaml) resolves the filesystem, history,
 and Agent packages and S1's project, with real computed pins and no state changes or intents.
 Other vectors exercise accepted and rejected names, pins, exports, path expansion and digest
-invariance. This input performs context resolution only; registration, instance arguments,
+invariance. This input performs context resolution only; registration, object arguments,
 object references and execution are described in the later sections, as is archive admission.
 
-## Registration and resolving instances (I2-04)
+## Registration and resolving objects (I2-04)
 
-[The registration module](crates/core/src/registration.rs) adds `register-project`, carrying
+[The registration module](crates/controller/src/registration.rs) adds `register-project`, carrying
 loaded documents, their manifest, installed snapshots, the separately supplied built-in
 package, a request and allocation evidence. It checks root's established registration path
 and the additional authority for an existing owning Pool before returning object diagnostics.
 A new Pool in the submission requires management authority alone (ACC-033).
 
-Registration plans templates and instances privately and publishes them together only after
+Registration plans templates and objects privately and publishes them together only after
 all checks succeed (SUB-003). Traversal is deterministic by family, name and document value;
 nested slots use their names. Evidence supplies object IDs, revisions, record IDs and DL15
 suffix candidates. Generated names retry collisions, including collisions with named objects
-later in the submission. The reply lists every new object and each nested instance's parent,
+later in the submission. The reply lists every new object and each nested object's parent,
 slot and declaration name. Rejections preserve all existing objects; existing-name clashes
 report conflict, other defects invalid, after authorization (OBJ-023, OBJ-025, OPS-023).
 
 Templates retain their schema environment, exact package identities and resolved implementation
-items. Instances use that frozen context (NAM-009/010), assign whole argument/default values,
+items. Objects use that frozen context (NAM-009/010), assign whole argument/default values,
 validate configuration, and resolve references only where reference schemas govern them.
 References in configuration, standard fields and retained nested declarations hold kind/ID.
-Ordinary maps with `kind` and `name` remain data. Inputs are removed from the stored instance;
-nested declarations retain their filled arguments for a future replacement (INS-013).
-Missing instance references reject; missing template references are reported as notes (OBJ-008).
+Ordinary maps with `kind` and `name` remain data. Inputs are removed from the stored object;
+nested declarations retain their filled arguments for a future replacement (TPL-113).
+Missing object references reject; missing template references are reported as notes (OBJ-008).
 An omitted Type schema is unconstrained (CTR-004). Applied requirement arguments are checked,
-default-filled and resolved through the Requirement's own context (NAM-019, OBJ-009/021).
+default-filled and resolved through the Requirement's own context (CON-033, OBJ-009/021).
 Instantiation checks retained package identities against the supplied installed catalog without
 changing the frozen context (PKG-007). Supplied entry placement/runtime references are retained
 by ID; entry lookup excludes retired Resources (POOL-014/016). Standard argument names are
 rejected under `arguments` even if the template declares an input of that name (OBJ-013).
 
-S1 registers nine templates, six named instances and four nested Conduits. Instances are
-registered, Conduits unopened, and no setup, run, call or external intent is made (INS-016,
-SUB-006). Placement vectors use the established local node and the engine's own runner;
+S1 registers nine templates, six named objects and four nested Conduits. Objects are
+registered, Conduits unopened, and no setup, run, call or external intent is made (TPL-116,
+SUB-006). Placement vectors use the established local node and the controller's own runner;
 later sections describe the access, invocation and setup transitions. The earlier
 `submit` input remains the protected-first-start compatibility path.
 
 ## Archive installation (I2-03, second part)
 
-[Archive admission](crates/core/src/archives.rs) consumes requested package identity, expected
+[Archive admission](crates/controller/src/archives.rs) consumes requested package identity, expected
 SHA-256 and a fetching completion containing compressed bytes. It performs no I/O. The core
 verifies the digest before decoding gzip/USTAR, checks member and link safety, and reads root
 manifest/documents through the loader's pure interface using supplied built-in Schema contracts.
-It rejects instances and mismatched manifest identity, then reuses the catalog resolver for
+It rejects objects and mismatched manifest identity, then reuses the catalog resolver for
 dependency, export, contract and implementation checks. Only success publishes an
 `installed-archive` entry, retaining the virtual directory and regular-file modes in state.
 Subsequent resolving and registration include these entries alongside supplied snapshots.
@@ -585,7 +585,7 @@ no invocation is created or dispatched by this stage. The following invocation s
 it atomically with the same state. A later request always decides access again.
 
 Tool publication reads registration's frozen contract contexts and resolved references, and
-first-start objects use the supplied core contract environment. Each instance's current list
+first-start objects use the supplied core contract environment. Each object's current list
 is private and comes only from its open Conduits. The list-change helper compares established
 states and returns notifications addressed to consumers; the shell delivers them to subscribed
 streams. Supplied serving invocations retain `id`, `target`, `caller`, `conduit`, `state`,
@@ -607,7 +607,7 @@ expiry. Reconciliation uses current ACC-033 authority and records checked eviden
 Dispatch, parameter-header repair and cancellation return intents only; the shell must
 persist state and records before carrying them out. Control reconciliation now uses REV-010 and current Pool/Fleet authority (ACC-033);
 setup/open reconciliation remains unfinished. Pool and Fleet retirement cascades use
-[cascade.rs](crates/core/src/cascade.rs), under LIF-021 and REV-014; records purge is described under I2-08 below. The
+[cascade.rs](crates/controller/src/cascade.rs), under LIF-021 and REV-014; records purge is described under I2-08 below. The
 [request vectors](../conformance/README.md#request-endings-i2-06) describe their observations,
 and the [finding log](https://github.com/shrav-k/conduit/blob/f1cb473493fbb7b8667686d6fdf639ae96579ec3/docs/proposals/first-build/log-increment-2.md#i2-06-request-endings-work-order-015)
 records the admin’s narrowing of header repair and the return-review regressions.
@@ -615,18 +615,18 @@ records the admin’s narrowing of header repair and the return-review regressio
 I2-07 adds the pure `lifecycle` module. `invoke` now carries out `set-up.v1`,
 `open.v1`, `close.v1` and `register-replacement.v1` through the same access and
 invocation index. Setup stores its parts with its invocation. Declared opens and Pool
-entry setups are separate invocations, with the sending instance's authority and the
+entry setups are separate invocations, with the sending object's authority and the
 original caller; runner actions are intents, not requests through invented Conduits.
 A failed required part stops later parts and leaves successful earlier parts in place.
 
-`setup-report` supplies an outstanding inspection, run or connection completion. The
+`setup-report` supplies an outstanding inspection, run or channel completion. The
 built-in runner uses `builtin-runner` intents; a selected runtime uses `provider-call`
 intents. Run inspection precedes a new run; a running report asks for none and an unknown
-report makes the part unavailable. Runs and remote connections occupy the same setup
+report makes the part unavailable. Runs and remote channels occupy the same setup
 position, and the hook waits for all of them. Run inputs contain configuration bindings
 and an opaque identity materialization descriptor whose required names come from the
 supplied core contract. Credential materialization, authentication, connections and processes
-belong to the shell. Hook invocations have no Conduit and use a stable per-instance key.
+belong to the shell. Hook invocations have no Conduit and use a stable per-object key.
 
 Closing removes the Conduit immediately and records the consumer's lost reach without
 changing its lifecycle or revision. Pending results still complete through their retained
@@ -651,10 +651,10 @@ registration while actor-authored IDs remain rejected.
 I2-08 completes the records of registration and provider completion, adds `inspect.v1`,
 root-only `purge.v1`, revision-checked `replace.v1` and values-only `register.v1` through the
 invocation boundary. Replacement uses registration's resolver with the new project's
-contracts and manifest; it preserves the template ID and every old instance's held context.
+contracts and manifest; it preserves the template ID and every old object's held context.
 An equal replacement preserves its revision. Expected IDs are checked after authority and
 input validity, with both IDs in a conflict diagnostic. The E08 fixture explicitly models a
-trusted broker's onward request; its approval logic is provider evidence, not an engine policy.
+trusted broker's onward request; its approval logic is provider evidence, not a controller policy.
 
 `export-records` is the profile's explicit record export boundary. It returns the exact ordered
 CloudEvents, `gaps` and `complete`. Its optional `unreadable` IDs simulate a temporarily
@@ -682,7 +682,7 @@ checks supplied keys on outer access/ending records independently of invocation 
 Template inspection omits status, as LIF-012 gives a template no lifecycle state. Keyed
 successful registration/replacement repeats return their retained result without reapplying
 state-changing preconditions, after current authority checks. Registration results use
-`object.v1`'s portable nested `instance`/`name` fields rather than internal storage fields.
+`object.v1`'s portable nested `object`/`name` fields rather than internal storage fields.
 
 ## Integrated S1 and the shell boundary (I2-09)
 
@@ -708,18 +708,18 @@ done-when are recorded in
 Select the port at initialization; the token audience is then fixed for that store:
 
 ```sh
-cargo run --release -p conduit-shell -- init --store /tmp/conduit-http --url http://127.0.0.1:3000/mcp
-cargo run --release -p conduit-shell -- serve --store /tmp/conduit-http
+cargo run --release -p conduitd -- init --store /tmp/conduit-http --url http://127.0.0.1:3000/mcp
+cargo run --release -p conduitd -- serve --store /tmp/conduit-http
 ```
 
 In another terminal, the store owner can use the root Interface through MCP:
 
 ```sh
-cargo run --release -p conduit-shell -- tools --store /tmp/conduit-http
-cargo run --release -p conduit-shell -- call --store /tmp/conduit-http management.inspect.v1 '{"object":{"kind":"Interface","name":"root"}}'
+cargo run --release -p conduitd -- tools --store /tmp/conduit-http
+cargo run --release -p conduitd -- call --store /tmp/conduit-http management.inspect.v1 '{"object":{"kind":"Interface","name":"root"}}'
 ```
 
-`tools --as INSTANCE` uses that materialized instance's private helper token. Commands never
+`tools --as OBJECT` uses that materialized object's private helper token. Commands never
 print token files or recover the running store. SIGINT or SIGTERM stops the server
 gracefully, as [the command guide](https://github.com/shrav-k/conduit/blob/ef0c3231c32cb622d2ad4b24efdaabd0d2645cf6/engine/CLI.md#engine-context) describes (OPS-037).
 The adapter verifies Bearer tokens on every HTTP request, enforces its own Origin, presents
@@ -728,9 +728,9 @@ for committed completion; cancellation reaches the core. Management operations s
 from the core answer internal error naming the unfinished operation and commit nothing.
 
 `serve` starts the built-in runner and attempts outstanding setup before listening. Since
-order 027 on 2026-11-10, a failed setup is reported as the instance's state and leaves the
+order 027 on 2026-11-10, a failed setup is reported as the object's state and leaves the
 server listening, so the author can repair it through `submit` and `call`.
-It inspects ready instances with runnable implementations too, so runs stopped after registration
+It inspects ready objects with runnable implementations too, so runs stopped after registration
 are started again through explicit setup. On shutdown it ends every run. The default scripted
 HTTP tests cover A/B tools and calls, durable records, cancellation and T7's close and explicit
 replacement followed by setup. The opt-in real S1 test starts `serve` as a process, connects
@@ -745,7 +745,7 @@ See [CONFORMANCE.md](https://github.com/shrav-k/conduit/blob/ef0c3231c32cb622d2a
 [Live S1](examples/s1/README.md) replaces the registration-only Agent fixtures with the
 standalone [Claude Code](../packages/agent-claude-code/README.md) and
 [Codex](../packages/agent-codex/README.md) packages. Each crate builds and packs on its own.
-`conduit install --store DIR ARCHIVE#SHA256` admits each archive through the serving engine;
+`conduit install --store DIR ARCHIVE#SHA256` admits each archive through the serving controller;
 `conduit submit --store DIR PROJECT_DIR` then registers and sets up the project. The CLI checks each
 compressed archive's digest and leaves package admission to the core; it does not rewrite
 project pins. Pins in a live working copy must match the generated host archives. The checked-in
@@ -757,19 +757,19 @@ Conduits. The same request can use `conduit call --store DIR turn-a.turn.v1 --ar
 with `-` for standard input. No real client was run by order 023. Its default release tests build
 both standalone packages, exercise unmodified archives through the CLI, then install test archives
 with the explicit scripted-client argument and run S1's two Agents through the actual runner/HTTP
-server. A scripted filesystem replaces npm in this test; each Agent makes an engine-recorded
+server. A scripted filesystem replaces npm in this test; each Agent makes a controller-recorded
 request with its own run identity. This needs only crates and loopback networking.
 
 The admin subsequently ran the real clients on 2026-11-10; the
 [closeout results](https://github.com/shrav-k/conduit/blob/077fa47ecd4d2172d4f9204c6fcbf0f43a4e2b9d/docs/proposals/first-build/increment-3/closeout-results-2026-11-10.md)
 record T1, T2 and T7, project-instruction exclusion, refused outside-file reads, request
-records and shutdown observations. Access remains mediated, with both Agents and the engine
+records and shutdown observations. Access remains mediated, with both Agents and the controller
 running as one operating-system user. Codex still reads its home's `AGENTS.md` (finding 3-07).
 Account-service refusal, incoming peer-message refusal, reach inputs set true, Codex's own
 tool list and independent proof of conversation continuity were not shown in that closeout.
 On 2026-11-10, the admin settled finding 4-06: Codex's six `collaboration.*` tools remain,
 but a spawned sub-agent in its trial had no shell, could not read outside its sandbox and
-was refused a write by the read-only sandbox. Engine requests carry the parent Agent's
+was refused a write by the read-only sandbox. Controller requests carry the parent Agent's
 credential. This permits parallel model work within that Agent's access; see
 [CONFORMANCE.md](https://github.com/shrav-k/conduit/blob/ef0c3231c32cb622d2ad4b24efdaabd0d2645cf6/engine/CONFORMANCE.md#i4-02-startup-repair-retirement-parts-and-inspection).
 The other unshown checks carry forward.
@@ -785,7 +785,7 @@ which to resolve them (SUB-010, finding 4-03, ruling 52).
 These commands are requests of `conduit serve`, as the root Interface. Keep it running in
 another terminal. `register` remains the command for first registration; `submit` adds a
 project to the serving store and explicitly opens its new root Conduits and sets up its new
-instances. Each request prints one JSON result line, including revision inspections.
+objects. Each request prints one JSON result line, including revision inspections.
 After startup setup and listener binding, `serve` prints one ready line of the form
 `{"ready":{"store":"STORE","url":"http://127.0.0.1:3000/mcp"}}`, where STORE is the store's
 canonical path; parse it as JSON, since the order of its keys is not fixed.
@@ -794,19 +794,19 @@ with the canonical store path, URL and the line printed by `conduit --version`. 
 stays after `serve` exits. A context write failure is reported on standard error and `serve`
 continues.
 A failed startup setup leaves `serve` listening so a missing Conduit can be submitted and the
-instance set up through it with `call`.
+object set up through it with `call`.
 
 `install`, `submit`, `replace`, `retire`, `unregister`, `inspect`, `pending`, `answer`,
 `sign-in`, `records`, `tools` and `call` use that context when `--store DIR` is omitted. They
-verify that the initialized store fixes the recorded URL and that the engine there answers as
+verify that the initialized store fixes the recorded URL and that the controller there answers as
 that store's root, then print the context file, store and URL on standard error. If the context
 is missing, invalid or stale, they exit with status 2 before sending the command and say to
 start `conduit serve --store DIR` or give `--store DIR`. An explicit `--store DIR` bypasses the
 context. `serve` and `register` require it.
 
 `conduit inspect --store DIR` works while serving as root MCP inspection requests, and locally
-when the store is not held. `conduit inspect --store DIR --setup` shows each instance's last setup
-outcome and any parts that did not succeed. The full instance rows include a CLI-only
+when the store is not held. `conduit inspect --store DIR --setup` shows each object's last setup
+outcome and any parts that did not succeed. The full object rows include a CLI-only
 `consumedConduits` list beside `result`: declared and standalone Conduits with name, target and
 open boolean, projected from the authorized `inspect.v1` result's `inventory.consumes` (LIF-013).
 The inventory also returns incoming Conduits, opening provenance and visible Conduit tombstones,
@@ -826,12 +826,12 @@ and says so. After any other command whose last result through `serve` counts un
 actions at root, the command line says how many on standard error and names
 `conduit pending`. `conduit sign-in --store DIR KIND/NAME [--login NAME]` signs an Agent or a Resource in
 through `serve` and root's Conduit to its owner, declaring URL elicitation and, with
-`--login`, asking for one of its Type's stated logins, which the engine refuses before any
-part where the instance's sign-in hook is plain, as in the 0.2.0 Agent packages; without it,
+`--login`, asking for one of its Type's stated logins, which the controller refuses before any
+part where the object's sign-in hook is plain, as in the 0.2.0 Agent packages; without it,
 the hook chooses among the Type's stated logins (in the 0.2.0 Agent packages, its
-client's default login). It shows the engine's message and the full URL on
+client's default login). It shows the controller's message and the full URL on
 standard error, opens the browser only after you type `y`, and retries each time you press
-Enter, until the engine answers: signed in, failed where you type `n` or input ends, or
+Enter, until the controller answers: signed in, failed where you type `n` or input ends, or
 ended once the URL action's wait ends (DL18). It prints the result as one JSON line and
 exits 0 only where the sign-in succeeded. It carries no return from another machine (order
 051b-3, with the keyed release). An interrupt at the prompt leaves the sign-in waiting until
@@ -839,20 +839,20 @@ that wait ends, and an interrupt while a call is in flight cancels the sign-in a
 in progress, so a new `conduit sign-in` may follow at once.
 
 ```sh
-engine/target/release/conduit install --store /tmp/conduit-live-store \
+conduitd/target/release/conduit install --store /tmp/conduit-live-store \
   conformance/fixtures/s1/archives/filesystem-0.2.0.tar.gz#cbb831f07d2b251c84fcd768a03353203a8a1b2215e862881fef47f866d84436
-engine/target/release/conduit submit --store /tmp/conduit-live-store /absolute/new-project
-engine/target/release/conduit replace --store /tmp/conduit-live-store \
+conduitd/target/release/conduit submit --store /tmp/conduit-live-store /absolute/new-project
+conduitd/target/release/conduit replace --store /tmp/conduit-live-store \
   /absolute/edited-project Conduit/directory-read
-engine/target/release/conduit retire --store /tmp/conduit-live-store Resource/old-directory
-engine/target/release/conduit unregister --store /tmp/conduit-live-store Resource/old-template
+conduitd/target/release/conduit retire --store /tmp/conduit-live-store Resource/old-directory
+conduitd/target/release/conduit unregister --store /tmp/conduit-live-store Resource/old-template
 ```
 
 `install` reads the archive's manifest for its address/version, verifies the supplied digest,
 and requests public `install.v1` with an absolute file URL. Filesystem 0.2.0 runs npm server
 2.2.0 and still exposes only its three contracted operations. Its
 [fixture README](../conformance/fixtures/s1/README.md) gives the measured pins and rebuild
-command. Existing instances keep the versions they resolved; history keeps 0.1.0.
+command. Existing objects keep the versions they resolved; history keeps 0.1.0.
 
 `replace` reads the selected template from the directory and submits it with that project's
 manifest/contracts at its inspected revision. To apply a changed declared Conduit to an
@@ -861,6 +861,6 @@ and open the new Conduit (or set up the consumer), using `call`. The local tool 
 same. Other holders keep their old definitions until their own replacement.
 
 `retire` closes target Conduits at once and stops the run; successful shutdown removes the
-instance automatically. `unregister` removes templates and retired instances whose shutdown
-is still unconfirmed, at their current revision. It reports conflict for a live instance.
-Both preserve records. A missing serving engine makes every command above exit nonzero.
+object automatically. `unregister` removes templates and retired objects whose shutdown
+is still unconfirmed, at their current revision. It reports conflict for a live object.
+Both preserve records. A missing serving controller makes every command above exit nonzero.

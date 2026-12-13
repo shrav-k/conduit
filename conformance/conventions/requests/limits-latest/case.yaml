@@ -6,7 +6,7 @@
     "interface"
   ],
   "promises": [
-    "IFC-053",
+    "LGN-009",
     "OBS-002"
   ],
   "profile": "first-build",
@@ -363,12 +363,12 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "workers.set-up.v1",
           "arguments": {
-            "instance": {
+            "object": {
               "kind": "Agent",
               "name": "a"
             }
@@ -785,7 +785,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "access.open.v1",
@@ -929,12 +929,12 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "workers.set-up.v1",
           "arguments": {
-            "instance": {
+            "object": {
               "kind": "Agent",
               "name": "b"
             }
@@ -1351,7 +1351,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "access.open.v1",
@@ -1389,7 +1389,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "workers.inspect.v1",
@@ -1442,7 +1442,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "call-a.turn.v1",
@@ -1548,7 +1548,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "call-b.turn.v1",
@@ -1646,7 +1646,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "call-a.turn.v1",
@@ -1743,7 +1743,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "workers.inspect.v1",
@@ -1768,7 +1768,7 @@
                 "newest": {
                   "observedAt": "2026-11-21T13:01:00Z",
                   "source": "urn:conduit:first-build",
-                  "instance": {
+                  "object": {
                     "kind": "Agent",
                     "name": "a",
                     "id": "$agent_a"
@@ -1786,7 +1786,7 @@
                     "scope": null,
                     "observedAt": "2026-11-21T13:01:00Z",
                     "source": "urn:conduit:first-build",
-                    "instance": {
+                    "object": {
                       "kind": "Agent",
                       "name": "a",
                       "id": "$agent_a"
@@ -1802,7 +1802,7 @@
                     "scope": null,
                     "observedAt": "2026-11-21T13:01:00Z",
                     "source": "urn:conduit:first-build",
-                    "instance": {
+                    "object": {
                       "kind": "Agent",
                       "name": "a",
                       "id": "$agent_a"
@@ -1840,7 +1840,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "workers.inspect.v1",
@@ -1865,7 +1865,7 @@
                 "newest": {
                   "observedAt": "2026-11-21T13:02:00Z",
                   "source": "urn:conduit:first-build",
-                  "instance": {
+                  "object": {
                     "kind": "Agent",
                     "name": "b",
                     "id": "$agent_b"
@@ -1883,7 +1883,7 @@
                     "scope": null,
                     "observedAt": "2026-11-21T13:02:00Z",
                     "source": "urn:conduit:first-build",
-                    "instance": {
+                    "object": {
                       "kind": "Agent",
                       "name": "b",
                       "id": "$agent_b"
@@ -1921,7 +1921,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "logins.inspect.v1",
@@ -1946,7 +1946,7 @@
                 "newest": {
                   "observedAt": "2026-11-21T13:02:00Z",
                   "source": "urn:conduit:first-build",
-                  "instance": {
+                  "object": {
                     "kind": "Agent",
                     "name": "b",
                     "id": "$agent_b"
@@ -1964,7 +1964,7 @@
                     "scope": null,
                     "observedAt": "2026-11-21T13:02:00Z",
                     "source": "urn:conduit:first-build",
-                    "instance": {
+                    "object": {
                       "kind": "Agent",
                       "name": "b",
                       "id": "$agent_b"
@@ -1980,7 +1980,7 @@
                     "scope": null,
                     "observedAt": "2026-11-21T13:01:00Z",
                     "source": "urn:conduit:first-build",
-                    "instance": {
+                    "object": {
                       "kind": "Agent",
                       "name": "a",
                       "id": "$agent_a"
@@ -2018,7 +2018,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "workers.inspect.v1",
@@ -2043,7 +2043,7 @@
                 "newest": {
                   "observedAt": "2026-11-21T13:01:00Z",
                   "source": "urn:conduit:first-build",
-                  "instance": {
+                  "object": {
                     "kind": "Agent",
                     "name": "a",
                     "id": "$agent_a"
@@ -2061,7 +2061,7 @@
                     "scope": null,
                     "observedAt": "2026-11-21T13:01:00Z",
                     "source": "urn:conduit:first-build",
-                    "instance": {
+                    "object": {
                       "kind": "Agent",
                       "name": "a",
                       "id": "$agent_a"
@@ -2077,7 +2077,7 @@
                     "scope": null,
                     "observedAt": "2026-11-21T13:01:00Z",
                     "source": "urn:conduit:first-build",
-                    "instance": {
+                    "object": {
                       "kind": "Agent",
                       "name": "a",
                       "id": "$agent_a"
@@ -2115,7 +2115,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "logins.inspect.v1",
@@ -2140,7 +2140,7 @@
                 "newest": {
                   "observedAt": "2026-11-21T13:02:00Z",
                   "source": "urn:conduit:first-build",
-                  "instance": {
+                  "object": {
                     "kind": "Agent",
                     "name": "b",
                     "id": "$agent_b"
@@ -2158,7 +2158,7 @@
                     "scope": null,
                     "observedAt": "2026-11-21T13:02:00Z",
                     "source": "urn:conduit:first-build",
-                    "instance": {
+                    "object": {
                       "kind": "Agent",
                       "name": "b",
                       "id": "$agent_b"
@@ -2174,7 +2174,7 @@
                     "scope": null,
                     "observedAt": "2026-11-21T13:01:00Z",
                     "source": "urn:conduit:first-build",
-                    "instance": {
+                    "object": {
                       "kind": "Agent",
                       "name": "a",
                       "id": "$agent_a"

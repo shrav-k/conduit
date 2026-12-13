@@ -36,7 +36,7 @@
       "case": "language/loader/own-tools/case.yaml",
       "promises": [
         "CTR-014",
-        "CTR-013",
+        "LGN-001",
         "SUB-005"
       ],
       "safety_rows": [

@@ -30,7 +30,7 @@
       "source": "preinstalled-snapshot",
       "address": "example.org/conduit/agent-claude-code",
       "version": "0.2.6",
-      "digest": "sha256:653b94df016649d4c01c69fb66c733237550bde42f22f6da71037deb0964dcd0",
+      "digest": "sha256:b405cf5d796112926e537c6057c33cf3b58a1138522506838a33bbd41264f9d1",
       "archive": "agent-claude-code-a",
       "project": {
         "files": {
@@ -44,7 +44,7 @@
       "source": "preinstalled-snapshot",
       "address": "example.org/conduit/agent-codex",
       "version": "0.2.7",
-      "digest": "sha256:9ff33a722188a805d14d221c5b52a5866c2b7c7c0eb350e7bb78f3c9b04aa63a",
+      "digest": "sha256:447841c01a34eded1bde9570547028de48ed09766aaff470860831d910a7c25d",
       "archive": "agent-codex-a",
       "project": {
         "files": {
@@ -59,7 +59,7 @@
     "files": {
       "conduit.yaml": "conduit.yaml",
       "templates.yaml": "templates.yaml",
-      "instances.yaml": "instances.yaml"
+      "objects.yaml": "objects.yaml"
     }
   },
   "artifacts": [

@@ -61,13 +61,13 @@
           {
             "index": 0,
             "message_contains": [
-              "instance.v1"
+              "object-document.v1"
             ],
             "keyword_location": true,
             "keyword": "required",
-            "contract": "instance.v1",
+            "contract": "object-document.v1",
             "pointer": "/$defs/agent/required",
-            "root_schema": "instance.v1"
+            "root_schema": "object-document.v1"
           }
         ]
       }

@@ -12,7 +12,7 @@
 //!   any other scalar is a string: `yes` is a string, `"15"` is a string, `15` is a number;
 //! - `.inf`, `.nan`, `0x1F` and `0o17` have no JSON form and are rejected (SCH-017);
 //! - a number outside its range is rejected (SCH-006, SCH-021), as `crate::number` reads it;
-//! - values nest at most [`crate::MAX_DEPTH`] deep, a limit that DL10 leaves to an engine, past
+//! - values nest at most [`crate::MAX_DEPTH`] deep, a limit that DL10 leaves to a controller, past
 //!   which a document is rejected (SUB-011).
 //!
 //! Three things the parser does not check, this file checks, so that a text the parser takes

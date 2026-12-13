@@ -1,6 +1,5 @@
 # Fleets: ownership of Agents and root's default Conduits.
 # Standing: draft specification; see spec/README.md for status and coverage.
-# Removed IDs (not reused): none.
 # This file carries no change narrative; the reasons are in the records listed in spec/README.md, 'Where the reasons are'.
 
 - id: FLEET-001
@@ -9,11 +8,11 @@
   when: >-
     A Fleet is instantiated, or a template or Type of family Fleet is read.
   then: >-
-    A Fleet is an instance of the core template `fleet`, of Type `fleet.v1`. No other template
+    A Fleet is an object of the core template `fleet`, of Type `fleet.v1`. No other template
     or Type of this family is accepted. Its document has `apiVersion`, `kind`, `from` and
     optionally `metadata`, with no standard argument and no `arguments`.
   observable: >-
-    It offers `fleet-management.v1`, implemented by the engine with no selection (TPL-004). It
+    It offers `fleet-management.v1`, implemented by the controller with no selection (TPL-004). It
     has no config, placement, runtime, run, hooks, entries or declared Conduits. It owns Agents
     and nothing else, and contains no Pool or machine. Its setup has no parts. Its shutdown is
     confirmed when its retirement succeeds, or at once if never set up (LIF-024). Registration,
@@ -28,7 +27,7 @@
   when: >-
     An Agent is instantiated.
   then: >-
-    It has exactly one owner, a Fleet instance, fixed for its life; no operation changes it.
+    It has exactly one owner, a Fleet object, fixed for its life; no operation changes it.
   observable: >-
     An Agent document with no `owner`, or an owner that is not a Fleet, is rejected with a
     diagnostic naming the Agent and the field. `owner` is a bare name whose kind is fixed by
@@ -72,13 +71,13 @@
   when: >-
     A Pool or Fleet is registered.
   then: >-
-    Within that registration the engine instantiates and opens one default Conduit from root to
+    Within that registration the controller instantiates and opens one default Conduit from root to
     the new Pool or Fleet. From `root-pool` it lists exactly `register.v1`,
     `register-replacement.v1`, `inspect.v1`, `list.v1`, `set-up.v1`, `retire.v1`,
     `reconcile.v1`, `sign-in.v1` and `answer.v1`. From `root-fleet` it lists exactly
     `register.v1`, `inspect.v1`, `list.v1`, `set-up.v1`, `retire.v1`, `reconcile.v1`,
     `sign-in.v1` and `answer.v1`. Its name is generated under OBJ-003, and its local name, `as`,
-    is the target's name. `system` instead has root's declared `system` Conduit from first start
+    is the target's name. `core` instead has root's declared `core` Conduit from first start
     (FST-002).
   observable: >-
     The registration result lists the default's name and ID. Its making and opening are recorded
@@ -96,14 +95,14 @@
   layer: language
   level: must
   when: >-
-    A document would make a Pool or Fleet instance.
+    A document would make a Pool or Fleet object.
   then: >-
-    Its name is none of `management`, `access` and `system`, and no Pool instance and Fleet
+    Its name is none of `management`, `access` and `core`, and no Pool object and Fleet
     share a name.
   observable: >-
     A reserved name is rejected and registration reports invalid (OBJ-023). Where also a clash,
-    OPS-023 orders the reasons. A Fleet named like an existing Pool instance, or the reverse,
+    OPS-023 orders the reasons. A Fleet named like an existing Pool object, or the reverse,
     reports conflict under OBJ-025, with a diagnostic naming both objects. Within one project
-    NAM-027 already rejects duplicate names. Names otherwise stay engine-wide per kind: a Pool
+    NAM-027 already rejects duplicate names. Names otherwise stay controller-wide per kind: a Pool
     or Fleet may share a name with an Agent, Interface or Resource, subject to FLEET-005. The
-    engine-made `system` Pool of FST-001 is the reserved first-start instance.
+    controller-made `core` Pool of FST-001 is the reserved first-start object.

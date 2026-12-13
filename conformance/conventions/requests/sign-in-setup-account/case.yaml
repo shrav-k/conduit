@@ -5,12 +5,12 @@
     "interface"
   ],
   "promises": [
-    "PND-011",
-    "PND-005",
-    "TPL-012",
+    "LGN-005",
+    "LGN-003",
+    "LIF-044",
     "PND-001"
   ],
-  "title": "Check the account in setup: no account or another raises the sign-in action, another is undone, and a failed undo holds the instance under SignInUndone until an account check clears it",
+  "title": "Check the account in setup: no account or another raises the sign-in action, another is undone, and a failed undo holds the object under SignInUndone until an account check clears it",
   "profile": "first-build",
   "initial": {
     "recipe": "empty"
@@ -527,12 +527,12 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "group.set-up.v1",
           "arguments": {
-            "instance": {
+            "object": {
               "kind": "Agent",
               "name": "signed"
             }
@@ -916,7 +916,7 @@
             "call": {
               "params": {
                 "_meta": {
-                  "io.github.shrav-k.conduit/operation": "@core#account-hook.v1",
+                  "io.github.shrav-k.conduit/operation": "@core#model-account-hook.v1",
                   "io.github.shrav-k.conduit/caller": "00000000-0000-4000-8000-000000000005",
                   "io.modelcontextprotocol/clientCapabilities": {
                     "extensions": {
@@ -1100,7 +1100,7 @@
             },
             "content": [],
             "structuredContent": {
-              "account": "other-account"
+              "modelAccount": "other-account"
             }
           }
         }
@@ -1510,7 +1510,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "group.inspect.v1",
@@ -1701,7 +1701,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "access.open.v1",
@@ -1862,7 +1862,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "to-signed.ping.v1",
@@ -2265,7 +2265,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "to-signed.work.v1",
@@ -2285,7 +2285,7 @@
           "structuredContent": {
             "diagnostics": [
               {
-                "ruleId": "PND-005",
+                "ruleId": "LGN-003",
                 "level": "error"
               }
             ]
@@ -2443,12 +2443,12 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "group.set-up.v1",
           "arguments": {
-            "instance": {
+            "object": {
               "kind": "Agent",
               "name": "signed"
             }
@@ -2676,7 +2676,7 @@
             "call": {
               "params": {
                 "_meta": {
-                  "io.github.shrav-k.conduit/operation": "@core#account-hook.v1",
+                  "io.github.shrav-k.conduit/operation": "@core#model-account-hook.v1",
                   "io.github.shrav-k.conduit/caller": "00000000-0000-4000-8000-000000000005",
                   "io.modelcontextprotocol/clientCapabilities": {
                     "extensions": {
@@ -2860,7 +2860,7 @@
             },
             "content": [],
             "structuredContent": {
-              "account": "other-account"
+              "modelAccount": "other-account"
             }
           }
         }
@@ -3129,7 +3129,7 @@
                 "level": "error"
               },
               {
-                "ruleId": "PND-011",
+                "ruleId": "LGN-005",
                 "level": "error"
               }
             ]
@@ -3283,7 +3283,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "group.inspect.v1",
@@ -3474,7 +3474,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "to-signed.ping.v1",
@@ -3491,7 +3491,7 @@
           "structuredContent": {
             "diagnostics": [
               {
-                "ruleId": "PND-011",
+                "ruleId": "LGN-005",
                 "level": "error"
               }
             ]
@@ -3510,7 +3510,7 @@
             "type": "request-ended",
             "data": {
               "reason": "unavailable",
-              "ruleId": "PND-011"
+              "ruleId": "LGN-005"
             }
           }
         ]
@@ -3662,7 +3662,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "to-signed.work.v1",
@@ -3682,11 +3682,11 @@
           "structuredContent": {
             "diagnostics": [
               {
-                "ruleId": "PND-005",
+                "ruleId": "LGN-003",
                 "level": "error"
               },
               {
-                "ruleId": "PND-011",
+                "ruleId": "LGN-005",
                 "level": "error"
               }
             ]
@@ -3704,7 +3704,7 @@
             "type": "request-ended",
             "data": {
               "reason": "unavailable",
-              "ruleId": "PND-005",
+              "ruleId": "LGN-003",
               "pendingAction": [
                 "$signin"
               ]
@@ -3859,12 +3859,12 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "group.set-up.v1",
           "arguments": {
-            "instance": {
+            "object": {
               "kind": "Agent",
               "name": "signed"
             }
@@ -4092,7 +4092,7 @@
             "call": {
               "params": {
                 "_meta": {
-                  "io.github.shrav-k.conduit/operation": "@core#account-hook.v1",
+                  "io.github.shrav-k.conduit/operation": "@core#model-account-hook.v1",
                   "io.github.shrav-k.conduit/caller": "00000000-0000-4000-8000-000000000005",
                   "io.modelcontextprotocol/clientCapabilities": {
                     "extensions": {
@@ -4276,7 +4276,7 @@
             },
             "content": [],
             "structuredContent": {
-              "account": "PRIMARY-ACCOUNT"
+              "modelAccount": "PRIMARY-ACCOUNT"
             }
           }
         }
@@ -4438,7 +4438,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "group.inspect.v1",
@@ -4625,7 +4625,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "to-signed.ping.v1",
@@ -5028,7 +5028,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "to-signed.work.v1",
@@ -5048,7 +5048,7 @@
           "structuredContent": {
             "diagnostics": [
               {
-                "ruleId": "PND-005",
+                "ruleId": "LGN-003",
                 "level": "error"
               }
             ]
@@ -5206,12 +5206,12 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "group.set-up.v1",
           "arguments": {
-            "instance": {
+            "object": {
               "kind": "Agent",
               "name": "signed"
             }
@@ -5439,7 +5439,7 @@
             "call": {
               "params": {
                 "_meta": {
-                  "io.github.shrav-k.conduit/operation": "@core#account-hook.v1",
+                  "io.github.shrav-k.conduit/operation": "@core#model-account-hook.v1",
                   "io.github.shrav-k.conduit/caller": "00000000-0000-4000-8000-000000000005",
                   "io.modelcontextprotocol/clientCapabilities": {
                     "extensions": {
@@ -5623,7 +5623,7 @@
             },
             "content": [],
             "structuredContent": {
-              "account": null
+              "modelAccount": null
             }
           }
         }
@@ -5785,7 +5785,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "group.inspect.v1",

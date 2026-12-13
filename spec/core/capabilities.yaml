@@ -1,5 +1,5 @@
 # The Capability contracts of the core package: what `management`, `access` and a Pool offer
-# through a Conduit (OPS-019, CTR-003), and the provider capabilities (PRV-001). The
+# through a Conduit (OPS-019, CTR-003), and the provider capabilities (CTR-016). The
 # operations are in operations.yaml.
 #
 # Promises encoded:
@@ -19,32 +19,32 @@
 #                         ACC-028 (a Pool's own operations), LIF-021, LIF-009, CTR-004 (a
 #                         Type of the family Pool that does not offer it is rejected, so
 #                         every Pool offers it)
-#   runtime-provider.v1   PRV-001, PRV-006 to PRV-012 (run, stop and the state of a run),
-#                         PRV-025 (the gate in front of every run's server)
-#   machine-provider.v1   PRV-001, PRV-013 to PRV-015 (the machines, their labels and their
-#                         states, and placing an instance)
-#   package-source.v1     PRV-001, PRV-013, PRV-016, PRV-017 (fetching an archive for the
+#   runtime-provider.v1   CTR-016, PRV-006 to INST-003 (run, stop and the state of a run),
+#                         IFC-059 (the gate in front of every run's server)
+#   machine-provider.v1   CTR-016, PRV-013 to PRV-015 (the machines, their labels and their
+#                         states, and placing an object)
+#   package-source.v1     CTR-016, PRV-013, PRV-016, PRV-017 (fetching an archive for the
 #                         schemes the provider claims, which no control changes)
-#   secret-provider.v1    SEC-002, SEC-005 (the shared contract of every secret Resource; a
+#   secret.v1    SEC-002, SEC-005 (the shared contract of every secret Resource; a
 #                         Resource whose type offers it is a secret Resource), SEC-022 (a
-#                         Type that offers it offers no other capability), PRV-001
+#                         Type that offers it offers no other capability), CTR-016
 #
 # Reconciling an invocation of a management verb is authorized against the target that
 # authorized the request being reconciled, so the three capabilities that hold management
 # verbs include `reconcile.v1`. Any other invocation, of a control, of a hook or of any other
-# operation, is reconciled through the target that manages the instance it was dispatched to:
+# operation, is reconciled through the target that manages the object it was dispatched to:
 # the Pool that owns a Resource, and the owning Fleet for an Agent, and `management` for an Interface, a Pool or a Fleet
 # (ACC-033, OPS-014). No other capability has to include `reconcile.v1`.
 #
 # A provider is a Resource whose type offers one of the four provider capabilities, and no
-# other of them (PRV-001); the type of a secret Resource offers no other capability at all
+# other of them (CTR-016); the type of a secret Resource offers no other capability at all
 # (SEC-022). No Conduit lists an operation of `runtime-provider.v1`,
-# `machine-provider.v1` or `package-source.v1`: the engine alone invokes them, by provider
-# calls (PRV-004, PRV-005). A Conduit may list `get-secret.v1`, and only the root
+# `machine-provider.v1` or `package-source.v1`: the controller alone invokes them, by provider
+# calls (CON-034, IFC-055). A Conduit may list `get-secret.v1`, and only the root
 # Interface opens one, for a Resource or an Agent (SEC-008, SEC-009); no actor's request
-# through it is dispatched, and the engine's reads go through it (SEC-007, SEC-010).
+# through it is dispatched, and the controller's reads go through it (SEC-007, SEC-010).
 # `setup-hook.v1` and `retire-hook.v1` are in no capability: a template selects them, and the
-# engine dispatches them (TPL-017, TPL-018).
+# controller dispatches them (LIF-045, LIF-046).
 #
 # Where a Pool is retired, two of the requests that ACC-033 authorizes against that Pool are
 # authorized against `management` in its place: inspecting a Resource the Pool owns, and
@@ -65,11 +65,11 @@ metadata:
   name: object-management.v1
   description: >-
     What the `management` Resource offers: registering, replacing and unregistering objects; asking
-    for a new instance for a nested instantiation whose instance is retired or has been removed; inspecting
+    for a new object for a nested instantiation whose object is retired or has been removed; inspecting
     what is not a Resource, or is a Resource whose Pool is retired; setting up and retiring what is
     not a Resource; reconciling an invocation that it authorized, an invocation of an operation of
     an Agent, an Interface or a Pool, an invocation of a Resource whose Pool is retired, or an invocation
-    whose instance no longer exists; installing packages; and the core package's operations
+    whose object no longer exists; installing packages; and the core package's operations
     reserved to the root Interface.
 
     Authority follows ACC-033: live Agents use their Fleet for inspection, setup, retirement and reconciliation;
@@ -146,18 +146,18 @@ kind: Capability
 metadata:
   name: runtime-provider.v1
   description: >-
-    What a runtime provider offers: running an instance's implementation item, as a run named
-    by the instance's ID, stopping that run and reporting its state. An Agent or a Resource
+    What a runtime provider offers: running an object's implementation item, as a run named
+    by the object's ID, stopping that run and reporting its state. An Agent or a Resource
     names the runtime provider that runs it by its standard argument `runtime`; with none, the
-    engine's own runner runs it. The server of every run that a runtime provider makes stands
+    controller's own runner runs it. The server of every run that a runtime provider makes stands
     behind its gate, which admits a request only with the proof of an enforcement point and
     keeps everything else on the run's machine from the server, and what answers at the run's
-    `url` proves by TLS, with the run's certificate, that it serves the instance; its contract
+    `url` proves by TLS, with the run's certificate, that it serves the object; its contract
     names the means, and how long the gate takes to close a server's stream once the connection
-    from the enforcement point has gone silent. No Conduit lists these operations: the engine
+    from the enforcement point has gone silent. No Conduit lists these operations: the controller
     alone invokes them. A runtime provider may also implement `run.v2`, which runs a package's
     item that states `platforms` on another machine: this capability does not list it, and the
-    provider's type lists it under `requires` (PRV-001).
+    provider's type lists it under `requires` (CTR-016).
 spec:
   operations:
     - github.com/shrav-k/conduit/core#run.v1
@@ -170,10 +170,10 @@ metadata:
   name: machine-provider.v1
   description: >-
     What the machine provider offers: reporting the machines, their labels and whether each
-    is reachable, unreachable or gone, and placing an instance on one of them. At most one
-    machine provider, owned by `system`, is not retired; with none, the engine's own machine
-    provider reports one machine, the one the engine runs on. No Conduit lists these
-    operations: the engine alone invokes them.
+    is reachable, unreachable or gone, and placing an object on one of them. At most one
+    machine provider, owned by `core`, is not retired; with none, the controller's own machine
+    provider reports one machine, the one the controller runs on. No Conduit lists these
+    operations: the controller alone invokes them.
 spec:
   operations:
     - github.com/shrav-k/conduit/core#list-machines.v1
@@ -187,9 +187,9 @@ metadata:
     What a package-source provider offers: fetching the archive of a package from a URL whose
     scheme it claims, as its configuration lists under `schemes`. Its Type lists no control
     whose `changes` reaches `schemes`, so it claims the schemes it was made with for its whole
-    life; one that is to claim others is a new provider. Each provider is owned by `system`,
-    and at most one that is not retired claims a scheme; the engine itself fetches `https` and
-    `file` URLs that no provider claims. No Conduit lists this operation: the engine alone
+    life; one that is to claim others is a new provider. Each provider is owned by `core`,
+    and at most one that is not retired claims a scheme; the controller itself fetches `https` and
+    `file` URLs that no provider claims. No Conduit lists this operation: the controller alone
     invokes it.
 spec:
   operations:
@@ -198,7 +198,7 @@ spec:
 apiVersion: github.com/shrav-k/conduit/v0
 kind: Capability
 metadata:
-  name: secret-provider.v1
+  name: secret.v1
   description: >-
     The shared contract of every secret Resource: giving the value of the secret that the
     locator in the secret Resource's configuration names. A Resource whose type offers it is a
@@ -206,10 +206,10 @@ metadata:
     its locator, which lists no control and which offers no other capability: one that offers
     another is rejected when its package is installed or its project is submitted. A store
     package that lists or writes secrets does so through another Type, whose Resources are not
-    secret Resources. The engine reads a secret for an instance through that instance's own
+    secret Resources. The controller reads a secret for an object through that object's own
     open Conduit that lists `get-secret.v1`, and no actor's request for it is dispatched. A
-    secret Resource's server, where a runtime provider other than the engine's own runner runs
-    it, or where it is reached by `remote` and is not `plain`, is reached only with the engine's
+    secret Resource's server, where a runtime provider other than the controller's own runner runs
+    it, or where it is reached by `remote` and is not `plain`, is reached only with the controller's
     proof, as any such server is. An implementation of `get-secret.v1` reached by `remote` that
     cannot check that proof is marked `plain`: it then stands behind no gate, is reached as
     before, with no proof, takes none of Conduit's keys, and learns its locator only through a

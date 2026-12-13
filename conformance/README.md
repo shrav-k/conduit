@@ -35,7 +35,7 @@ limit is 128 and the portable floor is 64.
 Each step has one `input` and an `expect`. Supported input kinds are:
 
 - `first-start`: supplied `evidence` (time, UUID allocations, revisions and generated suffixes)
-  and a local `machine` report. The eight instance IDs precede the sixteen record IDs. `trustDomain` supplies the FST-007 namespace. A repeat
+  and a local `machine` report. The eight object IDs precede the sixteen record IDs. `trustDomain` supplies the FST-007 namespace. A repeat
   consumes no allocations. No ambient time, hostname or entropy enters the core.
 - `submit-files`: loader-checked files and a supplied established management request. This
   increment supports only submissions instantiating protected core templates. It tests their
@@ -63,13 +63,13 @@ fail. `@core#export` expands the address read from [names.yaml](../spec/names.ya
 inputs and assertions only. Neither is a Conduit reference syntax. Requests carry established
 sender/caller UUIDs and their authorizing Conduit's UUID; no credential bytes enter the model.
 
-The protected case reaches FST-006 for root, whose declared `system` default supplies Pool
+The protected case reaches FST-006 for root, whose declared `core` default supplies Pool
 registration authority. A separate [Interface with management alone](language/first-start/protected-without-pool/case.yaml)
 retains ACC-033's refused-before-diagnostics coverage. The [root-system snapshot](fixtures/root-system-state.json)
-is a supplied fixture state, not a state the engine can reach: its extra root-to-system Conduit
+is a supplied fixture state, not a state the controller can reach: its extra root-to-system Conduit
 is independent of first start. Its final management and access operation lists follow FST-002.
 The [real first-start list case](conventions/list/from-first-start/case.yaml) starts empty and lists
-all eight instances through root's three declared Conduits (OPS-036).
+all eight objects through root's three declared Conduits (OPS-036).
 
 ## Assertions
 
@@ -104,12 +104,12 @@ checks message facts and schema keyword attribution by following the evaluation 
 to the named contract's failing keyword, without pinning the bundler's traversal path. The SARIF adapter preserves logical and physical locations and a known absolute
 keyword location. Library prose is not a portable expectation. Raw-reader diagnostic locations
 are absent where no document was established. Schema-invalid documents and manifests check
-SUB-005, identified file/document, instance pointer, named contract and keyword location.
+SUB-005, identified file/document, object pointer, named contract and keyword location.
 
 The first-build record vocabulary is `access-decision`, `request-ended`, `invocation-dispatched`,
 `invocation-ended`, `provider-call`, `object-change` and `pending-action-answered` (order 047c, an
 answer to a pending action, apart from the request's records under PND-004). First start emits two `object-change`
-records per instance: registration and registered-to-ready, with `cause: first-start` and no
+records per object: registration and registered-to-ready, with `cause: first-start` and no
 invented caller or invocation. LIF-034 and protected-template requests emit an access decision
 and an undispatched request end. This vocabulary and the additional event data are runner
 conventions, as decision 7 allows; the required fields remain REC-001 and REC-002's.
@@ -119,7 +119,7 @@ which is the actual Conduit target REC-002 requires.
 
 ## Running
 
-From `engine/`:
+From `conduitd/`:
 
 ```sh
 cargo run --release -p conduit-conformance
@@ -144,7 +144,7 @@ The `differential` feature adds to the core an independent computation of each c
 list and of the notifications its changes send, which
 [order 070](https://github.com/shrav-k/conduit/blob/ef0c3231c32cb622d2ad4b24efdaabd0d2645cf6/docs/work-orders/070-build-state-copies.md) kept from before it made publication
 lazy. Every transition is then checked against that computation, and a difference fails the case
-with an error that names the consumer. From `engine/`, the vectors run on that build with:
+with an error that names the consumer. From `conduitd/`, the vectors run on that build with:
 
 ```sh
 CONDUIT_VECTOR_THREADS=4 cargo run --release -p conduit-conformance --features differential
@@ -153,7 +153,7 @@ CONDUIT_VECTOR_THREADS=4 cargo run --release -p conduit-conformance --features d
 That run is far slower than the normal build's, so the checks on a pull request leave it out:
 [nightly.yml](../.github/workflows/nightly.yml) runs it once a day and on request.
 
-From `engine/`, the pieces tool moves inline entries and schema elements left by new work:
+From `conduitd/`, the pieces tool moves inline entries and schema elements left by new work:
 
 ```sh
 cargo run --release -p conduit-conformance --example pieces
@@ -200,7 +200,7 @@ order as the former inline files, plus a final newline.
 
 For this split branch rebased over an order which merged first and changed the inline
 files, the admin takes the new base's manifest and case schema whole. Keep the old
-BASE copy until the first command below completes. From `engine/`:
+BASE copy until the first command below completes. From `conduitd/`:
 
 ```sh
 cargo run --release -p conduit-conformance --example pieces -- --merge target/s0a/base
@@ -219,7 +219,7 @@ For a branch made before the split and rebased after it:
    `git show :1:FILE`, `git show :2:FILE` and `git show :3:FILE`, then run
    `git merge-file --theirs STAGE2 STAGE1 STAGE3` and copy the resulting STAGE2 file over
    FILE. The S1 coverage rows merge as ordinary text.
-3. From `engine/`, run the pieces tool with `-- --merge ROOT`, where ROOT is the saved
+3. From `conduitd/`, run the pieces tool with `-- --merge ROOT`, where ROOT is the saved
    directory, then run the runner.
 
 The three-way merge drops unchanged inline elements, adds new ones, and applies a
@@ -342,7 +342,7 @@ and fixture rules; every other portable rule still holds. Order 046a adds no exc
 
 From the repository root, `python3 tools/vector_delta.py [BEFORE [AFTER]]` compares
 `origin/main` with `WORKTREE` by default; either side may be a Git revision or `WORKTREE`.
-It reads authored cases and fixture bytes, without running an engine or generating expectations.
+It reads authored cases and fixture bytes, without running a controller or generating expectations.
 JSON is read first; YAML cases and declarations require an interpreter with PyYAML.
 Cases (`case.yaml`, `case.yml`, `case.json`) are paired by stable `id`, so moves are reported
 as renames; changed IDs are removals and additions. Steps are paired by array index.
@@ -456,7 +456,7 @@ checks the supplied installed facts; it does not represent an installation trans
 A successful reply contains the derived schema `environment`, resolved `references`, and
 `contexts` retaining package identities and implementation items. The core context has no
 digest. Relative programs are expanded in those items and listed under `relative_programs`,
-retaining PRV-007's provenance. The project `digest` hashes only contract documents and the
+retaining INST-001's provenance. The project `digest` hashes only contract documents and the
 original manifest under SUB-008, before expansion. Reordered contracts, added templates and
 changed source directories leave that digest unchanged; changed contracts or manifest values
 do change it. A rejection exposes no partial environment, contexts or digest. Every case
@@ -465,7 +465,7 @@ asserts no intents, no records and unchanged objects.
 The [S1 fixtures](fixtures/s1/README.md) retain the three packages and project. The other
 package cases use small ordinary documents and deterministic archive evidence. These cases
 also cover implementation bindings (MAN-010, MAN-017), plain tool mappings and type-family
-checks. They do not claim full registration or instance argument/configuration validation;
+checks. They do not claim full registration or object argument/configuration validation;
 local submitted `from` and object references remain the later registration order's work.
 
 ## Registration vectors
@@ -487,9 +487,9 @@ the complete transitions, including decisions, allocations, diagnostics and reco
 reports `orders_compared: 3`. It commits one resulting transition to the case's state.
 
 The [S1 registration case](language/registration/s1/case.yaml) checks all 19 new objects:
-nine templates, six named instances and four nested Conduits. Exact object and record arrays
+nine templates, six named objects and four nested Conduits. Exact object and record arrays
 prevent extra publication or activity from being hidden by projections. The cases check
-configuration, owner and placement IDs, unopened nested instances, missing/invalid arguments,
+configuration, owner and placement IDs, unopened nested objects, missing/invalid arguments,
 default precedence, null, relative paths, reference-schema chains, ordinary data, authored
 IDs, nested targets, implementation selections and name collisions. A later submission with
 a changed contract demonstrates that an existing template still instantiates against its
@@ -517,7 +517,7 @@ constructs the strict loader in memory. No package source or provider is invoked
 The core verifies PKG-004/026 before decompressing. It unpacks the profile's USTAR dialect
 in memory, checks all member paths and link targets, selects root documents under MAN-011,
 and uses the loader's pure project reader. Root manifest placement, requested address/version,
-instance prohibition, exports, dependencies and all existing package-resolution checks must
+object prohibition, exports, dependencies and all existing package-resolution checks must
 pass before the package is published. Failures report PKG-023's invalid reason and preserve
 the installed catalog. An unavailable completion reports PKG-024; an existing address/version
 is decided without inspecting archive bytes under PKG-025/027.
@@ -546,7 +546,7 @@ snapshots before querying access. `access-fixture` names a document with an `obs
 already established lifecycle facts on that registered state, `invocations` optionally supply
 trusted in-progress serving state, and `call` is the core's `access` or `list-tools` input.
 These observations do not claim setup, opening, closing, an invocation or dispatch. A patch
-identifies an instance by `id` or `name` and sets supplied members with `set`, or appends a
+identifies an object by `id` or `name` and sets supplied members with `set`, or appends a
 supplied object with `append`. An optional `after` supplies a second observation; `changes`
 then compares the two private tool lists and names the consumers whose subscribed streams the
 shell must notify. The runner checks that each call preserves its actual supplied objects,
@@ -554,7 +554,7 @@ invocations, installed packages and start state, produces no intent or invocatio
 that refused/unavailable replies contain only a reason and an optional restriction and the deciding diagnostic. Only its
 records and consumed record IDs continue into the outer sequence.
 
-The public core inputs take the established identity (`instance`, `none` or `unreadable`),
+The public core inputs take the established identity (`object`, `none` or `unreadable`),
 the tool name, arguments, and optional serving ID. `readable` and `authority_readable` are
 boundary facts, never authorization supplied by a consumer. Registration's documents enter
 as the operation's ordinary `arguments.documents`. The core checks current operation lists,
@@ -614,7 +614,7 @@ fresh keys, per-open sender authority (including an onward setup), opening befor
 is ready, independent A/B closing, a result arriving after close, and explicit restoration.
 Additional cases cover optional declarations, ordered Pool entry setup, run reports,
 partial setup without rollback, cancellation, hook keys and outcomes, concurrent run and
-remote-connection parts, and replacement against a changed or missing template or retired target.
+remote-channel parts, and replacement against a changed or missing template or retired target.
 The registration-only Agent types still launch no wrappers or model work.
 
 `setup-report` carries the setup invocation ID and a report: `inspect-run` with `state`,
@@ -627,7 +627,7 @@ the base case uses the real lifecycle transitions throughout. An observation may
 object to represent an unregistered template. `@core#` also expands in fixture map keys.
 
 Assertions `object_count` and `absent_objects` check exact cardinality and removal;
-`object_facts` and `invocation_facts` select objects by ID (or instance name) and compare
+`object_facts` and `invocation_facts` select objects by ID (or object name) and compare
 required fields. `record_facts` requires matching records in the stated causal order.
 `stored_record_facts` applies that assertion to all records in the resulting state, including
 earlier transitions, so a removal case can prove that earlier records remain.
@@ -670,7 +670,7 @@ The return review adds keyed successful registration/replacement replays and key
 invalid and preflight-conflict endings. The runner compares each supplied key directly with
 both outer request records, even without an invocation entry, and validates generated,
 retained and replayed successful built-in outputs against their core Operation contracts.
-Template inspection omits status under LIF-012; instance inspection keeps LIF-013's complete
+Template inspection omits status under LIF-012; object inspection keeps LIF-013's complete
 status. The missing-Resource pairs assert management's invalid diagnostic and the Pool-only
 caller's refusal without any object disclosure, as finding 2-08's admin settlement requires.
 
@@ -712,7 +712,7 @@ Before this order, `conformance/` held **8,202,082 bytes in 1,269 files**. Its 3
 held **6,674,308 bytes**. The largest was setup-close, 92,353 bytes; setup-base was 91,376.
 These are case scripts containing repeated traces and expectations, not 361 independent
 90 KB state snapshots: 224 cases used an initial snapshot recipe, mostly referencing the
-same 10,700-byte root/system state. There were 207 repeated register-project inputs and
+same 10,700-byte root/core state. There were 207 repeated register-project inputs and
 129 expectations containing whole object arrays. Repeated supplied UUID pools, expanded
 registration records, package/contract contexts and pretty-printed expected states account
 for much of the size. For scale, compact JSON encoding of the legacy input evidence fields
@@ -756,7 +756,7 @@ Port loader-only rows as portable vectors and add semantic boundary pairs: capab
 rejection, frozen placement, consumer crash, standalone opens, missing revisions and expected
 retirement conflicts. Qualify release compatibility: the old “before T5” requirement was
 coverage debt, and T5 having run does not qualify that semantic boundary. Credential secrecy,
-actual process environment, client catalogs and around-engine reach need shell evidence;
+actual process environment, client catalogs and around-controller reach need shell evidence;
 scripted core facts cannot supply it. The manifest records unvectorized reasons, not passes.
 
 Carry D08’s nested Resource variant: put shared in a Pool entry, retire it explicitly, use
@@ -800,7 +800,7 @@ as their source. These are core and runner representations of the cited promises
 The worker applied decision 7's six event types. Registration now records its access,
 dispatch and ending, with an invocation entry, without changing earlier object allocations. The preparation boundary canonically orders
 documents for its retained index so SUB-001 permutations remain equivalent.
-Provider inspection/run reports now emit completion records with the run instance in the
+Provider inspection/run reports now emit completion records with the run object in the
 CloudEvent subject. Each record is validated against `record.v1`; the runner additionally
 checks applicable invocation, caller, route, key, serving and outcome fields and access before
 dispatch. The existing provider-record vector now asserts the subject at the CloudEvent root
@@ -812,7 +812,7 @@ E12 and E08, including the broker's carried filter. The authority vector retains
 caller when Conduit state is unreadable, omits an unreadable identity, and records no request
 that is both unreadable and unidentified, under REC-001 and IFC-036. E11 resolves the replacement against the
 new manifest and contracts, preserves the template ID, changes its revision only for changed
-contents/context, keeps old instances frozen and resolves new instances against the new
+contents/context, keeps old objects frozen and resolves new objects against the new
 context. E12 observes removal/name reuse and checks stale inspection/setup IDs with owning-Pool
 authority, refusal without it, invalid ID addressing through management, lost credentials and
 a successful follow-up with the current ID. It claims no retirement recovery. E08's approved
@@ -892,17 +892,17 @@ and inspection that omits a record or an unknown invocation.
    and REV-002 conflicts respectively.
 2. **Template inspection — LIF-012, LIF-013 and inspect.v1's outputSchema.** LIF-012 says,
    "It exists until it is unregistered, and has no lifecycle state", and "Inspecting a template
-   returns no lifecycle state, and no operation gives it one." LIF-013's `when` is "An instance
+   returns no lifecycle state, and no operation gives it one." LIF-013's `when` is "An object
    is inspected". The contract makes `status` optional and requires `state` whenever it is
-   present. These decide the case: omit template status, retain all instance status, and invent
+   present. These decide the case: omit template status, retain all object status, and invent
    no template state. [records-inspection](conventions/records/inspection/case.yaml)
    now forbids template status and cites LIF-012; it failed before the fix. The runner validates
    generated and retained successful built-in outputs and successful repeat replies against
    the actual core contracts. Its negative schema test rejects status without state, and its
    inspection checks reject a lifecycle state on a template.
    This validation also exposed `register.v1` emitting `nested: null` for ordinary objects
-   and internal parent/slot fields for nested ones. The `object.v1` contract and INS-016
-   decide the result shape: omit `nested` for ordinary objects and return `instance`/`name`
+   and internal parent/slot fields for nested ones. The `object.v1` contract and TPL-116
+   decide the result shape: omit `nested` for ordinary objects and return `object`/`name`
    for nested ones. The [Pool-entry registration](language/registration/pool-entries/case.yaml)
    vector now asserts those exact required fields and the absence of storage fields.
 3. **Keys before invocation allocation — REC-002.** Its `then` requires the supplied key,

@@ -5,8 +5,8 @@
     "convention"
   ],
   "promises": [
-    "INS-012",
-    "PLC-005"
+    "TPL-112",
+    "MCH-002"
   ],
   "title": "config-standard-defaults",
   "profile": "first-build",
@@ -92,8 +92,8 @@
       "expect": {
         "external_intents": [],
         "required_promises": [
-          "INS-012",
-          "PLC-005"
+          "TPL-112",
+          "MCH-002"
         ],
         "reply": {
           "accepted": true

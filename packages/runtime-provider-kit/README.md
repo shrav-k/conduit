@@ -19,8 +19,8 @@ mutually exclusive reason key. Inspection succeeds with the state, including unk
 ## Embedding
 
 Implement `RuntimeBackend` and `StateStore`, use `gate::TlsGate` (or supply another `Gate`), then call `RuntimeServer::new` with shared
-instances and `Options`. Construction performs recovery before serving. Use `serve_stdio` for
-the engine's process runner, or `serve_transport` for an owned duplex byte transport; both wait
+objects and `Options`. Construction performs recovery before serving. Use `serve_stdio` for
+the controller's process runner, or `serve_transport` for an owned duplex byte transport; both wait
 for MCP transport termination and then close gates and stop held trees. Call `shutdown` for an
 explicit orderly stop. The serving future must be allowed to finish cleanup, rather than being
 aborted. A provider process crash is handled by the backend's channel loss/lifetime mechanisms
@@ -45,29 +45,29 @@ must apply the same rule to their own logging.
 | --- | --- |
 | `RuntimeBackend::declaration` / `Declaration` / `MachineSelector` | List registry types, package transports, whether commands and packaged programs run, and hostname/label selectors for machines. Relative command paths are accepted only through `run.v2`. |
 | `RuntimeBackend::inventory` | Enumerate every potentially live run, including those absent from the kit ledger, with the original provider-call context. This is administrative recovery before any current call exists; an incomplete inventory fails construction. It does not read configuration from the environment. |
-| `RuntimeBackend::stage` | Prepare the item, package arguments, ordinary environment, secrets and identity for the specified instance and machine. For `run.v2`, also receive the selected `program` and `archive` descriptor. `Staged` is an opaque runtime-owned value and may represent staging on another machine. |
+| `RuntimeBackend::stage` | Prepare the item, package arguments, ordinary environment, secrets and identity for the specified object and machine. For `run.v2`, also receive the selected `program` and `archive` descriptor. `Staged` is an opaque runtime-owned value and may represent staging on another machine. |
 | `RuntimeBackend::start` | Consume staged material and return `Channel`, a duplex stream to the run's stdio. Apply the lifetime bound on the run's machine as well as observing cancellation. |
 | `RuntimeBackend::stop` | Stop the entire tree on the context's machine. Return success only when no run for that ID there can remain or restart, including queued launches and backend restart jobs. An unavailable machine returns `Unavailable`. |
 | `RuntimeBackend::state` | Return running, stopped or unknown for all runs this provider started for that ID on the machine. Stopped proves none may remain. Errors become unknown. |
-| `StateStore` | Place and durably retain the run ledger and owed stops. Atomically upsert a `RunRecord` by instance and machine hostname; success acknowledges durable commit. The store remains reachable after provider retirement and instance removal. |
+| `StateStore` | Place and durably retain the run ledger and owed stops. Atomically upsert a `RunRecord` by object and machine hostname; success acknowledges durable commit. The store remains reachable after provider retirement and object removal. |
 | `Gate` / `GateHandle` | Consume the byte channel and receive the run's identity; return its current URL, close the listener/channel on stop and signal termination. Opening must cooperate with cancellation; closing is idempotent and completes only after the channel closes. `gate::TlsGate` supplies the shared per-run TLS gate. |
 
 `CallContext` carries `config`, `revision` and `machine` to staging, start, stop and state. For a
 live provider call, config and revision come only from that call's metadata, including when it
 checks a previously recorded machine. Administrative recovery and the public drainer use the
 original context saved in the record. Declaration and inventory are administrative interfaces,
-not provider calls. Configuration must contain references rather than secret values, as PRV-005
+not provider calls. Configuration must contain references rather than secret values, as IFC-055
 and IFC-006 specify. Machine selectors use exact label equality; an empty list supports no
 machines, while a selector with no hostname and no labels supports every machine.
 
 Staging must deliver every identity environment variable and every supplied identity file at
 its schema-named path in the private directory, and give each secret only as its named variable
-or package argument (PRV-011/022). Identity replaces package defaults. Carry these values across
+or package argument (SEC-025/022). Identity replaces package defaults. Carry these values across
 machines only through an authenticated confidential channel, and keep them only where the
-runtime contract states. The engine URL must preserve scheme, host, port and path. Ordinary
+runtime contract states. The controller URL must preserve scheme, host, port and path. Ordinary
 and secret environment names cannot overlap or bind identity variables, case-insensitively for
 the latter. No ambient environment or state-directory variable is added by the kit. A runtime
-supplies a state directory only if its contract declares one (PRV-029).
+supplies a state directory only if its contract declares one (INST-009).
 
 A reason is text the runtime writes itself naming what failed: a setting, a variable's name,
 a program or a machine's hostname, never a value. Never pass through an operating-system,
@@ -119,10 +119,10 @@ Nothing is logged or persisted by the gate.
 The default bind IP and advertised host are both `127.0.0.1`. Set them separately for a routed
 provider: the bind IP must be a specific interface, never `0.0.0.0` or `::`; the advertised host
 is a bare DNS name or IP, with IPv6 bracketed in the resulting `https://<host>:<port>/mcp` URL.
-A provider must still put its runtime and runs under separate OS principals (PRV-025).
+A provider must still put its runtime and runs under separate OS principals (IFC-059).
 
-Every POST, GET and DELETE requires the engine's ES256 bearer JWT: its `kid` selects a P-256
-key in the run's JWKS, its `sub` equals the trimmed engine ID, its sole audience equals the
+Every POST, GET and DELETE requires the controller's ES256 bearer JWT: its `kid` selects a P-256
+key in the run's JWKS, its `sub` equals the trimmed controller ID, its sole audience equals the
 run token's `sub`, and its integer expiry is in the future. Critical JWT headers are refused.
 A failed proof returns an empty 401 with `WWW-Authenticate: Bearer` before the channel is used.
 Host, Origin, MCP protocol version and GET Accept are not checked.
@@ -147,7 +147,7 @@ The gate sends each forwarded POST as one stdio line, preserving its bytes when 
 the original request ID. Notifications and client responses return empty 202s. Requests
 receive the matching response in one SSE event if Accept allows
 `text/event-stream`, otherwise as JSON. Only messages with a `method` enter GET, including
-server requests whose IDs equal engine request IDs. Unmatched responses are discarded. A lost
+server requests whose IDs equal controller request IDs. Unmatched responses are discarded. A lost
 response connection, DELETE, session replacement or close writes `notifications/cancelled` for
 pending requests sent to stdio, except initialize. Client and gate cancellation notifications
 use the request ID sent to the run. An explicit client cancellation keeps a dispatched POST
@@ -181,19 +181,19 @@ The following are kit choices and limits of this bridge, rather than additions t
   the bytes of the ID value.
 - Content-Type and JSON Accept negotiation are not enforced; POST Accept only selects SSE or
   JSON. Other methods return empty 405s, and other paths or query strings return empty 404s.
-  A refusal carries no JSON-RPC body, since the engine bridge would forward one.
+  A refusal carries no JSON-RPC body, since the controller bridge would forward one.
 
 ## Recovery and lifecycle choices
 
 These are the choices in work order 122 decision 5, isolated in the server's policy functions;
-PRV-019, PRV-021 and PRV-030 in [the provider promises](../../spec/promises/providers.yaml),
+INST-004, INST-005 and INST-010 in [the provider promises](../../spec/promises/providers.yaml),
 as order 081 wrote them, state the specification's promises.
 The current specification remains the authority.
 
 - `repeated_run_policy`: a running run returns its held gate's current URL without staging or
   starting another. Unknown starts nothing and answers unknown. Without a held gate, a running
   run answers unknown because the kit cannot supply the required URL.
-- `successful_stop_policy`: cancel the instance's in-flight stage/start/gate opening, wait for
+- `successful_stop_policy`: cancel the object's in-flight stage/start/gate opening, wait for
   it to quiesce, close its gate, then stop its whole tree. No restart follows a successful stop.
   A subsequent explicit `run.v1` may ask for a new run. Calls for one ID are serialized, including
   calls that name different machines; a queued start overtaken by `stop.v1` is cancelled too.
@@ -212,35 +212,35 @@ The current specification remains the authority.
   startup sweep could not carry out is owed and blocks new runs on that machine until a drain
   carries it out.
 - `drain`: drain owed stops at startup, before each well-formed call and at `drain_interval`,
-  which the runtime sets to a nonzero duration. Both interval and tool calls use the instance
+  which the runtime sets to a nonzero duration. Both interval and tool calls use the object
   lock. Invalid arguments and extension errors reach no backend. Each stop intent is durably
   written before the backend effect; clearing it follows confirmed whole-tree termination.
   A held stop is carried out before any new run on that machine starts; a start held by
   this names the owed stop, and starts nothing. A runtime's contract must state this rule.
   On a provider of one machine, a single owed stop blocks every new run there. Stops held only
-  in memory also block the machine; another instance's stops owed on other machines do not.
+  in memory also block the machine; another object's stops owed on other machines do not.
   If the start's own owed stop cannot be carried out, the answer is unknown, beginning with
-  "run may still be running" and naming each of its owed stops with its instance ID and that
+  "run may still be running" and naming each of its owed stops with its object ID and that
   stop's machine hostname, including historical machines. When the start's own state is
-  unknown, the answer also names every other instance's owed stop on the call's machine.
-  Another instance's owed stop on that machine gives failed where the start's own state can
+  unknown, the answer also names every other object's owed stop on the call's machine.
+  Another object's owed stop on that machine gives failed where the start's own state can
   be read, else unknown. Both answers name the stop and machine and say that the start may
   be tried again once those stops are carried out. A repeated run that is already running still
   returns its held gate's URL. Stop intents are published in memory before storage or backend work,
   including intents that become durable, so admission sees stops published during its state
   lookup. A per-machine read-write lock coordinates this publication with admission checks
   before staging and immediately before start. A run is admitted only if, at the moment its
-  start begins, no other instance owes a stop on its machine. Starts share the read side;
+  start begins, no other object owes a stop on its machine. Starts share the read side;
   a stop publishes its obligation under the write side. A stop never waits on staging, only
   on the backend's start calls already in progress on its machine. A runtime's contract must
-  state these admission and stop-waiting rules. Admission never takes another instance's
+  state these admission and stop-waiting rules. Admission never takes another object's
   operation lock.
 - `inspect`: inspect every recorded machine for an ID and the call's machine. Report stopped
   only if all are known stopped; any uncertainty or owed stop gives unknown. Return the held
   gate's current URL wherever known. Backend state is authoritative rather than cached ledger
   state, and store/read failures produce a succeeded inspection of unknown.
 
-`drain_owed_stops` is public and needs no MCP server or instance registry. A runtime's external
+`drain_owed_stops` is public and needs no MCP server or object registry. A runtime's external
 mechanism calls it after the provider is retired. It returns the number of obligations cleared;
 individual unavailable stops remain owed. The runtime must ensure exclusive ownership: do not
 run a second drainer or server over the same backend/store simultaneously. The server's internal
@@ -261,7 +261,7 @@ replace labels for the same hostname, while distinct historical machines retain 
 staging, storage placement, confidential channels, process/container mechanisms, restart
 configuration and the external retirement drainer belong to each runtime's contract.
 
-The only durable fields are instance, machine, original provider configuration/revision, state
+The only durable fields are object, machine, original provider configuration/revision, state
 and owed-stop flag. The ledger never holds an item, ordinary/secret environment, arguments,
 identity, URL or staged material. The kit writes no log lines. A gate's in-memory URL belongs
 to that gate and is not persisted.
@@ -271,7 +271,7 @@ reports `run.v2 item must be a command item with a relative program that states 
 A selected `program` that starts with `/` or has a `..` segment reports
 `run.v2 program must be a relative path inside the archive`. Valid calls use the same drain,
 repeat, owed-stop, admission and gate policies as `run.v1`. The runtime is responsible for
-checking the archive on the node before each unpacking (PRV-019). For `run.v1` the kit ignores
+checking the archive on the node before each unpacking (INST-004). For `run.v1` the kit ignores
 any `program` or `archive` arguments. Neither member enters the run ledger.
 
 ## Schema copies and checks

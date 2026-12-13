@@ -24,32 +24,32 @@
 # a string is a literal, which SEC-001 rejects.
 #
 # The resolved form. Where a
-# value is a reference, the instance stores `{kind: <Kind>, id: <ID>}` in its place when it
+# value is a reference, the object stores `{kind: <Kind>, id: <ID>}` in its place when it
 # is made (OBJ-009, OBJ-021), with the kind and the ID of the object the reference resolved
 # to. Every schema below accepts that form as its last branch, with the kinds it accepts, so
-# the stored configuration still satisfies the schema of the type that INS-014 checked it
-# against. Only the engine writes the form. An implementation receives it in its
+# the stored configuration still satisfies the schema of the type that TPL-114 checked it
+# against. Only the controller writes the form. An implementation receives it in its
 # `arguments`, in the filters it is sent and in the configuration that every request to
 # it carries (IFC-006), and `inspect.v1` shows it under `declared`.
 # A reference to the Resource of a Pool's entry, in either of its two forms, is stored as
 # `{kind: Resource, id: <ID>}`.
 #
-# Not expressed here, and checked by the engine: that the object exists (OBJ-008, OBJ-009),
-# that it is a template or an instance as the place expects (OBJ-007), and that
+# Not expressed here, and checked by the controller: that the object exists (OBJ-008, OBJ-009),
+# that it is a template or an object as the place expects (OBJ-007), and that
 # `{entry: name}` is written inside an entry of a Pool template and names another entry of
 # the same Pool. Written anywhere else it is rejected (POOL-005). These schemas accept it
 # wherever a Resource is accepted, because an entry's argument is checked against the
 # schema of the Resource template's input. Nor do they express that a document or a request
 # never writes the resolved form: a submitted document that writes `{kind, id}` is rejected
-# by the engine (OBJ-009), and a request that an actor makes on its own behalf names an
+# by the controller (OBJ-009), and a request that an actor makes on its own behalf names an
 # object by a reference and never by an ID, so one that holds the form reports invalid
-# (LIF-031). An onward request may hold it, because the engine handed it to the instance that
+# (LIF-031). An onward request may hold it, because the controller handed it to the object that
 # sends it.
 #
 # Where `secret-reference.v1` may stand in a schema is not expressed here either: only as the
 # schema of a place, as the `items` of a list, or beside `{type: null}` under `anyOf` or
 # `oneOf` (SEC-001), which tools/check_schemas.py applies itself. That a secret reference
-# resolves to a Resource whose type offers `secret-provider.v1` is the engine's (SEC-002).
+# resolves to a Resource whose type offers `secret.v1` is the controller's (SEC-002).
 # Standing: draft specification; see spec/README.md for status and coverage.
 #
 # This file carries no change narrative; the reasons are in the records listed in spec/README.md, 'Where the reasons are'.
@@ -60,8 +60,8 @@ metadata:
   name: entry-reference.v1
   description: >-
     One entry's reference to another entry of the same Pool template. It resolves to the
-    Resource instantiated from that entry. The engine stores `{kind: Resource, id}` in its
-    place, the resolved form, which only the engine writes.
+    Resource instantiated from that entry. The controller stores `{kind: Resource, id}` in its
+    place, the resolved form, which only the controller writes.
 spec:
   anyOf:
     - type: object
@@ -82,8 +82,8 @@ metadata:
   name: pool-entry-reference.v1
   description: >-
     A reference, from outside a Pool's template, to the Resource of one of that Pool's
-    entries. It resolves to the Resource of that entry that is not retired. The engine stores
-    `{kind: Resource, id}` in its place, the resolved form, which only the engine writes.
+    entries. It resolves to the Resource of that entry that is not retired. The controller stores
+    `{kind: Resource, id}` in its place, the resolved form, which only the controller writes.
 spec:
   anyOf:
     - type: object
@@ -105,8 +105,8 @@ kind: Schema
 metadata:
   name: reference.v1
   description: >-
-    A reference to an object of any family, written with its kind. The engine stores `{kind, id}`
-    in its place, the resolved form, which only the engine writes.
+    A reference to an object of any family, written with its kind. The controller stores `{kind, id}`
+    in its place, the resolved form, which only the controller writes.
 spec:
   anyOf:
   - type: object
@@ -149,8 +149,8 @@ kind: Schema
 metadata:
   name: interface-reference.v1
   description: >-
-    A reference to an Interface. The name alone, or the kind and the name. The engine stores
-    `{kind: Interface, id}` in its place, the resolved form, which only the engine writes.
+    A reference to an Interface. The name alone, or the kind and the name. The controller stores
+    `{kind: Interface, id}` in its place, the resolved form, which only the controller writes.
 spec:
   anyOf:
     - $ref: github.com/shrav-k/conduit/core#name.v1
@@ -172,8 +172,8 @@ kind: Schema
 metadata:
   name: agent-reference.v1
   description: >-
-    A reference to an Agent. The name alone, or the kind and the name. The engine stores
-    `{kind: Agent, id}` in its place, the resolved form, which only the engine writes.
+    A reference to an Agent. The name alone, or the kind and the name. The controller stores
+    `{kind: Agent, id}` in its place, the resolved form, which only the controller writes.
 spec:
   anyOf:
     - $ref: github.com/shrav-k/conduit/core#name.v1
@@ -197,8 +197,8 @@ metadata:
   description: >-
     A reference to a Resource. The name alone, the kind and the name, or one of the two forms
     that name the Resource of a Pool's entry. A node is a Resource and is referred to in
-    this way. The engine stores `{kind: Resource, id}` in its place, the resolved form, which
-    only the engine writes.
+    this way. The controller stores `{kind: Resource, id}` in its place, the resolved form, which
+    only the controller writes.
 spec:
   anyOf:
     - $ref: github.com/shrav-k/conduit/core#name.v1
@@ -222,8 +222,8 @@ kind: Schema
 metadata:
   name: pool-reference.v1
   description: >-
-    A reference to a Pool. The name alone, or the kind and the name. The engine stores
-    `{kind: Pool, id}` in its place, the resolved form, which only the engine writes.
+    A reference to a Pool. The name alone, or the kind and the name. The controller stores
+    `{kind: Pool, id}` in its place, the resolved form, which only the controller writes.
 spec:
   anyOf:
     - $ref: github.com/shrav-k/conduit/core#name.v1
@@ -245,8 +245,8 @@ kind: Schema
 metadata:
   name: conduit-reference.v1
   description: >-
-    A reference to a Conduit. The name alone, or the kind and the name. The engine stores
-    `{kind: Conduit, id}` in its place, the resolved form, which only the engine writes.
+    A reference to a Conduit. The name alone, or the kind and the name. The controller stores
+    `{kind: Conduit, id}` in its place, the resolved form, which only the controller writes.
 spec:
   anyOf:
     - $ref: github.com/shrav-k/conduit/core#name.v1
@@ -269,7 +269,7 @@ metadata:
   name: actor-reference.v1
   description: >-
     A reference to an actor, which is an Interface or an Agent, written with its kind. The
-    engine stores `{kind, id}` in its place, the resolved form, which only the engine writes.
+    controller stores `{kind, id}` in its place, the resolved form, which only the controller writes.
 spec:
   anyOf:
     - type: object
@@ -290,9 +290,9 @@ kind: Schema
 metadata:
   name: consumer-reference.v1
   description: >-
-    A reference to an instance that may be the consumer of a Conduit: an Interface, an Agent or
-    a Resource, written with its kind. The engine stores `{kind, id}` in its place, the
-    resolved form, which only the engine writes.
+    A reference to an object that may be the consumer of a Conduit: an Interface, an Agent or
+    a Resource, written with its kind. The controller stores `{kind, id}` in its place, the
+    resolved form, which only the controller writes.
 spec:
   anyOf:
     - type: object
@@ -315,9 +315,9 @@ kind: Schema
 metadata:
   name: target-reference.v1
   description: >-
-    A reference to an instance that may be the target of a Conduit: an Interface, an Agent, a Resource,
-    a Pool or a Fleet, written with its kind. The engine stores `{kind, id}` in its place, the resolved
-    form, which only the engine writes.
+    A reference to an object that may be the target of a Conduit: an Interface, an Agent, a Resource,
+    a Pool or a Fleet, written with its kind. The controller stores `{kind, id}` in its place, the resolved
+    form, which only the controller writes.
 spec:
   anyOf:
   - type: object
@@ -359,10 +359,10 @@ metadata:
   name: secret-reference.v1
   description: >-
     A secret reference: a reference to a secret Resource, a Resource whose type offers
-    `secret-provider.v1`, written with its kind or as one of the two forms that name the
+    `secret.v1`, written with its kind or as one of the two forms that name the
     Resource of a Pool's entry, and never as a bare name. A place that this schema governs
-    holds the reference and never the secret itself. The engine stores
-    `{kind: Resource, id}` in its place, the resolved form, which only the engine writes.
+    holds the reference and never the secret itself. The controller stores
+    `{kind: Resource, id}` in its place, the resolved form, which only the controller writes.
 spec:
   anyOf:
     - type: object
@@ -386,7 +386,7 @@ metadata:
   name: fleet-reference.v1
   description: >-
     A reference to an Agent's owning Fleet (FLEET-002, OBJ-006). The name alone, kind and name, or
-    the resolved kind and ID; only the engine writes the resolved form.
+    the resolved kind and ID; only the controller writes the resolved form.
 spec:
   anyOf:
   - $ref: github.com/shrav-k/conduit/core#name.v1

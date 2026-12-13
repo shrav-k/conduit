@@ -5,7 +5,7 @@
     "interface"
   ],
   "promises": [
-    "PND-010",
+    "LGN-004",
     "IFC-049"
   ],
   "title": "Match the sign-in hook's URL to exactly one stated login and the asked-for one, and end sign-in failed under IFC-049 on a URL that does not match",
@@ -525,12 +525,12 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "group.set-up.v1",
           "arguments": {
-            "instance": {
+            "object": {
               "kind": "Agent",
               "name": "signed"
             }
@@ -914,7 +914,7 @@
             "call": {
               "params": {
                 "_meta": {
-                  "io.github.shrav-k.conduit/operation": "@core#account-hook.v1",
+                  "io.github.shrav-k.conduit/operation": "@core#model-account-hook.v1",
                   "io.github.shrav-k.conduit/caller": "00000000-0000-4000-8000-000000000005",
                   "io.modelcontextprotocol/clientCapabilities": {
                     "extensions": {
@@ -1098,7 +1098,7 @@
             },
             "content": [],
             "structuredContent": {
-              "account": "primary-account"
+              "modelAccount": "primary-account"
             }
           }
         }
@@ -1258,12 +1258,12 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "group.sign-in.v1",
           "arguments": {
-            "instance": {
+            "object": {
               "kind": "Agent",
               "name": "signed"
             }
@@ -1338,7 +1338,7 @@
             "call": {
               "params": {
                 "_meta": {
-                  "io.github.shrav-k.conduit/operation": "@core#account-hook.v1",
+                  "io.github.shrav-k.conduit/operation": "@core#model-account-hook.v1",
                   "io.github.shrav-k.conduit/caller": "00000000-0000-4000-8000-000000000005",
                   "io.modelcontextprotocol/clientCapabilities": {
                     "extensions": {
@@ -1522,7 +1522,7 @@
             },
             "content": [],
             "structuredContent": {
-              "account": null
+              "modelAccount": null
             }
           }
         }
@@ -1954,7 +1954,7 @@
         "invocation": "$signin1",
         "attempt": 1,
         "identity": {
-          "kind": "instance",
+          "kind": "object",
           "id": "00000000-0000-4000-8000-000000000005"
         },
         "responses": {
@@ -1974,7 +1974,7 @@
           "structuredContent": {
             "diagnostics": [
               {
-                "ruleId": "PND-010",
+                "ruleId": "LGN-004",
                 "level": "error"
               }
             ]
@@ -2129,12 +2129,12 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "group.sign-in.v1",
           "arguments": {
-            "instance": {
+            "object": {
               "kind": "Agent",
               "name": "signed"
             }
@@ -2209,7 +2209,7 @@
             "call": {
               "params": {
                 "_meta": {
-                  "io.github.shrav-k.conduit/operation": "@core#account-hook.v1",
+                  "io.github.shrav-k.conduit/operation": "@core#model-account-hook.v1",
                   "io.github.shrav-k.conduit/caller": "00000000-0000-4000-8000-000000000005",
                   "io.modelcontextprotocol/clientCapabilities": {
                     "extensions": {
@@ -2393,7 +2393,7 @@
             },
             "content": [],
             "structuredContent": {
-              "account": null
+              "modelAccount": null
             }
           }
         }
@@ -2823,12 +2823,12 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "group.sign-in.v1",
           "arguments": {
-            "instance": {
+            "object": {
               "kind": "Agent",
               "name": "signed"
             }
@@ -2906,7 +2906,7 @@
             "call": {
               "params": {
                 "_meta": {
-                  "io.github.shrav-k.conduit/operation": "@core#account-hook.v1",
+                  "io.github.shrav-k.conduit/operation": "@core#model-account-hook.v1",
                   "io.github.shrav-k.conduit/caller": "00000000-0000-4000-8000-000000000005",
                   "io.modelcontextprotocol/clientCapabilities": {
                     "extensions": {
@@ -3090,7 +3090,7 @@
             },
             "content": [],
             "structuredContent": {
-              "account": null
+              "modelAccount": null
             }
           }
         }
@@ -3522,12 +3522,12 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "group.sign-in.v1",
           "arguments": {
-            "instance": {
+            "object": {
               "kind": "Agent",
               "name": "signed"
             }
@@ -3605,7 +3605,7 @@
             "call": {
               "params": {
                 "_meta": {
-                  "io.github.shrav-k.conduit/operation": "@core#account-hook.v1",
+                  "io.github.shrav-k.conduit/operation": "@core#model-account-hook.v1",
                   "io.github.shrav-k.conduit/caller": "00000000-0000-4000-8000-000000000005",
                   "io.modelcontextprotocol/clientCapabilities": {
                     "extensions": {
@@ -3789,7 +3789,7 @@
             },
             "content": [],
             "structuredContent": {
-              "account": null
+              "modelAccount": null
             }
           }
         }
@@ -4223,7 +4223,7 @@
         "invocation": "$signin4",
         "attempt": 1,
         "identity": {
-          "kind": "instance",
+          "kind": "object",
           "id": "00000000-0000-4000-8000-000000000005"
         },
         "responses": {
@@ -4243,7 +4243,7 @@
           "structuredContent": {
             "diagnostics": [
               {
-                "ruleId": "PND-010",
+                "ruleId": "LGN-004",
                 "level": "error"
               }
             ]
@@ -4398,12 +4398,12 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "group.sign-in.v1",
           "arguments": {
-            "instance": {
+            "object": {
               "kind": "Agent",
               "name": "signed"
             }
@@ -4478,7 +4478,7 @@
             "call": {
               "params": {
                 "_meta": {
-                  "io.github.shrav-k.conduit/operation": "@core#account-hook.v1",
+                  "io.github.shrav-k.conduit/operation": "@core#model-account-hook.v1",
                   "io.github.shrav-k.conduit/caller": "00000000-0000-4000-8000-000000000005",
                   "io.modelcontextprotocol/clientCapabilities": {
                     "extensions": {
@@ -4662,7 +4662,7 @@
             },
             "content": [],
             "structuredContent": {
-              "account": null
+              "modelAccount": null
             }
           }
         }
@@ -5092,12 +5092,12 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "group.sign-in.v1",
           "arguments": {
-            "instance": {
+            "object": {
               "kind": "Agent",
               "name": "signed"
             }
@@ -5172,7 +5172,7 @@
             "call": {
               "params": {
                 "_meta": {
-                  "io.github.shrav-k.conduit/operation": "@core#account-hook.v1",
+                  "io.github.shrav-k.conduit/operation": "@core#model-account-hook.v1",
                   "io.github.shrav-k.conduit/caller": "00000000-0000-4000-8000-000000000005",
                   "io.modelcontextprotocol/clientCapabilities": {
                     "extensions": {
@@ -5356,7 +5356,7 @@
             },
             "content": [],
             "structuredContent": {
-              "account": null
+              "modelAccount": null
             }
           }
         }

@@ -13,9 +13,9 @@ exports:
 - claude-code.v3
 - claude-code.v4
 - claude-code.v5
-- set-admission.v1
-- admission-controls.v1
-- admission
+- set-guard.v1
+- guard-controls.v1
+- guard
 - account-home.v2
 implementations:
   wrapper:
@@ -30,7 +30,7 @@ implementations:
       '#turn.v1': turn
       '#new-conversation.v1': new-conversation
   wrapper-v2:
-    implements: ['#turn.v1', '#new-conversation.v1', 'github.com/shrav-k/conduit/core#retire-hook.v1', 'github.com/shrav-k/conduit/core#account-hook.v1', 'github.com/shrav-k/conduit/core#sign-out-hook.v1', 'github.com/shrav-k/conduit/core#sign-in-hook.v1']
+    implements: ['#turn.v1', '#new-conversation.v1', 'github.com/shrav-k/conduit/core#retire-hook.v1', 'github.com/shrav-k/conduit/core#model-account-hook.v1', 'github.com/shrav-k/conduit/core#sign-out-hook.v1', 'github.com/shrav-k/conduit/core#sign-in-hook.v1']
     command: [bin/agent-claude-code]
     environment:
       AGENT_DIRECTORY: /directory
@@ -44,39 +44,39 @@ implementations:
       '#turn.v1': turn
       '#new-conversation.v1': new-conversation
       'github.com/shrav-k/conduit/core#retire-hook.v1': retire
-      'github.com/shrav-k/conduit/core#account-hook.v1': account
+      'github.com/shrav-k/conduit/core#model-account-hook.v1': account
       'github.com/shrav-k/conduit/core#sign-out-hook.v1': sign-out
       'github.com/shrav-k/conduit/core#sign-in-hook.v1': sign-in
   login:
     implements:
     - 'github.com/shrav-k/conduit/core#sign-in-hook.v1'
-    - 'github.com/shrav-k/conduit/core#account-hook.v1'
+    - 'github.com/shrav-k/conduit/core#model-account-hook.v1'
     - 'github.com/shrav-k/conduit/core#sign-out-hook.v1'
     - 'github.com/shrav-k/conduit/core#retire-hook.v1'
     command: [bin/agent-claude-code, --login-resource]
     plain: true
     tools:
       'github.com/shrav-k/conduit/core#sign-in-hook.v1': sign-in
-      'github.com/shrav-k/conduit/core#account-hook.v1': account
+      'github.com/shrav-k/conduit/core#model-account-hook.v1': account
       'github.com/shrav-k/conduit/core#sign-out-hook.v1': sign-out
       'github.com/shrav-k/conduit/core#retire-hook.v1': retire
   login-v2:
     implements:
     - 'github.com/shrav-k/conduit/core#sign-in-hook.v1'
-    - 'github.com/shrav-k/conduit/core#account-hook.v1'
+    - 'github.com/shrav-k/conduit/core#model-account-hook.v1'
     - 'github.com/shrav-k/conduit/core#sign-out-hook.v1'
     - 'github.com/shrav-k/conduit/core#retire-hook.v1'
-    - 'github.com/shrav-k/conduit/core#admission-hook.v1'
-    - '#set-admission.v1'
-    command: [bin/agent-claude-code, --admission-login-resource]
+    - 'github.com/shrav-k/conduit/core#guard-hook.v1'
+    - '#set-guard.v1'
+    command: [bin/agent-claude-code, --guard-login-resource]
     plain: true
     tools:
       'github.com/shrav-k/conduit/core#sign-in-hook.v1': sign-in
-      'github.com/shrav-k/conduit/core#account-hook.v1': account
+      'github.com/shrav-k/conduit/core#model-account-hook.v1': account
       'github.com/shrav-k/conduit/core#sign-out-hook.v1': sign-out
       'github.com/shrav-k/conduit/core#retire-hook.v1': retire
-      'github.com/shrav-k/conduit/core#admission-hook.v1': admission
-      '#set-admission.v1': set-admission
+      'github.com/shrav-k/conduit/core#guard-hook.v1': guard
+      '#set-guard.v1': set-guard
   wrapper-v3:
     implements:
     - '#turn.v1'

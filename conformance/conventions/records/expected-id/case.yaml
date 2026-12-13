@@ -6,7 +6,6 @@
     "interface"
   ],
   "promises": [
-    "LIF-037",
     "ACC-033",
     "OPS-023",
     "OBJ-010",
@@ -350,7 +349,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000900"
           },
           "tool": "management.inspect.v1",
@@ -443,12 +442,12 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000900"
           },
           "tool": "pool.set-up.v1",
           "arguments": {
-            "instance": {
+            "object": {
               "kind": "Resource",
               "name": "old"
             },
@@ -546,7 +545,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "management.inspect.v1",
@@ -657,7 +656,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000900"
           },
           "tool": "pool.inspect.v1",
@@ -782,7 +781,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "management.inspect.v1",
@@ -807,7 +806,7 @@
               {
                 "ruleId": "OPS-029",
                 "message": {
-                  "text": "Resource/missing does not exist. A closed Conduit and a removed instance no longer exist."
+                  "text": "Resource/missing does not exist. A closed Conduit and a removed object no longer exist."
                 }
               }
             ]
@@ -904,7 +903,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000900"
           },
           "tool": "pool.inspect.v1",
@@ -1028,7 +1027,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "management.inspect.v1",
@@ -1052,7 +1051,7 @@
               {
                 "ruleId": "OPS-029",
                 "message": {
-                  "text": "Resource/missing does not exist. A closed Conduit and a removed instance no longer exist."
+                  "text": "Resource/missing does not exist. A closed Conduit and a removed object no longer exist."
                 }
               }
             ]
@@ -1129,7 +1128,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000100101"
           },
           "tool": "pool.inspect.v1",
@@ -1220,7 +1219,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000900"
           },
           "tool": "pool.inspect.v1",

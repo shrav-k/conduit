@@ -1,0 +1,1 @@
+- Changed: the package uses controller and the renamed promise IDs (D-14, D-50).

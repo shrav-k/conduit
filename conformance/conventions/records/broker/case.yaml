@@ -11,7 +11,7 @@
     "ACC-017",
     "ACC-015",
     "IFC-020",
-    "INS-016"
+    "TPL-116"
   ],
   "profile": "first-build",
   "initial": {
@@ -319,7 +319,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000900"
           },
           "tool": "management.register.v1",
@@ -335,7 +335,7 @@
                   "kind": "Resource",
                   "name": "worker"
                 },
-                "owner": "system"
+                "owner": "core"
               }
             ]
           }
@@ -534,7 +534,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000100101"
           },
           "tool": "management.register.v1",
@@ -550,7 +550,7 @@
                   "kind": "Resource",
                   "name": "worker"
                 },
-                "owner": "system"
+                "owner": "core"
               }
             ]
           },

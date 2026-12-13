@@ -1,0 +1,8 @@
+name: secrets-keychain
+kind: package
+owner: packages
+status: partial
+provides:
+- example.org/conduit/secrets-keychain
+dependsOn:
+- core-package

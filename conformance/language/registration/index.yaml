@@ -1,13 +1,6 @@
 {
   "cases": [
     {
-      "id": "registration-admission-checks",
-      "case": "language/registration/admission-checks/case.yaml",
-      "promises": [
-        "CTR-015"
-      ]
-    },
-    {
       "id": "registration-agent-v2-account-binding",
       "case": "language/registration/agent-v2-account-binding/case.yaml",
       "promises": [
@@ -25,7 +18,7 @@
       "id": "registration-agent-v2-packages",
       "case": "language/registration/agent-v2-packages/case.yaml",
       "promises": [
-        "CTR-013",
+        "LGN-001",
         "PKG-020"
       ]
     },
@@ -33,9 +26,9 @@
       "id": "registration-argument-map-default",
       "case": "language/registration/argument-map-default/case.yaml",
       "promises": [
-        "INS-006",
-        "INS-007",
-        "INS-019"
+        "TPL-106",
+        "TPL-107",
+        "TPL-119"
       ],
       "safety_rows": [
         "registration"
@@ -45,8 +38,8 @@
       "id": "registration-argument-overrides",
       "case": "language/registration/argument-overrides/case.yaml",
       "promises": [
-        "INS-006",
-        "INS-019"
+        "TPL-106",
+        "TPL-119"
       ],
       "safety_rows": [
         "registration"
@@ -56,9 +49,9 @@
       "id": "registration-arguments-default",
       "case": "language/registration/arguments-default/case.yaml",
       "promises": [
-        "INS-007",
-        "INS-019",
-        "INS-024"
+        "TPL-107",
+        "TPL-119",
+        "TPL-124"
       ],
       "safety_rows": [
         "registration"
@@ -68,7 +61,7 @@
       "id": "registration-arguments-invalid",
       "case": "language/registration/arguments-invalid/case.yaml",
       "promises": [
-        "INS-005",
+        "TPL-105",
         "SUB-003"
       ],
       "safety_rows": [
@@ -79,8 +72,8 @@
       "id": "registration-arguments-null",
       "case": "language/registration/arguments-null/case.yaml",
       "promises": [
-        "INS-009",
-        "INS-005"
+        "TPL-109",
+        "TPL-105"
       ],
       "safety_rows": [
         "registration"
@@ -90,8 +83,8 @@
       "id": "registration-arguments-optional",
       "case": "language/registration/arguments-optional/case.yaml",
       "promises": [
-        "INS-008",
-        "INS-019"
+        "TPL-108",
+        "TPL-119"
       ],
       "safety_rows": [
         "registration"
@@ -101,8 +94,8 @@
       "id": "registration-arguments-relative",
       "case": "language/registration/arguments-relative/case.yaml",
       "promises": [
-        "INS-006",
-        "INS-018"
+        "TPL-106",
+        "TPL-118"
       ],
       "safety_rows": [
         "registration"
@@ -112,7 +105,7 @@
       "id": "registration-arguments-required",
       "case": "language/registration/arguments-required/case.yaml",
       "promises": [
-        "INS-004",
+        "TPL-104",
         "SUB-003"
       ],
       "safety_rows": [
@@ -123,7 +116,7 @@
       "id": "registration-arguments-unknown",
       "case": "language/registration/arguments-unknown/case.yaml",
       "promises": [
-        "INS-003",
+        "TPL-103",
         "SUB-003"
       ],
       "safety_rows": [
@@ -134,7 +127,7 @@
       "id": "registration-config-invalid",
       "case": "language/registration/config-invalid/case.yaml",
       "promises": [
-        "INS-014",
+        "TPL-114",
         "SUB-003"
       ],
       "safety_rows": [
@@ -145,8 +138,8 @@
       "id": "registration-config-standard-defaults",
       "case": "language/registration/config-standard-defaults/case.yaml",
       "promises": [
-        "INS-012",
-        "PLC-005"
+        "TPL-112",
+        "MCH-002"
       ],
       "safety_rows": [
         "registration"
@@ -167,7 +160,7 @@
       "id": "registration-destination-overlap",
       "case": "language/registration/destination-overlap/case.yaml",
       "promises": [
-        "INS-010",
+        "TPL-110",
         "SUB-003"
       ],
       "safety_rows": [
@@ -178,7 +171,7 @@
       "id": "registration-destination-parent",
       "case": "language/registration/destination-parent/case.yaml",
       "promises": [
-        "INS-011",
+        "TPL-111",
         "SUB-003"
       ],
       "safety_rows": [
@@ -200,7 +193,6 @@
       "id": "registration-entry-active-replacement",
       "case": "language/registration/entry-active-replacement/case.yaml",
       "promises": [
-        "POOL-014",
         "OBJ-009"
       ],
       "safety_rows": [
@@ -211,8 +203,7 @@
       "id": "registration-entry-placement-retained",
       "case": "language/registration/entry-placement-retained/case.yaml",
       "promises": [
-        "OBJ-009",
-        "POOL-016"
+        "OBJ-009"
       ],
       "safety_rows": [
         "registration"
@@ -222,7 +213,6 @@
       "id": "registration-entry-retired-only",
       "case": "language/registration/entry-retired-only/case.yaml",
       "promises": [
-        "POOL-014",
         "OBJ-009"
       ],
       "safety_rows": [
@@ -234,7 +224,6 @@
       "case": "language/registration/entry-runtime-retained/case.yaml",
       "promises": [
         "OBJ-009",
-        "POOL-009",
         "PRV-006"
       ],
       "safety_rows": [
@@ -258,9 +247,9 @@
       "case": "language/registration/frozen-template/case.yaml",
       "promises": [
         "NAM-010",
-        "INS-020",
+        "TPL-120",
         "SUB-008",
-        "INS-009"
+        "TPL-109"
       ],
       "safety_rows": [
         "registration"
@@ -271,7 +260,25 @@
       "case": "language/registration/generated-collision/case.yaml",
       "promises": [
         "OBJ-003",
-        "INS-016"
+        "TPL-116"
+      ],
+      "safety_rows": [
+        "registration"
+      ]
+    },
+    {
+      "id": "registration-guard-checks",
+      "case": "language/registration/guard-checks/case.yaml",
+      "promises": [
+        "LGN-002"
+      ]
+    },
+    {
+      "id": "registration-implementation-controller",
+      "case": "language/registration/implementation-controller/case.yaml",
+      "promises": [
+        "TPL-003",
+        "SUB-003"
       ],
       "safety_rows": [
         "registration"
@@ -283,17 +290,6 @@
       "promises": [
         "TPL-004",
         "NAM-009"
-      ],
-      "safety_rows": [
-        "registration"
-      ]
-    },
-    {
-      "id": "registration-implementation-engine",
-      "case": "language/registration/implementation-engine/case.yaml",
-      "promises": [
-        "TPL-003",
-        "SUB-003"
       ],
       "safety_rows": [
         "registration"
@@ -361,13 +357,13 @@
         "SUB-002",
         "SUB-003",
         "SUB-006",
-        "INS-013",
-        "INS-016",
+        "TPL-113",
+        "TPL-116",
         "OBJ-003",
         "OBJ-009",
         "TPL-004",
         "NAM-009",
-        "PLC-001",
+        "MCH-001",
         "PLC-002",
         "POOL-001",
         "MAN-010",
@@ -382,7 +378,7 @@
       "id": "registration-login-place",
       "case": "language/registration/login-place/case.yaml",
       "promises": [
-        "CTR-013",
+        "LGN-001",
         "MAN-017"
       ]
     },
@@ -390,9 +386,9 @@
       "id": "registration-nested-reference-input",
       "case": "language/registration/nested-reference-input/case.yaml",
       "promises": [
-        "INS-006",
+        "TPL-106",
         "OBJ-009",
-        "INS-016"
+        "TPL-116"
       ],
       "safety_rows": [
         "registration"
@@ -413,8 +409,8 @@
       "id": "registration-operations-input-accepted",
       "case": "language/registration/operations-input-accepted/case.yaml",
       "promises": [
-        "INS-023",
-        "INS-012"
+        "TPL-123",
+        "TPL-112"
       ],
       "safety_rows": [
         "registration"
@@ -424,8 +420,8 @@
       "id": "registration-operations-input-rejected",
       "case": "language/registration/operations-input-rejected/case.yaml",
       "promises": [
-        "INS-023",
-        "INS-012"
+        "TPL-123",
+        "TPL-112"
       ],
       "safety_rows": [
         "registration"
@@ -469,7 +465,7 @@
       "id": "registration-placement-explicit",
       "case": "language/registration/placement-explicit/case.yaml",
       "promises": [
-        "PLC-001"
+        "MCH-001"
       ],
       "safety_rows": [
         "registration"
@@ -479,8 +475,8 @@
       "id": "registration-placement-label-darwin",
       "case": "language/registration/placement-label-darwin/case.yaml",
       "promises": [
-        "PLC-007",
-        "INS-016"
+        "MCH-004",
+        "TPL-116"
       ],
       "safety_rows": [
         "registration"
@@ -490,7 +486,7 @@
       "id": "registration-placement-label-linux",
       "case": "language/registration/placement-label-linux/case.yaml",
       "promises": [
-        "PLC-007",
+        "MCH-004",
         "SUB-003"
       ],
       "safety_rows": [
@@ -501,7 +497,7 @@
       "id": "registration-placement-not-node",
       "case": "language/registration/placement-not-node/case.yaml",
       "promises": [
-        "PLC-001",
+        "MCH-001",
         "SUB-003"
       ],
       "safety_rows": [
@@ -512,7 +508,7 @@
       "id": "registration-placement-platforms",
       "case": "language/registration/placement-platforms/case.yaml",
       "promises": [
-        "PLC-007",
+        "MCH-004",
         "PKG-019"
       ]
     },
@@ -520,7 +516,7 @@
       "id": "registration-placement-retired",
       "case": "language/registration/placement-retired/case.yaml",
       "promises": [
-        "PLC-018",
+        "MCH-008",
         "SUB-003"
       ],
       "safety_rows": [
@@ -531,8 +527,7 @@
       "id": "registration-pool-entries",
       "case": "language/registration/pool-entries/case.yaml",
       "promises": [
-        "POOL-002",
-        "INS-016",
+        "TPL-116",
         "OBJ-003"
       ],
       "safety_rows": [
@@ -629,11 +624,10 @@
       "id": "registration-replacement-checks",
       "case": "language/registration/replacement-checks/case.yaml",
       "promises": [
-        "LIF-009",
-        "INS-013",
+        "TPL-113",
         "OBJ-009",
-        "INS-003",
-        "INS-005",
+        "TPL-103",
+        "TPL-105",
         "OBJ-023"
       ]
     },
@@ -641,9 +635,8 @@
       "id": "registration-replacement-sources",
       "case": "language/registration/replacement-sources/case.yaml",
       "promises": [
-        "LIF-009",
-        "INS-013",
-        "INS-017",
+        "TPL-113",
+        "TPL-117",
         "OBJ-010"
       ]
     },
@@ -651,7 +644,7 @@
       "id": "registration-requirement-authored-id",
       "case": "language/registration/requirement-authored-id/case.yaml",
       "promises": [
-        "NAM-019",
+        "CON-033",
         "OBJ-009"
       ],
       "safety_rows": [
@@ -662,7 +655,7 @@
       "id": "registration-requirement-bound",
       "case": "language/registration/requirement-bound/case.yaml",
       "promises": [
-        "NAM-019",
+        "CON-033",
         "OBJ-009",
         "OBJ-021"
       ],
@@ -674,7 +667,7 @@
       "id": "registration-requirement-contract-context",
       "case": "language/registration/requirement-contract-context/case.yaml",
       "promises": [
-        "NAM-019",
+        "CON-033",
         "OBJ-009",
         "OBJ-021"
       ],
@@ -686,8 +679,8 @@
       "id": "registration-requirement-invalid",
       "case": "language/registration/requirement-invalid/case.yaml",
       "promises": [
-        "NAM-019",
-        "INS-005"
+        "CON-033",
+        "TPL-105"
       ],
       "safety_rows": [
         "registration"
@@ -697,7 +690,7 @@
       "id": "registration-requirement-missing",
       "case": "language/registration/requirement-missing/case.yaml",
       "promises": [
-        "NAM-019",
+        "CON-033",
         "OBJ-009"
       ],
       "safety_rows": [
@@ -708,8 +701,8 @@
       "id": "registration-requirement-required",
       "case": "language/registration/requirement-required/case.yaml",
       "promises": [
-        "NAM-019",
-        "INS-004"
+        "CON-033",
+        "TPL-104"
       ],
       "safety_rows": [
         "registration"
@@ -719,7 +712,7 @@
       "id": "registration-requirement-schema-default",
       "case": "language/registration/requirement-schema-default/case.yaml",
       "promises": [
-        "NAM-019",
+        "CON-033",
         "SCH-009",
         "OBJ-009"
       ],
@@ -731,8 +724,8 @@
       "id": "registration-requirement-unknown",
       "case": "language/registration/requirement-unknown/case.yaml",
       "promises": [
-        "NAM-019",
-        "INS-003"
+        "CON-033",
+        "TPL-103"
       ],
       "safety_rows": [
         "registration"
@@ -812,13 +805,13 @@
         "SUB-002",
         "SUB-003",
         "SUB-006",
-        "INS-013",
-        "INS-016",
+        "TPL-113",
+        "TPL-116",
         "OBJ-003",
         "OBJ-009",
         "TPL-004",
         "NAM-009",
-        "PLC-001",
+        "MCH-001",
         "PLC-002",
         "POOL-001"
       ],
@@ -831,7 +824,7 @@
       "case": "language/registration/s1-atomic-rejection/case.yaml",
       "promises": [
         "SUB-003",
-        "INS-004"
+        "TPL-104"
       ],
       "safety_rows": [
         "registration"
@@ -845,13 +838,13 @@
         "SUB-002",
         "SUB-003",
         "SUB-006",
-        "INS-013",
-        "INS-016",
+        "TPL-113",
+        "TPL-116",
         "OBJ-003",
         "OBJ-009",
         "TPL-004",
         "NAM-009",
-        "PLC-001",
+        "MCH-001",
         "PLC-002",
         "POOL-001"
       ],
@@ -865,7 +858,7 @@
       "promises": [
         "SUB-001",
         "SUB-003",
-        "INS-004"
+        "TPL-104"
       ],
       "safety_rows": [
         "registration"
@@ -879,13 +872,13 @@
         "SUB-002",
         "SUB-003",
         "SUB-006",
-        "INS-013",
-        "INS-016",
+        "TPL-113",
+        "TPL-116",
         "OBJ-003",
         "OBJ-009",
         "TPL-004",
         "NAM-009",
-        "PLC-001",
+        "MCH-001",
         "PLC-002",
         "POOL-001"
       ],
@@ -948,7 +941,6 @@
       "case": "language/registration/template-entry-missing/case.yaml",
       "promises": [
         "OBJ-008",
-        "POOL-005",
         "OBJ-009"
       ],
       "safety_rows": [
@@ -960,7 +952,6 @@
       "case": "language/registration/template-entry-reference/case.yaml",
       "promises": [
         "OBJ-008",
-        "POOL-005",
         "OBJ-009"
       ],
       "safety_rows": [
@@ -971,7 +962,7 @@
       "id": "registration-template-family",
       "case": "language/registration/template-family/case.yaml",
       "promises": [
-        "INS-002",
+        "TPL-102",
         "SUB-003"
       ],
       "safety_rows": [
@@ -982,7 +973,7 @@
       "id": "registration-template-kind-name",
       "case": "language/registration/template-kind-name/case.yaml",
       "promises": [
-        "INS-025"
+        "TPL-125"
       ],
       "safety_rows": [
         "registration"
@@ -992,7 +983,7 @@
       "id": "registration-template-missing",
       "case": "language/registration/template-missing/case.yaml",
       "promises": [
-        "INS-002",
+        "TPL-102",
         "SUB-003"
       ],
       "safety_rows": [
@@ -1023,7 +1014,7 @@
       "id": "registration-template-project-local",
       "case": "language/registration/template-project-local/case.yaml",
       "promises": [
-        "INS-025",
+        "TPL-125",
         "SUB-002"
       ],
       "safety_rows": [
@@ -1044,8 +1035,8 @@
       "id": "registration-type-default",
       "case": "language/registration/type-default/case.yaml",
       "promises": [
-        "INS-019",
-        "INS-008"
+        "TPL-119",
+        "TPL-108"
       ],
       "safety_rows": [
         "registration"
@@ -1087,7 +1078,7 @@
       "promises": [
         "OBJ-009",
         "OBJ-021",
-        "INS-005"
+        "TPL-105"
       ]
     },
     {
@@ -1097,8 +1088,8 @@
         "OBJ-009",
         "OBJ-013",
         "OBJ-014",
-        "INS-004",
-        "INS-013"
+        "TPL-104",
+        "TPL-113"
       ]
     },
     {
@@ -1106,7 +1097,7 @@
       "case": "language/registration/values-unresolved/case.yaml",
       "promises": [
         "OBJ-009",
-        "INS-003"
+        "TPL-103"
       ]
     }
   ]

@@ -32,8 +32,8 @@ use tokio::{
 };
 use tokio_rustls::TlsConnector;
 use x509_parser::{extensions::GeneralName, prelude::parse_x509_certificate};
-const INSTANCE: &str = "spiffe://gate.test/conduit/instance/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
-const ENGINE: &str = "spiffe://gate.test/conduit/engine";
+const OBJECT: &str = "spiffe://gate.test/conduit/object/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+const CONTROLLER: &str = "spiffe://gate.test/conduit/controller";
 
 struct Fixture {
     identity: Identity,
@@ -41,7 +41,7 @@ struct Fixture {
     signing: SigningKey,
 }
 impl Fixture {
-    fn new(instance: &str) -> Self {
+    fn new(object: &str) -> Self {
         let mut root_params = CertificateParams::new(Vec::<String>::new()).unwrap();
         root_params.is_ca = IsCa::Ca(BasicConstraints::Unconstrained);
         root_params.key_usages = vec![KeyUsagePurpose::KeyCertSign, KeyUsagePurpose::CrlSign];
@@ -49,7 +49,7 @@ impl Fixture {
         let root = root_params.self_signed(&root_key).unwrap();
         let issuer = Issuer::from_params(&root_params, root_key);
         let mut params = CertificateParams::new(Vec::<String>::new()).unwrap();
-        params.subject_alt_names = vec![SanType::URI(instance.try_into().unwrap())];
+        params.subject_alt_names = vec![SanType::URI(object.try_into().unwrap())];
         params.key_usages = vec![KeyUsagePurpose::DigitalSignature];
         params.extended_key_usages = vec![
             ExtendedKeyUsagePurpose::ServerAuth,
@@ -64,7 +64,7 @@ impl Fixture {
         let run_token = sign(
             &signing,
             json!({"alg":"ES256","kid":"store"}),
-            json!({"sub":instance}),
+            json!({"sub":object}),
         );
         Self {
             identity: Identity {
@@ -74,7 +74,7 @@ impl Fixture {
                     ("tls.key".into(), key.serialize_pem()),
                     ("ca.crt".into(), root.pem()),
                     ("token".into(), run_token),
-                    ("engine-id".into(), format!(" \n{ENGINE}\n ")),
+                    ("controller-id".into(), format!(" \n{CONTROLLER}\n ")),
                     ("jwks.json".into(), jwks.to_string()),
                 ]),
             },
@@ -100,13 +100,13 @@ impl Fixture {
         (handle, Run(BufReader::new(run)))
     }
     async fn connect(&self, handle: &dyn GateHandle) -> Client {
-        Client::connect(&handle.url(), self.root.clone(), INSTANCE)
+        Client::connect(&handle.url(), self.root.clone(), OBJECT)
             .await
             .unwrap()
     }
 }
 fn claims() -> Value {
-    json!({"sub":ENGINE,"aud":[INSTANCE],"exp":SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_secs()+600})
+    json!({"sub":CONTROLLER,"aud":[OBJECT],"exp":SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_secs()+600})
 }
 fn sign(key: &SigningKey, header: Value, claims: Value) -> String {
     let message = format!(
@@ -382,21 +382,21 @@ async fn cached_initialize(client: &mut Client, proof: &str, id: i64) -> String 
 
 #[tokio::test]
 async fn certificate_chain_uri_tls13_and_identity_mismatch() {
-    let mut fixture = Fixture::new(INSTANCE);
+    let mut fixture = Fixture::new(OBJECT);
     let (handle, mut run) = fixture.open().await;
     let _client = fixture.connect(handle.as_ref()).await;
     assert!(
         Client::connect(
             &handle.url(),
             fixture.root.clone(),
-            "spiffe://gate.test/conduit/instance/other"
+            "spiffe://gate.test/conduit/object/other"
         )
         .await
         .is_err()
     );
-    let stranger = Fixture::new(INSTANCE);
+    let stranger = Fixture::new(OBJECT);
     assert!(
-        Client::connect(&handle.url(), stranger.root, INSTANCE)
+        Client::connect(&handle.url(), stranger.root, OBJECT)
             .await
             .is_err()
     );
@@ -407,7 +407,7 @@ async fn certificate_chain_uri_tls13_and_identity_mismatch() {
         sign(
             &fixture.signing,
             json!({"alg":"ES256","kid":"store"}),
-            json!({"sub":"spiffe://gate.test/conduit/instance/other"}),
+            json!({"sub":"spiffe://gate.test/conduit/object/other"}),
         ),
     );
     let (channel, mut run) = tokio::io::duplex(256);
@@ -427,14 +427,14 @@ async fn certificate_chain_uri_tls13_and_identity_mismatch() {
 
 #[tokio::test]
 async fn authorization_refusals_are_empty_and_never_touch_channel() {
-    let fixture = Fixture::new(INSTANCE);
+    let fixture = Fixture::new(OBJECT);
     let (handle, mut run) = fixture.open().await;
     let header = json!({"alg":"ES256","kid":"store"});
     let mut bad = vec![None, Some("not.a.jwt".into())];
     for (key, value) in [
         ("aud", json!(["spiffe://gate.test/other"])),
-        ("aud", json!([INSTANCE, INSTANCE])),
-        ("sub", json!("spiffe://gate.test/conduit/instance/other")),
+        ("aud", json!([OBJECT, OBJECT])),
+        ("sub", json!("spiffe://gate.test/conduit/object/other")),
         ("exp", json!(1)),
         ("exp", json!(1.5)),
         ("exp", Value::Null),
@@ -451,7 +451,7 @@ async fn authorization_refusals_are_empty_and_never_touch_channel() {
     ] {
         bad.push(Some(fixture.custom(h, claims())));
     }
-    let other = Fixture::new(INSTANCE);
+    let other = Fixture::new(OBJECT);
     bad.push(Some(other.custom(header, claims())));
     // Every method authenticates, including GET with no Accept.
     for token in bad {
@@ -474,7 +474,7 @@ async fn authorization_refusals_are_empty_and_never_touch_channel() {
     run.no_bytes().await;
     let mut client = fixture.connect(handle.as_ref()).await;
     let mut c = claims();
-    c["aud"] = json!(INSTANCE);
+    c["aud"] = json!(OBJECT);
     let token = fixture.custom(json!({"alg":"ES256","kid":"store"}), c);
     initialize(&mut client, &mut run, &token, 0).await;
     handle.close().await;
@@ -482,12 +482,12 @@ async fn authorization_refusals_are_empty_and_never_touch_channel() {
 
 #[tokio::test]
 async fn byte_bridge_sessions_and_two_reply_formats() {
-    let fixture = Fixture::new(INSTANCE);
+    let fixture = Fixture::new(OBJECT);
     let (handle, mut run) = fixture.open().await;
     let token = fixture.token();
     let mut post = fixture.connect(handle.as_ref()).await;
     let session = initialize(&mut post, &mut run, &token, 0).await;
-    // Engine response/notification POSTs are accepted without a response from stdio.
+    // Controller response/notification POSTs are accepted without a response from stdio.
     for data in [
         r#"{ "jsonrpc" : "2.0", "method":"notifications/initialized" }"#,
         r#"{"jsonrpc":"2.0","id":"server","result":{"escaped":"a\\b"}}"#,
@@ -612,7 +612,7 @@ async fn byte_bridge_sessions_and_two_reply_formats() {
 
 #[tokio::test]
 async fn reset_cancels_both_reply_formats_and_discards_late_responses() {
-    let fixture = Fixture::new(INSTANCE);
+    let fixture = Fixture::new(OBJECT);
     let (handle, mut run) = fixture.open().await;
     let token = fixture.token();
     let mut client = fixture.connect(handle.as_ref()).await;
@@ -665,7 +665,7 @@ async fn reset_cancels_both_reply_formats_and_discards_late_responses() {
 
 #[tokio::test]
 async fn later_sessions_initialize_without_reaching_the_run() {
-    let fixture = Fixture::new(INSTANCE);
+    let fixture = Fixture::new(OBJECT);
     let (handle, mut run) = fixture.open().await;
     let proof = fixture.token();
     let mut client = fixture.connect(handle.as_ref()).await;
@@ -821,7 +821,7 @@ async fn later_sessions_initialize_without_reaching_the_run() {
 
 #[tokio::test]
 async fn cancelled_id_is_free_in_a_later_session() {
-    let fixture = Fixture::new(INSTANCE);
+    let fixture = Fixture::new(OBJECT);
     let (handle, mut run) = fixture.open().await;
     let proof = fixture.token();
     let mut client = fixture.connect(handle.as_ref()).await;
@@ -926,7 +926,7 @@ async fn cancelled_id_is_free_in_a_later_session() {
 
 #[tokio::test]
 async fn cancel_while_waiting_never_reaches_stdio() {
-    let fixture = Fixture::new(INSTANCE);
+    let fixture = Fixture::new(OBJECT);
     let (handle, mut run) = fixture.open().await;
     let proof = fixture.token();
     let mut client = fixture.connect(handle.as_ref()).await;
@@ -988,7 +988,7 @@ async fn cancel_while_waiting_never_reaches_stdio() {
 
 #[tokio::test]
 async fn late_reply_releases_the_retired_stdio_id() {
-    let fixture = Fixture::new(INSTANCE);
+    let fixture = Fixture::new(OBJECT);
     let (handle, mut run) = fixture.open().await;
     let proof = fixture.token();
     let mut client = fixture.connect(handle.as_ref()).await;
@@ -1031,7 +1031,7 @@ async fn late_reply_releases_the_retired_stdio_id() {
 
 #[tokio::test]
 async fn explicit_cancellation_keeps_the_bridge_session_live() {
-    let fixture = Fixture::new(INSTANCE);
+    let fixture = Fixture::new(OBJECT);
     let (handle, mut run) = fixture.open().await;
     let proof = fixture.token();
     let mut bridge = fixture.connect(handle.as_ref()).await;
@@ -1080,7 +1080,7 @@ async fn explicit_cancellation_keeps_the_bridge_session_live() {
 
 #[tokio::test]
 async fn cached_and_aliased_messages_preserve_payload_bytes() {
-    let fixture = Fixture::new(INSTANCE);
+    let fixture = Fixture::new(OBJECT);
     let (handle, mut run) = fixture.open().await;
     let proof = fixture.token();
     let mut client = fixture.connect(handle.as_ref()).await;
@@ -1165,7 +1165,7 @@ async fn cached_and_aliased_messages_preserve_payload_bytes() {
 
 #[tokio::test]
 async fn replacement_delete_and_close_cancel_requests() {
-    let fixture = Fixture::new(INSTANCE);
+    let fixture = Fixture::new(OBJECT);
     let (handle, mut run) = fixture.open().await;
     let token = fixture.token();
     let mut client = fixture.connect(handle.as_ref()).await;
@@ -1269,7 +1269,7 @@ async fn replacement_delete_and_close_cancel_requests() {
 
 #[tokio::test]
 async fn buffer_overflow_ends_session_and_keeps_channel() {
-    let fixture = Fixture::new(INSTANCE);
+    let fixture = Fixture::new(OBJECT);
     let (handle, mut run) = fixture
         .open_with(GateConfig {
             buffer_limit: 2,
@@ -1308,8 +1308,8 @@ async fn buffer_overflow_ends_session_and_keeps_channel() {
 
 #[tokio::test]
 async fn two_listeners_serve_distinct_certificates_and_ipv6_url_is_bracketed() {
-    let first = Fixture::new(INSTANCE);
-    let other_id = "spiffe://gate.test/conduit/instance/bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+    let first = Fixture::new(OBJECT);
+    let other_id = "spiffe://gate.test/conduit/object/bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
     let second = Fixture::new(other_id);
     let (one, _run_one) = first.open().await;
     let (two, _run_two) = second.open().await;
@@ -1319,12 +1319,12 @@ async fn two_listeners_serve_distinct_certificates_and_ipv6_url_is_bracketed() {
         .await
         .unwrap();
     assert!(
-        Client::connect(&two.url(), first.root.clone(), INSTANCE)
+        Client::connect(&two.url(), first.root.clone(), OBJECT)
             .await
             .is_err()
     );
     assert!(
-        Client::connect(&two.url(), second.root.clone(), INSTANCE)
+        Client::connect(&two.url(), second.root.clone(), OBJECT)
             .await
             .is_err()
     );
@@ -1351,7 +1351,7 @@ async fn keepalive_settings_read_back_from_accepted_socket() {
         ..GateConfig::default()
     };
     assert!(config.silent_cut_bound() == Duration::from_secs(15));
-    let fixture = Fixture::new(INSTANCE);
+    let fixture = Fixture::new(OBJECT);
     let (handle, _run) = fixture.open_with(config.clone()).await;
     for _ in 0..2 {
         let _client = fixture.connect(handle.as_ref()).await;
@@ -1371,7 +1371,7 @@ async fn keepalive_settings_read_back_from_accepted_socket() {
 
 #[tokio::test]
 async fn close_channel_eof_and_cancelled_or_invalid_opens() {
-    let fixture = Fixture::new(INSTANCE);
+    let fixture = Fixture::new(OBJECT);
     let (handle, mut run) = fixture.open().await;
     let address = handle
         .url()
@@ -1434,7 +1434,7 @@ async fn close_channel_eof_and_cancelled_or_invalid_opens() {
         assert!(run.read(&mut byte).await.unwrap() == 0);
     }
     for file in ["tls.crt", "tls.key"] {
-        let mut missing = Fixture::new(INSTANCE);
+        let mut missing = Fixture::new(OBJECT);
         missing.identity.files.remove(file);
         let (channel, mut run) = tokio::io::duplex(64);
         assert!(
@@ -1479,7 +1479,7 @@ async fn sensitive_markers_are_absent_from_logs_and_answers() {
         .finish();
     tracing::subscriber::set_global_default(subscriber).unwrap();
     let markers = async {
-        let mut fixture = Fixture::new(INSTANCE);
+        let mut fixture = Fixture::new(OBJECT);
         let marker = ["sensitive-", "gate-", "synthetic"].concat();
         fixture
             .identity
@@ -1598,7 +1598,7 @@ fn accepts_sse_and_validates_configuration() {
 
 #[tokio::test]
 async fn protocol_refusals_limits_and_unmatched_responses() {
-    let fixture = Fixture::new(INSTANCE);
+    let fixture = Fixture::new(OBJECT);
     let (handle, mut run) = fixture
         .open_with(GateConfig {
             message_limit: 128,
@@ -1655,7 +1655,7 @@ async fn protocol_refusals_limits_and_unmatched_responses() {
 
 #[tokio::test]
 async fn close_finishes_when_run_stops_reading_its_channel() {
-    let fixture = Fixture::new(INSTANCE);
+    let fixture = Fixture::new(OBJECT);
     let (handle, mut run) = fixture.open().await;
     let token = fixture.token();
     let mut client = fixture.connect(handle.as_ref()).await;

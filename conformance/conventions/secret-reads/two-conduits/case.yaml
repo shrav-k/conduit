@@ -17,7 +17,7 @@ files:
   manifest: ../project/conduit.yaml
   contracts: ../project/contracts.yaml
   templates: ../project/templates.yaml
-  instances: ../project/instances.yaml
+  objects: ../project/objects.yaml
   extra: ../duplicate.yaml
 steps:
 - input:
@@ -85,7 +85,7 @@ steps:
     - NAM-020
     - PLC-008
     - PLC-026
-    - PRV-014
+    - MCH-021
     - REC-001
     - REC-002
     - REC-003
@@ -232,7 +232,7 @@ steps:
     kind: invoke
     request:
       identity:
-        kind: instance
+        kind: object
         id: 00000000-0000-4000-8000-000000000005
       tool: access.open.v1
       arguments:
@@ -274,11 +274,11 @@ steps:
     kind: invoke
     request:
       identity:
-        kind: instance
+        kind: object
         id: 00000000-0000-4000-8000-000000000005
       tool: management.set-up.v1
       arguments:
-        instance:
+        object:
           kind: Pool
           name: demo
     evidence:
@@ -496,7 +496,7 @@ steps:
     kind: invoke
     request:
       identity:
-        kind: instance
+        kind: object
         id: 00000000-0000-4000-8000-000000000005
       tool: demo.inspect.v1
       arguments:

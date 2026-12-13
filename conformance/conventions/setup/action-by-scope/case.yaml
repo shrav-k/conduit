@@ -7,7 +7,7 @@
   "promises": [
     "PND-002"
   ],
-  "title": "Raise a failed setup's action at root and each Interface whose scope holds its instance, never at an Agent",
+  "title": "Raise a failed setup's action at root and each Interface whose scope holds its object, never at an Agent",
   "profile": "first-build",
   "initial": {
     "recipe": "empty"
@@ -90,7 +90,7 @@
           "NAM-020",
           "PLC-008",
           "PLC-026",
-          "PRV-014",
+          "MCH-021",
           "REC-001",
           "REC-002",
           "REC-003",
@@ -431,7 +431,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "management.inspect.v1",
@@ -492,7 +492,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "group.inspect.v1",
@@ -578,7 +578,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "access.open.v1",
@@ -655,7 +655,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "access.open.v1",
@@ -812,12 +812,12 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "group.set-up.v1",
           "arguments": {
-            "instance": {
+            "object": {
               "kind": "Agent",
               "name": "a"
             }
@@ -1181,7 +1181,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "$viewer"
           },
           "tool": "pool.list.v1",
@@ -1260,7 +1260,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "access.open.v1",
@@ -1318,7 +1318,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "$viewer"
           },
           "tool": "fleet.inspect.v1",
@@ -1397,7 +1397,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "$viewer"
           },
           "tool": "pool.list.v1",
@@ -1469,7 +1469,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "$a"
           },
           "tool": "own.list.v1",
@@ -1526,7 +1526,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "$a"
           },
           "tool": "own.inspect.v1",
@@ -1588,7 +1588,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "$viewer"
           },
           "tool": "fleet.list.v1",

@@ -9,15 +9,15 @@
     The root Interface, on its own behalf, requests admit-client.v1 naming an Interface and
     a name.
   then: >-
-    The engine admits one client of that Interface under that name: it gives the client an
+    The controller admits one client of that Interface under that name: it gives the client an
     ID, keeps it as state of that Interface, makes its one token (IFC-042) and writes the
-    token into a new file that only the engine's operating-system user can read, at the
+    token into a new file that only the controller's operating-system user can read, at the
     place DL13 states. The result gives the client's ID, its name, its Interface and the
     file's path, never its content.
   observable: >-
-    A client is no object, and first start admits none; its requests are its Interface's,
+    A client is no template or object, and first start admits none; its requests are its Interface's,
     with no scope (IFC-022). A name admitted there reports conflict, a template or a retired
-    Interface invalid, and an engine that gives no `http` URL on loopback (DL13, DL17)
+    Interface invalid, and a controller that gives no `http` URL on loopback (DL13, DL17)
     unavailable, each under CLT-001. A removed name may return under a new ID. The file is
     made new, through no link, or nothing is admitted and the outcome is failed. The
     Interface's inspection lists its clients in `status.clients`, ID and name, empty where
@@ -27,7 +27,7 @@
   layer: convention
   level: must not
   when: >-
-    The engine makes an admitted client's token (CLT-001), reads one for an Agent's run, or
+    The controller makes an admitted client's token (CLT-001), reads one for an Agent's run, or
     receives one in a request (IFC-042):
     a JWT-SVID it signed whose `client_id` names a client.
   then: >-
@@ -46,8 +46,8 @@
     The root Interface, on its own behalf, requests remove-client.v1 naming an Interface and
     the name of one of its admitted clients, or that Interface is removed.
   then: >-
-    The client is no longer admitted, and the engine deletes its token's file where it still
-    holds it. From then on the client's token establishes no instance (IFC-022): a request
+    The client is no longer admitted, and the controller deletes its token's file where it still
+    holds it. From then on the client's token establishes no object (IFC-022): a request
     presenting it is answered with the HTTP status 401 (IFC-032).
   observable: >-
     This is the token's one revocation, as it has no expiry of its own in this version

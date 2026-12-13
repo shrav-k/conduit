@@ -1,17 +1,10 @@
 {
   "cases": [
     {
-      "id": "contracts-admission-shape",
-      "case": "language/contracts/admission-shape/case.yaml",
-      "promises": [
-        "CTR-015"
-      ]
-    },
-    {
       "id": "contracts-client-ids-shared",
       "case": "language/contracts/client-ids-shared/case.yaml",
       "promises": [
-        "CTR-013"
+        "LGN-001"
       ]
     },
     {
@@ -23,10 +16,17 @@
       "safety_rows": []
     },
     {
+      "id": "contracts-guard-shape",
+      "case": "language/contracts/guard-shape/case.yaml",
+      "promises": [
+        "LGN-002"
+      ]
+    },
+    {
       "id": "contracts-login-resource-misplaced",
       "case": "language/contracts/login-resource-misplaced/case.yaml",
       "promises": [
-        "CTR-013"
+        "LGN-001"
       ]
     },
     {
@@ -82,7 +82,7 @@
       "id": "contracts-sign-in-logins",
       "case": "language/contracts/sign-in-logins/case.yaml",
       "promises": [
-        "CTR-013",
+        "LGN-001",
         "SUB-005"
       ],
       "safety_rows": []
@@ -91,7 +91,7 @@
       "id": "contracts-sign-in-resolution",
       "case": "language/contracts/sign-in-resolution/case.yaml",
       "promises": [
-        "CTR-013"
+        "LGN-001"
       ],
       "safety_rows": []
     }

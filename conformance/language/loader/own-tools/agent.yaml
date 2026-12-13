@@ -3,7 +3,7 @@
   "kind": "Type",
   "metadata": {
     "name": "tools-agent.v1",
-    "description": "The client always provides a request-for-input tool. A string directory also gives shell, code execution, file edits and network access, working in that directory. On the engine's own runner those tools run as the engine's user without confinement, with the client's sandbox and approval prompts off; the directory does not bound their reach. With null, only the request-for-input tool remains."
+    "description": "The client always provides a request-for-input tool. A string directory also gives shell, code execution, file edits and network access, working in that directory. On the controller's own runner those tools run as the controller's user without confinement, with the client's sandbox and approval prompts off; the directory does not bound their reach. With null, only the request-for-input tool remains."
   },
   "spec": {
     "family": "Agent",

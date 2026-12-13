@@ -13,14 +13,14 @@
     "ACC-033",
     "OPS-023"
   ],
-  "title": "With both management and system Pool registration authority, each protected template reaches FST-006",
+  "title": "With both management and core Pool registration authority, each protected template reaches FST-006",
   "profile": "first-build",
   "initial": {
     "recipe": "snapshot",
     "file": "state.json"
   },
   "files": {
-    "system.yaml": "../protected/project/system.yaml",
+    "core.yaml": "../protected/project/core.yaml",
     "node.yaml": "../protected/project/node.yaml",
     "management.yaml": "../protected/project/management.yaml",
     "access.yaml": "../protected/project/access.yaml",
@@ -46,7 +46,7 @@
           "operation": "@core#register.v1"
         },
         "files": [
-          "system.yaml"
+          "core.yaml"
         ]
       },
       "expect": {
@@ -93,7 +93,7 @@
               "ruleId": "FST-006",
               "level": "error",
               "message": {
-                "text": "protected core template github.com/shrav-k/conduit/core#system"
+                "text": "protected core template github.com/shrav-k/conduit/core#core"
               },
               "properties": {
                 "document": 1

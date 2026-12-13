@@ -3,25 +3,25 @@
 # Promises encoded:
 #   interface.v1    the basic Interface type (TPL-002: every Interface template has a type);
 #                   the type of `root` (FST-001)
-#   pool.v1         the basic Pool type (TPL-002), and the type of `system` (FST-001);
+#   pool.v1         the basic Pool type (TPL-002), and the type of `core` (FST-001);
 #                   ACC-028, ACC-033 (a Pool's own operations); CTR-004 (a Type of the family
 #                   Pool offers `pool-management.v1`)
 #   node.v1         the type of every node (PLC-008): a node has an empty configuration,
 #                   offers no capability and lists no control; its labels are fixed at admission
-#                   (ENR-010, PLC-026), and the engine alone makes one (FST-006)
-#   value.v1        one installation value, named under `values` (OBJ-009, INS-013, ACC-057)
+#                   (ENR-010, PLC-026), and the controller alone makes one (FST-006)
+#   value.v1        one system value, named under `values` (OBJ-009, TPL-113, ACC-057)
 #   management.v1   the type of `management` (FST-001, ACC-033, OPS-019)
 #   access.v1       the type of `access` (FST-001, ACC-006, ACC-012); it requires
 #                   `reconcile.v1`, which its capability includes (ACC-033)
 #
-# No type states `nodeSelector`, so none puts a rule on where its instances are placed
+# No type states `nodeSelector`, so none puts a rule on where its objects are placed
 # (CTR-004). Each lists under `requires` the operations of the capabilities it offers, and
-# the engine implements each of those operations, with no selection (TPL-004). No core
-# type states `records`, so the records about its instances keep neither inputs nor outputs
+# the controller implements each of those operations, with no selection (TPL-004). No core
+# type states `records`, so the records about its objects keep neither inputs nor outputs
 # (CTR-004, REC-002), except install.v1's confirmed client IDs and the `client` output of
 # admit-client.v1 and remove-client.v1 under REC-002.
-# No core type offers a provider capability: the engine's own runner,
-# machine provider and fetching serve where no provider does (PRV-003), and the engine
+# No core type offers a provider capability: the controller's own runner,
+# machine provider and fetching serve where no provider does (MCH-020), and the controller
 # implements no `get-secret.v1` (SEC-020).
 # Standing: draft specification; see spec/README.md for status and coverage.
 #
@@ -44,7 +44,7 @@ apiVersion: github.com/shrav-k/conduit/v0
 kind: Type
 metadata:
   name: pool.v1
-  description: The basic Pool type. It has no settings and offers a Pool's own operations. The `system`
+  description: The basic Pool type. It has no settings and offers a Pool's own operations. The `core`
     Pool is of this type.
 spec:
   family: Pool
@@ -68,10 +68,10 @@ kind: Type
 metadata:
   name: node.v1
   description: >-
-    The type of every node: one machine the person controls. The engine makes local at first
-    start and other nodes only on admission (ENR-007). An admitted node represents the triple
+    The type of every node: one machine the person controls. The controller makes local at first
+    start and other nodes only on admission (MCH-018). An admitted node represents the triple
     of provider Resource, opaque machine id and hostname (PLC-026). Retiring or replacing the
-    provider retires no node but leaves it omitted. It is a Resource owned by system, its own
+    provider retires no node but leaves it omitted. It is a Resource owned by core, its own
     placement, with empty configuration and labels fixed under ENR-010. It offers no capability
     and lists no control.
 spec:
@@ -85,18 +85,18 @@ kind: Type
 metadata:
   name: value.v1
   description: >-
-    One installation value, such as an account, that a document using it names under `values`
-    and never holds (OBJ-009). The `system` Pool owns it and root alone registers it (ACC-057).
+    One system value, such as an account, that a document using it names under `values`
+    and never holds (OBJ-009). The `core` Pool owns it and root alone registers it (ACC-057).
     It runs nothing, offers no capability, requires no operation and lists no control. It holds
     an uninterpreted scalar, changed only by retiring the Resource and registering a new one.
-    The optional `node` constrains the placement of instances that take the value (OBJ-009).
-    PLC-020 governs interpretation at a receiving instance's placement. A value is not secret.
+    The optional `node` constrains the placement of objects that take the value (OBJ-009).
+    MCH-010 governs interpretation at a receiving object's placement. A value is not secret.
     A secret stays on a secret Resource.
 
     If `node` is given and does not resolve to a Resource of the core Type `node.v1`, the
     document is rejected under OBJ-023 and registration reports invalid. The diagnostic names
     the document, `/config/node`, the authored place that supplies it and the reference as
-    written. An owner other than the `system` Pool also makes the document rejected under
+    written. An owner other than the `core` Pool also makes the document rejected under
     OBJ-023. Its diagnostic names the document, `/owner` and the owner as supplied, or the
     nested entry and its owning Pool where ownership comes from nesting.
 spec:
@@ -170,7 +170,7 @@ metadata:
   name: fleet.v1
   description: >-
     The sole Fleet Type (FLEET-001). It owns Agents and offers fleet-management.v1, implemented by
-    the engine. It has no configuration, placement, run, hooks, entries or declared Conduits; ownership
+    the controller. It has no configuration, placement, run, hooks, entries or declared Conduits; ownership
     permits no use of its Agents.
 spec:
   family: Fleet

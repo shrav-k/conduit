@@ -5,11 +5,11 @@ pub(super) fn run(
     fixture: &Value,
     state: &State,
     context: &Context,
-) -> Result<conduit_core::Transition> {
+) -> Result<conduit_controller::Transition> {
     let mut snapshot = state.clone();
     patch(&mut snapshot, &fixture["patches"])?;
     // Older access observations supply only Operation/Capability contracts. Complete
-    // their synthetic targets for IFC-033; registered instances already hold a Type.
+    // their synthetic targets for IFC-033; registered objects already hold a Type.
     for target in &mut snapshot.objects {
         if target.get("type").is_none()
             && target["schema_environment"]["scopes"]
@@ -37,7 +37,7 @@ pub(super) fn run(
     let before = snapshot.clone();
     let input: Input =
         serde_json::from_value(fixture["call"].clone()).map_err(|e| e.to_string())?;
-    let mut t = conduit_core::step(&snapshot, input, context)?;
+    let mut t = conduit_controller::step(&snapshot, input, context)?;
     if t.state.started != snapshot.started
         || t.state.installed_packages != snapshot.installed_packages
         || t.state.objects != snapshot.objects
@@ -68,7 +68,7 @@ pub(super) fn run(
     if let Some(after) = fixture.get("after") {
         let mut next = before.clone();
         patch(&mut next, after)?;
-        t.reply["changes"] = json!(conduit_core::access::tool_list_changes(
+        t.reply["changes"] = json!(conduit_controller::access::tool_list_changes(
             &before, &next, context
         )?);
     }

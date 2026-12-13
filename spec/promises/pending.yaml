@@ -1,6 +1,6 @@
 # Pending actions: one mechanism for what waits on a person.
 # Standing: draft specification; see spec/README.md for status and coverage.
-# Enrollment kinds are PND-008; review and keep wait for batch 2.
+# Enrollment kinds are MCH-022; review and keep wait for batch 2.
 
 - id: PND-001
   layer: convention
@@ -14,10 +14,10 @@
     Raising one permits nothing.
   observable: >-
     The documented kinds are sign-in, setup, notice, enrollment, machine and machine-removal
-    (PND-008). kind and answer values are strings, so
+    (MCH-022). kind and answer values are strings, so
     adding values needs no new schema version. An answer is never a request's outcome. An
-    instance has at most one unanswered sign-in and one unanswered setup action. A setup
-    action uses its setup invocation's ID; stored kinds receive an engine ID when raised,
+    object has at most one unanswered sign-in and one unanswered setup action. A setup
+    action uses its setup invocation's ID; stored kinds receive a controller ID when raised,
     whether or not that happens within an invocation. Where there is a raising invocation,
     the action retains its attribution to that invocation.
 
@@ -28,7 +28,7 @@
     An action is unanswered and has not expired.
   then: >-
     It is raised at root and every Interface whose scope contains a subject: the Pool or
-    Fleet itself, the owner of an instance, or an owner of either end of a Conduit. Scope is
+    Fleet itself, the owner of an object, or an owner of either end of a Conduit. Scope is
     computed from the Interface's open inspection Conduits (definitions.md). It is never
     raised at an Agent.
   observable: >-
@@ -50,12 +50,12 @@
     The answer is decided under ordinary access using the Conduits the actor holds. Sign-in is
     answered signed-in by sign-in.v1; setup is answered retried, retired or dismissed
     (PND-006); notice is answered acknowledged by answer.v1. Enrollment, machine and
-    machine-removal are answered under PND-008 at root alone; anything touching a secret
+    machine-removal are answered under MCH-022 at root alone; anything touching a secret
     remains root's. A scoped Interface completes sign-ins only for Agents of its scoped
     Fleets. A retired sign-in subject answers void.
   observable: >-
     Every action has an expiry, whose duration is DL19; enrollment shares the expiry
-    bounded by ENR-001 and DL5. Once it passes the answer is
+    bounded by MCH-013 and DL5. Once it passes the answer is
     expired, with no actor, and nothing is dispatched. An operation answering an answered,
     expired or void action reports conflict after the access decision. Expiry starts no
     hook, setup or model work. Answers add no authority and do not resume any request that
@@ -65,12 +65,12 @@
   layer: interface
   level: must
   when: >-
-    The engine presents or records evidence or a prompt for a pending action.
+    The controller presents or records evidence or a prompt for a pending action.
   then: >-
     Evidence is a list of evidence-item.v1 items {kind, value, where, proves}, all four
     required. Documented kinds are code, fingerprint, attestation and fact. It comes from
-    what the engine observed or an implementation or provider reported through a call the
-    engine made, never a model's turn. The engine renders no evidence itself. Values of
+    what the controller observed or an implementation or provider reported through a call the
+    controller made, never a model's turn. The controller renders no evidence itself. Values of
     kind code or fingerprint appear in no elicitation message, tool result, _meta,
     notification or record of a request; they are given only by the evidence read to an
     admitted client of root (PND-017), never to an Agent or into a call that starts model
@@ -79,10 +79,10 @@
     Other evidence is disclosed only to Interfaces at which the action is raised, limited
     by inspection under PND-002. A URL to open is a prompt, not evidence: only IFC-049
     relays it, never tool content, structuredContent or records. It is held only until its
-    expiry or the action's answer. An enrollment join action follows ENR-003: only a
+    expiry or the action's answer. An enrollment join action follows MCH-014: only a
     secret-free URL may be relayed under IFC-049, and every command and secret-bearing
     action is given only by the evidence read (PND-017). Pending machine evidence follows
-    PND-008, including attestation and fact values. Evidence with an answer follows its
+    MCH-022, including attestation and fact values. Evidence with an answer follows its
     disclosure; a record of that answer is distinct from a record of a request. Inspection
     of answer records through a tool, and every export of records, whatever its form under
     DL8, also withholds code and fingerprint values; storing them with the answer never
@@ -94,30 +94,30 @@
   layer: interface
   level: must
   when: >-
-    A request asks the engine for a pending action's evidence by the evidence read (DL22).
+    A request asks the controller for a pending action's evidence by the evidence read (DL22).
   then: >-
-    The engine answers it only where the request presents the client token of an admitted
+    The controller answers it only where the request presents the client token of an admitted
     client of root and names a pending action. It gives, while the action is unanswered,
     its evidence in full, each item with its value; for an open enrollment, its join
-    action while ENR-003 lets it be given; for a pending machine, its hostname, id, labels
-    and each admission check that does not hold (ENR-004); for an expired or void action,
+    action while MCH-014 lets it be given; for a pending machine, its hostname, id, labels
+    and each admission check that does not hold (MCH-015); for an expired or void action,
     the evidence it held when it expired or became void; and for any other answered action,
     the evidence its answer recorded (PND-012). Any other request, such as one
     presenting the root Interface's own token (DL13), a run's token or another Interface's
     client token, reports refused under this promise and gives nothing of the action, not
-    even whether it exists; one from which no instance is established is answered under
+    even whether it exists; one from which no object is established is answered under
     IFC-032.
   observable: >-
     The evidence read is no tool, resource or prompt of the protocol, so no host places
     what it gives into a model's context, and no operation gives it. It is the one way a
     code, a fingerprint, an enrollment command or a join action that carries a secret
-    leaves the engine, which renders nothing itself (PND-004); a secret-free join URL may
-    also be relayed as URL elicitation under IFC-049 (ENR-003). The engine gives no Agent
+    leaves the controller, which renders nothing itself (PND-004); a secret-free join URL may
+    also be relayed as URL elicitation under IFC-049 (MCH-014). The controller gives no Agent
     a client token (CLT-002), and no code, fingerprint, enrollment command or
     secret-bearing join action is given to an Agent or placed in the inputs or _meta of
     any call, a call that starts model work among them; until Agents are confined, a
-    program under the engine's operating-system user that reads a client token's file can
-    make the evidence read, as that client's Interface (IFC-021, PRV-029, DL16). Each read
+    program under the controller's operating-system user that reads a client token's file can
+    make the evidence read, as that client's Interface (IFC-021, INST-009, DL16). Each read
     that gives evidence or reports refused is recorded in one record that names the
     caller, the client where the token was one (REC-002), the action in pendingAction and
     how the read ended, and holds no part of the evidence (REC-001).
@@ -138,12 +138,12 @@
     whether it exists. An answer not accepted by the kind reports invalid and names the
     answering operation: sign-in.v1 for sign-in, admit-machine.v1 and refuse-machine.v1
     for enrollment, and refuse-machine.v1 for machine. answer.v1 accepts
-    dismissed for setup, acknowledged for notice and kept for machine-removal (PND-008).
-    Only root answers a notice that PND-005 raises for a login Resource; another caller's
+    dismissed for setup, acknowledged for notice and kept for machine-removal (MCH-022).
+    Only root answers a notice that LGN-003 raises for a login Resource; another caller's
     answer reports refused.
     It has no outputs and dispatches no hook or model work. Already answered actions report
     conflict (PND-003). Where subjects of a PND-007 notice have different inspection targets,
-    its Fleet authorizes the answer. A PND-005 notice for a login Resource is answered
+    its Fleet authorizes the answer. A LGN-003 notice for a login Resource is answered
     through that Resource's owning Pool. A setup action touches a secret only through its
     setup operation; dismissing it dispatches nothing. Root alone answers an action whose
     answer itself touches a secret. For an action already answered, the raised-at test uses
@@ -165,204 +165,19 @@
     and answered state used to prevent repeated answers survive a purge of records under
     REC-004; expiry changes no request outcome.
 
-- id: PND-005
-  layer: convention
-  level: must
-  when: >-
-    An instance whose Type states signIn has a string at its account pointer, and setup's
-    account-hook reports no account or a different account, or fails or ends unknown; or
-    the account-hook.v1 part that sign-in.v1 dispatches before sign-in-hook.v1 reports a
-    different account; or its implementation sends URL-mode elicitation outside
-    sign-in.v1; or its contract reports a missing or lapsed login; or the contract of an
-    Agent of a login Resource (CTR-013) reports one, and that Resource has a string at its
-    account pointer; or a sign-in-hook.v1 part that carries Conduit's keys gives a device
-    code under IFC-049.
-  then: >-
-    A sign-in action is raised for the instance, with expiry, unless one is unanswered
-    (PND-001). Evidence names the expected account, the login started by name and return,
-    the device user code that a sign-in-hook.v1 part gave under IFC-049, as one item of
-    kind code whose where is the verification page that the relayed URL names and whose
-    proves is that entering the code there completes the login this sign-in started, which
-    a later code replaces, triggering request and attempts with their results, subject to
-    PND-004. Each return attempt lists its via, time and result, never its value. The
-    instance is then held until sign-in.v1 answers that it is signed in (PND-010,
-    PND-011): an operation that starts model work on an Agent, and any request to a
-    Resource other than the parts of sign-in.v1, of a setup and of its retirement, is not
-    dispatched and reports unavailable with the ID of the instance's unanswered sign-in
-    action in io.github.shrav-k.conduit/pendingAction, with a diagnostic naming PND-005
-    and that the instance awaits sign-in to its expected account, without naming that
-    account (PND-004). The hold is the instance's, not the action's: an expiry lifts
-    nothing. For an Agent of a login Resource, the instance is that Resource: the action
-    is raised for it. An Agent's report holds no instance: a refresh collision can fail
-    one call while the login is good. The Resource's own hold under this promise or
-    PND-011's SignInUndone condition also holds every operation that starts model work on
-    each Agent of it, any unanswered action of the Resource in pendingAction, its
-    diagnostic naming that hold's promise and the Resource, whose login awaits sign-in.
-  observable: >-
-    Every held request is final. Nothing is queued, resumed or dispatched after it ends; the
-    caller sends a new request. A mid-call URL elicitation ends that call unknown under
-    IFC-016. A contract reports a missing or lapsed login in one of two forms: an
-    implementation that carries Conduit's keys ends the call failed or unknown, as it can
-    tell, with an error diagnostic naming PND-005; a plain one reports it only by a URL
-    request, under IFC-016. No action is raised for a Type without signIn or with a null
-    account setting, but for an Agent whose login place refers to a login Resource with a
-    string account, whose lapse raises that Resource's action as this promise says; its
-    call ends as that form ends it, with an explicit diagnostic. After expiry a new sign-in
-    is raised on the next held request or setup, never by expiry alone.
-    Where such an Agent's call that started model work reports it, the engine also raises
-    one notice for the login Resource, unless one is unanswered: its subjects are the
-    Resource and the Agent, and its evidence names the Agent, the call and its invocation.
-    When a call reports a lapsed login of a login Resource, its result and record name the
-    action, then the notice, in pendingAction where those IDs exist, whether the report
-    raised them or found them unanswered (IFC-025). The diagnostic for a reporting Agent
-    names the login Resource and says that the report may be a refresh collision while the
-    login is good, that the Agent may send its request again, and that if the login is gone,
-    root sends sign-in.v1 to sign in that Resource. When a notice applies, the diagnostic
-    also says that the login now takes one call that starts model work at a time until
-    root answers the notice. Until then such an operation on an Agent of that Resource,
-    while one on any of them runs, is not dispatched and reports unavailable,
-    with the notice's ID in pendingAction and a diagnostic naming PND-005, the Resource
-    and the running call, saying that a call on this login reported its login lapsed,
-    that the request may be sent again once that call ends, and that root lifts this by
-    answering the notice acknowledged. Where the Resource's hold also applies, both are
-    reported, the hold first, in the diagnostic, naming that hold's promise and the Resource
-    and stating the one-at-a-time rule. pendingAction lists only IDs that exist, the hold's
-    first. The notice's expiry lifts nothing: after it, the next call held back raises a new
-    notice, never expiry alone.
-    Otherwise calls on one login run in parallel, subject to PND-016 and PND-018.
-
-- id: PND-016
-  layer: convention
-  level: must
-  when: >-
-    The engine would dispatch a request, or a new attempt of one (OPS-012, OPS-024), for
-    an operation whose contract is marked `startsModelWork: true` to an Agent whose
-    login place refers to a Resource whose Type states `admission` (CTR-015), its login:
-    OPS-023's reasons and the holds of PND-005, PND-011 and PND-018 have been decided,
-    and none applies.
-  then: >-
-    Before dispatch the request is decided on the login's admission report (IFC-054).
-    Where one is current, the request is dispatched if the report's `admit` is true and
-    held if it is false, and nothing is asked. Where none is current, the request waits,
-    not dispatched, for the login's ask: the engine's call of `admission-hook.v1` on the
-    login, at most one in progress per login, which the engine starts where none is and
-    which every request so waiting on that login shares. When the ask ends, as it does
-    at the latest when DL21 ends, the holds of PND-005, PND-011 and PND-018 apply to each
-    request still waiting; where none applies, a report that IFC-054 keeps already ended
-    because the levers changed decides none of them: they keep waiting for a fresh ask
-    under the stored levers, shared by that login's waiting requests and bounded by DL21
-    from its own start. Otherwise each is decided on the report the ask gave as on a
-    current one, except that a single-use report admits one request alone, the earliest
-    still waiting on its ask whose dispatch-time check passes, and holds every other
-    request still waiting. A request whose dispatch-time check fails spends no
-    single-use report. Before a waiting request would be dispatched, the dispatch-time
-    check below must pass. An ask that gives no report holds every request that waited
-    on it, with no older report used; until 60 seconds after its end on the engine's own
-    clock, no ask starts on the login and every request this promise decides there is
-    held without waiting. A request held on a report or for want of one is not
-    dispatched and reports unavailable, with an error diagnostic whose `ruleId` is
-    PND-016 and whose `properties.admission` has the form of the core schema
-    `admission-hold.v1`. Every held request ends finally: nothing of it is queued,
-    resumed or dispatched after it ends.
-  observable: >-
-    Every request this promise covers is checked, regardless of operation or caller,
-    including an Agent's onward request. A caller without access starts no ask:
-    OPS-023's reasons are decided first. The ask is no request and no part: the engine
-    dispatches it as its own invocation of the login, through no Conduit and with no
-    filter, for the caller of the request whose wait started it; its records name that
-    caller and name in `causedBy` the engine's ID for the request whose wait started the
-    ask, the ID its invocation takes if it is dispatched; they hold no `serving`, since
-    the ask serves no dispatched invocation; its input is the one `admission-hook.v1`
-    describes; it starts no model work, and no inspection starts one (OBS-006). At
-    DL21's end the engine stops waiting for the ask, which ends unknown as OPS-007 has a
-    call that gives no result, and a later answer gives no report (OPS-013); an ask
-    gives no report where it fails, ends unknown (an answer that fails
-    `admission-report.v1` among them), passes DL21 or cannot be dispatched. The
-    request's initial access decision is made and recorded under ACC-036 and REC-001
-    before any ask starts. Ending its wait makes no second access decision. Instead,
-    immediately before dispatch the engine checks once, from the Conduits as they then
-    stand, that each Conduit of its chain is open and lists the operation, none has a
-    retired consumer (ACC-039), and the invocation an onward request serves is still in
-    progress (ACC-019, IFC-028). This is a condition of dispatch for the same permitted
-    request, not a decision on a new request or permission taken from an earlier state:
-    model work starts only through an open Conduit (IMP-001). If a condition no longer
-    holds, or its current state cannot be established, the request is not dispatched and
-    ends unavailable under PND-016. Its diagnostic says which dispatch condition failed
-    or could not be checked, names a Conduit or invocation only where the caller may
-    inspect it, and carries no `properties.admission`. It also says that the call was
-    not dispatched, started no model work and is not queued, and that a request sent
-    again is decided afresh. Its request-ended record names PND-016 and the reason; no
-    second access-decision record is made. A hold of PND-005, PND-011 or PND-018 that
-    began meanwhile holds the request under that promise. A report that IFC-054 keeps
-    already ended because a control stored the levers decides no waiting request. Each
-    request still waiting keeps its ID and its place among the waiters and waits for the
-    login's fresh ask; none ends merely because the report ended, and no 60 seconds follow
-    that report. The earliest request still waiting starts the fresh ask, whose records name
-    that request in `causedBy` and its caller. Each fresh ask has its own DL21 bound; a
-    later answer after that bound gives no report. If no request is still waiting, no
-    fresh ask starts. Cancellation of the request that caused an ask does not change
-    that ask's `causedBy` or its caller. A single-use report on whose ask no request
-    waits admits the next request this promise decides while it is current (IFC-054).
-    While a request waits, the engine's ID for it is the one its invocation takes if it
-    is dispatched, and a cancel names that ID; a request cancelled while it waits, by
-    the means OPS-027 names, is not dispatched and reports unavailable under this
-    promise, its diagnostic saying that it was cancelled while it waited and carrying no
-    `properties.admission`, and its record says so where the protocol has the engine
-    send no response; the ask goes on for the others; at a restart, a request that waits
-    ends unavailable under REC-007, as any request decided and not dispatched does, and
-    an ask in progress ends unknown under IMP-007 and gives no report; a request that
-    matches a waiting one, as OPS-009 describes a match, is not dispatched and reports
-    conflict, its diagnostic naming this promise, saying that the earlier request waits
-    for its login's report and carrying no `properties.admission`. For a hold on a
-    report or for want of one, the diagnostic's text names the login by kind, name and
-    ID; says that its admission report says model work may not start on it now, or that
-    it has no report that admits this call; says that the call was not dispatched and
-    started no model work, that nothing of it is queued, and that a call sent again, at
-    `retryAt` or after the lift, is decided afresh; for `after-call`, also says that the
-    caller need not wait for the admitted call to end before sending again; for a
-    report, says why in its reason's words, naming the lever and its value (for
-    `threshold`, the threshold), the window with its used percentage, its time and its
-    reset, and the paid usage read, each "not reported" where null; for no report, the
-    ask and why it gave none; for a single-use report, the call it admitted; then how
-    the hold lifts, by `lifts`, with `retryAt`; and, unless `lifts` is `lever-change`,
-    that a change of the levers by the Type's control, sent by an Interface, also ends
-    the report; `admission-hold.v1` gives the same in its fields, and neither names an
-    amount, a balance or a currency. Who is named: an Agent's call only where the caller
-    may inspect that Agent, otherwise as a call of an Agent of the login; the ask only
-    where the caller may inspect the login; the login always, as PND-005 names it.
-    `lifts` and `retryAt`: a refusal's `lifts` is its report's, and `retryAt` its keep
-    time plus its `validForSeconds`, null for `lever-change`; after an ask that gave no
-    report, `at-time` and that ask's end plus 60 seconds; for a request held because a
-    single-use report admitted another, `after-call` means that another call took the
-    report and spent it at once, and `retryAt` is the ask's end plus 60 seconds. This is
-    a retry time, not an earliest permitted retry or a guarantee that the admitted call
-    has ended. A request sent again need not wait for that call to end: it is decided
-    afresh under this promise, and where no report is current and no other hold applies,
-    it waits for the login's ask. The next ask receives the spent report as `previous`,
-    unless the engine has kept a newer report (IFC-054). Nothing lifts a hold by itself.
-    A dispatched request runs to its end: the engine never stops or cancels it under
-    this promise, whatever a later report says; it is sent exactly as with no
-    `admission` stated, so nothing of this promise reaches the Agent's implementation;
-    the requests one report admits run in parallel, as PND-005 lets calls on one login.
-    Each dispatch, of a request or of a new attempt of one, on a report whose `reason`
-    is `warning` or `cannot-tell` is warned under IFC-054: its caller learns it from the
-    result that ends that attempt, and the record of that dispatch holds it.
-    A login whose Type states no `admission` is not checked: its Agents' requests are
-    dispatched as without this promise, and its status says so (IFC-054).
-
 - id: PND-018
   layer: convention
   level: must
   when: >-
     An operation whose contract is marked `excludesTurns: true` (CTR-002) would be
-    dispatched to its target, or the engine would dispatch a request for an operation
+    dispatched to its target, or the controller would dispatch a request for an operation
     whose contract is marked `startsModelWork: true` to an Agent, either as a request or
-    a new attempt of one (OPS-012, OPS-024): OPS-023's reasons and the holds of PND-005
-    and PND-011 have been decided, and none applies.
+    a new attempt of one (OPS-012, OPS-024): OPS-023's reasons and the holds of LGN-003
+    and LGN-005 have been decided, and none applies.
   then: >-
-    An Agent works on an instance where the instance is that Agent, where the Agent is
-    the consumer of an open Conduit whose target is the instance, or where the
-    Agent's configuration holds a reference to the instance (OBJ-021). A turn is an
+    An Agent works on an object where the object is that Agent, where the Agent is
+    the consumer of an open Conduit whose target is the object, or where the
+    Agent's configuration holds a reference to the object (OBJ-021). A turn is an
     invocation in progress (IFC-028) of an operation marked `startsModelWork: true` whose
     target is an Agent, whatever that Agent's conditions report (LIF-011). A request for
     an operation marked `excludesTurns: true` is not dispatched while a turn is in
@@ -373,15 +188,15 @@
     schema `turn-exclusion.v1`. Every such request ends finally: nothing of it is queued,
     resumed or dispatched after it ends.
   observable: >-
-    The engine reads which Agents work on an instance and which invocations are in
+    The controller reads which Agents work on an object and which invocations are in
     progress when it decides the request, from the Conduits, configurations and
     invocations as they then stand. A closed Conduit no longer makes its consumer work
     on its target, even while a turn dispatched before the close is in progress; the
-    Agent still works on itself and on instances its configuration refers to.
+    Agent still works on itself and on objects its configuration refers to.
     An invocation that has ended excludes nothing more, whatever its outcome, including
-    unknown under OPS-007, at DL10's end or at a restart under IMP-007. The engine excludes
+    unknown under OPS-007, at DL10's end or at a restart under IMP-007. The controller excludes
     only turns it dispatched and reads nothing of an Agent's own tools (CTR-014).
-    A dispatched turn runs to its end: under this promise the engine never stops, cancels
+    A dispatched turn runs to its end: under this promise the controller never stops, cancels
     or delays a turn or an invocation of a marked operation. Each is sent exactly as
     without this promise, and nothing of it reaches an Agent's implementation.
     Only these requests are held. Two invocations of marked operations do not exclude
@@ -390,7 +205,7 @@
     sends for a marked operation, or one that would start a turn, is held as any other
     request is. A turn holds its own onward request for a marked operation whose target
     its Agent works on.
-    A request that PND-016 made wait is decided under this promise when its wait ends: an
+    A request that LGN-006 made wait is decided under this promise when its wait ends: an
     invocation of a marked operation that began meanwhile holds it under PND-018. A
     repeat of a marked request in progress reports conflict under OPS-032, which OPS-023
     puts before unavailable. A held request's record names PND-018, under REC-001's rule
@@ -400,14 +215,14 @@
     and ID, and its invocation, all three only where the caller may inspect that Agent.
     Otherwise it names only a turn of an Agent that works on the target, and how many
     such turns there are. It says that the operation was not dispatched and nothing of it
-    is queued, that the engine stops no turn for it, and that the caller waits for those
+    is queued, that the controller stops no turn for it, and that the caller waits for those
     turns to end and sends the request again, which is decided afresh. Where a holding
     turn is the one the request serves, the text instead says so and says that the
     request cannot be dispatched within that turn.
     For a turn held, the text names the Agent and the turn's operation and each
     invocation of a marked operation in progress that holds it: its operation, its target
     by kind, name and ID, and its invocation, all three only where the caller may inspect
-    that target. Otherwise it names only an operation that excludes turns on an instance
+    that target. Otherwise it names only an operation that excludes turns on an object
     this Agent works on. It says that the turn was not dispatched, started no model work
     and is not queued, and that it may be sent again once that invocation ends.
     In either case the text says that each holding invocation ends at the latest when
@@ -416,121 +231,6 @@
     request again. The fields of `turn-exclusion.v1` give the same facts, named by the
     same inspection rule.
 
-- id: PND-010
-  layer: convention
-  level: must
-  when: >-
-    An Interface calls sign-in.v1 {instance, expectedId?}.
-  then: >-
-    The engine implements it only for the Interface acting on its own behalf, authorized
-    through the Agent's owning Fleet or the Resource's owning Pool (ACC-033). A caller other
-    than root signs in only an Agent of a Fleet in its scope; Resources remain root's.
-    expectedId follows LIF-037. The Type must state signIn with a string expected account,
-    otherwise the permitted request reports invalid. For an Agent of a login Resource
-    (CTR-013), the diagnostic names PND-010 and that Resource, and says that root sends
-    sign-in.v1 for that Resource, which signs in all its Agents.
-    A Conduit whose consumer is not an Interface cannot be opened listing sign-in.v1;
-    the open reports refused.
-    Before dispatching any part, a signInLogin naming no login the Type states reports invalid,
-    with a diagnostic naming PND-010 and the stated login names; one naming a stated login
-    reports invalid where the instance's sign-in-hook.v1 is a plain hook, its implementation
-    marked `plain` and its item's `keyed` not listing sign-in-hook.v1 (PKG-020), with a
-    diagnostic naming PND-010 and the login, and saying that a plain hook gets no login name
-    (IFC-007) and that the request may be sent without signInLogin. Before dispatching any
-    part, the request reports unavailable where an in-progress sign-in.v1 invocation may
-    start a
-    login stating a fixed port that a login this request may start also states. The diagnostic
-    names PND-010 and the port, and names the other invocation's pending action only where
-    the caller may see it (PND-002). A sign-in.v1 for an instance whose earlier sign-in.v1,
-    setup or retirement has been dispatched and has not ended is not dispatched and reports
-    conflict, with a diagnostic naming PND-010 and, where the caller may see it (PND-002), the
-    other invocation's pending action. A request may start its asked-for login or, without one,
-    any of its Type's logins. These decisions follow OPS-023's order.
-  observable: >-
-    The engine first dispatches account-hook.v1 as a part, before sign-in-hook.v1. If that
-    check succeeds with the expected account, compared ignoring ASCII case, sign-in.v1
-    succeeds with output account and answers any sign-in action signed-in. If that check
-    succeeds with no account or another account, or fails or ends unknown, the engine invokes
-    sign-in-hook.v1 as a part and relays its URL elicitation under IFC-049; that initial
-    mismatch or failure does not undo the account or end sign-in.v1. A check there that
-    failed or ended unknown counts as no account: it raises nothing that PND-005 does not
-    raise for a contract that reports a missing or lapsed login, and clears no condition.
-    Another account found there raises the instance's sign-in action under PND-005, unless
-    one is unanswered, and counts as no account yet while sign-in.v1 polls (PND-011). Each
-    retry polls account-hook.v1 to check the account after the person's sign-in, under
-    PND-011, until an account appears or DL18 ends; no account yet is not failed, and a poll
-    that failed or ended unknown counts as no account yet, so that only a later check that
-    reports the expected account completes sign-in.v1. The same invocation may answer another
-    InputRequiredResult or
-    block. Decline or cancel received on a retry ends failed. DL18 ending without completion
-    ends unknown and no hook runs later; an account check in progress then that later reports
-    an account other than the expected one and than the one found before sign-in-hook.v1 holds
-    the instance under PND-011. Any other later answer of that check changes nothing: the
-    invocation stays unknown (OPS-013), no URL action is relayed, no sign-in action is raised or
-    answered, no hold is lifted and no condition is cleared; where it reports the expected
-    account, the diagnostic names PND-010 and says that the wait ended and that, if the login
-    landed, a new sign-in.v1 completes on its first account check with no URL action.
-    The operation starts no model work and resumes no held request.
-    A request that does not declare URL elicitation is decided after the access decision and
-    before any part: it gets the protocol's error -32021 with
-    requiredCapabilities, not the JSON-RPC error for invalid parameters, and reports invalid
-    under IFC-049.
-    The engine passes the asked-for name to sign-in-hook.v1 (IFC-006), which starts that login
-    or fails with a diagnostic naming PND-010 and why it could not. This includes asking for a
-    device code where the account permits it. Without a name the hook chooses among the Type's
-    logins. A plain hook, one whose implementation is marked `plain` and whose item's `keyed`
-    does not list sign-in-hook.v1, gets no Conduit keys (IFC-007), hence no name, so a request
-    that asks it for a login reports invalid before any part, and no login starts that the
-    person did not ask for; without a name its URL still matches one stated login under
-    IFC-049. A sign-in-hook.v1 that its item's `keyed` lists gets them, its item's other calls
-    staying plain (PKG-020). The return goes only through the Interface that
-    received the sign-in: only its retry in the invocation bound by requestState
-    (IFC-049) carries a return under PND-013. Polling continues under PND-011, and the account
-    check alone decides completion.
-
-- id: PND-011
-  layer: convention
-  level: must
-  when: >-
-    An account-hook.v1 part checks the account during setup, before sign-in-hook.v1 in
-    sign-in.v1, or while polling after that hook's URL elicitation.
-  then: >-
-    Only the expected account, compared ignoring ASCII case, completes sign-in. The check
-    before sign-in-hook.v1 follows PND-010: no account, another account, or a check that
-    failed or ended unknown proceeds to that hook. During polling after its URL elicitation,
-    the expected account succeeds with output
-    account and answers the action signed-in; the account that the check before sign-in-hook.v1
-    found counts as no account yet; any other account is undone by a sign-out-hook.v1 part,
-    sign-in.v1 ends failed naming both accounts, and the action stays
-    pending with the attempt as evidence. A failed or unknown
-    account hook completes no sign-in and clears no condition, and its uncertainty is
-    explained. It counts as no account before sign-in-hook.v1 and in setup, and as no account
-    yet during polling; no account yet during polling follows PND-010.
-  observable: >-
-    If sign-out does not succeed, the engine reports SignInUndone=False with its cause and,
-    until that condition clears, dispatches to that instance no request other than the parts
-    of sign-in.v1, of a setup and of its retirement: every other request to it, an operation
-    that starts its model work among them, reports unavailable, with a diagnostic naming
-    PND-011 and the condition. The engine does the same when an account-hook.v1 part of
-    sign-in.v1 that was in progress when DL18 ended the invocation's wait then reports an
-    account other than the expected one and than the one the check before sign-in-hook.v1 found:
-    no sign-out-hook.v1 part runs, the invocation stays unknown (OPS-013), and the condition's
-    cause says that the check answered after the wait ended. Only a later account-hook.v1 part
-    within sign-in.v1 or setup that reports the expected account or none, and that does not
-    answer after DL18 ended the wait of its sign-in.v1, clears that condition; a check that
-    answers after that end completes nothing either (PND-010);
-    reconciliation never clears it. Hooks run only as parts of sign-in.v1 or setup, for that
-    invocation's caller and filters, through no Conduit, never on an implementation
-    notification. `admission-hook.v1` is the one exception (CTR-013, CTR-015): the
-    engine invokes it as its own invocation of the login Resource, with no filter, never
-    as a part and never on an implementation notification (IFC-054), for the caller of
-    the request whose wait started it (PND-016). Setup checks the
-    account after its run and connections and before its setup
-    hook, in TPL-012's order; no account or a different account raises the action under PND-005,
-    and a different account is undone by a sign-out-hook.v1 part before setup proceeds. A setup
-    check that failed or ended unknown raises the action under PND-005 as no account does,
-    undoes nothing, and lets setup proceed to its setup hook (TPL-012).
-
 - id: PND-013
   layer: convention
   level: must
@@ -538,8 +238,8 @@
     An Interface's retry of sign-in.v1 carries signInReturn.
   then: >-
     IFC-049's requestState checks come first: a retry they reject carries no return anywhere.
-    A retry that declines or cancels ends failed under PND-010 and passes on no value.
-    Otherwise the engine checks these in order, refusing the return with the named reason:
+    A retry that declines or cancels ends failed under LGN-004 and passes on no value.
+    Otherwise the controller checks these in order, refusing the return with the named reason:
     first, the relayed login's return is redirect or page, it states carried: true, and its
     sign-in-hook.v1 carries Conduit's keys, its implementation not marked `plain` or its item's
     `keyed` listing sign-in-hook.v1 (IFC-007, PKG-020), else not-accepted;
@@ -556,12 +256,12 @@
     still may pass. Once a value is passed to the hook it is used, whatever the hook reports;
     a return carrying error is passed on too.
   observable: >-
-    The engine rebuilds a redirect value as the relayed redirect_uri with a query containing
+    The controller rebuilds a redirect value as the relayed redirect_uri with a query containing
     only code, state, iss and scope, and on an error error, error_description and error_uri
     (RFC 6749 section 4.1.2, RFC 9207). It retries the sign-in-hook.v1 call that started the
     login, carrying that call's own requestState, accept in inputResponses for its URL
     elicitation, and signInReturn {value}. This retry is a part of sign-in.v1 and recorded as
-    that call is (PND-011), holding neither the value nor signInReturn in its record. Only
+    that call is (LGN-005), holding neither the value nor signInReturn in its record. Only
     the package and login that started it receive it. The implementation gives it only to
     the program waiting on that login: for redirect, as a request to the relayed
     redirect_uri's port and path at loopback on its own machine; for page, as program input.
@@ -572,8 +272,8 @@
     naming PND-013 and the hook's cause, the return used all the same; or refused with reason
     naming the failed check. A return carrying error adds error: its RFC 6749 registered
     error code, or other for an unregistered code, never error_description or error_uri.
-    Polling continues under PND-011. Undelivered ends nothing; the person may decline or
-    cancel (PND-010). The value is kept nowhere (PND-014).
+    Polling continues under LGN-005. Undelivered ends nothing; the person may decline or
+    cancel (LGN-004). The value is kept nowhere (PND-014).
     signInReturn on a first sign-in.v1 request, any other operation's request, or a tasks/update
     is not a return: after access and before dispatch the request reports invalid in
     OPS-023's order, with a diagnostic naming PND-013 and the key, holding no value. For
@@ -589,31 +289,31 @@
     client: only its stated verification page is checked, where the person types the code
     (RFC 8628 section 5.4). The account check stops a code minted for another account by
     someone who saw the URL (RFC 9700 section 4.5). It alone stops that attack, so no login
-    returning anything is without it (CTR-013).
+    returning anything is without it (LGN-001).
     An Interface carries a return only from a loopback listener it opened for that one login,
     or what the person typed, never model output. It opens a listener only where it knows it
     does not run on the machine of the node signInLogin names: on that machine the program's
     own listener takes the redirect, and a second could take its request or prevent its bind.
     Where it cannot tell, or cannot bind the port, it opens none and asks the person to paste.
     Its listener answers only a request matching path, Host and state and stops after that
-    request or at DL18. The engine cannot tell where a return came from (spec/README.md).
+    request or at DL18. The controller cannot tell where a return came from (spec/README.md).
 
 - id: PND-014
   layer: convention
   level: must not
   when: >-
     An Interface's request or retry carries io.github.shrav-k.conduit/signInReturn, whether
-    or not PND-013 accepts it as a return, or the engine holds a return's value to pass to
+    or not PND-013 accepts it as a return, or the controller holds a return's value to pass to
     sign-in-hook.v1.
   then: >-
     The value appears in a result, structuredContent, response _meta, notification,
     diagnostic, log or record, is among the values REC-002 keeps, reaches an Agent, or stays
-    in the engine's memory after the sign-in-hook.v1 retry that passes it on has ended or,
+    in the controller's memory after the sign-in-hook.v1 retry that passes it on has ended or,
     where none passes it on, after the request that carried it has ended; or a diagnostic
     holds its code, state, error_description or error_uri, or another URL value taken from it.
   observable: >-
     Only the package and login that started the sign-in receive an accepted value, in the
-    engine's sign-in-hook.v1 retry, a part of sign-in.v1, in that retry's own _meta (IFC-006,
+    controller's sign-in-hook.v1 retry, a part of sign-in.v1, in that retry's own _meta (IFC-006,
     PND-013); that retry's record holds neither the value nor signInReturn, and a restart
     loses the value. A refused return's diagnostic names PND-013, the failed check and its
     cause, and holds none of the value. A request that carries signInReturn where PND-013
@@ -624,10 +324,10 @@
   layer: convention
   level: must
   when: >-
-    An instance is not retired and its latest set-up.v1 invocation ended failed or unknown,
+    An object is not retired and its latest set-up.v1 invocation ended failed or unknown,
     including one whose outcome a reconciliation has since set under LIF-028.
   then: >-
-    One setup action is computed, with that invocation's ID, the instance as subject, and
+    One setup action is computed, with that invocation's ID, the object as subject, and
     evidence naming the invocation, outcome, reason and diagnostics where present, parts
     that did not succeed and unreconciled IDs. It has an expiry under DL19.
   observable: >-
@@ -642,45 +342,16 @@
   layer: convention
   level: must
   when: >-
-    A Resource's retirement sent by an instance other than root closes under CON-008 a
+    A Resource's retirement sent by an object other than root closes under CON-008 a
     Conduit consumed by an Agent of a Fleet other than the sender's.
   then: >-
     One notice is raised per such Fleet. If the sender is not an Agent, every Fleet counts
     as other. Its subjects are the Resource and that Fleet's closed Conduits, retained by
     their resolved identities. Its evidence gives the Resource, owning Pool, sender, caller,
-    invocation and closed Conduits. It is stored with an engine ID allocated within
+    invocation and closed Conduits. It is stored with a controller ID allocated within
     retirement and an expiry under DL19.
   observable: >-
     It is raised at root and Interfaces whose scope contains that Fleet. answer.v1 answers
     acknowledged. The retirement result names each notice in
     io.github.shrav-k.conduit/pendingAction. Raising a notice closes nothing beyond CON-008
     and confers no permission. Evidence is disclosed under PND-002 and PND-004.
-
-- id: PND-008
-  layer: convention
-  level: must
-  when: >-
-    An enrollment opens, a pending machine is reported without an open enrollment to attach
-    to, or a retired node's machine remains reported (ENR-001, ENR-004, ENR-012).
-  then: >-
-    The kind is enrollment, machine or machine-removal respectively. The sole subject of
-    enrollment and machine is the machine provider Resource, owned by system (PRV-013).
-    The sole subject of machine-removal is the node, also owned by system (PLC-026). A
-    pending machine is not an object and is no subject. These actions are raised at root
-    alone: system belongs to no scope (PND-001, PND-002). Only the evidence read gives
-    their machine evidence, code, fingerprint or join action, to an admitted client of
-    root, though IFC-049 may also relay a secret-free join URL (PND-017, ENR-003, ENR-004,
-    PND-004).
-  observable: >-
-    enrollment is answered admitted by admit-machine.v1, refused by refuse-machine.v1, or
-    expired on expiry. machine is answered refused on removal by refuse-machine.v1, or
-    expired. machine-removal is answered removed by refuse-machine.v1, kept by answer.v1
-    without removal, or expired. A retired provider closes its open enrollments refused
-    (PRV-013). DL19 governs the machine and machine-removal durations; an enrollment action
-    shares ENR-001's expiry, bounded by DL5. Other answers report invalid under PND-009,
-    naming the operation for that kind; already answered actions report conflict under
-    PND-003, after access. Tools list only ID, kind, subject, expiry and state, never a
-    pending machine's evidence, even at root: evidence is an empty list in these kinds'
-    pending-action.v1 wire views. Answer records hold the evidence shown, the
-    weaker-check flag and whether a fingerprint was compared or the weaker check accepted;
-    tool inspection and export withhold this evidence as well (PND-004, ENR-007).

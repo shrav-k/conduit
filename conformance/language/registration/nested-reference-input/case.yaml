@@ -5,9 +5,9 @@
     "convention"
   ],
   "promises": [
-    "INS-006",
+    "TPL-106",
     "OBJ-009",
-    "INS-016"
+    "TPL-116"
   ],
   "title": "nested-reference-input",
   "profile": "first-build",
@@ -93,9 +93,9 @@
       "expect": {
         "external_intents": [],
         "required_promises": [
-          "INS-006",
+          "TPL-106",
           "OBJ-009",
-          "INS-016"
+          "TPL-116"
         ],
         "reply": {
           "accepted": true

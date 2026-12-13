@@ -1,6 +1,6 @@
 # The Operation contracts of the core package: every management verb (OPS-019, CON-024); the
-# two hooks that a template may select (TPL-017, TPL-018); the operations of the provider
-# capabilities (PRV-001), which the engine invokes by provider calls (PRV-005); and the one
+# two hooks that a template may select (LIF-045, LIF-046); the operations of the provider
+# capabilities (CTR-016), which the controller invokes by provider calls (IFC-055); and the one
 # operation of a secret Resource (SEC-005). Which capability includes each is in
 # capabilities.yaml, and which open Conduit authorizes each management verb is ACC-033.
 #
@@ -20,50 +20,50 @@
 #     included in the capability of `access`, because reconciling an invocation of a
 #     management verb is authorized against the target that authorized the request being
 #     reconciled (ACC-033).
-#   - An instance is set up by one invocation of `set-up.v1` and retired by one of
-#     `retire.v1`, requested of the target ACC-033 names, with the instance as an input. The
-#     engine implements both (TPL-008). What a setup does is TPL-012, and what a retirement
-#     does is TPL-009: neither is selected in an `implementation` map. A setup hook and a
-#     retire hook are selected there like any operation, and the engine dispatches them
-#     within those invocations (TPL-017, TPL-018).
+#   - An object is set up by one invocation of `set-up.v1` and retired by one of
+#     `retire.v1`, requested of the target ACC-033 names, with the object as an input. The
+#     controller implements both (LIF-042). What a setup does is LIF-044, and what a retirement
+#     does is LIF-043: neither is selected in an `implementation` map. A setup hook and a
+#     retire hook are selected there like any operation, and the controller dispatches them
+#     within those invocations (LIF-045, LIF-046).
 #   - An operation that changes a stored object takes the object's current `revision` as an
 #     input (REV-002, REV-011), because a request's `arguments` are exactly the operation's
 #     inputs (IFC-001). `replace.v1` returns the revision after the request in the output
 #     `revision` (SUB-009). Setting up, retiring, retiring a Pool with its Resources, opening
 #     and closing name no revision and advance none (REV-012). The core package has no
 #     control: a control's `changes` and its `revision` are CTR-006.
-#   - No input of a core operation states a `default` (CTR-002, OPS-026): each is supplied or
+#   - No input of a operation of the core package states a `default` (CTR-002, OPS-026): each is supplied or
 #     is optional.
 #   - `reservedToRoot: true` marks an operation reserved to the root Interface (ACC-032).
 #     An Operation contract of any package or project may carry the mark (CTR-009).
-#   - `deduplicates: true` is declared where the whole effect is a change to what the engine
-#     itself stores, which the engine can recognize by the idempotency key. It is not
-#     declared where the engine dispatches other work, as it does for `set-up.v1`, `retire.v1`
-#     and `retire-with-resources.v1`, nor for an operation that the engine does not implement.
+#   - `deduplicates: true` is declared where the whole effect is a change to what the controller
+#     itself stores, which the controller can recognize by the idempotency key. It is not
+#     declared where the controller dispatches other work, as it does for `set-up.v1`, `retire.v1`
+#     and `retire-with-resources.v1`, nor for an operation that the controller does not implement.
 #     `unregister.v1` declares it although it asks once more for the stop of a run (LIF-036):
-#     the instance is removed whatever comes of that stop, which is not part of the effect, and
-#     a new attempt only asks for it again, which succeeds where nothing runs (PRV-008).
-#   - No core operation starts model work (IMP-002), so none carries `startsModelWork`. No
-#     operation, of this package or of any other, arranges through the engine work that
+#     the object is removed whatever comes of that stop, which is not part of the effect, and
+#     a new attempt only asks for it again, which succeeds where nothing runs (INST-002).
+#   - No operation of the core package starts model work (IMP-002), so none carries `startsModelWork`. No
+#     operation, of this package or of any other, arranges through the controller work that
 #     outlasts its invocation, and no contract carries a mark for it (ACC-019, CTR-002).
-#   - Every offered management verb is implemented by the engine itself: the core package's
-#     implementation `engine` lists it under `implements` in conduit.yaml, and no template or
-#     type selects it (TPL-003, TPL-004). Enrollment bindings encode ENR-001, ENR-006 and
+#   - Every offered management verb is implemented by the controller itself: the core package's
+#     implementation `controller` lists it under `implements` in conduit.yaml, and no template or
+#     type selects it (TPL-003, TPL-004). Enrollment bindings encode MCH-013, MCH-017 and
 #     ENR-008; their staged lists are described in core/README.md. No Operation contract
 #     states a default implementation
 #     (CTR-002). A template selects each of the two hooks, the operations of the provider
-#     capabilities and `get-secret.v1`, or its type's default does (TPL-004), and the engine
+#     capabilities and `get-secret.v1`, or its type's default does (TPL-004), and the controller
 #     implements none of them (MAN-012, SEC-020). No plain implementation implements an
 #     operation of `runtime-provider.v1`, `machine-provider.v1` or `package-source.v1`, because
-#     a provider call carries Conduit's keys and declares its extension (PKG-020, PRV-005,
+#     a provider call carries Conduit's keys and declares its extension (PKG-020, IFC-055,
 #     IFC-037).
 #   - A request that an actor makes on its own behalf names an object by a reference and
 #     never by an ID: one that holds the resolved form `{kind, id}` in its place reports
-#     invalid (LIF-031). An onward request may hold that form, because the engine handed it
-#     to the instance that sends it. An invocation is not an object, and is named by the ID
-#     the engine gave it. A request made through a Conduit that lists the operation, and that
+#     invalid (LIF-031). An onward request may hold that form, because the controller handed it
+#     to the object that sends it. An invocation is not an object, and is named by the ID
+#     the controller gave it. A request made through a Conduit that lists the operation, and that
 #     names an object or an invocation that does not exist, reports invalid (OPS-029): an
-#     instance that has been unregistered or removed no longer exists (LIF-035).
+#     object that has been unregistered or removed no longer exists (LIF-035).
 #   - `set-up.v1`, `retire.v1`, `inspect.v1`, `unregister.v1`, `open.v1` and `close.v1`
 #     may carry `expectedId`, the ID
 #     that the actor expects the object it names to have, as Kubernetes's `preconditions.uid`
@@ -79,9 +79,9 @@
 #     failed or unknown, and in no other case; any other result holds the outputs in its
 #     `structuredContent` where it declares outputs, and omits that member where it declares
 #     none (IFC-025). A repeat
-#     of an invocation that has not ended reports conflict with the engine's ID for it
-#     (OPS-032). A repeat of one that succeeded is answered from what the engine keeps, and
-#     nothing is dispatched (OPS-009), unless the engine no longer keeps the result of an
+#     of an invocation that has not ended reports conflict with the controller's ID for it
+#     (OPS-032). A repeat of one that succeeded is answered from what the controller keeps, and
+#     nothing is dispatched (OPS-009), unless the controller no longer keeps the result of an
 #     operation that declares outputs or is plain, when it reports conflict (OPS-034), or a
 #     filter applies to the repeat.
 #     Then an operation that states no `effect`, is not a control and starts no model work, as
@@ -91,17 +91,17 @@
 #     and is not plain (OPS-009).
 #     A repeat that is not dispatched is judged by no filter, so where one applies the repeat
 #     gives no kept outputs or plain content, and gives only an outcome already recorded or
-#     reports conflict (OPS-034). A Conduit applies no filter where the engine
+#     reports conflict (OPS-034). A Conduit applies no filter where the controller
 #     implements an operation it lists (CON-022), and a request for an operation of
 #     the core package that carries a filter reports unavailable (MAN-012, ACC-015).
 #   - The operations of `runtime-provider.v1`, `machine-provider.v1` and `package-source.v1`
-#     are invoked by the engine alone, by provider calls, which are not requests (PRV-005):
-#     no Conduit lists one (PRV-004). `get-secret.v1` is invoked by the engine's reads,
-#     which are requests (SEC-010, SEC-011, SEC-023, PRV-026), and no actor's request for it
+#     are invoked by the controller alone, by provider calls, which are not requests (IFC-055):
+#     no Conduit lists one (CON-034). `get-secret.v1` is invoked by the controller's reads,
+#     which are requests (SEC-010, SEC-011, SEC-023, INST-007), and no actor's request for it
 #     is dispatched (SEC-007).
 #
 # --- Operations of `management`, some of them also operations of a Pool.
-# Enrollment contracts encode ENR-001 to ENR-012, PND-008, ACC-032, IFC-049 and PRV-005.
+# Enrollment contracts encode MCH-013 to ENR-012, MCH-022, ACC-032, IFC-049 and IFC-055.
 # Standing: draft specification; see spec/README.md for status and coverage.
 #
 # This file carries no change narrative; the reasons are in the records listed in spec/README.md, 'Where the reasons are'.
@@ -112,19 +112,19 @@ metadata:
   name: register.v1
   description: >-
     Register the documents of one submission. The `documents` and the `manifest` of one request are
-    one project: the documents and the one manifest handed over together. Templates and instances
-    are added to the objects that exist, registering an instance document instantiates its template,
-    and contracts and implementations are made available to the project. No submitted instance is
-    set up and no submitted Conduit is opened; the engine opens only the root defaults required by
+    one project: the documents and the one manifest handed over together. Templates and objects
+    are added to the objects that exist, registering an object document instantiates its template,
+    and contracts and implementations are made available to the project. No submitted object is
+    set up and no submitted Conduit is opened; the controller opens only the root defaults required by
     FLEET-005. Authorized against `management`; registering a Resource into a Pool that already exists
     also needs an open Conduit to that Pool that lists this operation. `objects` lists every template
-    and instance the request added, nested instances among them, and says of each nested instance
+    and object the request added, nested objects among them, and says of each nested object
     which nested instantiation made it. Each item also gives `revision`, the revision of that
     object as the request leaves it, the one `inspect.v1` then shows for it (REV-001), for a
-    template, an instance, a nested instance and a default Conduit of FLEET-005 alike. A repeat
+    template, an object, a nested object and a default Conduit of FLEET-005 alike. A repeat
     that OPS-009 answers changes nothing and gives the items of the invocation it repeats, with
     the revisions that invocation left; where a later change has advanced one (REV-003),
-    `inspect.v1` shows the newer. Except for CTR-013's client-ID conflict, a registration that
+    `inspect.v1` shows the newer. Except for LGN-001's client-ID conflict, a registration that
     is rejected is not dispatched, reports invalid, and its result still carries `diagnostics`.
     A registration fetches and installs no package:
     one whose manifest lists a package that is not installed at the version and digest the manifest
@@ -133,8 +133,8 @@ metadata:
     `address` is that of an installed package. The request hands the manifest over as a value, with
     no directory, so an item of `packages` whose `fetch` is a relative reference, and an implementation
     item whose program is a relative path, are rejected. A Resource whose owner is a retired Pool,
-    or an Agent whose owner is a retired Fleet, is rejected, and so is an instance document whose
-    `runtime` names a retired runtime provider. Where the machine provider is to place an instance
+    or an Agent whose owner is a retired Fleet, is rejected, and so is an object document whose
+    `runtime` names a retired runtime provider. Where the machine provider is to place an object
     that the request would make and cannot place it now, as when it is not ready or a node that matches
     represents a machine reported unreachable or omitted, the registration is not dispatched and reports
     unavailable; for want of a machine it is rejected where no node matches, and where the provider
@@ -143,7 +143,7 @@ metadata:
     its `environment`, a variable that `identity` carries in `run.v1`; and where an item reached by
     `remote` that is selected for it carries a secret, in a header or as the value of `get-secret.v1`,
     to an `http` URL whose host is not `localhost`, an IPv4 address in `127.0.0.0/8` or the IPv6 address
-    `::1`, or stands at one of those hosts, whatever its scheme and headers, on an engine that, as
+    `::1`, or stands at one of those hosts, whatever its scheme and headers, on a controller that, as
     configured, can restart on another machine or run as several parts (SEC-024).
 
     ACC-033 authorizes registration through management and each live owning Pool or Fleet not
@@ -153,10 +153,10 @@ metadata:
     another consumer (ACC-032). Registering a Pool or Fleet also makes and opens root's default
     Conduit (FLEET-005), reported among objects. A matching tombstone reports conflict after access
     and invalid checks (LIF-041). A submitted project's Type whose login states a client ID also
-    stated by a Type held at another address reports conflict under CTR-013, after access and
+    stated by a Type held at another address reports conflict under LGN-001, after access and
     validity in OPS-023's order and before dispatch. This includes installed packages and
-    submissions a template or instance holds; no confirmation is accepted. The diagnostic names
-    CTR-013, the shared client ID and both Types.
+    submissions a template or object holds; no confirmation is accepted. The diagnostic names
+    LGN-001, the shared client ID and both Types.
 spec:
   inputSchema:
     type: object
@@ -190,7 +190,7 @@ spec:
     - objects
     - diagnostics
   effect: >-
-    Adds the templates and instances that the documents make, and the nested instances of those instances,
+    Adds the templates and objects that the documents make, and the nested objects of those objects,
     to the objects that exist.
   deduplicates: true
 ---
@@ -200,7 +200,7 @@ metadata:
   name: replace.v1
   description: >-
     Replace a template with the document given in `template`, which has the same kind and
-    name. Instances made before keep what they resolved. The template, the contract documents
+    name. Objects made before keep what they resolved. The template, the contract documents
     given in `contracts` and the manifest given in `manifest` are one project, as the documents
     and the manifest of one registration are, and the template is resolved against that project
     as `register.v1` resolves a template: a reference written `#name` in it reaches a contract
@@ -224,9 +224,9 @@ metadata:
     the request, which is the one it had where nothing changed. Authorized against
     `management`.
     A submitted project's Type whose login states a client ID also stated by a Type held at
-    another address reports conflict under CTR-013, after access and validity in OPS-023's
+    another address reports conflict under LGN-001, after access and validity in OPS-023's
     order and before dispatch. This includes installed packages and submissions a template or
-    instance holds; no confirmation is accepted. The diagnostic names CTR-013, the shared
+    object holds; no confirmation is accepted. The diagnostic names LGN-001, the shared
     client ID and both Types.
 spec:
   inputSchema:
@@ -257,12 +257,12 @@ kind: Operation
 metadata:
   name: unregister.v1
   description: >-
-    Remove a template, or a retired instance, from the objects that exist. Its name and its ID
+    Remove a template, or a retired object, from the objects that exist. Its name and its ID
     no longer resolve, and its records are kept. Where an item that is run is selected for the
-    instance, the engine asks its runtime provider once more to stop the run, and removes the
-    instance whatever comes of that stop; a provider that cannot stop it now does with the stop
+    object, the controller asks its runtime provider once more to stop the run, and removes the
+    object whatever comes of that stop; a provider that cannot stop it now does with the stop
     what its contract states, such as carry it out once the machine comes back. A request that
-    names an instance that is not retired reports conflict. An instance whose shutdown is
+    names an object that is not retired reports conflict. An object whose shutdown is
     confirmed has been removed already, without a request, so a request that names it, like one
     that names any object that does not exist, reports invalid. Where `expectedId` is given and
     the object named has another ID, as when its name was given to another object after the
@@ -277,8 +277,8 @@ spec:
       expectedId: {$ref: github.com/shrav-k/conduit/core#id.v1}
     required: [object, revision]
   effect: >-
-    Removes the template, or the retired instance, from the objects that exist, and closes the
-    Conduits of which that instance is the consumer.
+    Removes the template, or the retired object, from the objects that exist, and closes the
+    Conduits of which that object is the consumer.
   deduplicates: true
 ---
 apiVersion: github.com/shrav-k/conduit/v0
@@ -286,7 +286,7 @@ kind: Operation
 metadata:
   name: inspect.v1
   description: >-
-    Read a template or an instance: what was declared, its status and the records about it. Inspecting
+    Read a template or an object: what was declared, its status and the records about it. Inspecting
     a Resource is authorized against the Pool that owns it, or against `management` where that Pool
     is retired; inspecting an Agent uses its owning Fleet, or `management` where that Fleet is retired;
     inspecting anything else uses `management`. A request that names an object that does not exist
@@ -309,47 +309,47 @@ metadata:
     The `documents` member stays in the reply and its retained repeats and is omitted from
     recorded outputs (REC-002).
     `declared` shows each reference in its resolved form, `{kind, id}`. The optional output
-    `values` is present for an instance whose source map still has entries. It shows that map,
+    `values` is present for an object whose source map still has entries. It shows that map,
     each place a JSON Pointer into `declared`, with its value Resource in the resolved form.
     The value fills its place in `declared` at instantiation, as an argument does. A value
-    Resource's `declared` shows its `value` and its `node` when given (INS-013). Inspecting an open
+    Resource's `declared` shows its `value` and its `node` when given (TPL-113). Inspecting an open
     Conduit shows, under each requirement it applies, the implementation that applies it, named by
     its qualified reference.
-    The status holds the lifecycle state and the shutdown of a retired instance. In `conditions`
-    it holds the further conditions of the instance and what was observed of it, except for
+    The status holds the lifecycle state and the shutdown of a retired object. In `conditions`
+    it holds the further conditions of the object and what was observed of it, except for
     `limits` (OBS-002). The state of its run is among its conditions. In `unreconciled` it holds
-    the engine's ID for each invocation whose outcome is unknown and that was dispatched to the
-    instance or names it in an input or as its target. No purge shortens that list.
+    the controller's ID for each invocation whose outcome is unknown and that was dispatched to the
+    object or names it in an input or as its target. No purge shortens that list.
     The status of a node holds fixed labels and, after admission, its machine binding and
-    enrollment (PLC-008, PLC-026, ENR-010). The status of an instance holds, in `settings`, each
+    enrollment (PLC-008, PLC-026, ENR-010). The status of an object holds, in `settings`, each
     setting that a control whose outcome is unknown addressed (REV-009), under its JSON Pointer:
-    `state` `unknown`, the control's qualified reference as `control` and the engine's ID for the
+    `state` `unknown`, the control's qualified reference as `control` and the controller's ID for the
     invocation as `invocation`, and no value. A setting stays there after reconciliation (REV-010),
     and leaves once a later control that was sent a value for it, or for a setting that holds it,
     succeeds other than by reconciliation (REV-007); a later control whose outcome is unknown and
     that addresses it takes its place, and one that fails changes nothing. No document changes an
-    existing instance (OBJ-002), so an instance that replaces another holds none of its settings.
+    existing object (OBJ-002), so an object that replaces another holds none of its settings.
     `settings` is absent where no setting is unknown, and no purge shortens it. `limits` holds
     the newest observation for each window that an Agent's or a login Resource's calls have
     reported, including its Agents' calls for a login Resource, or `unknown` with no windows
-    where there is no report, in `limit-status.v1` form (IFC-053). In `limits`, `signals` holds
+    where there is no report, in `limit-status.v1` form (LGN-009). In `limits`, `signals` holds
     the newest value other than null of each usage signal those calls reported.
-    `admission` holds, for a Resource whose Type states `signIn` and for an Agent whose
-    login place refers to one, its login's admission state in `admission-status.v1`
-    form, or `checked` false where that login's Type states no `admission` (IFC-054).
+    `guard` holds, for a Resource whose Type states `signIn` and for an Agent whose
+    login place refers to one, its login's guard state in `guard-status.v1`
+    form, or `checked` false where that login's Type states no `guard` (LGN-010).
     `records` holds
     the records that name the object, each as a CloudEvent. Where `expectedId` is given and the
     object named has another ID, the request reports conflict.
 
     An Agent is inspected through its owning Fleet, or management where that Fleet is
     retired. An object that does not exist has no owning Pool or Fleet. Every other object
-    follows ACC-033. inventory is present for instances other than Conduits and shows their
+    follows ACC-033. inventory is present for objects other than Conduits and shows their
     consumed and targeting Conduits and their tombstones in full (LIF-013). provenance is
     present for a Conduit that was opened (ACC-044). inventory.scope is present for
     Interfaces and Agents: the targets of open Conduits listing inspect.v1 to Pools and
-    Fleets other than system, with those Conduits; an Agent includes only its own Fleet.
+    Fleets other than core, with those Conduits; an Agent includes only its own Fleet.
     inventory.administrators is present for a Pool: every consumer of an open Conduit
-    listing an operation that administers its Resources, with those Conduits. system status
+    listing an operation that administers its Resources, with those Conduits. core status
     holds trustDomain (FST-007). An Interface's status holds `clients`, its admitted
     clients, each with its `id` and `name` and never a token (CLT-001). These lists carry no
     counts of hidden items. inventory.ownTools is present for every Agent: it reports
@@ -361,16 +361,16 @@ metadata:
     including root. It shows one hop of own tools reach, disclosing that value and pointer
     in the target's configuration and no other part (CTR-014, LIF-013). The optional output
     logins holds the logins its object's Type states, present where that Type states signIn
-    (CTR-013). The optional output `implementations` is present for a template or an
-    instance, other than a Conduit, a Conduit template or an object that first start makes
+    (LGN-001). The optional output `implementations` is present for a template or an
+    object, other than a Conduit, a Conduit template or an object that first start makes
     (FST-001). It has one member for each operation for which the object has an
     implementation selected under TPL-004, its hooks among them, named by the operation's
     qualified reference. The member's `selection` is the qualified reference of that
-    implementation, and `github.com/shrav-k/conduit/core#engine` for the engine. Its
+    implementation, and `github.com/shrav-k/conduit/core#controller` for the controller. Its
     `package` is the item of `packages` that holds the implementation, without its
     `documents`, which tells apart the releases of one address and the submissions at one
     address, as a qualified reference does not (SUB-008, NAM-009). Its `item`, absent for
-    the engine, is the implementation item as the object holds it under NAM-009, a program
+    the controller, is the implementation item as the object holds it under NAM-009, a program
     given as a relative path shown as it was resolved and is run (SUB-010, MAN-010), so two
     submissions with one digest, read from two directories, are told apart. The item is
     shown as held, with each `value` and `default` of a Package or Remote input marked
@@ -520,8 +520,8 @@ spec:
               additionalProperties: false
           limits:
             $ref: github.com/shrav-k/conduit/core#limit-status.v1
-          admission:
-            $ref: github.com/shrav-k/conduit/core#admission-status.v1
+          guard:
+            $ref: github.com/shrav-k/conduit/core#guard-status.v1
           pending:
             type: array
             items:
@@ -559,34 +559,34 @@ kind: Operation
 metadata:
   name: set-up.v1
   description: >-
-    Set up an instance. One invocation of this operation is the setup of the instance it names. The
-    engine implements it, in parts, each begun only once every part before it that is not marked optional
-    has succeeded: it opens the instance's declared Conduits, or for a Pool sets up the Resources
-    of its entries; then it asks the instance's runtime provider for its run, where an item that is
+    Set up an object. One invocation of this operation is the setup of the object it names. The
+    controller implements it, in parts, each begun only once every part before it that is not marked optional
+    has succeeded: it opens the object's declared Conduits, or for a Pool sets up the Resources
+    of its entries; then it asks the object's runtime provider for its run, where an item that is
     run is selected for it and its runtime provider reports the run `stopped`, reading first each
-    secret that the item binds, and connects to each `remote` item; then it dispatches the instance's
+    secret that the item binds, and connects to each `remote` item; then it dispatches the object's
     setup hook, where its template selects one. A part that opens a declared Conduit or sets up the
-    Resource of an entry is authorized exactly as this request was, by the Conduits of the instance
-    that sent it, which for an onward request is the sending instance and not the caller it serves.
+    Resource of an entry is authorized exactly as this request was, by the Conduits of the object
+    that sent it, which for an onward request is the sending object and not the caller it serves.
     A further setup leaves an open Conduit, a ready Resource and a running run as they are, and dispatches
     the hook again only as its idempotency key allows. A setup that succeeds gives in `objects`
-    each nested instance, not retired, of the nested instantiations its first part covers: the
-    declared Conduits of the instance or, for a Pool, the Resource of each entry and that
+    each nested object, not retired, of the nested instantiations its first part covers: the
+    declared Conduits of the object or, for a Pool, the Resource of each entry and that
     Resource's declared Conduits; the list is empty where there are none, as for a Fleet. Each
     item names the object as `object.v1` does, `nested` among it, with its `state`, ready or
     registered, and its `revision`, as the request leaves them, the ones `inspect.v1` then
     shows (CON-004, POOL-013, REV-012). A setup that does not succeed gives no items (IFC-025).
     A repeat that OPS-009 answers gives the items as the invocation it repeats left them, and
-    one whose outputs the engine no longer keeps reports conflict (OPS-034).
+    one whose outputs the controller no longer keeps reports conflict (OPS-034).
     Where the request's target, such as the owning Pool, holds a core release from before
     this change, its contract declares no outputs and the result gives no `objects` until
     that object is replaced onto a release whose contract declares them.
-    No part begins once the instance is retired,
-    or once the setup is cancelled, a cancellation that the engine passes on to each part in progress.
+    No part begins once the object is retired,
+    or once the setup is cancelled, a cancellation that the controller passes on to each part in progress.
     Setting up a Resource is authorized against its owning Pool, an Agent against its owning Fleet,
     and an Interface, Pool or Fleet against `management` (ACC-033). A Conduit is set up with `open.v1`:
     a request that names a Conduit or a template reports invalid, and so does one that names an object
-    that does not exist. Where `expectedId` is given and the instance named has another ID, the request
+    that does not exist. Where `expectedId` is given and the object named has another ID, the request
     reports conflict and nothing is set up.
 
     A Fleet setup has no parts (FLEET-001). A tombstone matching a setup part prevents dispatch of
@@ -595,12 +595,12 @@ spec:
   inputSchema:
     type: object
     properties:
-      instance:
+      object:
         $ref: github.com/shrav-k/conduit/core#reference.v1
       expectedId:
         $ref: github.com/shrav-k/conduit/core#id.v1
     required:
-    - instance
+    - object
   outputSchema:
     type: object
     properties:
@@ -622,51 +622,51 @@ spec:
     required:
     - objects
   effect: >-
-    Runs the setup of the instance: opens its declared Conduits or sets up its entries' Resources,
+    Runs the setup of the object: opens its declared Conduits or sets up its entries' Resources,
     asks for its run or connects to its remote server, and dispatches its setup hook. When it succeeds
-    the instance's state is ready.
+    the object's state is ready.
 ---
 apiVersion: github.com/shrav-k/conduit/v0
 kind: Operation
 metadata:
   name: retire.v1
   description: >-
-    Retire an instance. One invocation of this operation is the retirement of the instance it names.
-    The instance's state is retired from the moment the request is dispatched. Where a setup of the
-    instance was ever dispatched, the engine dispatches its retire hook, where its template selects
+    Retire an object. One invocation of this operation is the retirement of the object it names.
+    The object's state is retired from the moment the request is dispatched. Where a setup of the
+    object was ever dispatched, the controller dispatches its retire hook, where its template selects
     one, asking first for its run where its runtime provider reports it `stopped`, or connecting first
-    to the `remote` item that serves the hook where no connection to it lasts whose values the engine
+    to the `remote` item that serves the hook where no channel to it lasts whose values the controller
     holds, and then, whatever came of the hook, asks its runtime provider to stop the run, where an
     item that is run is selected for it; stopping a run that is not running succeeds. A cancelled
-    retirement still asks for the stop. An instance for which no setup was ever dispatched gets neither,
-    and its shutdown is confirmed at once. Once the shutdown is confirmed the instance is removed,
+    retirement still asks for the stop. An object for which no setup was ever dispatched gets neither,
+    and its shutdown is confirmed at once. Once the shutdown is confirmed the object is removed,
     without a further request. Retiring a Resource is authorized against the Pool that owns it, and
     retiring an Agent against its owning Fleet, and an Interface, Pool or Fleet against `management`.
     A retired Pool or Fleet whose shutdown is not confirmed is retired again with this operation,
-    through `management`. A request to retire an instance whose shutdown is not confirmed is a further
+    through `management`. A request to retire an object whose shutdown is not confirmed is a further
     retirement. A Conduit is retired with `close.v1`: a request that names a Conduit or a template
-    reports invalid, and so does one that names an object that does not exist, a removed instance
+    reports invalid, and so does one that names an object that does not exist, a removed object
     among them. A request to retire a Pool that owns a Resource whose shutdown is not confirmed reports
     conflict, and a diagnostic names each Resource in the way. Where `expectedId` is given and the
-    instance named has another ID, the request reports conflict and nothing is retired.
+    object named has another ID, the request reports conflict and nothing is retired.
 
     An Agent is retired through its owning Fleet; an Interface, Pool or Fleet through management (ACC-033).
     A Pool or Fleet with members whose shutdown is unconfirmed reports conflict (LIF-020). Retirement
-    leaves a tombstone unless the object was engine-made (LIF-040).
+    leaves a tombstone unless the object was controller-made (LIF-040).
 spec:
   inputSchema:
     type: object
     properties:
-      instance:
+      object:
         $ref: github.com/shrav-k/conduit/core#reference.v1
       expectedId:
         $ref: github.com/shrav-k/conduit/core#id.v1
     required:
-    - instance
+    - object
   effect: >-
-    Ends the instance for good: dispatches its retire hook and stops its run. The Conduits of which
+    Ends the object for good: dispatches its retire hook and stops its run. The Conduits of which
     it is the target are closed at once, and those of which it is the consumer once its shutdown is
-    confirmed, when the instance is removed.
+    confirmed, when the object is removed.
 ---
 apiVersion: github.com/shrav-k/conduit/v0
 kind: Operation
@@ -674,27 +674,27 @@ metadata:
   name: reconcile.v1
   description: >-
     Record, with what was checked, that the effect of an invocation whose outcome is unknown occurred.
-    The invocation is named by the ID the engine gave it, which a consumer learns from the result
+    The invocation is named by the ID the controller gave it, which a consumer learns from the result
     of its request, or of a repeat of it. An invocation of a management verb is reconciled through
     the target that authorized the request being reconciled, by an open Conduit to that target that
     lists this operation: `management` or a Pool for a setup or a retirement, and `access` for an
     open or a close. Any other invocation, of a control, of a hook or of any other operation, is reconciled
-    through the target that manages the instance it was dispatched to: the Pool that owns a Resource,
+    through the target that manages the object it was dispatched to: the Pool that owns a Resource,
     and the owning Fleet for an Agent, and `management` for an Interface, a Pool or a Fleet. Where the Pool that owns a Resource is
-    retired, `management` authorizes in its place, and so it does where the instance of the invocation
+    retired, `management` authorizes in its place, and so it does where the object of the invocation
     no longer exists. A request with `occurred: false` reports invalid under OPS-014. With
     `occurred: true`, an invocation whose outcome is not unknown reports conflict under
     OPS-030, and an ID that names no invocation reports invalid under OPS-029. Recording
     that a setup or an open occurred gives it the outcome succeeded and changes nothing
-    else: a further setup makes the instance ready, and `open.v1` sent again opens the
+    else: a further setup makes the object ready, and `open.v1` sent again opens the
     Conduit. Recording that a retirement or a close occurred confirms the shutdown and
-    removes the instance. An actor tells whether a run is running from the instance's
+    removes the object. An actor tells whether a run is running from the object's
     condition `Running`. A reconciliation of a control records the outcome and what was
     checked. The stored configuration and revision stay as they were, and the settings the
     control addressed stay reported unknown (REV-009, REV-010).
 
     ACC-033 and OPS-014 determine authority: an Agent uses its owning Fleet, or management where that
-    owner is retired or the instance removed. ACC-055 limits bounded access reconciliation by the
+    owner is retired or the object removed. ACC-055 limits bounded access reconciliation by the
     authority the original request required. Through a Pool, a holder other than root may reconcile
     only invocations it sent. Through a Fleet, it may reconcile invocations it sent or that the
     Fleet or an Agent the Fleet owns sent; a Fleet is never a sender in this version (FLEET-004).
@@ -718,7 +718,7 @@ spec:
     - checked
   effect: >-
     Records what was checked and changes the invocation's outcome from unknown to succeeded.
-    For a retirement or a close, it confirms the shutdown, which removes the instance.
+    For a retirement or a close, it confirms the shutdown, which removes the object.
   deduplicates: true
 ---
 apiVersion: github.com/shrav-k/conduit/v0
@@ -726,22 +726,22 @@ kind: Operation
 metadata:
   name: register-replacement.v1
   description: >-
-    Ask for a new instance for a nested instantiation whose instance is retired or has been removed:
-    a declared Conduit, or the Resource of a Pool's entry. The request names, in `instance`, the instance
+    Ask for a new object for a nested instantiation whose object is retired or has been removed:
+    a declared Conduit, or the Resource of a Pool's entry. The request names, in `object`, the object
     that holds the nested instantiation, the consumer of the declared Conduit or the Pool, and, in
-    `nested`, the name of the declared Conduit or of the entry. The new instance has a new ID, a newly
-    generated name and the state registered, and a retired instance keeps its own name until it is
+    `nested`, the name of the declared Conduit or of the entry. The new object has a new ID, a newly
+    generated name and the state registered, and a retired object keeps its own name until it is
     removed; nothing is set up or opened. It is made from the template that the `from` of the nested
     instantiation names, as that template stands when the request is made: where that template no
-    longer exists, the request reports invalid. A request for a nested instantiation whose instance
+    longer exists, the request reports invalid. A request for a nested instantiation whose object
     is not retired is not dispatched and reports conflict. A request whose `nested` names no nested
-    instantiation that the instance holds, or whose `instance` is a first-start object, is not dispatched
-    and reports invalid. Authorized as registering the new instance would be, with this operation
+    instantiation that the object holds, or whose `object` is a first-start object, is not dispatched
+    and reports invalid. Authorized as registering the new object would be, with this operation
     in the place of `register.v1`: against `management`, and for the Resource of a Pool's entry also
     by an open Conduit to that Pool that lists this operation. The request is a registration, so one
-    that is rejected still carries `diagnostics`. `object` gives, beside the new instance's kind,
+    that is rejected still carries `diagnostics`. `object` gives, beside the new object's kind,
     name and ID, its `revision`, the one `inspect.v1` then shows for it (REV-001), as an item of the
-    `objects` of `register.v1` does. A request for a new instance that a rule on instantiation
+    `objects` of `register.v1` does. A request for a new object that a rule on instantiation
     does not make reports invalid, as the registration of a document that the rule rejects does: one
     for a declared Conduit whose target is retired, for example, for a new Resource whose `runtime`
     names a retired runtime provider, or for one for which no node matches. Where the machine provider
@@ -756,12 +756,12 @@ spec:
   inputSchema:
     type: object
     properties:
-      instance:
+      object:
         $ref: github.com/shrav-k/conduit/core#reference.v1
       nested:
         $ref: github.com/shrav-k/conduit/core#name.v1
     required:
-    - instance
+    - object
     - nested
   outputSchema:
     type: object
@@ -781,7 +781,7 @@ spec:
     required:
     - object
     - diagnostics
-  effect: Adds one instance to the objects that exist.
+  effect: Adds one object to the objects that exist.
   deduplicates: true
 ---
 apiVersion: github.com/shrav-k/conduit/v0
@@ -796,11 +796,11 @@ metadata:
     among the causes. `fetch` is a URI reference with no user information, and a relative one is
     rejected, because a request has no directory to resolve it against. Where a package-source
     provider claims the scheme of `fetch`, the archive is fetched by that provider; otherwise
-    the engine fetches `https` and `file` URLs itself, and a scheme that neither accepts reports
+    the controller fetches `https` and `file` URLs itself, and a scheme that neither accepts reports
     invalid, as does a request that gives no `fetch` for a package that is not installed. The
     request reports unavailable where the archive cannot be fetched now, and conflict where that
     address and version is already installed with another digest, or where the address is the
-    one that the manifest of a submitted project states while a template or an instance holds
+    one that the manifest of a submitted project states while a template or an object holds
     that submission. Where it is already installed with the same digest the request is decided
     like any other, changes nothing and succeeds; nothing is fetched for an address and version
     that is already installed. Requests to install one address and version are decided one at
@@ -809,12 +809,12 @@ metadata:
     packages its manifest lists, and `fetch` in an item of
     `packages` is the value an installation of that item gives here.
     The optional output logins lists each package Type stating signIn by its qualified
-    reference in type and its logins (CTR-013). Sharing a client ID with a Type held at
+    reference in type and its logins (LGN-001). Sharing a client ID with a Type held at
     another address, including a held submission's Type, reports conflict unless
     confirmClientIds confirms it. That optional input lists shared client IDs; only root gives
     it, and a request from another caller giving it reports refused. A confirmation of an ID
     shared with no such Type reports invalid. These decisions precede dispatch in OPS-023's
-    order. Each diagnostic names CTR-013 and its cause, and for sharing the client ID and both
+    order. Each diagnostic names LGN-001 and its cause, and for sharing the client ID and both
     Types. REC-002 records only the confirmed client IDs as inputs.
 spec:
   inputSchema:
@@ -855,9 +855,9 @@ kind: Operation
 metadata:
   name: declare-lost.v1
   description: >-
-    Retire a node and every instance placed on it, without their shutdown being confirmed. A
+    Retire a node and every object placed on it, without their shutdown being confirmed. A
     node that a request has already retired is declared lost in the same way, and a request for
-    a node that was already declared lost changes nothing and succeeds. The engine declares a
+    a node that was already declared lost changes nothing and succeeds. The controller declares a
     node lost in the same way, with no request, when the machine provider reports its machine
     gone. If its machine is still reported other than gone, root gets a machine-removal
     question (ENR-012); this operation removes nothing at the provider. Reserved to the root Interface, and authorized against `management`.
@@ -868,7 +868,7 @@ spec:
       node: {$ref: github.com/shrav-k/conduit/core#resource-reference.v1}
     required: [node]
   effect: >-
-    Retires the node and every instance placed on it, and closes the Conduits of which any
+    Retires the node and every object placed on it, and closes the Conduits of which any
     of them is an end.
   deduplicates: true
   reservedToRoot: true
@@ -879,7 +879,7 @@ metadata:
   name: purge.v1
   description: >-
     Remove the records made before a given time. Records are removed and nothing else: what repeats
-    and reconciliations need is the engine's own state, which no purge touches, so a repeat after
+    and reconciliations need is the controller's own state, which no purge touches, so a repeat after
     a purge is answered as before and an invocation of unknown outcome can still be reconciled. A
     record of the purge is kept. Reserved to the root Interface, and authorized against `management`.
 
@@ -906,7 +906,7 @@ metadata:
     Resource whose shutdown is not confirmed is retired, in the reverse of the order of setup: a
     Resource before any Resource that it refers to, names in `runtime`, or to which it is the
     consumer of a Conduit, among those the Pool owns. Among Resources that depend on each other
-    in a cycle the order is the engine's. A Resource that is already retired, with its shutdown
+    in a cycle the order is the controller's. A Resource that is already retired, with its shutdown
     not confirmed, is retired again, by a further retirement; a Resource whose shutdown is
     confirmed has been removed, and none is dispatched for it. A retirement of a Resource whose
     setup, retirement or change is in progress reports conflict in place of being dispatched.
@@ -952,7 +952,7 @@ metadata:
     and a request to open it succeeds like any other.
 
     Only root acting on its own behalf opens a root-consumed Conduit (ACC-054). A matching tombstone
-    prevents dispatch with conflict (LIF-041); engine-made defaults are exempt. An already open
+    prevents dispatch with conflict (LIF-041); controller-made defaults are exempt. An already open
     Conduit preserves its original provenance (ACC-044).
 
     Where expectedId is given and the resolved Conduit has another ID, the request reports conflict
@@ -990,7 +990,7 @@ metadata:
     is closed without a request once the consumer's shutdown is confirmed, and until then permits
     only the requests of the consumer's retirement.
 
-    Closing leaves a tombstone unless the object was engine-made (LIF-040), retaining the opening
+    Closing leaves a tombstone unless the object was controller-made (LIF-040), retaining the opening
     provenance (ACC-044).
 
     Where expectedId is given and the resolved Conduit has another ID, the request reports conflict
@@ -1013,19 +1013,19 @@ kind: Operation
 metadata:
   name: setup-hook.v1
   description: >-
-    An instance's own work at setup, such as making the directory it is to serve. The engine
-    dispatches it within each setup of an instance whose template selects an implementation for
+    An object's own work at setup, such as making the directory it is to serve. The controller
+    dispatches it within each setup of an object whose template selects an implementation for
     it, in its `implementation` map or by the default of a type that lists it under `requires`,
     as the last part of the setup, once the declared Conduits are open, or the entries set up,
     and the run asked for or the remote server connected. A type's default for a hook that the
-    type does not require is not used. It is dispatched to the instance's own implementation,
+    type does not require is not used. It is dispatched to the object's own implementation,
     through no Conduit, for the caller of the setup, with an idempotency key scoped to the
-    instance alone, so a hook that succeeded is not dispatched again by a further setup. It is
+    object alone, so a hook that succeeded is not dispatched again by a further setup. It is
     in no capability, so no Conduit lists it. It has no inputs: the implementation learns its
-    instance's configuration from its call, under IFC-006.
+    object's configuration from its call, under IFC-006.
 spec:
   effect: >-
-    The instance's own setup work, as the implementation that the template selects defines
+    The object's own setup work, as the implementation that the template selects defines
     it.
 ---
 apiVersion: github.com/shrav-k/conduit/v0
@@ -1033,24 +1033,24 @@ kind: Operation
 metadata:
   name: retire-hook.v1
   description: >-
-    An instance's own work at retirement, before its run is stopped. The engine dispatches it
-    within a retirement of an instance whose template selects an implementation for it, in its
+    An object's own work at retirement, before its run is stopped. The controller dispatches it
+    within a retirement of an object whose template selects an implementation for it, in its
     `implementation` map or by the default of a type that lists it under `requires`, and for
     which a setup was ever dispatched, asking first for the run where its runtime provider
-    reports it `stopped`, or connecting first to a `remote` item where no connection to it lasts
-    whose values the engine holds. It is dispatched to the instance's own implementation,
+    reports it `stopped`, or connecting first to a `remote` item where no channel to it lasts
+    whose values the controller holds. It is dispatched to the object's own implementation,
     through no Conduit, for the caller of the retirement, with an idempotency key scoped to the
-    instance alone. Its onward requests go through the Conduits of which the instance is the
+    object alone. Its onward requests go through the Conduits of which the object is the
     consumer, which stay open until its shutdown is confirmed. The stop is asked for whatever
     came of the hook. A hook that did not succeed keeps the shutdown from being confirmed:
     the shutdown reports unknown or pending under OPS-022 and LIF-024. A further retirement
     dispatches it again as OPS-021 and OPS-028 allow, against a run asked for anew under
-    TPL-018, so it must not depend on the run that was stopped. It is in no capability, so no
-    Conduit lists it. It has no inputs: the implementation learns its instance's configuration
+    LIF-046, so it must not depend on the run that was stopped. It is in no capability, so no
+    Conduit lists it. It has no inputs: the implementation learns its object's configuration
     from its call, under IFC-006.
 spec:
   effect: >-
-    The instance's own retirement work, as the implementation that the template selects
+    The object's own retirement work, as the implementation that the template selects
     defines it.
 
 # --- The operations of a runtime provider.
@@ -1060,64 +1060,64 @@ kind: Operation
 metadata:
   name: run.v1
   description: >-
-    Run an instance's implementation item: the run is named by the instance's ID, so one run
-    serves one instance. A provider starts no run for an instance's ID while a run that it
+    Run an object's implementation item: the run is named by the object's ID, so one run
+    serves one object. A provider starts no run for an object's ID while a run that it
     started for that ID may still be running. This includes a run still being started under
     an earlier `run.v1`, or restarted after the provider last reported it `stopped`. Where
     that run is running, the call succeeds with its current `url`; where the provider cannot
-    tell whether it is running, the call ends unknown and starts none (PRV-019). Values of
+    tell whether it is running, the call ends unknown and starts none (INST-004). Values of
     `secrets` and `identity` in a call that starts no run reach no run and are kept nowhere;
     an existing run keeps the identity and certificate it received when it started. Where a
     provider's contract promises to carry out every stop it still owes on a machine before
     starting any run there, a start that finds an owed stop fails, naming it, and may be
-    retried once that stop is carried out (PRV-019, PRV-021). `item` is the implementation
+    retried once that stop is carried out (INST-004, INST-005). `item` is the implementation
     item, reached by `command` or `package`, and never a `command` item whose program is a
-    relative path, which only the engine's own runner runs, or, for a package's item that states
-    `platforms`, a provider asked with `run.v2` (PRV-007). `packageArguments` and `environment`
+    relative path, which only the controller's own runner runs, or, for a package's item that states
+    `platforms`, a provider asked with `run.v2` (INST-001). `packageArguments` and `environment`
     hold, under the names the item gives, the values that its `packageArguments` and
-    `environment` take from the instance's configuration, each as a string: a string as it is,
+    `environment` take from the object's configuration, each as a string: a string as it is,
     a number in the form RFC 8785 gives it, and a boolean as `true` or `false`; a place that
     holds null gives no variable and no argument. `secrets` holds apart from them, under
     `environment` and `packageArguments` and
-    by the same names, the value of each secret the engine read for the run, which the provider
+    by the same names, the value of each secret the controller read for the run, which the provider
     delivers as the variable or the argument of that name, puts nowhere else, and keeps where
     its contract says; a name is in `environment` or in `secrets.environment`, never both, and
     neither holds a variable of `identity`, which no item that a template selects binds.
-    `identity` holds what the engine's mechanism for the identity of a run gives it, to reach
-    the engine and to prove which instance it is, under names fixed for every engine and no
-    other: in `environment`, `CONDUIT_URL`, the engine's address, and `CONDUIT_IDENTITY_DIR`, a
+    `identity` holds what the controller's mechanism for the identity of a run gives it, to reach
+    the controller and to prove which object it is, under names fixed for every controller and no
+    other: in `environment`, `CONDUIT_URL`, the controller's address, and `CONDUIT_IDENTITY_DIR`, a
     directory, whose values the provider may give as the run sees them; and in `files`, keyed
     by their paths in that directory, which are their names, `ca.crt` and `jwks.json`, the
-    trust bundle: the root certificates by which the run checks who answers at the engine's
-    address and a gate checks the engine's certificate, and the JWK Set of the keys that check
-    a token that the mechanism signs; `engine-id`, the ID by which a credential names the
-    engine, which a gate admits; `token`, a token in the form of a JWT-SVID, which the run
-    sends as the protocol's authorization at the engine's address; and, where the mechanism
+    trust bundle: the root certificates by which the run checks who answers at the controller's
+    address and a gate checks the controller's certificate, and the JWK Set of the keys that check
+    a token that the mechanism signs; `controller-id`, the ID by which a credential names the
+    controller, which a gate admits; `token`, a token in the form of a JWT-SVID, which the run
+    sends as the protocol's authorization at the controller's address; and, where the mechanism
     uses mutual TLS for the run or its server stands behind a gate, `tls.crt` and `tls.key`, a
     certificate in the form of an X509-SVID and its private key, which the run's gate also
-    serves. The credential names the instance by its ID and lasts as long as the instance, and
+    serves. The credential names the object by its ID and lasts as long as the object, and
     so does the certificate that its gate serves: nothing renews either in this version. The
     provider carries `secrets` and `identity` to the run's machine only over a channel that
     authenticates that machine and keeps them confidential, which its contract names; it
     delivers and keeps `identity` as it does the values of `secrets`, and its gate may use what
     `identity` holds for its means and for nothing else. `machine` is the hostname and the
-    labels of the machine the instance's node represents, on which the provider runs the item,
-    and on no other. `url` is the Streamable HTTP URL at which the engine then reaches the
+    labels of the machine the object's node represents, on which the provider runs the item,
+    and on no other. `url` is the Streamable HTTP URL at which the controller then reaches the
     server, behind the provider's gate, which admits only the proof of an enforcement point, and
-    every runtime provider returns it; the engine sends nothing there until what answers has
-    proved by TLS, with the run's certificate, that it serves the instance. The engine's own
+    every runtime provider returns it; the controller sends nothing there until what answers has
+    proved by TLS, with the run's certificate, that it serves the object. The controller's own
     runner, which no provider call reaches, gives none, and reaches its process over stdio. A
-    provider that cannot run the item on that machine, as the engine's own runner cannot on any
+    provider that cannot run the item on that machine, as the controller's own runner cannot on any
     machine but its own, or that is asked to run a `package` whose `registryType`, or the `type`
     of whose `transport`, its contract does not list, ends the run failed and runs nothing: it
-    runs a `package` whose transport is `stdio` only by bridging it behind its gate. The engine
+    runs a `package` whose transport is `stdio` only by bridging it behind its gate. The controller
     invokes it by a provider call, which is not a request, and no Conduit lists it. The record
     of the call holds no value of `secrets` and nothing of `identity`.
 spec:
   inputSchema:
     type: object
     properties:
-      instance: {$ref: github.com/shrav-k/conduit/core#id.v1}
+      object: {$ref: github.com/shrav-k/conduit/core#id.v1}
       item: {$ref: github.com/shrav-k/conduit/core#implementation-item.v1}
       packageArguments:
         type: object
@@ -1149,11 +1149,11 @@ spec:
             properties:
               ca.crt: {type: string, minLength: 1}
               jwks.json: {type: string, minLength: 1}
-              engine-id: {type: string, minLength: 1}
+              controller-id: {type: string, minLength: 1}
               token: {type: string, minLength: 1}
               tls.crt: {type: string, minLength: 1}
               tls.key: {type: string, minLength: 1}
-            required: [ca.crt, jwks.json, engine-id, token]
+            required: [ca.crt, jwks.json, controller-id, token]
             additionalProperties: false
         required: [environment, files]
         additionalProperties: false
@@ -1163,15 +1163,15 @@ spec:
           hostname: {type: string, minLength: 1}
           labels: {$ref: github.com/shrav-k/conduit/core#labels.v1}
         required: [hostname, labels]
-    required: [instance, item, identity, machine]
+    required: [object, item, identity, machine]
   outputSchema:
     type: object
     properties:
       url: {type: string, format: uri}
     required: [url]
   effect: >-
-    Starts the run of the item for the instance on the machine given in `machine`, under its
-    runtime provider's own means, or answers with its existing run under PRV-019.
+    Starts the run of the item for the object on the machine given in `machine`, under its
+    runtime provider's own means, or answers with its existing run under INST-004.
 ---
 apiVersion: github.com/shrav-k/conduit/v0
 kind: Operation
@@ -1182,18 +1182,18 @@ metadata:
     inputs, call and result apply here, except that `item` is a `command` item whose program
     is a relative path. `program` is the path from the archive's root to the program for
     the node's pair. `archive` gives the `digest`, `size` in bytes and `urls` of the
-    package's archive as the engine keeps it, with the kept copy's `file` URL first (PRV-007).
+    package's archive as the controller keeps it, with the kept copy's `file` URL first (INST-001).
     For a new start, the provider checks the archive on the run's machine before each
     unpacking, first its byte length and then its SHA-256. On a mismatch it runs nothing and
-    the run ends failed, naming the length or digest given and the one found (PRV-019).
+    the run ends failed, naming the length or digest given and the one found (INST-004).
     How the bytes reach that machine and where they are kept is the provider's contract
-    (PRV-019). A runtime provider implements this operation where its type lists it under
-    `requires` (PRV-001). The engine invokes it by a provider call (PRV-005).
+    (INST-004). A runtime provider implements this operation where its type lists it under
+    `requires` (CTR-016). The controller invokes it by a provider call (IFC-055).
 spec:
   inputSchema:
     type: object
     properties:
-      instance: {$ref: github.com/shrav-k/conduit/core#id.v1}
+      object: {$ref: github.com/shrav-k/conduit/core#id.v1}
       item: {$ref: github.com/shrav-k/conduit/core#implementation-item.v1}
       packageArguments:
         type: object
@@ -1225,11 +1225,11 @@ spec:
             properties:
               ca.crt: {type: string, minLength: 1}
               jwks.json: {type: string, minLength: 1}
-              engine-id: {type: string, minLength: 1}
+              controller-id: {type: string, minLength: 1}
               token: {type: string, minLength: 1}
               tls.crt: {type: string, minLength: 1}
               tls.key: {type: string, minLength: 1}
-            required: [ca.crt, jwks.json, engine-id, token]
+            required: [ca.crt, jwks.json, controller-id, token]
             additionalProperties: false
         required: [environment, files]
         additionalProperties: false
@@ -1251,7 +1251,7 @@ spec:
             minItems: 1
         required: [digest, size, urls]
         additionalProperties: false
-    required: [instance, item, identity, machine, program, archive]
+    required: [object, item, identity, machine, program, archive]
   outputSchema:
     type: object
     properties:
@@ -1259,71 +1259,71 @@ spec:
     required: [url]
   effect: >-
     On a new start, checks the archive's size and then its digest on the machine given in
-    `machine` before each unpacking, then starts the run of `program` for the instance there,
-    under its runtime provider's own means. It may answer with the existing run under PRV-019.
+    `machine` before each unpacking, then starts the run of `program` for the object there,
+    under its runtime provider's own means. It may answer with the existing run under INST-004.
 ---
 apiVersion: github.com/shrav-k/conduit/v0
 kind: Operation
 metadata:
   name: stop.v1
   description: >-
-    Stop the run that the instance's ID names, on the machine given in `machine`: the hostname
-    and the labels of the machine that the instance's node represents, as `run.v1` gives them,
+    Stop the run that the object's ID names, on the machine given in `machine`: the hostname
+    and the labels of the machine that the object's node represents, as `run.v1` gives them,
     those last reported where the node is retired, so that a provider that keeps no state of
     its own finds the run. Stopping a run that is not running succeeds. A stop succeeds only
     once no process of a run of the ID still runs in the unit by which the provider stops it,
-    under PRV-030, and no run is still being started under an earlier `run.v1`, which the
+    under INST-010, and no run is still being started under an earlier `run.v1`, which the
     provider ends or cancels. After it succeeds, no run starts for that ID
-    until `run.v1` next asks, under PRV-030. A stop held under PRV-021 ends, once carried out,
+    until `run.v1` next asks, under INST-010. A stop held under INST-005 ends, once carried out,
     whatever run of the ID is running then, a run restarted meanwhile included. Where the
     provider cannot tell whether the run stopped, the outcome is unknown. What the provider
     does with a stop that it cannot carry out now, as on a machine it cannot reach, its
     contract states,
     such as carry it out once it can, and where it keeps that stop meanwhile, in a place that
-    neither a restart of the engine, on its machine or on another, nor the provider's own
-    retirement loses. The engine invokes it by a provider call, within a retirement, and once
-    more when an actor unregisters a retired instance; no Conduit lists it.
+    neither a restart of the controller, on its machine or on another, nor the provider's own
+    retirement loses. The controller invokes it by a provider call, within a retirement, and once
+    more when an actor unregisters a retired object; no Conduit lists it.
 spec:
   inputSchema:
     type: object
     properties:
-      instance: {$ref: github.com/shrav-k/conduit/core#id.v1}
+      object: {$ref: github.com/shrav-k/conduit/core#id.v1}
       machine:
         type: object
         properties:
           hostname: {type: string, minLength: 1}
           labels: {$ref: github.com/shrav-k/conduit/core#labels.v1}
         required: [hostname, labels]
-    required: [instance, machine]
-  effect: Stops every run of the ID, cancelling any still being started, under PRV-030.
+    required: [object, machine]
+  effect: Stops every run of the ID, cancelling any still being started, under INST-010.
 ---
 apiVersion: github.com/shrav-k/conduit/v0
 kind: Operation
 metadata:
   name: inspect-run.v1
   description: >-
-    Report the state of the run that the instance's ID names, on the machine given in
+    Report the state of the run that the object's ID names, on the machine given in
     `machine`, as `stop.v1` gives it: `running`, `stopped` or `unknown`. It reports `stopped`
     only where it knows that no run that it started for the ID is running or still being
     started under an earlier `run.v1`, and `unknown` where it cannot tell, as where it cannot
-    reach the run's machine; the engine asks for a run only where the state is `stopped`. The engine reports the latest answer as the instance's
+    reach the run's machine; the controller asks for a run only where the state is `stopped`. The controller reports the latest answer as the object's
     condition `Running`. `url`, which a provider may give, is the Streamable HTTP URL at which
     the run's server is reached now, where it has moved since `run.v1` returned one, as after
-    the provider restarted the run; the engine reaches the server at the latest URL that the
-    provider reported, once the server's side there has proved that it serves the instance. The
-    engine invokes it by a provider call, and no Conduit lists it.
+    the provider restarted the run; the controller reaches the server at the latest URL that the
+    provider reported, once the server's side there has proved that it serves the object. The
+    controller invokes it by a provider call, and no Conduit lists it.
 spec:
   inputSchema:
     type: object
     properties:
-      instance: {$ref: github.com/shrav-k/conduit/core#id.v1}
+      object: {$ref: github.com/shrav-k/conduit/core#id.v1}
       machine:
         type: object
         properties:
           hostname: {type: string, minLength: 1}
           labels: {$ref: github.com/shrav-k/conduit/core#labels.v1}
         required: [hostname, labels]
-    required: [instance, machine]
+    required: [object, machine]
   outputSchema:
     type: object
     properties:
@@ -1345,7 +1345,7 @@ metadata:
     gives `GOOS` and `GOARCH`; and its `state`, `reachable`, `unreachable` or `gone`, which is
     only for a machine that the provider knows no longer exists. A report that names one
     hostname twice is not used, and a machine that a report omits counts as unreachable until a
-    report gives it a state. Labels are reported status and never configuration. The engine
+    report gives it a state. Labels are reported status and never configuration. The controller
     invokes it by a provider call, and no Conduit lists it.
 spec:
   outputSchema:
@@ -1367,20 +1367,20 @@ kind: Operation
 metadata:
   name: place.v1
   description: >-
-    Choose the machine on which an instance is placed: one that the provider reports reachable
-    and whose labels match `nodeSelector`, the label selector of the instance's type and of
-    the items selected for it, which for an instance that has an item that is run and names no
-    `runtime` also holds the hostname of the machine the engine runs on. `hostname` names the
-    machine, and is absent where the provider places the instance on none. The engine invokes
-    it by a provider call, while it decides a request that would instantiate the instance, and
+    Choose the machine on which an object is placed: one that the provider reports reachable
+    and whose labels match `nodeSelector`, the label selector of the object's type and of
+    the items selected for it, which for an object that has an item that is run and names no
+    `runtime` also holds the hostname of the machine the controller runs on. `hostname` names the
+    machine, and is absent where the provider places the object on none. The controller invokes
+    it by a provider call, while it decides a request that would instantiate the object, and
     no Conduit lists it.
 spec:
   inputSchema:
     type: object
     properties:
-      instance: {$ref: github.com/shrav-k/conduit/core#id.v1}
+      object: {$ref: github.com/shrav-k/conduit/core#id.v1}
       nodeSelector: {$ref: github.com/shrav-k/conduit/core#labels.v1}
-    required: [instance, nodeSelector]
+    required: [object, nodeSelector]
   outputSchema:
     type: object
     properties:
@@ -1394,9 +1394,9 @@ metadata:
   name: fetch-package.v1
   description: >-
     Fetch the archive of one version of a package from `fetch`, whose scheme the provider
-    claims, and return it in `archive`, encoded in base64 as RFC 4648 gives it. The engine
+    claims, and return it in `archive`, encoded in base64 as RFC 4648 gives it. The controller
     checks the archive against `digest`. `fetch` carries no credential: the provider takes one
-    by its scheme's own mechanism. The engine invokes it by a provider call, before a request
+    by its scheme's own mechanism. The controller invokes it by a provider call, before a request
     to install is dispatched, and no Conduit lists it.
 spec:
   inputSchema:
@@ -1427,19 +1427,19 @@ metadata:
     never from another store. Where the store cannot be read, the outcome is failed and there
     is no value. No actor's request for this operation is dispatched, whatever Conduit lists
     it, and no tool is presented for it: the only requests for it that are dispatched are the
-    engine's reads before a run, or before a connection to a remote server; where the engine
-    has lost the values of such a connection, as when it restarts, its read again, for the
-    caller of the setup that made the connection, of each secret Resource that setup read; and,
-    once the engine has restarted or the part of it that held the run has stopped, its reads
+    controller's reads before a run, or before a channel to a remote server; where the controller
+    has lost the values of such a channel, as when it restarts, its read again, for the
+    caller of the setup that made the channel, of each secret Resource that setup read; and,
+    once the controller has restarted or the part of it that held the run has stopped, its reads
     before it runs again a Resource whose run on its own runner ended with it, for the caller of
-    the setup that last asked for that run. Each is made for an instance and through that
-    instance's own open
+    the setup that last asked for that run. Each is made for an object and through that
+    object's own open
     Conduit to the secret Resource, as it stands when the read is made. The server that gives
-    the value, where a runtime provider other than the engine's own runner runs it, or where it
-    is reached by `remote` and is not `plain`, is reached only with the engine's proof: the run
+    the value, where a runtime provider other than the controller's own runner runs it, or where it
+    is reached by `remote` and is not `plain`, is reached only with the controller's proof: the run
     stands behind that provider's gate, and such an item checks that proof itself. An item
     reached by `remote` that is `plain` stands behind no gate and is reached with no proof, and
-    the engine's own runner reaches the process it runs over stdio.
+    the controller's own runner reaches the process it runs over stdio.
 spec:
   outputSchema:
     type: object
@@ -1458,17 +1458,17 @@ metadata:
     shown. Installed packages require inspection authority on management; tombstones follow LIF-040
     and are shown in full. kind optionally narrows object kinds. Templates have no lifecycle state.
     No count, total, cursor or position discloses omitted items. This operation grants no inspection
-    authority. For each instance (an Interface, Agent, Resource, Pool, Fleet or Conduit with
+    authority. For each object (an Interface, Agent, Resource, Pool, Fleet or Conduit with
     template false), owner names its owning Pool or Fleet exactly when it has one (a Resource's
     Pool or an Agent's Fleet), placement gives its node where placed, revision gives its current
     revision, and running gives its Running condition, all from the same state inspect.v1 reads,
     absent for templates and adding no authority. placement is {kind: Resource, id}, as
     inspect.v1's declared gives it; a client gets the node's name from that node's own list item
     where the actor may list it, or from inspect.v1 where the actor may inspect it.
-    running is present exactly for an instance whose selected implementation item is run
+    running is present exactly for an object whose selected implementation item is run
     (PRV-009): its Running condition's status, Unknown with no lastHeartbeatTime until the
     runtime provider reports, and lastHeartbeatTime once it has; it is absent for every other
-    instance.
+    object.
 spec:
   inputSchema:
     type: object
@@ -1708,7 +1708,7 @@ metadata:
   description: >-
     Retire the Fleet that is the target of the request together with its Agents (LIF-021). Retire
     each Agent whose shutdown is unconfirmed before any Agent of that Fleet that it refers to or is
-    the consumer of a Conduit to. The engine orders cycles and unrelated members. Retire an already
+    the consumer of a Conduit to. The controller orders cycles and unrelated members. Retire an already
     retired Agent again where its shutdown is unconfirmed. A setup, retirement or change in progress
     reports conflict. If a retirement ends without shutdown confirmed or is not dispatched, dispatch
     none ordered after it and retire the other Agents. Retire the Fleet only once every Agent shutdown
@@ -1727,7 +1727,7 @@ kind: Operation
 metadata:
   name: answer.v1
   description: Answer a setup with dismissed, a notice with acknowledged or a machine-removal with
-    kept (PND-008, PND-009). Only an Interface
+    kept (MCH-022, PND-009). Only an Interface
     on its own behalf, through the target authorizing inspection of the subject (ACC-033). No hook
     or model work runs. All other kinds name their own answering operation; answered, expired or void
     actions conflict.
@@ -1750,28 +1750,28 @@ kind: Operation
 metadata:
   name: sign-in.v1
   description: >-
-    Sign in an instance for the configured expected account (PND-010, PND-011, IFC-049).
+    Sign in an object for the configured expected account (LGN-004, LGN-005, IFC-049).
     Only an Interface on its own behalf, through the owning Fleet for an Agent or owning Pool for
     a Resource; Resources are root-only, and other Interfaces sign in Agents of scoped Fleets only.
-    account-hook runs first; the expected account succeeds; no account, another account or a
+    model-account-hook runs first; the expected account succeeds; no account, another account or a
     failed or unknown check proceeds to sign-in-hook, which relays a URL action. Retries poll for
     the account, a failed or unknown poll counting as none yet; a wrong account found then is
     undone and the invocation fails with the action still pending. A failed undo, or an account
     other than the expected one and than the one the first check found, reported by a check that
-    answers after DL18, holds every request to the instance but the parts of sign-in.v1, of a
-    setup and of its retirement (PND-011). Missing URL capability returns
+    answers after DL18, holds every request to the object but the parts of sign-in.v1, of a
+    setup and of its retirement (LGN-005). Missing URL capability returns
     -32021. No held request resumes and no later hook runs after DL18, and a check that answers
-    after it changes nothing but another account's hold under PND-011 (PND-010).
+    after it changes nothing but another account's hold under LGN-005 (LGN-004).
     The optional request _meta signInLogin asks for one stated login; an unknown name reports
-    invalid before any part, with the stated names, and so does any name where the instance's
+    invalid before any part, with the stated names, and so does any name where the object's
     sign-in-hook is plain, its item not listing it under keyed, since a plain hook gets no
     name. Without one the hook chooses. Before any
     part, a fixed port shared with a login an in-progress sign-in may start reports
-    unavailable, naming the port and only a visible pending action (PND-010). Before any part,
-    a sign-in.v1 for an instance whose earlier sign-in.v1, setup or retirement has been
-    dispatched and has not ended reports conflict, naming PND-010 and only a visible pending
+    unavailable, naming the port and only a visible pending action (LGN-004). Before any part,
+    a sign-in.v1 for an object whose earlier sign-in.v1, setup or retirement has been
+    dispatched and has not ended reports conflict, naming LGN-004 and only a visible pending
     action. The hook's URL
-    must match exactly one stated login and the asked-for one; the engine writes the message
+    must match exactly one stated login and the asked-for one; the controller writes the message
     (IFC-049). Only the receiving Interface's tools/call retry in its bound
     invocation may carry signInReturn under PND-013; its checked value reaches only the
     initiating hook's waiting program and is never kept. A return on a first request, another
@@ -1782,36 +1782,36 @@ spec:
   inputSchema:
     type: object
     properties:
-      instance:
+      object:
         anyOf:
         - {$ref: github.com/shrav-k/conduit/core#agent-reference.v1}
         - {$ref: github.com/shrav-k/conduit/core#resource-reference.v1}
       expectedId:
         $ref: github.com/shrav-k/conduit/core#id.v1
     required:
-    - instance
+    - object
   outputSchema:
     type: object
     properties:
-      account:
+      modelAccount:
         type: string
     required:
-    - account
-  effect: Sign in the instance and answer its sign-in action when the expected account is verified.
+    - modelAccount
+  effect: Sign in the object and answer its sign-in action when the expected account is verified.
 ---
 apiVersion: github.com/shrav-k/conduit/v0
 kind: Operation
 metadata:
   name: sign-in-hook.v1
   description: >-
-    Begin the client login and return URL-mode elicitation to the engine inside sign-in.v1
-    or setup (CTR-013, PND-011). No consumer calls it and no model work starts. Where it
+    Begin the client login and return URL-mode elicitation to the controller inside sign-in.v1
+    or setup (LGN-001, LGN-005). No consumer calls it and no model work starts. Where it
     carries Conduit's keys it may give a device login's user code in its
-    InputRequiredResult's _meta as io.github.shrav-k.conduit/deviceCode, which the engine
-    keeps as the sign-in action's evidence and relays nowhere (IFC-049, PND-005, PND-004).
-    It does not prove completion; account-hook checks that. Start one of its Type's stated
+    InputRequiredResult's _meta as io.github.shrav-k.conduit/deviceCode, which the controller
+    keeps as the sign-in action's evidence and relays nowhere (IFC-049, LGN-003, PND-004).
+    It does not prove completion; model-account-hook checks that. Start one of its Type's stated
     logins, the one signInLogin asks for where present, or fail with a diagnostic naming
-    PND-010 and why; give its URL under IFC-049. On the engine's retry carrying
+    LGN-004 and why; give its URL under IFC-049. On the controller's retry carrying
     signInReturn and the hook call's own requestState, give the value only to the program
     waiting on that login: for redirect, a request to the relayed redirect_uri port and
     path on its own machine's loopback; for page, the program's input (PND-013). Contact
@@ -1819,50 +1819,50 @@ metadata:
     naming PND-013 and the cause, holding no return value, code, state, URL value,
     error_description or error_uri.
 spec:
-  effect: Begin the instance client login.
+  effect: Begin the object client login.
 ---
 apiVersion: github.com/shrav-k/conduit/v0
 kind: Operation
 metadata:
-  name: account-hook.v1
-  description: Report the account the instance client is signed in to, or null when none, without
-    reading it through the engine (CTR-013, PND-011). A part of sign-in.v1 or setup only, dispatched
+  name: model-account-hook.v1
+  description: Report the account the object client is signed in to, or null when none, without
+    reading it through the controller (LGN-001, LGN-005). A part of sign-in.v1 or setup only, dispatched
     through no Conduit, starting no model work and changing nothing outside itself.
 spec:
   outputSchema:
     type: object
     properties:
-      account:
+      modelAccount:
         type:
         - string
         - 'null'
     required:
-    - account
+    - modelAccount
 ---
 apiVersion: github.com/shrav-k/conduit/v0
 kind: Operation
 metadata:
   name: sign-out-hook.v1
-  description: Remove the instance client login from where its client keeps it (CTR-013, PND-011).
+  description: Remove the object client login from where its client keeps it (LGN-001, LGN-005).
     Only a part of sign-in.v1 or setup through no Conduit; no consumer calls it and no model work
     starts.
 spec:
-  effect: Remove the instance client sign-in.
+  effect: Remove the object client sign-in.
 
 ---
 apiVersion: github.com/shrav-k/conduit/v0
 kind: Operation
 metadata:
-  name: admission-hook.v1
+  name: guard-hook.v1
   description: >-
     Answer whether model work may start on this login now, under the levers given
-    (CTR-015, IFC-054). A Type stating `signIn` and `admission` requires it. The engine
+    (LGN-002, LGN-010). A Type stating `signIn` and `guard` requires it. The controller
     alone invokes it, as its own invocation of the login Resource, through no Conduit
     and with no filter, never as a part, only to decide a call that starts model work on
     an Agent of the login; it is in no capability, so no Conduit lists it, and no
     inspection calls it (OBS-006). It starts no model work and changes nothing of the
     login. `levers` is the value at the Type's levers place, `limits` the login's limits
-    as inspection shows them (IFC-053), and `previous` the newest report the hook gave,
+    as inspection shows them (LGN-009), and `previous` the newest report the hook gave,
     a single-use one included, or null.
 spec:
   inputSchema:
@@ -1872,18 +1872,18 @@ spec:
       limits: {$ref: github.com/shrav-k/conduit/core#limit-status.v1}
       previous:
         anyOf:
-        - $ref: github.com/shrav-k/conduit/core#admission-report.v1
+        - $ref: github.com/shrav-k/conduit/core#guard-report.v1
         - type: 'null'
     required: [levers, limits, previous]
     additionalProperties: false
   outputSchema:
     type: object
     properties:
-      admission: {$ref: github.com/shrav-k/conduit/core#admission-report.v1}
-    required: [admission]
+      guard: {$ref: github.com/shrav-k/conduit/core#guard-report.v1}
+    required: [guard]
     additionalProperties: false
 
-# --- Enrollment operations (ENR-001 to ENR-012, PND-008).
+# --- Enrollment operations (MCH-013 to ENR-012, MCH-022).
 ---
 apiVersion: github.com/shrav-k/conduit/v0
 kind: Operation
@@ -1917,7 +1917,7 @@ spec:
       enrollment: {$ref: github.com/shrav-k/conduit/core#id.v1}
       pendingAction: {$ref: github.com/shrav-k/conduit/core#id.v1}
     required: [enrollment, pendingAction]
-  effect: Opens one enrollment and raises one enrollment pending action (ENR-001).
+  effect: Opens one enrollment and raises one enrollment pending action (MCH-013).
   reservedToRoot: true
 ---
 apiVersion: github.com/shrav-k/conduit/v0
@@ -1926,11 +1926,11 @@ metadata:
   name: admit-machine.v1
   description: >-
     Admit the pending machine identified by machine, its provider's opaque id, through the
-    named enrollment, after ENR-006's checks. Reserved to root and authorized against management.
+    named enrollment, after MCH-017's checks. Reserved to root and authorized against management.
     fingerprint is the 6 to 8 characters the person read on the machine, compared exactly,
     even with attestation. Only headless with the recorded acceptWeakerCheck exception skips
     comparison; a supplied fingerprint is then schema-validated and ignored. The typed value
-    is never recorded or returned. On acceptance by the provider the engine makes a node,
+    is never recorded or returned. On acceptance by the provider the controller makes a node,
     answers admitted and closes the enrollment; no Conduit or credential is made.
 spec:
   inputSchema:
@@ -1945,7 +1945,7 @@ spec:
     properties:
       node: {$ref: github.com/shrav-k/conduit/core#object.v1}
     required: [node]
-  effect: Accepts the machine, makes its node and answers the enrollment admitted (ENR-007).
+  effect: Accepts the machine, makes its node and answers the enrollment admitted (MCH-018).
   reservedToRoot: true
 ---
 apiVersion: github.com/shrav-k/conduit/v0
@@ -1975,11 +1975,11 @@ kind: Operation
 metadata:
   name: enroll.v1
   description: >-
-    Begin a machine enrollment at the provider (ENR-002). The engine calls it within root's
+    Begin a machine enrollment at the provider (ENR-002). The controller calls it within root's
     enroll-machine.v1 invocation, never through a Conduit. Return action as either {url} or
     {command}, or {byOs: {<kubernetes.io/os value>: {url} or {command}}}, with message,
     carriesSecret, expiry and the evidence kinds promised for a joining machine. Any secret
-    is single-use, lapses by expires and never reaches records or results (ENR-003).
+    is single-use, lapses by expires and never reaches records or results (MCH-014).
     A joined machine is pending and carries the enrollment's bound labels. The provider's
     contract states verification, fingerprint alphabet and stable machine-id derivation.
 spec:
@@ -2041,8 +2041,8 @@ kind: Operation
 metadata:
   name: accept-machine.v1
   description: >-
-    Accept the pending machine id attributed to enrollment at this provider (ENR-007).
-    The engine calls it within root's admit-machine.v1 invocation after its checks, never
+    Accept the pending machine id attributed to enrollment at this provider (MCH-018).
+    The controller calls it within root's admit-machine.v1 invocation after its checks, never
     through a Conduit. Where the network supports approval, this permits machine traffic;
     it grants no Conduit, credential or request (ENR-011).
 spec:
@@ -2059,7 +2059,7 @@ kind: Operation
 metadata:
   name: remove-machine.v1
   description: >-
-    Remove the machine named by id from this provider's network (ENR-008). The engine calls
+    Remove the machine named by id from this provider's network (ENR-008). The controller calls
     it only within root's refuse-machine.v1 invocation, never through a Conduit or on expiry.
     A retirement or declaration of loss asks root first (ENR-012).
 spec:

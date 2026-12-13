@@ -1,16 +1,8 @@
 # Operations: the shared convention on idempotency keys and outcomes.
-# The engine keeps a record and never alters it (conventions/records.yaml). For an idempotency
+# The controller keeps a record and never alters it (conventions/records.yaml). For an idempotency
 # key it keeps the invocation's state, which is in progress or its outcome, as its own state,
 # apart from the records (OPS-008).
 # Standing: draft specification; see spec/README.md for status and coverage.
-#
-# Removed IDs (not reused):
-# OPS-031: nothing replaces it (ruling 78).
-# Removed: ACC-020 → REC-001 and OPS-005 (ruling 32).
-# Removed: ACC-021 → REC-001 and OPS-005 (ruling 32).
-# OPS-015: nothing replaces it (ruling 38).
-# OPS-016: nothing replaces it (ruling 38).
-# OPS-017: nothing replaces it (ruling 38).
 #
 # This file carries no change narrative; the reasons are in the records listed in spec/README.md, 'Where the reasons are'.
 
@@ -78,12 +70,12 @@
     invocation that has not ended is not dispatched and reports conflict, under OPS-032, and
     so does a repeat of one that succeeded, of an operation that declares outputs, that
     OPS-009 does not answer and OPS-024 does not dispatch, under OPS-034. A call that names
-    a tool the engine does not present is answered with no result: its reason is in the
+    a tool the controller does not present is answered with no result: its reason is in the
     protocol's error, as IFC-012 states, and is refused, or invalid under TPL-013 where the
     call names the tool that an open Conduit would give a control that its target does not
     have, where the target holds the control's contract. So is a request that the protocol
-    has the engine reject with an error of its own: where the engine could establish the
-    instance that sent it, its reason is invalid and is in that error, under IFC-036. The
+    has the controller reject with an error of its own: where the controller could establish the
+    object that sent it, its reason is invalid and is in that error, under IFC-036. The
     protocol error also carries the explanation and deciding diagnostic.
 
 - id: OPS-006
@@ -109,7 +101,7 @@
     which IFC-008 has such an implementation say that it performed nothing, or names a
     capability that the call did not declare, which IFC-047 has such an implementation answer
     only where it has performed nothing for the call, and other than an error after which the
-    engine sends the call once more under IFC-046; the implementation stops before returning
+    controller sends the call once more under IFC-046; the implementation stops before returning
     one; a result from an implementation that carries Conduit's keys states neither an outcome
     nor a reason under IFC-026, or states both; such a result states an outcome with which its
     `isError` disagrees; or a declared output fails validation in a result that would otherwise
@@ -147,39 +139,39 @@
     caller makes a request of a target that carries an idempotency key.
   then: >-
     An idempotency key that a request carries is scoped to that caller, that target and the
-    instance that sent the request. At most one invocation exists for one caller, one sending
-    instance, one target and one idempotency key. The engine keeps, as its own state and apart
+    object that sent the request. At most one invocation exists for one caller, one sending
+    object, one target and one idempotency key. The controller keeps, as its own state and apart
     from the records, what repeats and reconciliations need, for every invocation: its
-    idempotency key where it carries one, the engine's ID for it, its state, a digest of its
-    contents, its operation, its caller, the instance it was dispatched to, the Conduit it was
+    idempotency key where it carries one, the controller's ID for it, its state, a digest of its
+    contents, its operation, its caller, the object it was dispatched to, the Conduit it was
     dispatched through where it went through one, the target that authorized it and, for a
     control, the values it was sent. No purge touches that state.
   observable: >-
-    A repeat of the request, from the instance that sent it, for that caller and to that target,
+    A repeat of the request, from the object that sent it, for that caller and to that target,
     is answered from that one invocation however many times the request was sent, under OPS-009,
     OPS-012, OPS-024, OPS-032 and OPS-034. The same idempotency key sent by another caller, by
-    another instance for the same caller, or to another target, belongs to another invocation.
-    The instance that sends a request an actor makes on its own behalf is that actor, and the
-    instance that sends an onward request is the one that makes it: a request an Agent sends
+    another object for the same caller, or to another target, belongs to another invocation.
+    The object that sends a request an actor makes on its own behalf is that actor, and the
+    object that sends an onward request is the one that makes it: a request an Agent sends
     itself and an onward request that a Resource sends for that Agent, with one idempotency key
-    and one target, are two invocations. The idempotency key that the engine gives a setup hook
-    or a retire hook is the one exception to this scope: it is scoped to the instance alone,
+    and one target, are two invocations. The idempotency key that the controller gives a setup hook
+    or a retire hook is the one exception to this scope: it is scoped to the object alone,
     under OPS-028, and the caller kept for such a hook's invocation is that of its latest
     attempt. A purge under REC-004 does not change what a repeat or a reconciliation finds. How
     the digest is computed is DL2 of the implementation-defined list, and the outputs of an
     invocation that succeeded are kept for a repeat for as long as DL10 says, under OPS-009,
     after which a repeat reports conflict, under OPS-034, unless OPS-024 dispatches it. The kept
-    state explicitly includes the instance that sent the request. For a hook, the sender used by
-    ACC-055 is the sending instance of the setup or retirement within which the hook ran.
+    state explicitly includes the object that sent the request. For a hook, the sender used by
+    ACC-055 is the sending object of the setup or retirement within which the hook ran.
 
 - id: OPS-009
   layer: convention
   level: must
   when: >-
-    A request arrives from the instance that sent an earlier request, with the same caller,
+    A request arrives from the object that sent an earlier request, with the same caller,
     target, idempotency key and contents as that request; the invocation that request began
     succeeded; and either no filter applies to the request, and (the operation declares no
-    outputs and is not implemented by a plain server, or the engine still keeps the
+    outputs and is not implemented by a plain server, or the controller still keeps the
     invocation's outputs and any plain content), or a filter applies to it, and
     the operation declares no outputs, is not implemented by a plain server and is not one
     that OPS-024 dispatches again: its contract
@@ -190,14 +182,14 @@
   observable: >-
     For this promise and OPS-034, the content of a succeeded plain invocation counts as
     outputs that
-    must be kept, whether or not the operation declares outputs. The engine keeps and gives that
+    must be kept, whether or not the operation declares outputs. The controller keeps and gives that
     content again unchanged, together with any declared outputs, for as long as DL10 keeps them.
     After it no longer keeps the content, a repeat reports conflict under OPS-034, and is never
     dispatched to recover it. A reconciliation supplies no content. The implementation
     receives no
     further call for the invocation, and the result holds the outputs that the invocation
     returned
-    and the engine's ID for it, under IFC-025. Two requests have the same contents when they
+    and the controller's ID for it, under IFC-025. Two requests have the same contents when they
     name
     the same operation and their arguments are equal under SCH-007, judged after the
     defaults are
@@ -205,7 +197,7 @@
     absent from a map that was supplied. A request that supplies `{}` for an input whose schema
     gives a property a `default`, and one that supplies the map with that default written
     out, have
-    the same contents. The engine keeps the outputs of an invocation that succeeded for as
+    the same contents. The controller keeps the outputs of an invocation that succeeded for as
     long as
     DL10 of the implementation-defined list says, and keeps none of one whose outcome a
     reconciliation set, since `reconcile.v1` takes none. An operation that declares no
@@ -222,7 +214,7 @@
     OPS-032, and so, under OPS-034, does one of an invocation that succeeded, of an
     operation that
     declares outputs or is implemented by a plain server, where no filter applies to the
-    repeat and the engine does not keep them, or
+    repeat and the controller does not keep them, or
     where a filter applies to it and OPS-024 does not dispatch it. A repeat of an invocation
     that
     succeeded, of an operation whose contract states no `effect`, that is not a control and
@@ -240,7 +232,7 @@
   layer: convention
   level: must
   when: >-
-    A request arrives from the instance that sent the request of an existing invocation, with
+    A request arrives from the object that sent the request of an existing invocation, with
     that invocation's caller, target and idempotency key and with different contents: another
     operation, or arguments that are not equal under SCH-007 once the defaults are filled in, as
     OPS-009 states.
@@ -267,7 +259,7 @@
   level: must
   when: >-
     A request arrives that matches the request of an invocation whose outcome is unknown, as
-    OPS-009 describes a match: from the same instance, with the same caller, target, idempotency
+    OPS-009 describes a match: from the same object, with the same caller, target, idempotency
     key and contents. It is a repeat.
   then: >-
     The repeat is dispatched as a new attempt only if the operation's contract declares
@@ -282,13 +274,13 @@
     the request to be permitted under ACC-001.
     Where the new attempt goes through another Conduit than the attempt before it, the
     invocation counts as dispatched through that Conduit, as OPS-024 states.
-    An attempt has an answer once a response that ends its call has reached the engine: a
+    An attempt has an answer once a response that ends its call has reached the controller: a
     result, an error or a JSON-RPC error. Creating a task under IFC-016 is not that answer,
     which is what the task ended with under IFC-010; an `input_required` result is none; and an
     error after which the call is sent once more under IFC-046 is none until the call sent again
-    is answered. A cancellation that the engine sends, under OPS-027, when a call passes the
+    is answered. A cancellation that the controller sends, under OPS-027, when a call passes the
     time that DL10 allows it or when the grace period of a stop ends under OPS-037, is no
-    answer. Whether an answer that reaches the engine after it
+    answer. Whether an answer that reaches the controller after it
     stopped waiting is kept is DL2: one that is not kept with what it stated is none here, and a
     late answer changes no outcome, under OPS-013. An earlier attempt with no answer may still
     reach the implementation and apply the effect after a new attempt was answered failed, which
@@ -297,7 +289,7 @@
     instead, and a further repeat is dispatched as a new attempt under this promise. An earlier
     attempt answered succeeded under IFC-009 has applied the effect, which would make failed
     false as well, so the outcome is unknown there too, and not succeeded, since a late answer
-    changes no outcome. An engine that does not keep a late answer counts that attempt as having
+    changes no outcome. A controller that does not keep a late answer counts that attempt as having
     none, with the same outcome.
 
 - id: OPS-013
@@ -324,41 +316,41 @@
     A record states the new outcome, the actor that reconciled it and what the actor checked.
     The earlier record that the outcome was unknown is kept. An actor with no such Conduit
     reports refused. The request is the operation `reconcile.v1`, which names the invocation by
-    the ID the engine gave it. The instance that sent the invocation's request learns that ID
+    the ID the controller gave it. The object that sent the invocation's request learns that ID
     from the `_meta` of the request's result, or of the result of a repeat of it, under IFC-025,
-    or from the records, under REC-002, or from the status of the instance that the invocation
+    or from the records, under REC-002, or from the status of the object that the invocation
     was dispatched to or names, under LIF-013, which lists it until it is reconciled: so an
     actor finds there a hook, which no actor sends, and an invocation whose result was lost and
     whose records were purged. The target is the one that authorized the request being
     reconciled where the invocation is of a management verb, and otherwise the Pool that owns a
     Resource or the Fleet that owns an Agent the invocation was dispatched to, or `management`
-    for other families or a retired owner, as ACC-033 states. Where the instance that the
+    for other families or a retired owner, as ACC-033 states. Where the object that the
     invocation was dispatched to, or that an invocation of a management verb named, no longer
     exists, the target is `management`, and the reconciliation records the outcome and stores
     nothing, as ACC-033 states. A request with `occurred: false` reports invalid with an
     OPS-014 diagnostic that says only `occurred: true` is accepted. A request with
     `occurred: true` that names an invocation whose outcome is not unknown reports conflict
-    under OPS-030. One that names an ID which the engine gave to no invocation
+    under OPS-030. One that names an ID which the controller gave to no invocation
     reports invalid, under OPS-029. What the reconciliation of a setup, an open, a retirement or
     a close changes beside the outcome is LIF-028, and what that of a control changes is
     REV-010. Where a setup or a retirement of unknown outcome asked for a run or for its stop,
-    what the actor checks includes the state of the run, which inspecting the instance reports
+    what the actor checks includes the state of the run, which inspecting the object reports
     under PRV-009. An actor may reconcile a retirement whose retire hook ended unknown, which
     confirms the shutdown under LIF-028 although the hook's outcome is still unknown; otherwise
     every further retirement ends unknown until the hook itself is reconciled, under OPS-021 and
     OPS-022, and so does every further setup while a setup hook is unknown. What an actor checks
-    of an invocation dispatched to an instance on a machine that is cut off may be out of date
+    of an invocation dispatched to an object on a machine that is cut off may be out of date
     until the machine is back and the run is inspected, under PRV-009: the work may still run to
     its end there, under OPS-027. A hook that did not run has its work done by hand and recorded,
-    or its instance is replaced. ACC-055 further limits reconciliation through bounded access
+    or its object is replaced. ACC-055 further limits reconciliation through bounded access
     and through Pools or Fleets for holders other than root.
 
 - id: OPS-018
   layer: convention
   level: must not
   when: >-
-    Requests that one instance sends for one caller to one target, and that carry one
-    idempotency key, are lost, delayed, reordered or repeated, or the engine or the
+    Requests that one object sends for one caller to one target, and that carry one
+    idempotency key, are lost, delayed, reordered or repeated, or the controller or the
     implementation handling them stops and restarts.
   then: >-
     The effect is applied more than once.
@@ -395,11 +387,11 @@
   then: >-
     The control is an operation, defined by an Operation contract that also states the settings
     it changes. A Conduit lists it like any other operation, and the request is authorized by an
-    open Conduit to the instance whose configuration it changes. The promises about operations
+    open Conduit to the object whose configuration it changes. The promises about operations
     and about access apply to it, with the further rules for controls in the convention on
     revisions.
   observable: >-
-    A control needs an open Conduit, whose target is the instance itself, that lists it. It has
+    A control needs an open Conduit, whose target is the object itself, that lists it. It has
     an outcome, and is not dispatched for the same reasons as any other operation.
 
 
@@ -408,21 +400,21 @@
   layer: convention
   level: must
   when: >-
-    An instance is set up or retired again, and the invocation of its setup hook or its retire
+    An object is set up or retired again, and the invocation of its setup hook or its retire
     hook from an earlier setup or retirement has the outcome unknown.
   then: >-
     That hook is not dispatched again, except as a new attempt of the same invocation where
     OPS-012 dispatches one, with the idempotency key that OPS-028 gave it.
   observable: >-
     Neither `setup-hook.v1` nor `retire-hook.v1` declares `deduplicates: true`. Under OPS-012,
-    a hook whose outcome is unknown receives no further call however often the instance is set
+    a hook whose outcome is unknown receives no further call however often the object is set
     up or retired, and once reconciled under OPS-014 its outcome is succeeded, so it is not
-    dispatched again either; its work is done by hand and recorded, or its instance is replaced
+    dispatched again either; its work is done by hand and recorded, or its object is replaced
     (OPS-014).
     A hook that succeeded is not dispatched again, and one that failed is dispatched as a new
     attempt under OPS-024, as OPS-028 states. The other parts of a further setup leave what is
     done already as it is: an open Conduit, a ready Resource and a running run are left as they
-    are, under CON-004, POOL-013 and PRV-007.
+    are, under CON-004, POOL-013 and INST-001.
 
 - id: OPS-022
   layer: convention
@@ -431,19 +423,19 @@
     An invocation of `set-up.v1` or of `retire.v1` has ended.
   then: >-
     Its outcome is succeeded only if every part not marked optional succeeded, an account check
-    that failed or ended unknown counting as succeeded under TPL-012, failed only if no part had
+    that failed or ended unknown counting as succeeded under LIF-044, failed only if no part had
     an effect, and otherwise unknown. In a further setup or retirement, a part that is
     not dispatched counts with the outcome it has from before or from its reconciliation.
   observable: >-
-    The parts of a setup are those of TPL-012, and those of a retirement those of TPL-009 and
-    TPL-018. Only a declared Conduit or an entry can be marked optional, and the stop of a run
+    The parts of a setup are those of LIF-044, and those of a retirement those of LIF-043 and
+    LIF-046. Only a declared Conduit or an entry can be marked optional, and the stop of a run
     is a part that is not. Where a part not marked optional did not succeed, the outcome is
     failed if every part that was dispatched either failed, was answered with a reason in place
     of an outcome under IFC-026, or is of an operation whose contract states no `effect`, and is
     unknown if any part succeeded with an effect or ended unknown on an operation that has one.
-    The connection to a `remote` item counts as a part of an operation whose contract states no
-    `effect`: it is the engine's own holding of the values of the item's `headers`, under
-    IFC-041, and changes nothing outside the engine. A further retirement under LIF-026, or a
+    The channel to a `remote` item counts as a part of an operation whose contract states no
+    `effect`: it is the controller's own holding of the values of the item's `headers`, under
+    IFC-041, and changes nothing outside the controller. A further retirement under LIF-026, or a
     further setup, in which a hook is left with the outcome unknown under OPS-021 has the
     outcome unknown, even where it dispatched nothing: for a retirement the shutdown then
     reports unknown under LIF-024, until the hook is reconciled under OPS-014. A part that
@@ -452,7 +444,7 @@
     or retirement can succeed without dispatching it again, and one that failed and is not
     dispatched again counts as failed. An account check that failed or ended unknown counts as
     succeeded only in the setup that dispatched it; a further setup checks the account again
-    under TPL-012.
+    under LIF-044.
 
 - id: OPS-023
   layer: convention
@@ -461,10 +453,10 @@
     A request is not dispatched, and more than one of the four reasons applies to it.
   then: >-
     It reports one reason, chosen in this order: invalid if the request cannot be read;
-    otherwise unavailable where the engine is stopping and does not take the request under
+    otherwise unavailable where the controller is stopping and does not take the request under
     OPS-037, else unavailable where the access decision cannot be made under ACC-037, else
     unavailable where it cannot be recorded under REC-007, else refused; then invalid; then
-    conflict; then unavailable for any other cause. Where the engine does not take the
+    conflict; then unavailable for any other cause. Where the controller does not take the
     request, or its access decision cannot be made, nothing else about it is examined or
     reported; where it cannot be recorded, nothing
     else is reported.
@@ -474,14 +466,14 @@
     its access decision cannot be recorded, when it reports unavailable under REC-007. A
     request whose access decision cannot be made, because the state of the Conduits cannot
     be established, reports unavailable whatever else is wrong with it, provided it can be
-    read, and its result carries no diagnostic except one naming ACC-037 and no object: the
+    read, and its result carries no diagnostic except one naming ACC-037 and no template or object: the
     actor has not been found to be permitted. A request to register a document under a name
     that is taken, made while that state cannot be established, reports unavailable, and not
     conflict with a diagnostic that names the object. A permitted request that fails a
     schema and also names a revision that is not current reports invalid. Unavailable for
     any other cause, such as a restriction that cannot be evaluated under ACC-014 or a
     target that is not ready under CON-024, is reported only where no other reason applies. A
-    request that a stopping engine does not take reports unavailable under OPS-037 whatever
+    request that a stopping controller does not take reports unavailable under OPS-037 whatever
     else is wrong with it, provided it can be read, and its result carries no diagnostic but
     OPS-037's.
 
@@ -490,7 +482,7 @@
   level: must
   when: >-
     A request arrives that matches the request of an invocation, as OPS-009 describes a match:
-    from the same instance, with the same caller, target, idempotency key and contents. The
+    from the same object, with the same caller, target, idempotency key and contents. The
     invocation's outcome is failed; or it is succeeded, a filter applies to the request, and the
     operation's contract states no `effect`, the operation is not a control and its contract is
     not marked `startsModelWork: true`, as IFC-033 tests for `readOnlyHint`. It is a repeat.
@@ -512,10 +504,10 @@
     when the earlier attempt was made, as one that permits a read only before a time that has
     since passed does. Its operation states no `effect`, so it changes nothing outside itself,
     under CTR-002, and the new attempt applies no effect a second time. Where it succeeds, the
-    outputs that the engine keeps for a repeat under OPS-009 are its own. Where the
+    outputs that the controller keeps for a repeat under OPS-009 are its own. Where the
     implementation answers a new attempt with a reason in place of an outcome, under IFC-026,
     having performed nothing, the repeat reports that reason and no outcome, and the
-    invocation's outcome, and the outputs that the engine keeps for it, are as they were before
+    invocation's outcome, and the outputs that the controller keeps for it, are as they were before
     that attempt. A repeat may arrive through another Conduit than the earlier request did:
     through the replacement of a closed declared Conduit, which keeps its local name and so its
     tool names under LIF-009, or through another Conduit of the same consumer to the same target
@@ -532,14 +524,14 @@
   layer: convention
   level: must
   when: >-
-    A request arrives from the instance that sent an earlier request, with the same caller,
+    A request arrives from the object that sent an earlier request, with the same caller,
     target, idempotency key and contents as that request, which ended with a reason and no
     outcome, and which neither began nor repeated an invocation that OPS-008 keeps.
   then: >-
     It is a new request, and is decided afresh. It is not answered with the earlier reason.
   observable: >-
     The earlier request has no outcome and began no invocation that OPS-008 keeps, whether the
-    engine did not dispatch it or the implementation answered with a reason under IFC-026,
+    controller did not dispatch it or the implementation answered with a reason under IFC-026,
     having performed nothing. A request that matches a repeat that ended with a reason, such as
     one that OPS-034 answered with conflict, or one that OPS-024 dispatched and that a filter
     then forbade, also matches the request that began the invocation, and is a repeat of that
@@ -559,7 +551,7 @@
     that is given holds a map from which a property that has a `default` in the input's schema
     is absent.
   then: >-
-    The engine fills in the default before the request is validated against the operation's
+    The controller fills in the default before the request is validated against the operation's
     `inputSchema`, before it is compared with another request under OPS-009, and before it is
     dispatched. The value so filled is what is sent.
   observable: >-
@@ -581,7 +573,7 @@
     cancelled by the protocol's own means, which are `notifications/cancelled` on stdio, the
     close of the response stream on Streamable HTTP, and `tasks/cancel` for a task.
   then: >-
-    The engine passes the cancellation on to the implementation by the protocol's means. The
+    The controller passes the cancellation on to the implementation by the protocol's means. The
     invocation's outcome is unknown, unless its implementation confirms that nothing was done.
   observable: >-
     The record of the invocation's end states unknown, or failed where the implementation's
@@ -589,30 +581,30 @@
     whole or in part. Asking for a cancellation never makes an outcome failed by itself. No
     other form of confirmation is defined, and the protocol has a receiver that stops send no
     response to the request, so a cancelled invocation is usually unknown until it is reconciled
-    under OPS-014, as OPS-013 states. A connection over Streamable HTTP that the engine sees
+    under OPS-014, as OPS-013 states. A connection over Streamable HTTP that the controller sees
     drop while the request is in progress closes its stream, and so cancels the invocation,
-    whose outcome is then unknown for the engine. Whether and when the implementation learns of
+    whose outcome is then unknown for the controller. Whether and when the implementation learns of
     the cancellation is its transport's and, behind a gate, the gate's, whose provider's
     contract states how soon it closes a server's stream once the connection from the
-    enforcement point has gone silent, under PRV-025: a cut in which packets are dropped closes
+    enforcement point has gone silent, under IFC-059: a cut in which packets are dropped closes
     nothing that either side sees at once, so it may reach the implementation late or never, and
     the work may run to its end meanwhile. A `tasks/cancel` is decided under the Conduit the
-    invocation was dispatched through, as IFC-016 states. Where the engine itself implements the
+    invocation was dispatched through, as IFC-016 states. Where the controller itself implements the
     invocation in parts, as it does `set-up.v1`, `retire.v1` and `retire-with-resources.v1`, it
     passes the cancellation on to each part in progress: by the protocol's means for a call that
     it sent, such as a hook, a read of a secret or a provider call other than a stop, and, for a
-    part whose implementation is `engine`, such as an `open.v1` under CON-004, an entry's setup
+    part whose implementation is `controller`, such as an `open.v1` under CON-004, an entry's setup
     under POOL-013 or a Resource's retirement under LIF-021, by cancelling that invocation as
     this promise cancels one. A cancelled part has not succeeded, so no later part begins, under
-    TPL-012, and `retire-with-resources.v1` dispatches no further retirement, under LIF-021.
-    Every retirement still asks for its stop, under TPL-009, and a stop in progress is not
-    cancelled: the instance is retired from the moment its retirement was dispatched, under
+    LIF-044, and `retire-with-resources.v1` dispatches no further retirement, under LIF-021.
+    Every retirement still asks for its stop, under LIF-043, and a stop in progress is not
+    cancelled: the object is retired from the moment its retirement was dispatched, under
     LIF-005, so leaving out the stop gains nothing, and the protocol lets a receiver ignore what
     it cannot cancel. Parts that have ended are not undone. The outcome of a setup or a
     retirement is then OPS-022's, and that of `retire-with-resources.v1` LIF-021's. A cancelled
     part's invocation ends when the cancellation is sent, with the outcome that this promise
     gives it, so a new onward request that names it is refused from then on, under ACC-019. How
-    long the engine waits for a result is DL3 and DL10 of the implementation-defined list.
+    long the controller waits for a result is DL3 and DL10 of the implementation-defined list.
 
 
 
@@ -620,18 +612,18 @@
   layer: convention
   level: must
   when: >-
-    The engine dispatches a setup hook or a retire hook, under TPL-017 or TPL-018.
+    The controller dispatches a setup hook or a retire hook, under LIF-045 or LIF-046.
   then: >-
-    It gives the invocation an idempotency key, derived from the instance's ID and from the
+    It gives the invocation an idempotency key, derived from the object's ID and from the
     hook's operation, and sends it. The idempotency key is the same in every setup of that
-    instance, or in every retirement of it, and is scoped to the instance alone, not to a
-    caller, a sending instance or a target: a later dispatch of the hook matches the earlier
+    object, or in every retirement of it, and is scoped to the object alone, not to a
+    caller, a sending object or a target: a later dispatch of the hook matches the earlier
     invocation as a repeat does under OPS-009, whoever is the caller of the setup or the
     retirement it belongs to. So a further setup or retirement dispatches the hook again only as
     a new attempt, where OPS-012 or OPS-024 would dispatch one for a repeat, and a hook that
     succeeded is not dispatched again, as OPS-009 dispatches nothing for a repeat. A new attempt
     is made for the caller of the setup or the retirement within which it is dispatched, as
-    TPL-017 and TPL-018 state, and from then on that is the caller of the hook's invocation, as
+    LIF-045 and LIF-046 state, and from then on that is the caller of the hook's invocation, as
     an invocation counts as dispatched through the Conduit of its latest attempt under OPS-024.
   observable: >-
     The hook's implementation receives the idempotency key in
@@ -643,8 +635,8 @@
     invocation. Neither hook's contract declares `deduplicates: true`, so a hook whose
     outcome is unknown is not dispatched again under OPS-021, and once reconciled under OPS-014
     its outcome is succeeded, so it is not dispatched again either; its work is done by hand and
-    recorded, or its instance is replaced (OPS-014). The setup hook and the retire hook of one
-    instance have different idempotency keys, because their operations differ. A further setup
+    recorded, or its object is replaced (OPS-014). The setup hook and the retire hook of one
+    object have different idempotency keys, because their operations differ. A further setup
     that another actor sends finds the hook's earlier
     invocation all the same, and does not run a hook that succeeded a second time. An
     implementation marked `plain` receives no idempotency key, under IFC-007, and is never sent
@@ -660,16 +652,16 @@
   level: must
   when: >-
     A request is made through an open Conduit that lists its operation, and it names, in an
-    input of that operation, an object or an invocation that does not exist: a reference that
-    resolves to nothing, or an ID that the engine gave to no invocation.
+    input of that operation, a template or object or an invocation that does not exist: a reference that
+    resolves to nothing, or an ID that the controller gave to no invocation.
   then: >-
     The request is not dispatched, and reports invalid.
   observable: >-
     This holds for every operation of the core package that names something: `inspect.v1`,
     `set-up.v1`, `retire.v1`, `unregister.v1`, `declare-lost.v1`, `open.v1` and `close.v1`
-    for an object; `register-replacement.v1` for the instance that it names in `instance`,
+    for a template or object; `register-replacement.v1` for the object that it names in `object`,
     which holds the nested instantiation; `replace.v1` for the template that its document
-    names; and `reconcile.v1` for an invocation. An object that has been unregistered or
+    names; and `reconcile.v1` for an invocation. A template or object that has been unregistered or
     removed no longer exists. Refused means that no open Conduit permits the request. For a
     thing that exists, ACC-033 fixes the target whose Conduit permits it; a thing that does
     not exist has no owning Pool or Fleet, so only a Conduit to `management` can reach it.
@@ -689,9 +681,9 @@
     request for `set-up.v1` or for `retire.v1` that names a template or a Conduit reports
     invalid too, under LIF-032: the thing exists, and is not one the operation addresses. So
     does a request for `register-replacement.v1` whose `nested` names no nested
-    instantiation that the instance holds, under LIF-033. A request that an actor makes on
-    its own behalf names an object by a reference, and one that holds the resolved form
-    `{kind, id}` in its place reports invalid under LIF-031, whether or not an object has
+    instantiation that the object holds, under LIF-033. A request that an actor makes on
+    its own behalf names a template or object by a reference, and one that holds the resolved form
+    `{kind, id}` in its place reports invalid under LIF-031, whether or not a template or object has
     that ID. What the result says of the thing that was named, it says in a diagnostic, as
     IFC-025 states. A Fleet-only holder learns nothing of a missing Agent, as a Pool-only
     holder learns nothing of a missing Resource. `lift.v1` names a tombstone in `id`: where
@@ -714,7 +706,7 @@
     afresh under OPS-025. A second reconciliation of one invocation reports conflict unless
     a new attempt dispatched since, under OPS-024, has ended unknown. A reconciliation settles
     the outcome of the invocation's latest attempt, and a later attempt whose outcome is
-    unknown is reconciled in its turn, under OPS-014. One that names an ID which the engine
+    unknown is reconciled in its turn, under OPS-014. One that names an ID which the controller
     gave to no invocation reports invalid, under OPS-029. Where the actor is not permitted
     under OPS-014 or ACC-055, OPS-023 gives refused first. Invalid under OPS-014 or OPS-029
     also precedes this conflict.
@@ -728,7 +720,7 @@
     that has not ended.
   then: >-
     It is a repeat. Nothing is dispatched, and it reports conflict. Its result's `_meta` holds
-    the engine's ID for that invocation.
+    the controller's ID for that invocation.
   observable: >-
     The implementation receives no further call for the invocation, and the invocation's state
     is unchanged. The result carries the reason conflict and no outcome, holds
@@ -771,27 +763,27 @@
     A request arrives that matches, as OPS-009 describes a match, the request of an invocation
     that succeeded, of an operation that declares outputs or is implemented by a plain
     server, where no filter applies to the
-    request and the engine does not keep those outputs, or where a filter applies to it and the
+    request and the controller does not keep those outputs, or where a filter applies to it and the
     operation is not one that OPS-024 dispatches again: its contract states an `effect`, it is a
     control, or its contract is marked `startsModelWork: true`.
   then: >-
     It is a repeat. Nothing is dispatched, and it reports conflict. Its result's `_meta` holds
-    the engine's ID for that invocation.
+    the controller's ID for that invocation.
   observable: >-
     The implementation receives no further call for the invocation, and the invocation's state
     is unchanged. The result carries the reason conflict and no outcome, holds
     `io.github.shrav-k.conduit/invocation` and no outputs, and its `isError` is true, under
     IFC-025. The error diagnostic that IFC-025 requires has the `ruleId` OPS-034, which tells
     this case from OPS-032: the effect has occurred, and the outcome succeeded is in the records
-    of the invocation, under REC-002. How long the engine keeps the outputs is DL10 of the
+    of the invocation, under REC-002. How long the controller keeps the outputs is DL10 of the
     implementation-defined list, and it keeps none of an invocation whose outcome a
     reconciliation set, under OPS-014, since `reconcile.v1` takes none; once they are not kept,
     every later repeat reports conflict too, unless OPS-024 dispatches it. Where a filter
-    applies to the repeat, the outputs are not given, even where the engine keeps them and the
+    applies to the repeat, the outputs are not given, even where the controller keeps them and the
     earlier attempt was sent the same filter with the same arguments: only an implementation
     applies a filter, under IFC-019, and a filter may forbid now what it permitted when the
     outputs were made, as one that permits a read only before a time that has since passed does,
-    so the engine cannot tell that it permits them now. Nor is the operation dispatched again
+    so the controller cannot tell that it permits them now. Nor is the operation dispatched again
     for the filter to decide, since a new attempt could apply its effect a second time, under
     OPS-018. Plain content counts as outputs here under OPS-009, even where the operation
     declares none, so a filtered repeat of a plain success reports this conflict unless
@@ -812,16 +804,16 @@
     An actor asks for `list.v1` through an open Conduit to `management`, a Pool or a Fleet that
     lists it.
   then: >-
-    The engine lists only items that the actor may inspect through any open Conduit it holds,
-    under ACC-033 for objects and the authority below for installed packages and tombstones.
-    Through `management`, candidates are objects of every kind, templates included, installed
+    The controller lists only items that the actor may inspect through any open Conduit it holds,
+    under ACC-033 for templates or objects and the authority below for installed packages and tombstones.
+    Through `management`, candidates are templates or objects of every kind, installed
     packages and tombstones. Through a Pool they are its Resources; through a Fleet they are its
     Agents. Optional input `kind` narrows the list. No result contains a count, total, cursor,
     position or anything from which a hidden count could be read.
   observable: >-
     The container authorizes listing (ACC-033 row 15), and listing adds no inspection authority.
-    Object items have kind, name, ID, whether they are templates, and state for instances, and for
-    instances their owner, placement, revision and Running status where they have them (DEC-114);
+    Template or object items have kind, name, ID, whether they are templates, and state for objects, and for
+    objects their owner, placement, revision and Running status where they have them (DEC-114);
     templates have no lifecycle state (LIF-012). A holder of an open Conduit to `management`
     that lists `inspect.v1` may list installed packages. Tombstones are visible under LIF-040
     and shown in full. An Agent of a live Fleet appears through `management` only to a holder
@@ -833,22 +825,22 @@
   layer: convention
   level: must
   when: >-
-    The engine is asked to stop, by a means that DL20 of the implementation-defined list
+    The controller is asked to stop, by a means that DL20 of the implementation-defined list
     names, such as the signal SIGTERM.
   then: >-
     From then on it takes no new request: each request that arrives is not dispatched and
     reports unavailable, save a repeat answered without a dispatch and a request that is part
     of the work in progress, as the observable says. Each invocation in progress goes on. Once
     none is in progress, or once the grace period that DL20 states has passed since the stop
-    was asked for, whichever is first, the engine stops. An invocation still in progress at
+    was asked for, whichever is first, the controller stops. An invocation still in progress at
     the end of the grace period is cancelled, as OPS-027 cancels one, and ends then with the
     outcome unknown, or, for a setup or a retirement, with the outcome that OPS-027 gives it:
-    OPS-022's, or LIF-021's for `retire-with-resources.v1`. The engine keeps a record when it
+    OPS-022's, or LIF-021's for `retire-with-resources.v1`. The controller keeps a record when it
     is asked to stop and another when it stops.
   observable: >-
-    A stopping engine takes, and decides as any other, each request that is part of the work
+    A stopping controller takes, and decides as any other, each request that is part of the work
     in progress: an onward request that names an invocation in progress in
-    `io.github.shrav-k.conduit/serving`, under IFC-020; any other request from an instance
+    `io.github.shrav-k.conduit/serving`, under IFC-020; any other request from an object
     while an invocation dispatched to it is in progress, since a model's own calls may name
     none; an `answer.v1` for a pending action that an invocation in progress waits for; and a
     retry carrying the requestState of an invocation in progress, under IFC-049. The parts of
@@ -858,30 +850,30 @@
     attempt is new work. Every other request is turned away, `inspect.v1` among them: no
     access decision is made for it, OPS-023 puts this reason first for a request that can be
     read, its result carries an error diagnostic naming this promise and saying that the
-    request may be made again once the engine has started again, under IFC-050, and REC-001
+    request may be made again once the controller has started again, under IFC-050, and REC-001
     records it as ended without being dispatched, with this promise's ID. A request decided
     before the stop, not yet dispatched and not part of the work in progress, such as one held
     waiting, ends unavailable under this promise at once, as REC-007 has one found so at a
     restart end. `initialize`, `tools/list` and the protocol's other messages are answered as
-    before. At the end of the grace period the engine sends each cancellation, and each stop
-    that TPL-009 still asks for of a retirement so cancelled, and waits for no answer: the
+    before. At the end of the grace period the controller sends each cancellation, and each stop
+    that LIF-043 still asks for of a retirement so cancelled, and waits for no answer: the
     attempt has none, under OPS-012, and one that arrives later changes no outcome, under
     OPS-013. Each caller still waiting is answered with the outcome and an error diagnostic
     naming this promise, whose ID the end record holds in `ruleId`, so that a reader tells it
-    from an end at a restart under IMP-007. Under IFC-050, the diagnostic says that the engine
+    from an end at a restart under IMP-007. Under IFC-050, the diagnostic says that the controller
     stopped before the call ended. Where the outcome is unknown, it says that the effect may
-    have occurred and directs the caller, once the engine has started again, to repeat with
+    have occurred and directs the caller, once the controller has started again, to repeat with
     the same idempotency key if one was supplied, under OPS-012, or to reconcile under OPS-014
     after checking that the effect occurred, rather than make a new request. A repeat may
     still report unknown, as OPS-012 states. A cut invocation is not dispatched again without
-    a repeat, under IMP-007; once the engine has started again a repeat is answered under
+    a repeat, under IMP-007; once the controller has started again a repeat is answered under
     OPS-012, and a new attempt answered failed leaves it unknown, as OPS-012 and OPS-024 have
-    it, until a reconciliation under OPS-014. Only once it stops does the engine end the runs
+    it, until a reconciliation under OPS-014. Only once it stops does the controller end the runs
     of its own runner, as DL16 states, so the runs that the work in progress needs, an Agent's
-    among them, go on through the grace period; PRV-026 runs again at the next start each
+    among them, go on through the grace period; INST-007 runs again at the next start each
     Resource whose run so ended. A run that another runtime provider holds does not end with
-    the engine. Before it stops, the engine keeps each record that REC-007 holds to be kept
-    late, where a record can then be kept. Both records of the stop name `system`, so
+    the controller. Before it stops, the controller keeps each record that REC-007 holds to be kept
+    late, where a record can then be kept. Both records of the stop name `core`, so
     inspecting it lists them under LIF-013, and hold no caller: the first states the means of
-    the stop, the second whether an invocation was cut. An engine that stops otherwise, as
+    the stop, the second whether an invocation was cut. A controller that stops otherwise, as
     when killed during the grace period, restarts as IMP-007 and REC-007 have it.

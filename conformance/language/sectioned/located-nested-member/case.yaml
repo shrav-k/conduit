@@ -5,7 +5,7 @@
   ],
   "promises": [
     "SCT-014",
-    "INS-002"
+    "TPL-102"
   ],
   "title": "A nested rejection names the declaring template member",
   "profile": "first-build",
@@ -209,7 +209,7 @@
           "reason": "invalid",
           "diagnostics": [
             {
-              "ruleId": "INS-002",
+              "ruleId": "TPL-102",
               "level": "error",
               "locations": [
                 {

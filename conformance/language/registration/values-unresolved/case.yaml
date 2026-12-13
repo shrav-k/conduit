@@ -5,7 +5,7 @@
   ],
   "promises": [
     "OBJ-009",
-    "INS-003"
+    "TPL-103"
   ],
   "title": "Missing, unsuitable and duplicate installation sources are rejected",
   "profile": "first-build",
@@ -152,7 +152,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "management.register.v1",
@@ -245,7 +245,7 @@
                   "name": "retired-value"
                 },
                 "from": "#retiring-value-t",
-                "owner": "system"
+                "owner": "core"
               }
             ],
             "manifest": {
@@ -342,7 +342,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "management.register.v1",
@@ -461,7 +461,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "management.register.v1",
@@ -580,12 +580,12 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
-          "tool": "system.set-up.v1",
+          "tool": "core.set-up.v1",
           "arguments": {
-            "instance": {
+            "object": {
               "kind": "Resource",
               "name": "retired-value"
             }
@@ -664,12 +664,12 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
-          "tool": "system.retire.v1",
+          "tool": "core.retire.v1",
           "arguments": {
-            "instance": {
+            "object": {
               "kind": "Resource",
               "name": "retired-value"
             }
@@ -748,7 +748,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "management.register.v1",
@@ -867,7 +867,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "management.register.v1",
@@ -986,7 +986,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "management.register.v1",
@@ -1019,7 +1019,7 @@
           "structuredContent": {
             "diagnostics": [
               {
-                "ruleId": "INS-003",
+                "ruleId": "TPL-103",
                 "level": "error",
                 "locations": [
                   {
@@ -1105,7 +1105,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "management.register.v1",
@@ -1141,7 +1141,7 @@
           "structuredContent": {
             "diagnostics": [
               {
-                "ruleId": "INS-003",
+                "ruleId": "TPL-103",
                 "level": "error",
                 "locations": [
                   {
@@ -1234,7 +1234,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "management.register.v1",
@@ -1284,7 +1284,7 @@
                   "name": "ordinary-batch"
                 },
                 "from": "#ordinary-t",
-                "owner": "system"
+                "owner": "core"
               }
             ],
             "manifest": {

@@ -5,8 +5,8 @@
     "convention"
   ],
   "promises": [
-    "INS-006",
-    "INS-019"
+    "TPL-106",
+    "TPL-119"
   ],
   "title": "argument overrides",
   "profile": "first-build",
@@ -92,8 +92,8 @@
       "expect": {
         "external_intents": [],
         "required_promises": [
-          "INS-006",
-          "INS-019"
+          "TPL-106",
+          "TPL-119"
         ],
         "reply": {
           "accepted": true

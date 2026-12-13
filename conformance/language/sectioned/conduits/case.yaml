@@ -245,7 +245,7 @@
           "started": true,
           "objects": [
             {
-              "name": "system"
+              "name": "core"
             },
             {
               "name": "local"

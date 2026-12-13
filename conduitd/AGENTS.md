@@ -1,6 +1,6 @@
-# Instructions for agents working in `engine`
+# Instructions for agents working in `conduitd`
 
-This directory is Conduit's part `engine`. Its catalog entry, [.part.yaml](.part.yaml),
+This directory is Conduit's part `conduitd-workspace`. Its catalog entry, [.part.yaml](.part.yaml),
 gives its kind, owner, status and interfaces, and [README.md](README.md) says what it is.
 [The root AGENTS.md](../AGENTS.md) holds here too, and [the parts map](../docs/PARTS.md)
 lists every part. An order that changes what the entry says changes the entry, and runs

@@ -508,7 +508,7 @@ mod tests {
             meta_prefix: "test/".into(),
             templates: BTreeMap::new(),
             record_source: "urn:test".into(),
-            core_environment: conduit_core::schemas::Environment {
+            core_environment: conduit_controller::schemas::Environment {
                 scopes: BTreeMap::new(),
             },
         };

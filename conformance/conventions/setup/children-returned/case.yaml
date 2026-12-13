@@ -76,7 +76,7 @@ steps:
     kind: invoke
     request:
       identity:
-        kind: instance
+        kind: object
         id: 00000000-0000-4000-8000-000000000005
       tool: management.register.v1
       arguments:
@@ -182,11 +182,11 @@ steps:
     kind: invoke
     request:
       identity:
-        kind: instance
+        kind: object
         id: 00000000-0000-4000-8000-000000000005
       tool: management.set-up.v1
       arguments:
-        instance:
+        object:
           kind: Interface
           name: holder
     evidence:
@@ -215,7 +215,7 @@ steps:
           id: $slotId
           name: $slotName
           nested:
-            instance: $holderId
+            object: $holderId
             name: slot
           state: ready
     external_intents: []
@@ -226,7 +226,7 @@ steps:
     kind: invoke
     request:
       identity:
-        kind: instance
+        kind: object
         id: 00000000-0000-4000-8000-000000000005
       tool: management.inspect.v1
       arguments:
@@ -262,11 +262,11 @@ steps:
     kind: invoke
     request:
       identity:
-        kind: instance
+        kind: object
         id: 00000000-0000-4000-8000-000000000005
       tool: management.set-up.v1
       arguments:
-        instance:
+        object:
           kind: Interface
           name: holder
     evidence:
@@ -296,7 +296,7 @@ steps:
           id: $slotId
           name: $slotName
           nested:
-            instance: $holderId
+            object: $holderId
             name: slot
           state: ready
           revision: $slotRevision
@@ -310,11 +310,11 @@ steps:
     kind: invoke
     request:
       identity:
-        kind: instance
+        kind: object
         id: 00000000-0000-4000-8000-000000000005
       tool: management.set-up.v1
       arguments:
-        instance:
+        object:
           kind: Interface
           name: holder
     evidence:
@@ -342,7 +342,7 @@ steps:
           id: $slotId
           name: $slotName
           nested:
-            instance: $holderId
+            object: $holderId
             name: slot
           state: ready
           revision: $slotRevision
@@ -351,11 +351,11 @@ steps:
     kind: invoke
     request:
       identity:
-        kind: instance
+        kind: object
         id: 00000000-0000-4000-8000-000000000005
       tool: management.set-up.v1
       arguments:
-        instance:
+        object:
           kind: Pool
           name: team
     evidence:

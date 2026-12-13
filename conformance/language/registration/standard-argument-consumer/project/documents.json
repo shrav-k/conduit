@@ -40,7 +40,7 @@
     },
     "from": "agent",
     "arguments": {
-      "consumer": "system"
+      "consumer": "core"
     },
     "owner": "s1"
   },

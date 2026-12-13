@@ -60,7 +60,7 @@
     "from": "item",
     "owner": {
       "kind": "Pool",
-      "name": "system"
+      "name": "core"
     }
   },
   {

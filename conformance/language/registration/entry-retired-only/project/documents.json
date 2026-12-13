@@ -28,7 +28,7 @@
       "config": {
         "entry": {
           "kind": "Pool",
-          "name": "system",
+          "name": "core",
           "entry": "one"
         }
       }

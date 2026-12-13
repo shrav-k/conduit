@@ -108,6 +108,6 @@
       "name": "provider"
     },
     "from": "provider-template",
-    "owner": "system"
+    "owner": "core"
   }
 ]

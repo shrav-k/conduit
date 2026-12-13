@@ -84,39 +84,6 @@
       ]
     },
     {
-      "id": "archives-instance",
-      "case": "language/archives/instance/case.yaml",
-      "promises": [
-        "MAN-011",
-        "PKG-023"
-      ],
-      "safety_rows": [
-        "archive-installation"
-      ]
-    },
-    {
-      "id": "archives-instance-contract-holder",
-      "case": "language/archives/instance-contract-holder/case.yaml",
-      "promises": [
-        "PKG-029",
-        "MAN-016"
-      ],
-      "safety_rows": [
-        "archive-installation"
-      ]
-    },
-    {
-      "id": "archives-instance-implementation-holder",
-      "case": "language/archives/instance-implementation-holder/case.yaml",
-      "promises": [
-        "PKG-029",
-        "MAN-016"
-      ],
-      "safety_rows": [
-        "archive-installation"
-      ]
-    },
-    {
       "id": "archives-invalid-document",
       "case": "language/archives/invalid-document/case.yaml",
       "promises": [
@@ -315,6 +282,39 @@
       "promises": [
         "PKG-022",
         "PKG-023"
+      ],
+      "safety_rows": [
+        "archive-installation"
+      ]
+    },
+    {
+      "id": "archives-object",
+      "case": "language/archives/object/case.yaml",
+      "promises": [
+        "MAN-011",
+        "PKG-023"
+      ],
+      "safety_rows": [
+        "archive-installation"
+      ]
+    },
+    {
+      "id": "archives-object-contract-holder",
+      "case": "language/archives/object-contract-holder/case.yaml",
+      "promises": [
+        "PKG-029",
+        "MAN-016"
+      ],
+      "safety_rows": [
+        "archive-installation"
+      ]
+    },
+    {
+      "id": "archives-object-implementation-holder",
+      "case": "language/archives/object-implementation-holder/case.yaml",
+      "promises": [
+        "PKG-029",
+        "MAN-016"
       ],
       "safety_rows": [
         "archive-installation"

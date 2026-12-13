@@ -241,7 +241,7 @@ impl Front {
 fn call(operation: &str, arguments: Value) -> Value {
     json!({"name":operation,"arguments":arguments,"_meta":{
         "io.modelcontextprotocol/clientCapabilities":{"extensions":{EXTENSION:{"revision":"v0"}}},
-        format!("{PREFIX}instance"):"resource", format!("{PREFIX}operation"):format!("{ADDRESS}#{operation}"),
+        format!("{PREFIX}object"):"resource", format!("{PREFIX}operation"):format!("{ADDRESS}#{operation}"),
         format!("{PREFIX}invocation"):"invocation",format!("{PREFIX}caller"):"caller",
         format!("{PREFIX}filters"):[], format!("{PREFIX}revision"):"r1",format!("{PREFIX}conduit"):"read",
         format!("{PREFIX}config"):{"repository":"octo/allowed","token":{"kind":"Resource","id":"00000000-0000-4000-8000-000000000001"}}

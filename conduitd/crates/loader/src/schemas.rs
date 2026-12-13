@@ -74,7 +74,7 @@ pub struct Specification {
     /// The closed schema of each role, which says plainly why a document is not valid where
     /// `document.v1`, which joins them, would only say that no branch matched.
     template: Validator,
-    instance: Validator,
+    object: Validator,
     contract: Validator,
     sectioned: OnceLock<Result<Validator, Diagnostics>>,
 }
@@ -145,7 +145,7 @@ impl Specification {
             document: build("document.v1")?,
             manifest: build("manifest.v1")?,
             template: build("template.v1")?,
-            instance: build("instance.v1")?,
+            object: build("object-document.v1")?,
             contract: build("contract.v1")?,
             sectioned: OnceLock::new(),
             names,
@@ -205,7 +205,7 @@ impl Specification {
                 let found = first_failure(&self.document, &instance)?;
                 let narrow = match narrow_role(&instance) {
                     Some("contract.v1") => &self.contract,
-                    Some("instance.v1") => &self.instance,
+                    Some("object-document.v1") => &self.object,
                     Some(_) => &self.template,
                     None => return Some(found),
                 };
@@ -452,7 +452,7 @@ fn narrow_role(instance: &Json) -> Option<&'static str> {
         Some("contract.v1")
     } else if FAMILIES.contains(&kind) {
         Some(if instance.get("from").is_some() {
-            "instance.v1"
+            "object-document.v1"
         } else {
             "template.v1"
         })

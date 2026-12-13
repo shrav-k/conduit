@@ -6,7 +6,6 @@
   ],
   "promises": [
     "OBJ-009",
-    "POOL-009",
     "PRV-006"
   ],
   "title": "entry-runtime-retained",

@@ -1,5 +1,5 @@
 //! Check the pure boundary against real built-in templates and the portable first-start input.
-use conduit_core::{Context, Evidence, Input, Request, State, step};
+use conduit_controller::{Context, Evidence, Input, Request, State, step};
 use conduit_loader::{Specification, read_file};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
@@ -30,7 +30,7 @@ fn fixture() -> (Context, Value) {
                 .into(),
             templates,
             record_source: "urn:conduit:first-build".into(),
-            core_environment: conduit_core::schemas::Environment {
+            core_environment: conduit_controller::schemas::Environment {
                 scopes: BTreeMap::new(),
             },
         },
@@ -127,7 +127,7 @@ fn registration_requires_both_open_conduits_listing_the_operation() {
         "state":"ready", "open":true, "consumer":root, "target":state.objects[0]["id"],
         "capability":format!("{}#pool-management.v1", context.core_package),
         "operations":[operation]});
-    state.objects.retain(|o| o["local_name"] != "system");
+    state.objects.retain(|o| o["local_name"] != "core");
     state.objects.push(grant.clone());
     let request = Request {
         sender: root.clone(),
@@ -218,7 +218,7 @@ fn registration_requires_both_open_conduits_listing_the_operation() {
 
 #[test]
 fn registration_allocation_failures_leave_objects_records_and_allocations_untouched() {
-    use conduit_core::packages::Project;
+    use conduit_controller::packages::Project;
     let (mut context, input) = fixture();
     let initial = step(
         &State::default(),
@@ -270,7 +270,7 @@ fn registration_allocation_failures_leave_objects_records_and_allocations_untouc
         directory: None,
     };
     let resolution =
-        conduit_core::packages::Catalog::new(builtin.clone(), vec![], &context.core_package)
+        conduit_controller::packages::Catalog::new(builtin.clone(), vec![], &context.core_package)
             .unwrap()
             .resolve(&Project {
                 manifest: None,
@@ -323,7 +323,7 @@ fn registration_allocation_failures_leave_objects_records_and_allocations_untouc
 
 #[test]
 fn archive_transition_is_deterministic_and_installed_state_survives_serialization() {
-    use conduit_core::{
+    use conduit_controller::{
         archives::{ArchiveInput, FetchCompletion},
         packages::{Project, bytes_digest},
     };
@@ -426,6 +426,8 @@ fn trust_domain_is_validated_before_allocation_and_never_changes() {
             .unwrap_err()
             .contains("never changes")
     );
-    assert!(conduit_core::valid_trust_domain(&"a".repeat(255)));
-    assert!(conduit_core::valid_trust_domain("tenant_1.example-domain"));
+    assert!(conduit_controller::valid_trust_domain(&"a".repeat(255)));
+    assert!(conduit_controller::valid_trust_domain(
+        "tenant_1.example-domain"
+    ));
 }

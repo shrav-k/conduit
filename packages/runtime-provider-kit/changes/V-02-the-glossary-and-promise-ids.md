@@ -1,0 +1,1 @@
+- Changed: the kit uses the glossary's words, identity names and promise IDs (D-14, D-43, D-50, D-53).

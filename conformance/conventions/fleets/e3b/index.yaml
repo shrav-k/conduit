@@ -129,7 +129,6 @@
       "id": "fleets-retire-dependencies",
       "case": "conventions/fleets/e3b/retire-dependencies/case.yaml",
       "promises": [
-        "LIF-021",
         "REV-014"
       ],
       "safety_rows": [
@@ -140,15 +139,13 @@
       "id": "fleets-retire-login-resource",
       "case": "conventions/fleets/e3b/login-resource-retire/case.yaml",
       "promises": [
-        "PRV-020",
-        "LIF-021"
+        "LGN-011"
       ]
     },
     {
       "id": "fleets-retire-ordinary-data",
       "case": "conventions/fleets/e3b/retire-ordinary-data/case.yaml",
       "promises": [
-        "LIF-021",
         "REV-014",
         "OBJ-009",
         "OBJ-019"
@@ -161,7 +158,6 @@
       "id": "fleets-retire-overlap",
       "case": "conventions/fleets/e3b/retire-overlap/case.yaml",
       "promises": [
-        "LIF-021",
         "REV-014",
         "LIF-024",
         "LIF-020"
@@ -174,7 +170,6 @@
       "id": "fleets-retire-schema-applicators",
       "case": "conventions/fleets/e3b/retire-schema-applicators/case.yaml",
       "promises": [
-        "LIF-021",
         "REV-014",
         "OBJ-009",
         "OBJ-021",
@@ -188,7 +183,6 @@
       "id": "fleets-retire-schema-inactive",
       "case": "conventions/fleets/e3b/retire-schema-inactive/case.yaml",
       "promises": [
-        "LIF-021",
         "REV-014",
         "OBJ-009",
         "OBJ-021",
@@ -202,7 +196,6 @@
       "id": "fleets-retire-schema-reference",
       "case": "conventions/fleets/e3b/retire-schema-reference/case.yaml",
       "promises": [
-        "LIF-021",
         "REV-014",
         "OBJ-009",
         "OBJ-019"
@@ -215,7 +208,6 @@
       "id": "fleets-retire-unused-input",
       "case": "conventions/fleets/e3b/retire-unused-input/case.yaml",
       "promises": [
-        "LIF-021",
         "REV-014",
         "OBJ-009",
         "OBJ-019"
@@ -228,7 +220,6 @@
       "id": "fleets-retire-with-agents",
       "case": "conventions/fleets/e3b/retire-with-agents/case.yaml",
       "promises": [
-        "LIF-021",
         "LIF-024",
         "LIF-035",
         "ACC-033"
@@ -241,7 +232,6 @@
       "id": "fleets-retire-with-agents-authority",
       "case": "conventions/fleets/e3b/retire-with-agents-authority/case.yaml",
       "promises": [
-        "LIF-021",
         "ACC-033"
       ],
       "safety_rows": [
@@ -252,7 +242,6 @@
       "id": "fleets-retire-with-agents-partial",
       "case": "conventions/fleets/e3b/retire-with-agents-partial/case.yaml",
       "promises": [
-        "LIF-021",
         "REV-014",
         "ACC-033"
       ],
@@ -264,10 +253,9 @@
       "id": "fleets-retire-with-resources",
       "case": "conventions/fleets/e3b/retire-with-resources/case.yaml",
       "promises": [
-        "LIF-021",
         "LIF-024",
         "ACC-033",
-        "PRV-020",
+        "LGN-011",
         "LIF-034",
         "SCH-001"
       ],

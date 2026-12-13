@@ -110,7 +110,7 @@
               "package": {
                 "address": "example.org/conformance/codex-no-account-hook",
                 "version": "0.2.0",
-                "digest": "sha256:cf95b5a6d4a61951a82e6514adb536604c8b9ee2fc2de61dacef6fe2810b0358"
+                "digest": "sha256:296dfbbbdaf6ea8bf5a9137d80b9cdb76d3cdbbac7b062f10dc4afdc1c9991ce"
               }
             }
           ]
@@ -180,7 +180,7 @@
             {
               "ruleId": "TPL-005",
               "message": {
-                "text": "codex-worker: example.org/conformance/codex-no-account-hook#wrapper-v2 does not implement github.com/shrav-k/conduit/core#account-hook.v1"
+                "text": "codex-worker: example.org/conformance/codex-no-account-hook#wrapper-v2 does not implement github.com/shrav-k/conduit/core#model-account-hook.v1"
               }
             }
           ]

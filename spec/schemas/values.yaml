@@ -13,19 +13,19 @@
 #   qualified-reference.v1  NAM-002, NAM-001, NAM-004, NAM-005
 #   selection.v1            NAM-018, NAM-022
 #   pointer.v1              OBJ-016
-#   destination.v1          OBJ-016 (a destination does not use the `-` token), INS-021. It
+#   destination.v1          OBJ-016 (a destination does not use the `-` token), TPL-121. It
 #                           checks the form only: the places a destination may reach are a
-#                           closed list (INS-012), carried by the schema of each kind of
+#                           closed list (TPL-112), carried by the schema of each kind of
 #                           template `spec` in templates.yaml
 #   version.v1              PKG-001
 #   digest.v1               PKG-004
 #   id.v1                   OBJ-009, IFC-006 (its type is a choice)
 #   revision.v1             REV-001 (an opaque non-empty string, compared only for equality)
-#   labels.v1               PLC-007, CTR-004, MAN-010, OBJ-022 (a key is a label in the
-#                           syntax of a Kubernetes label key, and not a name), PRV-014
+#   labels.v1               MCH-004, CTR-004, MAN-010, OBJ-022 (a key is a label in the
+#                           syntax of a Kubernetes label key, and not a name), MCH-021
 #
-# Not expressed here, and checked by the engine: everything about what a reference resolves
-# to, and whether the labels reported for a node match a selector (PLC-007, PLC-025).
+# Not expressed here, and checked by the controller: everything about what a reference resolves
+# to, and whether the labels reported for a node match a selector (MCH-004, PLC-025).
 # Standing: draft specification; see spec/README.md for status and coverage.
 #
 # This file carries no change narrative; the reasons are in the records listed in spec/README.md, 'Where the reasons are'.
@@ -35,7 +35,7 @@ kind: Schema
 metadata:
   name: name.v1
   description: >-
-    The name of a template or an instance of one of the six families, and a name a document
+    The name of a template or an object of one of the six families, and a name a document
     chooses for a member of a named map.
 spec:
   type: string
@@ -161,9 +161,9 @@ kind: Schema
 metadata:
   name: id.v1
   description: >-
-    An ID the engine gave: of an object or of an invocation. It is opaque to whoever receives
+    An ID the controller gave: of an object or of an invocation. It is opaque to whoever receives
     it. An object's ID appears in the resolved form of a reference, `{kind, id}`, which only
-    the engine writes.
+    the controller writes.
 spec:
   type: string
   minLength: 1
@@ -173,7 +173,7 @@ kind: Schema
 metadata:
   name: revision.v1
   description: >-
-    The revision of a template or an instance. It is opaque, as an HTTP entity tag is, and two
+    The revision of a template or an object. It is opaque, as an HTTP entity tag is, and two
     revisions are compared only for equality: nothing is read from its form.
 spec:
   type: string

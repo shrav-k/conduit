@@ -5,8 +5,8 @@
     "convention"
   ],
   "promises": [
-    "INS-006",
-    "INS-018"
+    "TPL-106",
+    "TPL-118"
   ],
   "title": "arguments relative",
   "profile": "first-build",
@@ -92,8 +92,8 @@
       "expect": {
         "external_intents": [],
         "required_promises": [
-          "INS-006",
-          "INS-018"
+          "TPL-106",
+          "TPL-118"
         ],
         "reply": {
           "accepted": true

@@ -1,0 +1,1 @@
+- Changed: the package is renamed `secrets-keychain`, at the address `example.org/conduit/secrets-keychain`; its Type offers `secret.v1` (D-37, D-54).

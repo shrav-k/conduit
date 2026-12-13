@@ -264,7 +264,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "$worker"
           },
           "tool": "skew.create.v1",
@@ -325,7 +325,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "$worker"
           },
           "tool": "skew.inspect.v1",
@@ -386,7 +386,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "$worker"
           },
           "tool": "missing.read.v1",
@@ -449,7 +449,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "$worker"
           },
           "tool": "skew.unknown.v1",

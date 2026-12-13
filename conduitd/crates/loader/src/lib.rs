@@ -42,7 +42,7 @@ pub use sectioned::{Translation, TranslationSource};
 pub use value::{LARGEST_WHOLE, Node, Value};
 
 /// How deeply the values of a document may nest: a map or a list inside another counts one
-/// level. A limit of an engine, which DL10 of the implementation-defined list leaves to it,
+/// level. A limit of a controller, which DL10 of the implementation-defined list leaves to it,
 /// past which a document is rejected under SUB-011; it keeps a document from exhausting the
 /// stack of the reader or of the validator.
 pub const MAX_DEPTH: usize = 128;
@@ -54,7 +54,7 @@ pub(crate) fn too_deep() -> Diagnostic {
         rules::SUB_011,
         format!(
             "values nested more than {MAX_DEPTH} levels deep, the limit of nesting that this \
-             engine states under DL10"
+             controller states under DL10"
         ),
     )
 }

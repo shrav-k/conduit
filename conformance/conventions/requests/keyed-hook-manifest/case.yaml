@@ -6,7 +6,7 @@
   ],
   "promises": [
     "PKG-020",
-    "PND-010"
+    "LGN-004"
   ],
   "title": "Register a plain implementation that lists its sign-in hook under keyed, a hook among its implements and a key of its tools, and send a stated login name on to its account check",
   "profile": "first-build",
@@ -384,12 +384,12 @@
         "kind": "invoke",
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "group.sign-in.v1",
           "arguments": {
-            "instance": {
+            "object": {
               "kind": "Agent",
               "name": "signed"
             }

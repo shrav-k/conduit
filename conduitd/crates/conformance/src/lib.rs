@@ -9,7 +9,7 @@ mod portable;
 mod records;
 mod schemas;
 mod steps;
-use conduit_core::{Context, Input, State};
+use conduit_controller::{Context, Input, State};
 use conduit_loader::{
     Specification, Syntax, diagnostic_result as diagnostic, read_bytes, read_file,
     read_submitted_files,
@@ -781,7 +781,7 @@ mod coverage_tests {
 #[cfg(test)]
 mod explanation_regressions {
     use super::*;
-    use conduit_core::{
+    use conduit_controller::{
         Evidence, Input, State,
         access::{AccessRequest, Identity},
     };
@@ -875,7 +875,7 @@ mod explanation_regressions {
             read_value(&root.join("conformance/conventions/list/from-first-start/case.yaml"))
                 .unwrap();
         let input = serde_json::from_value(case["steps"][0]["input"].clone()).unwrap();
-        let state = conduit_core::step(&State::default(), input, &context)
+        let state = conduit_controller::step(&State::default(), input, &context)
             .unwrap()
             .state;
         (state, context)
@@ -886,14 +886,14 @@ mod explanation_regressions {
         context: &Context,
         tool: &str,
         arguments: Value,
-        archive: Option<conduit_core::archives::ArchiveInput>,
-    ) -> conduit_core::Transition {
+        archive: Option<conduit_controller::archives::ArchiveInput>,
+    ) -> conduit_controller::Transition {
         let root = state
             .objects
             .iter()
             .find(|o| o["from"] == format!("{}#root", context.core_package))
             .unwrap();
-        conduit_core::step(
+        conduit_controller::step(
             state,
             Input::Invoke {
                 evidence: Evidence {
@@ -907,7 +907,7 @@ mod explanation_regressions {
                     suffixes: (0..100).map(|n| format!("a{n:04}")).collect(),
                 },
                 request: AccessRequest {
-                    identity: Identity::Instance {
+                    identity: Identity::Object {
                         id: root["id"].as_str().unwrap().into(),
                         client: None,
                     },
@@ -953,13 +953,17 @@ mod explanation_regressions {
 
     fn client_type(context: &Context, name: &str, client_id: &str) -> Value {
         let api = &context.builtin.as_ref().unwrap().documents[0]["apiVersion"];
-        let hooks = ["sign-in-hook.v1", "account-hook.v1", "sign-out-hook.v1"]
-            .map(|hook| format!("{}#{hook}", context.core_package));
+        let hooks = [
+            "sign-in-hook.v1",
+            "model-account-hook.v1",
+            "sign-out-hook.v1",
+        ]
+        .map(|hook| format!("{}#{hook}", context.core_package));
         json!({"apiVersion":api,"kind":"Type","metadata":{"name":name},"spec":{
             "family":"Agent","requires":hooks,
             "schema":{"type":"object","properties":{"account":{"type":["string","null"]}},
                       "required":["account"]},
-            "signIn":{"account":"/account","logins":[{"name":"device","return":"device",
+            "signIn":{"modelAccount":"/account","logins":[{"name":"device","return":"device",
                 "authorization":"https://example.org/device","clientId":client_id}]}
         }})
     }
@@ -983,7 +987,7 @@ mod explanation_regressions {
         address: &str,
         version: &str,
         types: &[&str],
-    ) -> conduit_core::archives::ArchiveInput {
+    ) -> conduit_controller::archives::ArchiveInput {
         let encoder = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
         let mut archive = tar::Builder::new(encoder);
         let api = &context.builtin.as_ref().unwrap().documents[0]["apiVersion"];
@@ -1007,17 +1011,17 @@ mod explanation_regressions {
                 .unwrap();
         }
         let bytes = archive.into_inner().unwrap().finish().unwrap();
-        conduit_core::archives::ArchiveInput {
+        conduit_controller::archives::ArchiveInput {
             name: "client-types.tar.gz".into(),
             address: address.into(),
             version: version.into(),
-            digest: conduit_core::packages::bytes_digest(&bytes),
+            digest: conduit_controller::packages::bytes_digest(&bytes),
             directory: None,
-            completion: conduit_core::archives::FetchCompletion::Complete { bytes },
+            completion: conduit_controller::archives::FetchCompletion::Complete { bytes },
         }
     }
 
-    fn client_install_args(archive: &conduit_core::archives::ArchiveInput) -> Value {
+    fn client_install_args(archive: &conduit_controller::archives::ArchiveInput) -> Value {
         json!({"address":archive.address,"version":archive.version,"digest":archive.digest,
             "fetch":"file:///fixture/client-types.tar.gz"})
     }
@@ -1025,9 +1029,9 @@ mod explanation_regressions {
     fn install_client_archive(
         state: &State,
         context: &Context,
-        archive: conduit_core::archives::ArchiveInput,
+        archive: conduit_controller::archives::ArchiveInput,
         confirmed: Option<&[&str]>,
-    ) -> conduit_core::Transition {
+    ) -> conduit_controller::Transition {
         let mut args = client_install_args(&archive);
         if let Some(confirmed) = confirmed {
             args["confirmClientIds"] = json!(confirmed);
@@ -1036,7 +1040,7 @@ mod explanation_regressions {
     }
 
     fn client_id_rejection(
-        result: &conduit_core::Transition,
+        result: &conduit_controller::Transition,
         state: &State,
         context: &Context,
         reason: &str,
@@ -1047,14 +1051,14 @@ mod explanation_regressions {
         );
         assert_eq!(
             result.reply["structuredContent"]["diagnostics"][0]["ruleId"],
-            "CTR-013"
+            "LGN-001"
         );
         assert!(result.state.objects == state.objects);
         assert!(result.state.installed_packages == state.installed_packages);
         assert_eq!(result.state.invocations, state.invocations);
     }
 
-    fn client_id_succeeded(result: &conduit_core::Transition, context: &Context) {
+    fn client_id_succeeded(result: &conduit_controller::Transition, context: &Context) {
         assert_eq!(
             result.reply["_meta"][format!("{}outcome", context.meta_prefix)],
             "succeeded"
@@ -1088,7 +1092,7 @@ mod explanation_regressions {
             (
                 &registered.state,
                 CLIENT_PROJECT,
-                "a submitted project held by a template or instance".into(),
+                "a submitted project held by a template or object".into(),
             ),
         ] {
             let result = install_client_archive(
@@ -1101,7 +1105,7 @@ mod explanation_regressions {
             assert_eq!(
                 result.reply["structuredContent"]["diagnostics"],
                 json!([{
-                    "ruleId":"CTR-013","level":"error","message":{"text":format!(
+                    "ruleId":"LGN-001","level":"error","message":{"text":format!(
                         "Client ID {SHARED_ID} is stated by Type {OTHER_CLIENT_ADDRESS}#signed.v1 in this package and by Type {address}#signed.v1 in {place}, at another address; root may confirm the sharing by sending install.v1 for this package with confirmClientIds listing {SHARED_ID}.")}
                 }])
             );
@@ -1204,7 +1208,7 @@ mod explanation_regressions {
             .iter()
             .map(|diagnostic| diagnostic["ruleId"].as_str().unwrap())
             .collect();
-        assert_eq!(rules, ["OBJ-025", "CTR-013"]);
+        assert_eq!(rules, ["OBJ-025", "LGN-001"]);
         assert_eq!(result.state.objects, held.state.objects);
         assert_eq!(result.state.invocations, held.state.invocations);
 
@@ -1225,7 +1229,7 @@ mod explanation_regressions {
                 .as_array()
                 .unwrap()
                 .iter()
-                .all(|diagnostic| diagnostic["ruleId"] != "CTR-013")
+                .all(|diagnostic| diagnostic["ruleId"] != "LGN-001")
         );
     }
 
@@ -1301,12 +1305,12 @@ mod explanation_regressions {
         let archive = client_archive(&context, CLIENT_PACKAGE, "0.1.0", &["signed.v1"]);
         let mut malformed = archive.clone();
         let bytes = b"not an archive".to_vec();
-        malformed.digest = conduit_core::packages::bytes_digest(&bytes);
-        malformed.completion = conduit_core::archives::FetchCompletion::Complete { bytes };
+        malformed.digest = conduit_controller::packages::bytes_digest(&bytes);
+        malformed.completion = conduit_controller::archives::FetchCompletion::Complete { bytes };
         let mut args = client_install_args(&malformed);
         args["confirmClientIds"] = json!([]);
         for serving in [None, Some("parent".into())] {
-            let result = conduit_core::step(
+            let result = conduit_controller::step(
                 &state,
                 Input::Invoke {
                     evidence: Evidence {
@@ -1318,7 +1322,7 @@ mod explanation_regressions {
                         suffixes: vec![],
                     },
                     request: AccessRequest {
-                        identity: Identity::Instance {
+                        identity: Identity::Object {
                             id: "guest".into(),
                             client: None,
                         },
@@ -1351,7 +1355,7 @@ mod explanation_regressions {
         client_id_succeeded(&installed, &context);
         let held = &installed.state;
         let other = client_archive(&context, OTHER_CLIENT_ADDRESS, "0.1.0", &["signed.v1"]);
-        let direct = conduit_core::step(
+        let direct = conduit_controller::step(
             held,
             Input::InstallArchive {
                 archive: other.clone(),
@@ -1362,7 +1366,7 @@ mod explanation_regressions {
         )
         .unwrap();
         assert_eq!(direct.reply["reason"], "conflict");
-        assert_eq!(direct.reply["diagnostics"][0]["ruleId"], "CTR-013");
+        assert_eq!(direct.reply["diagnostics"][0]["ruleId"], "LGN-001");
         let invalid = install_client_archive(
             held,
             &context,
@@ -1373,13 +1377,13 @@ mod explanation_regressions {
         assert_eq!(
             invalid.reply["structuredContent"]["diagnostics"],
             json!([{
-                "ruleId":"CTR-013","level":"error","message":{"text":"confirmClientIds lists placeholder-unused, which no Type of this package shares with a Type at another address; list only shared client IDs."}
+                "ruleId":"LGN-001","level":"error","message":{"text":"confirmClientIds lists placeholder-unused, which no Type of this package shares with a Type at another address; list only shared client IDs."}
             }])
         );
         let keyed_install = |state: &State| {
             let mut arguments = client_install_args(&other);
             arguments["confirmClientIds"] = json!([SHARED_ID]);
-            conduit_core::step(
+            conduit_controller::step(
                 state,
                 Input::Invoke {
                     evidence: Evidence {
@@ -1396,7 +1400,7 @@ mod explanation_regressions {
                         suffixes: vec![],
                     },
                     request: AccessRequest {
-                        identity: Identity::Instance {
+                        identity: Identity::Object {
                             id: root["id"].as_str().unwrap().into(),
                             client: None,
                         },
@@ -1460,7 +1464,7 @@ mod explanation_regressions {
         state: &State,
         context: &Context,
         project: &Value,
-    ) -> conduit_core::Transition {
+    ) -> conduit_controller::Transition {
         let name = &project["documents"][1]["metadata"]["name"];
         let stored = state
             .objects
@@ -1511,7 +1515,7 @@ mod explanation_regressions {
             (
                 &registered.state,
                 CLIENT_PROJECT,
-                "a submitted project held by a template or instance".into(),
+                "a submitted project held by a template or object".into(),
             ),
         ] {
             let submission =
@@ -1526,7 +1530,7 @@ mod explanation_regressions {
                 assert_eq!(
                     result.reply["structuredContent"]["diagnostics"],
                     json!([{
-                        "ruleId":"CTR-013","level":"error","message":{"text":format!(
+                        "ruleId":"LGN-001","level":"error","message":{"text":format!(
                             "Client ID {SHARED_ID} is stated by Type {OTHER_CLIENT_ADDRESS}#signed.v1 in this project and by Type {address}#signed.v1 in {place}, at another address; a submission accepts no confirmation: give the Type another client ID, or have root install the project as a package with confirmClientIds listing {SHARED_ID}.")}
                     }])
                 );
@@ -1549,8 +1553,8 @@ mod explanation_regressions {
 
     #[test]
     fn install_generic_diagnostics_name_the_invoking_tool() {
-        use conduit_core::archives::{ArchiveInput, FetchCompletion};
-        use conduit_core::packages::{Project, Snapshot, SnapshotSource};
+        use conduit_controller::archives::{ArchiveInput, FetchCompletion};
+        use conduit_controller::packages::{Project, Snapshot, SnapshotSource};
         let (started, context) = started();
         let address = "example.org/sample";
         let digest = format!("sha256:{}", "0".repeat(64));
@@ -1599,7 +1603,7 @@ mod explanation_regressions {
             assert_eq!(diagnostic["ruleId"], rule);
             let message = format!(
                 "management.install.v1 reports {reason} under {rule}: {}",
-                conduit_core::explain::REASON_CAUSES
+                conduit_controller::explain::REASON_CAUSES
                     .iter()
                     .find(|(id, _)| *id == rule)
                     .unwrap()
@@ -1616,7 +1620,7 @@ mod explanation_regressions {
                 .find(|r| r["type"] == "request-ended")
                 .unwrap();
             assert_eq!(ended["data"]["ruleId"], rule);
-            let direct = conduit_core::step(
+            let direct = conduit_controller::step(
                 &state,
                 Input::InstallArchive {
                     archive: input,
@@ -1661,19 +1665,19 @@ mod explanation_regressions {
             .as_array()
             .unwrap();
         assert_eq!(diagnostics[0]["ruleId"], "OBJ-002");
-        assert!(diagnostics.iter().any(|d| d["ruleId"] == "INS-002"));
+        assert!(diagnostics.iter().any(|d| d["ruleId"] == "TPL-102"));
         let ended = result
             .records
             .iter()
             .find(|r| r["type"] == "request-ended")
             .unwrap();
         assert_eq!(ended["data"]["reason"], "invalid");
-        assert_eq!(ended["data"]["ruleId"], "INS-002");
+        assert_eq!(ended["data"]["ruleId"], "TPL-102");
     }
 
     #[test]
     fn install_trial_records_its_deciding_rule_and_specific_message() {
-        use conduit_core::archives::{ArchiveInput, FetchCompletion};
+        use conduit_controller::archives::{ArchiveInput, FetchCompletion};
         let (state, context) = started();
         let result = call(
             &state,
@@ -1748,7 +1752,7 @@ mod explanation_regressions {
             &state,
             &context,
             "management.register-replacement.v1",
-            json!({"instance":{"kind":"Pool","name":"custom"},"nested":"entry"}),
+            json!({"object":{"kind":"Pool","name":"custom"},"nested":"entry"}),
             None,
         );
         assert_eq!(
@@ -1757,7 +1761,7 @@ mod explanation_regressions {
         );
         assert_eq!(
             result.reply["structuredContent"]["diagnostics"][0]["ruleId"],
-            "PLC-018"
+            "MCH-008"
         );
         assert_eq!(
             result.reply["structuredContent"]["diagnostics"][0]["message"]["text"],
@@ -1774,7 +1778,7 @@ mod explanation_regressions {
             .iter()
             .find(|r| r["type"] == "request-ended")
             .unwrap();
-        assert_eq!(ended["data"]["ruleId"], "PLC-018");
+        assert_eq!(ended["data"]["ruleId"], "MCH-008");
         assert!(result.external_intents.is_empty());
     }
 }

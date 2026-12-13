@@ -14,19 +14,18 @@
     "NAM-020",
     "PLC-008",
     "PLC-026",
-    "PRV-014",
+    "MCH-021",
     "REC-001",
     "REC-002",
     "REC-003",
     "CON-004",
     "ACC-005",
-    "TPL-012",
-    "PRV-007",
+    "LIF-044",
+    "INST-001",
     "LIF-003",
     "REV-004",
     "IMP-002",
     "LIF-008",
-    "LIF-009",
     "ACC-001",
     "ACC-003",
     "ACC-011",
@@ -46,13 +45,13 @@
     "SUB-002",
     "SUB-003",
     "SUB-006",
-    "INS-013",
-    "INS-016",
+    "TPL-113",
+    "TPL-116",
     "OBJ-003",
     "OBJ-009",
     "TPL-004",
     "NAM-009",
-    "PLC-001",
+    "MCH-001",
     "PLC-002",
     "POOL-001",
     "CON-001",
@@ -63,7 +62,7 @@
     "LIF-002",
     "LIF-024",
     "REV-001",
-    "PRV-022",
+    "IFC-057",
     "PKG-006",
     "PKG-003",
     "PKG-021",
@@ -92,7 +91,7 @@
     "agents-a": "../../../fixtures/s1/archives/agents.tar.gz",
     "conduit.yaml": "../../../fixtures/s1/project/conduit.yaml",
     "templates.yaml": "../../../fixtures/s1/project/templates.yaml",
-    "instances.yaml": "../../../fixtures/s1/project/instances.yaml"
+    "objects.yaml": "../../../fixtures/s1/project/objects.yaml"
   },
   "steps": [
     {
@@ -162,8 +161,8 @@
               "id": "00000000-0000-4000-8000-000000000001",
               "revision": "r1",
               "kind": "Pool",
-              "name": "system",
-              "from": "@core#system",
+              "name": "core",
+              "from": "@core#core",
               "state": "ready",
               "config": {},
               "first_start": true,
@@ -301,7 +300,7 @@
               "first_start": false,
               "consumer": "00000000-0000-4000-8000-000000000005",
               "target": "00000000-0000-4000-8000-000000000001",
-              "local_name": "system",
+              "local_name": "core",
               "capability": "@core#pool-management.v1",
               "operations": [
                 "@core#register.v1",
@@ -811,7 +810,7 @@
           "NAM-020",
           "PLC-008",
           "PLC-026",
-          "PRV-014",
+          "MCH-021",
           "REC-001",
           "REC-002",
           "REC-003",
@@ -825,7 +824,7 @@
         ]
       },
       "capture": {
-        "system": "/state/objects/0/id",
+        "core": "/state/objects/0/id",
         "node": "/state/objects/1/id",
         "management": "/state/objects/2/id",
         "access": "/state/objects/3/id",
@@ -1329,7 +1328,7 @@
         },
         "object_count": 30,
         "required_promises": [
-          "INS-016"
+          "TPL-116"
         ],
         "external_intents": [],
         "object_facts": [
@@ -2277,7 +2276,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "access.open.v1",
@@ -2445,12 +2444,12 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "management.set-up.v1",
           "arguments": {
-            "instance": {
+            "object": {
               "kind": "Pool",
               "name": "workspace"
             }
@@ -2616,12 +2615,12 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "root-workspace.set-up.v1",
           "arguments": {
-            "instance": {
+            "object": {
               "kind": "Resource",
               "name": "shared"
             }
@@ -2765,7 +2764,7 @@
                 "fileNames": [
                   "ca.crt",
                   "jwks.json",
-                  "engine-id",
+                  "controller-id",
                   "token"
                 ]
               }
@@ -3013,12 +3012,12 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "root-workspace.set-up.v1",
           "arguments": {
-            "instance": {
+            "object": {
               "kind": "Resource",
               "name": "history"
             }
@@ -3162,7 +3161,7 @@
                 "fileNames": [
                   "ca.crt",
                   "jwks.json",
-                  "engine-id",
+                  "controller-id",
                   "token"
                 ]
               }
@@ -3410,12 +3409,12 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "s1.set-up.v1",
           "arguments": {
-            "instance": {
+            "object": {
               "kind": "Agent",
               "name": "agent-a"
             }
@@ -3797,12 +3796,12 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "s1.set-up.v1",
           "arguments": {
-            "instance": {
+            "object": {
               "kind": "Agent",
               "name": "agent-b"
             }
@@ -4197,7 +4196,7 @@
       "input": {
         "kind": "list-tools",
         "identity": {
-          "kind": "instance",
+          "kind": "object",
           "id": "00000000-0000-4000-8000-000000000109"
         }
       },
@@ -4230,7 +4229,7 @@
       "input": {
         "kind": "list-tools",
         "identity": {
-          "kind": "instance",
+          "kind": "object",
           "id": "00000000-0000-4000-8000-000000000112"
         }
       },
@@ -4286,7 +4285,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000109"
           },
           "tool": "project.file.read.v1",
@@ -4451,7 +4450,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000109"
           },
           "tool": "project.directory.list.v1",
@@ -4609,7 +4608,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000109"
           },
           "tool": "project.file.write.v1",
@@ -4678,7 +4677,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000112"
           },
           "tool": "project.file.read.v1",
@@ -4842,7 +4841,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000112"
           },
           "tool": "project.file.write.v1",
@@ -5008,7 +5007,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000112"
           },
           "tool": "project.file.read.v1",
@@ -5172,7 +5171,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000109"
           },
           "tool": "history.file.write.v1",
@@ -5338,7 +5337,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000109"
           },
           "tool": "history.directory.list.v1",
@@ -5502,7 +5501,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000109"
           },
           "tool": "history.file.read.v1",
@@ -5666,7 +5665,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000112"
           },
           "tool": "history.file.write.v1",
@@ -5832,7 +5831,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000112"
           },
           "tool": "history.directory.list.v1",
@@ -5996,7 +5995,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000112"
           },
           "tool": "history.file.read.v1",
@@ -6184,7 +6183,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "access.close.v1",
@@ -6355,7 +6354,7 @@
       "input": {
         "kind": "list-tools",
         "identity": {
-          "kind": "instance",
+          "kind": "object",
           "id": "00000000-0000-4000-8000-000000000109"
         }
       },
@@ -6382,7 +6381,7 @@
       "input": {
         "kind": "list-tools",
         "identity": {
-          "kind": "instance",
+          "kind": "object",
           "id": "00000000-0000-4000-8000-000000000112"
         }
       },
@@ -6432,7 +6431,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000109"
           },
           "tool": "project.file.read.v1",
@@ -6501,7 +6500,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000112"
           },
           "tool": "project.file.write.v1",
@@ -6667,7 +6666,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000112"
           },
           "tool": "project.file.read.v1",
@@ -6831,7 +6830,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000109"
           },
           "tool": "history.file.read.v1",
@@ -6995,7 +6994,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000112"
           },
           "tool": "history.file.read.v1",
@@ -7157,7 +7156,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "$root"
           },
           "tool": "access.lift.v1",
@@ -7224,12 +7223,12 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "management.register-replacement.v1",
           "arguments": {
-            "instance": {
+            "object": {
               "kind": "Agent",
               "name": "agent-a"
             },
@@ -7344,7 +7343,7 @@
       "input": {
         "kind": "list-tools",
         "identity": {
-          "kind": "instance",
+          "kind": "object",
           "id": "00000000-0000-4000-8000-000000000109"
         }
       },
@@ -7422,12 +7421,12 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "s1.set-up.v1",
           "arguments": {
-            "instance": {
+            "object": {
               "kind": "Agent",
               "name": "agent-a"
             }
@@ -7652,7 +7651,7 @@
       "input": {
         "kind": "list-tools",
         "identity": {
-          "kind": "instance",
+          "kind": "object",
           "id": "00000000-0000-4000-8000-000000000109"
         }
       },
@@ -7685,7 +7684,7 @@
       "input": {
         "kind": "list-tools",
         "identity": {
-          "kind": "instance",
+          "kind": "object",
           "id": "00000000-0000-4000-8000-000000000112"
         }
       },
@@ -7741,7 +7740,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000109"
           },
           "tool": "project.file.read.v1",
@@ -7899,7 +7898,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000109"
           },
           "tool": "project.file.write.v1",

@@ -7,7 +7,7 @@
     "OBJ-023",
     "OBJ-009"
   ],
-  "title": "Value Resources require the system owner and a real node",
+  "title": "Value Resources require the core owner and a real node",
   "profile": "first-build",
   "initial": {
     "recipe": "empty"
@@ -152,7 +152,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "management.register.v1",
@@ -256,7 +256,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "management.register.v1",
@@ -269,7 +269,7 @@
                   "name": "bad-node"
                 },
                 "from": "github.com/shrav-k/conduit/core#value",
-                "owner": "system",
+                "owner": "core",
                 "arguments": {
                   "value": "synthetic-wrong-node",
                   "node": "management"
@@ -381,7 +381,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "management.register.v1",
@@ -424,7 +424,7 @@
                   }
                 ],
                 "message": {
-                  "text": "bad-owner: /owner \"other\": a value Resource must be owned by system"
+                  "text": "bad-owner: /owner \"other\": a value Resource must be owned by core"
                 }
               }
             ]
@@ -498,7 +498,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "management.register.v1",
@@ -524,7 +524,7 @@
                   "name": "accepted-value"
                 },
                 "from": "#custom-value",
-                "owner": "system"
+                "owner": "core"
               }
             ]
           }
@@ -602,10 +602,10 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
-          "tool": "system.inspect.v1",
+          "tool": "core.inspect.v1",
           "arguments": {
             "object": {
               "kind": "Resource",

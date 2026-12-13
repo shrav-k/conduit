@@ -82,7 +82,7 @@
       },
       "requires": [
         "github.com/shrav-k/conduit/core#sign-in-hook.v1",
-        "github.com/shrav-k/conduit/core#account-hook.v1",
+        "github.com/shrav-k/conduit/core#model-account-hook.v1",
         "github.com/shrav-k/conduit/core#sign-out-hook.v1",
         "github.com/shrav-k/conduit/core#retire-hook.v1"
       ],
@@ -137,7 +137,6 @@
         "type": "object"
       },
       "signIn": {
-        "account": "/account",
         "logins": [
           {
             "authorization": "https://claude.com/cai/oauth/authorize",
@@ -159,7 +158,8 @@
             "page": "https://platform.claude.com/oauth/code/callback",
             "return": "page"
           }
-        ]
+        ],
+        "modelAccount": "/account"
       }
     }
   },
@@ -180,7 +180,7 @@
       },
       "requires": [
         "github.com/shrav-k/conduit/core#sign-in-hook.v1",
-        "github.com/shrav-k/conduit/core#account-hook.v1",
+        "github.com/shrav-k/conduit/core#model-account-hook.v1",
         "github.com/shrav-k/conduit/core#sign-out-hook.v1",
         "github.com/shrav-k/conduit/core#retire-hook.v1"
       ],
@@ -230,7 +230,6 @@
         "type": "object"
       },
       "signIn": {
-        "account": "/account",
         "logins": [
           {
             "authorization": "https://auth.openai.com/oauth/authorize",
@@ -254,7 +253,8 @@
             "name": "device",
             "return": "device"
           }
-        ]
+        ],
+        "modelAccount": "/account"
       }
     }
   },

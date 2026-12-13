@@ -8,7 +8,7 @@
     "SCT-006",
     "SCT-015"
   ],
-  "title": "One inline Pool makes exactly a template and an instance and registers equivalently",
+  "title": "One inline Pool makes exactly a template and an object and registers equivalently",
   "profile": "first-build",
   "initial": {
     "recipe": "empty"

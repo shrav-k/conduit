@@ -5,7 +5,7 @@ Qualified against a stand-in only; not yet run against a real Linear workspace.
 `example.org/conduit/linear` version `0.1.1` implements the vendor-neutral [tracker
 contracts](../tracker/README.md). [conduit.yaml](conduit.yaml) pins tracker at `0.2.0`
 by archive digest
-`sha256:ee28630c625f4d1f97d7454ca15c4eef4477358b4436e574d59709b29c68ed7f`.
+`sha256:41e00172df0eb68e30273d1c5cffe688b65cc78fa25f0f19b749b0afff0f60f4`.
 [contracts.yaml](contracts.yaml) exports Resource Type `team.v1`.
 One Pool owns the team Resource and its secret Resource once; tickets remain service
 data. No Resource or Pool is made per ticket, and no Agent holds the key. Nothing in
@@ -21,7 +21,7 @@ this package migrates repository tracking.
 | `testClock` | no | RFC 3339 receipt instant for tests. Omission uses UTC time captured at receipt. |
 
 The Pool's secret Resource is read through the provider Resource's Conduit listing
-core `get-secret.v1`; the engine delivers the value to the process. Tests generate
+core `get-secret.v1`; the controller delivers the value to the process. Tests generate
 synthetic tokens and set the variable directly. There is no sign-in or secret store
 implementation here. Endpoint and key are captured once at startup. Calls must name
 that endpoint; rotation needs a new run. Closing the secret Conduit recalls no value
@@ -95,8 +95,8 @@ state names.
 
 The filter is mediated by this provider, not enforced outside Conduit. An unconfined
 v0 Agent can reach a key store with its own tools (DEC-018). The provider makes no
-onward Conduit calls. Engine close, revocation and repeat behavior are not tested
-here; package tests do not establish engine conformance.
+onward Conduit calls. Controller close, revocation and repeat behavior are not tested
+here; package tests do not establish controller conformance.
 
 Endpoints require HTTPS or literal loopback IPv4/IPv6 HTTP. Hostname HTTP, URL user
 information, queries and fragments are rejected. Proxies and redirects are disabled.

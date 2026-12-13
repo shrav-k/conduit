@@ -6,10 +6,9 @@
     "interface"
   ],
   "promises": [
-    "LIF-009",
     "OBJ-009",
-    "INS-006",
-    "INS-020"
+    "TPL-106",
+    "TPL-120"
   ],
   "profile": "first-build",
   "initial": {
@@ -128,7 +127,7 @@
         },
         "external_intents": [],
         "required_promises": [
-          "INS-016"
+          "TPL-116"
         ],
         "records": [
           {

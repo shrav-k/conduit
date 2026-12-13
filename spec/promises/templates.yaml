@@ -6,16 +6,6 @@
 # spec/schemas/templates.yaml.
 # Standing: draft specification; see spec/README.md for status and coverage.
 #
-# Removed IDs (not reused):
-# Removed: PKG-009 → TPL-004 (ruling 32).
-# Removed: PKG-010 → TPL-003 (ruling 32).
-# Removed: PKG-011 → TPL-004 and CTR-004 (ruling 32).
-# Removed: TPL-006 → PRV-007 (the runtime provider's run) (ruling 41).
-# Removed: TPL-007 → PRV-007 (the runtime provider's run) (ruling 41).
-# TPL-014: nothing replaces it (ruling 38).
-# Removed: TPL-015 → PRV-009 (run status) (ruling 41).
-# TPL-016: nothing replaces it (ruling 41).
-#
 # This file carries no change narrative; the reasons are in the records listed in spec/README.md, 'Where the reasons are'.
 
 - id: TPL-001
@@ -33,8 +23,8 @@
     An account, a model or a frontend is written inside `config`, where the type's schema checks
     it. A Pool template that declares Conduits is rejected, because a Pool is never the consumer
     of a Conduit. A template that writes `runtimes`, `setup` or `retire` is rejected by
-    `template.v1`, under SUB-005, as OBJ-019 requires: an instance's run is PRV-007, and its own
-    work at setup and at retirement is a hook, under TPL-017 and TPL-018. A Fleet template
+    `template.v1`, under SUB-005, as OBJ-019 requires: an object's run is INST-001, and its own
+    work at setup and at retirement is a hook, under LIF-045 and LIF-046. A Fleet template
     instead holds `type` alone; only the core `fleet` template is accepted (FLEET-001).
 
 - id: TPL-002
@@ -56,19 +46,19 @@
     A template selects an implementation.
   then: >-
     It does so in the one `implementation` map of its `spec`. Each key is the selection of an
-    operation that the core package's implementation `engine` does not implement, written as
+    operation that the core package's implementation `controller` does not implement, written as
     NAM-018 gives one: a qualified reference, or `#name` for an operation of the same project or
     package. Each value is a string, which is the selection of an implementation.
   observable: >-
     A member of a template's `controls` map that carries its own `implementation` key is
     rejected with a diagnostic naming it, and so is a key of the `implementation` map that names
     an operation
-    that `engine` lists under MAN-012, such as `set-up.v1`, `retire.v1` or `inspect.v1`: the
-    engine implements each of them, under TPL-004 and TPL-008. A Type's `implementation` map has
+    that `controller` lists under MAN-012, such as `set-up.v1`, `retire.v1` or `inspect.v1`: the
+    controller implements each of them, under TPL-004 and LIF-042. A Type's `implementation` map has
     this form too, under CTR-004. No Operation contract states a default implementation, under
     CTR-002. The map holds one selection for an operation; the same operation written twice is a
     duplicate key, rejected under SCH-012. `setup-hook.v1` and `retire-hook.v1` are selected
-    here like any operation, under TPL-017 and TPL-018.
+    here like any operation, under LIF-045 and LIF-046.
 
 - id: TPL-004
   layer: language
@@ -78,32 +68,32 @@
     template's type requires, that a capability the type offers includes, or that the type lists
     as a control.
   then: >-
-    Where the core package's implementation `engine` lists the operation, under MAN-012, the
-    implementation is the engine. Otherwise it is the default the type states for that
+    Where the core package's implementation `controller` lists the operation, under MAN-012, the
+    implementation is the controller. Otherwise it is the default the type states for that
     operation, and where the type states none, the template is rejected. Wherever a promise
-    speaks of the implementation that a target or an instance has selected for an operation, it
-    means the one that the template's map or this promise gives, the engine among them.
+    speaks of the implementation that a target or an object has selected for an operation, it
+    means the one that the template's map or this promise gives, the controller among them.
   observable: >-
     The resolved template shows one implementation for each such operation and where it came
-    from: the template, the type or the engine. No Operation contract states a default, under
-    CTR-002. The engine implements every operation of `object-management.v1`,
+    from: the template, the type or the controller. No Operation contract states a default, under
+    CTR-002. The controller implements every operation of `object-management.v1`,
     `access-control.v1` and `pool-management.v1` with no selection, as Kubernetes's API server
     serves its built-in resources, so a Pool type of any package offers `pool-management.v1`,
     under CTR-004, and maps none of its operations. A type's default is a selection, and it
     resolves in the project or package that holds the type: under NAM-022 where it is written
     `#name`, and through that package's own manifest, under NAM-014, where it names another
-    package. A type's contract promises what its instances offer: a Conduit may list any
+    package. A type's contract promises what its objects offer: a Conduit may list any
     operation of a capability that its target's type offers, under CON-017 and CON-021, a
     control among them, so each of those operations has an implementation when the template is
     registered, whether or not the type also lists it under `requires`. A template whose type
-    offers a capability one of whose operations the engine does not implement and that has no
+    offers a capability one of whose operations the controller does not implement and that has no
     selection and no default is rejected, and so is one whose type lists such a control, even
     where the template's `controls` map leaves that control out. `setup-hook.v1` and
     `retire-hook.v1` are in no capability, so a type's default for either is used only where the
     type lists that hook under `requires`. A default that a type states for a hook it does not
     require is not used. A template of that type whose `implementation` map selects no
-    implementation for the hook has none, so the hook is not dispatched, under TPL-017 and
-    TPL-018, and the template is registered. Installation or resolving reports the default in a
+    implementation for the hook has none, so the hook is not dispatched, under LIF-045 and
+    LIF-046, and the template is registered. Installation or resolving reports the default in a
     diagnostic that does not reject, when it reads the type, under CTR-004.
 
 - id: TPL-005
@@ -117,53 +107,6 @@
   observable: >-
     Resolving returns a diagnostic naming the operation and the implementation.
 
-- id: TPL-008
-  layer: language
-  level: must
-  when: >-
-    An instance is set up or retired.
-  then: >-
-    Each setup of it is one invocation of `set-up.v1` that names it, and each retirement one
-    invocation of `retire.v1` that names it. The engine implements both operations, and neither
-    is selected in the `implementation` map.
-  observable: >-
-    The request names the instance in the input `instance` of `set-up.v1` or of `retire.v1`, and
-    is made of the target that ACC-033 names. What a setup does is TPL-012, and what a
-    retirement does is TPL-009. A Conduit is set up by an invocation of `open.v1` and retired by
-    one of `close.v1`, and a request for `set-up.v1` or `retire.v1` that names one is LIF-032.
-
-- id: TPL-009
-  layer: convention
-  level: must
-  when: >-
-    An instance is retired by an invocation of `retire.v1`.
-  then: >-
-    Within that invocation, where a setup of the instance was ever dispatched, the engine
-    dispatches its retire hook, where its template selects one, under TPL-018, and then asks its
-    runtime provider to stop its run, where an item that is run is selected for it, under
-    PRV-008, whatever came of the hook: where it succeeded, failed or ended unknown, and where
-    it was not dispatched. Nothing else is done, apart from the run or the connection that
-    TPL-018 asks for to serve the hook, with the reads of secrets that it needs under SEC-010
-    and SEC-013, and the closing of its Conduits under CON-008. Where the invocation is
-    cancelled under OPS-027 before the hook is dispatched, the hook is not dispatched, and the
-    stop is asked for all the same.
-  observable: >-
-    An instance for which no setup was ever dispatched gets neither: nothing is dispatched, no
-    stop is asked for, and the invocation succeeds at once, as LIF-025 states. With no retire
-    hook and no item that is run, the invocation dispatches nothing and succeeds at once. The
-    hook, with the run or the connection that TPL-018 asks for to serve it, and the stop are the
-    parts of the retirement, and the invocation succeeds only if each of them that it has
-    succeeded, as OPS-022 counts them. The stop is asked for whether or not the run is reported
-    running, and stopping a run that is not running succeeds, so a run that a setup of unknown
-    outcome may have left running is stopped too. The stop does not wait on the hook, as
-    Kubernetes kills a container whose PreStop hook failed: a hook that did not succeed keeps
-    the shutdown from being confirmed, under OPS-022 and LIF-024, and a further retirement
-    dispatches it again as OPS-021 and OPS-028 allow, against a run asked for anew under
-    TPL-018, as Terraform runs a failed destroy-time provisioner again at the next apply. Each
-    connection to a `remote` item for the instance ends when the retirement ends, under SEC-013.
-    When the Conduits of which the instance is the consumer are closed, and what they permit
-    meanwhile, is CON-008 and ACC-039.
-
 - id: TPL-010
   layer: language
   level: must
@@ -175,7 +118,7 @@
     to a member that holds `schema`, a schema that further narrows that input.
   observable: >-
     A key the type does not list, or an input name the control does not declare, is rejected. A
-    control the map does not list is not available on the template's instances, and TPL-013 says
+    control the map does not list is not available on the template's objects, and TPL-013 says
     what a request for it reports. A template with no `controls` map makes every control of its
     type available. `inputs: {limit: {schema: {maximum: 50}}}` narrows the input `limit`.
 
@@ -183,7 +126,7 @@
   layer: convention
   level: must
   when: >-
-    A control is requested on an instance whose template narrowed one of its inputs.
+    A control is requested on an object whose template narrowed one of its inputs.
   then: >-
     The value given for that input must satisfy both the schema the control's contract gives
     the input and the schema the template added.
@@ -193,142 +136,22 @@
     configuration and the revision as they were, and no implementation receives a call. Where
     the actor is not permitted, OPS-023 gives refused first.
 
-- id: TPL-012
-  layer: convention
-  level: must
-  when: >-
-    An instance is set up by an invocation of `set-up.v1`.
-  then: >-
-    The setup is these parts, in this order: first opening its declared Conduits, under CON-004,
-    or for a Pool setting up the Resources of its entries, under POOL-013; then asking for its
-    run, under PRV-007, and connecting to each `remote` item among its selected implementations,
-    under IFC-041; then, where its Type states signIn and its account pointer holds a string,
-    checking the account with account-hook.v1 and undoing any different account with
-    sign-out-hook.v1, under PND-005 and PND-011; then dispatching its setup hook, under TPL-017.
-    A part is begun only once
-    every part that comes before it in that order, and is not marked optional, has succeeded; an
-    account check that failed or ended unknown counts here as one that succeeded with no
-    account (PND-011). No part is begun once the instance is retired, or once the setup is
-    cancelled under OPS-027.
-    Nothing else is dispatched, apart from the reads of secrets that the run or a connection
-    needs, under SEC-010 and SEC-013.
-  observable: >-
-    No record shows a part begun before every earlier part that is not marked optional has
-    succeeded: one that failed, ended unknown, was cancelled or was not dispatched leaves every
-    later part not begun, an account check that failed or ended unknown apart, which counts as
-    one that succeeded with no account, and the setup's outcome is as OPS-022 gives it. The run
-    and the
-    connections stand at one position in the order: none of them waits for another. The account
-    check waits for all of them, any undo waits for the check, and the setup hook waits for
-    those parts. No account, a different account, or an account check that failed or ended
-    unknown raises the sign-in action under PND-005; setup does not wait for the person to
-    sign in, and OPS-022 counts such a check as succeeded. A run is asked for only once the
-    declared
-    Conduits are open, so the
-    reads it needs go through Conduits that are open. Among the Resources of a Pool's entries,
-    POOL-013 gives the order. Where the instance is retired during its setup, under PLC-017 or
-    PLC-024, the parts already dispatched end as they end, the setup's outcome is OPS-022's and
-    the instance stays retired, under LIF-006 and LIF-028, as the kubelet starts no new
-    container of a Pod that is terminating; a run that such a part started is stopped by a
-    further retirement, under LIF-026, or by the stop that LIF-036 asks for when the instance is
-    unregistered. An instance whose selected implementations include no item that is run and no
-    `remote` item that names `headers`, whose template selects no setup hook, and for which
-    no account check applies under CTR-013, dispatches
-    nothing in its setup beyond the first part. A further setup leaves an open Conduit, a ready
-    Resource and a running run as they are, under CON-004, POOL-013 and PRV-007, connects to
-    each `remote` item again and reads again, under SEC-013, and dispatches the hook again only
-    as OPS-021 and OPS-028 allow.
-
-
-
 - id: TPL-013
   layer: convention
   level: must
   when: >-
-    A control is requested on an instance that does not have it: the instance's type does not
+    A control is requested on an object that does not have it: the object's type does not
     list it under CTR-006, or its template has a `controls` map that does not list it under
     TPL-010.
   then: >-
     The request is not dispatched, and reports invalid.
   observable: >-
-    The instance's configuration and revision are as they were, and no implementation receives a
+    The object's configuration and revision are as they were, and no implementation receives a
     call. A Conduit may list the control, because its capability includes it under CON-017, and
     the request reports invalid all the same. Where the actor is not permitted, OPS-023 gives
     refused first.
 
 
-
-- id: TPL-017
-  layer: convention
-  level: must
-  when: >-
-    An instance is set up whose template selects an implementation for `setup-hook.v1`.
-  then: >-
-    Within each invocation of `set-up.v1` for the instance, as the last part of the setup under
-    TPL-012, the engine dispatches `setup-hook.v1` to that implementation, through no Conduit,
-    for the caller of the setup, with the idempotency key that OPS-028 gives it.
-  observable: >-
-    The hook is dispatched only once the declared Conduits are open, or the entries set up, and
-    the run asked for or the `remote` item connected, under TPL-012, so the onward requests of a
-    hook whose implementation is an item that is run, which are onward requests under ACC-016,
-    go through Conduits that are open; one reached by `remote` is given no means to make any,
-    under IFC-015. It carries the
-    filters of the invocation of `set-up.v1` that it belongs to, under ACC-018, and no
-    `conduit`. In a further setup the hook is dispatched again only as OPS-021 and OPS-028
-    allow. Its outcome counts in the setup's as OPS-022 states. A template selects the hook in
-    its `implementation` map or, where its type lists `setup-hook.v1` under `requires`, takes
-    the default that the type states, under TPL-004. No Operation contract states a default,
-    under CTR-002, so a type that requires the hook and states none makes every template of it
-    select one. A
-    type's default hook that is an item that is run counts with the template's other items under
-    TPL-019. `setup-hook.v1` carries no mark of model work, so the hook starts none, under
-    IMP-001, and neither does an onward request that serves it, under IMP-008.
-
-- id: TPL-018
-  layer: convention
-  level: must
-  when: >-
-    An instance for which a setup was ever dispatched is retired by an invocation of
-    `retire.v1`, and its template selects an implementation for `retire-hook.v1`.
-  then: >-
-    Within that invocation, before the stop of TPL-009, the engine dispatches `retire-hook.v1`
-    to that implementation, through no Conduit, for the caller of the retirement, with the
-    idempotency key that OPS-028 gives it, where the hook is to be dispatched: where no
-    earlier invocation of it exists for the instance, or where OPS-012 or OPS-024 would dispatch
-    a new attempt of the earlier one, under OPS-021 and OPS-028. Where the hook is to be
-    dispatched, its implementation is an item that is run and its runtime provider reports the
-    run `stopped`, the engine first asks for the run, under PRV-007; where it reports the run's
-    state `unknown`, the hook is not dispatched and its part reports unavailable. Where the hook
-    is to be dispatched, its implementation is a `remote` item and no connection to it lasts
-    whose values the engine holds, the engine first connects to it, under IFC-041 and SEC-013.
-    Where the hook is not to be dispatched, no run is asked for, no connection is made, and the
-    retirement goes on to the stop.
-  observable: >-
-    A run asked for, or a connection made, to serve the hook belongs to the retirement, and so
-    does a read of a secret for it, under SEC-011. A connection that a setup made and that
-    lasts, but whose values the engine no longer holds, as after it restarts, counts as none
-    here: the retirement connects anew, with reads that belong to it, and sends the hook on no
-    connection whose secrets would be read again under SEC-023 for that setup's caller, a read
-    that ACC-039 refuses once the instance is retired. A run is never asked for, no connection
-    made and no secret read, for a hook that is not dispatched again: one that succeeded, or one
-    whose outcome is unknown and that OPS-012 does not dispatch as a new attempt. A hook
-    dispatched again in a further retirement may run against a new run, asked for under PRV-007
-    with reads of its own, since the earlier retirement asked for the stop whatever came of the
-    hook, under TPL-009: the hook must not depend on the state of a run that an earlier
-    retirement stopped. The hook's onward requests go through the Conduits of which the instance
-    is the consumer, which stay open until its shutdown is confirmed, under CON-008, and which
-    permit them under ACC-039. Where the run or the connection cannot be had, as where a read
-    fails under SEC-012, the hook is not dispatched and reports unavailable, and the stop is
-    asked for all the same, under TPL-009. Where the instance's node was declared lost, the hook
-    is not dispatched, and no run is asked for and no connection made for it, under PLC-027. No
-    hook is dispatched for an instance for which no setup was ever dispatched, under LIF-025. A
-    template selects the hook in its `implementation` map or, where its type lists
-    `retire-hook.v1` under `requires`, takes the default that the type states, under TPL-004. No
-    Operation contract states a default, under CTR-002, so a type that requires the hook and
-    states none makes every template of it select one. A type's default hook that is an item
-    that is run counts with the template's other items under TPL-019. `retire-hook.v1` carries
-    no mark of model work, so the hook starts none, under IMP-001, and neither does an onward
-    request that serves it, under IMP-008.
 
 - id: TPL-019
   layer: language
@@ -343,9 +166,9 @@
   observable: >-
     Resolving returns a diagnostic naming the two items, or the one item of an Interface or a
     Pool. An item reached by `command` or `package` is one that is run, and a run is named by
-    the instance's ID, under PRV-007, so one run serves one instance. One item that implements
+    the object's ID, under INST-001, so one run serves one object. One item that implements
     several of the selected operations is one run, which serves them all. An item reached by
-    `remote`, and one reached by none of the three, as `engine` is under MAN-012, is not run and
-    does not count. An Interface or a Pool has no placement and no `runtime`, under PLC-006 and
-    OBJ-013, so there is no machine on which to run an item for it, under PRV-019, or to give in
-    `machine`, under PRV-007: its implementations are `engine` or reached by `remote`.
+    `remote`, and one reached by none of the three, as `controller` is under MAN-012, is not run and
+    does not count. An Interface or a Pool has no placement and no `runtime`, under MCH-003 and
+    OBJ-013, so there is no machine on which to run an item for it, under INST-004, or to give in
+    `machine`, under INST-001: its implementations are `controller` or reached by `remote`.

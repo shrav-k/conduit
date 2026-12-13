@@ -5,12 +5,12 @@
         "kind": "access",
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000112"
           },
           "tool": "cascade.retire.v1",
           "arguments": {
-            "instance": {
+            "object": {
               "kind": "Agent",
               "name": "agent-a"
             }
@@ -148,7 +148,7 @@
         "kind": "invoke",
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000112"
           },
           "tool": "cascade.retire-with-agents.v1",

@@ -30,7 +30,7 @@ pub(super) fn run(step: &Step<'_>) -> Result<(Value, State)> {
                         .map(|d| d.root.to_json())
                         .collect::<Vec<_>>()
                 );
-                let mut t = conduit_core::step(
+                let mut t = conduit_controller::step(
                     state,
                     serde_json::from_value(core_input).map_err(|e| e.to_string())?,
                     context,

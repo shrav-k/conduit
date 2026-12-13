@@ -23,7 +23,7 @@ pub(super) fn run(step: &Step<'_>) -> Result<(Value, State)> {
         {
             return Err("interrupted recovery requires supplied record evidence".into());
         }
-        let t = conduit_core::step(
+        let t = conduit_controller::step(
             &next,
             Input::Recover {
                 evidence: serde_json::from_value(evidence).map_err(|e| e.to_string())?,

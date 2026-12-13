@@ -5,7 +5,7 @@
   ],
   "promises": [
     "CTR-014",
-    "CTR-013",
+    "LGN-001",
     "SUB-005"
   ],
   "title": "Agent tools directory and sign-in declarations have closed shapes and required hooks",

@@ -25,7 +25,7 @@
     "agents-a": "../../../fixtures/s1/archives/agents.tar.gz",
     "conduit.yaml": "../../../fixtures/s1/project/conduit.yaml",
     "templates.yaml": "../../../fixtures/s1/project/templates.yaml",
-    "instances.yaml": "instances.yaml",
+    "objects.yaml": "objects.yaml",
     "initial": "../../../fixtures/root-system-state.json"
   },
   "steps": [

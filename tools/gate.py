@@ -82,8 +82,8 @@ RUST_READS = (
     ('packages/linear', 'spec/', 'tests/schema_drift.rs', '"../../spec'),
     ('packages/linear', 'packages/tracker/contracts.yaml', 'tests/schema_drift.rs', '"../tracker/contracts.yaml'),
     ('packages/github', 'spec/', 'tests/schema_drift.rs', '"../../spec'),
-    ('packages/provider-file', 'spec/', 'tests/schema_drift.rs', '"../../spec'),
-    ('packages/provider-keychain', 'spec/', 'tests/schema_drift.rs', '"../../spec'),
+    ('packages/secrets-file', 'spec/', 'tests/schema_drift.rs', '"../../spec'),
+    ('packages/secrets-keychain', 'spec/', 'tests/schema_drift.rs', '"../../spec'),
     ('packages/runtime-provider-kit', 'spec/', 'tests/schema_drift.rs', '"../../spec'),
 )
 

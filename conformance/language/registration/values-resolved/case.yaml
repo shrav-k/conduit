@@ -7,10 +7,10 @@
     "OBJ-009",
     "OBJ-013",
     "OBJ-014",
-    "INS-004",
-    "INS-013"
+    "TPL-104",
+    "TPL-113"
   ],
-  "title": "Installation values reach nested configuration and keep their source",
+  "title": "System values reach nested configuration and keep their source",
   "profile": "first-build",
   "initial": {
     "recipe": "empty"
@@ -155,7 +155,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "management.register.v1",
@@ -168,7 +168,7 @@
                   "name": "acct"
                 },
                 "from": "github.com/shrav-k/conduit/core#value",
-                "owner": "system",
+                "owner": "core",
                 "arguments": {
                   "value": "synthetic-installation-label"
                 }
@@ -180,7 +180,7 @@
                   "name": "home"
                 },
                 "from": "github.com/shrav-k/conduit/core#value",
-                "owner": "system",
+                "owner": "core",
                 "arguments": {
                   "value": "/example/install-value-directory",
                   "node": "local"
@@ -381,10 +381,10 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
-          "tool": "system.inspect.v1",
+          "tool": "core.inspect.v1",
           "arguments": {
             "object": {
               "kind": "Resource",
@@ -478,10 +478,10 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
-          "tool": "system.inspect.v1",
+          "tool": "core.inspect.v1",
           "arguments": {
             "object": {
               "kind": "Resource",
@@ -575,7 +575,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "management.inspect.v1",
@@ -684,7 +684,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "team.inspect.v1",

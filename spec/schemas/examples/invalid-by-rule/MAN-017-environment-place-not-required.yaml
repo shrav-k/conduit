@@ -4,7 +4,7 @@
 # implementation of `example.org/files#directory.read.v1` that the type `loose-directory.v1`
 # states, gives its variable `FILES_ROOT` the place `/path`, and the type does not require
 # `path`,
-# so an instance of the template `loose-folder` could leave the variable with no value.
+# so an object of the template `loose-folder` could leave the variable with no value.
 #
 # This file carries no change narrative; the reasons are in the records listed in spec/README.md, 'Where the reasons are'.
 

@@ -184,9 +184,9 @@ fn interoperable_tokens(pattern: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// The keyword `pattern`, evaluated by an ECMA-262 engine. It takes the place of the crate's
-/// own `pattern`, which translates a pattern into the syntax of another engine as far as it
-/// can, and passes one with a lookaround to that engine untranslated.
+/// The keyword `pattern`, evaluated by an ECMA-262 matcher. It takes the place of the crate's
+/// own `pattern`, which translates a pattern into the syntax of another matcher as far as it
+/// can, and passes one with a lookaround to that matcher untranslated.
 struct EcmaPattern {
     pattern: String,
     regex: regress::Regex,
@@ -213,7 +213,7 @@ impl<'i> Keyword<'i> for EcmaPattern {
     }
 }
 
-/// The prefix of the message of a schema that holds a `pattern` an ECMA-262 engine rejects.
+/// The prefix of the message of a schema that holds a `pattern` an ECMA-262 controller rejects.
 pub(crate) const NOT_ECMA: &str = "not a regular expression of ECMA-262";
 
 fn pattern_keyword<'a>(
@@ -239,7 +239,7 @@ fn pattern_keyword<'a>(
 ///
 /// The crate checks `date-time` and `date` by RFC 3339, and `uri` and `uri-reference` by RFC
 /// 3986, the grammars the profile cites. `patternProperties` is still matched by the crate's
-/// own engine, which cannot be replaced; no schema of the specification uses it, and the core
+/// own controller, which cannot be replaced; no schema of the specification uses it, and the core
 /// matches it itself when it validates the schemas that authors write, from increment 2, as
 /// the first build's log of increment 1 records.
 pub fn options() -> jsonschema::ValidationOptions<'static> {

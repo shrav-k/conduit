@@ -1,0 +1,13 @@
+name: conduitd
+kind: crate
+owner: core
+status: partial
+provides:
+- conduitd
+- conduit
+dependsOn:
+- conduit-controller
+- conduit-loader
+- promises
+- core-package
+- cases

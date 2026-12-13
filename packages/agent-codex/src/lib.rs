@@ -1,6 +1,6 @@
 //! Client adapter. This source is copied into each independently buildable package.
-pub mod admission;
 mod client_version;
+pub mod guard;
 pub mod history;
 mod usage;
 
@@ -34,7 +34,7 @@ pub const HOME_VARIABLE: &str = if CLAUDE {
 } else {
     "CODEX_HOME"
 };
-/// The home's name inside the instance's state directory.
+/// The home's name inside the object's state directory.
 pub const HOME_NAME: &str = "client-home";
 /// Codex keeps its login in a file in its home (codex.v2 item 4).
 pub const CREDENTIAL_STORE: &str = "cli_auth_credentials_store=\"file\"";
@@ -86,7 +86,7 @@ pub fn parse_stated_logins(contracts: &str) -> Option<Vec<StatedLogin>> {
         .split("\n---\n")
         .find(|doc| doc.lines().any(|line| line == "  name: codex.v2"))?;
     let mut lines = doc.lines().skip_while(|line| *line != "  signIn:").skip(1);
-    if lines.next()? != "    account: /account" || lines.next()? != "    logins:" {
+    if lines.next()? != "    modelAccount: /account" || lines.next()? != "    logins:" {
         return None;
     }
 
@@ -240,10 +240,10 @@ pub fn redirect_url_matches(login: &StatedLogin, text: &str) -> bool {
 pub const LOGIN_URL_DEADLINE: Duration = Duration::from_secs(30);
 /// How long a started login may wait for the person before the wrapper stops it.
 pub const LOGIN_LIMIT: Duration = Duration::from_secs(600);
-/// The message of the URL request the hook gives; the engine writes its own (IFC-049).
+/// The message of the URL request the hook gives; the controller writes its own (IFC-049).
 pub const LOGIN_MESSAGE: &str = "Open this page to sign Codex in for this Agent.";
-pub const DEVICE_REFUSAL: &str = "sign-in hook (device): PND-010: the device login cannot start yet: its user code has no path to the engine's panel until F83's code path and order 051c's panel exist; ask for the browser login, or for none";
-pub const LOGIN_UNKNOWN: &str = "sign-in hook: PND-010: the asked-for login is not one that codex.v2 states; it states browser and device";
+pub const DEVICE_REFUSAL: &str = "sign-in hook (device): LGN-004: the device login cannot start yet: its user code has no path to the controller's panel until F83's code path and order 051c's panel exist; ask for the browser login, or for none";
+pub const LOGIN_UNKNOWN: &str = "sign-in hook: LGN-004: the asked-for login is not one that codex.v2 states; it states browser and device";
 pub const RETURN_REFUSAL: &str = "sign-in hook (return): PND-013: this hook takes no return yet, and passed nothing to the login";
 pub const LOGIN_WAITING: &str =
     "sign-in hook (browser): the browser login is waiting in this Agent's own home";
@@ -405,13 +405,13 @@ impl Config {
             }
             if v2 {
                 let home = home_label(mode);
-                let state_dir = std::env::var_os("CONDUIT_STATE_DIR")
+                let state_dir = std::env::var_os("CONDUIT_HOME")
                     .filter(|dir| !dir.is_empty())
                     .map(PathBuf::from)
-                    .with_context(|| format!("{home}: CONDUIT_STATE_DIR is unset"))?;
+                    .with_context(|| format!("{home}: CONDUIT_HOME is unset"))?;
                 ensure!(
                     state_dir.is_absolute(),
-                    "{home}: CONDUIT_STATE_DIR is not an absolute path"
+                    "{home}: CONDUIT_HOME is not an absolute path"
                 );
                 c.state_dir = Some(state_dir);
                 if mode == Mode::LoginResource {
@@ -490,7 +490,7 @@ fn home_label(mode: Mode) -> String {
     }
 }
 
-/// Resolve and check the instance's own home before starting a client.
+/// Resolve and check the object's own home before starting a client.
 pub fn client_home(c: &Config) -> Result<PathBuf> {
     resolve_client_home(c, true)
 }
@@ -503,12 +503,12 @@ fn resolve_home(state_dir: Option<&Path>, mode: Mode, create: bool) -> Result<Pa
     use std::io::ErrorKind::NotFound;
 
     let label = home_label(mode);
-    let state_dir = state_dir.with_context(|| format!("{label}: CONDUIT_STATE_DIR is unset"))?;
+    let state_dir = state_dir.with_context(|| format!("{label}: CONDUIT_HOME is unset"))?;
     let state_dir = state_dir
         .canonicalize()
         .ok()
         .filter(|dir| dir.is_dir())
-        .with_context(|| format!("{label}: CONDUIT_STATE_DIR is not an existing directory"))?;
+        .with_context(|| format!("{label}: CONDUIT_HOME is not an existing directory"))?;
     let home = state_dir.join(if mode == Mode::LoginResource {
         LOGIN_HOME_NAME
     } else {
@@ -523,8 +523,7 @@ fn resolve_home(state_dir: Option<&Path>, mode: Mode, create: bool) -> Result<Pa
         };
         #[cfg(not(unix))]
         let created = fs::create_dir(&home);
-        created
-            .map_err(|_| anyhow::anyhow!("{label}: cannot create the home in CONDUIT_STATE_DIR"))?;
+        created.map_err(|_| anyhow::anyhow!("{label}: cannot create the home in CONDUIT_HOME"))?;
     }
     let home = if missing && !create {
         home
@@ -534,7 +533,7 @@ fn resolve_home(state_dir: Option<&Path>, mode: Mode, create: bool) -> Result<Pa
             .map_err(|_| anyhow::anyhow!("{label}: the home is not a directory"))?;
         ensure!(
             home.starts_with(&state_dir) && home != state_dir,
-            "{label}: the home resolves outside CONDUIT_STATE_DIR"
+            "{label}: the home resolves outside CONDUIT_HOME"
         );
         ensure!(home.is_dir(), "{label}: the home is not a directory");
         home
@@ -650,7 +649,7 @@ pub fn account_arguments() -> Vec<String> {
 }
 
 /// Codex's refresh endpoint override, set on the account check, usage-limit read and
-/// admission read children, and stripped from every other child (ruling 86, point 5).
+/// guard read children, and stripped from every other child (ruling 86, point 5).
 pub const REFRESH_OVERRIDE_VARIABLE: &str = "CODEX_REFRESH_TOKEN_URL_OVERRIDE";
 /// An endpoint that never resolves (RFC 6761), so that the check completes no refresh.
 pub const REFRESH_BLOCKED: &str = "https://refresh.invalid/oauth/token";
@@ -754,15 +753,15 @@ fn account_answer(result: &Value) -> Option<AccountReport> {
 enum AppServerDeadline {
     Account(Duration),
     RateLimit(Instant),
-    // Admission sends excludeResetCreditDetails and waits for the read's cleanup.
-    Admission(Duration),
+    // Guard sends excludeResetCreditDetails and waits for the read's cleanup.
+    Guard(Duration),
 }
 
 #[derive(Debug)]
 struct ReadTimedOut;
 impl std::fmt::Display for ReadTimedOut {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str("admission hook (read): read timed out")
+        f.write_str("guard hook (read): read timed out")
     }
 }
 impl std::error::Error for ReadTimedOut {}
@@ -778,7 +777,7 @@ async fn read_app_server<T>(
 ) -> Result<T> {
     let now = Instant::now();
     let (until, budget) = match deadline {
-        AppServerDeadline::Account(budget) | AppServerDeadline::Admission(budget) => {
+        AppServerDeadline::Account(budget) | AppServerDeadline::Guard(budget) => {
             (now + budget, budget)
         }
         AppServerDeadline::RateLimit(until) => {
@@ -841,7 +840,7 @@ async fn read_app_server<T>(
     .await;
     let mut seen = BTreeMap::new();
     let mut scan_failed = false;
-    let admission_timed_out = reply.is_err() && matches!(deadline, AppServerDeadline::Admission(_));
+    let guard_timed_out = reply.is_err() && matches!(deadline, AppServerDeadline::Guard(_));
     let answer = match reply {
         Err(_) => Err(format!("no answer within {} seconds", budget.as_secs())),
         Ok(Reply::Eof) => {
@@ -883,7 +882,7 @@ async fn read_app_server<T>(
     } else {
         cleanup.await.note()
     };
-    if admission_timed_out {
+    if guard_timed_out {
         return Err(ReadTimedOut.into());
     }
     match (answer, stop_note) {
@@ -927,7 +926,7 @@ pub fn header(dir: &Path) -> Result<Value> {
     Ok(json!({"Authorization": format!("Bearer {token}")}))
 }
 pub fn settings(c: &Config) -> Value {
-    let mut allow = vec!["mcp__engine__*"];
+    let mut allow = vec!["mcp__controller__*"];
     if c.peer_messaging {
         allow.extend(["SendMessage", "ListAgents", "RemoteTrigger"]);
     }
@@ -946,9 +945,9 @@ pub fn prepare(c: &Config) -> Result<()> {
             c.cwd.join("settings.json"),
             serde_json::to_vec(&settings(c))?,
         )?;
-        let mut mcp = json!({"mcpServers":{"engine":{"type":"http","url":c.url,"headersHelper":helper_command(c)}}});
+        let mut mcp = json!({"mcpServers":{"controller":{"type":"http","url":c.url,"headersHelper":helper_command(c)}}});
         if c.v2 {
-            mcp["mcpServers"]["engine"]["timeout"] = json!(c.timeout_millis()?);
+            mcp["mcpServers"]["controller"]["timeout"] = json!(c.timeout_millis()?);
         }
         fs::write(c.cwd.join("mcp.json"), serde_json::to_vec(&mcp)?)?;
     }
@@ -1015,9 +1014,9 @@ pub fn arguments(c: &Config, thread: Option<&str>) -> Vec<String> {
                 },
                 "--allowedTools",
                 if c.peer_messaging {
-                    "mcp__engine__*,SendMessage,ListAgents,RemoteTrigger"
+                    "mcp__controller__*,SendMessage,ListAgents,RemoteTrigger"
                 } else {
-                    "mcp__engine__*"
+                    "mcp__controller__*"
                 },
                 "--no-session-persistence",
                 "--output-format",
@@ -1113,14 +1112,14 @@ pub fn arguments(c: &Config, thread: Option<&str>) -> Vec<String> {
             args.extend(["--disable".into(), "use_agent_identity".into()]);
         }
         for setting in [
-            format!("mcp_servers.engine.url={}", json!(c.url)),
+            format!("mcp_servers.controller.url={}", json!(c.url)),
             format!(
-                "mcp_servers.engine.http_headers_helper={}",
+                "mcp_servers.controller.http_headers_helper={}",
                 json!(helper_command(c))
             ),
-            "mcp_servers.engine.startup_readiness=\"connection\"".into(),
-            "mcp_servers.engine.required=true".into(),
-            "mcp_servers.engine.default_tools_approval_mode=\"approve\"".into(),
+            "mcp_servers.controller.startup_readiness=\"connection\"".into(),
+            "mcp_servers.controller.required=true".into(),
+            "mcp_servers.controller.default_tools_approval_mode=\"approve\"".into(),
             if c.v2 && c.directory.is_some() && c.account_services {
                 "web_search=\"live\""
             } else {
@@ -1137,7 +1136,7 @@ pub fn arguments(c: &Config, thread: Option<&str>) -> Vec<String> {
             args.extend([
                 "-c".into(),
                 format!(
-                    "mcp_servers.engine.tool_timeout_sec={}",
+                    "mcp_servers.controller.tool_timeout_sec={}",
                     c.timeout.as_secs()
                 ),
             ]);
@@ -1226,7 +1225,7 @@ impl std::fmt::Display for LoginLapsed {
 
 impl std::error::Error for LoginLapsed {}
 
-fn engine_mcp_failure(text: &str) -> bool {
+fn controller_mcp_failure(text: &str) -> bool {
     let words: Vec<_> = text
         .split(|ch: char| !(ch.is_ascii_alphanumeric() || ch == '-' || ch == '_'))
         .filter(|word| !word.is_empty())
@@ -1234,12 +1233,13 @@ fn engine_mcp_failure(text: &str) -> bool {
     words.windows(3).any(|phrase| {
         matches!(
             phrase,
-            ["engine", "mcp", "server"] | ["mcp", "server", "engine"]
+            ["controller", "mcp", "server"] | ["mcp", "server", "controller"]
         )
     }) || words.windows(4).any(|phrase| {
         matches!(
             phrase,
-            ["mcp", "client", "for", "engine"] | ["mcp", "server", "for" | "named", "engine"]
+            ["mcp", "client", "for", "controller"]
+                | ["mcp", "server", "for" | "named", "controller"]
         )
     })
 }
@@ -1257,7 +1257,7 @@ fn client_failure(text: Option<&str>, mode: Mode) -> anyhow::Error {
     if mode == Mode::SharedLoginAgent
         && class == "authentication"
         && lapse
-        && !engine_mcp_failure(&text)
+        && !controller_mcp_failure(&text)
     {
         LoginLapsed.into()
     } else {
@@ -2032,17 +2032,17 @@ impl LoginGroup {
 fn check_login_port(port: u16) -> Result<()> {
     TcpListener::bind((Ipv4Addr::LOCALHOST, port)).map_err(|_| {
         anyhow::anyhow!(
-            "sign-in hook (browser): PND-010: the client cannot bind its login port {port} on this machine's loopback: it is in use or not available"
+            "sign-in hook (browser): LGN-004: the client cannot bind its login port {port} on this machine's loopback: it is in use or not available"
         )
     })?;
     Ok(())
 }
 
 fn sign_in_start_failure(error: anyhow::Error) -> anyhow::Error {
-    if error.to_string().contains("PND-010") {
+    if error.to_string().contains("LGN-004") {
         error
     } else {
-        anyhow::anyhow!("{error} (PND-010)")
+        anyhow::anyhow!("{error} (LGN-004)")
     }
 }
 
@@ -2109,7 +2109,7 @@ pub struct Session {
     usage_totals: Option<usage::Totals>,
     client_version: Option<Option<String>>,
     history: Option<Arc<history::History>>,
-    admission: Option<Arc<admission::Admission>>,
+    guard: Option<Arc<guard::Guard>>,
 }
 impl Session {
     pub fn new(config: Config) -> Self {
@@ -2126,24 +2126,21 @@ impl Session {
             usage_totals: None,
             client_version: None,
             history: None,
-            admission: None,
+            guard: None,
         }
     }
 
-    pub fn enable_admission(&mut self) -> Arc<admission::Admission> {
-        let admission = self
-            .admission
+    pub fn enable_guard(&mut self) -> Arc<guard::Guard> {
+        let guard = self
+            .guard
             .get_or_insert_with(|| {
-                Arc::new(admission::Admission::new(
-                    self.config.clone(),
-                    self.tree.clone(),
-                ))
+                Arc::new(guard::Guard::new(self.config.clone(), self.tree.clone()))
             })
             .clone();
         if self.retired {
-            admission.retire();
+            guard.retire();
         }
-        admission
+        guard
     }
 
     pub fn enable_history(&mut self) -> Arc<history::History> {
@@ -2385,7 +2382,7 @@ impl Session {
                     let names: Vec<_> = names
                         .iter()
                         .filter_map(Value::as_str)
-                        .filter(|s| s.starts_with("mcp__engine__"))
+                        .filter(|s| s.starts_with("mcp__controller__"))
                         .collect();
                     // Claude repeats session initialization on later turns, even after
                     // a catalog change (experiment 009). That is historical evidence.
@@ -2524,8 +2521,8 @@ impl Session {
             bail!("{error}");
         }
         self.retired = true;
-        if let Some(admission) = &self.admission {
-            admission.retire();
+        if let Some(guard) = &self.guard {
+            guard.retire();
         }
         if let Some(history) = &self.history {
             history.retire();
@@ -2653,7 +2650,7 @@ impl Session {
                 Some(BROWSER_LOGIN) => {}
                 Some(DEVICE_LOGIN) => bail!("{DEVICE_REFUSAL}"),
                 _ if self.config.mode == Mode::LoginResource => bail!(
-                    "sign-in hook: PND-010: the asked-for login is not one that codex-login.v1 states; it states browser and device"
+                    "sign-in hook: LGN-004: the asked-for login is not one that codex-login.v1 states; it states browser and device"
                 ),
                 _ => bail!("{LOGIN_UNKNOWN}"),
             }

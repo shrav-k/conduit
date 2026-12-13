@@ -5,8 +5,8 @@
     "convention"
   ],
   "promises": [
-    "NAM-019",
-    "INS-005"
+    "CON-033",
+    "TPL-105"
   ],
   "title": "requirement-invalid",
   "profile": "first-build",
@@ -87,7 +87,7 @@
       "expect": {
         "external_intents": [],
         "required_promises": [
-          "INS-005"
+          "TPL-105"
         ],
         "reply": {
           "accepted": false,

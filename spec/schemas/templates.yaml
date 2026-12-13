@@ -2,16 +2,16 @@
 # JSON Schema 2020-12, within spec/schema-profile.md.
 #
 # Promises encoded:
-#   template.v1               OBJ-012 (the four top-level keys and no other), INS-001 (no
+#   template.v1               OBJ-012 (the four top-level keys and no other), TPL-101 (no
 #                             `from`), OBJ-020, OBJ-004
 #   template-spec.v1          TPL-001, TPL-002 (`type` is required): the `spec` of an
-#                             Interface, an Agent or a Resource template; INS-012, OBJ-022
+#                             Interface, an Agent or a Resource template; TPL-112, OBJ-022
 #   pool-template-spec.v1     TPL-001 (`entries`, and no `conduits`), TPL-002, OBJ-014,
-#                             INS-012, POOL-009, OBJ-022
+#                             TPL-112, POOL-009, OBJ-022
 #   conduit-template-spec.v1  CON-016 (`capability` is required, and `operations` unless an
 #                             input fills it), CON-017, CON-018, CON-020 (no `consumer` or
-#                             `target`), TPL-002 (no `type`), INS-012, OBJ-022
-#   template-input.v1         INS-021 (`schema` and a non-empty `to` are required; `default`
+#                             `target`), TPL-002 (no `type`), TPL-112, OBJ-022
+#   template-input.v1         TPL-121 (`schema` and a non-empty `to` are required; `default`
 #                             and `optional` may be given), OBJ-015 (no `required`; an input
 #                             that states a `default` may be left out, marked optional or
 #                             not), OBJ-016
@@ -21,11 +21,11 @@
 #                             `inputs`, each with a `schema`)
 #
 # A template that writes `runtimes`, `setup` or `retire` is rejected by these schemas, as any
-# key this specification does not define is (TPL-001, OBJ-019): an instance's run is PRV-007,
+# key this specification does not define is (TPL-001, OBJ-019): an object's run is INST-001,
 # and its own work at setup and at retirement is a hook that its `implementation` map selects,
-# under TPL-017 and TPL-018.
+# under LIF-045 and LIF-046.
 #
-# The places a destination may reach are a closed list (INS-012), and each schema of a
+# The places a destination may reach are a closed list (TPL-112), and each schema of a
 # `spec` carries it as a pattern, under its `$defs`:
 #   an Interface, Agent or Resource template   the whole of `config` or a place inside it; a
 #                                              declared Conduit's `target`; the whole of a
@@ -41,7 +41,7 @@
 #
 # Open, as OBJ-019 exempts: everything inside `config`, and the value of an input's
 # `default`, which is a literal value. `config` may be left out, and a template that writes
-# none means the same as one that writes `config: {}` (INS-024). The `arguments` of a nested
+# none means the same as one that writes `config: {}` (TPL-124). The `arguments` of a nested
 # instantiation and of an applied requirement may be left out in the same way, and are then
 # present and empty, so that an input's destination may lie inside them. The keys of
 # `inputs`, `conduits`, `entries` and `requirements` are names, and the keys of
@@ -49,28 +49,28 @@
 # `#` and a name (NAM-018, NAM-022): each schema states the form of the key with
 # `propertyNames`.
 #
-# Not expressed here, and checked by the engine: that `type` is a Type contract of the
+# Not expressed here, and checked by the controller: that `type` is a Type contract of the
 # template's own family (TPL-002); that destinations do not overlap and that a destination's
-# parent is present (INS-010, INS-011); that, where a Conduit template writes no `operations`,
+# parent is present (TPL-110, TPL-111); that, where a Conduit template writes no `operations`,
 # the destination of one of its inputs is `/operations` (CON-016); that an implementation
 # implements the operation it is selected for (TPL-005); that no key of `implementation` is an
-# operation that the engine implements (TPL-003); default implementations (TPL-004); that
+# operation that the controller implements (TPL-003); default implementations (TPL-004); that
 # the selected implementations include at most one item that is run, and none for an Interface
 # or a Pool (TPL-019), that their label selectors agree with the type's and with each other's
 # (PLC-025) and that their pointers name places the type's schema requires and confines to a
 # string, a number, a boolean or null (MAN-017); that no selected item binds in its
 # `environment` a variable that `identity` carries (MAN-018), and that no selected `remote` item
 # sends a header that carries a secret, or serves `get-secret.v1`, at an `http` URL whose host
-# is not a loopback address, or, on an engine that can restart on another machine or run as
+# is not a loopback address, or, on a controller that can restart on another machine or run as
 # several parts, stands at a loopback host (SEC-024); that a control is one the type lists and
 # an input one the control declares (TPL-010); that an operation is in the capability (CON-017);
-# that a requirement's arguments fit its inputs (NAM-019); that a Conduit template applies the
+# that a requirement's arguments fit its inputs (CON-033); that a Conduit template applies the
 # bound of a right to open at most once, which is checked when the template is registered
 # (CON-028); that no Conduit lists an operation of a provider capability other than
-# `secret-provider.v1` (PRV-004); cycles among entries (POOL-011); that a template gives no
+# `secret.v1` (CON-034); cycles among entries (POOL-011); that a template gives no
 # placement and no `runtime`, which leaves only the `default` of an input whose destination is
-# an entry's `placement` or `runtime` (PLC-005); and that `config`, once filled, satisfies the
-# type's schema (INS-014).
+# an entry's `placement` or `runtime` (MCH-002); and that `config`, once filled, satisfies the
+# type's schema (TPL-114).
 # Standing: draft specification; see spec/README.md for status and coverage.
 #
 # This file carries no change narrative; the reasons are in the records listed in spec/README.md, 'Where the reasons are'.
@@ -318,7 +318,7 @@ metadata:
     operation, by a qualified reference or, for an operation of the same project or package,
     by `#` and its name, and each value selects an implementation in the same way. A setup
     hook and a retire hook are selected here like any operation. No key is an operation that
-    the core package's implementation `engine` implements: the engine implements each of them,
+    the core package's implementation `controller` implements: the controller implements each of them,
     with no selection.
 spec:
   type: object
@@ -333,9 +333,9 @@ metadata:
     The `controls` map of a template. Each key selects a control of the template's type, by a
     qualified reference or, for a control of the same project or package, by `#` and its name.
     Each value may narrow that control's inputs, each named as the control's `inputSchema`
-    names it. The tool that the engine presents for the control on an instance of the template
+    names it. The tool that the controller presents for the control on an object of the template
     gives each input so narrowed `allOf` of the contract's schema and the template's, and a
-    control that a `controls` map does not list has no tool on the template's instances.
+    control that a `controls` map does not list has no tool on the template's objects.
 spec:
   type: object
   propertyNames: {$ref: github.com/shrav-k/conduit/core#selection.v1}

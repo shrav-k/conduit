@@ -85,13 +85,13 @@ metadata:
     a private directory of the run's own when it is null. When the configuration names a directory,
     the client's own tools are on: Bash, Read, Edit, Write, Glob, Grep and WebFetch, which give
     shell, code execution, file edits and network, with the client's sandbox and approval
-    prompts off. On the engine's own runner, they run as the engine's operating-system user and
+    prompts off. On the controller's own runner, they run as the controller's operating-system user and
     nothing confines them in v0. They reach every file, process,
-    network address, credential and signed-in account that user can reach: the engine's store,
+    network address, credential and signed-in account that user can reach: the controller's store,
     root's client token, this run's token, the user's git and cloud credentials, and the user's
     own client logins with their connectors and apps. That reach does not pass through
     Conduit: no Conduit grants, limits or records it (ruling 70). Under another runtime provider,
-    these tools run on the machine of the instance's node, as the operating-system user and with
+    these tools run on the machine of the object's node, as the operating-system user and with
     the limits that its contract states. The client's sub-agent,
     scheduling, hook and plugin tools stay off. claude.ai connectors follow accountServices,
     and so does WebSearch when a directory is named; SendMessage, ListAgents and RemoteTrigger
@@ -100,7 +100,7 @@ metadata:
     null the client has claude-code.v1's tools and sandbox. Limits on this reach, such as
     allowed hosts or a read-only directory, will come from a confining runtime provider chosen
     with `runtime:` (ruling 75, B2). A turn longer than turnDeadlineSeconds fails
-    and ends the conversation, and the engine's call timeout
+    and ends the conversation, and the controller's call timeout
     (`conduit serve --call-timeout-seconds`) must be longer. When the Agent is retired, its retire
     hook signs the client out of the login it keeps for this Agent's own home, wherever the client
     keeps that login for that directory, and then empties that home.
@@ -122,17 +122,17 @@ spec:
     additionalProperties: false
   toolsDirectory: {directory: /directory}
   signIn:
-    account: /account
+    modelAccount: /account
     logins:
     - {"name": "browser", "return": "redirect", "authorization": "https://claude.com/cai/oauth/authorize", "clientId": "9d1c250a-e61b-44d9-88ed-5944d1962f5e", "redirect": {"host": "localhost", "ports": "any", "path": "/callback"}, "carried": false}
     - {"name": "code-page", "return": "page", "authorization": "https://claude.com/cai/oauth/authorize", "clientId": "9d1c250a-e61b-44d9-88ed-5944d1962f5e", "page": "https://platform.claude.com/oauth/code/callback", "carried": false}
   offers: ['#conversation.v1']
-  requires: ['github.com/shrav-k/conduit/core#sign-in-hook.v1', 'github.com/shrav-k/conduit/core#account-hook.v1', 'github.com/shrav-k/conduit/core#sign-out-hook.v1', 'github.com/shrav-k/conduit/core#retire-hook.v1']
+  requires: ['github.com/shrav-k/conduit/core#sign-in-hook.v1', 'github.com/shrav-k/conduit/core#model-account-hook.v1', 'github.com/shrav-k/conduit/core#sign-out-hook.v1', 'github.com/shrav-k/conduit/core#retire-hook.v1']
   implementation:
     '#turn.v1': '#wrapper-v2'
     '#new-conversation.v1': '#wrapper-v2'
     'github.com/shrav-k/conduit/core#sign-in-hook.v1': '#wrapper-v2'
-    'github.com/shrav-k/conduit/core#account-hook.v1': '#wrapper-v2'
+    'github.com/shrav-k/conduit/core#model-account-hook.v1': '#wrapper-v2'
     'github.com/shrav-k/conduit/core#sign-out-hook.v1': '#wrapper-v2'
     'github.com/shrav-k/conduit/core#retire-hook.v1': '#wrapper-v2'
   records: {inputs: false, outputs: false}
@@ -204,18 +204,18 @@ spec:
     required: [account]
     additionalProperties: false
   signIn:
-    account: /account
+    modelAccount: /account
     logins:
     - {"name": "browser", "return": "redirect", "authorization": "https://claude.com/cai/oauth/authorize", "clientId": "9d1c250a-e61b-44d9-88ed-5944d1962f5e", "redirect": {"host": "localhost", "ports": "any", "path": "/callback"}, "carried": false}
     - {"name": "code-page", "return": "page", "authorization": "https://claude.com/cai/oauth/authorize", "clientId": "9d1c250a-e61b-44d9-88ed-5944d1962f5e", "page": "https://platform.claude.com/oauth/code/callback", "carried": false}
   requires:
   - 'github.com/shrav-k/conduit/core#sign-in-hook.v1'
-  - 'github.com/shrav-k/conduit/core#account-hook.v1'
+  - 'github.com/shrav-k/conduit/core#model-account-hook.v1'
   - 'github.com/shrav-k/conduit/core#sign-out-hook.v1'
   - 'github.com/shrav-k/conduit/core#retire-hook.v1'
   implementation:
     'github.com/shrav-k/conduit/core#sign-in-hook.v1': '#login'
-    'github.com/shrav-k/conduit/core#account-hook.v1': '#login'
+    'github.com/shrav-k/conduit/core#model-account-hook.v1': '#login'
     'github.com/shrav-k/conduit/core#sign-out-hook.v1': '#login'
     'github.com/shrav-k/conduit/core#retire-hook.v1': '#login'
   records: {inputs: false, outputs: false}
@@ -229,21 +229,21 @@ metadata:
     a private directory of the run's own when it is null. When the configuration names a directory,
     the client's own tools are on: Bash, Read, Edit, Write, Glob, Grep and WebFetch, which give
     shell, code execution, file edits and network, with the client's sandbox and approval
-    prompts off. On the engine's own runner, they run as the engine's operating-system user and
+    prompts off. On the controller's own runner, they run as the controller's operating-system user and
     nothing confines them in v0. They reach every file, process,
-    network address, credential and signed-in account that user can reach: the engine's store,
+    network address, credential and signed-in account that user can reach: the controller's store,
     root's client token, this run's token, the user's git and cloud credentials, and the user's
     own client logins with their connectors and apps. That reach does not pass through
     Conduit: no Conduit grants, limits or records it (ruling 70). On the login Resource's node,
-    the engine's own runner supplies the Agent's state directory and the login Resource's
-    directory (PRV-029). The client's sub-agent,
+    the controller's own runner supplies the Agent's state directory and the login Resource's
+    directory (INST-009). The client's sub-agent,
     scheduling, hook and plugin tools stay off. claude.ai connectors follow accountServices,
     and so does WebSearch when a directory is named; SendMessage, ListAgents and RemoteTrigger
     follow peerMessaging. The shell can still reach the same services and the user's browser
     and desktop, so accountServices false shapes only the client's tool list. With directory
     null the client has claude-code.v1's tools and sandbox. A turn longer than
     turnDeadlineSeconds fails
-    and ends the conversation, and the engine's call timeout
+    and ends the conversation, and the controller's call timeout
     (`conduit serve --call-timeout-seconds`) must be longer.
     The client runs in the login Resource's configuration directory, shared by that
     Resource's Agents. The retire hook stops the client without logging out.
@@ -280,21 +280,21 @@ metadata:
     a private directory of the run's own when it is null. When the configuration names a directory,
     the client's own tools are on: Bash, Read, Edit, Write, Glob, Grep and WebFetch, which give
     shell, code execution, file edits and network, with the client's sandbox and approval
-    prompts off. On the engine's own runner, they run as the engine's operating-system user and
+    prompts off. On the controller's own runner, they run as the controller's operating-system user and
     nothing confines them in v0. They reach every file, process,
-    network address, credential and signed-in account that user can reach: the engine's store,
+    network address, credential and signed-in account that user can reach: the controller's store,
     root's client token, this run's token, the user's git and cloud credentials, and the user's
     own client logins with their connectors and apps. That reach does not pass through
     Conduit: no Conduit grants, limits or records it (ruling 70). On the login Resource's node,
-    the engine's own runner supplies the Agent's state directory and the login Resource's
-    directory (PRV-029). The client's sub-agent,
+    the controller's own runner supplies the Agent's state directory and the login Resource's
+    directory (INST-009). The client's sub-agent,
     scheduling, hook and plugin tools stay off. claude.ai connectors follow accountServices,
     and so does WebSearch when a directory is named; SendMessage, ListAgents and RemoteTrigger
     follow peerMessaging. The shell can still reach the same services and the user's browser
     and desktop, so accountServices false shapes only the client's tool list. With directory
     null the client has claude-code.v1's tools and sandbox. A turn longer than
     turnDeadlineSeconds fails
-    and ends the conversation, and the engine's call timeout
+    and ends the conversation, and the controller's call timeout
     (`conduit serve --call-timeout-seconds`) must be longer.
     The client runs in the login Resource's configuration directory, shared by that
     Resource's Agents. The retire hook stops the client without logging out.
@@ -336,21 +336,21 @@ metadata:
     a private directory of the run's own when it is null. When the configuration names a directory,
     the client's own tools are on: Bash, Read, Edit, Write, Glob, Grep and WebFetch, which give
     shell, code execution, file edits and network, with the client's sandbox and approval
-    prompts off. On the engine's own runner, they run as the engine's operating-system user and
+    prompts off. On the controller's own runner, they run as the controller's operating-system user and
     nothing confines them in v0. They reach every file, process,
-    network address, credential and signed-in account that user can reach: the engine's store,
+    network address, credential and signed-in account that user can reach: the controller's store,
     root's client token, this run's token, the user's git and cloud credentials, and the user's
     own client logins with their connectors and apps. That reach does not pass through
     Conduit: no Conduit grants, limits or records it (ruling 70). On the login Resource's node,
-    the engine's own runner supplies the Agent's state directory and the login Resource's
-    directory (PRV-029). The client's sub-agent,
+    the controller's own runner supplies the Agent's state directory and the login Resource's
+    directory (INST-009). The client's sub-agent,
     scheduling, hook and plugin tools stay off. claude.ai connectors follow accountServices,
     and so does WebSearch when a directory is named; SendMessage, ListAgents and RemoteTrigger
     follow peerMessaging. The shell can still reach the same services and the user's browser
     and desktop, so accountServices false shapes only the client's tool list. With directory
     null the client has claude-code.v1's tools and sandbox. A turn longer than
     turnDeadlineSeconds fails
-    and ends the conversation, and the engine's call timeout
+    and ends the conversation, and the controller's call timeout
     (`conduit serve --call-timeout-seconds`) must be longer.
     The client runs in the login Resource's configuration directory, shared by that
     Resource's Agents. The retire hook stops the client without logging out.
@@ -390,13 +390,13 @@ spec:
 apiVersion: github.com/shrav-k/conduit/v0
 kind: Operation
 metadata:
-  name: set-admission.v1
+  name: set-guard.v1
   description: >-
-    Set this login's usage levers at `/admission` (CTR-015, REV-007). A value stored
-    there ends the login's report (IFC-054). No Agent may hold it (DEC-119).
+    Set this login's usage levers at `/guard` (LGN-002, REV-007). A value stored
+    there ends the login's report (LGN-010). No Agent may hold it (DEC-119).
 spec:
   startsModelWork: false
-  changes: {levers: /admission}
+  changes: {levers: /guard}
   inputSchema:
     type: object
     properties:
@@ -408,17 +408,17 @@ spec:
 apiVersion: github.com/shrav-k/conduit/v0
 kind: Capability
 metadata:
-  name: admission-controls.v1
+  name: guard-controls.v1
 spec:
-  operations: ['#set-admission.v1']
+  operations: ['#set-guard.v1']
 ---
 apiVersion: github.com/shrav-k/conduit/v0
 kind: Conduit
 metadata:
-  name: admission
+  name: guard
 spec:
-  capability: '#admission-controls.v1'
-  operations: ['#set-admission.v1']
+  capability: '#guard-controls.v1'
+  operations: ['#set-guard.v1']
 ---
 apiVersion: github.com/shrav-k/conduit/v0
 kind: Type
@@ -428,9 +428,9 @@ metadata:
     Keeps one account's Claude Code configuration directory, including its login, on one
     machine for its Agents on any subscription plan. Only its own hooks sign it in and out.
     Its account home needs the Resource's state directory.
-    It states `admission`: the engine decides each call that starts model work on an Agent
-    of it on its admission hook's current report, and asks the hook, with the levers at
-    `admission`, when none is current (CTR-015, PND-016). The hook decides from the usage its
+    It states `guard`: the controller decides each call that starts model work on an Agent
+    of it on its guard hook's current report, and asks the hook, with the levers at
+    `guard`, when none is current (LGN-002, LGN-006). The hook decides from the usage its
     Agents' turns reported and, under `usageRead: when-stale`, from one `/usage` read in the
     account home that starts no model work. The README gives the levers, the decision order
     and the read.
@@ -440,12 +440,12 @@ spec:
     type: object
     properties:
       account: {type: string}
-      admission:
+      guard:
         type: object
         properties:
           billing: {enum: [included, paid-from-first-token]}
           paidUsage: {enum: [allow, refuse, refuse-if-possible]}
-          whenUnknown: {enum: [refuse, one-trial, admit]}
+          whenUnknown: {enum: [hold, one-trial, allow]}
           staleAfterMinutes: {type: integer, minimum: 1, maximum: 1440}
           usageRead: {enum: [never, when-stale]}
           windows:
@@ -460,29 +460,29 @@ spec:
               additionalProperties: false
         required: [billing, paidUsage, whenUnknown, staleAfterMinutes, usageRead, windows]
         additionalProperties: false
-        if: {properties: {whenUnknown: {const: admit}}, required: [whenUnknown]}
+        if: {properties: {whenUnknown: {const: allow}}, required: [whenUnknown]}
         then: {properties: {paidUsage: {const: allow}}}
-    required: [account, admission]
+    required: [account, guard]
     additionalProperties: false
   signIn:
-    account: /account
+    modelAccount: /account
     logins:
     - {"name": "browser", "return": "redirect", "authorization": "https://claude.com/cai/oauth/authorize", "clientId": "9d1c250a-e61b-44d9-88ed-5944d1962f5e", "redirect": {"host": "localhost", "ports": "any", "path": "/callback"}, "carried": false}
     - {"name": "code-page", "return": "page", "authorization": "https://claude.com/cai/oauth/authorize", "clientId": "9d1c250a-e61b-44d9-88ed-5944d1962f5e", "page": "https://platform.claude.com/oauth/code/callback", "carried": false}
   requires:
   - 'github.com/shrav-k/conduit/core#sign-in-hook.v1'
-  - 'github.com/shrav-k/conduit/core#account-hook.v1'
+  - 'github.com/shrav-k/conduit/core#model-account-hook.v1'
   - 'github.com/shrav-k/conduit/core#sign-out-hook.v1'
   - 'github.com/shrav-k/conduit/core#retire-hook.v1'
-  - 'github.com/shrav-k/conduit/core#admission-hook.v1'
+  - 'github.com/shrav-k/conduit/core#guard-hook.v1'
   implementation:
     'github.com/shrav-k/conduit/core#sign-in-hook.v1': '#login-v2'
-    'github.com/shrav-k/conduit/core#account-hook.v1': '#login-v2'
+    'github.com/shrav-k/conduit/core#model-account-hook.v1': '#login-v2'
     'github.com/shrav-k/conduit/core#sign-out-hook.v1': '#login-v2'
     'github.com/shrav-k/conduit/core#retire-hook.v1': '#login-v2'
-    'github.com/shrav-k/conduit/core#admission-hook.v1': '#login-v2'
-    '#set-admission.v1': '#login-v2'
-  admission: {levers: /admission, control: '#set-admission.v1'}
-  controls: ['#set-admission.v1']
-  offers: ['#admission-controls.v1']
+    'github.com/shrav-k/conduit/core#guard-hook.v1': '#login-v2'
+    '#set-guard.v1': '#login-v2'
+  guard: {levers: /guard, control: '#set-guard.v1'}
+  controls: ['#set-guard.v1']
+  offers: ['#guard-controls.v1']
   records: {inputs: false, outputs: false}

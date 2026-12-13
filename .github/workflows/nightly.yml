@@ -101,7 +101,7 @@ jobs:
           key: ${{ steps.cache.outputs.cache-primary-key }}
 
   macos-conduitd:
-    name: "macos (conduitd: loader, core, conformance)"
+    name: "macos (conduitd: loader, controller, conformance)"
     runs-on: macos-latest
     timeout-minutes: 90
     defaults:
@@ -127,8 +127,8 @@ jobs:
             conduitd/target/
           key: cargo-${{ runner.os }}-conduitd-${{ hashFiles('conduitd/Cargo.lock', 'conduitd/rust-toolchain.toml') }}
           restore-keys: cargo-${{ runner.os }}-conduitd-
-      - name: cargo test --release -p conduit-loader -p conduit-core -p conduit-conformance
-        run: cargo test --release -p conduit-loader -p conduit-core -p conduit-conformance
+      - name: cargo test --release -p conduit-loader -p conduit-controller -p conduit-conformance
+        run: cargo test --release -p conduit-loader -p conduit-controller -p conduit-conformance
       - name: Save the cargo cache
         if: ${{ !cancelled() && steps.cache.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@v6

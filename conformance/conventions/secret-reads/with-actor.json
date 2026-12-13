@@ -5,7 +5,7 @@
       "conduit.yaml": "manifest",
       "contracts.yaml": "contracts",
       "templates.yaml": "templates",
-      "instances.yaml": "instances",
+      "objects.yaml": "objects",
       "actors.yaml": "extra"
     }
   }

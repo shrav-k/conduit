@@ -393,7 +393,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000600"
           },
           "tool": "audit.list.v1",
@@ -407,7 +407,7 @@
             "objects": [
               {
                 "kind": "Pool",
-                "name": "system",
+                "name": "core",
                 "id": "00000000-0000-4000-8000-000000000001",
                 "template": false,
                 "state": "ready"
@@ -550,7 +550,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000610"
           },
           "tool": "enumerate.list.v1",

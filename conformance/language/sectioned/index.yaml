@@ -154,13 +154,6 @@
       ]
     },
     {
-      "id": "sectioned-instance-metadata",
-      "case": "language/sectioned/instance-metadata/case.yaml",
-      "promises": [
-        "SCT-006"
-      ]
-    },
-    {
       "id": "sectioned-literal-values",
       "case": "language/sectioned/literal-values/case.yaml",
       "promises": [
@@ -244,6 +237,13 @@
       "promises": [
         "SCT-005",
         "SUB-005"
+      ]
+    },
+    {
+      "id": "sectioned-object-metadata",
+      "case": "language/sectioned/object-metadata/case.yaml",
+      "promises": [
+        "SCT-006"
       ]
     },
     {
@@ -356,7 +356,7 @@
       "case": "language/sectioned/reference-forms/case.yaml",
       "promises": [
         "SCT-006",
-        "INS-025"
+        "TPL-125"
       ]
     },
     {
@@ -484,7 +484,7 @@
       "case": "language/sectioned/located-nested-member/case.yaml",
       "promises": [
         "SCT-014",
-        "INS-002"
+        "TPL-102"
       ]
     },
     {

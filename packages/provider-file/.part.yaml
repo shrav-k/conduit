@@ -1,8 +1,0 @@
-name: provider-file
-kind: package
-owner: packages
-status: built
-provides:
-- example.org/conduit/provider-file
-dependsOn:
-- core-package

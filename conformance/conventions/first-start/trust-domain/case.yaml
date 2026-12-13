@@ -84,8 +84,8 @@
               "id": "00000000-0000-4000-8000-000000000001",
               "revision": "r1",
               "kind": "Pool",
-              "name": "system",
-              "from": "@core#system",
+              "name": "core",
+              "from": "@core#core",
               "state": "ready",
               "config": {},
               "first_start": true,
@@ -223,7 +223,7 @@
               "first_start": false,
               "consumer": "00000000-0000-4000-8000-000000000005",
               "target": "00000000-0000-4000-8000-000000000001",
-              "local_name": "system",
+              "local_name": "core",
               "capability": "@core#pool-management.v1",
               "operations": [
                 "@core#register.v1",
@@ -733,7 +733,7 @@
           "NAM-020",
           "PLC-008",
           "PLC-026",
-          "PRV-014",
+          "MCH-021",
           "REC-001",
           "REC-002",
           "REC-003",
@@ -747,7 +747,7 @@
         ]
       },
       "capture": {
-        "system": "/state/objects/0/id",
+        "core": "/state/objects/0/id",
         "node": "/state/objects/1/id",
         "management": "/state/objects/2/id",
         "access": "/state/objects/3/id",
@@ -784,8 +784,8 @@
               "id": "00000000-0000-4000-8000-000000000001",
               "revision": "r1",
               "kind": "Pool",
-              "name": "system",
-              "from": "@core#system",
+              "name": "core",
+              "from": "@core#core",
               "state": "ready",
               "config": {},
               "first_start": true,
@@ -923,7 +923,7 @@
               "first_start": false,
               "consumer": "00000000-0000-4000-8000-000000000005",
               "target": "00000000-0000-4000-8000-000000000001",
-              "local_name": "system",
+              "local_name": "core",
               "capability": "@core#pool-management.v1",
               "operations": [
                 "@core#register.v1",
@@ -1247,14 +1247,14 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "management.inspect.v1",
           "arguments": {
             "object": {
               "kind": "Pool",
-              "name": "system"
+              "name": "core"
             }
           }
         }

@@ -1,0 +1,10 @@
+name: conduit-controller
+kind: crate
+owner: core
+status: built
+provides:
+- conduit-controller
+dependsOn:
+- conduit-loader
+- promises
+- core-package

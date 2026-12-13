@@ -31,7 +31,7 @@ already-closed issue fails and changes nothing. Writes return the issue after th
 change. No operation starts model work. Read/list have no effect and are idempotent
 hints; all six writes declare an effect and set the hint false. No operation is
 reserved to root. No implementation retries or deduplicates a write. A write it
-cannot confirm answers `unknown` (OPS-012); the engine dispatches no repeat of it, so
+cannot confirm answers `unknown` (OPS-012); the controller dispatches no repeat of it, so
 a caller seeing `unknown` reads the issue before writing again.
 
 | Template | Capability | Operations | Inputs |
@@ -64,12 +64,12 @@ provider's choice. An answer maps to one comment, without vendor-specific fields
 `work` applies `issue-scope.v1` under `scope` from its two required inputs,
 `issues` and `deadline`, so a Conduit from it is always scoped. Both must be supplied
 under `arguments` or `values`. If either is missing, the declaration is rejected
-at registration with a diagnostic naming a missing input (INS-004), and nothing is
+at registration with a diagnostic naming a missing input (TPL-104), and nothing is
 registered.
 
 An input may fill the requirement's `arguments` but cannot remove the requirement
-(INS-012). Even an optional input left out would leave the requirement applied
-(INS-008). A wider worker needs a template of the holder's own, whose width its
+(TPL-112). Even an optional input left out would leave the requirement applied
+(TPL-108). A wider worker needs a template of the holder's own, whose width its
 reader sees.
 
 `read`, `coordinate` and `answer` apply no requirement, so a Conduit from any of them
@@ -96,7 +96,7 @@ filter under `restriction` and `isError: true`, with no outcome or issue output
 
 The filter is mediated by the provider, not enforced outside Conduit. An unconfined
 v0 Agent can still reach a key store with its own tools (DEC-018). Closing a Conduit
-and engine repeat rules belong to the engine, not this package. No onward call is
+and controller repeat rules belong to the controller, not this package. No onward call is
 made here; F5 governs one if an implementation makes it.
 
 ## Build and package

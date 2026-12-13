@@ -1,9 +1,0 @@
-{
-  "snapshots": [],
-  "project": {
-    "files": {
-      "conduit.json": "octal-ipv4-manifest",
-      "documents.json": "documents"
-    }
-  }
-}

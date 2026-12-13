@@ -1,6 +1,6 @@
 //! E05's independent authored/published verdict comparison and schema admission boundary.
 use super::*;
-use conduit_core::schemas::{Environment, Scope};
+use conduit_controller::schemas::{Environment, Scope};
 
 pub(super) fn environment(
     repository: &Path,
@@ -87,7 +87,7 @@ pub(super) fn run(
         kind,
         spec,
         context,
-        &mut conduit_core::step,
+        &mut conduit_controller::step,
     )
 }
 
@@ -97,18 +97,20 @@ fn run_with_step(
     kind: &str,
     spec: &Specification,
     context: &Context,
-    step: &mut impl FnMut(&State, Input, &Context) -> Result<conduit_core::Transition>,
+    step: &mut impl FnMut(&State, Input, &Context) -> Result<conduit_controller::Transition>,
 ) -> Result<Value> {
     // These schema operations are read-only. Compare each actual returned state to the
     // exact snapshot used by that call, not the outer runner's unrelated state.
-    let mut checked_step =
-        |state: &State, input: Input, context: &Context| -> Result<conduit_core::Transition> {
-            let transition = step(state, input, context)?;
-            if transition.state.objects != state.objects {
-                return Err("stateUnchanged: schema transition changed objects".into());
-            }
-            Ok(transition)
-        };
+    let mut checked_step = |state: &State,
+                            input: Input,
+                            context: &Context|
+     -> Result<conduit_controller::Transition> {
+        let transition = step(state, input, context)?;
+        if transition.state.objects != state.objects {
+            return Err("stateUnchanged: schema transition changed objects".into());
+        }
+        Ok(transition)
+    };
     let required: &[&str] = match kind {
         "schema-case" => &[
             "environment",
@@ -202,7 +204,7 @@ fn run_with_step(
         .find(|o| o["id"] == fixture["target"])
         .ok_or("missing fixture target")?;
     target["schema_environment"] = serde_json::to_value(&env).map_err(|e| e.to_string())?;
-    // Schema-only fixtures omit unrelated instance metadata. Supply a complete
+    // Schema-only fixtures omit unrelated object metadata. Supply a complete
     // target for IFC-033's description without weakening the publisher's boundary.
     for (key, default) in [
         ("kind", json!("Resource")),
@@ -281,7 +283,7 @@ fn run_with_step(
                         }
                     }
                 }
-                let published = conduit_core::schemas::standalone_valid(
+                let published = conduit_controller::schemas::standalone_valid(
                     &t.reply["tool"][key],
                     &sample["value"],
                 )?;
@@ -339,7 +341,7 @@ mod tests {
                 kind,
                 &spec,
                 &context,
-                &mut conduit_core::step,
+                &mut conduit_controller::step,
             )
             .unwrap();
             let error = run_with_step(
@@ -349,7 +351,7 @@ mod tests {
                 &spec,
                 &context,
                 &mut |state, input, context| {
-                    let mut transition = conduit_core::step(state, input, context)?;
+                    let mut transition = conduit_controller::step(state, input, context)?;
                     transition.state.objects.push(json!({"id":"unexpected"}));
                     Ok(transition)
                 },

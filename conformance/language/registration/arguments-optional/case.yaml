@@ -5,8 +5,8 @@
     "convention"
   ],
   "promises": [
-    "INS-008",
-    "INS-019"
+    "TPL-108",
+    "TPL-119"
   ],
   "title": "arguments optional",
   "profile": "first-build",
@@ -92,8 +92,8 @@
       "expect": {
         "external_intents": [],
         "required_promises": [
-          "INS-008",
-          "INS-019"
+          "TPL-108",
+          "TPL-119"
         ],
         "reply": {
           "accepted": true

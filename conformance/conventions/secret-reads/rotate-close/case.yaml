@@ -17,7 +17,7 @@ files:
   manifest: ../project/conduit.yaml
   contracts: ../project/contracts.yaml
   templates: ../project/templates.yaml
-  instances: ../project/instances.yaml
+  objects: ../project/objects.yaml
 steps:
 - input:
     kind: first-start
@@ -84,7 +84,7 @@ steps:
     - NAM-020
     - PLC-008
     - PLC-026
-    - PRV-014
+    - MCH-021
     - REC-001
     - REC-002
     - REC-003
@@ -230,11 +230,11 @@ steps:
     kind: invoke
     request:
       identity:
-        kind: instance
+        kind: object
         id: 00000000-0000-4000-8000-000000000005
       tool: management.set-up.v1
       arguments:
-        instance:
+        object:
           kind: Pool
           name: demo
     evidence:
@@ -473,7 +473,7 @@ steps:
           arguments: {}
           _meta:
             io.github.shrav-k.conduit/conduit: $conduit
-            io.github.shrav-k.conduit/instance: $provider
+            io.github.shrav-k.conduit/object: $provider
             io.github.shrav-k.conduit/caller: 00000000-0000-4000-8000-000000000005
             io.github.shrav-k.conduit/invocation: 00000000-0000-4000-8000-000000000366
             io.github.shrav-k.conduit/operation: '@core#get-secret.v1'
@@ -620,11 +620,11 @@ steps:
     kind: invoke
     request:
       identity:
-        kind: instance
+        kind: object
         id: 00000000-0000-4000-8000-000000000005
       tool: demo.set-up.v1
       arguments:
-        instance:
+        object:
           kind: Resource
           name: $consumerName
     evidence:
@@ -782,7 +782,7 @@ steps:
           arguments: {}
           _meta:
             io.github.shrav-k.conduit/conduit: $conduit
-            io.github.shrav-k.conduit/instance: $provider
+            io.github.shrav-k.conduit/object: $provider
             io.github.shrav-k.conduit/caller: 00000000-0000-4000-8000-000000000005
             io.github.shrav-k.conduit/invocation: 00000000-0000-4000-8000-000000000631
             io.github.shrav-k.conduit/operation: '@core#get-secret.v1'
@@ -929,7 +929,7 @@ steps:
     kind: invoke
     request:
       identity:
-        kind: instance
+        kind: object
         id: 00000000-0000-4000-8000-000000000005
       tool: access.close.v1
       arguments:
@@ -976,7 +976,7 @@ steps:
     kind: invoke
     request:
       identity:
-        kind: instance
+        kind: object
         id: 00000000-0000-4000-8000-000000000005
       tool: demo.inspect.v1
       arguments:
@@ -1028,11 +1028,11 @@ steps:
     kind: invoke
     request:
       identity:
-        kind: instance
+        kind: object
         id: 00000000-0000-4000-8000-000000000005
       tool: demo.set-up.v1
       arguments:
-        instance:
+        object:
           kind: Resource
           name: $consumerName
     evidence:
@@ -1147,7 +1147,7 @@ steps:
     kind: invoke
     request:
       identity:
-        kind: instance
+        kind: object
         id: 00000000-0000-4000-8000-000000000005
       tool: demo.inspect.v1
       arguments:

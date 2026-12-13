@@ -10,7 +10,7 @@
     "MAN-011",
     "PKG-023"
   ],
-  "title": "A sectioned package exports templates but cannot contain Fleet or instance sections",
+  "title": "A sectioned package exports templates but cannot contain Fleet or object sections",
   "profile": "first-build",
   "initial": {
     "recipe": "empty"

@@ -106,14 +106,14 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "management.retire.v1",
           "arguments": {
-            "instance": {
+            "object": {
               "kind": "Pool",
-              "name": "system"
+              "name": "core"
             }
           }
         }
@@ -150,7 +150,7 @@
                       "objects": [
                         {
                           "kind": "Pool",
-                          "name": "system"
+                          "name": "core"
                         }
                       ]
                     },
@@ -188,7 +188,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "nope.list.v1",

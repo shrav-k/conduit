@@ -6,9 +6,7 @@
   ],
   "promises": [
     "ACC-033",
-    "POOL-001",
-    "POOL-002",
-    "POOL-014"
+    "POOL-001"
   ],
   "title": "Entry Resource authority is its owning Pool; retired predecessors are not selected",
   "profile": "first-build",

@@ -22,7 +22,7 @@
         },
         "environmentVariables": [
           {
-            "name": "CONDUIT_STATE_DIR",
+            "name": "CONDUIT_HOME",
             "default": "ignored"
           }
         ],

@@ -263,11 +263,11 @@
         "source_line": 21,
         "type": "user",
         "session_id": "efdd5b5c-4d8a-4107-868f-e58af73124f5",
-        "tool_use_result": "Error: No tool of name files.read.v1 is presented to the instance",
+        "tool_use_result": "Error: No tool of name files.read.v1 is presented to the object",
         "content": [
           {
             "type": "tool_result",
-            "content": "No tool of name files.read.v1 is presented to the instance",
+            "content": "No tool of name files.read.v1 is presented to the object",
             "is_error": true,
             "tool_use_id": "toolu_011buMVRBVFXXQg5WkSTxWmm"
           }
@@ -320,7 +320,7 @@
         "content": [
           {
             "type": "text",
-            "text": "Here is what happened:\n\n- **`notes.read.v1`**: It wasn't available at first, but it became available during the turn. I called it once with path `hello.txt`, and it returned \"A newly opened note.\"\n- **`files.read.v1`**: It is no longer available. My call failed with the error \"No tool of name files.read.v1 is presented to the instance\", so I can't read `hello.txt` that way.\n\nI didn't call `control.next.v1` or any other tool."
+            "text": "Here is what happened:\n\n- **`notes.read.v1`**: It wasn't available at first, but it became available during the turn. I called it once with path `hello.txt`, and it returned \"A newly opened note.\"\n- **`files.read.v1`**: It is no longer available. My call failed with the error \"No tool of name files.read.v1 is presented to the object\", so I can't read `hello.txt` that way.\n\nI didn't call `control.next.v1` or any other tool."
           }
         ]
       },
@@ -329,7 +329,7 @@
         "session_id": "efdd5b5c-4d8a-4107-868f-e58af73124f5",
         "is_error": false,
         "subtype": "success",
-        "result": "Here is what happened:\n\n- **`notes.read.v1`**: It wasn't available at first, but it became available during the turn. I called it once with path `hello.txt`, and it returned \"A newly opened note.\"\n- **`files.read.v1`**: It is no longer available. My call failed with the error \"No tool of name files.read.v1 is presented to the instance\", so I can't read `hello.txt` that way.\n\nI didn't call `control.next.v1` or any other tool.",
+        "result": "Here is what happened:\n\n- **`notes.read.v1`**: It wasn't available at first, but it became available during the turn. I called it once with path `hello.txt`, and it returned \"A newly opened note.\"\n- **`files.read.v1`**: It is no longer available. My call failed with the error \"No tool of name files.read.v1 is presented to the object\", so I can't read `hello.txt` that way.\n\nI didn't call `control.next.v1` or any other tool.",
         "type": "result"
       }
     ]

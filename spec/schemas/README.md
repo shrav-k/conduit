@@ -9,7 +9,7 @@ The decision records and their reasons are listed in
 
 ## What this is
 
-One JSON Schema for each thing an author writes or an engine must accept. Each is written in
+One JSON Schema for each thing an author writes or a controller must accept. Each is written in
 YAML, in JSON Schema 2020-12, using only what [the schema profile](../schema-profile.md)
 permits. The profile excludes `$schema` and `$id`, so no file carries either.
 
@@ -26,7 +26,7 @@ To use the schemas with an ordinary JSON Schema 2020-12 validator, put the `spec
 Schema contract here and in [spec/core](../core/README.md) under one `$defs`, and rewrite each
 `$ref` to point into it. `tools/check_schemas.py` does exactly that, keying each copy by the
 contract's name, since it holds the core package's alone. The definition of a tool that the
-engine presents is made in the same way, keyed by each contract's qualified reference and the
+controller presents is made in the same way, keyed by each contract's qualified reference and the
 version of its package, so that no two packages' contracts share a key (IFC-033): it stands
 alone, and every `$ref` keeps its target, so the tools of `register.v1` and `replace.v1` hold a
 `$defs` at their roots. For a control, an input that the target's template narrows is given
@@ -36,12 +36,12 @@ alone, and every `$ref` keeps its target, so the tools of `register.v1` and `rep
 
 | File | Schema contracts | What they describe |
 | --- | --- | --- |
-| [document.yaml](document.yaml) | `document.v1` | Any template, instance or contract document |
+| [document.yaml](document.yaml) | `document.v1` | Any template, object or contract document |
 | [sectioned.yaml](sectioned.yaml) | `sectioned.v1`, `sectioned-templates.v1`, `sectioned-interface.v1`, `sectioned-agent.v1`, `sectioned-resource.v1`, `sectioned-pool.v1`, `sectioned-conduit.v1`, `consumes-item.v1`, `sectioned-operator.v1` | The short form in documents files, defined by SCT translation rules; the wire stays canonical |
-| [envelope.yaml](envelope.yaml) | `api-version.v1`, `envelope.v1`, `template-metadata.v1`, `instance-metadata.v1`, `contract-metadata.v1` | `apiVersion`, what every document carries, and `metadata` |
+| [envelope.yaml](envelope.yaml) | `api-version.v1`, `envelope.v1`, `template-metadata.v1`, `object-metadata.v1`, `contract-metadata.v1` | `apiVersion`, what every document carries, and `metadata` |
 | [templates.yaml](templates.yaml) | `template.v1`, `template-spec.v1`, `pool-template-spec.v1`, `conduit-template-spec.v1`, `template-input.v1`, `implementation-map.v1`, `template-controls.v1` | A template document; the `spec` of an Interface, Agent or Resource template, of a Pool template, and of a Conduit template, and the type-only Fleet branch; each non-Fleet spec has the closed list of places an input's destination may reach; an input; the `implementation` map; a template's `controls` |
-| [instances.yaml](instances.yaml) | `instance.v1`, `template-reference.v1`, `declared-conduit.v1`, `pool-entry.v1`, `value-entries.v1` | An instance document of each family, with the standard argument `runtime` of an Agent and a Resource; the four forms of the value of `from`; the two nested instantiations; a map from input names to value Resources |
-| [contracts.yaml](contracts.yaml) | `contract.v1`, `type-spec.v1`, `sign-in-login.v1`, `capability-spec.v1`, `operation-spec.v1`, `requirement-spec.v1`, `applied-requirement.v1` | A contract document of each of the five kinds, and a requirement applied to a Conduit. `operation-spec.v1` carries `inputSchema` and `outputSchema`, with the root CTR-012 allows, the three hints of CTR-002, and a control's `changes`; `sign-in-login.v1` describes each literal login; `type-spec.v1` holds `signIn`, `toolsDirectory` and `loginResource`, the latter only for Agent and never beside `signIn` (CTR-013), and `admission` (CTR-015), and states that a Pool type offers `pool-management.v1` |
+| [objects.yaml](objects.yaml) | `object-document.v1`, `template-reference.v1`, `declared-conduit.v1`, `pool-entry.v1`, `value-entries.v1` | An object document of each family, with the standard argument `runtime` of an Agent and a Resource; the four forms of the value of `from`; the two nested instantiations; a map from input names to value Resources |
+| [contracts.yaml](contracts.yaml) | `contract.v1`, `type-spec.v1`, `sign-in-login.v1`, `capability-spec.v1`, `operation-spec.v1`, `requirement-spec.v1`, `applied-requirement.v1` | A contract document of each of the five kinds, and a requirement applied to a Conduit. `operation-spec.v1` carries `inputSchema` and `outputSchema`, with the root CTR-012 allows, the three hints of CTR-002, and a control's `changes`; `sign-in-login.v1` describes each literal login; `type-spec.v1` holds `signIn`, `toolsDirectory` and `loginResource`, the latter only for Agent and never beside `signIn` (LGN-001), and `guard` (LGN-002), and states that a Pool type offers `pool-management.v1` |
 | [schema.yaml](schema.yaml) | `schema.v1` | A schema under the profile, with the three forms of a `$ref`. It is the `spec` of a Schema contract and the value of every `schema` key |
 | [manifest.yaml](manifest.yaml) | `manifest.v1`, `implementation-item.v1`, `server-package.v1`, `server-remote.v1` | The manifest of a project and of a package; one implementation item; and the Package and the Remote of the Model Context Protocol Registry's server.json, schema 2025-12-11, the Remote limited to Streamable HTTP |
 | [values.yaml](values.yaml) | `name.v1`, `export-name.v1`, `contract-name.v1`, `address.v1`, `qualified-reference.v1`, `selection.v1`, `pointer.v1`, `destination.v1`, `version.v1`, `digest.v1`, `id.v1`, `revision.v1`, `labels.v1` | The small values the others share: names, addresses, the forms of a reference to an export, pointers, versions, digests, an opaque revision and a label selector |
@@ -56,40 +56,40 @@ inside `config` or `arguments` a reference (OBJ-021).
 | `{kind: <Kind>, name: <name>}` | `reference.v1`; with fewer kinds, `actor-reference.v1`, `consumer-reference.v1`, `target-reference.v1` and `secret-reference.v1` |
 | `{kind: Pool, name: <pool>, entry: <entry>}` | `pool-entry-reference.v1` |
 | `{entry: <name>}` | `entry-reference.v1` |
-| `{kind: <Kind>, id: <ID>}`, the resolved form, which only the engine writes | Every reference schema, as its last branch, with the kinds that schema accepts |
+| `{kind: <Kind>, id: <ID>}`, the resolved form, which only the controller writes | Every reference schema, as its last branch, with the kinds that schema accepts |
 | A secret reference: a reference to a secret Resource, never a bare name and never the secret | `secret-reference.v1` (SEC-001) |
 | A qualified reference, `<address>#<name>` | `qualified-reference.v1` |
 | `#<name>`, or a qualified reference, where a document selects something | `selection.v1` |
-| The value of `from`: a bare name or `{kind: <Kind>, name: <name>}` for a template that exists, a qualified reference for a template that a package exports, or `#<name>`, which names a template of the same package and, in a submitted project, resolves as the bare name does (INS-025) | `template-reference.v1`. It is not a selection, and a template's name holds no dot, so its `#<name>` form holds none |
+| The value of `from`: a bare name or `{kind: <Kind>, name: <name>}` for a template that exists, a qualified reference for a template that a package exports, or `#<name>`, which names a template of the same package and, in a submitted project, resolves as the bare name does (TPL-125) | `template-reference.v1`. It is not a selection, and a template's name holds no dot, so its `#<name>` form holds none |
 
 `{entry: <name>}` is accepted by every reference schema that accepts a Resource, because an
 entry's argument is checked against the schema of a Resource template's input. Written
 anywhere other than in an entry of a Pool template it is rejected (POOL-005), and that is the
-engine's check.
+controller's check.
 
 ### The resolved form of a reference
 
-Where a value is a reference, the instance stores `{kind: <Kind>, id: <ID>}` in its place when
+Where a value is a reference, the object stores `{kind: <Kind>, id: <ID>}` in its place when
 it is made (OBJ-009, OBJ-021): the kind and the ID of the object the reference resolved to.
 Every reference schema accepts that form, so the stored configuration still satisfies the
-schema of the type that INS-014 checked it against. A control that stores a value is checked
-against the same schema (REV-015). Only the engine writes
+schema of the type that TPL-114 checked it against. A control that stores a value is checked
+against the same schema (REV-015). Only the controller writes
 the form. An implementation receives it in its `arguments`, in the filters it is sent and
 in the configuration that every request to it carries (IFC-006), and `inspect.v1` shows it
 under `declared`. A document never writes it, and nor does a request that an actor makes on
-its own behalf: the engine rejects a submitted document that does (OBJ-009), and such a request
-reports invalid (LIF-031). An onward request may hold it, because the engine handed it to the
-instance that sends it. `set-up.v1`, `retire.v1`, `inspect.v1`, `unregister.v1`, `open.v1` and `close.v1` take the
+its own behalf: the controller rejects a submitted document that does (OBJ-009), and such a request
+reports invalid (LIF-031). An onward request may hold it, because the controller handed it to the
+object that sends it. `set-up.v1`, `retire.v1`, `inspect.v1`, `unregister.v1`, `open.v1` and `close.v1` take the
 optional input `expectedId`, an `id.v1` and not a reference: it names nothing, and where the
 reference resolves to an object with another ID the request reports conflict (LIF-037).
 
-No schema here describes a resolved instance, because `inspect.v1` leaves the shape of
+No schema here describes a resolved object, because `inspect.v1` leaves the shape of
 `declared` open, so there is no example file of one. This is what the resolved definition of
 the Agent `reviewer-1` of the [example project](examples/valid/project) holds once it is
 instantiated, as `inspect.v1` would show it, with an ID invented for the example:
 
 ```yaml
-# Written in the instance document:   checkout: {kind: Pool, name: team, entry: checkout}
+# Written in the object document:   checkout: {kind: Pool, name: team, entry: checkout}
 # Stored, and shown under `declared`, as the `target` of the declared Conduit `checkout`:
 target: {kind: Resource, id: 0b5c1d7e-2a43-4f6e-9d10-6c8e4f1a2b3c}
 ```
@@ -116,7 +116,7 @@ that schema alone establishes syntax, not a valid registration or package instal
 
 Every map these schemas describe is closed with `additionalProperties: false`, so a key this
 specification does not define is rejected, as OBJ-019 requires. That is also how a field the
-engine owns is rejected (OBJ-004), and a `required` key (OBJ-015), a `depends_on` (OBJ-019), a
+controller owns is rejected (OBJ-004), and a `required` key (OBJ-015), a `depends_on` (OBJ-019), a
 `consumer` in a template (CON-020), an `owner`, a `placement` or a `runtime` in an entry
 (OBJ-014), `runtimes`, `setup` or `retire` in a template (TPL-001), and `inputs` or `outputs` in
 an Operation contract (CTR-002). The keys of a map that this specification says is keyed by
@@ -126,7 +126,7 @@ selection for the keys of an `implementation`, `controls` or `tools` map (NAM-01
 for the keys of `packages` and an export name for those of `implementations` (NAM-001,
 NAM-004), and the label syntax for the keys of a label selector.
 
-An input's destination is closed in the same spirit (INS-012). The schema of each kind of
+An input's destination is closed in the same spirit (TPL-112). The schema of each kind of
 template `spec` carries, as one pattern, the list of places a destination may reach:
 
 | Template | A destination is |
@@ -136,15 +136,15 @@ template `spec` carries, as one pattern, the list of places a destination may re
 | Conduit | `/operations`; `/requirements/<name>/arguments` or a place inside it |
 
 Any other destination is rejected by the schema: an item of `operations`, a whole nested
-instantiation, a requirement's `requirement`, anything under `inputs`, and every key INS-012
+instantiation, a requirement's `requirement`, anything under `inputs`, and every key TPL-112
 names as fixed.
 
 The schemas are open where OBJ-019 exempts:
 
 | Place | How it is open |
 | --- | --- |
-| `config` | Any map. The type's schema checks it (INS-014) |
-| `arguments` of an instance, of a nested instantiation and of an applied requirement | Any map. The inputs of the template or of the requirement check it. One that is left out is present and empty, as a `config` that is not written is (INS-011, INS-024) |
+| `config` | Any map. The type's schema checks it (TPL-114) |
+| `arguments` of an object, of a nested instantiation and of an applied requirement | Any map. The inputs of the template or of the requirement check it. One that is left out is present and empty, as a `config` that is not written is (TPL-111, TPL-124) |
 | `annotations` | Any map of strings |
 | The value of the `default` of a template's input or of a Requirement's input | Any value. It is a literal value, which OBJ-019 exempts. The input's own schema checks it (SCH-019) |
 | A schema, `inputSchema` and `outputSchema` among them | The names under `properties`, `dependentRequired`, `dependentSchemas` and `$defs`, the patterns under `patternProperties`, and the values of `const`, `enum`, `default` and `examples`, are the author's. The keywords are not: `schema.v1` rejects one outside the profile under SUB-005, as SCH-002 requires |
@@ -156,11 +156,11 @@ kinds share, and is always used together with the closed schema of one kind. The
 under `$defs` that carry the pattern of a destination are open too, by design: each is
 joined with `allOf` to the closed `template-input.v1`. The schemas of results, statuses and
 records in [spec/core](../core/results.yaml), `object.v1`, `diagnostic.v1`, `condition.v1`
-and `record.v1`, are open so that an engine may add members.
+and `record.v1`, are open so that a controller may add members.
 
 ## What a schema cannot express
 
-These promises are not checked by validating a document against a schema. The engine checks
+These promises are not checked by validating a document against a schema. The controller checks
 them. "Tool" says whether `tools/check_schemas.py` applies the rule itself, as far as the
 documents in front of it show, in its step 6; an example under
 [examples/invalid-by-rule](examples/invalid-by-rule) exists only for those.
@@ -168,44 +168,44 @@ documents in front of it show, in its step 6; an example under
 | What | Promises | Why a schema cannot | Tool |
 | --- | --- | --- | --- |
 | The syntax of the file: a file that is not UTF-8, or not YAML or JSON; duplicate keys, anchors, aliases, merge keys, tags, keys that are not strings; numbers with no JSON form; whole numbers out of range, and numbers read as whole binary64 values out of range; other numbers outside the range of binary64; one document or one array in a JSON file | SUB-005, SCH-012, SCH-017, SCH-006, SCH-021, SCH-018 | They are gone, or cannot be seen, once the file has been read into values | When it reads a file, in step 1, a JSON file as SCH-018 reads it |
-| A standard argument written under `arguments`, and anything else inside an open place | OBJ-013, INS-003 | The place is open by OBJ-019 | — |
-| That a reference resolves, and to the right thing: a template or an instance, a kind, a contract of the expected kind, an export; that a `$ref` written as a qualified reference or as `#name` names a Schema contract | OBJ-007 to OBJ-009, INS-002, TPL-002, TPL-005, CON-017, CON-021, CON-027, NAM-003, NAM-007, NAM-022, NAM-028, PKG-018, POOL-014, SCH-015 | It needs the other documents, the objects that exist and the installed packages | Only a selection, a `$ref`, or a `from` written as a qualified reference or as `#name`, that names something in this repository, for its kind, or that names nothing there; SCH-015 and NAM-028 have an example each |
-| That a document, or a request that an actor makes on its own behalf, does not write the resolved form of a reference, `{kind, id}` | OBJ-009, LIF-031 | Every reference schema accepts the form, because a stored instance holds it and the same schema governs what is stored | — |
+| A standard argument written under `arguments`, and anything else inside an open place | OBJ-013, TPL-103 | The place is open by OBJ-019 | — |
+| That a reference resolves, and to the right thing: a template or an object, a kind, a contract of the expected kind, an export; that a `$ref` written as a qualified reference or as `#name` names a Schema contract | OBJ-007 to OBJ-009, TPL-102, TPL-002, TPL-005, CON-017, CON-021, CON-027, NAM-003, NAM-007, NAM-022, NAM-028, PKG-018, POOL-014, SCH-015 | It needs the other documents, the objects that exist and the installed packages | Only a selection, a `$ref`, or a `from` written as a qualified reference or as `#name`, that names something in this repository, for its kind, or that names nothing there; SCH-015 and NAM-028 have an example each |
+| That a document, or a request that an actor makes on its own behalf, does not write the resolved form of a reference, `{kind, id}` | OBJ-009, LIF-031 | Every reference schema accepts the form, because a stored object holds it and the same schema governs what is stored | — |
 | That no two documents of one project or package share a name, whatever their kinds, and that no implementation has the name of a document | NAM-027 | It needs the other documents, and the manifest | Yes for two documents. For an implementation, in step 5, for the core package and the valid examples |
 | That a `default` satisfies the schema that states it, and a template's or a Requirement's input's `default` the input's own `schema`. A default that is a map is checked after the defaults of its own properties are filled in | SCH-019, SCH-010 | A schema of a schema sees the keyword and not whether its value fits. `schema.v1` describes a schema and does not apply it | Yes, where jsonschema is importable and every `$ref` of the schema can be followed inside this repository |
 | Other uniqueness across documents, and the length of a tool name | OBJ-002, SUB-004, PKG-012, CTR-007, IFC-014, MAN-002 | It needs the other documents, or the objects that exist. One case is in a schema: `manifest.v1` gives `exports` `uniqueItems`, so a name that `exports` writes twice is rejected under SUB-005, as PKG-012 requires | — |
 | Cycles among entries | POOL-011 | It relates values in different parts of a document | — |
-| What an argument must satisfy, and what the resolved instance holds | INS-003 to INS-009, INS-013, INS-014, INS-019, INS-023, NAM-019, SCH-009, SCH-010 | It needs the template or the requirement, and its schemas | — |
-| That two destinations do not overlap, and that a destination's parent is present | INS-010, INS-011 | It relates values in different parts of a document. Which places a destination may reach is in the schemas | — |
+| What an argument must satisfy, and what the resolved object holds | TPL-103 to TPL-109, TPL-113, TPL-114, TPL-119, TPL-123, CON-033, SCH-009, SCH-010 | It needs the template or the requirement, and its schemas | — |
+| That two destinations do not overlap, and that a destination's parent is present | TPL-110, TPL-111 | It relates values in different parts of a document. Which places a destination may reach is in the schemas | — |
 | That a Conduit template that writes no `operations` has an input whose destination is `/operations` | CON-016 | The profile has no keyword that says that some member of a map holds a value. The schema does reject such a template that declares no `inputs` at all | Yes |
 | That a Conduit template applies `bound.v1` at most once, which is checked when the template is registered, and that a Conduit that applies it has `access` as its target | CON-028 | The profile cannot count the members of a map that hold one value, and the target is in another document | Yes: a template that applies it twice, and a target written in place beside a template the tool has |
 | That no capability lists an operation of another package or project that is reserved to the root Interface | CTR-003 | A schema sees one document and not the package it belongs to | For an operation of the core package |
 | That each key of a control's `changes` is an input the control declares and each pointer a place its type's schema describes; that no two of its pointers are equal or lie one inside another, compared as reference tokens, the empty pointer lying over every other; that its `inputSchema` lists `revision` under `required` and that it declares no output `settings` | CTR-006 | It relates the control to its type, which lists it, and the values of `changes` to each other | In step 5, for a control whose contract is in this repository. The overlap of pointers in step 6, for every Operation contract that holds `changes`, with two examples |
-| That `{entry: name}` is written only in an entry of a Pool template | POOL-005 | A reference schema governs an entry's argument and every other place alike | Only in the `placement`, `runtime`, `consumer` and `target` of an instance document and the `target` of a declared Conduit |
-| That every operation which a template's type requires, which a capability the type offers includes, or which the type lists as a control has an implementation: one the template selects or a default of the type, unless the engine implements it, as it does each operation that the core package's `engine` lists; no Operation contract states a default (CTR-002) | TPL-004 | It needs the type's contract, the capabilities' and the operations' | Yes, where the tool has the type's contract, for each operation whose contract it has |
-| That no key of a template's `implementation` map, nor of a Type's, is an operation that the core package's implementation `engine` lists | TPL-003 | It needs the core package's manifest | Yes, for the templates and Types that the tool reads |
+| That `{entry: name}` is written only in an entry of a Pool template | POOL-005 | A reference schema governs an entry's argument and every other place alike | Only in the `placement`, `runtime`, `consumer` and `target` of an object document and the `target` of a declared Conduit |
+| That every operation which a template's type requires, which a capability the type offers includes, or which the type lists as a control has an implementation: one the template selects or a default of the type, unless the controller implements it, as it does each operation that the core package's `controller` lists; no Operation contract states a default (CTR-002) | TPL-004 | It needs the type's contract, the capabilities' and the operations' | Yes, where the tool has the type's contract, for each operation whose contract it has |
+| That no key of a template's `implementation` map, nor of a Type's, is an operation that the core package's implementation `controller` lists | TPL-003 | It needs the core package's manifest | Yes, for the templates and Types that the tool reads |
 | That the implementations a template selects include at most one item that is run, and none for an Interface or a Pool | TPL-019 | It needs the type's contract and the manifests of the implementations | Yes, for two items, where the tool has the type's contract and the manifests |
 | That a selected item's `nodeSelector` names no label that its type's `nodeSelector`, or another selected item's, names with another value | PLC-025 | It needs the type's contract and the items' manifests | Yes, as far as the tool has them |
 | That a selected item's `environment`, `packageArguments` and `headers` point at places that the type's schema requires, with every member on the way required; which it confines, by `type`, `enum` or `const`, in itself or in each branch of its `anyOf` or `oneOf`, to a string, a number, a boolean or null, unless `secret-reference.v1` governs the place; and, for an input that the Package or the Remote marks `isRequired: true`, no null | MAN-017 | It needs the type's schema and the item's manifest | Yes, following `properties` and `required`, and the branches of `anyOf` and `oneOf` at the place, and not a `$ref` |
 | That a name in an item's `environment`, `packageArguments` or `headers` is one that its Package or its Remote declares | MAN-010 | The profile cannot relate the keys of one map to the values inside another | — |
 | That no item that a template selects binds, in its `environment`, a variable that `identity` carries, compared without regard to case | MAN-018 | The item alone is not rejected: the rule is on the template that selects it | Yes, with the names that [spec/names.yaml](../names.yaml) fixes, for each item the tool has |
-| That a header that carries a secret goes, and an item that a template selects for `get-secret.v1` stands, only at an `https` URL, or at an `http` URL whose host is `localhost`, an IPv4 address in `127.0.0.0/8` or the IPv6 address `::1`; and that on an engine that can restart on another machine or run as several parts, no `remote` item stands at such a host | SEC-024, DL17 | Which place holds a secret is in the type's schema, the URL in the manifest, and whether the engine can move in its conformance document | Yes, for a header that carries a secret at an `http` URL whose host is not a loopback address, finding the place as MAN-017's rule does |
+| That a header that carries a secret goes, and an item that a template selects for `get-secret.v1` stands, only at an `https` URL, or at an `http` URL whose host is `localhost`, an IPv4 address in `127.0.0.0/8` or the IPv6 address `::1`; and that on a controller that can restart on another machine or run as several parts, no `remote` item stands at such a host | SEC-024, DL17 | Which place holds a secret is in the type's schema, the URL in the manifest, and whether the controller can move in its conformance document | Yes, for a header that carries a secret at an `http` URL whose host is not a loopback address, finding the place as MAN-017's rule does |
 | That the implementations the target has selected support a filter, by stating it in `supports` | CON-022, PKG-019 | It needs the target's type, the implementations selected and their manifests | — |
-| That no instance document is made from the core package's templates `system`, `node`, `management`, `access` or `root` | FST-006 | Only resolving `from` says which template it names | Yes, for a `from` that is a qualified reference into the core package. Not for the documents of [examples/valid/first-start](examples/valid/first-start), which show what first start makes and are valid against the schemas for that reason |
+| That no object document is made from the core package's templates `core`, `node`, `management`, `access` or `root` | FST-006 | Only resolving `from` says which template it names | Yes, for a `from` that is a qualified reference into the core package. Not for the documents of [examples/valid/first-start](examples/valid/first-start), which show what first start makes and are valid against the schemas for that reason |
 | That `secret-reference.v1` governs a place only as its own schema, as `items`, or beside `{type: null}` under `anyOf` or `oneOf` | SEC-001 | The profile cannot say which schemas stand beside a `$ref` to a given contract | Yes, for every schema a document writes; a `$ref` to a definition that holds it is not followed |
 | That no template but the core package's `node` has the type `node.v1` | PLC-028 | Only the template's name and its package say which template it is | Yes, for a `type` that is the core package's qualified reference |
-| That a secret reference names a Resource whose type offers `secret-provider.v1` | SEC-002 | It needs the object the reference resolves to | — |
-| That a Type that offers a provider capability is of the family Resource and offers no other | PRV-001 | The profile could state it with `if` and `contains`; `type-spec.v1` leaves the core package's provider capabilities to this tool's rule | Yes |
-| That a Type that offers `secret-provider.v1` offers no other capability | SEC-022 | The profile could state it with `if`, `contains` and `maxItems`; `type-spec.v1` leaves the core package's capabilities to this tool's rule | Yes |
+| That a secret reference names a Resource whose type offers `secret.v1` | SEC-002 | It needs the object the reference resolves to | — |
+| That a Type that offers a provider capability is of the family Resource and offers no other | CTR-016 | The profile could state it with `if` and `contains`; `type-spec.v1` leaves the core package's provider capabilities to this tool's rule | Yes |
+| That a Type that offers `secret.v1` offers no other capability | SEC-022 | The profile could state it with `if`, `contains` and `maxItems`; `type-spec.v1` leaves the core package's capabilities to this tool's rule | Yes |
 | That a plain implementation implements no operation of `runtime-provider.v1`, `machine-provider.v1` or `package-source.v1` | PKG-020 | The profile could state it with `if` and `contains`; `implementation-item.v1` leaves the core package's operations to this tool's rule | Yes, for the manifests of the valid examples and those in `examples/invalid-by-rule` |
 | That an item reached by `remote` implements no operation of `runtime-provider.v1`, `machine-provider.v1` or `package-source.v1` | PKG-030 | As for PKG-020 | Yes, for the manifests of the valid examples and those in `examples/invalid-by-rule` |
-| That each selection in an item's `keyed` or `attributed` is in its `implements` and is a key of its `tools`. Each `keyed` selection names one of `setup-hook.v1`, `retire-hook.v1`, `sign-in-hook.v1`, `account-hook.v1` or `sign-out-hook.v1`, and each `attributed` selection excludes those hooks | PKG-020 | The first check relates values of one item. The check on hooks needs the core package's operations, which `implementation-item.v1` leaves to a rule | — |
-| That a Type that offers `secret-provider.v1` lists no control, and that one that offers `package-source.v1` requires `schemes` and lists no control whose `changes` holds `/schemes`, a pointer inside it or the empty pointer | SEC-005, PRV-016 | The profile could state the first two with `if` and `contains`, and `type-spec.v1` does not yet; the third needs the contracts of the controls | For a control of a package-source provider's Type whose `changes` reaches `/schemes`, where the tool has the control's contract, compared as reference tokens |
-| That the place each pointer of `signIn`, `toolsDirectory` or `loginResource` names and every member on its path are required by the Type's `schema`, and the place is confined to string or null for the first two and to `resource-reference.v1` for `loginResource`; and that no control of such a Type has `changes` reaching the place its pointer names | CTR-013, CTR-014 | The first two relate values in one document, the pointer and the Type's own `schema`; the third needs the contracts of the controls | — |
-| The admission levers place and required path, absence of defaults, required fixed lever enums, selected control and exclusive changes pointer, loginTypes selections and instance compatibility, and the levers value pair rule | CTR-015 | The engine checks relations between schema values, control contracts, Types and instances; `tools/check_schemas.py` makes none of these checks | — |
-| That no Conduit lists an operation of `runtime-provider.v1`, `machine-provider.v1` or `package-source.v1`, and that one that lists `get-secret.v1` has no Interface as its consumer | PRV-004, SEC-009 | Which capability is a provider capability is in the core package, and the consumer is in another document | PRV-004, for a Conduit template |
-| That a runtime provider, the machine provider and a package-source provider are given no placement but `local` and no `runtime`, and that `runtime` names a runtime provider that is not retired | PRV-002, PRV-006 | It needs the template's type and the object that `runtime` resolves to | — |
-| Placement, ownership and state | POOL-001 (the owner is a Pool instance), PLC-001, PLC-002, PLC-007, PLC-018, PRV-015, CON-006, CON-025 | They need the objects that exist, and the labels that the machine provider reported | — |
+| That each selection in an item's `keyed` or `attributed` is in its `implements` and is a key of its `tools`. Each `keyed` selection names one of `setup-hook.v1`, `retire-hook.v1`, `sign-in-hook.v1`, `model-account-hook.v1` or `sign-out-hook.v1`, and each `attributed` selection excludes those hooks | PKG-020 | The first check relates values of one item. The check on hooks needs the core package's operations, which `implementation-item.v1` leaves to a rule | — |
+| That a Type that offers `secret.v1` lists no control, and that one that offers `package-source.v1` requires `schemes` and lists no control whose `changes` holds `/schemes`, a pointer inside it or the empty pointer | SEC-005, PRV-016 | The profile could state the first two with `if` and `contains`, and `type-spec.v1` does not yet; the third needs the contracts of the controls | For a control of a package-source provider's Type whose `changes` reaches `/schemes`, where the tool has the control's contract, compared as reference tokens |
+| That the place each pointer of `signIn`, `toolsDirectory` or `loginResource` names and every member on its path are required by the Type's `schema`, and the place is confined to string or null for the first two and to `resource-reference.v1` for `loginResource`; and that no control of such a Type has `changes` reaching the place its pointer names | LGN-001, CTR-014 | The first two relate values in one document, the pointer and the Type's own `schema`; the third needs the contracts of the controls | — |
+| The guard levers place and required path, absence of defaults, required fixed lever enums, selected control and exclusive changes pointer, loginTypes selections and object compatibility, and the levers value pair rule | LGN-002 | The controller checks relations between schema values, control contracts, Types and objects; `tools/check_schemas.py` makes none of these checks | — |
+| That no Conduit lists an operation of `runtime-provider.v1`, `machine-provider.v1` or `package-source.v1`, and that one that lists `get-secret.v1` has no Interface as its consumer | CON-034, SEC-009 | Which capability is a provider capability is in the core package, and the consumer is in another document | CON-034, for a Conduit template |
+| That a runtime provider, the machine provider and a package-source provider are given no placement but `local` and no `runtime`, and that `runtime` names a runtime provider that is not retired | MCH-019, PRV-006 | It needs the template's type and the object that `runtime` resolves to | — |
+| Placement, ownership and state | POOL-001 (the owner is a Pool object), MCH-001, PLC-002, MCH-004, MCH-008, PRV-015, CON-006, CON-025 | They need the objects that exist, and the labels that the machine provider reported | — |
 | That the core package is not listed in a manifest, and that a manifest that is handed over for registration does not state its address as its own | NAM-021 | Whether a manifest was handed over is not in the manifest. `manifest.v1` keeps a form for the core package's own manifest, which that address selects | Yes, for the manifests of the valid examples |
 | That a submitted project that holds a contract or lists an implementation states `address`, and not that of an installed package | MAN-015, MAN-016 | Whether the project holds a contract is in its other documents, and what is installed is not in the manifest | MAN-015, for a manifest that lists an implementation and for the valid examples |
 | That the template, the contracts and the manifest handed to `replace.v1` are resolved as one submitted project, and that the template has the kind and the name of the template it replaces | SUB-009, SUB-008 | It needs the template being replaced, and what is installed. The schemas do check that `contracts` holds contract documents alone | — |
@@ -213,7 +213,7 @@ documents in front of it show, in its step 6; an example under
 | That the address a package's manifest states is the one it was listed or fetched under | PKG-017 | It needs the manifest that lists the package, or the request that installs it | — |
 | That a document does not use one version's `apiVersion` with another version's core address | OBJ-024 | The schemas are those of one version, and state its names alone | — |
 | That a `pattern`, and a key of `patternProperties`, uses only SCH-016's interoperable tokens and is a regular expression of ECMA-262 in Unicode mode | SCH-016 | `schema.v1` can say that a pattern is a string, and no keyword of the profile says that a string is a regular expression | Yes: a small tokenizer checks the token list, then `re` compiles it after `ecma` translates the end anchor and character classes |
-| Everything a package's archive must be, which files of a directory are read, and that a package holds no instance document | PKG-004, PKG-021, PKG-022, MAN-001, MAN-002, MAN-011, MAN-013, MAN-014 | It is about files, not a document: a schema sees one document, and not whether it lies in a package or in a submitted project | Only that a file whose name begins with a dot is not read, in the trees of examples it reads |
+| Everything a package's archive must be, which files of a directory are read, and that a package holds no object document | PKG-004, PKG-021, PKG-022, MAN-001, MAN-002, MAN-011, MAN-013, MAN-014 | It is about files, not a document: a schema sees one document, and not whether it lies in a package or in a submitted project | Only that a file whose name begins with a dot is not read, in the trees of examples it reads |
 
 A schema therefore answers one question: is this document, taken alone, one this specification
 could accept. It never says a document is accepted.
@@ -240,16 +240,16 @@ The table lists further shapes the schemas encode. Their reasons are in the
 | `server-package.v1` and `server-remote.v1` are server.json's Package and Remote with their descriptions, examples and defaults left out; the Remote's `url` is also a `uri` | `server-package.v1`, `server-remote.v1` | MAN-010 |
 | A diagnostic's `ruleId` is a promise ID in form, and a logical location's `fullyQualifiedName` is a JSON Pointer | `diagnostic.v1` | IFC-025 |
 | A record's `data` holds the fields of REC-002 under the names that IFC-006 gives Conduit's keys, with `consumer`, `target`, `outcome` and `reason` beside them, the invocation served in `serving`, as IFC-020 names its key, and the inputs and outputs that the type's `records` keeps in `inputs` and `outputs`; the record's time is the CloudEvent's `time` | `record.v1` | REC-002, IFC-020, CTR-004 |
-| `nested` in a result gives the ID of the instance that holds the nested instantiation and the instantiation's name; an actor names that instance in `register-replacement.v1` by its reference, and never by that ID | `object.v1` | LIF-009, LIF-031 |
-| A label's key and value have the syntax of Kubernetes's label keys and values | `labels.v1` | PLC-007, PRV-014 |
+| `nested` in a result gives the ID of the object that holds the nested instantiation and the instantiation's name; an actor names that object in `register-replacement.v1` by its reference, and never by that ID | `object.v1` | LIF-009, LIF-031 |
+| A label's key and value have the syntax of Kubernetes's label keys and values | `labels.v1` | MCH-004, MCH-021 |
 
 ## Examples
 
 | Path | What |
 | --- | --- |
-| [examples/valid/project](examples/valid/project) | A small submitted project, whose manifest states `address` because it holds contracts and lists implementations: a Schema contract of its own, which a template reaches with a `$ref` written `#name`; a Resource template with an input and a narrowed control, which selects a setup hook; a Pool template with two entries, one referring to the other, whose input supplies their placement, and whose items, a program inside a package, run on the engine's own runner; a Conduit template with the shared-host requirement and a filter; an Agent template with a required and an optional declared Conduit; an Interface template, which writes no `config`; a Conduit template that applies the bound of a right to open, naming an operation of the project by its address; a runtime provider's type and template; the type of a secret Resource, a secret Resource and the Conduit through which it is read; a type whose configuration holds a secret reference, with a plain `command` item whose `environment` binds it; and instance documents of every family, an Agent that names its `runtime` among them. `bom.json` begins with one byte order mark, which is ignored. Beside them lies `.notes.yaml`, whose name begins with a dot, so that it is not read (MAN-011), and which would be rejected if it were |
+| [examples/valid/project](examples/valid/project) | A small submitted project, whose manifest states `address` because it holds contracts and lists implementations: a Schema contract of its own, which a template reaches with a `$ref` written `#name`; a Resource template with an input and a narrowed control, which selects a setup hook; a Pool template with two entries, one referring to the other, whose input supplies their placement, and whose items, a program inside a package, run on the controller's own runner; a Conduit template with the shared-host requirement and a filter; an Agent template with a required and an optional declared Conduit; an Interface template, which writes no `config`; a Conduit template that applies the bound of a right to open, naming an operation of the project by its address; a runtime provider's type and template; the type of a secret Resource, a secret Resource and the Conduit through which it is read; a type whose configuration holds a secret reference, with a plain `command` item whose `environment` binds it; and object documents of every family, an Agent that names its `runtime` among them. `bom.json` begins with one byte order mark, which is ignored. Beside them lies `.notes.yaml`, whose name begins with a dot, so that it is not read (MAN-011), and which would be rejected if it were |
 | [examples/valid/files-package](examples/valid/files-package) | A package: a manifest with `address`, `version`, `exports` and three implementations, reached by `command`, by a server.json `package` pinned by its `fileSha256` and by a plain `remote`, each binding a value of the configuration, the `command` and the `remote` with label selectors that name one label with different values; and one contract of each of the five kinds, two of which use a `$ref` written `#name`. Among them are Operation contracts in `inputSchema` form, one with a `default`, one with a hint, one with `oneOf` at the root of its `inputSchema` and two that use a string watch ID, a control whose `changes` maps its input to a setting, a Type with a label selector, the default implementations of the operations it needs, since no Operation contract states one, and `records`, and a Requirement that is a filter |
-| [examples/valid/first-start](examples/valid/first-start) | The instance documents of the five first-start objects, written out to show what first start makes. Each is valid against the schemas. The engine makes these objects itself and is handed no such document: submitting them is rejected, under FST-006 for the five made from the templates `system`, `node`, `management`, `access` and `root`, and under OBJ-002 because the five names are taken |
+| [examples/valid/first-start](examples/valid/first-start) | The object documents of the five first-start objects, written out to show what first start makes. Each is valid against the schemas. The controller makes these objects itself and is handed no such document: submitting them is rejected, under FST-006 for the five made from the templates `core`, `node`, `management`, `access` and `root`, and under OBJ-002 because the five names are taken |
 | [examples/invalid](examples/invalid) | Files, each holding one document that a schema rejects, or that is rejected when its file is read, and named for the promise it breaks. A file with `-manifest-` in its name is a manifest; the others are documents. One is a JSON file, whose value is a string |
 | [examples/invalid-by-rule](examples/invalid-by-rule) | Files, each holding one set of one or more documents and named for the promise the set breaks. Every document in them is valid against the schemas. A file with `-manifest-` in its name holds a manifest, which is valid against `manifest.v1`. Others may hold, beside their documents, the manifest of their project, a document with no `kind`, whose items their templates select. What rejects the set is a rule no schema can express, which the tool applies itself and which the table above marks |
 
@@ -288,12 +288,12 @@ jsonschema is importable; where it is not, the report says that the rule was not
 report says of each rejection whether a schema or one of its own rules made it. It also checks
 that `run.v1` holds the names of `identity` that `spec/names.yaml` fixes, its files closed to
 them. It does not do
-anything else the table leaves to an engine.
+anything else the table leaves to a controller.
 
 ## Logins a Type states
 
 The optional type-spec.v1 member signIn holds exactly the required account pointer and a
-non-empty logins list of sign-in-login.v1 (CTR-013). That schema checks literal values, the
+non-empty logins list of sign-in-login.v1 (LGN-001). That schema checks literal values, the
 four return kinds, their required and forbidden members, HTTPS authorization without query,
 fragment or user information, nonempty HTTPS hosts for authorization, page and issuer,
 hosted redirect pages without fragments or user information (queries are allowed), loopback
@@ -301,31 +301,31 @@ redirect hosts and ports, redirect paths without `?` or `#`, and carried and iss
 allowed. It rejects every unlisted member. A device login states its clientId too, though its
 relayed verification URL carries none (RFC 8628 section 3.1).
 
-CTR-013 adds cross-document checks: the required configuration path confined to string or
+LGN-001 adds cross-document checks: the required configuration path confined to string or
 null, no control whose `changes` reaches the account place, distinct login names, no URL
 matching two logins under IFC-049, and client IDs shared across addresses, including held
 submissions. The schema type-spec.v1 requires the three hook selections. The account must
 be attested by the service; configuration or a person's account claim does not suffice.
 
 The optional `toolsDirectory` member holds exactly a required `directory` pointer and is
-allowed only for family Agent (CTR-014); the schema checks both rules. The engine checks the
+allowed only for family Agent (CTR-014); the schema checks both rules. The controller checks the
 same rules on its place and path as for `signIn`, and that no control's `changes` reaches the
 place, comparing pointers as CTR-006 compares them. That last rule needs the contracts of the
 controls. `tools/check_schemas.py` checks none of these rules that the schema cannot state.
 
 The optional `loginResource` member holds exactly a required `place` pointer and is allowed
-only for family Agent, never beside `signIn` (CTR-013). The engine checks that the place and
+only for family Agent, never beside `signIn` (LGN-001). The controller checks that the place and
 its path are required, its schema is `resource-reference.v1`, and no control's `changes`
 reaches it. At submission the referenced Resource must be unretired and its Type must
 state `signIn` with a string at its account place.
 
-The optional `admission` member holds exactly `levers` and `control` on a Resource
-stating `signIn` and requiring `admission-hook.v1`, or exactly a non-empty unique
-`loginTypes` list on an Agent stating `loginResource` (CTR-015). The schema checks these
-shapes. The engine checks the levers place and its required path, no defaults at or
+The optional `guard` member holds exactly `levers` and `control` on a Resource
+stating `signIn` and requiring `guard-hook.v1`, or exactly a non-empty unique
+`loginTypes` list on an Agent stating `loginResource` (LGN-002). The schema checks these
+shapes. The controller checks the levers place and its required path, no defaults at or
 under it, the required fixed levers and their enums, the selected control and its
-exclusive changes pointer, the listed login Types and instance compatibility, and the
-levers value pair rule. `tools/check_schemas.py` makes none of these CTR-015 checks that
+exclusive changes pointer, the listed login Types and object compatibility, and the
+levers value pair rule. `tools/check_schemas.py` makes none of these LGN-002 checks that
 the schema cannot express.
 
 MAN-018 also reserves the state-directory variable from names.yaml. The current checker

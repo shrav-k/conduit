@@ -24,7 +24,7 @@
                 "example.org/role": "test"
               }
             },
-            "engine_made": true
+            "controller_made": true
           }
         }
       ],
@@ -261,10 +261,10 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
-          "tool": "system.inspect.v1",
+          "tool": "core.inspect.v1",
           "arguments": {
             "object": {
               "kind": "Resource",

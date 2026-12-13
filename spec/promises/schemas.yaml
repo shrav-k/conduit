@@ -116,8 +116,8 @@
   when: >-
     A value is supplied where a schema governs it, and a property that has a `default` in that
     schema is absent from a map that is present in the value. The schema is that of a type, for
-    the `config` of a template that is instantiated, or that of an input of a template, of an
-    Operation contract or of a Requirement contract, for an argument.
+    the `config` of a template from which an object is made, or that of an input of a template,
+    of an Operation contract or of a Requirement contract, for an argument.
   then: >-
     The property takes its default. It is filled before the value is validated against the
     schema and before the value is compared with another, and the filled value is what is stored

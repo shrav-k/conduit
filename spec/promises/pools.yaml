@@ -1,9 +1,6 @@
-# Pools: ownership and entries.
+# Pools: ownership.
 # Ownership is one stored fact, as a resource's group is in Azure and an object's namespace is in
 # Kubernetes; every power over a Pool or its Resources is a Conduit (conventions/access.yaml).
-# The Resources of a Pool's entries are instantiated with the Pool, as a template's declared
-# Conduits are instantiated with their consumer. Setting up a Pool sets up its entries' Resources
-# in dependency order, as `docker compose up` does.
 # Standing: draft specification; see spec/README.md for status and coverage.
 #
 # This file carries no change narrative; the reasons are in the records listed in spec/README.md, 'Where the reasons are'.
@@ -12,7 +9,7 @@
   layer: language
   level: must
   when: >-
-    A Resource is instantiated.
+    A Resource is made.
   then: >-
     It has exactly one owner, and the owner is a Pool object. No operation changes it.
   observable: >-
@@ -23,15 +20,14 @@
   layer: language
   level: must
   when: >-
-    A Resource document names a Pool as owner and is not one of that Pool's entries.
+    A Resource document names a Pool as owner.
   then: >-
-    Where the Pool is not retired, the Resource is instantiated like any other object and is
+    Where the Pool is not retired, the Resource is made like any other object and is
     owned by that Pool. Where the Pool is retired, the document is rejected.
   observable: >-
-    The Pool owns the new Resource alongside any instantiated from its entries. No entry is
-    needed for it. For a retired Pool, resolving returns a diagnostic naming the Resource and
-    the Pool and stating that the Pool is retired, and the Pool owns the same Resources as
-    before. A retired Pool gains no Resource, as a retired node is given no object under
-    MCH-008 and a retired end no Conduit under CON-025: the three are rules of the language, and
-    the registration of a document that one of them rejects reports invalid under OBJ-023. A
-    request under LIF-009 for a new Resource for an entry of a retired Pool is POOL-017.
+    The Pool owns the new Resource. For a retired Pool, resolving returns a diagnostic naming
+    the Resource and the Pool and stating that the Pool is retired, and the Pool owns the same
+    Resources as before. A retired Pool gains no Resource, as no object is placed on a retired
+    Machine under MCH-008 and a retired end is given no Conduit under CON-025: the three are
+    rules of the language, and the registration of a document that one of them rejects reports
+    invalid under OBJ-023.

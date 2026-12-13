@@ -25,7 +25,7 @@
   layer: language
   level: must
   when: >-
-    An Agent is instantiated.
+    An Agent is made.
   then: >-
     It has exactly one owner, a Fleet object, fixed for its life; no operation changes it.
   observable: >-
@@ -42,7 +42,7 @@
   when: >-
     An Agent document names a Fleet as owner.
   then: >-
-    Where the Fleet is retired, the document is rejected; otherwise the Agent is instantiated
+    Where the Fleet is retired, the document is rejected; otherwise the Agent is made
     and owned by that Fleet.
   observable: >-
     The diagnostic names the Agent and Fleet and says the Fleet is retired. Registration reports
@@ -61,9 +61,8 @@
     A Fleet is never a caller: no credential names one and no server is presented to one. An
     actor whose only open Conduit is to the Fleet can use the Fleet's own operations and reports
     refused for operations of its Agents. Running turns takes a Conduit to the Agent. A Fleet
-    runs nothing and applies nothing to its Agents together; each request names one Agent, and a
-    cascade dispatches one retirement per Agent (LIF-021). A bound naming a Fleet covers that
-    Fleet alone (ACC-029).
+    runs nothing and applies nothing to its Agents together; each request names one Agent. A
+    bound naming a Fleet covers that Fleet alone (ACC-029).
 
 - id: FLEET-005
   layer: convention
@@ -71,7 +70,7 @@
   when: >-
     A Pool or Fleet is registered.
   then: >-
-    Within that registration the controller instantiates and opens one default Conduit from root to
+    Within that registration the controller makes and opens one default Conduit from root to
     the new Pool or Fleet. From `root-pool` it lists exactly `register.v1`,
     `register-replacement.v1`, `inspect.v1`, `list.v1`, `set-up.v1`, `retire.v1`,
     `reconcile.v1`, `sign-in.v1` and `answer.v1`. From `root-fleet` it lists exactly

@@ -71,7 +71,10 @@ python3 tools/gate.py                # these, Rust and gitleaks for the branch; 
 
 In `conduitd/` and each package Rust directory a change reaches, run `cargo fmt --check`,
 `cargo clippy --all-targets -- -D warnings` and `cargo test --release` from inside the directory,
-so its `rust-toolchain.toml` applies.
+so its `rust-toolchain.toml` applies. In `conduitd/`, the gate runs
+`cargo nextest run --release --workspace --profile gate` and
+`cargo test --release --doc --workspace`, choosing tests by what a change reaches.
+Run by hand, `cargo test --release` still runs every test.
 
 - The checkers need Python 3 and Git; `check_parts.py` also needs PyYAML.
 - `gate.py` also needs rustup and the crates in cargo's cache, since it runs cargo offline. It
@@ -79,7 +82,9 @@ so its `rust-toolchain.toml` applies.
   or calls GitHub. It fails a commit whose author or committer is neither the work-order identity
   nor a contributor `CONTRIBUTORS` lists. It runs CI's Python checks, the Rust checks of each
   directory reached, and the gitleaks release [checks.yml](.github/workflows/checks.yml) pins;
-  without it on the `PATH` the `secrets` row fails. With `--derive-private-names`, which every merge
+  without it on the `PATH` the `secrets` row fails. It also needs cargo-nextest at the version
+  `conduitd/.config/nextest.toml` pins; without it the `conduitd test` row fails.
+  With `--derive-private-names`, which every merge
   uses, it derives private names from its computer at each run and prints only their count. Its last
   line says PASS only when every required row passed; its record is under `target/gate/`.
 

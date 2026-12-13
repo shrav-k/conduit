@@ -1,14 +1,49 @@
-# Pin the runner in CI; this is also the version used to check this configuration.
+# The runner's pin. The merge gate refuses any other installed version; CI installs this one.
 nextest-version = "0.9.140"
 
+# These run one at a time (see their override below).
 [test-groups.shell-sensitive]
 max-threads = 1
 
+# Programs that pack package archives into each package's dist folder in the source tree. Each
+# test is its own process, so one test can read an archive that another test's packer is still
+# rewriting. These groups go once the archives are built outside the tree.
+[test-groups.archives-agents]
+max-threads = 1
+
+[test-groups.archives-provider-file]
+max-threads = 1
+
 [profile.default]
-# A slow test stays visible without being killed. A failed test is never retried.
+# A slow test stays visible; a failed test is never retried.
 slow-timeout = { period = "60s" }
 retries = 0
 fail-fast = false
+
+# agents.rs packs agent-claude-code and agent-codex.
+[[profile.default.overrides]]
+filter = 'package(conduit-shell) & binary(=agents)'
+test-group = "archives-agents"
+priority = 70
+
+# github.rs, secrets.rs and tracker.rs all pack provider-file.
+[[profile.default.overrides]]
+filter = 'package(conduit-shell) & (binary(=github) | binary(=secrets) | binary(=tracker))'
+test-group = "archives-provider-file"
+priority = 70
+
+[[profile.default.overrides]]
+# These two check actual deadlines or async responsiveness. Reserve the runner's full thread
+# budget so other tests cannot starve the assertions that must stay strict, and start them
+# first, while every slot is free: a test that needs every slot holds back all that follow it.
+filter = '''
+package(conduit-shell) & (
+  test(=tests::http::authentication_waiting_for_commit_does_not_block_async_worker) |
+  (binary(=runner) & test(=deadlines_exit_repair_write_and_cancel))
+)
+'''
+threads-required = "num-test-threads"
+priority = 100
 
 [[profile.default.overrides]]
 # These tests kill children, wait for process cleanup, or observe asynchronous delivery.
@@ -38,19 +73,26 @@ package(conduit-shell) & (
     test(=real_npm_register_completes_setup_and_ends_runs_on_exit) |
     test(=serve_management_commands_and_fixed_audience) |
     test(=root_defaults_allow_startup_setup_and_inspection_while_serving)
-  )) |
-  (binary(=agents) & test(=live_s1_scripted_agents_call_engine_with_distinct_run_identities))
+  ))
 )
 '''
 test-group = "shell-sensitive"
+priority = 80
 
+# The vector runner: the merge gate sets CONDUIT_VECTOR_THREADS=4. Both tests start early, so
+# neither waits at the head of the queue for four free slots while others idle.
 [[profile.default.overrides]]
-# These two tests check actual deadlines or async responsiveness. Reserve the runner's
-# full thread budget so other tests cannot starve the assertions that must stay strict.
-filter = '''
-package(conduit-shell) & (
-  test(=tests::http::authentication_waiting_for_commit_does_not_block_async_worker) |
-  (binary(=runner) & test(=deadlines_exit_repair_write_and_cancel))
-)
-'''
-threads-required = "num-test-threads"
+filter = 'package(conduit-conformance) & binary(=vectors)'
+threads-required = 4
+priority = 90
+
+[profile.gate]
+test-threads = 10
+slow-timeout = { period = "60s", terminate-after = 10 }
+
+[[profile.gate.overrides]]
+filter = 'package(conduit-conformance) & binary(=vectors)'
+slow-timeout = { period = "60s", terminate-after = 20 }
+
+[profile.gate.junit]
+path = "junit.xml"

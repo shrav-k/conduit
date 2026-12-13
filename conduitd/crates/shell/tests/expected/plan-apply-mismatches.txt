@@ -1,4 +1,0 @@
-# A84: differences observed through the serving shell.
-# Replay with cargo test --offline --release -p conduit-shell --test plan_apply_cases -- --nocapture.
-# A line changes only in the pull request that changes what the engine does or what the case states.
-# CASE STEP POINTER PROMISE

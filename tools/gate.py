@@ -2,6 +2,7 @@
 """Run the local merge gates for what the branch changes, without fetching anything."""
 
 import argparse
+import copy
 import errno
 from contextlib import ExitStack, nullcontext
 from dataclasses import dataclass
@@ -27,6 +28,7 @@ import threading
 import time
 from typing import Optional
 from urllib.parse import urlsplit
+import xml.etree.ElementTree as ET
 
 from check_private_paths import contributor_entry
 
@@ -34,6 +36,8 @@ WORKFLOW = Path('.github/workflows/checks.yml')
 OUTPUT = Path('target/gate')
 CONFIG = '.gitleaks.toml'
 TOOL = 'tools/gate.py'
+NEXTEST_CONFIG = 'conduitd/.config/nextest.toml'
+NEXTEST_VECTOR_THREADS = 4
 FALLBACK = '/usr/bin/python3'
 IDENTITY = ('Conduit work order', 'work-orders@conduit.invalid')
 # Direct queries ignore refs/replace, which every worktree shares: git push sends the original.
@@ -62,10 +66,11 @@ PYTHON_GATES = (
     ('tool tests', ('-m', 'unittest', 'discover', '-s', 'tools/tests')),
 )
 PYTHON_REASON = "CI's docs job runs it on each pull request"
-TOOL_TESTS_WHY = ('the branch changes nothing under tools/ or .github/workflows/, and no .rs, '
-                  'Cargo.toml or Cargo.lock under packages/. ' + PYTHON_REASON)
+TOOL_TESTS_WHY = ('the branch changes neither conduitd/.config/nextest.toml nor anything under '
+                  'tools/ or .github/workflows/, and no .rs, Cargo.toml or Cargo.lock under '
+                  'packages/. ' + PYTHON_REASON)
 RUST_WHY = 'rust discovery did not pass, so no Rust directory or conduitd gate was chosen'
-ENGINE_ROOTS = ('conduitd/', 'spec/', 'conformance/')
+WORKSPACE_FILES = ('conduitd/Cargo.toml', 'conduitd/Cargo.lock', 'conduitd/rust-toolchain.toml')
 UNREACHED_WHY = ('the branch changes nothing in these, in a directory they depend on by path, '
                  'or in a path they read: ')
 NOT_BUILT_WHY = ('listed in macos_only of checks.yml, which CI does not build; '
@@ -112,6 +117,13 @@ class RustDirectory:
     path: str
     build: bool
     lint: bool
+
+
+@dataclass
+class WorkspaceMember:
+    name: str
+    directory: str
+    reads: tuple
 
 
 @dataclass
@@ -226,12 +238,21 @@ def discover_rust(root, manifests, query, *, target_cache=False):
                                      f'{cache_names[name]} and {directory}')
             cache_names[name] = directory
     dependencies = {directory: set() for directory in holders}
+    members = []
     for directory in holders:
         output = query(['metadata', '--no-deps', '--format-version', '1', '--offline',
                         '--manifest-path', directory + '/Cargo.toml'])
         try:
             metadata = json.loads(output)
             for package in metadata['packages']:
+                if directory == 'conduitd' and package['id'] in metadata['workspace_members']:
+                    member_directory = Path(package['manifest_path']).resolve().parent.relative_to(root).as_posix()
+                    reads = package['metadata']['conduit']['reads']
+                    if (not isinstance(reads, list) or not all(
+                            isinstance(path, str) and path and not path.startswith('/')
+                            and '..' not in PurePosixPath(path).parts for path in reads)):
+                        raise ValueError('reads must be repository-relative paths')
+                    members.append(WorkspaceMember(package['name'], member_directory, tuple(reads)))
                 for dependency in package['dependencies']:
                     if dependency.get('path') is None:
                         continue
@@ -251,7 +272,7 @@ def discover_rust(root, manifests, query, *, target_cache=False):
                     dependencies[directory].add(max(owners, key=len))
         except (ValueError, KeyError, TypeError, AttributeError) as error:
             raise DiscoveryError(f'cargo metadata for {directory} returned invalid metadata') from error
-    return directories, dependencies
+    return directories, dependencies, sorted(members, key=lambda member: os.fsencode(member.name))
 
 
 # Skip comments and character literals while finding ordinary and raw strings.
@@ -288,6 +309,7 @@ def decode_rust_string(text, match, source):
 
 
 def rust_string_literals(text, source):
+    """Yield decoded literals and their source spans, excluding comments and characters."""
     offset = 0
     while match := RUST_SOURCE_TOKEN.search(text, offset):
         offset = match.end()
@@ -301,27 +323,51 @@ def rust_string_literals(text, source):
             else:
                 return
         elif match['raw'] is not None:
-            yield match['raw']
+            yield match['raw'], match.start(), match.end()
         elif match['string'] is not None:
-            yield decode_rust_string(text, match, source)
+            yield decode_rust_string(text, match, source), match.start(), match.end()
 
 
-def engine_paths(root, dependencies, sources):
-    """Find the directories the engine's Rust sources read and their path dependencies."""
-    areas = ('packages',)
+def expanded_reads(member, dependencies):
+    reads = set(member.reads)
+    pending = [directory for directory in dependencies
+               if any(selects_path(directory + '/', read) or selects_path(read, directory + '/')
+                      for read in reads)]
+    visited = set()
+    for directory in pending:
+        if directory in visited:
+            continue
+        visited.add(directory)
+        for dependency in dependencies.get(directory, ()):
+            reads.add(dependency + '/')
+            pending.append(dependency)
+    return tuple(sorted(reads, key=os.fsencode))
+
+
+def source_reads(root, member, sources):
+    """Read external path literals, excluding protocol words and paths absent from the tree."""
+    areas = ('spec', 'conformance', 'docs', 'packages', 'conduitd')
     package_names = {path.name for path in (root / 'packages').glob('*') if path.is_dir()}
     reads = set()
     for source in sources:
+        if not selects_path(source, member.directory + '/'):
+            continue
         source_path = root / source
         try:
             text = source_path.read_text(encoding='utf-8')
         except (OSError, UnicodeError) as error:
             if isinstance(error, FileNotFoundError) and not os.path.lexists(source_path):
-                continue  # A tracked source may have been removed in the working tree.
+                continue  # The coordinator has not staged this source's deletion yet.
             raise DiscoveryError(f'could not read conduitd source: {source}') from None
-        literals = set(rust_string_literals(text, source))
+        spanned_literals = list(rust_string_literals(text, source))
+        literals = {literal for literal, _, _ in spanned_literals}
         if 'packages' in literals:
-            reads.update('packages/' + name for name in package_names & literals)
+            reads.update('packages/' + name + '/' for name in package_names & literals)
+        for literal, start, end in spanned_literals:
+            if (literal in ('spec', 'conformance', 'docs')
+                    and re.search(r'\.join\s*\(\s*$', text[:start])
+                    and re.match(r'\s*,?\s*\)', text[end:])):
+                reads.add(literal + '/')
         for literal in literals:
             parts = literal.split('/')
             for index, area in enumerate(parts[:-1]):
@@ -330,37 +376,41 @@ def engine_paths(root, dependencies, sources):
                 path = PurePosixPath(posixpath.normpath('/'.join(parts[index:])))
                 if len(path.parts) < 2 or path.parts[0] != area:
                     continue
-                top = PurePosixPath(*path.parts[:2])
-                if not (root / top).is_dir():
+                if not (root / PurePosixPath(*path.parts[:2])).exists():
                     continue
-                candidates = [part.as_posix() for part in (path, *path.parents) if len(part.parts) > 1]
-                owners = dependencies.keys() & candidates
-                if owners:
-                    reads.update(owners)
-                elif area == 'packages':
-                    reads.add(top.as_posix())
-                else:
-                    directory = next((part for part in candidates if (root / part).is_dir()), None)
-                    if directory is not None:
-                        reads.add(directory)
-
-    pending = list(reads)
-    for directory in pending:
-        added = dependencies.get(directory, set()) - reads
-        pending.extend(added)
-        reads.update(added)
-    reads.discard('conduitd')
-    return ENGINE_ROOTS + tuple(sorted((path + '/' for path in reads), key=os.fsencode))
+                relative = path.as_posix()
+                if not selects_path(relative, member.directory + '/') and relative != member.directory:
+                    reads.add(relative + '/' if (root / relative).is_dir() else relative)
+    return tuple(sorted(reads, key=os.fsencode))
 
 
-def read_by_engine(directory, prefixes):
-    directory = directory.rstrip('/') + '/'
-    return any(directory.startswith(prefix) or prefix.startswith(directory)
-               for prefix in prefixes)
+def conduitd_why(members, dependencies):
+    paths = set(WORKSPACE_FILES) | {'conduitd/.config/'}
+    for member in members:
+        paths.add(member.directory + '/')
+        paths.update(expanded_reads(member, dependencies))
+    return 'the branch changes nothing under ' + ', '.join(sorted(paths, key=os.fsencode))
 
 
-def engine_why(prefixes):
-    return 'the branch changes nothing under ' + ', '.join(prefixes[:-1]) + ' or ' + prefixes[-1]
+def select_conduitd(members, dependencies, changed, all_tests):
+    paths = sorted((os.fsdecode(path) for path in changed), key=os.fsencode)
+    names = [member.name for member in members]
+    workspace = [path for path in paths if path in WORKSPACE_FILES or path.startswith('conduitd/.config/')]
+    if all_tests or workspace:
+        reason = '--all was given' if all_tests else 'the branch changes workspace paths: ' + ', '.join(workspace)
+        return reason, dict(filter='all', members=names)
+    reached = {}
+    for member in members:
+        reads = (member.directory + '/', *expanded_reads(member, dependencies))
+        matched = [path for path in paths if any(selects_path(path, read) for read in reads)]
+        if matched:
+            reached[member.name] = matched
+    names = sorted(reached, key=os.fsencode)
+    if not names:
+        return None, dict(filter=None, members=[])
+    reason = 'the branch changes ' + '; '.join(
+        ', '.join(reached[name]) + ' reaching ' + name for name in names)
+    return reason, dict(filter=' | '.join('rdeps(' + name + ')' for name in names), members=names)
 
 
 def selects_path(path, entry):
@@ -369,12 +419,13 @@ def selects_path(path, entry):
 
 def tool_tests_reached(changed):
     return any(path.startswith((b'tools/', b'.github/workflows/'))
+               or path == os.fsencode(NEXTEST_CONFIG)
                or (path.startswith((b'packages/',))
                    and (path.endswith(b'.rs') or os.path.basename(path) in (b'Cargo.toml', b'Cargo.lock')))
                for path in changed)
 
 
-def select_rust(directories, dependencies, changed, all_directories, engine_prefixes):
+def select_rust(directories, dependencies, changed, all_directories):
     paths = [os.fsdecode(path) for path in changed]
     holders = [entry.path for entry in directories] + ['conduitd']
     direct = {directory: sum(path.startswith(directory + '/') for path in paths)
@@ -416,15 +467,7 @@ def select_rust(directories, dependencies, changed, all_directories, engine_pref
             reason = '--all was given'
         if reason:
             selected[directory] = reason
-    prefixes = [prefix for prefix in engine_prefixes if any(path.startswith(prefix) for path in paths)]
-    engine_reason = None
-    if prefixes:
-        count = sum(any(path.startswith(prefix) for prefix in prefixes) for path in paths)
-        engine_reason = f"the branch changes {count} paths under {', '.join(prefixes)}"
-    engine_reason = engine_reason or dependency_reason('conduitd')
-    if engine_reason is None and all_directories:
-        engine_reason = '--all was given'
-    return selected, skipped_own_paths, engine_reason
+    return selected, skipped_own_paths
 
 
 def target_cache_lock_status(lock):
@@ -728,11 +771,22 @@ def run_command(args, *, cwd, env, timeout, log, redact=redact_output, cancel=No
 
 
 def scrub_environment():
-    removed = sorted(NAMED.intersection(os.environ), key=os.fsencode)
+    removed = sorted((key for key in os.environ if key in NAMED or key.startswith('NEXTEST_')),
+                     key=os.fsencode)
+    remove = set(removed)
     credentials = [key for key in os.environ if CREDENTIAL.search(key)]
     clean = {key: value for key, value in os.environ.items()
-             if key not in NAMED and not CREDENTIAL.search(key)}
+             if key not in remove and not CREDENTIAL.search(key)}
     return clean, removed, len(credentials)
+
+
+def read_nextest_profile(root):
+    config = (root / NEXTEST_CONFIG).read_text(encoding='utf-8')
+    version, = re.findall(r'^nextest-version\s*=\s*"([^"\n]+)"\s*$', config, re.MULTILINE)
+    profile, = re.findall(r'^\[profile\.gate\][ \t]*\n(.*?)(?=^\[|\Z)', config,
+                          re.MULTILINE | re.DOTALL)
+    threads, = re.findall(r'^test-threads\s*=\s*([1-9][0-9]*)\s*$', profile, re.MULTILINE)
+    return version, int(threads)
 
 
 def git(root, env, *args):
@@ -1066,6 +1120,82 @@ def load_sample():
         return None
 
 
+def memory_sample(machine=None):
+    sample = dict(total_bytes=None, available_bytes=None, swap_used_bytes=None)
+    if sys.platform == 'darwin':
+        machine = machine or Machine({'PATH': os.defpath})
+        status, output = machine.query(['/usr/sbin/sysctl', '-n', 'hw.memsize'])
+        if status == 0 and output.strip().isdigit():
+            sample['total_bytes'] = int(output.strip())
+        status, output = machine.query(['/usr/bin/vm_stat'])
+        if status == 0:
+            text = output.decode('utf-8', errors='replace')
+            page = re.search(r'page size of ([0-9]+) bytes', text)
+            counts = [re.search(r'^Pages ' + name + r':\s*([0-9]+)\.', text, re.MULTILINE)
+                      for name in ('free', 'inactive', 'speculative')]
+            if page and all(counts):
+                sample['available_bytes'] = int(page[1]) * sum(int(count[1]) for count in counts)
+        status, output = machine.query(['/usr/sbin/sysctl', '-n', 'vm.swapusage'])
+        if status == 0:
+            used = re.search(rb'used\s*=\s*([0-9.]+)([KMGT]?)', output)
+            if used:
+                sample['swap_used_bytes'] = int(float(used[1]) * 1024 ** b' KMGT'.index(used[2] or b' '))
+    elif sys.platform.startswith('linux'):
+        try:
+            text = Path('/proc/meminfo').read_text(encoding='utf-8')
+        except OSError:
+            return sample
+        values = {name: int(value) * 1024 for name, value in
+                  re.findall(r'^(\w+):\s*([0-9]+) kB$', text, re.MULTILINE)}
+        sample['total_bytes'] = values.get('MemTotal')
+        sample['available_bytes'] = values.get('MemAvailable')
+        if 'SwapTotal' in values and 'SwapFree' in values:
+            sample['swap_used_bytes'] = values['SwapTotal'] - values['SwapFree']
+    return sample
+
+
+def show_memory(sample, when):
+    print(f'Memory at {when}: total {sample["total_bytes"]}, available {sample["available_bytes"]}, '
+          f'swap used {sample["swap_used_bytes"]} bytes; None means unavailable.')
+
+
+def keep_nextest_report(root, row, target, log, redact=redact_output):
+    source = target / 'nextest' / 'gate' / 'junit.xml'
+    destination = log.with_suffix('.junit.xml')
+    try:
+        report = ET.parse(source).getroot()
+        persisted = copy.deepcopy(report)
+        for element in persisted.iter():
+            element.attrib.update((key, redact(value)) for key, value in element.attrib.items())
+            if element.text is not None:
+                element.text = redact(element.text)
+            if element.tail is not None:
+                element.tail = redact(element.tail)
+        ET.ElementTree(persisted).write(destination, encoding='utf-8', xml_declaration=True)
+        row['junit'] = destination.relative_to(root).as_posix()
+        cases = [(redact(suite.get('name', '') + '::' + case.attrib['name']), case)
+                 for suite in report.iter('testsuite') for case in suite.findall('testcase')]
+        failed = sum(case.find('failure') is not None or case.find('error') is not None
+                     for _, case in cases)
+        row['tests'] = dict(run=len(cases), passed=len(cases) - failed, failed=failed, skipped=None)
+        row['run_seconds'] = float(report.attrib['time'])
+        row['build_seconds'] = round(max(0, row['seconds'] - row['run_seconds']), 3)
+        row['slowest'] = sorted(
+            (dict(test=name, seconds=float(case.attrib['time'])) for name, case in cases),
+            key=lambda item: (-item['seconds'], item['test']))[:20]
+        summaries = re.findall(r'Summary \[.*?\]\s*[0-9]+ tests? run:([^\n]*)',
+                               log.read_text(encoding='utf-8'))
+        if summaries:
+            skipped = re.search(r'([0-9]+) skipped', summaries[-1])
+            row['tests']['skipped'] = int(skipped[1]) if skipped else 0
+        else:
+            row['partial'] = 'nextest summary missing; skipped count is unavailable'
+    except FileNotFoundError:
+        row['partial'] = 'nextest JUnit file missing; test times and counts are unavailable'
+    except (OSError, ET.ParseError, KeyError, ValueError):
+        row['partial'] = 'nextest JUnit report unreadable; test times or counts are incomplete'
+
+
 def write_record(path, record):
     path.parent.mkdir(parents=True, exist_ok=True)
     descriptor, temporary = tempfile.mkstemp(dir=path.parent, prefix='.record-', suffix='.json')
@@ -1151,8 +1281,8 @@ def run_gate(root, argv, run, machine, cleanup):
     clean_environment, removed, credentials = scrub_environment()
     settings = dict(jobs=options.jobs, test_threads=options.test_threads, all=options.all,
                     target_cache=None, merge_queue=options.merge_queue,
-                    one_at_a_time=options.one_at_a_time, side_jobs=None, side_test_threads=None)
-    environment_set = dict(CARGO_NET_OFFLINE='true', RUSTUP_AUTO_INSTALL='0',
+                    one_at_a_time=options.one_at_a_time)
+    environment_set = dict(CARGO_NET_OFFLINE='true', RUSTUP_AUTO_INSTALL='0', CARGO_INCREMENTAL='1',
                            CARGO_TERM_COLOR='never', CARGO_BUILD_JOBS=str(options.jobs),
                            RUST_TEST_THREADS=str(options.test_threads))
     environment = dict(clean_environment, **{key: value for key, value in environment_set.items()
@@ -1171,6 +1301,11 @@ def run_gate(root, argv, run, machine, cleanup):
     if resolved.returncode:
         return not_started(f'the base {options.base} does not resolve to a commit; '
                            'fetch it or pass --base with a commit')
+    try:
+        nextest_version, slots = read_nextest_profile(root)
+    except (OSError, ValueError):
+        return not_started(f'{NEXTEST_CONFIG} must give the nextest version and gate test-threads')
+    settings['conduitd_test_slots'] = slots
     base = resolved.stdout.decode().strip()
     common = git(root, environment, 'merge-base', base, 'HEAD')
     if common.returncode:
@@ -1246,6 +1381,8 @@ def run_gate(root, argv, run, machine, cleanup):
     print(f'Changed since the merge base: {len(changed)} paths.')
     if target_cache is not None:
         print(f'Target cache: {shown_cache}. The tree\'s own crates rebuild and registry crates are reused.')
+    print(f"Conduitd runner: nextest's gate profile uses {slots} test slots. "
+          "Conduitd doctests run under cargo test.")
     if derivation is not None:
         show_derivation(derivation, names_file, 'CONDUIT_PRIVATE_NAMES' in removed)
     elif private_names is not None:
@@ -1262,7 +1399,7 @@ def run_gate(root, argv, run, machine, cleanup):
               'the checks that need them fail, or skip tests that CI runs.')
     else:
         print(f'Python: {platform.python_version()} imports PyYAML, as CI\'s docs job does.')
-    print('Environment: cargo runs with CARGO_NET_OFFLINE=true, RUSTUP_AUTO_INSTALL=0, '
+    print('Environment: cargo runs with CARGO_NET_OFFLINE=true, RUSTUP_AUTO_INSTALL=0, CARGO_INCREMENTAL=1, '
           f'CARGO_TERM_COLOR=never and CARGO_BUILD_JOBS={options.jobs}, and cargo test with '
           f'RUST_TEST_THREADS={options.test_threads}. Removed from every command: '
           f"{', '.join(removed) or 'no named variable'}, "
@@ -1290,6 +1427,11 @@ def run_gate(root, argv, run, machine, cleanup):
         sample = load_sample()
         cores = os.cpu_count()
         record['load_average'] = dict(cores=cores, start=sample, end=None)
+        memory = memory_sample()
+        record['memory'] = dict(total_bytes=memory['total_bytes'],
+                                start={key: memory[key] for key in ('available_bytes', 'swap_used_bytes')},
+                                end=None)
+        show_memory(memory, 'start')
         if sample is None:
             print('Load: not available on this machine, so the record holds none.')
         else:
@@ -1297,7 +1439,7 @@ def run_gate(root, argv, run, machine, cleanup):
             print(f'Load: {figures} (1, 5 and 15 minutes) on {cores if cores is not None else "unknown"} '
                   "cores at the start; the record also keeps the end's.")
         log_directory.mkdir(parents=True, exist_ok=True)
-        for old in log_directory.glob('*.log'):
+        for old in (*log_directory.glob('*.log'), *log_directory.glob('*.junit.xml')):
             old.unlink()
         write_record(record_path, record)
     current = 'rust discovery'
@@ -1371,14 +1513,17 @@ def run_gate(root, argv, run, machine, cleanup):
                 output = check(position, None)
         finish(row, output, suffix=suffix)
 
+    def redact_row_output(text):
+        if target_cache is not None:
+            text = text.replace(str(target_cache), '<target-cache>')
+        return redact_output(text, private_names)
+
     def execute(args, log, minutes, env=None, display=None, directory='.', raw_output=None,
                 name=None, cancel=None, on_launch=None, silence=None):
         def redact(text):
             if raw_output is not None:
                 raw_output.append(text)
-            if target_cache is not None:
-                text = text.replace(str(target_cache), '<target-cache>')
-            return redact_output(text, private_names)
+            return redact_row_output(text)
 
         with output_lock:
             print(redact_output(f'running {name or current}: {display or command_text(args)}',
@@ -1397,13 +1542,13 @@ def run_gate(root, argv, run, machine, cleanup):
             kwargs['silence'] = silence
         return run(args, **kwargs)
 
-    def run_batch(engine, companions):
+    def run_batch(companions):
         cancel = Cancellation()
         results = Queue()
         workers = {}
         pending = iter(companions)
 
-        def launch(item, side):
+        def launch(item):
             row, check, position = item
             launched_or_finished = threading.Event()
 
@@ -1427,26 +1572,24 @@ def run_gate(root, argv, run, machine, cleanup):
                     launched_or_finished.set()
 
             thread = threading.Thread(target=worker)
-            workers[position] = (thread, row, side)
+            workers[position] = (thread, row)
             thread.start()
             launched_or_finished.wait()
 
         def fill():
-            for _ in range(2 - sum(side for _, _, side in workers.values())):
+            for _ in range(2 - len(workers)):
                 if cancel.event.is_set():
                     break
                 item = next(pending, None)
                 if item is None:
                     break
-                launch(item, side=True)
+                launch(item)
 
         try:
-            if engine is not None:
-                launch(engine, side=False)
             fill()
             while workers:
                 position, output, error = results.get()
-                thread, row, _ = workers.pop(position)
+                thread, row = workers.pop(position)
                 thread.join()
                 if error is not None:
                     if isinstance(error, KeyboardInterrupt):
@@ -1457,10 +1600,10 @@ def run_gate(root, argv, run, machine, cleanup):
                 finish(row, output)
                 fill()
         except KeyboardInterrupt:
-            interrupted_rows.extend(row['name'] for _, row, _ in workers.values()
+            interrupted_rows.extend(row['name'] for _, row in workers.values()
                                     if row['started'] is not None)
             cancel.request()
-            for thread, _, _ in workers.values():
+            for thread, _ in workers.values():
                 if thread.ident is not None:
                     thread.join()
             while True:
@@ -1468,7 +1611,7 @@ def run_gate(root, argv, run, machine, cleanup):
                     position, output, error = results.get_nowait()
                 except Empty:
                     break
-                _, row, _ = workers.pop(position)
+                _, row = workers.pop(position)
                 if row['started'] is not None and error is None:
                     if row['result'] == 'NOT RUN':
                         row['why'] = (f"ended after {row['seconds']:.1f} s with its process group: "
@@ -1478,17 +1621,15 @@ def run_gate(root, argv, run, machine, cleanup):
         finally:
             if workers:
                 cancel.request()
-                for thread, _, _ in workers.values():
+                for thread, _ in workers.values():
                     if thread.ident is not None:
                         thread.join()
 
         for row, check, position in pending:
             run_one(row, check, position)
 
-    def run_phase(items, *, engine=None, suffix=''):
+    def run_phase(items, *, suffix=''):
         if options.plan or options.one_at_a_time or record.get('stopped_at') is not None:
-            if engine is not None:
-                run_one(*engine)
             for row, check, position in items:
                 run_one(row, check, position, suffix=suffix)
             return
@@ -1498,23 +1639,22 @@ def run_gate(root, argv, run, machine, cleanup):
                 runnable.append(item)
             else:
                 run_one(*item)
-        run_batch(engine, runnable)
+        run_batch(runnable)
 
     def run_tests():
         # Log numbers follow the cheap-first order even when completion order differs.
         indexed = [(row, check, position)
                    for position, (row, check) in enumerate(tests, len(record['gates']) + 1)]
-        engine = next((item for item in indexed if item[0]['name'] == 'conduitd test'), None)
-        if engine is None or options.one_at_a_time:
+        conduitd = next((item for item in indexed if item[0]['name'] == 'conduitd test'), None)
+        if conduitd is None or options.one_at_a_time:
             run_phase(indexed)
             return
-        before, beside = [], []
-        for item in indexed:
-            if item is not engine:
-                group = before if read_by_engine(item[0]['directory'], engine_prefixes) else beside
-                group.append(item)
-        run_phase(before, suffix="; before the conduitd test, since the conduitd's sources read its directory")
-        run_phase(beside, engine=engine, suffix='; beside the conduitd test')
+        doctest = next((item for item in indexed if item[0]['name'] == 'conduitd doctest'), None)
+        before = [item for item in indexed if item is not conduitd and item is not doctest]
+        run_phase(before, suffix='; before the conduitd test')
+        run_one(*conduitd)
+        if doctest is not None:
+            run_one(*doctest)
 
     try:
         manifests = rust_manifests(root)
@@ -1549,15 +1689,8 @@ def run_gate(root, argv, run, machine, cleanup):
                     return raw_output[-1] if raw_output else result.output
 
                 try:
-                    directories, dependencies = discover_rust(
+                    directories, dependencies, members = discover_rust(
                         root, manifests, query, target_cache=target_cache is not None)
-                    files = git(root, environment, 'ls-files', '--cached', '--others',
-                                '--exclude-standard', '-z', '--', 'conduitd')
-                    if files.returncode:
-                        raise DiscoveryError('git ls-files could not list the conduitd sources')
-                    sources = {os.fsdecode(path) for path in files.stdout.split(b'\0')
-                               if path.endswith(b'.rs')}
-                    engine_prefixes = engine_paths(root, dependencies, sorted(sources, key=os.fsencode))
                     discovery.update(result='PASS', exit=0)
                 except DiscoveryError as fault:
                     discovery.update(result='FAIL',
@@ -1571,11 +1704,9 @@ def run_gate(root, argv, run, machine, cleanup):
                         discovery['log'] = log.relative_to(root).as_posix()
         finish(discovery, ''.join(discovery_output) if cargo else '')
         if discovery['result'] == 'PASS':
-            selected, skipped_own_paths, engine_reason = select_rust(
-                directories, dependencies, changed, options.all, engine_prefixes)
-            if options.merge_queue and not options.one_at_a_time and engine_reason:
-                settings.update(side_jobs=max(1, options.jobs // 2),
-                                side_test_threads=max(1, options.test_threads // 2))
+            selected, skipped_own_paths = select_rust(
+                directories, dependencies, changed, options.all)
+            conduitd_reason, selection = select_conduitd(members, dependencies, changed, options.all)
 
         current = 'identity'
         identity_args = ['log', '-z', IDENTITY_FORMAT, merge_base + '..HEAD']
@@ -1663,6 +1794,10 @@ def run_gate(root, argv, run, machine, cleanup):
         finish(identity)
 
         commands = [(name, [sys.executable, *args], ['python3', *args]) for name, args in PYTHON_GATES]
+        if not (options.all or tool_tests_reached(changed)) and any(path.startswith(b'conduitd/') for path in changed):
+            args = ['-m', 'unittest', 'tools.tests.test_gate.ConduitdPathTests.test_declared_reads_agree_with_the_sources']
+            commands.append(('test_declared_reads_agree_with_the_sources',
+                             [sys.executable, *args], ['python3', *args]))
         commands += [('whitespace', ['git', 'diff', '--check', merge_base],
                       ['git', 'diff', '--check', merge_base]),
                      ('decisions', [sys.executable, 'tools/check_decisions.py'],
@@ -1697,7 +1832,9 @@ def run_gate(root, argv, run, machine, cleanup):
             dispatch(row, check, is_test=name == 'tool tests')
 
         for current, args, printed in commands:
-            row = gate_row(current, command_text(printed), reason=PYTHON_REASON)
+            reason = ('conduitd paths changed, so declared reads must agree with their sources'
+                      if current == 'test_declared_reads_agree_with_the_sources' else PYTHON_REASON)
+            row = gate_row(current, command_text(printed), reason=reason)
             if current == 'tool tests' and not (options.all or tool_tests_reached(changed)):
                 row.update(required=False, why=TOOL_TESTS_WHY)
             python_command(row, args)
@@ -1779,7 +1916,7 @@ def run_gate(root, argv, run, machine, cleanup):
         else:
             prepared = set()
             if (not options.plan and record['stopped_at'] is None
-                    and (engine_reason or any(entry.build and entry.path in selected
+                    and (conduitd_reason or any(entry.build and entry.path in selected
                                              for entry in directories))):
                 freshness = prepare_freshness(root, environment)
                 if 'error' in freshness:
@@ -1858,42 +1995,43 @@ def run_gate(root, argv, run, machine, cleanup):
                 env = dict(environment)
                 printed = command_text(['cargo', *arguments])
                 target = None
-                engine_test = name == 'conduitd test'
-                if target_cache is not None and arguments[0] in ('clippy', 'test'):
+                conduitd_test = name == 'conduitd test'
+                cargo_test = arguments[0] == 'test'
+                nextest = arguments[0] == 'nextest'
+                if target_cache is not None and (arguments[0] == 'clippy' or cargo_test or nextest):
                     cache_name = directory.replace('/', '-')
                     target = target_cache / cache_name
                     displayed_target = f'<target-cache>/{cache_name}'
-                    if directory.startswith('packages/') and arguments[0] == 'test':
+                    if directory.startswith('packages/') and cargo_test:
                         # Archive builders invoked by package tests use the same binaries.
                         env['CARGO_TARGET_DIR'] = str(target)
                         printed = f'CARGO_TARGET_DIR={shlex.quote(displayed_target)} {printed}'
                     else:
-                        printed = command_text(['cargo', arguments[0], '--target-dir',
-                                                displayed_target, *arguments[1:]])
-                        arguments = [arguments[0], '--target-dir', str(target), *arguments[1:]]
-                    if engine_test:
+                        at = 2 if nextest else 1
+                        printed = command_text(['cargo', *arguments[:at], '--target-dir',
+                                                displayed_target, *arguments[at:]])
+                        arguments = [*arguments[:at], '--target-dir', str(target), *arguments[at:]]
+                    if conduitd_test:
                         # Nested package builds use their own rows' cache folders.
                         env['CONDUIT_TEST_TARGET_CACHE'] = str(target_cache)
                         shown = shlex.quote('<target-cache>')
                         printed = f'CONDUIT_TEST_TARGET_CACHE={shown} {printed}'
-                is_test = arguments[0] == 'test'
-                if is_test:
-                    side = settings['side_jobs'] is not None and directory != 'conduitd' and not read_by_engine(
-                        directory, engine_prefixes)
-                    threads = settings['side_test_threads'] if side else options.test_threads
-                    env['RUST_TEST_THREADS'] = str(threads)
-                    printed = f'RUST_TEST_THREADS={threads} ' + printed
-                    if side:
-                        jobs = settings['side_jobs']
-                        env['CARGO_BUILD_JOBS'] = str(jobs)
-                        printed = f'CARGO_BUILD_JOBS={jobs} ' + printed
+                if cargo_test:
+                    env['RUST_TEST_THREADS'] = str(options.test_threads)
+                    printed = f'RUST_TEST_THREADS={options.test_threads} ' + printed
+                if nextest:
+                    env.pop('RUST_TEST_THREADS', None)
+                    env['CONDUIT_VECTOR_THREADS'] = str(NEXTEST_VECTOR_THREADS)
+                    printed = f'CONDUIT_VECTOR_THREADS={NEXTEST_VECTOR_THREADS} ' + printed
                 row = gate_row(name, printed, reason=reason)
                 row['directory'] = directory
+                if nextest:
+                    row['selection'] = selection
 
                 def check(position, cancel, on_launch=None):
                     log = log_for(row, position)
                     clock = time.monotonic()
-                    if arguments[0] in ('clippy', 'test') and record['freshness'].get('error'):
+                    if arguments[0] in ('clippy', 'test', 'nextest') and record['freshness'].get('error'):
                         row.update(result='FAIL',
                                    why=freshness_failure,
                                    seconds=0.0)
@@ -1902,23 +2040,50 @@ def run_gate(root, argv, run, machine, cleanup):
                         failure = prepare_cache(row, directory, log, clock, cancel)
                         if failure is not None:
                             return failure
-                        if engine_test:
+                        if conduitd_test:
                             for entry in directories:
                                 failure = prepare_cache(row, entry.path, log, clock, cancel,
                                                         existing_only=True)
                                 if failure is not None:
                                     return failure
-                    # The companion rows are admitted when this row's command launches, after
-                    # preparation, so they use these folders only once they are ready.
-                    silence_minutes = ROW_SILENCE_MINUTES
+                    if nextest:
+                        report_target = target if target is not None else root / directory / 'target'
+                        (report_target / 'nextest' / 'gate' / 'junit.xml').unlink(missing_ok=True)
+                        raw_output = []
+                        probe = execute([cargo, 'nextest', '--version'], log, 5, env,
+                                        'cargo nextest --version', directory, raw_output=raw_output,
+                                        name=name, cancel=cancel)
+                        if probe.cancelled:
+                            return result_row(row, probe, log, clock, 5)
+                        version = re.match(r'cargo-nextest ([0-9]+\.[0-9]+\.[0-9]+(?:[-+][\w.+-]+)?)'
+                                           r'(?:\s|$)', raw_output[-1] if raw_output else probe.output)
+                        if probe.timed_out:
+                            why = timeout_words(5)
+                        elif probe.exit != 0:
+                            why = f'exit {probe.exit}'
+                        elif version is None:
+                            why = 'unreadable version'
+                        elif version[1] != nextest_version:
+                            why = f'found {version[1]}'
+                        else:
+                            why = None
+                        if why is not None:
+                            result_row(row, probe, log, clock, 5)
+                            row.update(result='FAIL', why=f'cargo nextest --version: {why}, '
+                                       f'pinned {nextest_version}')
+                            return probe.output
+                    silence_minutes = None if nextest else ROW_SILENCE_MINUTES
                     result = execute([cargo, *arguments], log, ROW_LIMIT_MINUTES, env,
                                      printed + ' in ' + directory, directory=directory, name=name,
                                      cancel=cancel, on_launch=on_launch,
-                                     silence=silence_minutes * 60)
-                    return result_row(row, result, log, clock, ROW_LIMIT_MINUTES,
-                                      silence_minutes=silence_minutes)
+                                     silence=silence_minutes * 60 if silence_minutes is not None else None)
+                    output = result_row(row, result, log, clock, ROW_LIMIT_MINUTES,
+                                        silence_minutes=silence_minutes)
+                    if nextest:
+                        keep_nextest_report(root, row, report_target, log, redact_row_output)
+                    return output
 
-                dispatch(row, check, is_test=is_test)
+                dispatch(row, check, is_test=cargo_test or nextest)
 
             for entry in directories:
                 if entry.path in skipped_own_paths:
@@ -1943,18 +2108,24 @@ def run_gate(root, argv, run, machine, cleanup):
             if unreached:
                 finish(gate_row('rust unreached', None, required=False,
                                 why=UNREACHED_WHY + ', '.join(unreached)))
-            if engine_reason:
+            if conduitd_reason:
                 for suffix, arguments in (('fmt', ['fmt', '--check']),
                                           ('clippy', ['clippy', '--all-targets', '--', '-D', 'warnings']),
-                                          ('test', ['test', '--release'])):
-                    rust_command('conduitd ' + suffix, 'conduitd', arguments, engine_reason)
+                                          ('test', ['nextest', 'run', '--release', '--workspace', '--profile', 'gate']),
+                                          ('doctest', ['test', '--release', '--doc', '--workspace'])):
+                    if suffix == 'test' and selection['filter'] != 'all':
+                        arguments += ['-E', selection['filter']]
+                    rust_command('conduitd ' + suffix, 'conduitd', arguments, conduitd_reason)
             else:
-                finish(gate_row('conduitd', None, required=False, why=engine_why(engine_prefixes)))
+                finish(gate_row('conduitd', None, required=False, why=conduitd_why(members, dependencies)))
         if tests:
             run_tests()
     except KeyboardInterrupt:
         if not options.plan:
             record['load_average']['end'] = load_sample()
+            memory = memory_sample()
+            record['memory']['end'] = {key: memory[key] for key in ('available_bytes', 'swap_used_bytes')}
+            show_memory(memory, 'end')
             write_record(record_path, record)
         if interrupted_rows:
             names = ', '.join(interrupted_rows)
@@ -1983,6 +2154,10 @@ def run_gate(root, argv, run, machine, cleanup):
     passed = sum(row['result'] == 'PASS' for row in record['gates'])
     record.update(result='FAIL' if failed or required_missing else 'PASS', finished=utc_now())
     record['load_average']['end'] = load_sample()
+    memory = memory_sample()
+    record['memory']['end'] = {key: memory[key] for key in ('available_bytes', 'swap_used_bytes')}
+    print('Load at end: ' + str(record['load_average']['end']))
+    show_memory(memory, 'end')
     write_record(record_path, record)
     relative_record = record_path.relative_to(root).as_posix()
     if record['result'] == 'PASS':

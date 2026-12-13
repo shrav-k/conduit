@@ -3,6 +3,44 @@ use serde_json::Value;
 use std::path::Path;
 use std::process::{Command, Output};
 
+#[test]
+fn plan_and_apply_are_unknown_commands() {
+    for args in [
+        vec!["plan"],
+        vec!["apply"],
+        vec!["plan", "./project"],
+        vec!["apply", "--replace", "shared"],
+    ] {
+        let output = Command::new(env!("CARGO_BIN_EXE_conduit"))
+            .args(&args)
+            .output()
+            .unwrap();
+        assert!(!output.status.success());
+        let error = String::from_utf8(output.stderr).unwrap();
+        assert!(error.contains(&format!("unknown command {:?}", args[0])));
+        assert!(error.contains("run conduit --help for commands"));
+        assert!(!error.contains("unknown argument"));
+    }
+    let output = Command::new(env!("CARGO_BIN_EXE_conduit"))
+        .args(["plan", "--help"])
+        .output()
+        .unwrap();
+    assert!(!output.status.success());
+    assert!(
+        String::from_utf8(output.stderr)
+            .unwrap()
+            .contains("help for unknown command \"plan\"")
+    );
+    let output = Command::new(env!("CARGO_BIN_EXE_conduit"))
+        .arg("--help")
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    let help = String::from_utf8(output.stdout).unwrap();
+    assert!(!help.contains("conduit plan"));
+    assert!(!help.contains("conduit apply"));
+}
+
 fn command(store: &Path, verb: &str, extra: &[&str]) -> Output {
     let output = Command::new(env!("CARGO_BIN_EXE_conduit"))
         .arg(verb)

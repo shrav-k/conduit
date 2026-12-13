@@ -25,7 +25,8 @@ import gate
 import set_names
 
 REPOSITORY = Path(__file__).resolve().parents[2]
-BASE_ENGINE_WHY = 'the branch changes nothing under conduitd/, spec/ or conformance/'
+FIXTURE_MEMBER = gate.WorkspaceMember('fixture', 'conduitd/src', ('spec/', 'conformance/'))
+BASE_CONDUITD_WHY = gate.conduitd_why([FIXTURE_MEMBER], {})
 
 
 class FakeRunner:
@@ -41,6 +42,7 @@ class FakeRunner:
         self.dependencies = {}
         self.package_names = {}
         self.resolved_packages = {}
+        self.members = [FIXTURE_MEMBER]
 
     def __call__(self, args, *, cwd, env, timeout, log, redact, cancel=None, on_launch=None,
                  silence=None):
@@ -66,8 +68,16 @@ class FakeRunner:
                         for name in self.package_names.get(directory, [Path(directory).name])]
             if '--no-deps' not in args:
                 packages = self.resolved_packages.get(directory, packages)
+            if directory == 'conduitd' and '--no-deps' in args:
+                packages = [dict(id=member.name, name=member.name, source=None,
+                                 manifest_path=str(self.root / member.directory / 'Cargo.toml'),
+                                 metadata={'conduit': {'reads': list(member.reads)}},
+                                 dependencies=dependencies) for member in self.members]
             result = self.responses.get('metadata', gate.CommandResult(
-                0, json.dumps(dict(packages=packages))))
+                0, json.dumps(dict(packages=packages, workspace_members=[member.name for member in self.members]))))
+        elif args[1:] == ['nextest', '--version']:
+            result = self.responses.get('nextest-version', gate.CommandResult(
+                0, f'cargo-nextest {gate.read_nextest_profile(REPOSITORY)[0]} (fixture)\n'))
         elif args[-1] == 'version':
             result = self.responses.get('version', gate.CommandResult(0, self.version))
         elif args[-1] == '-vV':
@@ -174,8 +184,7 @@ class CargoCacheTests(unittest.TestCase):
                     os.utime(file, (1_700_000_000, 1_700_000_000))
 
             def test_tree(tree):
-                # Under the merge queue this test runs beside the conduitd test and can wait on
-                # cargo's locks; the bound guards against a hang, not against a slow machine.
+                # The bound guards against a hang, not against a slow machine.
                 return subprocess.run(['cargo', 'test', '--release', '--offline'],
                                       cwd=tree, env=environment, text=True, timeout=600,
                                       stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
@@ -255,7 +264,7 @@ class FreshnessCargoTests(unittest.TestCase):
         self.check_rebuild(True)
 
 
-class EnginePathTests(unittest.TestCase):
+class ConduitdPathTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cargo_environment = {name: os.environ[name]
@@ -270,79 +279,215 @@ class EnginePathTests(unittest.TestCase):
         tracked = subprocess.check_output(['git', 'ls-files', '--cached', '--others', '--exclude-standard', '-z', '--', 'conduitd'],
                                           cwd=REPOSITORY).split(b'\0')
         cls.sources = [os.fsdecode(path) for path in tracked if path.endswith(b'.rs')]
-        cls.directories, cls.dependencies = gate.discover_rust(
+        cls.directories, cls.dependencies, cls.members = gate.discover_rust(
             REPOSITORY, gate.rust_manifests(REPOSITORY), query)
-        cls.prefixes = gate.engine_paths(REPOSITORY, cls.dependencies, cls.sources)
+    def test_declared_reads_agree_with_the_sources(self):
+        def check(root, member, sources, dependencies):
+            reads = gate.source_reads(root, member, sources)
+            expanded = gate.expanded_reads(member, dependencies)
+            for path in reads:
+                self.assertTrue(any(gate.selects_path(path, read) for read in expanded),
+                                f'{member.name}: undeclared read {path}')
+            for declared in member.reads:
+                self.assertTrue(any(gate.selects_path(path, declared) for path in reads),
+                                f'{member.name}: unused reads entry {declared}')
 
-    def test_engine_paths_keep_todays_rows(self):
-        today = (
-            'conduitd/', 'spec/', 'conformance/',
-            'packages/agent-claude-code/', 'packages/agent-codex/',
-            'packages/github/', 'packages/linear/', 'packages/provider-file/',
-            'packages/tracker/',
-        )
-        self.assertEqual(tuple(path for path in self.prefixes if path in today), today)
-        self.assertEqual(gate.engine_why(today),
-                         f"the branch changes nothing under {', '.join(today[:-1])} or {today[-1]}")
-        for prefix in today:
-            with self.subTest(prefix=prefix):
-                _, _, reason = gate.select_rust(self.directories, self.dependencies,
-                                                [os.fsencode(prefix + 'x')], False, self.prefixes)
-                self.assertEqual(reason, 'the branch changes 1 paths under ' + prefix)
-
-        other_directories = ('packages/provider-keychain/', 'packages/runtime-provider-kit/')
-        for path in ('docs/x.md', 'tools/x.py', 'specs/x.yaml', *(p + 'x' for p in other_directories)):
-            with self.subTest(path=path):
-                _, _, reason = gate.select_rust(self.directories, self.dependencies,
-                                                [os.fsencode(path)], False, self.prefixes)
-                self.assertIsNone(reason)
-
-    def test_engine_paths_agree_with_the_tree(self):
-        self.assert_tree_reads_covered(REPOSITORY, self.sources, self.prefixes)
+        for member in self.members:
+            with self.subTest(member=member.name):
+                check(REPOSITORY, member, self.sources, self.dependencies)
         with tempfile.TemporaryDirectory() as temporary:
-            root = Path(temporary).resolve()
-            source = 'conduitd/tests/path_literals.rs'
+            root = Path(temporary)
+            source = 'conduitd/member/tests/path_literals.rs'
             (root / source).parent.mkdir(parents=True)
-            (root / source).write_text(
-                'fn read(root: &str) {\n'
-                '    let _ = concat!(env!("CARGO_MANIFEST_DIR"), "/../../packages/concat-read");\n'
-                '    let _ = format!("{root}/packages/format-read/data.txt");\n'
-                '    let _ = "tests/../packages/relative-read";\n'
-                '    let _ = "conformance/fixtures/s1/packages/filesystem";\n'
-                '}\n',
-                encoding='utf-8',
-            )
+            (root / source).write_text('''
+fn read(root: &std::path::Path) {
+    let _ = concat!(env!("CARGO_MANIFEST_DIR"), "/../../packages/concat-read");
+    let _ = format!("{root}/packages/format-read/data.txt");
+    let _ = "tests/../packages/relative-read";
+    let _ = "conformance/fixtures/s1/packages/filesystem";
+    let _ = root.join("spec");
+    let _ = root.join("conformance");
+    let _ = root.join("docs");
+    let _ = root.join("packages").join("joined-read");
+    let _ = "conduitd/member/tests/local.txt";
+    let _ = "/spec/config";
+    let _ = "example.org/conformance/value-cli";
+    let _ = "specversion";
+    let _ = "specific rejection diagnostics are empty";
+    let _ = "tools/call";
+}
+''')
             for directory in ('packages/concat-read', 'packages/format-read', 'packages/relative-read',
-                              'conformance/fixtures/s1/packages/filesystem'):
+                              'packages/joined-read', 'conformance/fixtures/s1/packages/filesystem',
+                              'spec', 'docs'):
                 (root / directory).mkdir(parents=True)
-            sources = [source]
-            prefixes = gate.engine_paths(root, {}, sources)
-            self.assert_tree_reads_covered(root, sources, prefixes)
-            self.assertNotIn('packages/filesystem/', prefixes)
+            member = gate.WorkspaceMember('fixture', 'conduitd/member', ())
+            self.assertEqual(gate.source_reads(root, member, [source]), (
+                'conformance/', 'conformance/fixtures/s1/packages/filesystem/', 'docs/',
+                'packages/concat-read/', 'packages/format-read/data.txt', 'packages/joined-read/',
+                'packages/relative-read/', 'spec/'))
+            for expression, expected in (
+                ('root.join("docs")', 'docs/'),
+                ('root.join(r"docs")', 'docs/'),
+                ('root.join(r#"spec"#)', 'spec/'),
+                (r'root.join("do\u{63}s")', 'docs/'),
+                (r'root.join("do\x63s")', 'docs/'),
+                ('root.join ("docs")', 'docs/'),
+                ('root.join (r##"conformance"##,)', 'conformance/'),
+            ):
+                with self.subTest(expression=expression):
+                    (root / source).write_text('fn read(root: &std::path::Path) { let _ = '
+                                               + expression + '; }')
+                    self.assertEqual(gate.source_reads(root, member, [source]), (expected,))
+                    check(root, replace(member, reads=(expected,)), [source], {})
+                    with self.assertRaisesRegex(AssertionError, 'undeclared read'):
+                        check(root, member, [source], {})
+            (root / source).write_text('pub fn answer() -> u32 { 42 }\n')
+            self.assertEqual(gate.source_reads(root, member, [source]), ())
+            check(root, member, [source], {})  # A self-contained member may declare reads = [].
+            with self.assertRaisesRegex(AssertionError, 'unused reads entry'):
+                check(root, replace(member, reads=('docs/',)), [source], {})
+            (root / source).unlink()
+            self.assertEqual(gate.source_reads(root, member, [source]), ())
+            (root / source).symlink_to('missing.rs')
+            with self.assertRaisesRegex(gate.DiscoveryError, 'could not read conduitd source'):
+                gate.source_reads(root, member, [source])
 
-    def assert_tree_reads_covered(self, root, sources, prefixes):
-        packages = root / 'packages'
-        for source in sources:
-            source_path = root / source
-            if not os.path.lexists(source_path):
-                continue
-            literals = set(gate.rust_string_literals(source_path.read_text(encoding='utf-8'), source))
-            if 'packages' in literals:
-                for directory in packages.iterdir():
-                    if directory.is_dir() and directory.name in literals:
-                        self.assertIn('packages/' + directory.name + '/', prefixes, source)
-            for literal in literals:
-                for match in re.finditer(r'(?:^|/)(?=(packages)/)', literal):
-                    area = root / match[1]
-                    mentioned = (root / literal[match.end():]).resolve()
-                    for directory in (mentioned, *mentioned.parents):
-                        if area not in directory.parents:
-                            break
-                        if directory.is_dir():
-                            relative = directory.relative_to(root).as_posix() + '/'
-                            with self.subTest(source=source, literal=literal):
-                                self.assertTrue(relative.startswith(prefixes), relative)
-                            break
+    def test_nextest_pins_agree(self):
+        version, _ = gate.read_nextest_profile(REPOSITORY)
+        pins = re.findall(r'tool: cargo-nextest@([^\s]+)', (REPOSITORY / gate.WORKFLOW).read_text())
+        self.assertEqual(pins, [version, version])
+
+
+class NextestConfigurationTests(unittest.TestCase):
+    def test_gate_profile_serializes_tests_in_a_std_only_workspace(self):
+        pinned, _ = gate.read_nextest_profile(REPOSITORY)
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            environment, _, _ = gate.scrub_environment()
+            environment.update(CARGO_NET_OFFLINE='true', RUSTUP_AUTO_INSTALL='0',
+                               CARGO_BUILD_JOBS='2', CARGO_TERM_COLOR='never', CONDUIT_VECTOR_THREADS='4',
+                               CARGO_TARGET_DIR=str(root / 'target'))
+            try:
+                version = subprocess.run(['cargo', 'nextest', '--version'], cwd=root,
+                                         env=environment, text=True, capture_output=True, timeout=20)
+            except FileNotFoundError:
+                self.skipTest(f'cargo-nextest {pinned} is unavailable')
+            if version.returncode or version.stdout.split()[:2] != ['cargo-nextest', pinned]:
+                self.skipTest(f'cargo-nextest {pinned} is unavailable')
+
+            packages = {
+                'conduit-shell': {
+                    'github': ['first'],
+                    'secrets': ['second'],
+                    'tracker': ['third'],
+                    'runner': ['deadlines_exit_repair_write_and_cancel'],
+                    'serve': ['first', 'second'],
+                    'cli': ['probe'],
+                    'agents': ['first', 'second'],
+                },
+                'conduit-conformance': {'vectors': ['all_portable_cases_pass', 'other']},
+            }
+            (root / 'Cargo.toml').write_text(
+                '[workspace]\nresolver = "2"\nmembers = ' + json.dumps(list(packages)) + '\n')
+            (root / '.config').mkdir()
+            shutil.copyfile(REPOSITORY / gate.NEXTEST_CONFIG, root / '.config/nextest.toml')
+            (root / 'intervals').mkdir()
+            include = 'include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../measure.rs"));\n'
+            (root / 'measure.rs').write_text('''
+fn measure(name: &str) {
+    use std::time::{Duration, SystemTime, UNIX_EPOCH};
+    let now = || SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
+    let start = now();
+    std::thread::sleep(Duration::from_secs(1));
+    let end = now();
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("..").join("intervals").join(name);
+    std::fs::write(path, format!("{start} {end}")).unwrap();
+}
+''')
+            for package, binaries in packages.items():
+                crate = root / package
+                (crate / 'tests').mkdir(parents=True)
+                (crate / 'Cargo.toml').write_text(f'[package]\nname = "{package}"\nversion = "0.0.0"\n')
+                for binary, names in binaries.items():
+                    tests = ''.join(f'#[test]\nfn {name}() {{ measure("{binary}-{name}"); }}\n'
+                                    for name in names)
+                    (crate / 'tests' / f'{binary}.rs').write_text(include + tests)
+
+            library = root / 'conduit-shell/src/lib.rs'
+            library.parent.mkdir()
+            library.write_text('#[cfg(test)]\n' + include + '''
+#[cfg(test)]
+mod tests {
+    mod http {
+        #[test]
+        fn authentication_waiting_for_commit_does_not_block_async_worker() {
+            crate::measure("shell-unit");
+        }
+    }
+}
+''')
+            run = subprocess.run(['cargo', 'nextest', 'run', '--offline', '--profile', 'gate', '--release'],
+                                 cwd=root, env=environment, text=True, capture_output=True, timeout=90)
+            self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+            intervals = {path.name: tuple(map(int, path.read_text().split()))
+                         for path in (root / 'intervals').iterdir()}
+            self.assertEqual(len(intervals), 12)
+            for binaries in (('agents',), ('github', 'secrets', 'tracker'), ('serve',)):
+                chain = sorted(interval for name, interval in intervals.items()
+                               if any(name.startswith(binary + '-') for binary in binaries))
+                for first, second in zip(chain, chain[1:]):
+                    self.assertLessEqual(first[1], second[0], binaries)
+            for full_slots in ('shell-unit', 'runner-deadlines_exit_repair_write_and_cancel'):
+                begin, end = intervals[full_slots]
+                for name, (other_begin, other_end) in intervals.items():
+                    if name != full_slots:
+                        self.assertTrue(end <= other_begin or other_end <= begin, (full_slots, name))
+
+
+class MemoryTests(unittest.TestCase):
+    def test_macos_memory_uses_page_size_and_swap_units(self):
+        machine = mock.Mock()
+        machine.query.side_effect = [
+            (0, b'34359738368\n'),
+            (0, b'Mach Virtual Memory Statistics: (page size of 16384 bytes)\n'
+                b'Pages free: 10.\nPages inactive: 20.\nPages speculative: 3.\n'),
+            (0, b'total = 1024.00M used = 12.50M free = 1011.50M'),
+        ]
+        with mock.patch.object(gate.sys, 'platform', 'darwin'):
+            self.assertEqual(gate.memory_sample(machine), dict(
+                total_bytes=34359738368, available_bytes=33 * 16384, swap_used_bytes=13107200))
+            self.assertEqual(machine.query.call_args_list, [
+                mock.call(['/usr/sbin/sysctl', '-n', 'hw.memsize']),
+                mock.call(['/usr/bin/vm_stat']),
+                mock.call(['/usr/sbin/sysctl', '-n', 'vm.swapusage']),
+            ])
+            machine.query.side_effect = [(1, b''), (1, b''), (1, b'')]
+            self.assertEqual(gate.memory_sample(machine), dict(
+                total_bytes=None, available_bytes=None, swap_used_bytes=None))
+
+    @unittest.skipUnless(sys.platform == 'darwin', 'macOS command lookup')
+    def test_macos_memory_finds_installed_tools_with_the_default_path(self):
+        machine = mock.Mock()
+        machine.query.return_value = (1, b'')
+        gate.memory_sample(machine)
+        for call in machine.query.call_args_list:
+            command = call.args[0][0]
+            with self.subTest(command=command):
+                self.assertTrue(Path(command).is_absolute())
+                self.assertEqual(shutil.which(command, path=os.defpath), command)
+
+    def test_linux_memory_and_missing_sources(self):
+        with mock.patch.object(gate.sys, 'platform', 'linux'), \
+                mock.patch.object(Path, 'read_text', return_value=(
+                    'MemTotal: 100 kB\nMemAvailable: 40 kB\nSwapTotal: 20 kB\nSwapFree: 18 kB\n')):
+            self.assertEqual(gate.memory_sample(), dict(
+                total_bytes=102400, available_bytes=40960, swap_used_bytes=2048))
+        with mock.patch.object(gate.sys, 'platform', 'linux'), \
+                mock.patch.object(Path, 'read_text', side_effect=OSError):
+            self.assertEqual(gate.memory_sample(), dict(
+                total_bytes=None, available_bytes=None, swap_used_bytes=None))
 
 
 class GateTests(unittest.TestCase):
@@ -359,6 +504,11 @@ class GateTests(unittest.TestCase):
         self.write('.gitignore', 'target/\n')
         self.write(str(gate.WORKFLOW), 'jobs:\n  secrets:\n    scanner_version=8.24.2\n'
                    '    macos_only=" "\n')
+        self.write(gate.NEXTEST_CONFIG, (REPOSITORY / gate.NEXTEST_CONFIG).read_text())
+        memory = mock.patch.object(gate, 'memory_sample', return_value=dict(
+            total_bytes=1024, available_bytes=512, swap_used_bytes=0))
+        memory.start()
+        self.addCleanup(memory.stop)
         self.write('seed.txt', 'base\n')
         self.base = self.commit()
         self.git('branch', 'base')
@@ -746,7 +896,7 @@ class GateTests(unittest.TestCase):
         self.assertEqual(private_calls, 1)
         self.assertIn('Private names: read from the file that --private-names-file names, and given to '
                       'tools/check_private_paths.py alone; neither they nor the file\'s path are printed or recorded.', output)
-        self.assertIn('Environment: cargo runs with CARGO_NET_OFFLINE=true, RUSTUP_AUTO_INSTALL=0, '
+        self.assertIn('Environment: cargo runs with CARGO_NET_OFFLINE=true, RUSTUP_AUTO_INSTALL=0, CARGO_INCREMENTAL=1, '
                       'CARGO_TERM_COLOR=never and CARGO_BUILD_JOBS=6, and cargo test with '
                       'RUST_TEST_THREADS=4. Removed from every command: CONDUIT_PRIVATE_NAMES, CONDUIT_TEST_NPM, '
                       'RUSTFLAGS, RUSTUP_TOOLCHAIN, SCR_AGENT_CODEX, and 1 variables named for a credential.\n',
@@ -1263,7 +1413,7 @@ class GateTests(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertEqual(self.row('identity')['result'], 'PASS')
         self.assertEqual(self.row('secrets')['result'], 'PASS')
-        self.assertIn('NOT RUN conduitd: ' + BASE_ENGINE_WHY, output)
+        self.assertIn('NOT RUN conduitd: ' + BASE_CONDUITD_WHY, output)
         self.assertNotIn('rust and conduitd', output)
         self.assertIn('Gate: PASS. 9 passed; not run: tool tests, conduitd.', output)
         self.fake.responses['tools/check_parts.py'] = gate.CommandResult(1, 'detail\nlast failure line\n')
@@ -1444,7 +1594,7 @@ class GateTests(unittest.TestCase):
         self.assertEqual(set(record), {'format', 'tool', 'started', 'finished', 'result', 'base',
                          'merge_base', 'head', 'branch', 'contains_base', 'behind', 'tree', 'changed_paths',
                          'platform', 'python', 'python_packages', 'environment', 'settings', 'gates',
-                         'stopped_at', 'load_average', 'freshness'})
+                         'stopped_at', 'load_average', 'memory', 'freshness'})
         self.assertEqual(record['format'], 1)
         self.assertEqual(record['tool'], 'tools/gate.py')
         self.assertEqual(record['result'], 'PASS')
@@ -1453,7 +1603,7 @@ class GateTests(unittest.TestCase):
         self.assertEqual(record['tree'], dict(clean=True, uncommitted_paths=0))
         self.assertTrue(record['environment']['private_names_configured'])
         self.assertEqual(record['environment']['removed_credentials'], 1)
-        self.assertEqual(record['environment']['set'], dict(CARGO_NET_OFFLINE='true', RUSTUP_AUTO_INSTALL='0',
+        self.assertEqual(record['environment']['set'], dict(CARGO_NET_OFFLINE='true', RUSTUP_AUTO_INSTALL='0', CARGO_INCREMENTAL='1',
                          CARGO_TERM_COLOR='never', CARGO_BUILD_JOBS='6', RUST_TEST_THREADS='4'))
         for row in record['gates']:
             self.assertEqual(set(row), {'name', 'directory', 'command', 'required', 'result',
@@ -1494,7 +1644,7 @@ class GateTests(unittest.TestCase):
         self.assertTrue(would[0].startswith('WOULD RUN identity:'))
         self.assertTrue(would[-1].startswith('WOULD RUN secrets:'))
         self.assertTrue(any(line.startswith('PASS rust discovery') for line in output.splitlines()))
-        self.assertIn('NOT RUN conduitd: ' + BASE_ENGINE_WHY, output)
+        self.assertIn('NOT RUN conduitd: ' + BASE_CONDUITD_WHY, output)
         self.assertEqual(output.splitlines()[-1], 'Gate plan: rust discovery passed; 8 other gates '
                          'would run, 2 would not. No other gate was checked, and no record was written.')
         self.assertFalse((self.root / gate.OUTPUT).exists())
@@ -1681,7 +1831,7 @@ class GateTests(unittest.TestCase):
         self.assertEqual([row['name'] for row in self.record()['gates']][0], 'rust discovery')
         expected = ['rust packages/p fmt', 'rust packages/p clippy',
                     'rust packages/p test', 'rust packages/w fmt', 'rust packages/w clippy',
-                    'rust packages/w test', 'conduitd fmt', 'conduitd clippy', 'conduitd test']
+                    'rust packages/w test', 'conduitd fmt', 'conduitd clippy', 'conduitd test', 'conduitd doctest']
         self.assertEqual([row['name'] for row in self.record()['gates']][10:], expected)
         self.assertFalse(any(row['name'].startswith('rust experiments/')
                              for row in self.record()['gates']))
@@ -1784,7 +1934,7 @@ class GateTests(unittest.TestCase):
         discovery_log = self.root / self.row('rust discovery')['log']
         self.assertIn('path dependency outside the repository: ' + str(outside),
                       discovery_log.read_text())
-        # One inside the repository that no discovered directory or engine holds fails too.
+        # One inside the repository that no discovered directory or conduitd holds fails too.
         self.fake.dependencies['packages/d'] = [('tools/crate', None)]
         code, output, _ = self.invoke()
         self.assertEqual(code, 1)
@@ -1792,7 +1942,7 @@ class GateTests(unittest.TestCase):
         self.assertEqual(self.row('rust discovery')['why'],
                          'path dependency has no discovered directory: tools/crate')
 
-    def test_reads_and_the_engine_rule(self):
+    def test_reads_and_the_conduitd_rule(self):
         self.crates('packages/e', 'packages/f', 'packages/g', 'packages/h')
         self.fake.dependencies['packages/h'] = [('conduitd/crates/core', None)]
         reads = (('packages/e', 'spec/', 'tests/read.rs', 'spec'),
@@ -1800,121 +1950,103 @@ class GateTests(unittest.TestCase):
         cases = [('spec/x.yaml', {'packages/e'}, True),
                  ('packages/g/contracts.yaml', {'packages/f', 'packages/g'}, False),
                  ('packages/g/README.md', {'packages/g'}, False),
-                 ('specs/x.yaml', set(), False), ('conduitd/x', {'packages/h'}, True),
-                 ('conformance/x', set(), True),
-                 ('docs/x.md', set(), False),
-                 ('tools/x.py', set(), False)]
+                 ('specs/x.yaml', set(), False), ('conduitd/src/x.rs', {'packages/h'}, True),
+                 ('conformance/x', set(), True), ('docs/x.md', set(), False), ('tools/x.py', set(), False)]
         with mock.patch.object(gate, 'RUST_READS', reads):
-            for path, expected, engine in cases:
+            for path, expected, conduitd in cases:
                 with self.subTest(path=path):
-                    self.write(path, 'changed\n')
+                    change = self.write(path, 'changed\n')
                     self.assertEqual(self.invoke()[0], 0)
                     rows = self.record()['gates']
                     chosen = {row['directory'] for row in rows if row['name'].startswith('rust packages/')}
                     self.assertEqual(chosen, expected)
-                    self.assertEqual(any(row['name'] == 'conduitd test' for row in rows), engine)
-                    if path == 'spec/x.yaml':
-                        self.assertEqual(self.row('rust packages/e test')['reason'],
-                                         'it reads spec/ (tests/read.rs), which the branch changes')
-                    if path == 'packages/g/contracts.yaml':
-                        self.assertEqual(self.row('rust packages/f test')['reason'],
-                                         'it reads packages/g/contracts.yaml (tests/read.rs), which the branch changes')
-                    if path == 'conduitd/x':
-                        self.assertEqual(self.row('rust packages/h test')['reason'],
-                                         'it depends by path on conduitd, which the branch changes')
-                    if engine:
-                        prefix = path.split('/', 1)[0] + '/'
-                        self.assertEqual(self.row('conduitd test')['reason'],
-                                         'the branch changes 1 paths under ' + prefix)
+                    self.assertEqual(any(row['name'] == 'conduitd test' for row in rows), conduitd)
+                    if conduitd:
+                        self.assertEqual(self.row('conduitd test')['selection'],
+                                         dict(filter='rdeps(fixture)', members=['fixture']))
+                        self.assertIn(path + ' reaching fixture', self.row('conduitd test')['reason'])
                     else:
-                        self.assertEqual(self.row('conduitd')['why'], BASE_ENGINE_WHY)
-                        self.assertIsNone(self.row('conduitd')['command'])
-                        self.assertIsNone(self.row('conduitd')['directory'])
-                    if not expected:
-                        self.assertEqual(self.row('rust unreached')['why'], gate.UNREACHED_WHY
-                                         + 'packages/e, packages/f, packages/g, packages/h')
-                (self.root / path).unlink()
+                        self.assertEqual(self.row('conduitd')['why'], BASE_CONDUITD_WHY)
+                    change.unlink()
             self.assertEqual(self.invoke('--all')[0], 0)
             rows = [row for row in self.record()['gates'] if row['name'].startswith('rust packages/')
                     or row['name'].startswith('conduitd ')]
-            self.assertEqual(len(rows), 15)
+            self.assertEqual(len(rows), 16)
             self.assertTrue(all(row['reason'] == '--all was given' for row in rows))
-            self.assertNotIn('rust unreached', [row['name'] for row in self.record()['gates']])
-            self.fake.dependencies['conduitd'] = [('packages/e', 'build')]
-            self.write('packages/e/src/lib.rs', '// changed\n')
-            self.assertEqual(self.invoke()[0], 0)
-            self.assertEqual(self.row('conduitd test')['reason'],
-                             'it depends by path on packages/e, which the branch changes')
 
-    def test_engine_paths_take_a_new_read_with_no_edit(self):
-        package = 'packages/new-reader-fixture'
-        self.crates(package)
-        test_path = 'conduitd/crates/shell/tests/new_reader.rs'
-        source = self.write(test_path, 'fn read(root: &std::path::Path) {\n'
-                            '    let _ = root.join("packages").join("new-reader-fixture");\n'
-                            '}\n')
-        self.commit()
-        self.git('branch', '-f', 'base', 'HEAD')
-
-        change = self.write(package + '/README.md', 'changed\n')
-        self.assertEqual(self.invoke()[0], 0)
-        self.assertEqual(self.row('conduitd test')['reason'],
-                         'the branch changes 1 paths under ' + package + '/')
-
-        change.unlink()
-        source.unlink()
-        self.commit()
-        self.git('branch', '-f', 'base', 'HEAD')
-        self.write(package + '/README.md', 'changed\n')
-        self.assertEqual(self.invoke()[0], 0)
-        self.assertEqual(self.row('conduitd')['why'], BASE_ENGINE_WHY)
-
-        for literal in (
-            f'r#"../../{package}/README.md"#',
-            r'"packages\x2fnew-reader-fixture"',
-            r'"packages\u{2_f}new-reader-fixture"',
-            '"packages/\\\n        new-reader-fixture"',
-        ):
-            with self.subTest(literal=literal):
-                self.write(test_path, 'fn read(root: &std::path::Path) {\n'
-                           f'    let _ = root.join({literal});\n'
-                           '}\n')
+    def test_member_selection_and_workspace_rows(self):
+        self.fake.members = [gate.WorkspaceMember('z-reader', 'conduitd/crates/z', ('spec/',)),
+                             gate.WorkspaceMember('a-reader', 'conduitd/crates/a', ('spec/',))]
+        for path, expected in (
+            ('conduitd/crates/z/src/lib.rs', 'rdeps(z-reader)'),
+            ('spec/data.yaml', 'rdeps(a-reader) | rdeps(z-reader)'),
+            ('conduitd/Cargo.toml', 'all'), ('conduitd/Cargo.lock', 'all'),
+            ('conduitd/rust-toolchain.toml', 'all'), ('conduitd/.config/other.toml', 'all'),
+            ('conduitd/README.md', None), ('conduitd/AGENTS.md', None),
+            ('conduitd/.part.yaml', None), ('conduitd/changes/change.md', None)):
+            with self.subTest(path=path):
+                change = self.write(path, 'changed\n')
+                self.fake.calls.clear()
                 self.assertEqual(self.invoke()[0], 0)
-                self.assertEqual(self.row('conduitd test')['reason'],
-                                 'the branch changes 2 paths under conduitd/, ' + package + '/')
+                calls = [call['args'] for call in self.fake.calls if call['cwd'] == self.root / 'conduitd']
+                if expected is None:
+                    self.assertFalse(calls)
+                    self.assertEqual(self.row('conduitd')['result'], 'NOT RUN')
+                    self.assertIn('conduitd/crates/a/', self.row('conduitd')['why'])
+                else:
+                    row = self.row('conduitd test')
+                    self.assertEqual(row['selection']['filter'], expected)
+                    run = next(args for args in calls if args[1:3] == ['nextest', 'run'])
+                    self.assertIn('--workspace', run)
+                    self.assertNotIn('-p', run)
+                    self.assertEqual(run[-2:], ['-E', expected] if expected != 'all' else ['--profile', 'gate'])
+                    self.assertEqual([row['name'] for row in self.record()['gates']
+                                      if row.get('directory') == 'conduitd'],
+                                     ['conduitd fmt', 'conduitd clippy', 'conduitd test', 'conduitd doctest'])
+                change.unlink()
 
-        self.assertEqual(list(gate.rust_string_literals(r'"a\\b\"c\n\t\r\0"', test_path)),
-                         ['a\\b"c\n\t\r\0'])
-        self.write(test_path, '\n' + r'const PATH: &str = "packages\qnew-reader-fixture";' + '\n')
-        self.assertEqual(self.invoke()[0], 1)
-        self.assertEqual(self.row('rust discovery')['why'],
-                         f'{test_path}:2: cannot decode Rust string escape')
-        self.assertEqual(self.row('rust and conduitd')['why'], gate.RUST_WHY)
-
-    def test_engine_read_fallback_uses_package_root_and_ignores_experiments(self):
-        source = 'conduitd/tests/data_reads.rs'
-        package = 'packages/data-fixture'
-        experiment = 'experiments/data-fixture/nested'
-        self.write(package + '/nested/data.txt', 'package data\n')
-        self.write(experiment + '/data.txt', 'experiment data\n')
-        self.write(source, f'const PACKAGE: &str = "{package}/nested/data.txt";\n'
-                           f'const EXPERIMENT: &str = "{experiment}/data.txt";\n')
-        prefixes = gate.engine_paths(self.root, {}, [source])
-        self.assertEqual(prefixes, gate.ENGINE_ROOTS + (package + '/',))
-
-    def test_engine_discovery_skips_a_removed_source_and_fails_on_a_dangling_symlink(self):
-        relative = 'conduitd/tests/source_read.rs'
-        source = self.write(relative, 'fn read() {}\n')
-        self.commit()
-        self.git('branch', '-f', 'base', 'HEAD')
-        source.unlink()
+    def test_declared_reads_follow_transitive_path_dependencies(self):
+        self.crates('packages/read', 'packages/middle', 'packages/leaf')
+        self.fake.members = [gate.WorkspaceMember('reader', 'conduitd/crates/reader', ('packages/read/',))]
+        self.fake.dependencies = {'packages/read': [('packages/middle', None)],
+                                  'packages/middle': [('packages/leaf', 'dev')]}
+        self.write('packages/leaf/src/lib.rs', '// changed\n')
         self.assertEqual(self.invoke()[0], 0)
-        self.assertEqual(self.row('rust discovery')['result'], 'PASS')
+        self.assertEqual(self.row('conduitd test')['selection'], dict(filter='rdeps(reader)', members=['reader']))
+        self.assertIn('packages/leaf/src/lib.rs reaching reader', self.row('conduitd test')['reason'])
 
-        source.symlink_to('missing.rs')
-        self.assertEqual(self.invoke()[0], 1)
-        self.assertEqual(self.row('rust discovery')['why'], f'could not read conduitd source: {relative}')
-        self.assertEqual(self.row('rust and conduitd')['why'], gate.RUST_WHY)
+    def test_declared_reads_short_row_guards_member_changes_only(self):
+        name = 'test_declared_reads_agree_with_the_sources'
+        for path, expected in (('conduitd/src/lib.rs', True), ('docs/x.md', False)):
+            with self.subTest(path=path):
+                change = self.write(path, 'changed\n')
+                self.fake.calls.clear()
+                self.assertEqual(self.invoke()[0], 0)
+                self.assertEqual(self.row('tool tests')['result'], 'NOT RUN')
+                rows = [row for row in self.record()['gates'] if row['name'] == name]
+                self.assertEqual(len(rows), int(expected))
+                tests = [call['args'] for call in self.fake.calls if call['args'][1:3] == ['-m', 'unittest']]
+                self.assertEqual(tests, [[sys.executable, '-m', 'unittest',
+                    'tools.tests.test_gate.ConduitdPathTests.' + name]] if expected else [])
+                change.unlink()
+        self.write('conduitd/src/lib.rs', 'changed\n')
+        self.write('tools/x.py', 'changed\n')
+        self.assertEqual(self.invoke()[0], 0)
+        self.assertEqual(self.row('tool tests')['result'], 'PASS')
+        self.assertNotIn(name, [row['name'] for row in self.record()['gates']])
+
+    def test_path_scanner_decodes_rust_literals_and_rejects_bad_escapes(self):
+        source = 'conduitd/src/source.rs'
+        self.write('packages/data/nested/data.txt', 'fixture\n')
+        for literal in (r'r#"../../packages/data/nested/data.txt"#',
+                        r'"packages\x2fdata/nested/data.txt"',
+                        r'"packages\u{2_f}data/nested/data.txt"'):
+            self.write(source, 'const PATH: &str = ' + literal + ';\n')
+            self.assertEqual(gate.source_reads(self.root, FIXTURE_MEMBER, [source]),
+                             ('packages/data/nested/data.txt',))
+        self.write(source, '\n' + r'const PATH: &str = "packages\qdata";' + '\n')
+        with self.assertRaisesRegex(gate.DiscoveryError, 'cannot decode Rust string escape'):
+            gate.source_reads(self.root, FIXTURE_MEMBER, [source])
 
     def test_each_kind_of_directory_gets_ci_commands_and_environment(self):
         self.crates('packages/p', 'experiments/e', 'experiments/005-macos-keychain', 'packages/skipped',
@@ -1930,11 +2062,13 @@ class GateTests(unittest.TestCase):
                   ['cargo', 'test', '--release']]
         for directory, commands in (('packages/p', triple), ('experiments/e', []),
                                     ('experiments/005-macos-keychain', []),
-                                    ('packages/skipped', [triple[0]]), ('conduitd', triple)):
+                                    ('packages/skipped', [triple[0]]), ('conduitd', [*triple[:2], ['cargo', 'nextest', '--version'],
+                                        ['cargo', 'nextest', 'run', '--release', '--workspace', '--profile', 'gate'],
+                                        ['cargo', 'test', '--release', '--doc', '--workspace']])):
             self.assertEqual([call['args'] for call in checks if call['cwd'] == self.root / directory], commands)
-        self.assertTrue(all(call['timeout'] == 180 * 60 for call in checks))
+        self.assertTrue(all(call['timeout'] == (300 if call['args'][1:] == ['nextest', '--version'] else 180 * 60) for call in checks))
         for call in cargo_calls:
-            for name, value in dict(CARGO_NET_OFFLINE='true', RUSTUP_AUTO_INSTALL='0',
+            for name, value in dict(CARGO_NET_OFFLINE='true', RUSTUP_AUTO_INSTALL='0', CARGO_INCREMENTAL='1',
                                     CARGO_TERM_COLOR='never', CARGO_BUILD_JOBS='5').items():
                 self.assertEqual(call['env'][name], value)
             if call['args'][1] == 'test':
@@ -1942,9 +2076,9 @@ class GateTests(unittest.TestCase):
             self.assertFalse(planted.keys() & call['env'].keys())
         self.assertEqual(self.record()['settings'], dict(
             jobs=5, test_threads=3, all=True, target_cache=None, merge_queue=False,
-            one_at_a_time=False, side_jobs=None, side_test_threads=None))
+            one_at_a_time=False, conduitd_test_slots=10))
         self.assertEqual(self.record()['environment']['set'],
-                         dict(CARGO_NET_OFFLINE='true', RUSTUP_AUTO_INSTALL='0', CARGO_TERM_COLOR='never',
+                         dict(CARGO_NET_OFFLINE='true', RUSTUP_AUTO_INSTALL='0', CARGO_INCREMENTAL='1', CARGO_TERM_COLOR='never',
                               CARGO_BUILD_JOBS='5', RUST_TEST_THREADS='3'))
         self.assert_private(output + error + self.logs() + self.record_path().read_text(), *planted.values())
         self.assertIn('RUST_TEST_THREADS=3 cargo test --release in packages/p', output)
@@ -1969,12 +2103,257 @@ class GateTests(unittest.TestCase):
         code, output, _ = self.invoke('--all')
         self.assertEqual(code, 1)
         self.assertEqual(self.row('rust packages/p clippy')['result'], 'FAIL')
-        self.assertEqual(self.row('conduitd test')['why'], gate.timeout_words(180))
+        self.assertEqual(self.row('conduitd doctest')['why'], gate.timeout_words(180))
         self.assertIn('ended after 180 minutes, with its process group', output)
         for args in (('--jobs', '0'), ('--test-threads', 'x')):
             with self.subTest(args=args), self.assertRaises(SystemExit) as stopped:
                 self.invoke(*args)
             self.assertEqual(stopped.exception.code, 2)
+
+    def nextest_fixture(self):
+        self.write(gate.NEXTEST_CONFIG, (REPOSITORY / gate.NEXTEST_CONFIG).read_text())
+        return ('--all', '--test-threads', '3')
+
+    def test_conduitd_runner_nextest_and_doctest(self):
+        self.crates('packages/a')
+        nextest = self.nextest_fixture()
+        cache = self.parent / 'cache'
+        for cached in (False, True):
+            with self.subTest(cached=cached):
+                self.fake.calls.clear()
+                cache_options = ('--target-cache', str(cache)) if cached else ()
+                with mock.patch.dict(os.environ, RUST_TEST_THREADS='17', CONDUIT_VECTOR_THREADS='5'):
+                    code, output, _ = self.invoke(*nextest, *cache_options)
+                self.assertEqual(code, 0)
+                settings = self.record()['settings']
+                self.assertEqual(settings['conduitd_test_slots'], 10)
+                self.assertIn("Conduitd runner: nextest's gate profile uses 10 test slots. "
+                              "Conduitd doctests run under cargo test.", output)
+                conduitd = [call for call in self.fake.calls if call['cwd'] == self.root / 'conduitd'
+                          and call['args'][1] in ('nextest', 'test')]
+                target = ['--target-dir', str(cache / 'conduitd')] if cached else []
+                self.assertEqual([call['args'] for call in conduitd], [
+                    ['cargo', 'nextest', '--version'],
+                    ['cargo', 'nextest', 'run', *target, '--release', '--workspace', '--profile', 'gate'],
+                    ['cargo', 'test', *target, '--release', '--doc', '--workspace'],
+                ])
+                self.assertNotIn('RUST_TEST_THREADS', conduitd[1]['env'])
+                self.assertEqual(conduitd[1]['env']['CONDUIT_VECTOR_THREADS'], '4')
+                self.assertEqual(conduitd[2]['env']['RUST_TEST_THREADS'], '3')
+                self.assertEqual(conduitd[1]['env'].get('CONDUIT_TEST_TARGET_CACHE'),
+                                 str(cache) if cached else None)
+                self.assertNotIn('CONDUIT_TEST_TARGET_CACHE', conduitd[2]['env'])
+                self.assertTrue(self.row('conduitd doctest')['required'])
+                hidden_target = " --target-dir '<target-cache>/conduitd'" if cached else ''
+                cache_assignment = " CONDUIT_TEST_TARGET_CACHE='<target-cache>'" if cached else ''
+                self.assertEqual(self.row('conduitd test')['command'],
+                                 f'CONDUIT_VECTOR_THREADS=4{cache_assignment} cargo nextest run'
+                                 f'{hidden_target} --release --workspace --profile gate')
+                self.assertEqual(self.row('conduitd doctest')['command'],
+                                 f'RUST_TEST_THREADS=3 cargo test{hidden_target} --release --doc --workspace')
+
+    def test_conduitd_runner_plan_lists_both_without_running_them(self):
+        options = self.nextest_fixture()
+        cache = self.parent / 'cache'
+        code, output, _ = self.invoke('--plan', *options, '--target-cache', str(cache))
+        self.assertEqual(code, 0)
+        self.assertIn("Conduitd runner: nextest's gate profile uses 10 test slots.", output)
+        self.assertIn("WOULD RUN conduitd test: CONDUIT_VECTOR_THREADS=4 "
+                      "CONDUIT_TEST_TARGET_CACHE='<target-cache>' cargo nextest run "
+                      "--target-dir '<target-cache>/conduitd' --release --workspace --profile gate in conduitd;", output)
+        self.assertIn("WOULD RUN conduitd doctest: RUST_TEST_THREADS=3 cargo test "
+                      "--target-dir '<target-cache>/conduitd' --release --doc --workspace in conduitd;", output)
+        self.assertTrue(all(call['args'][1] in ('locate-project', 'metadata') for call in self.fake.calls))
+        self.assertFalse(cache.exists())
+        self.assertFalse(self.record_path().exists())
+
+    def test_conduitd_runner_fails_closed_on_wrong_or_failed_version(self):
+        options = self.nextest_fixture()
+        pinned, _ = gate.read_nextest_profile(REPOSITORY)
+        wrong = '0.0.0' if pinned != '0.0.0' else '0.0.1'
+        for probe, detail in (
+            (gate.CommandResult(18, 'version command failed\n'), 'exit 18'),
+            (gate.CommandResult(0, 'not a version\n'), 'unreadable version'),
+            (gate.CommandResult(0, f'cargo-nextest {wrong} (fixture)\n'), f'found {wrong}'),
+        ):
+            with self.subTest(detail=detail):
+                self.fake.calls.clear()
+                self.fake.responses['nextest-version'] = probe
+                self.assertEqual(self.invoke(*options)[0], 1)
+                self.assertEqual(self.row('conduitd test')['result'], 'FAIL')
+                self.assertEqual(self.row('conduitd test')['why'],
+                                 f'cargo nextest --version: {detail}, pinned {pinned}')
+                attempts = [call['args'][2:] for call in self.fake.calls if call['args'][1] == 'nextest']
+                self.assertEqual(attempts, [['--version']])
+
+    def test_conduitd_runner_checks_the_version_before_private_name_redaction(self):
+        options = self.nextest_fixture()
+        overlap = 'est ' + gate.read_nextest_profile(REPOSITORY)[0]
+        names = self.names_file(overlap)
+        probe_logs = []
+
+        def inspect(call):
+            if call['args'][1:3] == ['nextest', 'run']:
+                probe_logs.append(call['log'].read_text())
+
+        self.fake.inspect = inspect
+        code, output, error = self.invoke(*options, '--private-names-file', str(names))
+        row = self.row('conduitd test')
+        self.assertEqual(code, 0, row['why'])
+        self.assertEqual(row['result'], 'PASS')
+        self.assertEqual(probe_logs, ['cargo-next[redacted] (fixture)\n'])
+        self.assert_private(output + error + self.record_path().read_text() + self.logs(), overlap)
+
+    def test_conduitd_runner_scrubs_nextest_variables(self):
+        nextest = self.nextest_fixture()
+        self.add_commit()
+        planted = dict(NEXTEST_PROFILE='fixture-profile', NEXTEST_RETRIES='41', NEXTEST_TEST_THREADS='7')
+        for options in (('--all',), nextest):
+            with self.subTest(runner=options):
+                self.fake.calls.clear()
+                with mock.patch.dict(os.environ, planted):
+                    code, output, _ = self.invoke(*options, installed='gitleaks')
+                self.assertEqual(code, 0)
+                line = next(line for line in output.splitlines() if line.startswith('Environment:'))
+                for name in planted:
+                    self.assertIn(name, line)
+                    self.assertIn(name, self.record()['environment']['removed'])
+                self.assertTrue(self.fake.calls)
+                for call in self.fake.calls:
+                    self.assertFalse(planted.keys() & call['env'].keys())
+
+    def test_conduitd_runner_keeps_cache_preparation_and_doctest_order_under_merge_queue(self):
+        self.crates('packages/warm')
+        options = self.nextest_fixture()
+        cache = self.parent / 'cache'
+        fingerprint = cache / 'packages-warm/release/.fingerprint/warm-123'
+        fingerprint.mkdir(parents=True)
+        nextest_finished = threading.Event()
+        fake = self.fake
+
+        def run(args, **kwargs):
+            if args[1:3] == ['nextest', 'run']:
+                self.assertFalse(fingerprint.exists())
+                result = fake(args, **kwargs)
+                nextest_finished.set()
+                return result
+            if args[1] == 'test':
+                self.assertFalse(fingerprint.exists())
+                if '--doc' in args:
+                    self.assertTrue(nextest_finished.is_set())
+            return fake(args, **kwargs)
+
+        self.fake = run
+        self.assertEqual(self.invoke(*options, '--merge-queue', '--target-cache', str(cache))[0], 0)
+        self.assertEqual(self.row('conduitd test')['result'], 'PASS')
+        self.assertEqual(self.row('conduitd doctest')['result'], 'PASS')
+        self.assertFalse((cache / 'gate.lock').exists())
+
+    def test_nextest_report_copies_times_counts_and_selection(self):
+        self.fake.responses['nextest'] = gate.CommandResult(100,
+            'Summary [4s] 25 tests run: 23 passed, 2 failed, 9 skipped\n')
+        fixture = '<testsuites time="4"><testsuite name="fixture::binary">' + ''.join(
+            f'<testcase name="test-{index:02d}" time="{index / 100}">'
+            + ('<failure/>' if index == 25 else '<error/>' if index == 24 else '') + '</testcase>'
+            for index in range(1, 26)) + '</testsuite></testsuites>'
+        for cached in (False, True):
+            with self.subTest(cached=cached):
+                cache = self.parent / 'cache'
+                target = cache / 'conduitd' if cached else self.root / 'conduitd' / 'target'
+
+                def report(call):
+                    if call['args'][1:3] == ['nextest', 'run']:
+                        file = target / 'nextest/gate/junit.xml'
+                        file.parent.mkdir(parents=True, exist_ok=True)
+                        file.write_text(fixture)
+
+                self.fake.inspect = report
+                ticks = iter(range(0, 10000, 10))
+                with mock.patch.object(gate.time, 'monotonic', side_effect=lambda: next(ticks)):
+                    code, _, _ = self.invoke('--all', *(['--target-cache', str(cache)] if cached else []))
+                self.assertEqual(code, 1)
+                row = self.row('conduitd test')
+                self.assertEqual(row['result'], 'FAIL')
+                self.assertEqual(row['tests'], dict(run=25, passed=23, failed=2, skipped=9))
+                self.assertEqual(row['run_seconds'], 4)
+                self.assertEqual(row['build_seconds'], row['seconds'] - 4)
+                self.assertEqual(row['selection'], dict(filter='all', members=['fixture']))
+                self.assertEqual(len(row['slowest']), 20)
+                self.assertEqual(row['slowest'][0], dict(test='fixture::binary::test-25', seconds=0.25))
+                self.assertEqual(row['slowest'][-1]['test'], 'fixture::binary::test-06')
+                self.assertEqual(row['junit'], row['log'].removesuffix('.log') + '.junit.xml')
+                self.assertEqual(gate.ET.tostring(gate.ET.parse(self.root / row['junit']).getroot()),
+                                 gate.ET.tostring(gate.ET.fromstring(fixture)))
+                self.assertIsNone(row['partial'])
+
+    def test_nextest_report_redacts_xml_and_record_strings_like_row_logs(self):
+        private = 'planted-person&place'
+        names = self.names_file(private)
+        cache = self.parent / 'planted-cache'
+        message = f'failure at {cache}/conduitd for {private.upper()}'
+        self.fake.responses['nextest'] = gate.CommandResult(100,
+            message + '\nSummary [1s] 1 test run: 0 passed, 1 failed\n')
+
+        def report(call):
+            if call['args'][1:3] == ['nextest', 'run']:
+                document = gate.ET.Element('testsuites', time='1')
+                suite = gate.ET.SubElement(document, 'testsuite', name=private)
+                case = gate.ET.SubElement(suite, 'testcase', name=private.upper(),
+                                          classname=private, file=str(cache / 'fixture.rs'), time='1')
+                failure = gate.ET.SubElement(case, 'failure', message=message)
+                failure.text = message
+                failure.tail = message
+                gate.ET.SubElement(case, 'system-out').text = message
+                destination = cache / 'conduitd/nextest/gate/junit.xml'
+                destination.parent.mkdir(parents=True, exist_ok=True)
+                gate.ET.ElementTree(document).write(destination, encoding='utf-8')
+
+        self.fake.inspect = report
+        code, output, error = self.invoke('--all', '--target-cache', str(cache),
+                                          '--private-names-file', str(names))
+        self.assertEqual(code, 1)
+        row = self.row('conduitd test')
+        persisted = self.root / row['junit']
+        self.assert_private(output + error + self.record_path().read_text() + self.logs()
+                            + persisted.read_text(), private, private.upper())
+        self.assertNotIn(str(cache), json.dumps(row) + (self.root / row['log']).read_text()
+                         + persisted.read_text())
+        document = gate.ET.parse(persisted).getroot()
+        case = document.find('testsuite/testcase')
+        redacted = 'failure at <target-cache>/conduitd for [redacted]'
+        self.assertEqual(document.find('testsuite').get('name'), '[redacted]')
+        self.assertEqual(case.get('name'), '[redacted]')
+        self.assertEqual(case.get('classname'), '[redacted]')
+        self.assertEqual(case.get('file'), '<target-cache>/fixture.rs')
+        self.assertEqual(case.find('failure').get('message'), redacted)
+        self.assertEqual(case.find('failure').text, redacted)
+        self.assertEqual(case.find('failure').tail, redacted)
+        self.assertEqual(case.find('system-out').text, redacted)
+        self.assertIn(redacted, (self.root / row['log']).read_text())
+        self.assertEqual(row['slowest'], [dict(test='[redacted]::[redacted]', seconds=1)])
+        self.assertEqual(row['tests'], dict(run=1, passed=0, failed=1, skipped=0))
+        self.assertIsNone(row['partial'])
+
+    def test_missing_nextest_report_keeps_result_and_cannot_use_stale_times(self):
+        stale = self.write('conduitd/target/nextest/gate/junit.xml', '<testsuites time="999"/>')
+        self.assertEqual(self.invoke('--all')[0], 0)
+        row = self.row('conduitd test')
+        self.assertEqual(row['result'], 'PASS')
+        self.assertIn('JUnit file missing', row['partial'])
+        self.assertNotIn('run_seconds', row)
+        self.assertFalse(stale.exists())
+
+    def test_memory_in_record_at_start_and_end(self):
+        for available in (True, False):
+            samples = ([dict(total_bytes=4096, available_bytes=2048, swap_used_bytes=0),
+                        dict(total_bytes=4096, available_bytes=1024, swap_used_bytes=512)]
+                       if available else [dict(total_bytes=None, available_bytes=None, swap_used_bytes=None)] * 2)
+            with mock.patch.object(gate, 'memory_sample', side_effect=samples):
+                self.assertEqual(self.invoke()[0], 0)
+            self.assertEqual(self.record()['memory'], dict(
+                total_bytes=samples[0]['total_bytes'],
+                start={key: samples[0][key] for key in ('available_bytes', 'swap_used_bytes')},
+                end={key: samples[1][key] for key in ('available_bytes', 'swap_used_bytes')}))
 
     def test_target_cache_commands_and_redaction(self):
         self.crates('packages/a')
@@ -2009,7 +2388,8 @@ class GateTests(unittest.TestCase):
                             if call['cwd'] == self.root / directory and call['args'][1] == subcommand)
                 command = self.row(f'{prefix} {subcommand}')['command']
                 if directory == 'packages/a' and subcommand == 'test':
-                    self.assertEqual(call['args'], ['cargo', 'test', '--release'])
+                    self.assertEqual(call['args'], ['cargo', 'test', '--release', '--doc', '--workspace']
+                             if call['cwd'] == self.root / 'conduitd' else ['cargo', 'test', '--release'])
                     self.assertEqual(call['env']['CARGO_TARGET_DIR'], str(cache / 'packages-a'))
                     self.assertIn("CARGO_TARGET_DIR='<target-cache>/packages-a'", command)
                 elif subcommand == 'fmt':
@@ -2027,9 +2407,9 @@ class GateTests(unittest.TestCase):
         self.assertIn('checked in <target-cache>', self.logs())
         self.assert_private(output + error + self.record_path().read_text() + self.logs(), cache)
 
-    def test_target_cache_engine_command_and_redaction(self):
+    def test_target_cache_conduitd_command_and_redaction(self):
         self.crates('packages/a', 'packages/example')
-        cache = self.parent / 'planted-engine-cache'
+        cache = self.parent / 'planted-conduitd-cache'
         names = self.names_file(cache.name)
         options = ('--all', '--target-cache', str(cache))
         displays = (((), str(cache)), (('--private-names-file', str(names)),
@@ -2050,9 +2430,9 @@ class GateTests(unittest.TestCase):
                 self.assertFalse(cache.exists())
                 self.assertFalse(self.record_path().exists())
                 assert_cache_header(plan, error, shown)
-                engine_line = next(line for line in plan.splitlines()
+                conduitd_line = next(line for line in plan.splitlines()
                                    if line.startswith('WOULD RUN conduitd test:'))
-                self.assertIn(assignment, engine_line)
+                self.assertIn(assignment, conduitd_line)
 
         self.fake.responses['test'] = gate.CommandResult(0, f'checked in {cache}\n')
         for flags, shown in displays:
@@ -2069,14 +2449,14 @@ class GateTests(unittest.TestCase):
                 self.assertIn('checked in <target-cache>', self.logs())
                 self.assertIn(assignment, self.row('conduitd test')['command'])
                 self.assertIn(assignment, error)
-                engine_calls = [call for call in self.fake.calls
-                                if call['cwd'] == self.root / 'conduitd' and call['args'][1] == 'test']
-                self.assertEqual(len(engine_calls), 1)
+                conduitd_calls = [call for call in self.fake.calls
+                                if call['cwd'] == self.root / 'conduitd' and call['args'][1:3] == ['nextest', 'run']]
+                self.assertEqual(len(conduitd_calls), 1)
                 for call in self.fake.calls:
                     self.assertEqual(call['env'].get('CONDUIT_TEST_TARGET_CACHE'),
-                                     str(cache) if call is engine_calls[0] else None)
+                                     str(cache) if call['cwd'] == self.root / 'conduitd' and call['args'][1] == 'nextest' else None)
 
-    def test_target_cache_engine_prepares_discovered_directories_once(self):
+    def test_target_cache_conduitd_prepares_discovered_directories_once(self):
         self.crates('packages/a', 'packages/b', 'packages/c', 'packages/demo/stub')
         self.write('packages/a/README.md', 'changed\n')
         self.write('conduitd/src/lib.rs', 'changed\n')
@@ -2100,7 +2480,7 @@ class GateTests(unittest.TestCase):
             if call['cwd'] == self.root / 'packages/a' and call['args'][1] == 'clippy':
                 self.assertFalse(first.exists())
                 first.mkdir()
-            if call['cwd'] == self.root / 'conduitd' and call['args'][1] == 'test':
+            if call['cwd'] == self.root / 'conduitd' and call['args'][1:3] == ['nextest', 'run']:
                 self.assertTrue(first.is_dir(), 'the earlier package row prepared its cache')
                 self.assertTrue(kept.is_dir(), 'the registry fingerprint should remain')
                 self.assertFalse(any(path.exists() for path in stale),
@@ -2114,7 +2494,7 @@ class GateTests(unittest.TestCase):
             self.assertEqual(probes.count(directory), 1)
         self.assertNotIn('packages/c', probes)
 
-    def test_target_cache_engine_preparation_fails_closed(self):
+    def test_target_cache_conduitd_preparation_fails_closed(self):
         self.crates('packages/b')
         self.write('conduitd/src/lib.rs', 'changed\n')
         cache = self.parent / 'cache'
@@ -2134,10 +2514,10 @@ class GateTests(unittest.TestCase):
         self.assertEqual(row['result'], 'FAIL')
         self.assertIn('packages/b', row['why'])
         self.assertIn('cached path metadata: exit 9', row['why'])
-        self.assertFalse(any(call['args'][1] == 'test' for call in fake.calls))
+        self.assertFalse(any(call['args'][1:3] == ['nextest', 'run'] for call in fake.calls))
         self.assertFalse((cache / 'gate.lock').exists())
 
-    def test_target_cache_engine_scrubs_caller_value(self):
+    def test_target_cache_conduitd_scrubs_caller_value(self):
         self.crates('packages/a')
         variable = 'CONDUIT_TEST_TARGET_CACHE'
         planted = str(self.parent / 'unprepared-cache')
@@ -2154,45 +2534,32 @@ class GateTests(unittest.TestCase):
                 self.assertIn(variable, self.record()['environment']['removed'])
                 for call in self.fake.calls:
                     value = (options[1] if options and call['cwd'] == self.root / 'conduitd'
-                             and call['args'][1] == 'test' else None)
+                             and call['args'][1] == 'nextest' else None)
                     self.assertEqual(call['env'].get(variable), value)
 
-    def test_target_cache_engine_prepares_before_merge_queue_companions(self):
+    def test_target_cache_preparation_finishes_before_nextest(self):
         self.crates('packages/overlap', 'packages/cold')
-        for directory in ('conduitd', 'packages/cold'):
-            self.write(directory + '/src/lib.rs', 'changed\n')
+        self.write('conduitd/src/lib.rs', 'changed\n')
+        self.write('packages/cold/src/lib.rs', 'changed\n')
         cache = self.parent / 'cache'
         stale = cache / 'packages-overlap/release/.fingerprint/overlap-123'
         stale.mkdir(parents=True)
-        companion_started = threading.Event()
-        preparation_paused = threading.Event()
-        seen = []
+        package_finished = threading.Event()
+        fake = self.fake
 
-        def inspect(call):
-            args = call['args']
-            directory = call['cwd'].relative_to(self.root).as_posix()
-            if (directory == 'packages/overlap' and args[1] == 'metadata'
-                    and '--filter-platform' in args):
-                self.assertTrue(stale.is_dir())
-                preparation_paused.set()
-                self.assertFalse(companion_started.wait(0.5),
-                                 'a companion started while engine cache preparation was paused')
-            if args[1:3] == ['-m', 'unittest'] or (args[1] == 'test' and directory != 'conduitd'):
-                companion_started.set()
-            if args[1] == 'test':
-                seen.append(stale.exists())
-        self.fake.inspect = inspect
-        code, _, error = self.invoke('--merge-queue', '--target-cache', str(cache))
-        self.assertEqual(code, 0)
-        self.assertTrue(preparation_paused.is_set())
-        self.assertTrue(companion_started.is_set())
-        commands = [line for line in error.splitlines()
-                    if line.startswith('running conduitd test:')]
-        prepare = next(index for index, line in enumerate(commands) if 'cargo metadata ' in line)
-        run = next(index for index, line in enumerate(commands) if ' cargo test ' in line)
-        self.assertLess(prepare, run)
-        self.assertEqual(seen, [False, False])
-        probes = [call['cwd'].relative_to(self.root).as_posix() for call in self.fake.calls
+        def run(args, **kwargs):
+            if kwargs['cwd'] == self.root / 'packages/cold' and args[1] == 'test':
+                result = fake(args, **kwargs)
+                package_finished.set()
+                return result
+            if args[1:3] == ['nextest', 'run']:
+                self.assertTrue(package_finished.is_set())
+                self.assertFalse(stale.exists())
+            return fake(args, **kwargs)
+
+        self.fake = run
+        self.assertEqual(self.invoke('--merge-queue', '--target-cache', str(cache))[0], 0)
+        probes = [call['cwd'].relative_to(self.root).as_posix() for call in fake.calls
                   if call['args'] == ['rustc', '-vV']]
         self.assertEqual(probes.count('packages/overlap'), 1)
         self.assertEqual(probes.count('packages/cold'), 1)
@@ -2248,7 +2615,8 @@ class GateTests(unittest.TestCase):
         tests = [call for call in self.fake.calls if call['args'][1] == 'test']
         self.assertEqual(len(tests), 2)
         for call in tests:
-            self.assertEqual(call['args'], ['cargo', 'test', '--release'])
+            self.assertEqual(call['args'], ['cargo', 'test', '--release', '--doc', '--workspace']
+                             if call['cwd'] == self.root / 'conduitd' else ['cargo', 'test', '--release'])
             self.assertEqual(call['env']['CARGO_TARGET_DIR'], 'planted-target')
 
     def test_target_cache_invalidates_transitive_path_fingerprints_once(self):
@@ -2283,7 +2651,7 @@ class GateTests(unittest.TestCase):
     def test_target_cache_invalidates_crates_outside_workspace_membership(self):
         self.crates('packages/a')
         self.write('packages/a/README.md', 'changed\n')
-        # The engine workspace metadata lists neither excluded crate. A direct edge names
+        # The conduitd workspace metadata lists neither excluded crate. A direct edge names
         # probe-b, but only the package's resolved metadata contains its dependency probe-c.
         self.fake.dependencies['packages/a'] = [('conduitd/probe-b', None)]
         self.fake.resolved_packages['packages/a'] = [
@@ -2474,10 +2842,12 @@ class GateTests(unittest.TestCase):
         self.assertFalse((cache / 'gate.lock').exists())
 
     def test_tool_tests_run_for_their_inputs_and_all(self):
+        self.assertTrue(gate.tool_tests_reached([os.fsencode(gate.NEXTEST_CONFIG)]))
         for path, reached in (('tools/x.py', True), ('.github/workflows/other.yml', True),
                               ('packages/p/src/x.rs', True), ('packages/p/Cargo.toml', True),
                               ('packages/p/Cargo.lock', True), ('experiments/e/src/x.rs', False),
                               ('experiments/e/Cargo.toml', False), ('experiments/e/Cargo.lock', False),
+                              ('conduitd/.config/extra.toml', False),
                               ('docs/x.md', False), ('packages/p/README.md', False),
                               ('conduitd/src/x.rs', False), ('spec/x.yaml', False), (None, True)):
             with self.subTest(path=path):
@@ -2489,7 +2859,7 @@ class GateTests(unittest.TestCase):
                 self.assertEqual(row['required'], reached)
                 self.assertEqual(row['result'], 'PASS' if reached else 'NOT RUN')
                 self.assertEqual(row['command'], 'python3 -m unittest discover -s tools/tests')
-                self.assertEqual(any(call['args'][1:3] == ['-m', 'unittest']
+                self.assertEqual(any(call['args'][1:4] == ['-m', 'unittest', 'discover']
                                      for call in self.fake.calls), reached)
                 if not reached:
                     self.assertEqual(row['why'], gate.TOOL_TESTS_WHY)
@@ -2507,12 +2877,16 @@ class GateTests(unittest.TestCase):
         return ['tool tests', *[f'{directory} {verb}'
                                for directory in ('rust packages/provider-file',
                                                  'rust packages/provider-keychain', 'conduitd')
-                               for verb in ('fmt', 'clippy', 'test')]]
+                               for verb in ('fmt', 'clippy', 'test')], 'conduitd doctest']
 
     def queue_call(self, call):
         args = call['args']
         if args[1:3] == ['-m', 'unittest']:
             return 'tool tests'
+        if args[1:3] == ['nextest', 'run']:
+            return 'conduitd test'
+        if args[1] == 'test' and '--doc' in args:
+            return 'conduitd doctest'
         if args[1] in ('fmt', 'clippy', 'test'):
             directory = call['cwd'].relative_to(self.root).as_posix()
             return (directory if directory == 'conduitd' else 'rust ' + directory) + ' ' + args[1]
@@ -2545,7 +2919,7 @@ class GateTests(unittest.TestCase):
                 if name in expected:
                     self.assertEqual(kwargs['env']['CARGO_BUILD_JOBS'], '6')
                     self.assertEqual(kwargs['env'].get('RUST_TEST_THREADS'),
-                                     '4' if name.endswith(' test') else None)
+                                     '4' if name.endswith((' test', ' doctest')) and name != 'conduitd test' else None)
                 return fallback()
             finally:
                 active.release()
@@ -2570,7 +2944,7 @@ class GateTests(unittest.TestCase):
         self.assertCountEqual(relevant[len(cheap):], set(original) - set(cheap))
         self.assertEqual(self.record()['settings'], dict(
             jobs=6, test_threads=4, all=False, target_cache=None, merge_queue=True,
-            one_at_a_time=False, side_jobs=3, side_test_threads=2))
+            one_at_a_time=False, conduitd_test_slots=10))
         self.assertIsNone(self.record()['stopped_at'])
 
     def test_merge_queue_stops_at_the_first_required_failure(self):
@@ -2592,12 +2966,6 @@ class GateTests(unittest.TestCase):
                         kwargs['log'].write_text('failed fixture\n')
                         return gate.CommandResult(1, 'failed fixture\n',
                                                   timed_out=failure.endswith(' clippy'))
-                    if failure in ('conduitd test', 'tool tests') and name in (
-                            'conduitd test', 'tool tests', 'rust packages/provider-keychain test'):
-                        kwargs['on_launch']()
-                        self.assertTrue(kwargs['cancel'].event.wait(3))
-                        kwargs['log'].write_text('cancelled fixture\n')
-                        return gate.CommandResult(0, cancelled=True)
                     return fallback()
 
                 self.queue_runner(fail)
@@ -2610,7 +2978,8 @@ class GateTests(unittest.TestCase):
                     self.assertIsNone(row['started'])
                     self.assertNotIn(row['name'], seen)
                 self.assertEqual(self.row(failure)['result'], 'FAIL')
-                self.assertNotIn('rust packages/zzz test', seen)
+                if failure != 'conduitd test':
+                    self.assertNotIn('rust packages/zzz test', seen)
                 if failure not in ('conduitd test', 'tool tests'):
                     self.assertGreater(len(omitted), 0)
                     self.assertNotIn('conduitd test', seen)
@@ -2620,7 +2989,8 @@ class GateTests(unittest.TestCase):
                 self.assertIn('required, not run: none;', output.splitlines()[-1])
                 if failure.endswith(' clippy'):
                     self.assertIn('ended after 180 minutes', self.row(failure)['why'])
-                if failure not in ('conduitd test', 'tool tests'):
+                if failure in ('rust discovery', 'docs', 'rust packages/provider-file fmt',
+                               'rust packages/provider-file clippy'):
                     self.assertFalse(any(name == 'tool tests' for name in seen))
 
     def queue_processes(self, directory, failing=None):
@@ -2640,15 +3010,14 @@ signal.signal(signal.SIGTERM, lambda sig, frame: None)
 print('stand-in running', flush=True)
 if name == failing:
     deadline = time.monotonic() + 3
-    while len(list(root.glob('*.ready'))) < 3 and time.monotonic() < deadline:
+    while len(list(root.glob('*.ready'))) < 2 and time.monotonic() < deadline:
         time.sleep(0.01)
     os.kill(child, signal.SIGTERM)
     os.waitpid(child, 0)
     sys.exit(1)
 os.waitpid(child, 0)
 """)
-        names = {'conduitd test': 'conduitd', 'tool tests': 'tools',
-                 'rust packages/provider-keychain test': 'side'}
+        names = {'tool tests': 'tools', 'rust packages/provider-file test': 'package'}
 
         def stand_in(name, args, kwargs, fallback):
             if name not in names:
@@ -2661,9 +3030,9 @@ os.waitpid(child, 0)
     def test_merge_queue_ends_the_rows_still_running(self):
         self.queue_fixture()
         fake = self.fake
-        for failing in ('conduitd test', 'tool tests'):
+        for failing in ('rust packages/provider-file test', 'tool tests'):
             with self.subTest(failing=failing):
-                directory = self.parent / ('stand-ins-' + failing.replace(' ', '-'))
+                directory = self.parent / ('stand-ins-' + failing.replace(' ', '-').replace('/', '-'))
                 directory.mkdir()
                 names, stand_in = self.queue_processes(directory, failing)
                 self.fake = fake
@@ -2685,7 +3054,9 @@ os.waitpid(child, 0)
                     self.assertIn("with its process group: the merge queue's gate stops at its "
                                   f'first required failure, {failing}; its log is partial', row['why'])
                     self.assertIn('stand-in running', (self.root / row['log']).read_text())
-                self.assertIn('so 2 rows did not run', output.splitlines()[-1])
+                self.assertEqual(self.row('conduitd test')['result'], 'NOT RUN')
+                self.assertIsNone(self.row('conduitd test')['started'])
+                self.assertEqual(self.row('conduitd doctest')['result'], 'NOT RUN')
 
     def test_merge_queue_ends_the_failing_rows_own_group(self):
         self.queue_fixture()
@@ -2734,32 +3105,39 @@ sys.exit(7)
                 except ProcessLookupError:
                     pass
 
-    def test_merge_queue_launches_the_engine_before_its_companions(self):
-        self.queue_fixture()
-        launches = []
-        side_launched = threading.Event()
-        real_popen = subprocess.Popen
-        marker = 'queue-launch-order'
+    def test_all_other_tests_finish_before_nextest_and_doctests_follow(self):
+        original = self.queue_fixture()
+        fake = self.fake
+        for options in ((), ('--merge-queue',)):
+            with self.subTest(options=options):
+                self.fake = fake
+                ended = set()
+                active = set()
+                lock = threading.Lock()
+                other_tests = {name for name in original if name.endswith(' test') and name != 'conduitd test'} | {'tool tests'}
 
-        def observe(args, **kwargs):
-            process = real_popen(args, **kwargs)
-            if marker in args:
-                launches.append(args[-1])
-                if args[-1] == 'tool tests':
-                    side_launched.set()
-            return process
+                def observe(name, args, kwargs, fallback):
+                    if name not in other_tests | {'conduitd test', 'conduitd doctest'}:
+                        return fallback()
+                    with lock:
+                        if name == 'conduitd test':
+                            self.assertTrue(other_tests <= ended)
+                            self.assertFalse(active)
+                        elif name == 'conduitd doctest':
+                            self.assertIn('conduitd test', ended)
+                            self.assertFalse(active)
+                        else:
+                            self.assertNotIn('conduitd test', active)
+                        active.add(name)
+                    result = fallback()
+                    with lock:
+                        active.remove(name)
+                        ended.add(name)
+                    return result
 
-        def stand_in(name, args, kwargs, fallback):
-            if name == 'conduitd test':
-                side_launched.wait(0.5)
-            if name in ('conduitd test', 'tool tests'):
-                return gate.run_command([sys.executable, '-c', 'pass', marker, name], **kwargs)
-            return fallback()
-
-        self.queue_runner(stand_in)
-        with mock.patch.object(gate.subprocess, 'Popen', side_effect=observe):
-            self.assertEqual(self.invoke('--merge-queue')[0], 0)
-        self.assertEqual(launches, ['conduitd test', 'tool tests'])
+                self.queue_runner(observe)
+                self.assertEqual(self.invoke(*options)[0], 0)
+                self.assertIn('conduitd doctest', ended)
 
     def test_merge_queue_cancellation_before_launch_has_no_start_or_log(self):
         self.queue_fixture()
@@ -2767,14 +3145,14 @@ sys.exit(7)
         marker = self.parent / 'side-launched'
 
         def stand_in(name, args, kwargs, fallback):
-            if name == 'conduitd test':
+            if name == 'tool tests':
                 script = ('from pathlib import Path; import sys, time\n'
                           'deadline = time.monotonic() + 3\n'
                           'while not Path(sys.argv[1]).exists() and time.monotonic() < deadline:\n'
                           '    time.sleep(0.01)\n'
                           'sys.exit(7 if Path(sys.argv[1]).exists() else 8)')
                 return gate.run_command([sys.executable, '-c', script, str(ready)], **kwargs)
-            if name == 'tool tests':
+            if name == 'rust packages/provider-file test':
                 ready.touch()
                 self.assertTrue(kwargs['cancel'].event.wait(3))
                 script = 'from pathlib import Path; import sys; Path(sys.argv[1]).touch()'
@@ -2783,14 +3161,14 @@ sys.exit(7)
 
         self.queue_runner(stand_in)
         self.assertEqual(self.invoke('--merge-queue')[0], 1)
-        self.assertEqual(self.row('conduitd test')['exit'], 7)
+        self.assertEqual(self.row('tool tests')['exit'], 7)
         self.assertFalse(marker.exists())
-        row = self.row('tool tests')
+        row = self.row('rust packages/provider-file test')
         self.assertEqual((row['started'], row['seconds'], row['log']), (None, None, None))
         self.assertEqual(row['result'], 'NOT RUN')
         self.assertEqual(row['why'], "not run: the merge queue's gate stops at its first "
-                         "required failure, conduitd test")
-        self.assertEqual(list(self.record_path().parent.glob('logs/*/*tool-tests.log')), [])
+                         "required failure, tool tests")
+        self.assertEqual(list(self.record_path().parent.glob('logs/*/*rust-packages-provider-file-test.log')), [])
 
     def test_merge_queue_keeps_secrets_required_before_a_version_check(self):
         self.add_commit()
@@ -2803,87 +3181,28 @@ sys.exit(7)
         self.assertEqual(row['why'], "not run: the merge queue's gate stops at its first "
                          "required failure, docs")
 
-    def test_merge_queue_runs_test_rows_beside_the_engine_test(self):
-        original = self.queue_fixture()
-        self.write('packages/extra/Cargo.toml', '[package]\nname="extra"\nversion="0.1.0"\n')
-        before = 'rust packages/provider-file test'
-        side = {'tool tests', 'rust packages/provider-keychain test', 'rust packages/extra test'}
-        engine = threading.Event()
-        ended = set()
-        callbacks = {}
-        active = set()
-        largest = []
-        lock = threading.Lock()
-        fake = self.fake
+    def test_merge_queue_before_pool_keeps_two_places_and_full_budget(self):
+        self.queue_fixture()
+        barrier = threading.Barrier(2, timeout=3)
+        pool = {'tool tests', 'rust packages/provider-file test'}
+        seen = set()
 
         def overlap(name, args, kwargs, fallback):
-            if name not in side | {before, 'conduitd test'}:
-                return fallback()
-            kwargs['on_launch']()
-            with lock:
-                callbacks[name] = kwargs['env']
-                active.add(name)
-                largest.append(len(active & side))
-            if name == 'conduitd test':
-                self.assertIn(before, ended)
-                engine.set()
-                deadline = time.monotonic() + 3
-                while not side <= ended and time.monotonic() < deadline:
-                    time.sleep(0.01)
-                self.assertTrue(side <= ended)
-            elif name in side:
-                self.assertTrue(engine.wait(3))
-                self.assertIn('conduitd test', active)
-                time.sleep(0.04)
-            result = fallback()
-            with lock:
-                ended.add(name)
-                active.remove(name)
-            return result
+            if name in pool:
+                kwargs['on_launch']()
+                barrier.wait()
+                seen.add(name)
+            if name and (name.startswith('rust packages/') or name.startswith('conduitd ')):
+                self.assertEqual(kwargs['env']['CARGO_BUILD_JOBS'], '6')
+                if name.endswith((' test', ' doctest')) and name != 'conduitd test':
+                    self.assertEqual(kwargs['env']['RUST_TEST_THREADS'], '4')
+            return fallback()
 
         self.queue_runner(overlap)
         self.assertEqual(self.invoke('--merge-queue')[0], 0)
-        self.assertEqual(max(largest), 2)
-        for name in ({before, 'conduitd test'} | (side - {'tool tests'})):
-            side_row = name in side
-            self.assertEqual(callbacks[name]['CARGO_BUILD_JOBS'], '3' if side_row else '6')
-            self.assertEqual(callbacks[name]['RUST_TEST_THREADS'], '2' if side_row else '4')
-            row = self.row(name)
-            self.assertIsNotNone(row['started'])
-            if side_row:
-                self.assertTrue(row['command'].startswith('CARGO_BUILD_JOBS=3 RUST_TEST_THREADS=2 '))
-        numbered = [self.row(name)['log'] for name in ('tool tests', 'rust packages/extra test',
-                                                        before, 'rust packages/provider-keychain test',
-                                                        'conduitd test')]
-        self.assertEqual(numbered, sorted(numbered))
-        self.fake = fake
-        code, plan, _ = self.invoke('--plan', '--merge-queue')
-        self.assertEqual(code, 0)
-        relevant = [line for line in plan.splitlines() if line.startswith('WOULD RUN')
-                    and any(line.startswith(f'WOULD RUN {name}:') for name in original)]
-        self.assertTrue(next(line for line in relevant if before in line).endswith(
-            "; before the conduitd test, since the conduitd's sources read its directory"))
-        self.assertTrue(next(line for line in relevant if 'tool tests' in line).endswith(
-            '; beside the conduitd test'))
-
-        # Without an engine row the same pool has two places and keeps the full budget.
-        (self.root / 'conduitd/src/example.rs').unlink()
-        overlapping = threading.Barrier(2, timeout=3)
-
-        def no_engine(name, args, kwargs, fallback):
-            if name in ('tool tests', 'rust packages/extra test'):
-                kwargs['on_launch']()
-                overlapping.wait()
-            if name in side | {before}:
-                self.assertEqual(kwargs['env']['CARGO_BUILD_JOBS'], '6')
-                if name != 'tool tests':
-                    self.assertEqual(kwargs['env']['RUST_TEST_THREADS'], '4')
-            self.assertNotEqual(name, 'conduitd test')
-            return fallback()
-
-        self.queue_runner(no_engine)
-        self.assertEqual(self.invoke('--merge-queue')[0], 0)
-        self.assertIsNone(self.record()['settings']['side_jobs'])
+        self.assertEqual(seen, pool)
+        self.assertNotIn('side_jobs', self.record()['settings'])
+        self.assertNotIn('side_test_threads', self.record()['settings'])
 
     def test_merge_queue_interrupt_ends_every_running_row(self):
         self.queue_fixture()
@@ -2925,13 +3244,13 @@ sys.exit(7)
         original = self.queue_fixture()
         self.assertEqual(self.invoke('--merge-queue', '--one-at-a-time')[0], 0)
         calls = [call for call in self.fake.calls if self.queue_call(call) in original]
-        expected = sorted(original, key=lambda name: name == 'tool tests' or name.endswith(' test'))
+        expected = sorted(original, key=lambda name: name == 'tool tests' or name.endswith((' test', ' doctest')))
         self.assertEqual([self.queue_call(call) for call in calls], expected)
         for call in calls:
             self.assertEqual(call['env']['CARGO_BUILD_JOBS'], '6')
-            if self.queue_call(call).endswith(' test'):
+            if self.queue_call(call).endswith((' test', ' doctest')) and self.queue_call(call) != 'conduitd test':
                 self.assertEqual(call['env']['RUST_TEST_THREADS'], '4')
-        self.assertIsNone(self.record()['settings']['side_jobs'])
+        self.assertNotIn('side_jobs', self.record()['settings'])
         self.fake.responses['fmt'] = gate.CommandResult(1, 'fmt failed\n')
         self.assertEqual(self.invoke('--merge-queue', '--one-at-a-time')[0], 1)
         self.assertEqual(self.record()['stopped_at'], 'rust packages/provider-file fmt')
@@ -2958,8 +3277,7 @@ sys.exit(7)
                 self.assertEqual(self.record()['load_average'], dict(
                     cores=12, start=[18.1, 16.2, 15], end=[12.3, 16.8, 15.1]))
                 lines = output.splitlines()
-                self.assertEqual(lines[next(i for i, line in enumerate(lines)
-                                            if line.startswith('Environment:')) + 1],
+                self.assertEqual(next(line for line in lines if line.startswith('Load:')),
                                  "Load: 18.10 16.20 15.00 (1, 5 and 15 minutes) on 12 cores "
                                  "at the start; the record also keeps the end's.")
         with mock.patch.object(gate.os, 'getloadavg', side_effect=OSError):
@@ -3089,6 +3407,9 @@ sys.exit(7)
                 cargo_rows.append(call)
                 self.assertEqual(call['timeout'], 180 * 60)
                 self.assertEqual(call['silence'], 40 * 60)
+            elif call['args'][1:3] == ['nextest', 'run']:
+                self.assertIsNone(call['silence'])
+                self.assertEqual(call['timeout'], 180 * 60)
             else:
                 self.assertIsNone(call['silence'])
                 minutes = (5 if call['args'][0] == 'cargo' else
@@ -3105,7 +3426,7 @@ sys.exit(7)
             -15, timed_out=True, silent=True, longest_silence=2400)
         self.assertEqual(self.invoke('--all', installed='gitleaks')[0], 1)
         for row in self.record()['gates']:
-            if row['name'].endswith(' test'):
+            if row['name'].endswith((' test', ' doctest')) and row['name'] != 'conduitd test':
                 self.assertEqual(row['result'], 'FAIL')
                 self.assertEqual(row['why'],
                                  'ended after 40 minutes without output, with its process group')
@@ -3134,7 +3455,7 @@ sys.exit(7)
         self.assertTrue(limits)
         for directory, minutes in limits.items():
             relative = directory.relative_to(self.root).as_posix()
-            name = 'conduitd test' if relative == 'conduitd' else 'rust ' + relative + ' test'
+            name = 'conduitd doctest' if relative == 'conduitd' else 'rust ' + relative + ' test'
             self.assertEqual(self.row(name)['why'],
                              f'ended after {minutes} minutes without output, with its process group')
 

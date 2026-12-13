@@ -104,31 +104,28 @@ fn run() -> Result<()> {
         }
         return Ok(());
     }
-    if matches!(command.as_str(), "plan" | "apply") {
-        let repository = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..");
-        let code = match tokio::runtime::Runtime::new() {
-            Ok(runtime) => {
-                let version = version_line();
-                let args = args.collect();
-                if command == "plan" {
-                    runtime.block_on(conduit_shell::plan::command(args, &repository, &version))
-                } else {
-                    runtime.block_on(conduit_shell::plan::apply_command(
-                        args,
-                        &repository,
-                        &version,
-                    ))
-                }
-            }
-            Err(error) => {
-                eprintln!("conduit {command}: cannot start client: {error}");
-                1
-            }
-        };
-        if code != 0 {
-            std::process::exit(code);
-        }
-        return Ok(());
+    if ![
+        "init",
+        "register",
+        "inspect",
+        "pending",
+        "answer",
+        "sign-in",
+        "records",
+        "serve",
+        "call",
+        "tools",
+        "install",
+        "submit",
+        "replace",
+        "retire",
+        "unregister",
+    ]
+    .contains(&command.as_str())
+    {
+        return Err(format!(
+            "unknown command {command:?}; run conduit --help for commands"
+        ));
     }
     let mut store = None;
     let mut project = None;
@@ -306,29 +303,6 @@ fn run() -> Result<()> {
                 ));
             }
         }
-    }
-    if ![
-        "init",
-        "register",
-        "inspect",
-        "pending",
-        "answer",
-        "sign-in",
-        "records",
-        "serve",
-        "call",
-        "tools",
-        "install",
-        "submit",
-        "replace",
-        "retire",
-        "unregister",
-    ]
-    .contains(&command.as_str())
-    {
-        return Err(format!(
-            "unknown command {command:?}; run conduit --help for commands"
-        ));
     }
     let repository = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..");
     let contextual = store.is_none();

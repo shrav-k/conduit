@@ -1,7 +1,77 @@
+mod conduitd_support;
 mod wait_support;
 use serde_json::Value;
 use std::path::Path;
 use std::process::{Command, Output};
+
+#[test]
+fn serve_and_init_store_name_conduitd() {
+    let parent = tempfile::tempdir().unwrap();
+    let store = parent.path().join("unopened");
+    for arguments in [
+        vec!["serve", "--help"],
+        vec!["serve", "--https-roots", "/nonexistent-roots"],
+        vec!["init", "--store", store.to_str().unwrap()],
+    ] {
+        let output = Command::new(env!("CARGO_BIN_EXE_conduit"))
+            .args(&arguments)
+            .env("HOME", parent.path())
+            .output()
+            .unwrap();
+        assert!(!output.status.success());
+        let error = String::from_utf8_lossy(&output.stderr);
+        assert!(error.contains(if arguments[0] == "serve" {
+            "conduitd run"
+        } else {
+            "conduitd controller init"
+        }));
+        assert!(error.contains("conduitd --help"));
+        assert!(!store.exists());
+    }
+}
+
+#[test]
+fn conduitd_version_names_the_crate_version_and_the_commit() {
+    let parent = tempfile::tempdir().unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_conduitd"))
+        .arg("--version")
+        .env("HOME", parent.path())
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    assert_eq!(
+        String::from_utf8(output.stdout).unwrap().trim(),
+        conduitd::daemon::version_line()
+    );
+    assert!(
+        conduitd::daemon::version_line()
+            .starts_with(&format!("conduitd {} (commit ", env!("CARGO_PKG_VERSION")))
+    );
+    for args in [vec![], vec!["--help"]] {
+        let output = Command::new(env!("CARGO_BIN_EXE_conduitd"))
+            .args(args)
+            .env("HOME", parent.path())
+            .output()
+            .unwrap();
+        assert!(output.status.success());
+        let help = String::from_utf8(output.stdout).unwrap();
+        assert!(
+            help.contains("controller init")
+                && help.contains("conduitd run")
+                && help.contains("--config FILE")
+        );
+    }
+    let output = Command::new(env!("CARGO_BIN_EXE_conduitd"))
+        .arg("unknown")
+        .env("HOME", parent.path())
+        .output()
+        .unwrap();
+    assert!(!output.status.success());
+    assert!(
+        String::from_utf8_lossy(&output.stderr)
+            .contains("unknown command \"unknown\"; run conduitd --help for commands")
+    );
+}
 
 #[test]
 fn plan_and_apply_are_unknown_commands() {
@@ -42,11 +112,7 @@ fn plan_and_apply_are_unknown_commands() {
 }
 
 fn command(store: &Path, verb: &str, extra: &[&str]) -> Output {
-    let output = Command::new(env!("CARGO_BIN_EXE_conduit"))
-        .arg(verb)
-        .arg("--store")
-        .arg(store)
-        .args(extra)
+    let output = conduitd_support::command(store, verb, extra)
         .output()
         .unwrap();
     if verb == "inspect" {
@@ -76,7 +142,7 @@ fn init_inspect_and_export() {
     let store = parent.path().join("store");
     let first = command(&store, "init", &[]);
     assert_eq!(
-        serde_json::from_slice::<Value>(&first.stdout).unwrap()["started"],
+        conduitd_support::first_reply(&first.stdout)["started"],
         true
     );
     let state: Value =
@@ -87,11 +153,13 @@ fn init_inspect_and_export() {
         .iter()
         .map(|v| v["id"].clone())
         .collect();
-    let repeated = command(&store, "init", &[]);
-    assert_eq!(
-        serde_json::from_slice::<Value>(&repeated.stdout).unwrap()["started"],
-        false
-    );
+    let before = std::fs::read(store.join("state.json")).unwrap();
+    let repeated = conduitd_support::command(&store, "init", &[])
+        .output()
+        .unwrap();
+    assert!(!repeated.status.success());
+    assert!(String::from_utf8_lossy(&repeated.stderr).contains("already holds a store"));
+    assert_eq!(std::fs::read(store.join("state.json")).unwrap(), before);
     let inspection = command(&store, "inspect", &[]);
     let inspection: String = String::from_utf8(inspection.stdout).unwrap();
     let lines: Vec<Value> = inspection
@@ -125,319 +193,6 @@ fn init_inspect_and_export() {
 }
 
 #[test]
-fn real_npm_register_completes_setup_and_ends_runs_on_exit() {
-    if std::env::var_os("CONDUIT_TEST_NPM").is_none() {
-        return;
-    }
-    let parent = tempfile::tempdir().unwrap();
-    let store = parent.path().join("store");
-    command(&store, "init", &[]);
-    let source =
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../conformance/fixtures/s1/project");
-    let project = parent.path().join("project");
-    std::fs::create_dir(&project).unwrap();
-    for name in ["shared", "history"] {
-        std::fs::create_dir(parent.path().join(name)).unwrap();
-    }
-    for entry in std::fs::read_dir(source).unwrap() {
-        let entry = entry.unwrap();
-        let text = std::fs::read_to_string(entry.path())
-            .unwrap()
-            .replace(
-                "/tmp/conduit-s1/shared",
-                parent.path().join("shared").to_str().unwrap(),
-            )
-            .replace(
-                "/tmp/conduit-s1/history",
-                parent.path().join("history").to_str().unwrap(),
-            );
-        std::fs::write(project.join(entry.file_name()), text).unwrap();
-    }
-    let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
-    let archives: Vec<_> = ["filesystem", "history", "agents"]
-        .iter()
-        .map(|name| {
-            let path = repo.join(format!("conformance/fixtures/s1/archives/{name}.tar.gz"));
-            format!(
-                "{}#{}",
-                path.display(),
-                conduit_controller::packages::bytes_digest(&std::fs::read(&path).unwrap())
-            )
-        })
-        .collect();
-    let mut extra = vec![project.to_str().unwrap()];
-    for archive in &archives {
-        extra.extend(["--package", archive]);
-    }
-    let registration = command(&store, "register", &extra);
-    assert!(
-        registration.stderr.is_empty(),
-        "{}",
-        String::from_utf8_lossy(&registration.stderr)
-    );
-    let inspected = command(&store, "inspect", &[]);
-    let rows: Vec<Value> = String::from_utf8(inspected.stdout)
-        .unwrap()
-        .lines()
-        .map(|line| serde_json::from_str(line).unwrap())
-        .collect();
-    for name in ["shared", "history"] {
-        let row = rows.iter().find(|r| r["object"]["name"] == name).unwrap();
-        let current = &row["result"]["structuredContent"]["status"]["conditions"];
-        let running = current
-            .as_array()
-            .unwrap()
-            .iter()
-            .find(|c| c["type"] == "Running")
-            .unwrap();
-        assert_eq!(running["reason"], "RunStopped");
-        assert_eq!(running["status"], "False");
-        let past = row["pastConditions"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .find(|p| p["condition"]["reason"] == "RunRunning")
-            .unwrap();
-        assert_eq!(past["endedAt"], running["lastTransitionTime"]);
-        assert!(past["endedAt"].is_string());
-    }
-    let state: Value =
-        serde_json::from_slice(&std::fs::read(store.join("state.json")).unwrap()).unwrap();
-    for name in ["workspace", "shared", "history", "agent-a", "agent-b"] {
-        assert!(
-            state["state"]["objects"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .any(|o| o["name"] == name && o["state"] == "ready")
-        );
-    }
-    assert!(
-        state["state"]["invocations"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .all(|v| v["state"] != "in-progress")
-    );
-    assert!(
-        !String::from_utf8(registration.stdout)
-            .unwrap()
-            .contains("\"pending\"")
-    );
-}
-
-#[test]
-fn https_serve_options_fail_before_writing_address_or_roots() {
-    let parent = tempfile::tempdir().unwrap();
-    let store = parent.path().join("store");
-    command(&store, "init", &[]);
-    let root = parent.path().join("roots.pem");
-    let root_arg = root.to_str().unwrap();
-    let cases = [
-        (
-            vec!["--https-url", "https://controller.example/mcp"],
-            "--https-listen",
-        ),
-        (vec!["--https-listen", "127.0.0.1:3443"], "--https-url"),
-        (
-            vec![
-                "--https-url",
-                "https://controller.example/mcp",
-                "--https-listen",
-                "192.0.2.1:3443",
-            ],
-            "127.0.0.1 or ::1",
-        ),
-        (
-            vec![
-                "--https-url",
-                "https://controller.example/mcp",
-                "--https-listen",
-                "localhost:3443",
-            ],
-            "--https-listen",
-        ),
-        (
-            vec![
-                "--https-url",
-                "https://controller.example/mcp",
-                "--https-listen",
-                "127.0.0.1:0",
-            ],
-            "nonzero port",
-        ),
-        (
-            vec![
-                "--https-url",
-                "https://controller.example/mcp",
-                "--https-listen",
-                "127.0.0.1:3000",
-            ],
-            "first listener",
-        ),
-        (
-            vec![
-                "--https-url",
-                "https://controller.example/mcp",
-                "--https-listen",
-                "[::ffff:127.0.0.1]:3443",
-            ],
-            "127.0.0.1 or ::1",
-        ),
-    ];
-    for (args, expected) in cases {
-        let output = Command::new(env!("CARGO_BIN_EXE_conduit"))
-            .env("CONDUIT_CONFIG_DIR", parent.path().join("config"))
-            .arg("serve")
-            .arg("--store")
-            .arg(&store)
-            .args(args)
-            .output()
-            .unwrap();
-        assert!(!output.status.success());
-        assert!(
-            String::from_utf8_lossy(&output.stderr).contains(expected),
-            "{}",
-            String::from_utf8_lossy(&output.stderr)
-        );
-        assert!(!store.join("controller-https-url.json").exists());
-        assert!(!store.join("controller-https-roots.pem").exists());
-    }
-    for (content, expected) in [
-        (
-            "-----BEGIN PRIVATE KEY-----\nAQID\n-----END PRIVATE KEY-----\n",
-            "PRIVATE KEY",
-        ),
-        ("", "at least one"),
-        ("stray text", "only CERTIFICATE"),
-    ] {
-        std::fs::write(&root, content).unwrap();
-        let output = Command::new(env!("CARGO_BIN_EXE_conduit"))
-            .env("CONDUIT_CONFIG_DIR", parent.path().join("config"))
-            .arg("serve")
-            .arg("--store")
-            .arg(&store)
-            .args([
-                "--https-url",
-                "https://controller.example/mcp",
-                "--https-listen",
-                "127.0.0.1:3443",
-                "--https-roots",
-                root_arg,
-            ])
-            .output()
-            .unwrap();
-        assert!(!output.status.success());
-        assert!(String::from_utf8_lossy(&output.stderr).contains(expected));
-        assert!(!store.join("controller-https-url.json").exists());
-        assert!(!store.join("controller-https-roots.pem").exists());
-    }
-    std::fs::write(
-        &root,
-        "-----BEGIN CERTIFICATE-----\nAQID\n-----END CERTIFICATE-----\n",
-    )
-    .unwrap();
-    let output = Command::new(env!("CARGO_BIN_EXE_conduit"))
-        .env("CONDUIT_CONFIG_DIR", parent.path().join("config"))
-        .arg("serve")
-        .arg("--store")
-        .arg(&store)
-        .args(["--https-roots", root_arg])
-        .output()
-        .unwrap();
-    assert!(!output.status.success());
-    assert!(String::from_utf8_lossy(&output.stderr).contains("--https-url"));
-    for (option, value) in [
-        ("--https-url", "https://controller.example/mcp"),
-        ("--https-listen", "127.0.0.1:3443"),
-        ("--https-roots", root_arg),
-    ] {
-        for verb in ["init", "register", "tools"] {
-            let output = Command::new(env!("CARGO_BIN_EXE_conduit"))
-                .arg(verb)
-                .arg("--store")
-                .arg(&store)
-                .args([option, value])
-                .output()
-                .unwrap();
-            assert!(!output.status.success());
-            assert!(String::from_utf8_lossy(&output.stderr).contains("unknown argument"));
-            assert!(!store.join("controller-https-url.json").exists());
-            assert!(!store.join("controller-https-roots.pem").exists());
-        }
-    }
-    // DL13: a persisted audience still requires an explicit listener on every serve.
-    let repository = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
-    let config = conduitd::Config {
-        controller_https_url: Some("https://controller.example/mcp".into()),
-        ..conduitd::Config::for_store(&store).unwrap()
-    };
-    drop(
-        conduitd::Shell::open(
-            &store,
-            conduitd::boundary::context(&repository).unwrap(),
-            config,
-        )
-        .unwrap(),
-    );
-    let output = Command::new(env!("CARGO_BIN_EXE_conduit"))
-        .env("CONDUIT_CONFIG_DIR", parent.path().join("config"))
-        .arg("serve")
-        .arg("--store")
-        .arg(&store)
-        .output()
-        .unwrap();
-    assert!(!output.status.success());
-    let error = String::from_utf8_lossy(&output.stderr);
-    assert!(error.contains("--https-listen") && error.contains("https://controller.example/mcp"));
-    assert!(!store.join("controller-https-roots.pem").exists());
-}
-
-#[test]
-fn https_refuses_loopback_dns_names_before_writing_address_or_roots() {
-    let primary = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    let secondary = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    let primary_url = format!("http://{}/mcp", primary.local_addr().unwrap());
-    let secondary_addr = secondary.local_addr().unwrap().to_string();
-    for host in ["localhost.", "sub.localhost", "sub.localhost."] {
-        let parent = tempfile::tempdir().unwrap();
-        let store = parent.path().join("store");
-        command(&store, "init", &["--url", &primary_url]);
-        let roots = parent.path().join("roots.pem");
-        std::fs::write(
-            &roots,
-            "-----BEGIN CERTIFICATE-----\nAQID\n-----END CERTIFICATE-----\n",
-        )
-        .unwrap();
-        let output = Command::new(env!("CARGO_BIN_EXE_conduit"))
-            .env("CONDUIT_CONFIG_DIR", parent.path().join("config"))
-            .arg("serve")
-            .arg("--store")
-            .arg(&store)
-            .args([
-                "--https-url",
-                &format!("https://{host}/mcp"),
-                "--https-listen",
-                &secondary_addr,
-                "--https-roots",
-            ])
-            .arg(&roots)
-            .output()
-            .unwrap();
-        assert!(!output.status.success());
-        assert!(
-            !store.join("controller-https-url.json").exists(),
-            "persisted an HTTPS address for {host}"
-        );
-        assert!(
-            !store.join("controller-https-roots.pem").exists(),
-            "persisted HTTPS roots for {host}"
-        );
-        assert!(String::from_utf8_lossy(&output.stderr).contains("must not name localhost"));
-    }
-}
-
-#[test]
 fn serve_management_commands_and_fixed_audience() {
     let parent = tempfile::tempdir().unwrap();
     let store = parent.path().join("store");
@@ -446,17 +201,11 @@ fn serve_management_commands_and_fixed_audience() {
     drop(listener);
     let url = format!("http://127.0.0.1:{port}/mcp");
     command(&store, "init", &["--url", &url]);
-    let different = Command::new(env!("CARGO_BIN_EXE_conduit"))
-        .env("CONDUIT_CONFIG_DIR", parent.path().join("config"))
-        .args([
-            "serve",
-            "--store",
-            store.to_str().unwrap(),
-            "--url",
-            "http://127.0.0.1:1/mcp",
-        ])
-        .output()
-        .unwrap();
+    let different =
+        conduitd_support::command(&store, "serve", &["--url", "http://127.0.0.1:1/mcp"])
+            .env("CONDUIT_CONFIG_DIR", parent.path().join("config"))
+            .output()
+            .unwrap();
     assert!(!different.status.success());
     assert!(String::from_utf8_lossy(&different.stderr).contains("fixed token audience"));
     struct Server(std::process::Child);
@@ -467,11 +216,8 @@ fn serve_management_commands_and_fixed_audience() {
         }
     }
     let mut server = Server(
-        Command::new(env!("CARGO_BIN_EXE_conduit"))
+        conduitd_support::command(&store, "serve", &[])
             .env("CONDUIT_CONFIG_DIR", parent.path().join("config"))
-            .arg("serve")
-            .arg("--store")
-            .arg(&store)
             .stdout(std::process::Stdio::null())
             .stderr(std::process::Stdio::piped())
             .spawn()
@@ -662,7 +408,6 @@ fn help_describes_every_command_without_store_access() {
         "sign-in",
         "value",
         "records",
-        "serve",
         "tools",
         "call",
     ];
@@ -924,11 +669,8 @@ fn root_defaults_allow_startup_setup_and_inspection_while_serving() {
     }
     let stderr = parent.path().join("serve.stderr");
     let mut server = Server(
-        Command::new(env!("CARGO_BIN_EXE_conduit"))
+        conduitd_support::command(&store, "serve", &[])
             .env("CONDUIT_CONFIG_DIR", parent.path().join("config"))
-            .arg("serve")
-            .arg("--store")
-            .arg(&store)
             .stdout(std::process::Stdio::null())
             .stderr(fs::File::create(&stderr).unwrap())
             .spawn()
@@ -1059,38 +801,4 @@ fn root_defaults_allow_startup_setup_and_inspection_while_serving() {
     }
     assert!(server.0.wait().unwrap().success());
     assert_inspection(&read_lines(command(&store, "inspect", &[])));
-}
-
-#[test]
-fn init_accepts_and_preserves_the_trust_domain() {
-    let temp = tempfile::tempdir().unwrap();
-    let store = temp.path().join("controller");
-    command(&store, "init", &["--trust-domain", "cli.example"]);
-    assert_eq!(
-        std::fs::read_to_string(store.join("controller-id")).unwrap(),
-        "spiffe://cli.example/conduit/controller"
-    );
-    let state: Value =
-        serde_json::from_slice(&std::fs::read(store.join("state.json")).unwrap()).unwrap();
-    assert_eq!(
-        state["state"]["objects"][0]["status"]["trustDomain"],
-        "cli.example"
-    );
-    command(&store, "init", &[]);
-    let rejected = Command::new(env!("CARGO_BIN_EXE_conduit"))
-        .args(["init", "--store"])
-        .arg(&store)
-        .args(["--trust-domain", "changed.example"])
-        .output()
-        .unwrap();
-    assert!(!rejected.status.success());
-    assert!(String::from_utf8_lossy(&rejected.stderr).contains("FST-007"));
-    let invalid = Command::new(env!("CARGO_BIN_EXE_conduit"))
-        .args(["init", "--store"])
-        .arg(temp.path().join("invalid"))
-        .args(["--trust-domain", "Invalid"])
-        .output()
-        .unwrap();
-    assert!(!invalid.status.success());
-    assert!(String::from_utf8_lossy(&invalid.stderr).contains("FST-007"));
 }

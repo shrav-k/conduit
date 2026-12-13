@@ -1,6 +1,5 @@
-# The first build (ruling 46): one codebase, a pure core and a thin shell.
-# Increment 2 adds the pure core and the conformance runner.
-# Increment 3 adds the durable shell and its conduit command.
+# The workspace's crates: the loader, controller, conformance runner and durable boundary.
+# The conduitd crate provides the conduit client and the conduitd controller program.
 [workspace]
 members = ["crates/loader", "crates/controller", "crates/conformance", "crates/conduitd", "crates/store-sqlite"]
 resolver = "3"

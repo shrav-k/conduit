@@ -11,7 +11,9 @@ Agents, and Agent setup uses root’s `s1` default Conduit (ACC-033, FLEET-005).
 The checked-in Agent digests pin the metadata-only archives in
 [the contract fixtures](../../../conformance/fixtures/agents/agent-claude-code/README.md), so
 [the registration vector](../../../conformance/language/registration/live-agents/case.yaml)
-can run on any host. Those archives contain no executable. Before a live run:
+can run on any host. Those archives contain no executable. The retained filesystem fixture uses a registry package item, which the current runner
+refuses under D-51. It must be supplied as a local command before this project can run.
+Before a live run:
 
 1. In each package directory, run `cargo run --release --bin package`.
 2. Copy this project to a fresh local directory. In its `conduit.yaml`, replace each Agent
@@ -22,9 +24,18 @@ can run on any host. Those archives contain no executable. Before a live run:
 4. Initialize a fresh store and start serving. In another terminal, install the filesystem and
    history fixture archives, then both host Agent archives, and submit the copy:
 
+Write `conduitd.yaml` with the startup configuration:
+
+```yaml
+role: controller
+store: file
+storeDirectory: /tmp/conduit-live-store
+secretsDirectory: /tmp/conduit-live-secrets
+```
+
 ```sh
-conduitd/target/release/conduit init --store /tmp/conduit-live-store
-conduitd/target/release/conduit serve --store /tmp/conduit-live-store
+conduitd/target/release/conduitd controller init --config conduitd.yaml
+conduitd/target/release/conduitd run --config conduitd.yaml
 # In another terminal; use the SHA-256 pins of the matching archives:
 conduitd/target/release/conduit install --store /tmp/conduit-live-store conformance/fixtures/s1/archives/filesystem.tar.gz#SHA256
 conduitd/target/release/conduit install --store /tmp/conduit-live-store conformance/fixtures/s1/archives/history.tar.gz#SHA256

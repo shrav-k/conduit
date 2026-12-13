@@ -1,0 +1,4 @@
+- Added: the program `conduitd`, whose `controller init` and `run` read `conduitd.yaml` (D-32, D-36).
+- Changed: `controller init` makes a new store only and generates its trust domain (D-33).
+- Changed: the store sits behind one interface, its file marked with a format and an epoch; an old store is refused by name, never converted (D-07, D-35).
+- Removed: `conduit serve`, `conduit init --store`, the store's upgrade path, the npm fetch, the `differential` feature and the `s1-archive` program, which no test or check ran (D-07).

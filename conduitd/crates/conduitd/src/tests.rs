@@ -1587,7 +1587,12 @@ fn store_rejects_versions_permissions_and_competing_owners() {
 #[test]
 fn store_roundtrips_document_depth_plus_state_wrappers() {
     let temp = temporary();
-    let store = Store::open(temp.path()).unwrap();
+    let store = Store::open(
+        temp.path(),
+        crate::store::backend::Backend::File,
+        crate::store::backend::Marker::default(),
+    )
+    .unwrap();
     let mut stored = Stored::default();
     let mut value = json!("deep document value");
     for _ in 0..140 {
@@ -1927,27 +1932,26 @@ mod http;
 mod https_tests;
 
 #[test]
-fn configured_trust_domain_survives_restart_and_cannot_be_replaced() {
+fn generated_trust_domain_survives_restart() {
     let temp = temporary();
-    let config = Config {
-        trust_domain: Some("tenant_1.example".into()),
-        ..Config::default()
-    };
+    let domain;
     {
-        let shell = Shell::open(temp.path(), context(), config.clone()).unwrap();
+        let shell = Shell::open(temp.path(), context(), Config::default()).unwrap();
         shell
             .submit(
                 json!({"kind":"first-start","machine":local_machine(BTreeMap::new()).unwrap()}),
                 &MissingExecutor,
             )
             .unwrap();
-        assert_eq!(
-            shell.state().unwrap().objects[0]["status"]["trustDomain"],
-            "tenant_1.example"
-        );
+        domain = shell.state().unwrap().objects[0]["status"]["trustDomain"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        assert!(conduit_controller::valid_trust_domain(&domain));
+        assert_eq!(domain.len(), 64);
         assert_eq!(
             fs::read_to_string(temp.path().join("controller-id")).unwrap(),
-            "spiffe://tenant_1.example/conduit/controller"
+            format!("spiffe://{domain}/conduit/controller")
         );
         assert!(
             shell
@@ -1955,36 +1959,11 @@ fn configured_trust_domain_survives_restart_and_cannot_be_replaced() {
                 .is_err()
         );
     }
-    {
-        let shell = Shell::open(temp.path(), context(), Config::default()).unwrap();
-        assert_eq!(
-            shell.state().unwrap().objects[0]["status"]["trustDomain"],
-            "tenant_1.example"
-        );
-    }
-    let changed = Config {
-        trust_domain: Some("other.example".into()),
-        ..Config::default()
-    };
-    assert!(
-        Shell::open(temp.path(), context(), changed)
-            .err()
-            .unwrap()
-            .contains("never changes")
+    let shell = Shell::open(temp.path(), context(), Config::default()).unwrap();
+    assert_eq!(
+        shell.state().unwrap().objects[0]["status"]["trustDomain"],
+        domain
     );
-    for domain in ["", "Invalid", "a/b"] {
-        let fresh = temporary();
-        let bad = Config {
-            trust_domain: Some(domain.into()),
-            ..Config::default()
-        };
-        assert!(
-            Shell::open(fresh.path(), context(), bad)
-                .err()
-                .unwrap()
-                .contains("FST-007")
-        );
-    }
 }
 
 #[test]
@@ -2784,7 +2763,12 @@ fn a_secret_dispatch_read_back_after_rename_ends_unavailable_under_sec_016() {
 fn sweep_keeps_outside_entries_when_the_store_ancestor_is_replaced() {
     let parent = temporary();
     let directory = parent.path().join("store");
-    let store = store::Store::open(&directory).unwrap();
+    let store = store::Store::open(
+        &directory,
+        crate::store::backend::Backend::File,
+        crate::store::backend::Marker::default(),
+    )
+    .unwrap();
     let name = uuid::Uuid::new_v4().to_string();
     let own = directory.join("work").join(&name);
     fs::create_dir_all(&own).unwrap();
@@ -2807,7 +2791,12 @@ fn sweep_keeps_outside_entries_when_the_store_ancestor_is_replaced() {
 fn cleanup_keeps_outside_files_when_a_parent_changes_after_its_check() {
     let parent = temporary();
     let directory = parent.path().join("store");
-    let store = store::Store::open(&directory).unwrap();
+    let store = store::Store::open(
+        &directory,
+        crate::store::backend::Backend::File,
+        crate::store::backend::Marker::default(),
+    )
+    .unwrap();
     let name = uuid::Uuid::new_v4().to_string();
     let work = directory.join("work");
     fs::create_dir_all(work.join(&name)).unwrap();
@@ -2831,7 +2820,12 @@ fn cleanup_keeps_outside_files_when_a_parent_changes_after_its_check() {
 #[test]
 fn cleanup_keeps_a_replacement_empty_directory_after_its_check() {
     let parent = temporary();
-    let store = store::Store::open(&parent.path().join("store")).unwrap();
+    let store = store::Store::open(
+        &parent.path().join("store"),
+        crate::store::backend::Backend::File,
+        crate::store::backend::Marker::default(),
+    )
+    .unwrap();
     let name = uuid::Uuid::new_v4().to_string();
     let work = store.directory.join("work");
     let own = work.join(&name);

@@ -1580,8 +1580,6 @@ mod notification_tests {
             ],
             ..State::default()
         };
-        #[cfg(feature = "differential")]
-        crate::differential::check(&state, &state, &context).unwrap();
         let view = PublicationView::new(&state, &context);
         let expected = tools(&view, "b-failing", &context).unwrap_err();
         assert!(expected.starts_with("NAM-014:"));

@@ -1,3 +1,4 @@
+mod conduitd_support;
 mod wait_support;
 use serde_json::{Value, json};
 use std::{
@@ -23,8 +24,9 @@ impl Server {
         let address = listener.local_addr().unwrap();
         let url = format!("http://{address}/mcp");
         drop(listener);
-        let mut init = Self::command(directory.path(), "init");
-        assert!(init.args(["--url", &url]).status().unwrap().success());
+        let mut init =
+            conduitd_support::command(&directory.path().join("store"), "init", &["--url", &url]);
+        assert!(init.status().unwrap().success());
         let child = Self::command(directory.path(), "serve")
             .stdout(Stdio::null())
             .stderr(Stdio::null())
@@ -47,13 +49,10 @@ impl Server {
     }
 
     fn command(directory: &Path, verb: &str) -> Command {
-        let mut command = Command::new(env!("CARGO_BIN_EXE_conduit"));
+        let mut command = conduitd_support::command(&directory.join("store"), verb, &[]);
         command
             .current_dir(directory)
             .env("CONDUIT_CONFIG_DIR", directory.join("config"))
-            .arg(verb)
-            .arg("--store")
-            .arg(directory.join("store"))
             .stdout(Stdio::null());
         command
     }

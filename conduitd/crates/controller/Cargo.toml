@@ -24,9 +24,6 @@ chrono = { version = "0.4", default-features = false, features = ["std"] }
 
 url = "2"
 
-[features]
-differential = []
-
 [package.metadata.conduit]
 # Paths from the repository root, outside this crate, that its build or tests read. The merge
 # gate runs this crate's tests, and its dependents', when one of them changes.

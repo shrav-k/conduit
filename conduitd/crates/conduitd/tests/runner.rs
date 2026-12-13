@@ -1,4 +1,5 @@
 mod common;
+mod conduitd_support;
 mod wait_support;
 use conduitd::{Config, Execution, Executor, MissingExecutor, Shell, boundary, runner::Runner};
 use serde_json::{Value, json};
@@ -824,11 +825,8 @@ fn serve_signal_during_setup_ends_run_and_starts_no_later_part() {
         }
     }
     let mut server = Server(
-        Command::new(env!("CARGO_BIN_EXE_conduit"))
+        conduitd_support::command(&parent.path().join("store"), "serve", &[])
             .env("CONDUIT_CONFIG_DIR", parent.path().join("config"))
-            .arg("serve")
-            .arg("--store")
-            .arg(parent.path().join("store"))
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(fs::File::create(parent.path().join("serve.stderr")).unwrap())
@@ -1491,104 +1489,6 @@ fn cancel_setup_initializing_starts_no_later_part() {
 }
 
 #[test]
-fn real_npm_s1() {
-    if std::env::var_os("CONDUIT_TEST_NPM").is_none() {
-        return;
-    }
-    let parent = tempfile::tempdir().unwrap();
-    let shell = open(parent.path(), Config::default());
-    register(&shell, parent.path(), true, "normal");
-    let runner = new_runner(&shell);
-    establish(&shell, &runner);
-    assert_eq!(runner.running_count(), 2);
-    let file = parent.path().join("shared/hello.txt");
-    fs::write(&file, "before").unwrap();
-    let reply = invoke(
-        &shell,
-        &runner,
-        "agent-b",
-        "project.file.read.v1",
-        json!({"path":file}),
-    );
-    assert_eq!(
-        outcome(&shell, &reply),
-        "succeeded",
-        "{reply}; {:?}",
-        runner.diagnostics()
-    );
-    assert!(reply["content"].to_string().contains("before"));
-    let reply = invoke(
-        &shell,
-        &runner,
-        "agent-b",
-        "project.file.write.v1",
-        json!({"path":file,"content":"after"}),
-    );
-    assert_eq!(outcome(&shell, &reply), "succeeded", "{reply}");
-    assert_eq!(fs::read_to_string(&file).unwrap(), "after");
-    let outside = parent.path().join("outside.txt");
-    fs::write(&outside, "outside").unwrap();
-    let reply = invoke(
-        &shell,
-        &runner,
-        "agent-b",
-        "project.file.read.v1",
-        json!({"path":outside}),
-    );
-    assert!(
-        reply["content"].to_string().contains("Access denied"),
-        "{reply}"
-    );
-    let history = parent.path().join("history/post.txt");
-    let reply = invoke(
-        &shell,
-        &runner,
-        "agent-b",
-        "history.file.write.v1",
-        json!({"path":history,"content":"history bytes"}),
-    );
-    assert_eq!(outcome(&shell, &reply), "succeeded");
-    assert_eq!(fs::read_to_string(history).unwrap(), "history bytes");
-    let state = shell.state().unwrap();
-    for tool in ["file.read.v1", "file.write.v1"] {
-        for invocation in state
-            .invocations
-            .iter()
-            .filter(|v| v["operation"] == format!("example.org/s1/filesystem#{tool}"))
-        {
-            let records: Vec<_> = state
-                .records
-                .iter()
-                .filter(|r| r["data"]["invocation"] == invocation["id"])
-                .collect();
-            let decision = records
-                .iter()
-                .position(|r| r["type"] == "access-decision")
-                .unwrap();
-            let dispatch = records
-                .iter()
-                .position(|r| r["type"] == "invocation-dispatched")
-                .unwrap();
-            let end = records
-                .iter()
-                .position(|r| r["type"] == "invocation-ended")
-                .unwrap();
-            assert!(decision < dispatch && dispatch < end);
-            assert_eq!(
-                records
-                    .iter()
-                    .filter(|r| r["type"] == "invocation-ended")
-                    .count(),
-                1
-            );
-        }
-    }
-    println!(
-        "real npm S1: two initialized runs, read/write bytes, history write, outside-root server refusal, ordered records"
-    );
-}
-
-#[test]
 #[ignore = "controller process fixture, spawned to test SIGKILL"]
 fn controller_child() {
     let parent = PathBuf::from(std::env::var("WO021_CONTROLLER_TEST_PARENT").unwrap());
@@ -1866,41 +1766,6 @@ fn unsupported_registry_reports_its_name_without_starting() {
     );
     assert_eq!(runner.running_count(), 0);
 }
-#[test]
-fn real_npm_hash_mismatch_refuses_before_extraction() {
-    if std::env::var_os("CONDUIT_TEST_NPM").is_none() {
-        return;
-    }
-    let parent = tempfile::tempdir().unwrap();
-    let shell = open(parent.path(), Config::default());
-    register(&shell, parent.path(), true, "hash-mismatch");
-    let runner = new_runner(&shell);
-    setup(&shell, &runner, "workspace");
-    let reply = setup(&shell, &runner, "shared");
-    assert_eq!(
-        outcome(&shell, &reply),
-        "failed",
-        "{reply}; {:?}",
-        runner.diagnostics()
-    );
-    assert!(
-        runner
-            .diagnostics()
-            .iter()
-            .any(|d| d.contains("SHA-256 mismatch")),
-        "{:?}",
-        runner.diagnostics()
-    );
-    assert_eq!(runner.running_count(), 0);
-    assert!(
-        !parent
-            .path()
-            .join("store/npm")
-            .join("0".repeat(64))
-            .join("package")
-            .exists()
-    );
-}
 
 #[test]
 fn dropping_runner_during_initialize_ends_group_with_shell_still_open() {
@@ -1989,14 +1854,16 @@ fn check_signal_stop(mode: &str, seconds: &str, second: bool) {
     let ready_path = parent.path().join("ready.jsonl");
     let stop_log = parent.path().join("stop.log");
     let mut serve = StopTestChild(
-        stop_test_command(parent.path())
-            .args(["serve", "--store"])
-            .arg(parent.path().join("store"))
-            .args(["--grace-period-seconds", seconds])
-            .stdout(fs::File::create(&ready_path).unwrap())
-            .stderr(fs::File::create(&stop_log).unwrap())
-            .spawn()
-            .unwrap(),
+        conduitd_support::command(
+            &parent.path().join("store"),
+            "serve",
+            &["--grace-period-seconds", seconds],
+        )
+        .stdin(Stdio::null())
+        .stdout(fs::File::create(&ready_path).unwrap())
+        .stderr(fs::File::create(&stop_log).unwrap())
+        .spawn()
+        .unwrap(),
     );
     until("check_signal_stop: controller readiness file", || {
         assert!(

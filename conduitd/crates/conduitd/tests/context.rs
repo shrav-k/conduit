@@ -1,3 +1,4 @@
+mod conduitd_support;
 mod wait_support;
 use serde_json::{Value, json};
 use std::{
@@ -53,9 +54,9 @@ impl Lab {
     }
 
     fn init_store(&self) {
-        let result = self
-            .at_store("init")
-            .args(["--url", &self.url])
+        let result = conduitd_support::command(&self.store, "init", &["--url", &self.url])
+            .env("CONDUIT_CONFIG_DIR", &self.config)
+            .env("HOME", self.directory.path())
             .output()
             .unwrap();
         assert_eq!(
@@ -68,7 +69,9 @@ impl Lab {
     fn start(&self, config: &Path) -> Server {
         let stderr = self.directory.path().join("serve.stderr");
         let mut server = Server(
-            self.at_store("serve")
+            conduitd_support::command(&self.store, "serve", &[])
+                .current_dir(&self.project)
+                .env("HOME", self.directory.path())
                 .env("CONDUIT_CONFIG_DIR", config)
                 .stdout(Stdio::piped())
                 .stderr(fs::File::create(stderr).unwrap())
@@ -238,7 +241,7 @@ fn bare_commands_use_the_context_and_stop_on_a_stale_one() {
         assert_eq!(error.lines().count(), 1);
         assert!(
             error.contains("context.json")
-                && error.contains("conduit serve --store DIR")
+                && error.contains("start conduitd run")
                 && error.contains("--store DIR")
         );
         for name in names {
@@ -347,7 +350,7 @@ fn context_requires_the_persisted_controller_url() {
     assert_eq!(error.lines().count(), 1);
     assert!(error.contains(lab.context_file().to_str().unwrap()));
     assert!(error.contains(fixed_url.file_name().unwrap().to_str().unwrap()));
-    assert!(error.contains("start conduit serve --store DIR or give --store DIR"));
+    assert!(error.contains("start conduitd run or give --store DIR"));
     assert!(lab.state_bytes() == before);
 
     let output = lab.at_store("tools").output().unwrap();

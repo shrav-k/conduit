@@ -1,5 +1,6 @@
 //! Live S1 packages with scripted native clients and a scripted filesystem (no npm).
 mod common;
+mod conduitd_support;
 mod package_target;
 mod wait_support;
 
@@ -102,14 +103,14 @@ fn cli(store: &Path, verb: &str, args: &[&str]) -> Value {
     let o = wait_support::output(
         &format!("conduit {verb} child exit"),
         wait_support::HANG,
-        Command::new(env!("CARGO_BIN_EXE_conduit"))
-            .arg(verb)
-            .arg("--store")
-            .arg(store)
-            .args(args),
+        &mut conduitd_support::command(store, verb, args),
     );
     assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
-    serde_json::from_slice(&o.stdout).unwrap()
+    if verb == "init" {
+        conduitd_support::first_reply(&o.stdout)
+    } else {
+        serde_json::from_slice(&o.stdout).unwrap()
+    }
 }
 
 #[test]

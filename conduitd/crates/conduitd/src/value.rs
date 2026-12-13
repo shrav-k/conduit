@@ -118,14 +118,16 @@ pub async fn run(
                 context.store
             }
             Err(error) => {
-                person.tell(&format!("conduit value {verb}: {error}; start conduit serve --store DIR or give --store DIR"));
+                person.tell(&format!(
+                    "conduit value {verb}: {error}; start conduitd run or give --store DIR"
+                ));
                 return 2;
             }
         },
     };
     if !store.join("state.json").is_file() {
         person.tell(&format!(
-            "conduit value {verb}: store is not initialized; run conduit init; nothing was sent"
+            "conduit value {verb}: store is not initialized; run conduitd controller init; nothing was sent"
         ));
         return 2;
     }

@@ -21,8 +21,6 @@ mod guard_ask;
 #[cfg(test)]
 mod guard_tests;
 pub use clients::file_failed as client_file_failed;
-#[cfg(feature = "differential")]
-mod differential;
 mod exclusion;
 #[cfg(test)]
 mod exclusion_tests;
@@ -596,8 +594,6 @@ pub fn step(state: &State, input: Input, context: &Context) -> Result<Transition
 
 /// DL2/DL6: consume the caller's State; an error consumes it as well.
 pub fn step_owned(state: State, input: Input, context: &Context) -> Result<Transition> {
-    #[cfg(feature = "differential")]
-    let before = state.clone();
     let request = reply_context(&input);
     let completion = completion_caller(&state, &input);
     let mut transition = step_body(state, input, context)?;
@@ -639,8 +635,6 @@ pub fn step_owned(state: State, input: Input, context: &Context) -> Result<Trans
     for stored in &mut transition.request_replies {
         explain::first_text(&mut stored.reply, context);
     }
-    #[cfg(feature = "differential")]
-    differential::check(&before, &transition.state, context)?;
     Ok(transition)
 }
 

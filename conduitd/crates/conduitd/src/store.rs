@@ -1,6 +1,10 @@
-//! A process lease and one atomic, fsynced state file. Credential bytes live elsewhere.
+//! A process lease, committed document, cache and files beside the state.
+pub(crate) mod backend;
+mod file;
 use crate::Result;
 use crate::boundary::archive_metadata::unpack;
+pub(crate) use backend::CommitError;
+use backend::{Backend, Committed, Marker, StateBackend};
 use conduit_controller::{
     State,
     archives::Member,
@@ -9,7 +13,6 @@ use conduit_controller::{
 use fs2::FileExt;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use sha2::{Digest, Sha256};
 use std::ffi::{CStr, CString};
 use std::fs::{self, DirBuilder, File, OpenOptions};
 use std::io::Write;
@@ -23,12 +26,11 @@ use std::{
 };
 use uuid::Uuid;
 
-pub(crate) const VERSION: u32 = 1;
-
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Stored {
-    pub version: u32,
+    pub format: String,
+    pub epoch: u64,
     pub state: State,
     // Kept apart from records so purge cannot change the output retention age.
     pub output_times: BTreeMap<String, String>,
@@ -36,7 +38,8 @@ pub(crate) struct Stored {
 impl Default for Stored {
     fn default() -> Self {
         Self {
-            version: VERSION,
+            format: Marker::default().format,
+            epoch: 1,
             state: State::default(),
             output_times: BTreeMap::new(),
         }
@@ -147,12 +150,15 @@ fn digest_difference<'a>(
         .find_map(|entry| members_difference(&entry.files, files))
 }
 
-fn read_disk(directory: &Path) -> Result<(Stored, BTreeSet<String>)> {
-    let path = directory.join("state.json");
-    if !path.try_exists().map_err(|e| e.to_string())? {
+fn decode(
+    directory: &Path,
+    committed: Option<Committed>,
+    marker: &Marker,
+) -> Result<(Stored, BTreeSet<String>)> {
+    let Some(committed) = committed else {
         return Ok((Stored::default(), BTreeSet::new()));
-    }
-    let bytes = private_read(&path)?;
+    };
+    let bytes = committed.document;
     // A valid document can already be 128 levels deep before State adds its
     // own wrappers and held contexts. The loader governs authored document depth.
     let mut deserializer = serde_json::Deserializer::from_slice(&bytes);
@@ -162,14 +168,10 @@ fn read_disk(directory: &Path) -> Result<(Stored, BTreeSet<String>)> {
     deserializer
         .end()
         .map_err(|_| "invalid store".to_string())?;
-    if header["version"] != VERSION {
-        return Err("unsupported store format version".into());
-    }
-    // Version 1 kept inline files even when empty. Omission denotes a kept copy;
-    // unreferenced copies are considered by the separate move under the lease.
+    // Omission denotes a kept archive; restore its members before decoding State.
     let mut external = Vec::new();
     if let Some(packages) = header
-        .pointer_mut("/state/installed_packages")
+        .pointer_mut("/installed_packages")
         .and_then(serde_json::Value::as_array_mut)
     {
         for (index, entry) in packages.iter_mut().enumerate() {
@@ -181,8 +183,12 @@ fn read_disk(directory: &Path) -> Result<(Stored, BTreeSet<String>)> {
             }
         }
     }
-    let mut stored: Stored =
-        serde_json::from_value(header).map_err(|_| "invalid store state".to_string())?;
+    let mut stored = Stored {
+        format: marker.format.clone(),
+        epoch: marker.epoch,
+        state: serde_json::from_value(header).map_err(|_| "invalid store state".to_string())?,
+        output_times: committed.output_times,
+    };
     let mut kept = BTreeSet::new();
     for index in external {
         let entry = &mut stored.state.installed_packages[index];
@@ -203,7 +209,12 @@ fn read_disk(directory: &Path) -> Result<(Stored, BTreeSet<String>)> {
 }
 
 pub(crate) fn read_stored(directory: &Path) -> Result<Stored> {
-    read_disk(directory).map(|(stored, _)| stored)
+    let mut backend = backend::open(directory, Backend::File, Marker::default())?;
+    decode(directory, backend.read()?, backend.marker()).map(|(stored, _)| stored)
+}
+
+pub(crate) fn exists(directory: &Path) -> bool {
+    file::exists(directory)
 }
 
 fn create_store_directory(path: &Path) -> Result<fs::Metadata> {
@@ -562,12 +573,6 @@ pub(crate) enum WriteFault {
     PauseBeforeRename,
 }
 
-#[derive(Debug)]
-pub(crate) struct StateWriteError {
-    pub renamed: bool,
-    pub message: String,
-}
-
 pub(crate) fn atomic_write(directory: &Path, name: &str, bytes: &[u8]) -> Result<()> {
     // DL2/DL13: credential and endpoint writes never receive a test-store fault.
     atomic_write_inner(
@@ -601,7 +606,7 @@ fn atomic_write_inner(
     name: &str,
     bytes: &[u8],
     #[cfg(test)] fault: Option<WriteFault>,
-) -> std::result::Result<(), StateWriteError> {
+) -> std::result::Result<(), CommitError> {
     // DL2: all four persistence stages precede publication of the new memory snapshot.
     #[cfg(test)]
     let check = |stage| {
@@ -612,7 +617,7 @@ fn atomic_write_inner(
         }
     };
     let temporary = directory.join(format!(".write-{}", Uuid::new_v4()));
-    let mut renamed = false;
+    let mut may_have_landed = false;
     let result: Result<()> = (|| {
         let mut file = OpenOptions::new()
             .write(true)
@@ -636,7 +641,7 @@ fn atomic_write_inner(
         #[cfg(test)]
         check(WriteFault::Rename)?;
         fs::rename(&temporary, directory.join(name)).map_err(|e| e.to_string())?;
-        renamed = true;
+        may_have_landed = true;
         #[cfg(test)]
         check(WriteFault::DirectorySync)?;
         File::open(directory)
@@ -646,7 +651,10 @@ fn atomic_write_inner(
     if result.is_err() {
         let _ = fs::remove_file(temporary);
     }
-    result.map_err(|message| StateWriteError { renamed, message })
+    result.map_err(|message| CommitError {
+        may_have_landed,
+        message,
+    })
 }
 
 pub(crate) struct Memory {
@@ -659,7 +667,7 @@ pub(crate) struct Store {
     _lease: File,
     // DL2: accessed only under Shell's writer mutex while this Store holds its lease.
     cached: RefCell<Option<Memory>>,
-    state_digest: std::cell::Cell<Option<[u8; 32]>>,
+    backend: RefCell<Box<dyn StateBackend>>,
     kept_archives: RefCell<BTreeSet<String>>,
     #[cfg(test)]
     pub state_write_calls: std::cell::Cell<usize>,
@@ -742,7 +750,7 @@ impl Store {
 
     #[cfg(test)]
     pub fn clear_state_digest(&self) {
-        self.state_digest.set(None);
+        self.backend.borrow_mut().forget_baseline();
     }
 
     #[cfg(test)]
@@ -771,9 +779,22 @@ impl Store {
         Ok(())
     }
 
-    pub fn open(directory: &Path) -> Result<Self> {
+    pub fn open(directory: &Path, backend: Backend, marker: Marker) -> Result<Self> {
         // DL2: parse once at open, before keys/recovery, and hand that state to readers.
         let directory = std::path::absolute(directory).map_err(|e| e.to_string())?;
+        let backend = backend::open(&directory, backend, marker).map_err(|error| {
+            // An existing controller still serves its committed snapshot if the disk
+            // becomes unreadable. Preserve the lease refusal that lets clients reach it,
+            // without creating a writer lock for a store whose wrapper is refused.
+            if let Ok(cleanup) = CleanupDirectory::open(&directory)
+                && let Ok(lease) = cleanup.open_at(c"writer.lock", libc::O_RDWR)
+                && lease.try_lock_exclusive().is_err()
+            {
+                "store already has an active shell".to_string()
+            } else {
+                error
+            }
+        })?;
         private_directory(&directory)?;
         let cleanup = CleanupDirectory::open(&directory).map_err(|e| e.to_string())?;
         let lease = cleanup
@@ -793,7 +814,7 @@ impl Store {
             cleanup,
             _lease: lease,
             cached: RefCell::new(None),
-            state_digest: std::cell::Cell::new(None),
+            backend: RefCell::new(backend),
             kept_archives: RefCell::new(BTreeSet::new()),
             #[cfg(test)]
             state_write_calls: std::cell::Cell::new(0),
@@ -808,8 +829,9 @@ impl Store {
         Ok(store)
     }
     pub fn read(&self) -> Result<Stored> {
-        self.state_digest.set(None);
-        let (stored, kept) = read_disk(&self.directory)?;
+        let mut backend = self.backend.borrow_mut();
+        let committed = backend.read()?;
+        let (stored, kept) = decode(&self.directory, committed, backend.marker())?;
         self.kept_archives.replace(kept);
         Ok(stored)
     }
@@ -831,116 +853,6 @@ impl Store {
             self.kept_archives.borrow_mut().remove(digest);
         }
         Ok(())
-    }
-
-    /// DL2/IMP-007: rewrite storage only, before authority initialization or recovery.
-    pub fn move_package_members(&self, places: &[PathBuf]) -> Result<Vec<String>> {
-        let state = self.snapshot()?;
-        let mut messages = Vec::new();
-        let mut moved = Vec::new();
-        for entry in &state.installed_packages {
-            let digest = &entry.package.digest;
-            if self.kept_archives.borrow().contains(digest) {
-                continue;
-            }
-            let hex = archive_hex(digest)?;
-            let mut tried = Vec::new();
-            let mut impossible = false;
-            let mut found = false;
-            for directory in
-                std::iter::once(self.directory.join("packages")).chain(places.iter().cloned())
-            {
-                let path = directory.join(hex);
-                let candidate = (|| -> std::result::Result<Vec<u8>, String> {
-                    let metadata = fs::symlink_metadata(&path).map_err(|error| {
-                        if error.kind() == std::io::ErrorKind::NotFound {
-                            "absent".into()
-                        } else {
-                            format!("unreadable: {error}")
-                        }
-                    })?;
-                    if metadata.is_symlink() {
-                        return Err("a symbolic link".into());
-                    }
-                    if !metadata.is_file() {
-                        return Err("not a regular file".into());
-                    }
-                    let bytes = fs::read(&path).map_err(|error| format!("unreadable: {error}"))?;
-                    let actual = bytes_digest(&bytes);
-                    if actual != *digest {
-                        return Err(format!("digest found {actual}"));
-                    }
-                    let files = unpack(&bytes).map_err(|(rule, message)| {
-                        impossible = true;
-                        format!("cannot be unpacked: {rule}: {message}")
-                    })?;
-                    if let Some(path) = members_difference(&entry.files, &files) {
-                        impossible = true;
-                        return Err(format!("members differ at {path}"));
-                    }
-                    if let Some(path) = digest_difference(&state, digest, &files) {
-                        impossible = true;
-                        return Err(format!(
-                            "held back: another entry of this digest differs at {path}"
-                        ));
-                    }
-                    Ok(bytes)
-                })();
-                match candidate {
-                    Ok(bytes) => {
-                        let package = format!(
-                            "{} {} ({digest})",
-                            entry.package.address, entry.package.version
-                        );
-                        let destination = self.directory.join("packages").join(hex);
-                        self.keep_archive(&state, digest, &bytes).map_err(|error| {
-                            crate::user_config::escape_line_breaks(&format!(
-                                "moving package {package} out of state.json: cannot keep {}: {error}; state.json is unchanged; fix {} and open the store again",
-                                destination.display(), destination.display()
-                            ))
-                        })?;
-                        moved.push(package);
-                        found = true;
-                        break;
-                    }
-                    Err(outcome) => tried.push(format!("{}: {outcome}", path.display())),
-                }
-            }
-            if !found {
-                let advice = if impossible {
-                    "no archive can move it; keep the store as it is and report it"
-                } else {
-                    "put the archive, named by its SHA-256 hex, in the package cache or a mirror, and open the store again"
-                };
-                messages.push(crate::user_config::escape_line_breaks(&format!(
-                    "package {} {} ({digest}) keeps its members in state.json: {}; {advice}",
-                    entry.package.address,
-                    entry.package.version,
-                    tried.join("; ")
-                )));
-            }
-        }
-        if !moved.is_empty() {
-            let output_times = self.cached.borrow().as_ref().unwrap().output_times.clone();
-            self.write_state(&state, &output_times)
-                .map_err(|error| {
-                    let path = self.directory.join("state.json");
-                    let status = if error.renamed {
-                        "state.json was already rewritten; the next open reads the rewrite and finishes the move"
-                    } else {
-                        "state.json is unchanged"
-                    };
-                    crate::user_config::escape_line_breaks(&format!(
-                        "moving packages {} out of state.json: cannot rewrite state.json at {}: {}; {status}; fix {} and open the store again",
-                        moved.join(", "), path.display(), error.message, path.display()
-                    ))
-                })?;
-            self.remember(Memory {
-                state,
-                output_times,
-            });
-        }
-        Ok(messages)
     }
 
     pub(crate) fn archive_descriptor(&self, digest: &str) -> Result<Value> {
@@ -1008,15 +920,9 @@ impl Store {
         &self,
         state: &State,
         output_times: &BTreeMap<String, String>,
-    ) -> std::result::Result<(usize, bool), StateWriteError> {
-        // DL2: retain version-1 layout and inline files for legacy packages.
+    ) -> std::result::Result<(usize, bool), CommitError> {
+        // DL2: omit only members whose digest has a verified kept archive.
         self.cached.borrow_mut().take();
-        #[derive(Serialize)]
-        struct StoredRef<'a, S> {
-            version: u32,
-            state: S,
-            output_times: &'a BTreeMap<String, String>,
-        }
         #[derive(Serialize)]
         struct PackageRef<'a> {
             package: &'a Snapshot,
@@ -1032,34 +938,23 @@ impl Store {
                 files: (!kept.contains(&entry.package.digest)).then_some(&entry.files),
             })
             .collect();
-        let bytes = serde_json::to_vec(&StoredRef {
-            version: VERSION,
-            state: state.with_installed_packages(&packages),
-            output_times,
-        })
-        .map_err(|e| StateWriteError {
-            renamed: false,
-            message: e.to_string(),
+        let bytes = serde_json::to_vec(&state.with_installed_packages(&packages)).map_err(|e| {
+            CommitError {
+                may_have_landed: false,
+                message: e.to_string(),
+            }
         })?;
-        let digest: [u8; 32] = Sha256::digest(&bytes).into();
-        if self.state_digest.get() == Some(digest) {
-            return Ok((bytes.len(), false));
-        }
-        self.state_digest.set(None);
-        #[cfg(test)]
-        self.state_write_calls.set(self.state_write_calls.get() + 1);
-        atomic_write_inner(
-            &self.directory,
-            "state.json",
+        let written = self.backend.borrow_mut().commit(
             &bytes,
+            output_times,
             #[cfg(test)]
-            self.fault
-                .borrow_mut()
-                .take()
-                .or_else(|| self.faults.borrow_mut().pop_front()),
+            &mut backend::Faults {
+                fault: &self.fault,
+                faults: &self.faults,
+                writes: &self.state_write_calls,
+            },
         )?;
-        self.state_digest.set(Some(digest));
-        Ok((bytes.len(), true))
+        Ok((written.state_bytes, written.written_bytes > 0))
     }
     #[cfg(test)]
     pub fn write(&self, stored: &Stored) -> Result<()> {
@@ -1067,5 +962,112 @@ impl Store {
         self.write_state(&stored.state, &stored.output_times)
             .map(|_| ())
             .map_err(|error| error.message)
+    }
+}
+
+#[cfg(test)]
+mod backend_tests {
+    use super::*;
+
+    #[test]
+    fn an_old_store_is_refused_by_name() {
+        for header in [
+            json!({"version":1}),
+            json!({"format":"foreign/1","epoch":1}),
+            json!({"format":"conduit-store-file/1","epoch":2}),
+        ] {
+            let directory = tempfile::tempdir().unwrap();
+            fs::set_permissions(directory.path(), fs::Permissions::from_mode(0o700)).unwrap();
+            let mut wrapper = header;
+            wrapper["state"] = json!(State::default());
+            wrapper["output_times"] = json!({});
+            let bytes = serde_json::to_vec(&wrapper).unwrap();
+            atomic_write(directory.path(), "state.json", &bytes).unwrap();
+            let error = Store::open(directory.path(), Backend::File, Marker::default())
+                .err()
+                .unwrap();
+            assert!(error.contains(&directory.path().display().to_string()));
+            assert!(error.contains("found") && error.contains("conduit-store-file/1"));
+            assert!(error.contains("Nothing was opened or changed") && error.contains("D-07"));
+            assert!(error.contains("conduitd controller init"));
+            assert_eq!(
+                fs::read(directory.path().join("state.json")).unwrap(),
+                bytes
+            );
+            assert!(!directory.path().join("writer.lock").exists());
+        }
+    }
+
+    #[test]
+    fn the_marker_stays_across_commits() {
+        let directory = tempfile::tempdir().unwrap();
+        fs::set_permissions(directory.path(), fs::Permissions::from_mode(0o700)).unwrap();
+        let store = Store::open(directory.path(), Backend::File, Marker::default()).unwrap();
+        assert!(!exists(directory.path()));
+        let state = State::default();
+        store.write_state(&state, &BTreeMap::new()).unwrap();
+        let times = BTreeMap::from([("invocation".into(), "2026-12-13T00:00:00Z".into())]);
+        store.write_state(&state, &times).unwrap();
+        let disk: Value =
+            serde_json::from_slice(&fs::read(directory.path().join("state.json")).unwrap())
+                .unwrap();
+        assert_eq!(disk["format"], "conduit-store-file/1");
+        assert_eq!(disk["epoch"], 1);
+        assert!(disk.get("version").is_none());
+        drop(store);
+        let store = Store::open(directory.path(), Backend::File, Marker::default()).unwrap();
+        assert_eq!(store.read().unwrap().output_times, times);
+    }
+
+    #[test]
+    fn only_the_file_backend_and_existing_readers_join_the_state_path() {
+        fn visit(root: &Path, directory: &Path) {
+            for entry in fs::read_dir(directory).unwrap() {
+                let path = entry.unwrap().path();
+                if path.is_dir() {
+                    visit(root, &path);
+                    continue;
+                }
+                if path.extension().is_none_or(|extension| extension != "rs") {
+                    continue;
+                }
+                let name = path.file_name().unwrap().to_str().unwrap();
+                if name == "tests.rs" || name.ends_with("_tests.rs") {
+                    continue;
+                }
+                let relative = path.strip_prefix(root).unwrap();
+                if [
+                    "store/file.rs",
+                    "author.rs",
+                    "server.rs",
+                    "sign_in.rs",
+                    "value.rs",
+                    "user_config.rs",
+                    "main.rs",
+                ]
+                .iter()
+                .any(|allowed| relative == Path::new(allowed))
+                {
+                    continue;
+                }
+                let source = fs::read_to_string(&path).unwrap();
+                let production = source
+                    .lines()
+                    .take_while(|line| {
+                        !line.contains("mod tests {")
+                            && !line.contains("mod backend_tests {")
+                            && !line.contains("mod certificate_tests {")
+                    })
+                    .collect::<String>();
+                let compact: String = production.chars().filter(|c| !c.is_whitespace()).collect();
+                assert!(
+                    !compact.contains(".join(\"state.json\")"),
+                    "{} bypasses the state backend",
+                    relative.display()
+                );
+            }
+        }
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        visit(&root, &root);
     }
 }

@@ -1,3 +1,4 @@
+mod conduitd_support;
 mod wait_support;
 use conduit_controller::packages::bytes_digest;
 use fs2::FileExt;
@@ -49,19 +50,15 @@ impl Lab {
         fs::create_dir(&project).unwrap();
         let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
         let url = format!("http://{}/mcp", listener.local_addr().unwrap());
-        let command = |verb: &str| {
-            let mut command = Command::new(env!("CARGO_BIN_EXE_conduit"));
+        let command = |verb: &str, extra: &[&str]| {
+            let mut command = conduitd_support::command(&store, verb, extra);
             command
-                .arg(verb)
-                .arg("--store")
-                .arg(&store)
                 .env("CONDUIT_CONFIG_DIR", &config)
                 .current_dir(&project);
             command
         };
         assert!(
-            command("init")
-                .args(["--url", &url])
+            command("init", &["--url", &url])
                 .output()
                 .unwrap()
                 .status
@@ -69,7 +66,7 @@ impl Lab {
         );
         drop(listener);
         let mut lab = Self {
-            server: command("serve")
+            server: command("serve", &[])
                 .stdout(Stdio::piped())
                 .stderr(Stdio::null())
                 .spawn()

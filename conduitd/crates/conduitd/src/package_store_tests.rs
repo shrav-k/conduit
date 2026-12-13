@@ -27,9 +27,20 @@ fn open(path: &Path) -> Shell {
 fn fixture_reopen_keeps_competing_owners_out() {
     use std::os::{fd::AsRawFd, unix::net::UnixStream};
     let temp = temporary();
-    let store = Store::open(temp.path()).unwrap();
+    let store = Store::open(
+        temp.path(),
+        crate::store::backend::Backend::File,
+        crate::store::backend::Marker::default(),
+    )
+    .unwrap();
     assert_eq!(
-        Store::open(temp.path()).err().unwrap(),
+        Store::open(
+            temp.path(),
+            crate::store::backend::Backend::File,
+            crate::store::backend::Marker::default()
+        )
+        .err()
+        .unwrap(),
         "store already has an active shell"
     );
     assert_eq!(
@@ -69,7 +80,11 @@ fn fixture_reopen_keeps_competing_owners_out() {
     drop(store);
     let mut attempts = 0;
     let reopened = fixture_open(|| {
-        let result = Store::open(temp.path());
+        let result = Store::open(
+            temp.path(),
+            crate::store::backend::Backend::File,
+            crate::store::backend::Marker::default(),
+        );
         attempts += 1;
         if attempts == 1 {
             assert_eq!(
@@ -82,7 +97,13 @@ fn fixture_reopen_keeps_competing_owners_out() {
     });
     assert!(attempts >= 2);
     assert_eq!(
-        Store::open(temp.path()).err().unwrap(),
+        Store::open(
+            temp.path(),
+            crate::store::backend::Backend::File,
+            crate::store::backend::Marker::default()
+        )
+        .err()
+        .unwrap(),
         "store already has an active shell"
     );
     drop(reopened);
@@ -432,7 +453,7 @@ mod programs {
             "cannot remove the leftover program copy {}:",
             blocked.display()
         )));
-        assert!(error.contains("state.json is unchanged by program cleanup"));
+        assert!(error.contains("the committed state is unchanged by program cleanup"));
         assert!(error.contains(&format!(
             "make {} writable or remove it, and start again",
             blocked.display()
@@ -498,10 +519,6 @@ fn public_input(shell: &Shell, source: &Path, bytes: &[u8]) -> Value {
     json!({"kind":"invoke","request":{"identity":{"kind":"object","id":root},
         "tool":"management.install.v1","arguments":{"address":ADDRESS,"version":"1.0.0",
         "digest":bytes_digest(bytes),"fetch":url::Url::from_file_path(source).unwrap().as_str()}}})
-}
-
-fn disk(path: &Path) -> Value {
-    serde_json::from_slice(&fs::read(path.join("state.json")).unwrap()).unwrap()
 }
 
 fn same_disk(shell: &Shell) {
@@ -593,416 +610,4 @@ fn a_failed_keep_leaves_the_store_as_it_was() {
     let shell = open(temp.path());
     assert_eq!(shell.state().unwrap().installed_packages.len(), 1);
     same_disk(&shell);
-}
-
-mod migration {
-    use super::*;
-    use conduit_controller::archives::Member;
-    use std::os::unix::fs::MetadataExt;
-
-    fn earlier(path: &Path, count: usize) -> (Stored, Vec<Vec<u8>>) {
-        let shell = start(path);
-        let mut state = (*shell.state().unwrap()).clone();
-        let mut archives = Vec::new();
-        for n in 1..=count {
-            let version = format!("{n}.0.0");
-            let bytes = pack(&version);
-            let input = serde_json::from_value(install_input(&shell, &bytes, &version)).unwrap();
-            let transition = conduit_controller::step_owned(state, input, &shell.context).unwrap();
-            assert_eq!(transition.reply["changed"], true);
-            state = transition.state;
-            archives.push(bytes);
-        }
-        let stored = Stored {
-            version: store::VERSION,
-            state,
-            output_times: BTreeMap::new(),
-        };
-        drop(shell);
-        write_earlier(path, &stored);
-        (stored, archives)
-    }
-
-    fn write_earlier(path: &Path, stored: &Stored) {
-        fs::write(path.join("state.json"), serde_json::to_vec(stored).unwrap()).unwrap();
-    }
-
-    fn place(path: &Path, bytes: &[u8]) {
-        fs::create_dir_all(path).unwrap();
-        fs::set_permissions(path, fs::Permissions::from_mode(0o700)).unwrap();
-        let file = copy(path, bytes);
-        fs::write(&file, bytes).unwrap();
-        fs::set_permissions(file, fs::Permissions::from_mode(0o600)).unwrap();
-    }
-
-    fn open_places(path: &Path, places: &[PathBuf]) -> Shell {
-        fixture_open(|| {
-            Shell::open(
-                path,
-                context(),
-                Config {
-                    archive_places: places.to_vec(),
-                    ..Config::default()
-                },
-            )
-        })
-    }
-
-    fn preserved(shell: &Shell, before: &Stored) {
-        assert!(
-            *shell.state().unwrap() == before.state,
-            "migration changed State"
-        );
-        assert_eq!(
-            store::read_stored(&shell.directory).unwrap().output_times,
-            before.output_times
-        );
-        same_disk(shell);
-    }
-
-    fn inline(path: &Path) -> Vec<bool> {
-        disk(path)["state"]["installed_packages"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|p| p.get("files").is_some())
-            .collect()
-    }
-
-    #[test]
-    fn an_earlier_stores_members_move_out_once() {
-        let temp = temporary();
-        let (before, archives) = earlier(temp.path(), 2);
-        let source = temp.path().join("source");
-        place(&source, &archives[0]);
-        place(&temp.path().join("packages"), &archives[1]);
-        let shell = open_places(temp.path(), std::slice::from_ref(&source));
-        assert_eq!(inline(temp.path()), [false, false]);
-        preserved(&shell, &before);
-        assert!(shell.package_store_messages().is_empty());
-        assert_eq!(
-            fs::metadata(temp.path().join("packages"))
-                .unwrap()
-                .permissions()
-                .mode()
-                & 0o7777,
-            0o700
-        );
-        let identities: Vec<_> = archives
-            .iter()
-            .map(|bytes| {
-                let meta = fs::metadata(copy(&temp.path().join("packages"), bytes)).unwrap();
-                assert_eq!(meta.permissions().mode() & 0o7777, 0o600);
-                (meta.ino(), meta.mtime(), meta.mtime_nsec())
-            })
-            .collect();
-        drop(shell);
-        fs::remove_dir_all(&source).unwrap();
-        let store = fixture_open(|| Store::open(temp.path()));
-        *store.fault.borrow_mut() = Some(WriteFault::Write);
-        assert!(store.move_package_members(&[source]).unwrap().is_empty());
-        assert_eq!(*store.fault.borrow(), Some(WriteFault::Write));
-        for (bytes, identity) in archives.iter().zip(identities) {
-            let meta = fs::metadata(copy(&temp.path().join("packages"), bytes)).unwrap();
-            assert_eq!((meta.ino(), meta.mtime(), meta.mtime_nsec()), identity);
-        }
-    }
-
-    #[test]
-    fn a_package_found_nowhere_keeps_its_members_and_the_store_opens() {
-        let temp = temporary();
-        let (mut before, archives) = earlier(temp.path(), 3);
-        before.state.installed_packages[2].files.insert(
-            "payload".into(),
-            Member::File {
-                bytes: b"changed".to_vec(),
-                mode: 0o755,
-            },
-        );
-        write_earlier(temp.path(), &before);
-        let source = temp.path().join("source");
-        place(&source, &archives[0]);
-        place(&source, &archives[2]);
-        let shell = open_places(temp.path(), std::slice::from_ref(&source));
-        assert_eq!(inline(temp.path()), [false, true, true]);
-        preserved(&shell, &before);
-        let lines = shell.package_store_messages();
-        assert_eq!(lines.len(), 2);
-        for (line, index) in lines.iter().zip([1, 2]) {
-            assert!(line.starts_with(&format!(
-                "package {ADDRESS} {}.0.0 ({}) keeps its members in state.json: ",
-                index + 1,
-                bytes_digest(&archives[index])
-            )));
-            for path in [temp.path().join("packages"), source.clone()] {
-                assert!(line.contains(copy(&path, &archives[index]).to_str().unwrap()));
-            }
-            assert!(line.contains("absent"));
-            // Only public, placeholder paths appear in diagnostic evidence.
-            eprintln!("{}", line.replace(temp.path().to_str().unwrap(), "<store>"));
-        }
-        assert!(lines[0].ends_with("put the archive, named by its SHA-256 hex, in the package cache or a mirror, and open the store again"));
-        assert!(lines[1].contains("members differ at payload"));
-        assert!(
-            lines[1].ends_with("no archive can move it; keep the store as it is and report it")
-        );
-        drop(shell);
-        place(&source, &archives[1]);
-        let shell = open_places(temp.path(), &[source]);
-        assert_eq!(inline(temp.path()), [false, false, true]);
-        assert_eq!(shell.package_store_messages().len(), 1);
-        preserved(&shell, &before);
-    }
-
-    #[test]
-    fn a_cut_off_move_leaves_state_json_as_it_was() {
-        for fault in [
-            Some(WriteFault::Rename),
-            None,
-            Some(WriteFault::DirectorySync),
-        ] {
-            let temp = temporary();
-            let (before, archives) = earlier(temp.path(), 2);
-            let source = temp.path().join("source");
-            for bytes in &archives {
-                place(&source, bytes);
-            }
-            let original = fs::read(temp.path().join("state.json")).unwrap();
-            let store = fixture_open(|| Store::open(temp.path()));
-            *store.fault.borrow_mut() = fault;
-            let blocked = copy(&temp.path().join("packages"), &archives[1]);
-            if fault.is_none() {
-                store::private_directory(&temp.path().join("packages")).unwrap();
-                fs::create_dir(&blocked).unwrap();
-            }
-            let error = store
-                .move_package_members(std::slice::from_ref(&source))
-                .unwrap_err();
-            if fault.is_none() {
-                assert!(error.starts_with(&format!(
-                    "moving package {ADDRESS} 2.0.0 ({}) out of state.json: cannot keep {}:",
-                    bytes_digest(&archives[1]),
-                    blocked.display()
-                )));
-                assert!(error.ends_with(&format!(
-                    "state.json is unchanged; fix {} and open the store again",
-                    blocked.display()
-                )));
-            } else {
-                for (index, bytes) in archives.iter().enumerate() {
-                    assert!(error.contains(&format!(
-                        "{ADDRESS} {}.0.0 ({})",
-                        index + 1,
-                        bytes_digest(bytes)
-                    )));
-                }
-                let path = temp.path().join("state.json");
-                assert!(
-                    error.contains(&format!("cannot rewrite state.json at {}:", path.display()))
-                );
-                assert!(
-                    error.ends_with(&format!("fix {} and open the store again", path.display()))
-                );
-                if fault == Some(WriteFault::DirectorySync) {
-                    assert!(error.contains("state.json was already rewritten; the next open reads the rewrite and finishes the move"));
-                    assert!(!error.contains("state.json is unchanged"));
-                } else {
-                    assert!(error.contains("state.json is unchanged"));
-                }
-            }
-            if fault == Some(WriteFault::DirectorySync) {
-                assert_eq!(inline(temp.path()), [false, false]);
-            } else {
-                assert_eq!(fs::read(temp.path().join("state.json")).unwrap(), original);
-            }
-            assert_eq!(
-                fs::read(copy(&temp.path().join("packages"), &archives[0])).unwrap(),
-                archives[0]
-            );
-            if fault.is_none() {
-                assert!(blocked.is_dir());
-                fs::remove_dir(&blocked).unwrap();
-            } else {
-                assert_eq!(fs::read(&blocked).unwrap(), archives[1]);
-                fs::remove_file(copy(&source, &archives[1])).unwrap();
-            }
-            fs::remove_file(copy(&source, &archives[0])).unwrap();
-            drop(store);
-            let shell = open_places(temp.path(), std::slice::from_ref(&source));
-            preserved(&shell, &before);
-            assert_eq!(inline(temp.path()), [false, false]);
-            assert!(shell.package_store_messages().is_empty());
-            drop(shell);
-            let shell = open_places(temp.path(), &[]);
-            preserved(&shell, &before);
-            assert!(shell.package_store_messages().is_empty());
-        }
-    }
-
-    #[test]
-    fn a_shared_digest_moves_only_when_every_entry_matches() {
-        for mixed in [false, true] {
-            let temp = temporary();
-            let (mut before, archives) = earlier(temp.path(), 1);
-            let mut other = before.state.installed_packages[0].clone();
-            other.package.address = "example.org/other-entry".into();
-            other.package.project.manifest.as_mut().unwrap()["address"] =
-                json!(other.package.address);
-            other.files.insert(
-                "payload".into(),
-                Member::File {
-                    bytes: b"different".to_vec(),
-                    mode: 0o755,
-                },
-            );
-            before.state.installed_packages.push(other);
-            write_earlier(temp.path(), &before);
-            let source = temp.path().join("source");
-            place(&source, &archives[0]);
-            if mixed {
-                place(&temp.path().join("packages"), &archives[0]);
-                let mut value = disk(temp.path());
-                value["state"]["installed_packages"][0]
-                    .as_object_mut()
-                    .unwrap()
-                    .remove("files");
-                fs::write(
-                    temp.path().join("state.json"),
-                    serde_json::to_vec(&value).unwrap(),
-                )
-                .unwrap();
-            }
-            let shell = open_places(temp.path(), std::slice::from_ref(&source));
-            preserved(&shell, &before);
-            assert_eq!(inline(temp.path()), [true, true]);
-            assert_eq!(shell.package_store_messages().len(), 2);
-            assert!(
-                shell.package_store_messages()[0]
-                    .contains("held back: another entry of this digest differs at payload")
-            );
-            assert!(shell.package_store_messages()[1].contains("members differ at payload"));
-            for line in shell.package_store_messages() {
-                assert!(line.contains(&bytes_digest(&archives[0])));
-            }
-            // An unrelated template registration commits through the shell normally.
-            let input = json!({"kind":"register-project","snapshots":[],"builtin":shell.context.builtin,
-            "project":{"manifest":null,"documents":[{"apiVersion":"github.com/shrav-k/conduit/v0","kind":"Pool","metadata":{"name":"unrelated"},"spec":{"type":format!("{}#pool.v1",shell.context.core_package)}}],"directory":null},
-            "request":{"sender":before.state.objects[4]["id"],"caller":before.state.objects[4]["id"],"conduit":before.state.objects[5]["id"],"target":before.state.objects[2]["id"],"operation":format!("{}#register.v1",shell.context.core_package)}});
-            let transition = shell.commit(input).unwrap();
-            assert!(transition.intents.is_empty());
-            let reply = transition.ticket.wait().unwrap();
-            assert_eq!(reply["accepted"], true, "registration reply: {reply}");
-            assert!(shell.state().unwrap().objects != before.state.objects);
-            assert_eq!(
-                shell.state().unwrap().installed_packages,
-                before.state.installed_packages
-            );
-            same_disk(&shell);
-            assert_eq!(inline(temp.path()), [true, true]);
-            drop(shell);
-            let shell = open_places(temp.path(), std::slice::from_ref(&source));
-            assert_eq!(
-                shell.state().unwrap().installed_packages,
-                before.state.installed_packages
-            );
-            same_disk(&shell);
-            assert_eq!(inline(temp.path()), [true, true]);
-            drop(shell);
-            if !mixed {
-                before.state.installed_packages[1].files =
-                    before.state.installed_packages[0].files.clone();
-                write_earlier(temp.path(), &before);
-                let shell = open_places(temp.path(), &[source]);
-                preserved(&shell, &before);
-                assert_eq!(inline(temp.path()), [false, false]);
-                assert!(shell.package_store_messages().is_empty());
-            }
-        }
-    }
-
-    #[test]
-    fn an_unusable_candidate_gives_way_to_a_later_one() {
-        let temp = temporary();
-        let (mut before, archives) = earlier(temp.path(), 3);
-        let invalid = b"not gzip";
-        before.state.installed_packages[1].package.digest = bytes_digest(invalid);
-        write_earlier(temp.path(), &before);
-        let places: Vec<_> = (0..5)
-            .map(|n| temp.path().join(format!("place-{n}")))
-            .collect();
-        for path in &places {
-            fs::create_dir(path).unwrap();
-        }
-        place(&places[4], &archives[0]);
-        std::os::unix::fs::symlink(
-            copy(&places[4], &archives[0]),
-            copy(&places[0], &archives[0]),
-        )
-        .unwrap();
-        fs::create_dir(copy(&places[1], &archives[0])).unwrap();
-        fs::write(copy(&places[2], &archives[0]), b"wrong digest").unwrap();
-        place(&places[3], &archives[0]);
-        fs::set_permissions(
-            copy(&places[3], &archives[0]),
-            fs::Permissions::from_mode(0o0),
-        )
-        .unwrap();
-        assert!(
-            fs::read(copy(&places[3], &archives[0])).is_err(),
-            "fixture must be unreadable to this test user"
-        );
-        place(&places[4], invalid);
-        // The third package has no usable candidate. Following its symbolic link
-        // would incorrectly move it, so this guards both refusal and each outcome.
-        let hidden = temp.path().join("not-a-place");
-        place(&hidden, &archives[2]);
-        std::os::unix::fs::symlink(copy(&hidden, &archives[2]), copy(&places[0], &archives[2]))
-            .unwrap();
-        fs::create_dir(copy(&places[1], &archives[2])).unwrap();
-        fs::write(copy(&places[2], &archives[2]), b"wrong digest").unwrap();
-        place(&places[3], &archives[2]);
-        fs::set_permissions(
-            copy(&places[3], &archives[2]),
-            fs::Permissions::from_mode(0o0),
-        )
-        .unwrap();
-        assert!(fs::read(copy(&places[3], &archives[2])).is_err());
-        let shell = open_places(temp.path(), &places);
-        assert_eq!(inline(temp.path()), [false, true, true]);
-        preserved(&shell, &before);
-        assert_eq!(shell.package_store_messages().len(), 2);
-        let line = &shell.package_store_messages()[0];
-        assert!(line.contains("cannot be unpacked:"));
-        assert!(line.ends_with("no archive can move it; keep the store as it is and report it"));
-        let line = &shell.package_store_messages()[1];
-        assert!(line.starts_with(&format!(
-            "package {ADDRESS} 3.0.0 ({}) keeps its members in state.json:",
-            bytes_digest(&archives[2])
-        )));
-        let mut remaining = line.as_str();
-        for (place, outcome) in places.iter().zip([
-            "a symbolic link".to_string(),
-            "not a regular file".into(),
-            format!("digest found {}", bytes_digest(b"wrong digest")),
-            "unreadable:".into(),
-            "absent".into(),
-        ]) {
-            let wanted = format!("{}: {outcome}", copy(place, &archives[2]).display());
-            let (_, rest) = remaining
-                .split_once(&wanted)
-                .expect("candidate outcome missing or out of order");
-            remaining = rest;
-        }
-        assert!(line.ends_with("put the archive, named by its SHA-256 hex, in the package cache or a mirror, and open the store again"));
-        fs::set_permissions(
-            copy(&places[3], &archives[2]),
-            fs::Permissions::from_mode(0o600),
-        )
-        .unwrap();
-        fs::set_permissions(
-            copy(&places[3], &archives[0]),
-            fs::Permissions::from_mode(0o600),
-        )
-        .unwrap();
-    }
 }

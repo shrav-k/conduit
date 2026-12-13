@@ -14,7 +14,7 @@ finds in the [open log](https://github.com/shrav-k/conduit/blob/ef0c3231c32cb622
 It holds the strict loader of increment 1 (A43), in [crates/loader](crates/loader), whose
 package is `conduit-loader`; the pure `conduit-controller` in [crates/controller](crates/controller); and the
 `conduit-conformance` runner in [crates/conformance](crates/conformance);
-the `conduitd` library with its `conduit` binary in [crates/conduitd](crates/conduitd);
+the `conduitd` library with its `conduit` and `conduitd` programs in [crates/conduitd](crates/conduitd);
 and the `conduit-model-check` tests in [crates/model-check](https://github.com/shrav-k/conduit/blob/ef0c3231c32cb622d2ad4b24efdaabd0d2645cf6/engine/crates/model-check/README.md).
 
 Where the controller stands is generated, not narrated: [STANDING.md](https://github.com/shrav-k/conduit/blob/ef0c3231c32cb622d2ad4b24efdaabd0d2645cf6/engine/STANDING.md) gives each
@@ -176,19 +176,47 @@ specification from `../spec/`, so they run inside a checkout of this repository.
 
 For real Agents, follow [live S1](examples/s1/README.md): build and pack both Agent packages,
 set their host archive digests in a copy of the project, prepare the shared and history
-directories, start `serve`, then explicitly install the dependencies and submit the project.
+directories, start `conduitd run`, then explicitly install the dependencies and submit the project.
 Claude Code and Codex must be installed, on the runner's PATH and signed in.
 Setup starts wrappers only, and each `conduit call` to a turn tool starts model work explicitly.
 The owner's [setup guides](https://github.com/shrav-k/conduit/blob/ef0c3231c32cb622d2ad4b24efdaabd0d2645cf6/docs/guides/README.md) prepare later experiments.
 
-## The shell's store, runner and command line (I3-01/02/03)
+## The store, runner and command line
 
-From this directory, with an existing parent directory for the store:
+From this directory, write `conduitd.yaml`. The store's parent directory must exist;
+`controller init` accepts a missing or empty store directory and generates the trust domain.
+An existing empty store directory must have mode 0700. The secrets directory is created if
+missing and must be a real directory, mode 0700, owned by the running user.
+
+```yaml
+role: controller
+store: file
+storeDirectory: /tmp/conduit-store
+secretsDirectory: /tmp/conduit-secrets
+listen:
+  local: http://127.0.0.1:3000/mcp
+runner:
+  callTimeoutSeconds: 120
+  initializeTimeoutSeconds: 30
+  guardAskTimeoutSeconds: 30
+  outputCapBytes: 67108864
+  outputAgeSeconds: 604800
+  passEnvironment: []
+stop:
+  gracePeriodSeconds: 30
+```
+
+`--config FILE` selects the file. On macOS the default is
+`~/Library/Application Support/Conduit/conduitd.yaml`; elsewhere `--config` is required.
+Paths are absolute or begin `~/`, and the store and secrets directories differ. Unknown or
+missing keys, wrong types and multiple YAML documents are refused before opening a store.
+This build accepts `role: controller` and `store: file`; it refuses `machine` and `sqlite`.
+
 
 ```sh
-cargo run --release -p conduitd -- init --store /tmp/conduit-store
+cargo run --release -p conduitd --bin conduitd -- controller init --config conduitd.yaml
 mkdir -p /tmp/conduit-s1/shared /tmp/conduit-s1/history
-cargo run --release -p conduitd -- serve --store /tmp/conduit-store
+cargo run --release -p conduitd --bin conduitd -- run --config conduitd.yaml
 # In another terminal, install filesystem, history and agents in this order.
 # Use the SHA-256 of each archive (the checked-in project's manifest pins it).
 cargo run --release -p conduitd -- install --store /tmp/conduit-store ../conformance/fixtures/s1/archives/filesystem.tar.gz#SHA256
@@ -196,15 +224,20 @@ cargo run --release -p conduitd -- install --store /tmp/conduit-store ../conform
 cargo run --release -p conduitd -- install --store /tmp/conduit-store ../conformance/fixtures/s1/archives/agents.tar.gz#SHA256
 cargo run --release -p conduitd -- submit --store /tmp/conduit-store ../conformance/fixtures/s1/project
 cargo run --release -p conduitd -- inspect --store /tmp/conduit-store
-# Export records through serve while it runs.
+# Export records through conduitd run while it runs.
 cargo run --release -p conduitd -- records --store /tmp/conduit-store
 ```
 
 Bare `conduit init` creates `conduit.yaml` in the current directory with the API version and
 `packages: {}`. If `conduit.yaml`, `conduit.yml` or `conduit.json` already exists, it reports
-that file and leaves it as is. This command opens no store. Use `init --store DIR` to initialize
-a private store and its root identity. The store, runner and labeling options require
-`--store DIR` with `init`.
+that file and leaves it as is. This command opens no store. `conduitd controller init` prints
+two JSON lines: the first-start reply and an `initialized` object containing `store`,
+`identity` and `epoch`. A second init refuses the existing store and changes nothing.
+After init, the optional `identity: spiffe://T/conduit/controller` key pins the file to that
+store; init itself refuses an identity pin because it generates the trust domain (D-33).
+`conduitd run` checks that pin, the secrets directory and the fixed address before taking
+the store's lease. With `listen.local` omitted, run uses the address stored at init;
+init's default is `http://127.0.0.1:3000/mcp`. A different address is refused.
 
 The CLI stores the current controller context and package cache in the absolute directory named by
 `CONDUIT_CONFIG_DIR`, or in `$HOME/.config/conduit` when the variable is unset or empty.
@@ -222,18 +255,18 @@ Before checking the closure, install prints `list Package/* as=root` and sends
 `present Package/ADDRESS version=VERSION digest=sha256:HEX needed-by=[NEEDER,...] with its dependencies (PKG-028)`.
 The walk treats that package’s closure as present and skips its descendants.
 
-First start uses the machine's hostname, OS and architecture, plus no custom labels unless
-`--label KEY=VALUE` is supplied. S1 installs filesystem, history and the registration-only
+First start uses the Machine's hostname, OS and architecture, with no custom labels. S1 installs filesystem, history and the registration-only
 agents package. Registration and first start leave package installation to the CLI.
 `submit` reads the directory through the strict loader, registers it,
-then explicitly requests opening root's submitted Conduits and setup. The built-in runner now starts S1's unchanged npm filesystem
-server for each held directory; those directories must already exist. `register` waits for
+then explicitly requests opening root's submitted Conduits and setup. Registry package items
+are refused under D-51. The retained S1 filesystem fixtures still describe registry items;
+the scripted tests supply local commands for them. `register` waits for
 initialization and setup to end. This local command owns its runs and ends them when it exits;
-`serve` owns the persistent runner and consumer HTTP server. Every open of a store
+`conduitd run` owns the persistent runner and consumer HTTP server. Every open of a store
 first commits recovery, ending interrupted invocations unknown without replay. Inspection makes
 core inspect requests as root, one JSON line per object, including authority refusals.
 Records exports ordered CloudEvents as JSON lines and reports gaps on stderr. The export goes
-through `serve` while it runs. Any printed error result, rejection, or outcome other than
+through `conduitd run` while it runs. Any printed error result, rejection, or outcome other than
 `succeeded` gives a nonzero exit. Inspection still prints every object's result when some
 inspections are refused. `submit` stops at its first failed step and prints JSON summary
 lines with `step` and `outcome` after the result lines, including the failed step. Earlier
@@ -275,35 +308,22 @@ own runner under INST-001. Remote channels, secrets for runs on providers, and t
 own inspections remain unserved. The base S1 fixture used above has no executable Agent;
 [live S1](examples/s1/README.md) supplies the real-client wrappers instead.
 
-Config sets the controller addresses and output retention. `serve` alone accepts
-`--https-url URL`, a canonical `https` address with path `/mcp` and no loopback host, fixed at
-first use in `controller-https-url.json`; `--https-listen ADDRESS`, a second plain HTTP listener
-at `127.0.0.1:PORT` or `[::1]:PORT`, required whenever that address is in effect; and
-`--https-roots FILE`, checked CERTIFICATE PEM roots copied to `controller-https-roots.pem` for
-provider identities materialized afterwards. The second listener serves `/mcp` only, with its
-own sessions. Config fields are `controller_https_url`, `https_listen` and `https_roots`.
-The first address and output retention use CLI options `--url`,
-`--output-cap-bytes` and `--output-age-seconds`; defaults are a loopback address at port 3000
-with path /mcp, 64 MiB and seven days. Runner settings are `initialize_timeout` (30 seconds),
-`call_timeout` (120 seconds), `guard_ask_timeout` (30 seconds) and `pass_environment` (empty);
-CLI equivalents are `--initialize-timeout-seconds`, `--call-timeout-seconds`,
-`--guard-ask-timeout-seconds` and repeated `--pass-environment NAME`.
-The runner supports npm Packages over stdio, verifies their artifact SHA-256 before unpacking,
-installs dependencies without scripts, and keeps a hash-keyed cache under the store. This
-pins the artifact, not its dependency graph. Each run has a private empty working directory,
-a process group, a lifetime guard and one MCP session with no Roots capability. Dropping the
-shell or runner, or killing the controller, ends the group and its descendants. Commands at
-relative paths run from one read-only copy of the package's files per digest, checked before
-each run; absolute commands run as given and bare program names use the permitted PATH.
-The one-way move of earlier stores at open is described in the row "DL7: storage and
-submission" of [CONFORMANCE.md](https://github.com/shrav-k/conduit/blob/ef0c3231c32cb622d2ad4b24efdaabd0d2645cf6/engine/CONFORMANCE.md#implemented-choices).
+The `runner` and `stop` keys above show the defaults. Each run has a private empty working
+directory, a process group, a lifetime guard and one MCP session with no Roots capability.
+Dropping the runner or killing the controller ends the group and its descendants. Relative
+commands run from one read-only copy of the package's files per digest, checked before each
+run; absolute commands run as given, and bare program names use the permitted PATH.
+The library's existing HTTPS support remains for runtime-provider calls, but no startup-file
+key or command-line option enables it in this build.
 
-Default tests stay offline. Run the real pinned filesystem server tests, including CLI
-registration, a hash mismatch before extraction, and the S1 HTTP subprocess test, with:
-
-```sh
-CONDUIT_TEST_NPM=1 cargo test --release
-```
+The store's `StateBackend` interface reads and commits the encoded State document and its
+output retention times together. Its file backend uses atomic, fsynced writes, skipping
+commits that change nothing. The shared store retains the lease, cache, kept archives and
+files beside the state. The wrapper contains `format: conduit-store-file/1`, `epoch: 1`,
+`state` and `output_times`; an old or foreign wrapper is refused, never converted (D-07).
+The trust domain stays in the signing authority's file and is checked against the core Pool.
+Until the switch, new State fields enter with defaults and the format changes only on a
+declared breaking change; this rule across builds ends at the v0 tag (D-36).
 
 Credential directories and authority files are private,
 and actual credentials never enter core inputs or output. The same-key CA file checks
@@ -705,18 +725,19 @@ done-when are recorded in
 
 ## Consumer HTTP adapter (I3-03)
 
-Select the port at initialization; the token audience is then fixed for that store:
+Select `listen.local` at initialization; the token audience is then fixed for that store.
+Using the configuration above:
 
 ```sh
-cargo run --release -p conduitd -- init --store /tmp/conduit-http --url http://127.0.0.1:3000/mcp
-cargo run --release -p conduitd -- serve --store /tmp/conduit-http
+cargo run --release -p conduitd --bin conduitd -- controller init --config conduitd.yaml
+cargo run --release -p conduitd --bin conduitd -- run --config conduitd.yaml
 ```
 
 In another terminal, the store owner can use the root Interface through MCP:
 
 ```sh
-cargo run --release -p conduitd -- tools --store /tmp/conduit-http
-cargo run --release -p conduitd -- call --store /tmp/conduit-http management.inspect.v1 '{"object":{"kind":"Interface","name":"root"}}'
+cargo run --release -p conduitd -- tools --store /tmp/conduit-store
+cargo run --release -p conduitd -- call --store /tmp/conduit-store management.inspect.v1 '{"object":{"kind":"Interface","name":"root"}}'
 ```
 
 `tools --as OBJECT` uses that materialized object's private helper token. Commands never
@@ -727,17 +748,13 @@ exactly the core's private tools and forwards current-authority invokes. Pending
 for committed completion; cancellation reaches the core. Management operations still missing
 from the core answer internal error naming the unfinished operation and commit nothing.
 
-`serve` starts the built-in runner and attempts outstanding setup before listening. Since
+`conduitd run` starts the built-in runner and attempts outstanding setup before listening. Since
 order 027 on 2026-11-10, a failed setup is reported as the object's state and leaves the
 server listening, so the author can repair it through `submit` and `call`.
 It inspects ready objects with runnable implementations too, so runs stopped after registration
 are started again through explicit setup. On shutdown it ends every run. The default scripted
 HTTP tests cover A/B tools and calls, durable records, cancellation and T7's close and explicit
-replacement followed by setup. The opt-in real S1 test starts `serve` as a process, connects
-with A/B run-directory tokens, exercises the filesystem and T7 through `conduit call`, checks
-private notifications and verifies both filesystem process groups disappear on SIGTERM.
-Base S1 Agents have no executable; the test materializes their identities through the same
-run-contract API as the runner, without executing Agents or models.
+replacement followed by setup. These tests use scripted implementations and make no model calls.
 See [CONFORMANCE.md](https://github.com/shrav-k/conduit/blob/ef0c3231c32cb622d2ad4b24efdaabd0d2645cf6/engine/CONFORMANCE.md#consumer-server-order-022) for these boundaries.
 
 ## Runnable Agent packages (work order 023)
@@ -757,7 +774,7 @@ Conduits. The same request can use `conduit call --store DIR turn-a.turn.v1 --ar
 with `-` for standard input. No real client was run by order 023. Its default release tests build
 both standalone packages, exercise unmodified archives through the CLI, then install test archives
 with the explicit scripted-client argument and run S1's two Agents through the actual runner/HTTP
-server. A scripted filesystem replaces npm in this test; each Agent makes a controller-recorded
+server. A scripted filesystem supplies local commands in this test; each Agent makes a controller-recorded
 request with its own run identity. This needs only crates and loopback networking.
 
 The admin subsequently ran the real clients on 2026-11-10; the
@@ -782,18 +799,18 @@ missing dependencies before registration. `submit` requires absolute
 fetch and program values: a request carrying documents has no submitted directory against
 which to resolve them (SUB-010, finding 4-03, ruling 52).
 
-These commands are requests of `conduit serve`, as the root Interface. Keep it running in
+These commands are requests of `conduitd run`, as the root Interface. Keep it running in
 another terminal. `register` remains the command for first registration; `submit` adds a
 project to the serving store and explicitly opens its new root Conduits and sets up its new
 objects. Each request prints one JSON result line, including revision inspections.
-After startup setup and listener binding, `serve` prints one ready line of the form
+After startup setup and listener binding, `conduitd run` prints one ready line of the form
 `{"ready":{"store":"STORE","url":"http://127.0.0.1:3000/mcp"}}`, where STORE is the store's
 canonical path; parse it as JSON, since the order of its keys is not fixed.
 Before printing it, the CLI replaces `context.json` in the per-user directory
 with the canonical store path, URL and the line printed by `conduit --version`. The context
-stays after `serve` exits. A context write failure is reported on standard error and `serve`
+stays after `conduitd run` exits. A context write failure is reported on standard error and `conduitd run`
 continues.
-A failed startup setup leaves `serve` listening so a missing Conduit can be submitted and the
+A failed startup setup leaves `conduitd run` listening so a missing Conduit can be submitted and the
 object set up through it with `call`.
 
 `install`, `submit`, `replace`, `retire`, `unregister`, `inspect`, `pending`, `answer`,
@@ -801,8 +818,8 @@ object set up through it with `call`.
 verify that the initialized store fixes the recorded URL and that the controller there answers as
 that store's root, then print the context file, store and URL on standard error. If the context
 is missing, invalid or stale, they exit with status 2 before sending the command and say to
-start `conduit serve --store DIR` or give `--store DIR`. An explicit `--store DIR` bypasses the
-context. `serve` and `register` require it.
+start `conduitd run` or give `--store DIR`. An explicit `--store DIR` bypasses the
+context. `register` requires `--store`; `conduitd run` reads its startup file.
 
 `conduit inspect --store DIR` works while serving as root MCP inspection requests, and locally
 when the store is not held. `conduit inspect --store DIR --setup` shows each object's last setup
@@ -815,17 +832,17 @@ and Agents and administrators for Pools. Templates and Conduits have no inventor
 and route selection use a read-only snapshot, and each request rechecks authority; inspection
 across multiple objects is not atomic with concurrent changes.
 
-`conduit pending --store DIR` lists, through `serve`, the pending actions raised at root,
+`conduit pending --store DIR` lists, through `conduitd run`, the pending actions raised at root,
 one JSON line each, as `list.v1`'s `pending` output gives them, and prints nothing on
 standard output when none is raised. `conduit pending --store DIR --agent NAME` limits the list
 to actions naming that Agent. `conduit answer --store DIR ACTION ANSWER` answers
 one of them through root's Conduit to the target that authorizes inspection of its
 subject (PND-009): a setup action takes `dismissed`. It answers only an action it finds
 raised at root, and only of the setup kind in this build; for any other it sends nothing
-and says so. After any other command whose last result through `serve` counts unanswered
+and says so. After any other command whose last result through `conduitd run` counts unanswered
 actions at root, the command line says how many on standard error and names
 `conduit pending`. `conduit sign-in --store DIR KIND/NAME [--login NAME]` signs an Agent or a Resource in
-through `serve` and root's Conduit to its owner, declaring URL elicitation and, with
+through `conduitd run` and root's Conduit to its owner, declaring URL elicitation and, with
 `--login`, asking for one of its Type's stated logins, which the controller refuses before any
 part where the object's sign-in hook is plain, as in the 0.2.0 Agent packages; without it,
 the hook chooses among the Type's stated logins (in the 0.2.0 Agent packages, its
@@ -849,10 +866,10 @@ conduitd/target/release/conduit unregister --store /tmp/conduit-live-store Resou
 ```
 
 `install` reads the archive's manifest for its address/version, verifies the supplied digest,
-and requests public `install.v1` with an absolute file URL. Filesystem 0.2.0 runs npm server
-2.2.0 and still exposes only its three contracted operations. Its
-[fixture README](../conformance/fixtures/s1/README.md) gives the measured pins and rebuild
-command. Existing objects keep the versions they resolved; history keeps 0.1.0.
+and requests public `install.v1` with an absolute file URL. Filesystem 0.2.0 describes a
+registry implementation, which this build refuses to run under D-51. Its
+[fixture README](../conformance/fixtures/s1/README.md) gives the retained archive's measured
+pins and form. Existing objects keep the versions they resolved; history keeps 0.1.0.
 
 `replace` reads the selected template from the directory and submits it with that project's
 manifest/contracts at its inspected revision. To apply a changed declared Conduit to an

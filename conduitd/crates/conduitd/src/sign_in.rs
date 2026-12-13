@@ -236,7 +236,7 @@ async fn connect(
 
     let failed = |error: &str| {
         format!(
-            "conduit sign-in could not open a session with the controller at {}: {error}; run conduit serve --store {} and check its diagnostics",
+            "conduit sign-in could not open a session with the controller at {}: {error}; start conduitd run for store {} and check its diagnostics",
             config.controller_url,
             directory.display()
         )

@@ -357,11 +357,11 @@ pub(crate) async fn require_serving(
         tokio::net::TcpStream::connect((host.as_str(), port)),
     )
     .await
-    .map_err(|_| "conduit serve must hold this store: connection timed out")?
-    .map_err(|_| "conduit serve must hold this store: cannot connect to controller")?;
+    .map_err(|_| "conduitd run must hold this store: connection timed out")?
+    .map_err(|_| "conduitd run must hold this store: cannot connect to controller")?;
     server::probe_root(directory, quiet.then_some(endpoint.as_str()))
         .await
-        .map_err(|error| format!("conduit serve must hold this store: {error}"))
+        .map_err(|error| format!("conduitd run must hold this store: {error}"))
 }
 
 pub async fn run(

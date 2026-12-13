@@ -12,7 +12,6 @@ use rmcp::{
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use sha2::{Digest, Sha256};
 use std::{
     collections::{BTreeMap, BTreeSet, HashMap},
     fs,
@@ -291,7 +290,6 @@ struct Inner {
     provider_stops: Mutex<Vec<ProviderDispatch>>,
     requests: Mutex<BTreeMap<Attempt, (Peer<RoleClient>, RequestId)>>,
     cancelled_attempts: Mutex<BTreeSet<Attempt>>,
-    cache_lock: AsyncMutex<()>,
     program_lock: Mutex<()>,
     errors: Arc<Mutex<Vec<String>>>,
     completion_executor: Mutex<Option<Weak<dyn Executor>>>,
@@ -310,13 +308,12 @@ impl Runner {
             let writer = shell.writer.lock().map_err(|_| "writer lock poisoned")?;
             (writer.store.directory.clone(), writer.store.cleanup.clone())
         };
-        for name in ["npm", "npm-downloads", "work", "programs", "run-groups"] {
+        for name in ["work", "programs", "run-groups"] {
             private_directory(&directory.join(name))?;
         }
         // No run in this runner is live yet. Keep published digest copies and leave
         // older UUID copies to order 313; only our unpublished/quarantined trees go.
         cleanup_program_copies(&directory.join("programs"))?;
-        crate::store::atomic_write(&directory, "npm-userconfig", b"")?;
         let runtime = tokio::runtime::Builder::new_multi_thread()
             .worker_threads(2)
             .enable_all()
@@ -337,7 +334,6 @@ impl Runner {
                 provider_stops: Mutex::new(Vec::new()),
                 requests: Mutex::new(BTreeMap::new()),
                 cancelled_attempts: Mutex::new(BTreeSet::new()),
-                cache_lock: AsyncMutex::new(()),
                 program_lock: Mutex::new(()),
                 errors: Arc::new(Mutex::new(Vec::new())),
                 completion_executor: Mutex::new(None),
@@ -739,10 +735,7 @@ impl Inner {
         let inherited = names
             .into_iter()
             .filter_map(|name| std::env::var(&name).ok().map(|value| (name, value)));
-        let RunEnvironments {
-            object: env,
-            helper: helper_env,
-        } = prepare_run_environments(
+        let RunEnvironments { object: env, .. } = prepare_run_environments(
             &shell,
             &subject,
             &mut intent["inputs"],
@@ -761,40 +754,13 @@ impl Inner {
         let private = inputs.get("secrets").is_some();
         let observe = intent["observeProviderExit"] == true;
         drop(intent);
-        let (program, mut args) = if item.get("package").is_some() {
-            let package = &item["package"];
-            if package["registryType"] != "npm" {
-                return Err(format!(
-                    "unsupported registryType: {}",
-                    package["registryType"]
-                ));
-            }
-            if package["transport"]["type"] != "stdio" {
-                return Err("built-in runner requires stdio package transport".into());
-            }
-            let path = self.npm_package(package, &setup, &helper_env).await?;
-            let manifest: Value = serde_json::from_slice(
-                &fs::read(path.join("package.json")).map_err(|_| "npm package manifest missing")?,
-            )
-            .map_err(|_| "invalid npm package manifest")?;
-            let bin = manifest["bin"]
-                .as_str()
-                .or_else(|| {
-                    manifest["bin"]
-                        .as_object()
-                        .filter(|m| m.len() == 1)
-                        .and_then(|m| m.values().next())
-                        .and_then(Value::as_str)
-                })
-                .ok_or("npm package must have exactly one bin")?;
-            let bin = program_path(&path, bin)?;
-            (
-                PathBuf::from("node"),
-                vec![bin.to_str().ok_or("non-UTF8 bin")?.to_owned()],
-            )
-        } else {
-            self.command(&item, &subject, &state)?
-        };
+        if let Some(package) = item.get("package") {
+            return Err(format!(
+                "unsupported registryType: {}; nothing in v0 comes from a registry (D-51)",
+                package["registryType"]
+            ));
+        }
+        let (program, mut args) = self.command(&item, &subject, &state)?;
         args.extend(bound_args);
         let (mut child, group, private_launch_failed) =
             self.spawn(&program, &args, &work, &env, &setup, private)?;
@@ -1071,133 +1037,6 @@ impl Inner {
             )
         })
     }
-    async fn helper(
-        &self,
-        args: &[String],
-        cwd: &Path,
-        env: &BTreeMap<String, String>,
-        setup: &str,
-    ) -> Result<Vec<u8>> {
-        let mut args = args.to_vec();
-        args.extend([
-            "--cache".into(),
-            self.directory
-                .join("npm-downloads")
-                .to_str()
-                .ok_or("non-UTF8 npm cache")?
-                .into(),
-            format!(
-                "--userconfig={}",
-                self.directory.join("npm-userconfig").display()
-            ),
-            "--globalconfig=/dev/null".into(),
-            "--no-audit".into(),
-            "--no-fund".into(),
-            "--registry=https://registry.npmjs.org".into(),
-        ]);
-        let (mut child, group, _) = self.spawn(Path::new("npm"), &args, cwd, env, setup, false)?;
-        child.stdin.take();
-        // Guard keeps running until its lifetime ends. Exit status uses the lifetime
-        // socket in the opposite direction; stdout belongs only to npm.
-        let mut stdout = child.stdout.take().ok_or("npm stdout missing")?;
-        let mut bytes = Vec::new();
-        use tokio::io::AsyncReadExt;
-        let result = tokio::time::timeout(
-            std::time::Duration::from_secs(120),
-            stdout.read_to_end(&mut bytes),
-        )
-        .await;
-        let socket = group
-            .lifetime
-            .lock()
-            .unwrap()
-            .as_ref()
-            .ok_or("npm helper stopped")?
-            .try_clone()
-            .map_err(|_| "npm status pipe failed")?;
-        socket
-            .set_nonblocking(true)
-            .map_err(|_| "npm status pipe failed")?;
-        let mut socket =
-            tokio::net::UnixStream::from_std(socket).map_err(|_| "npm status pipe failed")?;
-        let status =
-            tokio::time::timeout(std::time::Duration::from_secs(5), socket.read_i32()).await;
-        group.stop();
-        let _ = child.wait().await;
-        match (result, status) {
-            (Ok(Ok(_)), Ok(Ok(0))) => Ok(bytes),
-            (Ok(Ok(_)), Ok(Ok(code))) => Err(format!("npm helper failed with exit status {code}")),
-            _ => Err("npm helper failed or deadline passed".into()),
-        }
-    }
-    async fn npm_package(
-        &self,
-        package: &Value,
-        setup: &str,
-        env: &BTreeMap<String, String>,
-    ) -> Result<PathBuf> {
-        let _cache = self.cache_lock.lock().await;
-        let hash = string(package, "fileSha256")?;
-        if hash.len() != 64 || !hash.bytes().all(|b| b.is_ascii_hexdigit()) {
-            return Err("invalid npm fileSha256".into());
-        }
-        let cache = self.directory.join("npm").join(hash);
-        if cache.join("ready").is_file() {
-            return Ok(cache.join("package"));
-        }
-        if cache.exists() {
-            fs::remove_dir_all(&cache).map_err(|_| "npm cache cleanup failed")?;
-        }
-        private_directory(&cache)?;
-        let identifier = string(package, "identifier")?;
-        let version = string(package, "version")?;
-        let bytes = self
-            .helper(
-                &[
-                    "pack".into(),
-                    format!("{identifier}@{version}"),
-                    "--ignore-scripts".into(),
-                    "--json".into(),
-                ],
-                &cache,
-                env,
-                setup,
-            )
-            .await?;
-        let packed: Value = serde_json::from_slice(&bytes).map_err(|_| "npm pack failed")?;
-        let filename = packed[0]["filename"].as_str().ok_or("npm pack failed")?;
-        let artifact = fs::read(safe_join(&cache, filename)?).map_err(|_| "npm archive missing")?;
-        // Before decompression, manifest reading, dependency installation or execution.
-        if format!("{:x}", Sha256::digest(&artifact)) != hash {
-            return Err("npm artifact SHA-256 mismatch".into());
-        }
-        let mut archive = tar::Archive::new(flate2::read::GzDecoder::new(artifact.as_slice()));
-        archive
-            .unpack(&cache)
-            .map_err(|_| "npm archive extraction failed")?;
-        let path = cache.join("package");
-        self.helper(
-            &[
-                "install".into(),
-                "--omit=dev".into(),
-                "--ignore-scripts".into(),
-                "--legacy-peer-deps".into(),
-                "--json".into(),
-            ],
-            &path,
-            env,
-            setup,
-        )
-        .await?;
-        // Only the helper's successful exit marks the cache ready. Packages without
-        // dependencies need not create node_modules.
-        fs::write(
-            cache.join("ready"),
-            b"verified artifact; dependencies are not pinned\n",
-        )
-        .map_err(|_| "npm cache marker failed")?;
-        Ok(path)
-    }
 }
 
 fn string<'a>(v: &'a Value, key: &str) -> Result<&'a str> {
@@ -1340,7 +1179,7 @@ fn check_program_copy(root: &Path, members: &ProgramMembers<'_>) -> Result<()> {
 pub(crate) fn cleanup_program_copies(programs: &Path) -> Result<()> {
     let diagnostic = |path: &Path, error: &str| {
         crate::user_config::escape_line_breaks(&format!(
-            "cannot remove the leftover program copy {}: {error}; state.json is unchanged by program cleanup; make {} writable or remove it, and start again",
+            "cannot remove the leftover program copy {}: {error}; the committed state is unchanged by program cleanup; make {} writable or remove it, and start again",
             path.display(),
             path.display()
         ))
@@ -1408,6 +1247,7 @@ fn program_path(root: &Path, name: &str) -> Result<PathBuf> {
 
 struct RunEnvironments {
     object: BTreeMap<String, String>,
+    #[cfg(test)]
     helper: BTreeMap<String, String>,
 }
 
@@ -1457,7 +1297,11 @@ fn prepare_run_environments(
         inputs,
         &identity,
     )?;
-    Ok(RunEnvironments { object, helper })
+    Ok(RunEnvironments {
+        object,
+        #[cfg(test)]
+        helper,
+    })
 }
 
 fn run_environment(
@@ -3444,10 +3288,16 @@ pub(crate) mod tests {
         let subject = Uuid::new_v4().to_string();
         state.objects[0]["id"] = json!(subject);
         {
-            let store = crate::store::Store::open(&directory).unwrap();
+            let store = crate::store::Store::open(
+                &directory,
+                crate::store::backend::Backend::File,
+                crate::store::backend::Marker::default(),
+            )
+            .unwrap();
             store
                 .write(&crate::store::Stored {
-                    version: crate::store::VERSION,
+                    format: crate::store::backend::Marker::default().format,
+                    epoch: 1,
                     state,
                     output_times: BTreeMap::new(),
                 })
@@ -3468,10 +3318,6 @@ pub(crate) mod tests {
                 crate::Config::default(),
             )
             .unwrap(),
-        );
-        assert!(
-            shell.package_store_messages().is_empty(),
-            "package not kept"
         );
         let runner = Runner::new(&shell, parent.path().join("missing-guard")).unwrap();
         let result = runner.inner.handle.block_on(runner.inner.start(

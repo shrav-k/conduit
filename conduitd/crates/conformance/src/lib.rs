@@ -149,18 +149,21 @@ fn vector_threads(value: std::result::Result<String, std::env::VarError>) -> Res
     }
 }
 
-/// Run a subset with an explicit worker count, without changing the process environment.
-pub fn run_matching_with_threads(
-    repository: &Path,
-    prefix: &str,
-    threads: usize,
-) -> Result<RunReport> {
-    if threads == 0 {
-        return Err("vector thread count must be positive".into());
-    }
+struct PreparedCases {
+    spec: Specification,
+    context: Context,
+    known_promises: BTreeSet<String>,
+    manifest: Value,
+    inventory: Vec<Value>,
+    ids: BTreeSet<String>,
+    prepared: Vec<(PathBuf, Case)>,
+}
+
+fn prepare_cases(repository: &Path) -> Result<PreparedCases> {
     let directory = repository.join("conformance");
     let mut found = vec![];
-    paths(&directory, &directory.join("expected-failures"), &mut found)?;
+    paths(&directory, &directory.join("expected-failures"), &mut found)
+        .map_err(|e| format!("conformance/: {e}; pass the repository root"))?;
     found.sort();
     let mut metadata = pieces::Files::new();
     for name in ["manifest.yaml", "case.schema.json"] {
@@ -262,6 +265,36 @@ pub fn run_matching_with_threads(
             ));
         }
     }
+    Ok(PreparedCases {
+        spec,
+        context,
+        known_promises,
+        manifest,
+        inventory,
+        ids,
+        prepared,
+    })
+}
+
+/// Run a subset with an explicit worker count, without changing the process environment.
+pub fn run_matching_with_threads(
+    repository: &Path,
+    prefix: &str,
+    threads: usize,
+) -> Result<RunReport> {
+    if threads == 0 {
+        return Err("vector thread count must be positive".into());
+    }
+    let directory = repository.join("conformance");
+    let PreparedCases {
+        spec,
+        context,
+        known_promises,
+        manifest,
+        inventory,
+        ids,
+        prepared,
+    } = prepare_cases(repository)?;
     let expected = expected::read(&directory, &ids)?;
     owed::read(&directory, &manifest, &inventory, &known_promises)?;
     let portable_value = read_value(&directory.join("internal-cases.yaml")).map_err(|e|
@@ -1702,31 +1735,14 @@ pub fn case_fixtures() -> PathBuf {
 /// Check the complete register and report promise standing without executing a case.
 pub fn standing(repository: &Path) -> Result<String> {
     let directory = repository.join("conformance");
-    let mut found = vec![];
-    paths(&directory, &directory.join("expected-failures"), &mut found)?;
-    found.sort();
-    let mut metadata = pieces::Files::new();
-    for path in found
-        .into_iter()
-        .filter(|path| path.file_name().is_some_and(|name| name == "index.yaml"))
-    {
-        let relative = path.strip_prefix(&directory).map_err(|e| e.to_string())?;
-        metadata.insert(
-            relative.to_string_lossy().into_owned(),
-            std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?,
-        );
-    }
-    let entries: Vec<_> = pieces::entries(&metadata)?
-        .into_iter()
-        .map(|(_, entry)| entry)
-        .collect();
-    let ids = entries
-        .iter()
-        .filter_map(|entry| entry["id"].as_str().map(str::to_owned))
-        .collect();
+    let PreparedCases {
+        known_promises,
+        manifest,
+        inventory,
+        ids,
+        ..
+    } = prepare_cases(repository)?;
     let expected = expected::read(&directory, &ids)?;
-    let known = defined_promises(repository)?;
-    let manifest = read_value(&directory.join("manifest.yaml"))?;
-    let register = owed::read(&directory, &manifest, &entries, &known)?;
-    Ok(register.standing(&known, &expected.into_keys().collect()))
+    let register = owed::read(&directory, &manifest, &inventory, &known_promises)?;
+    Ok(register.standing(&known_promises, &expected.into_keys().collect()))
 }

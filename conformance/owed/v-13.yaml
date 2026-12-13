@@ -38,7 +38,7 @@
     {
       "id": "MCH-003",
       "kind": "unbuilt",
-      "reason": "No case cited it before V-03a, and no recorded reason or code `ruleId` shows it built; build it or show it built, and write a case of its `then`."
+      "reason": "No case cited it before V-03a, and no reason in the retired S1 inventory or code `ruleId` shows it built; build it or show it built, and write a case of its `then`."
     },
     {
       "id": "MCH-004",
@@ -48,7 +48,7 @@
     {
       "id": "MCH-005",
       "kind": "uncased",
-      "reason": "No relocation operation or template variant attempts to move an existing object in these vectors. Add a frozen-placement mutation case before claiming this negative boundary."
+      "reason": "No relocation operation or template variant attempted to move an existing object in the vectors V-03a retired. Add a frozen-placement mutation case before claiming this negative boundary."
     },
     {
       "id": "MCH-006",
@@ -58,7 +58,7 @@
     {
       "id": "MCH-007",
       "kind": "unbuilt",
-      "reason": "No case cited it before V-03a, and no recorded reason or code `ruleId` shows it built; build it or show it built, and write a case of its `then`."
+      "reason": "No case cited it before V-03a, and no reason in the retired S1 inventory or code `ruleId` shows it built; build it or show it built, and write a case of its `then`."
     },
     {
       "id": "MCH-008",
@@ -68,7 +68,7 @@
     {
       "id": "MCH-009",
       "kind": "unbuilt",
-      "reason": "No case cited it before V-03a, and no recorded reason or code `ruleId` shows it built; build it or show it built, and write a case of its `then`."
+      "reason": "No case cited it before V-03a, and no reason in the retired S1 inventory or code `ruleId` shows it built; build it or show it built, and write a case of its `then`."
     },
     {
       "id": "MCH-010",
@@ -78,47 +78,47 @@
     {
       "id": "MCH-011",
       "kind": "unbuilt",
-      "reason": "No case cited it before V-03a, and no recorded reason or code `ruleId` shows it built; build it or show it built, and write a case of its `then`."
+      "reason": "No case cited it before V-03a, and no reason in the retired S1 inventory or code `ruleId` shows it built; build it or show it built, and write a case of its `then`."
     },
     {
       "id": "MCH-012",
       "kind": "unbuilt",
-      "reason": "No case cited it before V-03a, and no recorded reason or code `ruleId` shows it built; build it or show it built, and write a case of its `then`."
+      "reason": "No case cited it before V-03a, and no reason in the retired S1 inventory or code `ruleId` shows it built; build it or show it built, and write a case of its `then`."
     },
     {
       "id": "MCH-013",
       "kind": "unbuilt",
-      "reason": "No case cited it before V-03a, and no recorded reason or code `ruleId` shows it built; build it or show it built, and write a case of its `then`."
+      "reason": "No case cited it before V-03a, and no reason in the retired S1 inventory or code `ruleId` shows it built; build it or show it built, and write a case of its `then`."
     },
     {
       "id": "MCH-014",
       "kind": "unbuilt",
-      "reason": "No case cited it before V-03a, and no recorded reason or code `ruleId` shows it built; build it or show it built, and write a case of its `then`."
+      "reason": "No case cited it before V-03a, and no reason in the retired S1 inventory or code `ruleId` shows it built; build it or show it built, and write a case of its `then`."
     },
     {
       "id": "MCH-015",
       "kind": "unbuilt",
-      "reason": "No case cited it before V-03a, and no recorded reason or code `ruleId` shows it built; build it or show it built, and write a case of its `then`."
+      "reason": "No case cited it before V-03a, and no reason in the retired S1 inventory or code `ruleId` shows it built; build it or show it built, and write a case of its `then`."
     },
     {
       "id": "MCH-016",
       "kind": "unbuilt",
-      "reason": "No case cited it before V-03a, and no recorded reason or code `ruleId` shows it built; build it or show it built, and write a case of its `then`."
+      "reason": "No case cited it before V-03a, and no reason in the retired S1 inventory or code `ruleId` shows it built; build it or show it built, and write a case of its `then`."
     },
     {
       "id": "MCH-017",
       "kind": "unbuilt",
-      "reason": "No case cited it before V-03a, and no recorded reason or code `ruleId` shows it built; build it or show it built, and write a case of its `then`."
+      "reason": "No case cited it before V-03a, and no reason in the retired S1 inventory or code `ruleId` shows it built; build it or show it built, and write a case of its `then`."
     },
     {
       "id": "MCH-018",
       "kind": "unbuilt",
-      "reason": "No case cited it before V-03a, and no recorded reason or code `ruleId` shows it built; build it or show it built, and write a case of its `then`."
+      "reason": "No case cited it before V-03a, and no reason in the retired S1 inventory or code `ruleId` shows it built; build it or show it built, and write a case of its `then`."
     },
     {
       "id": "MCH-019",
       "kind": "unbuilt",
-      "reason": "No case cited it before V-03a, and no recorded reason or code `ruleId` shows it built; build it or show it built, and write a case of its `then`."
+      "reason": "No case cited it before V-03a, and no reason in the retired S1 inventory or code `ruleId` shows it built; build it or show it built, and write a case of its `then`."
     },
     {
       "id": "MCH-020",
@@ -133,7 +133,7 @@
     {
       "id": "MCH-022",
       "kind": "unbuilt",
-      "reason": "No case cited it before V-03a, and no recorded reason or code `ruleId` shows it built; build it or show it built, and write a case of its `then`."
+      "reason": "No case cited it before V-03a, and no reason in the retired S1 inventory or code `ruleId` shows it built; build it or show it built, and write a case of its `then`."
     },
     {
       "id": "PLC-002",
@@ -148,12 +148,12 @@
     {
       "id": "PLC-012",
       "kind": "uncased",
-      "reason": "A/B colocation grants no extra directory write in s1-whole, but a dedicated no-Conduit colocated consumer case is absent. Add it."
+      "reason": "A/B colocation granted no extra directory write in s1-whole, which V-03a retired, and no dedicated no-Conduit colocated consumer case exists. Add it."
     },
     {
       "id": "PLC-013",
       "kind": "unbuilt",
-      "reason": "No case cited it before V-03a, and no recorded reason or code `ruleId` shows it built; build it or show it built, and write a case of its `then`."
+      "reason": "No case cited it before V-03a, and no reason in the retired S1 inventory or code `ruleId` shows it built; build it or show it built, and write a case of its `then`."
     },
     {
       "id": "PLC-015",
@@ -163,7 +163,7 @@
     {
       "id": "PLC-024",
       "kind": "unbuilt",
-      "reason": "No case cited it before V-03a, and no recorded reason or code `ruleId` shows it built; build it or show it built, and write a case of its `then`."
+      "reason": "No case cited it before V-03a, and no reason in the retired S1 inventory or code `ruleId` shows it built; build it or show it built, and write a case of its `then`."
     },
     {
       "id": "PLC-025",
@@ -178,7 +178,7 @@
     {
       "id": "PLC-028",
       "kind": "unbuilt",
-      "reason": "No case cited it before V-03a, and no recorded reason or code `ruleId` shows it built; build it or show it built, and write a case of its `then`."
+      "reason": "No case cited it before V-03a, and no reason in the retired S1 inventory or code `ruleId` shows it built; build it or show it built, and write a case of its `then`."
     },
     {
       "id": "POOL-004",

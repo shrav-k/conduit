@@ -23,7 +23,7 @@
     {
       "id": "CTR-005",
       "kind": "unbuilt",
-      "reason": "No case cited it before V-03a, and no recorded reason or code `ruleId` shows it built; build it or show it built, and write a case of its `then`."
+      "reason": "No case cited it before V-03a, and no reason in the retired S1 inventory or code `ruleId` shows it built; build it or show it built, and write a case of its `then`."
     },
     {
       "id": "CTR-007",
@@ -48,7 +48,7 @@
     {
       "id": "CTR-016",
       "kind": "unbuilt",
-      "reason": "No case cited it before V-03a, and no recorded reason or code `ruleId` shows it built; build it or show it built, and write a case of its `then`."
+      "reason": "No case cited it before V-03a, and no reason in the retired S1 inventory or code `ruleId` shows it built; build it or show it built, and write a case of its `then`."
     },
     {
       "id": "MAN-002",
@@ -123,7 +123,7 @@
     {
       "id": "NAM-016",
       "kind": "unbuilt",
-      "reason": "No case cited it before V-03a, and no recorded reason or code `ruleId` shows it built; build it or show it built, and write a case of its `then`."
+      "reason": "No case cited it before V-03a, and no reason in the retired S1 inventory or code `ruleId` shows it built; build it or show it built, and write a case of its `then`."
     },
     {
       "id": "NAM-017",
@@ -153,12 +153,12 @@
     {
       "id": "PKG-016",
       "kind": "unbuilt",
-      "reason": "No case cited it before V-03a, and no recorded reason or code `ruleId` shows it built; build it or show it built, and write a case of its `then`."
+      "reason": "No case cited it before V-03a, and no reason in the retired S1 inventory or code `ruleId` shows it built; build it or show it built, and write a case of its `then`."
     },
     {
       "id": "PKG-019",
       "kind": "uncased",
-      "reason": "Its cases were retired by V-03a: registration-placement-platforms. S1 asserts the selected item and plain operation mapping, but not every malformed implements/binding combination. Add a dedicated complete guard pair."
+      "reason": "Its cases were retired by V-03a: registration-placement-platforms. The S1 trace V-03a retired asserted the selected item and plain operation mapping, but not every malformed implements/binding combination. Add a dedicated complete guard pair."
     },
     {
       "id": "PKG-030",
@@ -168,7 +168,7 @@
     {
       "id": "PKG-032",
       "kind": "unbuilt",
-      "reason": "No case cited it before V-03a, and no recorded reason or code `ruleId` shows it built; build it or show it built, and write a case of its `then`."
+      "reason": "No case cited it before V-03a, and no reason in the retired S1 inventory or code `ruleId` shows it built; build it or show it built, and write a case of its `then`."
     },
     {
       "id": "TPL-001",
@@ -188,7 +188,7 @@
     {
       "id": "TPL-010",
       "kind": "unbuilt",
-      "reason": "No case cited it before V-03a, and no recorded reason or code `ruleId` shows it built; build it or show it built, and write a case of its `then`."
+      "reason": "No case cited it before V-03a, and no reason in the retired S1 inventory or code `ruleId` shows it built; build it or show it built, and write a case of its `then`."
     },
     {
       "id": "TPL-019",

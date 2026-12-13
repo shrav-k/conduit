@@ -584,7 +584,7 @@ invocation's key status and outcome. Projection of other implementation-defined 
 makes a required portable field optional.
 
 For a development subset, `cargo run --release -p conduit-conformance -- .. archives-`
-runs IDs with that prefix. The register check covers every indexed case in either mode.
+runs IDs with that prefix. The schema, index and register checks read every indexed case in either mode.
 
 ## Planned work
 

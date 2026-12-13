@@ -10,11 +10,11 @@ Agents, and Agent setup uses root’s `s1` default Conduit (ACC-033, FLEET-005).
 
 The checked-in Agent digests pin the metadata-only archives in
 [the contract fixtures](../../../conformance/fixtures/agents/agent-claude-code/README.md).
-The old core-tier registration case was retired (D-07). Those archives contain no
-executable. The retained filesystem fixture uses a registry package item, which the current
-runner refuses under D-51. This walkthrough does not run in this build with that fixture
-unchanged: replace the implementation's `package:` item with a `command:` item naming a local
-executable before preparing a live run. Before a live run:
+Those archives contain no executable. The old core-tier registration case was retired
+(D-07). The retained filesystem fixture uses a registry package item, which the current runner
+refuses under D-51. This walkthrough does not run in this build with that fixture unchanged:
+replace the implementation's `package:` item with a `command:` item naming a local executable
+before preparing a live run. Before a live run:
 
 1. In each package directory, run `cargo run --release --bin package`.
 2. Copy this project to a fresh local directory. In its `conduit.yaml`, replace each Agent

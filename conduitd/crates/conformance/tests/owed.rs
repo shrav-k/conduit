@@ -153,3 +153,78 @@ fn the_runner_reads_the_register() {
         "{message}"
     );
 }
+
+#[test]
+fn standing_checks_cases_before_counting_their_citations() {
+    let repository = Repository(std::env::temp_dir().join(format!(
+        "conduit-standing-integration-{}",
+        std::process::id()
+    )));
+    std::fs::create_dir(&repository.0).unwrap();
+    let message = standing(&repository.0).unwrap_err();
+    assert!(message.starts_with("conformance/:"), "{message}");
+    assert!(message.ends_with("pass the repository root"), "{message}");
+    let original = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
+    for name in ["spec", "conformance"] {
+        copy_tree(&original.join(name), &repository.0.join(name));
+    }
+    // Add a promise and index entry of our own; no live register row is changed.
+    let id = "TST-999";
+    assert!(!standing(&repository.0).unwrap().contains(id));
+    let promise_file = repository.0.join("spec/promises/contracts.yaml");
+    let mut promises = std::fs::read(&promise_file).unwrap();
+    promises.extend_from_slice(b"\n---\n");
+    promises.extend(serde_json::to_vec(&json!([{"id":id,"when":"The standing test runs.","then":"A citation needs an actual matching case."}])).unwrap());
+    std::fs::write(promise_file, promises).unwrap();
+    let loader = repository.0.join("conformance/language/loader");
+    let index_path = loader.join("index.yaml");
+    let mut index: Value = serde_json::from_slice(&std::fs::read(&index_path).unwrap()).unwrap();
+    let case_id = "standing-test-case";
+    index["cases"].as_array_mut().unwrap().push(json!({
+        "id":case_id,
+        "case":format!("language/loader/{case_id}/case.yaml"),
+        "promises":[id],
+        "safety_rows":[]
+    }));
+    std::fs::write(index_path, serde_json::to_vec_pretty(&index).unwrap()).unwrap();
+    let message = standing(&repository.0).unwrap_err();
+    assert!(message.contains(case_id), "{message}");
+    assert!(message.contains("entry lists a missing case"), "{message}");
+    assert_eq!(
+        run_matching_with_threads(&repository.0, "loader-leading-bom", 1).unwrap_err(),
+        message
+    );
+    let output = std::process::Command::new(env!("CARGO_BIN_EXE_conduit-conformance"))
+        .arg("--standing")
+        .arg(&repository.0)
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(1));
+    assert!(String::from_utf8(output.stderr).unwrap().contains(&message));
+
+    let case_directory = loader.join(case_id);
+    std::fs::create_dir(&case_directory).unwrap();
+    let case_path = case_directory.join("case.yaml");
+    let mut case = json!({
+        "id":case_id,"layers":["language"],"promises":[id],
+        "title":"Standing validates a case without executing it.",
+        "profile":"first-build","initial":{"recipe":"empty"},
+        "files":{"not-read.json":"missing.json"},
+        "steps":[{"input":{"kind":"read","file":"not-read.json","syntax":"json"},
+                  "expect":{"accepted":true,"diagnostics":[],"document_count":1}}]
+    });
+    std::fs::write(&case_path, serde_json::to_vec_pretty(&case).unwrap()).unwrap();
+    // Executing this case would fail because its input file deliberately does not exist.
+    let text = standing(&repository.0).unwrap();
+    assert!(
+        text.contains(&format!("{id}: cases: {case_id}; owed: none")),
+        "{text}"
+    );
+    case["promises"] = index["cases"][0]["promises"].clone();
+    std::fs::write(case_path, serde_json::to_vec_pretty(&case).unwrap()).unwrap();
+    let message = standing(&repository.0).unwrap_err();
+    assert!(
+        message.contains("coverage index differs from case"),
+        "{message}"
+    );
+}

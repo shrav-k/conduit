@@ -213,7 +213,7 @@
     {
       "id": "OBJ-011",
       "kind": "uncased",
-      "reason": "The continuous trace retains identities and object definitions through close/replacement, but has no dedicated forbidden name/object-edit case. Add one."
+      "reason": "The continuous S1 trace V-03a retired kept identities and object definitions through close/replacement, and no case tries a forbidden name or object edit. Add one."
     },
     {
       "id": "OBJ-012",
@@ -298,7 +298,7 @@
     {
       "id": "OBS-006",
       "kind": "uncased",
-      "reason": "Inspection is covered by records-inspection, but no isolated authority/effect-neutrality pair is tagged for this complete promise. Add it."
+      "reason": "Inspection was covered by records-inspection, which V-03a retired, and no isolated authority/effect-neutrality pair is tagged for this complete promise. Add it."
     },
     {
       "id": "OPS-001",
@@ -538,7 +538,7 @@
     {
       "id": "REV-003",
       "kind": "uncased",
-      "reason": "Template replacement is covered by records-replace; full stored-config/control change is not built yet. Add the control/config boundary before claiming the whole rule."
+      "reason": "Template replacement was covered by records-replace, which V-03a retired; full stored-config/control change is not built yet. Add the control/config boundary before claiming the whole rule."
     },
     {
       "id": "REV-004",
@@ -723,7 +723,7 @@
     {
       "id": "TPL-117",
       "kind": "uncased",
-      "reason": "Its cases were retired by V-03a: registration-replacement-sources. registration-s1-orders compares file/document permutations, not separate equal instantiations with generated identities projected out. That distinct comparison remains coverage debt."
+      "reason": "Its cases were retired by V-03a: registration-replacement-sources. registration-s1-orders, also retired by V-03a, compared file/document permutations, not separate equal instantiations with generated identities projected out. That distinct comparison has no case."
     },
     {
       "id": "TPL-118",

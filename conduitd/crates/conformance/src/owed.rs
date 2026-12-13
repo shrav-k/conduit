@@ -266,7 +266,7 @@ pub(super) fn read(
                     &path,
                     id,
                     4,
-                    "unknown kind; use one of the documented kinds",
+                    &format!("unknown kind {kind}; use one of {}", KINDS.join(", ")),
                 );
             }
             if reason.trim().is_empty() {
@@ -284,7 +284,14 @@ pub(super) fn read(
                     &path,
                     id,
                     2,
-                    "a case cites this promise; remove its row",
+                    &format!(
+                        "cited by {}; remove its row",
+                        register.cited[id]
+                            .iter()
+                            .cloned()
+                            .collect::<Vec<_>>()
+                            .join(", ")
+                    ),
                 );
             }
             if !register.cited.contains_key(id) && kind == "ahead-of-build" {
@@ -326,7 +333,7 @@ pub(super) fn read(
                 "conformance/owed/",
                 id,
                 1,
-                "no case or row; add a case, or a row in the owing order's fragment",
+                "no citing case and no accepted row; add a case, or a row in the owing order's fragment",
             );
         }
     }
@@ -475,6 +482,7 @@ mod tests {
         let d = Directory::new();
         let message = error(d.check(&[], &["TST-001"]));
         assert!(message.contains("TST-001: register check 1"));
+        assert!(message.contains("no citing case and no accepted row"));
         assert!(message.contains("add a case, or a row in the owing order's fragment"));
         d.fragment("v-test.yaml", vec![row("TST-001", "uncased")]);
         assert!(d.check(&[], &["TST-001"]).is_ok());
@@ -491,6 +499,7 @@ mod tests {
                 "{kind}: {message}"
             );
             assert!(message.contains("remove its row"));
+            assert!(message.contains("cited by case-a"));
         }
     }
 
@@ -514,7 +523,10 @@ mod tests {
             (vec![row("TST-099", "uncased")], "undefined promise"),
             (vec![a.clone(), a.clone()], "two rows"),
             (vec![b, a.clone()], "rows are unsorted"),
-            (vec![row("TST-001", "unknown")], "unknown kind"),
+            (
+                vec![row("TST-001", "unknown")],
+                "unknown kind unknown; use one of uncased, unbuilt, no-input, unrun, not-observable, ahead-of-build",
+            ),
             (
                 vec![Row {
                     reason: " \n\t".into(),

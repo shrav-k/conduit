@@ -1,3 +1,4 @@
 - Removed: the old core-tier conformance cases, which started from the first build's state or ran its old model, with the S1 inventory, whose check the register replaces; their titles and scenarios go to the spec orders as checklists, and git keeps them (D-07).
 - Added: the register of promises owed a case, `conformance/owed/`, one file per owing order, which the conformance runner checks on every run; `conduit-conformance --standing` reports each promise's cases and row (D-58).
 - Changed: the tests that read those cases read copies in their crate's `tests/fixtures/cases/` (D-07).
+- Changed: the pieces tool's `--compare` fails until the runner is adapted, since the S1 coverage rows are gone (D-07).

@@ -68,7 +68,7 @@
     {
       "id": "ACC-019",
       "kind": "uncased",
-      "reason": "Serving-chain refusals are asserted under IFC-028 in access/request cases; no dedicated case is tagged for arranging no later work. Add that end-of-serving boundary."
+      "reason": "Serving-chain refusals were asserted under IFC-028 in the access and request cases V-03a retired; no case was tagged for arranging no later work. Add that end-of-serving boundary."
     },
     {
       "id": "ACC-022",
@@ -78,7 +78,7 @@
     {
       "id": "ACC-023",
       "kind": "unbuilt",
-      "reason": "No case cited it before V-03a, and no recorded reason or code `ruleId` shows it built; build it or show it built, and write a case of its `then`."
+      "reason": "No case cited it before V-03a, and no reason in the retired S1 inventory or code `ruleId` shows it built; build it or show it built, and write a case of its `then`."
     },
     {
       "id": "ACC-024",
@@ -88,7 +88,7 @@
     {
       "id": "ACC-028",
       "kind": "unbuilt",
-      "reason": "No case cited it before V-03a, and no recorded reason or code `ruleId` shows it built; build it or show it built, and write a case of its `then`."
+      "reason": "No case cited it before V-03a, and no reason in the retired S1 inventory or code `ruleId` shows it built; build it or show it built, and write a case of its `then`."
     },
     {
       "id": "ACC-029",
@@ -128,7 +128,7 @@
     {
       "id": "ACC-038",
       "kind": "unbuilt",
-      "reason": "No case cited it before V-03a, and no recorded reason or code `ruleId` shows it built; build it or show it built, and write a case of its `then`."
+      "reason": "No case cited it before V-03a, and no reason in the retired S1 inventory or code `ruleId` shows it built; build it or show it built, and write a case of its `then`."
     },
     {
       "id": "ACC-039",
@@ -178,7 +178,7 @@
     {
       "id": "CON-006",
       "kind": "unbuilt",
-      "reason": "No case cited it before V-03a, and no recorded reason or code `ruleId` shows it built; build it or show it built, and write a case of its `then`."
+      "reason": "No case cited it before V-03a, and no reason in the retired S1 inventory or code `ruleId` shows it built; build it or show it built, and write a case of its `then`."
     },
     {
       "id": "CON-007",
@@ -198,12 +198,12 @@
     {
       "id": "CON-012",
       "kind": "uncased",
-      "reason": "The base S1 and T7 use declared slots. A ready consumer receiving an additional standalone Conduit is not independently vectored; add that case."
+      "reason": "The S1 trace V-03a retired, T7 included, used declared slots. A ready consumer receiving an additional standalone Conduit is not independently vectored; add that case."
     },
     {
       "id": "CON-013",
       "kind": "uncased",
-      "reason": "The current trace restores a declared slot via setup, not a new standalone open for a ready consumer. Add the latter independent case."
+      "reason": "The S1 trace V-03a retired restored a declared slot via setup, not a new standalone open for a ready consumer. Add the latter independent case."
     },
     {
       "id": "CON-014",
@@ -223,7 +223,7 @@
     {
       "id": "CON-018",
       "kind": "unbuilt",
-      "reason": "No case cited it before V-03a, and no recorded reason or code `ruleId` shows it built; build it or show it built, and write a case of its `then`."
+      "reason": "No case cited it before V-03a, and no reason in the retired S1 inventory or code `ruleId` shows it built; build it or show it built, and write a case of its `then`."
     },
     {
       "id": "CON-020",
@@ -263,7 +263,7 @@
     {
       "id": "CON-031",
       "kind": "uncased",
-      "reason": "Its cases were retired by V-03a: e4-reconcile-open-retired-consumer. Retirement boundaries are observed in setup-review cases, but no dedicated public open of a registered Conduit with a retired consumer is attributed here. Add it."
+      "reason": "Its cases were retired by V-03a: e4-reconcile-open-retired-consumer. Retirement boundaries were observed in the setup-review cases V-03a retired, but no public open of a registered Conduit with a retired consumer was attributed to it. Add it."
     },
     {
       "id": "CON-033",
@@ -273,7 +273,7 @@
     {
       "id": "CON-034",
       "kind": "unbuilt",
-      "reason": "No case cited it before V-03a, and no recorded reason or code `ruleId` shows it built; build it or show it built, and write a case of its `then`."
+      "reason": "No case cited it before V-03a, and no reason in the retired S1 inventory or code `ruleId` shows it built; build it or show it built, and write a case of its `then`."
     },
     {
       "id": "TPL-123",

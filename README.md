@@ -87,7 +87,7 @@ each Machine and remote client holding a key of its own.
 conduit list | inspect | open | close | call       Conduits, the default noun
 conduit apply | remove                             documents
 conduit records | pending | answer | sign-in       history, questions to the owner, sign-in
-conduit NOUN VERB ...                              machine, instance, package, client, value, secret
+conduit NOUN VERB ...                              machine, instance, package, client, confirmer, value, secret
 conduitd controller init                           a new system and its first confirmer
 conduitd run | start | stop | status | restore     the program on each computer
 conduitd machine join LINE                         a computer joining the system
@@ -95,7 +95,7 @@ conduitd machine join LINE                         a computer joining the system
 
 `conduit` is one client of root's client interface. Its output is JSON lines. Every refusal names
 the rule that decided it. A person's confirmers are enrolled, listed and revoked under the
-`client` noun (`conduit client confirmer enroll`, `list`, `revoke`). `conduit plan` returns after
+top-level noun `confirmer` (`conduit confirmer enroll`, `list`, `revoke`, `renew-codes`). `conduit plan` returns after
 the switch, with the plan, and `conduit peer` (`line`, `pair`, `list`, `remove`) comes with the
 peer build. Conduit's own app, a first-party package built after the switch, is another client
 holding its own key: a Rust core, sharing one client crate with the CLI, inside a hardened Tauri 2

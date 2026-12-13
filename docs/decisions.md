@@ -59,8 +59,8 @@ Each entry gives **Owner**, the owner's words quoted exactly, cited by date as (
 
 ### D-10. The stop, and phase 0
 - **Owner:** "Lift stop; Codex builds (Recommended)"; "both all the time, maximize speed" (owner, 2026-12-11); "Build, gate, review, merge (Recommended)"; "Yes, while work runs (Recommended)" (owner, 2026-12-13)
-- **Rule:** Work stays stopped except where the owner lifts it. In phase 0, until the first order runs through the new dogfood, the coordinator works as Claude Code normally does, with no lane machinery; Codex on the owner's everyday login (CLI pinned), Claude and a second Claude account (natively on the Mac) build in parallel, at most three Rust orders at once, text orders beside them; a second Codex session reads each order blind, Claude reading text-facing ones; gate and merge are by hand, each hand step a ledger row naming the order that retires it (Workflow scripts may run them until the switch, outside the repository); and at a login's limit that builder pauses, the others going on, and the owner is told (overnight, in the morning's report [reading]), never falling back to an API key. Each order merges only when the gate passes and an independent review finds no blocking issue. While work runs the Mac is kept awake with `caffeinate`, stopped when the work stops. Phase 0 is a dated exception to D-62 [reading].
-- **From:** DEC-027, 132; items 3, 45, 53, 57, 71, 83, 88 · **Tag:** owner
+- **Rule:** Work stays stopped except where the owner lifts it. In phase 0, until the first order runs through the new dogfood, the coordinator works as Claude Code normally does, with no lane machinery; Codex on the owner's everyday login (CLI pinned), Claude and a second Claude account (signing in by its container route; Codex or a Claude subagent stands in until then) build in parallel, Rust orders as the Mac supports them (three, a fourth once a measured day shows room [reading]), text orders beside them, no date floors; a second Codex session reads each order blind, Claude reading text-facing ones; gate and merge are by hand, each hand step a ledger row naming the order that retires it (Workflow scripts may run them until the switch, outside the repository); and at a login's limit that builder pauses, the others going on, and the owner is told (overnight, in the morning's report [reading]), never falling back to an API key. Each order merges only when the gate passes and an independent review finds no blocking issue. While work runs the Mac is kept awake with `caffeinate`, stopped when the work stops. Phase 0 is a dated exception to D-62 [reading].
+- **From:** DEC-027, 132; items 3, 45, 53, 57, 71, 83, 88, 98, 111 · **Tag:** owner
 
 ### D-11. The switch, the dates and the order of work
 - **Owner:** "The switch, aimed 12-31 (Recommended)" (owner, 2026-12-11)
@@ -69,7 +69,7 @@ Each entry gives **Owner**, the owner's words quoted exactly, cited by date as (
 
 ### D-12. What v0 holds
 - **Owner:** "Everything in v0" (owner, 2026-11-24)
-- **Rule:** v0 is reached on ruling 47's seven gate items, publication after it; everything ruled stays in v0, machines, accounts and usage added where measurement shows they help, and metrics stay outside the gate. v0 ends with the controller on the Pi (D-35) and holds `when:` conditions and rate limits (D-29), the cloud's language (D-22), the peer language (D-24) and the 1Password store (D-54); three deferrals have entries (D-64 to D-66).
+- **Rule:** v0 is reached on ruling 47's seven gate items, publication after it; everything ruled stays in v0, machines, accounts and usage added where measurement shows they help, and metrics stay outside the gate. v0 ends with the controller on the Pi (D-35) and holds `when:` conditions and rate limits (D-29), the cloud's language (D-22), the peer language (D-24) and the 1Password store (D-54); four deferrals have entries (D-64 to D-66, D-75).
 - **From:** DEC-005, 016, 073, 182; items 62, 68, 72 · **Tag:** owner
 
 ### D-13. The build box on AWS
@@ -182,12 +182,12 @@ Each entry gives **Owner**, the owner's words quoted exactly, cited by date as (
 
 ### D-29. Conditions and limits
 - **Owner:** "when: and rates in v0 (Recommended)" (owner, 2026-12-12)
-- **Rule:** Conditions are CEL `when:` expressions on each allowed operation, with rate counters at the gateway and server filters for data-dependent rules, both in v0 as agentgateway's CEL rules and rate limit; tool definitions are pinned (D-30). CEL is the `cel` crate, each `when:` checked at registration, an evaluation error a refusal, and a budget capping each check [default].
+- **Rule:** Conditions are CEL `when:` expressions on each allowed operation, with rate counters at the gateway and server filters for data-dependent rules, both in v0 as agentgateway's CEL rules and rate limit; tool-definition pinning waits (D-75). CEL is the `cel` crate, each `when:` checked at registration, an evaluation error a refusal, and a budget capping each check [default].
 - **From:** items 24, 60, 68 · **Tag:** owner
 
 ### D-30. The MCP gateway
 - **Owner:** "Agentgateway plus small guard but we should eventually build our own, this is a stopgap" (owner, 2026-12-12)
-- **Rule:** agentgateway, pinned, enforces MCP Conduits on each Machine (tokens, tool lists, CEL conditions, rates, and its rule stopping a client's answer to a stripped request); Conduit adds asks, elicitations to the app and tool pinning through its hook (`ExtMcp`), and the gateway's guard where the server gate meets the server (D-71), a stopgap until we build our own gateway, learning from agentgateway (both after v0 [default]). A tool the Conduit does not list is hidden, and a call to it is refused, naming the Conduit, the operation and the rule. The pinned clients are measured in containers before the gateway order; nothing is posted to agentgateway's project.
+- **Rule:** agentgateway, pinned, enforces MCP Conduits on each Machine (tokens, tool lists, CEL conditions, rates, and its rule stopping a client's answer to a stripped request); Conduit adds asks and elicitations to the app through its hook (`ExtMcp`), and the gateway's guard where the server gate meets the server (D-71), a stopgap until we build our own gateway, learning from agentgateway (both after v0 [default]). A tool the Conduit does not list is hidden, and a call to it is refused, naming the Conduit, the operation and the rule. The pinned clients are measured in containers before the gateway order; nothing is posted to agentgateway's project.
 - **From:** items 60, 70, 76, 82 · **Tag:** owner
 
 ### D-71. The gate in front of a server
@@ -248,8 +248,8 @@ Each entry gives **Owner**, the owner's words quoted exactly, cited by date as (
 
 ### D-40. Logins for tests, and added logins
 - **Owner:** "for now claude is the operator." (owner, 2026-12-11)
-- **Rule:** Tests of isolated Docker packages or pieces of Conduit use the Codex account (the everyday Codex login [reading]), Claude operating; in a test window before the switch its login file is mounted, leaving Docker Desktop's file sharing afterward; logins are added as usage runs out. The file is mounted read-only, its refresh refused at the egress proxy and by an age check, and the coordinator never reads it [default]. An added login signs in fresh into its own volume, never onto the Mac; what a Codex probe in Docker proves becomes an order, never a script; and no test run reaches the owner's real credentials, the macOS Keychain included [reading].
-- **From:** items 54, 57, 70, 71, 78 · **Tag:** owner
+- **Rule:** Tests of isolated Docker packages or pieces of Conduit use the Codex account (the everyday Codex login [reading]), Claude operating; new accounts join after the escape test as usage runs out; no login is ever mounted in a Docker window (owner, 2026-12-13). Tests use the container's own login volume [reading]. An added login signs in fresh into its own volume, never onto the Mac; what a Codex probe in Docker proves becomes an order, never a script; and no test run reaches the owner's real credentials, the macOS Keychain included [reading].
+- **From:** items 54, 57, 70, 71, 78, 101 · **Tag:** owner
 
 ### D-41. Sign-in, admission and person-only acts
 - **Owner:** "admitted clients also should allow for these commands, that's main utility of an interface/client" (owner, 2026-12-11)
@@ -280,8 +280,8 @@ Each entry gives **Owner**, the owner's words quoted exactly, cited by date as (
 
 ### D-44. The command line
 - **Owner:** "Conduits as default noun (Recommended)" (owner, 2026-12-11)
-- **Rule:** The CLI, `conduit`, is one client of root's client interface: noun first, Conduits the default noun (`list`, `inspect`, `open`, `close`, `call`), a closed list of system verbs (`apply`, `plan`, `remove`, `records`, `pending`, `answer`, `sign-in`), every other family under its noun (`machine`, `instance`, `package`, `client`, `value`, `secret`, `peer`), no bare verb guessing another family, any new top-level word going to the owner, and output always JSON lines. Confirmers fall under `client` [default]. `apply` exists from the first build and starts nothing; until the plan returns after the switch it refuses a changed template; `submit` and `register` go, and `replace` merges into `apply` after the switch. The controller owns a long turn: `call --detach` prints an ID, `call --wait ID` rejoins, `call --cancel ID` cancels, on MCP tasks if they fit.
-- **From:** items 55, 56, 58, 59, 87, 90 · **Tag:** owner
+- **Rule:** The CLI, `conduit`, is one client of root's client interface: noun first, Conduits the default noun (`list`, `inspect`, `open`, `close`, `call`), a closed list of system verbs (`apply`, `plan`, `remove`, `records`, `pending`, `answer`, `sign-in`), every other family under its noun (`machine`, `instance`, `package`, `client`, `value`, `secret`, `peer`), no bare verb guessing another family, any new top-level word going to the owner, and output always JSON lines. Confirmers have the top-level noun `confirmer` (owner, 2026-12-13). `apply` exists from the first build and starts nothing; until the plan returns after the switch it refuses a changed template; `submit` and `register` go, and `replace` merges into `apply` after the switch. The controller owns a long turn: `call --detach` prints an ID, `call --wait ID` rejoins, `call --cancel ID` cancels, on MCP tasks if they fit.
+- **From:** items 55, 56, 58, 59, 87, 100 · **Tag:** owner
 
 ### D-45. A UI is a package; Conduit's app; the second contributor
 - **Owner:** "Built here" (owner, 2026-12-12)
@@ -290,7 +290,7 @@ Each entry gives **Owner**, the owner's words quoted exactly, cited by date as (
 
 ### D-74. The app's stack
 - **Owner:** "Rust core, then hardened Tauri 2 (Recommended)"; "A second Claude account" (owner, 2026-12-12)
-- **Rule:** The app is a Rust core first, `conduit-client` (the client crate the CLI also uses) plus the app's logic, which shows each confirmation's prompt as the controller wrote it and takes an act's details from the controller's pending action, never from the page, then a hardened Tauri 2 shell; if the second contributor leads the screens in another toolkit, the shell may switch before the app order, the core staying the same. Each window may call only its own commands, and an ask grant takes a one-click native dialog whose text Rust builds. The change feed is built before the switch by a second Claude account (D-10), which takes the client and UI orders (`conduit-client`, the feed, later the app [reading]).
+- **Rule:** The app is a Rust core first, `conduit-client` (the client crate the CLI also uses) plus the app's logic, which shows each confirmation's prompt as the controller wrote it and takes an act's details from the controller's pending action, never from the page, then a hardened Tauri 2 shell; if the second contributor leads the screens in another toolkit, the shell may switch before the app order, the core staying the same. Each window may call only its own commands, and an ask grant takes a one-click native dialog whose text Rust builds. The change feed is built before the switch, by Codex until the second Claude account signs in (D-10); that account takes the client and UI orders (`conduit-client`, the feed, later the app [reading]).
 - **From:** items 73, 83 · **Tag:** owner
 
 ### D-46. Client endpoints, and what only a person may see
@@ -359,8 +359,8 @@ Each entry gives **Owner**, the owner's words quoted exactly, cited by date as (
 
 ### D-58. Ruling 92's rules, proof and testing
 - **Owner:** "Adopt all eight (Recommended)" (owner, 2026-11-20)
-- **Rule:** Every order names the preservation tests (D-04) it serves and, before dispatch, the existing tool that does the work or the promise that makes it Conduit's; one copying a shared thing to an Agent is refused, one over 20 KB signals that the controller should do the work, code is tested against the real binary, private values stay outside the tree, and a gap is an order, never a script. There are no read rounds on order texts; a must is a failing case or test; every turn records its tokens; each fact has one place; a scenario passes only when its access was exercised; promises with no case may not grow in number; a second implementation comes later; and until v0 the whole suite runs at most once per order, readers run only what settles a doubt, and the gate runs everything. The one read yields to D-59, and the refactor resets the untested baseline [reading].
-- **From:** DEC-026, 028, 033 · **Tag:** owner
+- **Rule:** Every order names the preservation tests (D-04) it serves and, before dispatch, the existing tool that does the work or the promise that makes it Conduit's; one copying a shared thing to an Agent is refused, one over 20 KB signals that the controller should do the work, code is tested against the real binary, private values stay outside the tree, and a gap is an order, never a script. There are no read rounds on order texts; a must is a failing case or test; every turn records its tokens; each fact has one place; a scenario passes only when its access was exercised; a second implementation comes later; and until v0 the whole suite runs at most once per order and readers run only what settles a doubt. Until the switch a promise may land without a case if the register lists the order owing it one; from the switch a new promise needs a case; the gate chooses tests by what a change reaches (owner, 2026-12-13). The one read yields to D-59.
+- **From:** DEC-026, 028, 033; items 96, 104 · **Tag:** owner
 
 ### D-59. Every order is read before it merges
 - **Owner:** "Both, every order (Recommended)" (owner, 2026-11-22)
@@ -403,6 +403,11 @@ Each entry gives **Owner**, the owner's words quoted exactly, cited by date as (
 - **Owner:** "when: and rates in v0 (Recommended)" (owner, 2026-12-12)
 - **Rule:** A cap on turns per Conduit is deferred to v1; v0's limits are `when:` conditions and rates (D-29).
 - **From:** DEC-118; item 68 · **Tag:** owner
+
+### D-75. Tool-definition pinning waits for the first hosted MCP server
+- **Owner:** "Defer (Recommended)" (owner, 2026-12-13)
+- **Rule:** Tool-definition pinning (D-29) is deferred from v0 to the first hosted MCP server.
+- **From:** item 96 · **Tag:** owner
 
 ---
 

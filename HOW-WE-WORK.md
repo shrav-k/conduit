@@ -32,15 +32,15 @@ Conduit refusal), or `by review` (the reads of each order). A rule names no date
 ## 3. Orders and phase 0
 
 18. **Order texts live in `PLAN.md` and the squash message**, never as files in the tree. (D-08) `by review`
-19. **Phase 0.** Until the first order runs through the new dogfood, the coordinator works as Claude Code normally does, with subagents and Workflow scripts; Codex sessions and Claude sessions both build, the client and UI orders going to a second Claude account that runs natively on the Mac until Conduit can run it; the gate and the merge are by hand. (D-10; that account's orders, reading) `by review`
-20. **Concurrency.** At most three orders build Rust at once, the second Claude account's among them; spec and text orders run beside them. (D-10; that account's share, reading) `by review`
+19. **Phase 0.** Until the first order runs through the new dogfood, the coordinator works as Claude Code normally does, with subagents and Workflow scripts; Codex sessions and Claude sessions both build, the client and UI orders going to a second Claude account once it signs in by its container route, never natively, Codex or a Claude subagent standing in until then; the gate and the merge are by hand. (D-10; that account's orders, reading) `by review`
+20. **Concurrency.** Rust orders build as the Mac supports them: three at once, a fourth once a measured day shows room; spec and text orders run beside them. (D-10; the fourth, reading) `by review`
 21. **The ledger.** Every hand step is a row in `PLAN.md` naming the order that retires it. (D-10; D-08, reading) `by review`
 22. **Logins in phase 0.** Codex builds on the owner's everyday login (one subscription login, CLI pinned); a login is added when usage runs out, signing in fresh into its own login volume, never onto the Mac. (D-10; D-40, reading) `by review`
 23. **Workflow scripts** may run phase 0's hand steps until the switch, and never enter the tree. (D-10) `by review`
 24. **After phase 0, Conduit builds Conduit**, directly through Conduit. Its first container Agents are the Codex worker and verifier, signed in by device code into their login volumes; the Claude Code reader follows once its container sign-in is researched. (D-62, D-21, D-39) `by review`
 25. **When a login hits its limit**, that model account's work pauses and never moves to another model account, and the coordinator tells the owner at once; overnight, the other builders go on and the morning's state report says so; an API key is never a fallback. (D-10, D-42, D-62; overnight, reading) `by review`
-26. **Testing stays minimal until v0.** A builder runs the whole suite at most once, at the end; a verifier or reader runs only what settles a doubt; the gate runs everything. (D-58) `by review`
-27. **The untested count never rises**: promises with no case may not grow in number. (D-58) `by review`
+26. **Testing stays minimal until v0.** A builder runs the whole suite at most once, at the end; a verifier or reader runs only what settles a doubt; the gate chooses tests by what a change reaches. (D-58) `by review`
+27. **The untested count is tracked**: until the switch a promise may land without a case if the register lists the order owing it one; from the switch a new promise needs a case. (D-58) `by review`
 28. **AGENTS.md stays at most 150 lines.** (D-59) `checked: tools/check_decisions.py`
 
 ## 4. Reads, gate and merge
@@ -75,7 +75,7 @@ Conduit refusal), or `by review` (the reads of each order). A rule names no date
 50. **Only root, by the owner's hand, registers a private value.** (D-38) `by review`
 51. **No Agent holds a model service's API key.** (D-42) `by review`
 52. **A contributor's Agents use only the contributor's own accounts**, and run only on the contributor's own machines, never on the owner's Machines. (D-39, D-45; the second clause for every contributor, reading) `by review`
-53. **The coordinator never reads a login file.** In a test window the everyday Codex login is mounted read-only with its refresh blocked, and the Codex login folder leaves Docker Desktop's file sharing after the window. (D-40; the read-only mount and the blocks, default) `by review`
+53. **The coordinator never reads a login file.** No login is ever mounted in a Docker window; tests use the container's own login volume. (D-40; the login volume, reading) `by review`
 54. **No probe or test reaches the owner's real credentials**, the macOS Keychain included; a client that reads them when it starts is measured from its source instead. (D-40, reading) `by review`
 55. **The coordinator never ends a running `conduit call`.** (D-63, reading) `by review`
 

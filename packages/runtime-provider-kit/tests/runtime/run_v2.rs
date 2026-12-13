@@ -5,14 +5,12 @@ use serde_json::{Value, json};
 use std::{fs, sync::atomic::Ordering};
 
 const PROGRAM: &str = "platforms/linux/arm64/bin/server";
-const ITEM_REASON: &str =
-    "run.v2 item must be a command item with a relative program that states platforms";
+const ITEM_REASON: &str = "run.v2 item must be a command item with a relative program (INST-001)";
 const PROGRAM_REASON: &str = "run.v2 program must be a relative path inside the archive";
 
 fn packaged_input() -> Value {
     let mut input = run_args();
     input["item"]["command"] = json!(["bin/server", "--flag"]);
-    input["item"]["platforms"] = json!(["linux/arm64"]);
     input["program"] = json!(PROGRAM);
     input["archive"] = json!({
         "digest":format!("sha256:{}", "a".repeat(64)),
@@ -111,9 +109,6 @@ async fn run_v2_is_refused_unless_declared_and_well_formed() {
         failed(&h.call("run.v2", input).await, PROGRAM_REASON);
     }
     let mut input = packaged_input();
-    input["item"].as_object_mut().unwrap().remove("platforms");
-    failed(&h.call("run.v2", input).await, ITEM_REASON);
-    let mut input = packaged_input();
     input["item"]["command"][0] = json!("/bin/server");
     failed(&h.call("run.v2", input).await, ITEM_REASON);
     assert_eq!(h.backend.calls.load(Ordering::SeqCst), calls);
@@ -123,7 +118,6 @@ async fn run_v2_is_refused_unless_declared_and_well_formed() {
     );
     assert_eq!(h.backend.stages.load(Ordering::SeqCst), 0);
     let mut input = packaged_input();
-    input["item"].as_object_mut().unwrap().remove("platforms");
     input["item"]["command"][0] = json!("/bin/server");
     // v1 has always ignored extra members, including ones of the wrong type.
     input["program"] = json!(false);

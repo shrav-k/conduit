@@ -1,0 +1,1 @@
+- Changed: `run.v2` accepts an item stating no platforms; its program is the item's path or `platforms/<os>/<arch>/` followed by it (D-18).

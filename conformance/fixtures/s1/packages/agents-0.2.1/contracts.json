@@ -8,6 +8,16 @@
     },
     "spec": {
       "family": "Agent",
+      "machine": {
+        "kinds": [
+          "computer"
+        ],
+        "platforms": [
+          "darwin/arm64",
+          "linux/amd64",
+          "linux/arm64"
+        ]
+      },
       "offers": [],
       "records": {
         "inputs": false,
@@ -41,6 +51,16 @@
     },
     "spec": {
       "family": "Agent",
+      "machine": {
+        "kinds": [
+          "computer"
+        ],
+        "platforms": [
+          "darwin/arm64",
+          "linux/amd64",
+          "linux/arm64"
+        ]
+      },
       "offers": [],
       "records": {
         "inputs": false,
@@ -74,6 +94,16 @@
     },
     "spec": {
       "family": "Agent",
+      "machine": {
+        "kinds": [
+          "computer"
+        ],
+        "platforms": [
+          "darwin/arm64",
+          "linux/amd64",
+          "linux/arm64"
+        ]
+      },
       "offers": [
         "#conversation.v1"
       ],
@@ -180,6 +210,16 @@
     },
     "spec": {
       "family": "Agent",
+      "machine": {
+        "kinds": [
+          "computer"
+        ],
+        "platforms": [
+          "darwin/arm64",
+          "linux/amd64",
+          "linux/arm64"
+        ]
+      },
       "offers": [
         "#conversation.v1"
       ],

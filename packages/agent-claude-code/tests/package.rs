@@ -2,6 +2,21 @@ use sha2::{Digest, Sha256};
 use std::{fs, io::Read, process::Command};
 #[test]
 fn deterministic_host_archive_metadata_and_digest() {
+    for document in include_str!("../contracts.yaml").split("\n---\n") {
+        if !document.contains("kind: Type\n") {
+            continue;
+        }
+        assert!(document.contains(
+            "  machine: {kinds: [computer], platforms: [darwin/arm64, linux/amd64, linux/arm64]}\n"
+        ));
+        if document.contains("  family: Resource\n") && document.contains("  offers:") {
+            if document.contains("core#secret.v1") {
+                assert!(!document.contains("  protocols:"));
+            } else {
+                assert!(document.contains("  protocols: {mcp: {}}\n"));
+            }
+        }
+    }
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
     let pack = || {
         let o = Command::new(env!("CARGO_BIN_EXE_package"))
@@ -277,6 +292,7 @@ fn account_home_v2_keeps_its_shape() {
     let addition = "    It states `guard`: the controller decides each call that starts model work on an Agent\n    of it on its guard hook's current report, and asks the hook, with the levers at\n    `guard`, when none is current (LGN-002, LGN-006). The hook decides from the usage its\n    Agents' turns reported and, under `usageRead: when-stale`, from one `/usage` read in the\n    account home that starts no model work. The README gives the levers, the decision order\n    and the read.\n";
     let expected = document("account-home.v1")
         .replace("account-home.v1", "account-home.v2")
+        .replace("  schema:", "  protocols: {mcp: {}}\n  schema:")
         .replace("\nspec:", &format!("\n{addition}spec:"))
         .replace("    required: [account]", &format!("{GUARD_LEVERS}    required: [account, guard]"))
         .replace("  implementation:", "  - 'github.com/shrav-k/conduit/core#guard-hook.v1'\n  implementation:")

@@ -2,7 +2,7 @@
   "name": "filesystem.tar.gz",
   "address": "example.org/s1/filesystem",
   "version": "0.1.0",
-  "digest": "sha256:209bf6413c21565cc0dfc1e635f5f25d47b6d9687d4f136a1ab8905dfa0a926d",
+  "digest": "sha256:cac5b31e3d6148581478c6236217acb4b947016b9fe946ddab83445fd404806b",
   "directory": null,
   "completion": {
     "status": "complete",

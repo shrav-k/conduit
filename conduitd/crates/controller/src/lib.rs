@@ -556,6 +556,14 @@ pub fn platform_pair(labels: &Value) -> Option<String> {
     Some(format!("{os}/{arch}"))
 }
 
+pub fn object_machine_platforms(object: &Value, context: &Context) -> Result<Vec<Value>> {
+    let ty = inventory::object_type(object, context)?;
+    Ok(ty["spec"]["machine"]["platforms"]
+        .as_array()
+        .cloned()
+        .unwrap_or_default())
+}
+
 pub fn platform_mismatch_message(
     item: &str,
     node: &str,

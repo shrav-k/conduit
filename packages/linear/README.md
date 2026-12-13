@@ -11,6 +11,10 @@ One Pool owns the team Resource and its secret Resource once; tickets remain ser
 data. No Resource or Pool is made per ticket, and no Agent holds the key. Nothing in
 this package migrates repository tracking.
 
+Every Type states `machine` with kind `computer` and platforms `darwin/arm64`, `linux/amd64`,
+`linux/arm64`.
+Resource Types offering a capability state `protocols: {mcp: {}}`.
+
 ## Configuration and access
 
 | Place | Required | Delivery |

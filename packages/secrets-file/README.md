@@ -43,6 +43,10 @@ restriction unchanged, `isError: true` and no outcome, before reading anything.
 The MCP tool is used for controller dispatch; it does not authorize actors to read secrets.
 The controller supplies authorization, delivery and its recording obligations.
 
+Every Type states `machine` with kind `computer` and platforms `darwin/arm64`, `linux/amd64`,
+`linux/arm64`.
+The secret provider Type has no `protocols` (CTR-016).
+
 ## D15 inventory
 
 The fields follow [S10's measures](https://github.com/shrav-k/conduit/blob/ef0c3231c32cb622d2ad4b24efdaabd0d2645cf6/experiments/021-s10-swapped-providers/README.md#measures).

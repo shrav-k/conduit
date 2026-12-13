@@ -855,7 +855,7 @@ in progress, so a new `conduit sign-in` may follow at once.
 
 ```sh
 conduitd/target/release/conduit install --store /tmp/conduit-live-store \
-  conformance/fixtures/s1/archives/filesystem-0.2.0.tar.gz#cbb831f07d2b251c84fcd768a03353203a8a1b2215e862881fef47f866d84436
+  conformance/fixtures/s1/archives/filesystem-0.2.0.tar.gz#afecd6b9c2c59144853957fbd0acee63e3528d2ace080ed6d650e69271357f11
 conduitd/target/release/conduit submit --store /tmp/conduit-live-store /absolute/new-project
 conduitd/target/release/conduit replace --store /tmp/conduit-live-store \
   /absolute/edited-project Conduit/directory-read

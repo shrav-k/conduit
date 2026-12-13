@@ -321,29 +321,16 @@
     A Type contract offers a provider capability: `runtime-provider.v1`, `machine-provider.v1`,
     `package-source.v1` or `secret.v1`, or lists `run.v2` under `requires`.
   then: >-
-    Its family is Resource, and it offers no other provider capability. A Type contract that
-    offers one and is of another family, or that offers two, is rejected when its package is
-    installed or its project is submitted. One that lists `run.v2` under `requires` and does
-    not offer `runtime-provider.v1` is rejected in the same way.
+    Its family is Resource, it states `machine` under CTR-017, and it states no `protocols`. It
+    offers no other provider capability. It may offer other capabilities, unless it offers
+    `secret.v1` (SEC-022); CTR-018's `protocols` rule does not apply to it. A Type listing
+    `run.v2` under `requires` offers `runtime-provider.v1`; a runtime provider need not list
+    `run.v2`. A Type that breaks these rules is rejected at installation or submission. A call
+    of `run.v2` is governed by the promises that govern `run.v1` and the operations of
+    `runtime-provider.v1`.
   observable: >-
-    Installation or submission returns a diagnostic naming the Type and the capabilities. A
-    provider is therefore a Resource like any other: it has an owner and a placement, it is made
-    by registering its document and set up as any Resource is, and its type may offer other
-    capabilities beside its one provider capability, apart from a Type that offers
-    `secret.v1`, which offers no other, under SEC-022. No plain implementation
-    implements an operation of `runtime-provider.v1`, `machine-provider.v1` or
-    `package-source.v1`, which the controller reaches only by provider calls, under PKG-020; a
-    secret Resource's implementation of `get-secret.v1` may be plain, under SEC-006. The user
-    picks a provider by registering a Resource of its type, configured as that provider needs,
-    such as a Docker context: PRV-006 says how an object names its runtime provider, PRV-013
-    which machine provider and package-source providers serve, and SEC-005 what the type of a
-    secret Resource is. `runtime-provider.v1` does not list `run.v2`, so a provider that
-    implements only `run.v1` stays valid: a runtime provider implements `run.v2` where its type
-    lists it under `requires`, and TPL-004 then gives each object an implementation of it.
-    Wherever a promise names the operations of `runtime-provider.v1`, as CON-034, IFC-055,
-    PKG-020 and PKG-030 do, `run.v2` is among them; and wherever a promise or an Operation's
-    description names `run.v1` as the call that asks for, starts or gives the inputs of a run,
-    as SEC-025, INST-004, INST-010, SEC-018 and `stop.v1` do, a call of `run.v2` is meant too.
+    The diagnostic names the Type and the capabilities or key. Its operations are governed by
+    PKG-020, TPL-004 and SEC-006, and a secret Resource's capabilities by SEC-022.
 
 - id: CTR-017
   layer: language
@@ -352,21 +339,15 @@
     An Agent or Resource Type contract is read.
   then: >-
     Its `spec` states `machine`: `none`, or a map of `kinds`, a non-empty list of Machine kinds
-    (CTR-019), none twice, and, where a listed kind runs Instances, optionally `platforms`, a
-    non-empty list of `os/arch` pairs, none twice. A pair is written with the `os` and
-    `architecture` values of the OCI image specification's platform, such as `linux/arm64`.
-    Where it states `platforms`, its package's archive holds the program's executable for each
-    pair (MAN-013); where it states none, one executable serves every platform, such as a script
-    that an interpreter on the Machine runs (MAN-010). A Type that states no `machine`,
-    `machine: {}`, an empty list, a kind or pair twice, or `platforms` where no listed kind runs
-    Instances is rejected when its package is installed or its project is submitted.
+    (CTR-019), none twice. Where a listed kind runs Instances, the map may state `platforms`, a
+    non-empty list of `os/arch` pairs, none twice, each component a value the OCI image
+    specification's platform gives (Go's `GOOS`, `GOARCH`). Otherwise it states no `platforms`.
+    With `none`, neither its implementation nor a template of the Type selects a program, and
+    its objects run on no Machine (TPL-019). Other Type families state no `machine`. A Type that
+    breaks any of these rules is rejected at installation or submission.
   observable: >-
-    The diagnostic names the Type and the key. With `none`, an object of the Type is placed on
-    no Machine and never runs. With a map, each object names one Machine of a listed kind and,
-    where its Type lists platforms, of a listed platform (MCH-001, MCH-004), and is placed
-    there; it runs there only while it has an Instance, which only an object whose template
-    selects a program (TPL-019) can have, so a folder or a device's API is placed and does not
-    run. Interface, Pool, Fleet and Conduit documents write no `machine` (MCH-003).
+    The diagnostic names the Type and the key. With a map, placement follows MCH-001 and
+    MCH-004. A relative program is one executable or one per listed pair (MAN-010, MAN-013).
 
 - id: CTR-018
   layer: language
@@ -374,7 +355,7 @@
   when: >-
     An Agent or Resource Type contract is read.
   then: >-
-    A Resource Type that offers a capability other than a provider capability (CTR-016) states
+    A Resource Type that offers a capability and no provider capability (CTR-016) states
     `protocols`, a non-empty map from each protocol its objects offer to that protocol's facts,
     `mcp` among them. A protocol is `mcp`, `filesystem`, `git` or `http`. A Resource Type whose
     `offers` lists only a provider capability, such as `secret.v1`, states no `protocols`; one

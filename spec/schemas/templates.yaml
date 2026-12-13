@@ -56,9 +56,8 @@
 # implements the operation it is selected for (TPL-005); that no key of `implementation` is an
 # operation that the controller implements (TPL-003); default implementations (TPL-004); that
 # the selected implementations include at most one item that is run, and none for an Interface
-# or a Pool (TPL-019), that their label selectors agree with the type's and with each other's
-# (PLC-025) and that their pointers name places the type's schema requires and confines to a
-# string, a number, a boolean or null (MAN-017); that no selected item binds in its
+# or a Pool (TPL-019); that their pointers name places the type's schema requires and confines
+# to a string, a number, a boolean or null (MAN-017); that no selected item binds in its
 # `environment` a variable that `identity` carries (MAN-018), and that no selected `remote` item
 # sends a header that carries a secret, or serves `get-secret.v1`, at an `http` URL whose host
 # is not a loopback address, or, on a controller that can restart on another machine or run as

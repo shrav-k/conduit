@@ -440,10 +440,10 @@ may promise to carry out every stop it still owes on a machine before starting a
 a start that finds an owed stop fails, naming it, and may be retried once that stop is carried
 out (INST-004, INST-005). An object that has
 an item that is run and names no `runtime` is placed only on the machine the controller runs on,
-whose `kubernetes.io/hostname` its label selector then also holds (MCH-004). A runtime provider, the
+identified by its `kubernetes.io/hostname` (MCH-004). A runtime provider, the
 machine provider and a package-source provider run on the controller's own runner, on `local`
 (MCH-019). The controller asks no runtime provider other than its own runner to run a `command` item
-whose program is a relative path, except for a package's item that states `platforms`, which
+whose program is a relative path, except for a package's relative command item, which
 another runtime provider runs through `run.v2` (INST-001). Its own runner passes a process
 the variables `HOME`, `LOGNAME`, `PATH`, `SHELL`, `TERM` and `USER` of the controller's environment
 or, on an operating system on which a process needs others in their place, such as Windows,
@@ -651,7 +651,7 @@ its binding and labels are fixed when made (PLC-008, ENR-010).
 | `digest.v1` | Schema of a document's part | PKG-004 |
 | `id.v1` | Schema of a document's part | OBJ-009, IFC-006: an object and an invocation each have an ID. Its type is a choice |
 | `revision.v1` | Schema of a document's part | REV-001, REV-011 |
-| `labels.v1` | Schema of a document's part | MCH-004, CTR-004, MAN-010, MCH-021 |
+| `labels.v1` | Schema of a document's part | MCH-004, MCH-021 |
 | `schema.v1` | Schema of a document's part | CTR-008, SCH-002, SCH-008, SCH-015 |
 | `api-version.v1` | Schema of a document's part | OBJ-017 |
 | `envelope.v1` | Schema of a document's part | OBJ-017, OBJ-020 |

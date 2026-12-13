@@ -34,3 +34,4 @@ spec:
     levers: /guard
     control: '#set-guard.v1'
   family: Agent
+  machine: {kinds: [computer, container-host], platforms: [darwin/arm64, linux/amd64, linux/arm64]}

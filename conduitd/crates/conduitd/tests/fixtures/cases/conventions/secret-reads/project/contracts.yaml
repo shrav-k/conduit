@@ -4,6 +4,7 @@ metadata:
   name: scripted-secret.v1
 spec:
   family: Resource
+  machine: {kinds: [computer], platforms: [darwin/arm64, linux/amd64, linux/arm64]}
   offers: [github.com/shrav-k/conduit/core#secret.v1]
   implementation:
     github.com/shrav-k/conduit/core#get-secret.v1: '#store-exec'
@@ -15,6 +16,8 @@ metadata:
   name: consumer.v1
 spec:
   family: Resource
+  machine: {kinds: [computer], platforms: [darwin/arm64, linux/amd64, linux/arm64]}
+  protocols: {mcp: {}}
   offers: ['#probe-capability.v1']
   implementation:
     '#probe.v1': '#consumer-exec'

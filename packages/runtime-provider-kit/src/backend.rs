@@ -179,15 +179,10 @@ pub fn check_packaged_program(
 ) -> std::result::Result<(), &'static str> {
     let original = item["command"][0].as_str();
     if !original.is_some_and(|path| path.contains('/') && !path.starts_with('/'))
-        || !item["platforms"]
-            .as_array()
-            .is_some_and(|pairs| !pairs.is_empty())
         || item.get("package").is_some()
         || item.get("remote").is_some()
     {
-        return Err(
-            "run.v2 item must be a command item with a relative program that states platforms",
-        );
+        return Err("run.v2 item must be a command item with a relative program (INST-001)");
     }
     if program.is_empty()
         || program.starts_with('/')
@@ -195,6 +190,22 @@ pub fn check_packaged_program(
         || program.split('/').any(|part| part == "..")
     {
         return Err("run.v2 program must be a relative path inside the archive");
+    }
+    let original = original.unwrap();
+    let paired = program
+        .strip_prefix("platforms/")
+        .and_then(|path| {
+            let mut parts = path.splitn(3, '/');
+            let os = parts.next()?;
+            let arch = parts.next()?;
+            let path = parts.next()?;
+            Some(!os.is_empty() && !arch.is_empty() && path == original)
+        })
+        .unwrap_or(false);
+    if program != original && !paired {
+        return Err(
+            "run.v2 program must equal the item's path or its platforms/os/arch path (MAN-013)",
+        );
     }
     Ok(())
 }

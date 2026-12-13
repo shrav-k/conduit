@@ -195,6 +195,7 @@
                 },
                 "spec": {
                   "family": "Resource",
+                  "machine": "none",
                   "schema": {
                     "type": "object",
                     "properties": {
@@ -932,6 +933,7 @@
                 },
                 "spec": {
                   "family": "Resource",
+                  "machine": "none",
                   "schema": {
                     "type": "object",
                     "properties": {
@@ -1392,6 +1394,7 @@
                 },
                 "spec": {
                   "family": "Resource",
+                  "machine": "none",
                   "schema": {
                     "type": "object",
                     "properties": {
@@ -1852,6 +1855,7 @@
                 },
                 "spec": {
                   "family": "Resource",
+                  "machine": "none",
                   "schema": {
                     "type": "object",
                     "properties": {
@@ -2313,6 +2317,7 @@
                 },
                 "spec": {
                   "family": "Resource",
+                  "machine": "none",
                   "schema": {
                     "type": "object",
                     "properties": {
@@ -2776,6 +2781,7 @@
                 },
                 "spec": {
                   "family": "Resource",
+                  "machine": "none",
                   "schema": {
                     "type": "object",
                     "properties": {

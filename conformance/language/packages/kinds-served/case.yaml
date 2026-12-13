@@ -1,0 +1,142 @@
+{
+  "id": "packages-kinds-served",
+  "layers": [
+    "language"
+  ],
+  "promises": [
+    "PKG-033"
+  ],
+  "title": "Every running Machine kind is served by a selected program",
+  "profile": "first-build",
+  "initial": {
+    "recipe": "empty"
+  },
+  "files": {
+    "1-manifest.json": "1-manifest.json",
+    "1-documents.json": "1-documents.json",
+    "1-fixture.json": "1-fixture.json",
+    "2-manifest.json": "2-manifest.json",
+    "2-documents.json": "2-documents.json",
+    "2-fixture.json": "2-fixture.json",
+    "3-manifest.json": "3-manifest.json",
+    "3-documents.json": "3-documents.json",
+    "3-fixture.json": "3-fixture.json",
+    "4-manifest.json": "4-manifest.json",
+    "4-documents.json": "4-documents.json",
+    "4-fixture.json": "4-fixture.json"
+  },
+  "steps": [
+    {
+      "input": {
+        "kind": "resolve-project",
+        "file": "1-fixture.json"
+      },
+      "expect": {
+        "reply": {
+          "accepted": true,
+          "diagnostics": []
+        },
+        "records": [],
+        "external_intents": [],
+        "required_promises": [],
+        "stateUnchanged": true
+      }
+    },
+    {
+      "input": {
+        "kind": "resolve-project",
+        "file": "2-fixture.json"
+      },
+      "expect": {
+        "reply": {
+          "accepted": false,
+          "reason": "invalid",
+          "diagnostics": [
+            {
+              "ruleId": "PKG-033",
+              "locations": [
+                {
+                  "logicalLocations": [
+                    {
+                      "fullyQualifiedName": "/objects/service.v1/spec/machine/kinds"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        "records": [],
+        "external_intents": [],
+        "required_promises": [
+          "PKG-033"
+        ],
+        "stateUnchanged": true
+      }
+    },
+    {
+      "input": {
+        "kind": "resolve-project",
+        "file": "3-fixture.json"
+      },
+      "expect": {
+        "reply": {
+          "accepted": false,
+          "reason": "invalid",
+          "diagnostics": [
+            {
+              "ruleId": "PKG-033",
+              "locations": [
+                {
+                  "logicalLocations": [
+                    {
+                      "fullyQualifiedName": "/objects/service.v1/spec/machine/kinds"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        "records": [],
+        "external_intents": [],
+        "required_promises": [
+          "PKG-033"
+        ],
+        "stateUnchanged": true
+      }
+    },
+    {
+      "input": {
+        "kind": "resolve-project",
+        "file": "4-fixture.json"
+      },
+      "expect": {
+        "reply": {
+          "accepted": false,
+          "reason": "invalid",
+          "diagnostics": [
+            {
+              "ruleId": "PKG-033",
+              "locations": [
+                {
+                  "logicalLocations": [
+                    {
+                      "fullyQualifiedName": "/objects/service.v1/spec/machine/kinds"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        "records": [],
+        "external_intents": [],
+        "required_promises": [
+          "PKG-033"
+        ],
+        "stateUnchanged": true
+      }
+    }
+  ]
+}

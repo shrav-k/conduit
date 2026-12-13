@@ -690,7 +690,12 @@ fn no_agent_run_is_given_a_client_token() {
         });
         for doc in &mut project.documents {
             match doc["metadata"]["name"].as_str().unwrap() {
-                "consumer.v1" => doc["spec"]["family"] = json!(kind),
+                "consumer.v1" => {
+                    doc["spec"]["family"] = json!(kind);
+                    if kind == "Agent" {
+                        doc["spec"].as_object_mut().unwrap().remove("protocols");
+                    }
+                }
                 "consumer" => {
                     doc["kind"] = json!(kind);
                     doc["spec"]["config"]["directory"] = json!(parent.path());

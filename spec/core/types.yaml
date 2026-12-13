@@ -14,8 +14,8 @@
 #   access.v1       the type of `access` (FST-001, ACC-006, ACC-012); it requires
 #                   `reconcile.v1`, which its capability includes (ACC-033)
 #
-# No type states `nodeSelector`, so none puts a rule on where its objects are placed
-# (CTR-004). Each lists under `requires` the operations of the capabilities it offers, and
+# No core Type states `machine` as a map: the controller serves each, and none runs a program.
+# Each lists under `requires` the operations of the capabilities it offers, and
 # the controller implements each of those operations, with no selection (TPL-004). No core
 # type states `records`, so the records about its objects keep neither inputs nor outputs
 # (CTR-004, REC-002), except install.v1's confirmed client IDs and the `client` output of
@@ -76,6 +76,7 @@ metadata:
     and lists no control.
 spec:
   family: Resource
+  machine: none
   schema:
     type: object
     additionalProperties: false
@@ -101,6 +102,7 @@ metadata:
     nested entry and its owning Pool where ownership comes from nesting.
 spec:
   family: Resource
+  machine: none
   schema:
     type: object
     properties:
@@ -120,6 +122,8 @@ metadata:
   description: The type of the `management` Resource.
 spec:
   family: Resource
+  machine: none
+  protocols: {mcp: {}}
   schema:
     type: object
     additionalProperties: false
@@ -151,6 +155,8 @@ metadata:
     is an asking Conduit, no right to open (ACC-058).
 spec:
   family: Resource
+  machine: none
+  protocols: {mcp: {}}
   schema:
     type: object
     additionalProperties: false

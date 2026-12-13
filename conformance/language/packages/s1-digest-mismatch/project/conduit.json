@@ -7,11 +7,11 @@
     },
     "example.org/s1/history": {
       "version": "0.1.0",
-      "digest": "sha256:e946746509490be49cbcc07d41ff5fed24a6e6c8b377bf423c77f79c02502f69"
+      "digest": "sha256:8b334480d4fde48a3defd9f2f84b5897ff1b8b09535cfc9fa47b6b1bfd525e06"
     },
     "example.org/s1/agents": {
       "version": "0.1.0",
-      "digest": "sha256:3b73fe853164e58125d960da62795f748b88c06a6eefe86046bbef00bc08b44a"
+      "digest": "sha256:61fba9e383f37b83db55a7f67724b505faf28ce15cdf9228a4551dfbde531d78"
     }
   }
 }

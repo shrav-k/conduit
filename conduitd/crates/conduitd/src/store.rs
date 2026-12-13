@@ -933,6 +933,8 @@ impl Store {
         #[derive(Serialize)]
         struct PackageRef<'a> {
             package: &'a Snapshot,
+            #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+            programs: &'a BTreeMap<String, conduit_controller::archives::Program>,
             #[serde(skip_serializing_if = "Option::is_none")]
             files: Option<&'a BTreeMap<String, Member>>,
         }
@@ -942,6 +944,7 @@ impl Store {
             .iter()
             .map(|entry| PackageRef {
                 package: &entry.package,
+                programs: &entry.programs,
                 files: (!kept.contains(&entry.package.digest)).then_some(&entry.files),
             })
             .collect();

@@ -2,7 +2,7 @@
   "name": "filesystem",
   "address": "example.org/s1/filesystem",
   "version": "0.1.1",
-  "digest": "sha256:704978d213912b4e65bd4d8bc891149394fed4a544249fb5cabd26b3f680b513",
+  "digest": "sha256:ec23942d4822f7ad475614ef16411f4afd67cd79b3e174bd1ad95a89ef5ccfec",
   "directory": "file:///packages/release-defaults-base/",
   "completion": {
     "status": "complete",

@@ -10,6 +10,7 @@ metadata:
     apply_patch in the read-only sandbox and requests for user input remain available.
 spec:
   family: Agent
+  machine: {kinds: [computer], platforms: [darwin/arm64, linux/amd64, linux/arm64]}
   schema:
     type: object
     properties:
@@ -108,6 +109,7 @@ metadata:
     also states the client's device login.
 spec:
   family: Agent
+  machine: {kinds: [computer], platforms: [darwin/arm64, linux/amd64, linux/arm64]}
   schema:
     type: object
     properties:
@@ -208,6 +210,7 @@ metadata:
     its Agents on any plan. Only the Resource's own hooks sign it in and out.
 spec:
   family: Resource
+  machine: {kinds: [computer], platforms: [darwin/arm64, linux/amd64, linux/arm64]}
   schema:
     type: object
     properties:
@@ -268,6 +271,7 @@ metadata:
     The retire hook stops the client and empties the Agent's home without logging out.
 spec:
   family: Agent
+  machine: {kinds: [computer], platforms: [darwin/arm64, linux/amd64, linux/arm64]}
   schema:
     type: object
     properties:
@@ -323,6 +327,7 @@ metadata:
     response, and the turn returns the parsed object in structured.
 spec:
   family: Agent
+  machine: {kinds: [computer], platforms: [darwin/arm64, linux/amd64, linux/arm64]}
   schema:
     type: object
     properties:
@@ -387,6 +392,7 @@ metadata:
     response, and the turn returns the parsed object in structured.
 spec:
   family: Agent
+  machine: {kinds: [computer], platforms: [darwin/arm64, linux/amd64, linux/arm64]}
   schema:
     type: object
     properties:
@@ -489,6 +495,8 @@ metadata:
     such a login (LGN-002).
 spec:
   family: Resource
+  machine: {kinds: [computer], platforms: [darwin/arm64, linux/amd64, linux/arm64]}
+  protocols: {mcp: {}}
   schema:
     type: object
     properties:

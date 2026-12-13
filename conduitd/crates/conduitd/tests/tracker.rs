@@ -547,7 +547,7 @@ impl Tracker {
             doc(
                 "Type",
                 "scripted.v1",
-                json!({"spec":{"family":"Agent",
+                json!({"spec":{"family":"Agent","machine":{"kinds":["computer"],"platforms":["darwin/arm64","linux/amd64","linux/arm64"]},
                 "schema":{"type":"object","additionalProperties":false},
                 "offers":[],"requires":[],"records":{"inputs":false,"outputs":false}}}),
             ),

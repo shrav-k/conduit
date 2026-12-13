@@ -11,6 +11,7 @@ metadata:
     authorization steps and D15 test evidence.
 spec:
   family: Resource
+  machine: {kinds: [computer], platforms: [darwin/arm64]}
   offers: [github.com/shrav-k/conduit/core#secret.v1]
   implementation:
     github.com/shrav-k/conduit/core#get-secret.v1: '#provider'

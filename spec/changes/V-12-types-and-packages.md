@@ -1,0 +1,5 @@
+- Added: Agent and Resource Types state `machine:`, non-provider Resource Types offering a capability `protocols:`, and Machine Types their `kind`, `platforms` and `isolation` (D-18, D-25).
+- Added: install and submission reject a Type listing a Machine kind no program it selects can serve (D-18).
+- Changed: an item states no platforms and no label selector; it has one program, or one per pair its Types list (D-18).
+- Removed: PLC-025, the rule combining Type and item label selectors; nothing replaces it (D-18).
+- Changed: another runtime provider runs any installed package's relative command through `run.v2`, not only an item stating platforms (D-18).

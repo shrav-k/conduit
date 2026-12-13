@@ -903,7 +903,7 @@ mod explanation_regressions {
         ]
         .map(|hook| format!("{}#{hook}", context.core_package));
         json!({"apiVersion":api,"kind":"Type","metadata":{"name":name},"spec":{
-            "family":"Agent","requires":hooks,
+            "family":"Agent","machine":"none","requires":hooks,
             "schema":{"type":"object","properties":{"account":{"type":["string","null"]}},
                       "required":["account"]},
             "signIn":{"modelAccount":"/account","logins":[{"name":"device","return":"device",
@@ -912,7 +912,11 @@ mod explanation_regressions {
     }
 
     fn client_project(context: &Context, address: &str, name: &str, client_id: &str) -> Value {
-        let ty = client_type(context, "signed.v1", client_id);
+        let mut ty = client_type(context, "signed.v1", client_id);
+        ty["spec"]["machine"] = json!({
+            "kinds":["computer"],
+            "platforms":["darwin/arm64","linux/amd64","linux/arm64"]
+        });
         let api = &ty["apiVersion"];
         let hooks = ty["spec"]["requires"].as_array().unwrap();
         let implementation: serde_json::Map<_, _> = hooks

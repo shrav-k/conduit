@@ -25,6 +25,7 @@ metadata:
   description: Runs implementation items in Docker containers, in one Docker context.
 spec:
   family: Resource
+  machine: {kinds: [computer], platforms: [darwin/arm64, linux/amd64, linux/arm64]}
   schema:
     type: object
     properties:
@@ -48,6 +49,7 @@ metadata:
   description: A secret kept in the macOS keychain, located by its service and its account.
 spec:
   family: Resource
+  machine: {kinds: [computer], platforms: [darwin/arm64, linux/amd64, linux/arm64]}
   schema:
     type: object
     properties:
@@ -83,6 +85,7 @@ metadata:
   description: A mirror of a Git repository that needs a token to fetch.
 spec:
   family: Resource
+  machine: {kinds: [computer], platforms: [darwin/arm64, linux/amd64, linux/arm64]}
   schema:
     type: object
     properties:

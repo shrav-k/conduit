@@ -54,6 +54,10 @@ controller starts a fresh front. No Conduit gives an Agent the token. An unconfi
 can reach its store using its own tools, as described in
 [DEC-018](https://github.com/shrav-k/conduit/blob/ef0c3231c32cb622d2ad4b24efdaabd0d2645cf6/docs/decisions/log.md#dec-018-2026-11-20-what-an-agent-reaches-enforcement-in-v0-after-s2).
 
+Every Type states `machine` with kind `computer` and platforms `darwin/arm64`, `linux/amd64`,
+`linux/arm64`.
+Resource Types offering a capability state `protocols: {mcp: {}}`.
+
 ## Create and merge pull requests
 
 The `pull-requests.v1` Resource requires exactly `repository`, `base` and `token`.

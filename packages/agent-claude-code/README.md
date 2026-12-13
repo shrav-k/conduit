@@ -109,6 +109,10 @@ the controller. Closeout must record any other native tool the client still expo
 reach. For `.v1`, the shared login, and for both, OS-user access to files and run
 credentials remain mediated limits; these launch settings do not provide OS isolation.
 
+Every Type states `machine` with kind `computer` and platforms `darwin/arm64`, `linux/amd64`,
+`linux/arm64`.
+Resource Types offering a capability state `protocols: {mcp: {}}`.
+
 ## The .v2 Agent
 
 `claude-code.v2` is kept for compatibility only, as [the top of this README](#agent-claude-code) says.

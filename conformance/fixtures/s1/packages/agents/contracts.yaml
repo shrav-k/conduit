@@ -8,6 +8,7 @@ metadata:
     nothing.
 spec:
   family: Agent
+  machine: none
   schema:
     type: object
     properties:
@@ -35,6 +36,7 @@ metadata:
     nothing.
 spec:
   family: Agent
+  machine: {kinds: [computer], platforms: [darwin/arm64, linux/amd64, linux/arm64]}
   schema:
     type: object
     properties:

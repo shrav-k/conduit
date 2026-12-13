@@ -509,6 +509,7 @@ fn control_project() -> packages::Project {
     schema.remove("if");
     schema.remove("then");
     ty["spec"]["offers"] = json!(["#tuning.v1"]);
+    ty["spec"]["protocols"] = json!({"mcp":{}});
     let api = p.manifest.as_ref().unwrap()["apiVersion"].clone();
     p.documents.extend([
         json!({"apiVersion":api,"kind":"Capability","metadata":{"name":"tuning.v1"},"spec":{"operations":["#set-guard.v1"]}}),

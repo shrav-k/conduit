@@ -27,7 +27,7 @@ fn fixture() -> (State, Context) {
         json!({"apiVersion":api,"kind":"Operation","metadata":{"name":"purge.v1"},"spec":{"inputSchema":{"type":"object"}}}),
         json!({"apiVersion":api,"kind":"Conduit","metadata":{"name":"repo-purge"},"spec":{"capability":"#repo-access.v1","operations":["#purge.v1"]}}),
         json!({"apiVersion":api,"kind":"Conduit","metadata":{"name":"repo-input"},"spec":{"capability":"#repo-access.v1","inputs":{"ops":{"schema":{"type":"array","items":{"type":"string"}},"to":["/operations"]}}}}),
-        json!({"apiVersion":api,"kind":"Type","metadata":{"name":"worker.v1"},"spec":{"family":"Agent","schema":{"type":"object"},"offers":[],"requires":[]}}),
+        json!({"apiVersion":api,"kind":"Type","metadata":{"name":"worker.v1"},"spec":{"family":"Agent","machine":{"kinds":["computer"],"platforms":["darwin/arm64","linux/amd64","linux/arm64"]},"schema":{"type":"object"},"offers":[],"requires":[]}}),
         json!({"apiVersion":api,"kind":"Agent","metadata":{"name":"worker-template"},"spec":{"type":"#worker.v1","config":{},"conduits":{"repo":{"from":"repo-status","target":{"kind":"Resource","name":"repo"}}}}}),
         json!({"apiVersion":api,"kind":"Fleet","metadata":{"name":"workers"},"from":c.qualified("fleet")}),
         json!({"apiVersion":api,"kind":"Agent","metadata":{"name":"worker"},"from":"worker-template","owner":"workers"}),
@@ -145,7 +145,7 @@ fn reserved_sibling_entry_refused_before_duplicate_documents() {
     let (s, c) = fixture();
     let api = c.builtin.as_ref().unwrap().manifest.as_ref().unwrap()["apiVersion"].clone();
     let ty = json!({"apiVersion":api,"kind":"Type","metadata":{"name":"sibling-client.v1"},
-        "spec":{"family":"Resource","schema":{"type":"object"},"offers":[],"requires":[]}});
+        "spec":{"family":"Resource","machine":"none","schema":{"type":"object"},"offers":[],"requires":[]}});
     let manifest = json!({"apiVersion":api,"address":"example.org/conformance/reserved-siblings"});
     let mut client = json!({"apiVersion":api,"kind":"Resource","metadata":{"name":"sibling-client"},
         "spec":{"type":"#sibling-client.v1","config":{},

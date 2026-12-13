@@ -2342,65 +2342,41 @@ fn resolve_object(
             .any(|(_, i)| i["item"].get("command").is_some() || i["item"].get("package").is_some());
         if running {
             let (_, ty, _) = h.select(o["type"].as_str().unwrap(), "Type", core)?;
-            let mut selector = ty["spec"].get("nodeSelector").cloned().unwrap_or(json!({}));
-            for (_, implementation) in &implementations {
-                for (key, value) in items(&implementation["item"], "nodeSelector") {
-                    if selector.get(&key).is_some_and(|v| *v != value) {
-                        return Err(fault("PLC-025", "conflicting node selector labels"));
-                    }
-                    selector[&key] = value;
-                }
-            }
             if o.get("runtime").is_none() {
                 let local = all
                     .iter()
                     .find(|n| n["kind"] == "Resource" && n["name"] == "local")
                     .ok_or_else(|| fault("MCH-001", "local missing"))?;
-                let hostname = &local["status"]["labels"]["kubernetes.io/hostname"];
-                if selector
-                    .get("kubernetes.io/hostname")
-                    .is_some_and(|value| value != hostname)
+                if node["status"]["labels"]["kubernetes.io/hostname"]
+                    != local["status"]["labels"]["kubernetes.io/hostname"]
                 {
                     return Err(fault(
                         "MCH-004",
-                        "selector excludes the controller runner's machine",
-                    ));
-                }
-                selector["kubernetes.io/hostname"] = hostname.clone();
-            }
-            for (key, value) in selector.as_object().into_iter().flatten() {
-                if node["status"]["labels"][key] != *value {
-                    return Err(fault("MCH-004", format!("node does not match {key}")));
-                }
-            }
-            let pair = crate::platform_pair(&node["status"]["labels"]);
-            for (_, implementation) in implementations {
-                let item = &implementation["item"];
-                let platforms = item["platforms"]
-                    .as_array()
-                    .map(Vec::as_slice)
-                    .unwrap_or_default();
-                if (item.get("command").is_some() || item.get("package").is_some())
-                    && item.get("platforms").is_some()
-                    && !pair
-                        .as_ref()
-                        .is_some_and(|pair| platforms.iter().any(|platform| platform == pair))
-                {
-                    let name = implementation["selection"]
-                        .as_str()
-                        .and_then(|selection| selection.rsplit_once('#'))
-                        .map_or("implementation", |(_, name)| name);
-                    let node_name = node["name"].as_str().unwrap_or("unknown");
-                    return Err(fault(
-                        "MCH-004",
-                        crate::platform_mismatch_message(
-                            name,
-                            node_name,
-                            pair.as_deref(),
-                            platforms,
+                        format!(
+                            "node {} has hostname {}, but local has hostname {}; name a `runtime` or place it on `local`",
+                            node["name"].as_str().unwrap_or("unknown"),
+                            node["status"]["labels"]["kubernetes.io/hostname"],
+                            local["status"]["labels"]["kubernetes.io/hostname"]
                         ),
                     ));
                 }
+            }
+            let platforms = ty["spec"]["machine"]["platforms"].as_array();
+            let pair = crate::platform_pair(&node["status"]["labels"]);
+            if let Some(platforms) = platforms
+                && !pair
+                    .as_ref()
+                    .is_some_and(|pair| platforms.iter().any(|p| p == pair))
+            {
+                return Err(fault(
+                    "MCH-004",
+                    crate::platform_mismatch_message(
+                        ty["metadata"]["name"].as_str().unwrap_or("Type"),
+                        node["name"].as_str().unwrap_or("unknown"),
+                        pair.as_deref(),
+                        platforms,
+                    ),
+                ));
             }
         }
     }

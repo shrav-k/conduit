@@ -147,6 +147,10 @@ parallel model work within the Agent's own access, not around it. What offers th
 still not found; the [log](https://github.com/shrav-k/conduit/blob/ef0c3231c32cb622d2ad4b24efdaabd0d2645cf6/docs/implementation/first-build/log-increment-4.md) records the
 trial and settlement.
 
+Every Type states `machine` with kind `computer` and platforms `darwin/arm64`, `linux/amd64`,
+`linux/arm64`.
+Resource Types offering a capability state `protocols: {mcp: {}}`.
+
 ## The .v2 Agent
 
 `codex.v2` is kept for compatibility only, as [the top of this README](#agent-codex) says.

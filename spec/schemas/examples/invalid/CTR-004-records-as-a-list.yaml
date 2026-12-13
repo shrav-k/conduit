@@ -9,5 +9,5 @@ metadata:
   name: local-directory.v1
 spec:
   family: Resource
-  nodeSelector: {}
+  machine: {kinds: [computer, container-host], platforms: [darwin/arm64, linux/amd64, linux/arm64]}
   records: [inputs]

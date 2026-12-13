@@ -7,6 +7,8 @@ metadata:
     enforce this convention, uniqueness, author identity or chronological accuracy.'
 spec:
   family: Resource
+  machine: {kinds: [computer], platforms: [darwin/arm64, linux/amd64, linux/arm64]}
+  protocols: {mcp: {}}
   schema:
     type: object
     properties:

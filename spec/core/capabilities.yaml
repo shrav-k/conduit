@@ -156,7 +156,7 @@ metadata:
     names the means, and how long the gate takes to close a server's stream once the connection
     from the enforcement point has gone silent. No Conduit lists these operations: the controller
     alone invokes them. A runtime provider may also implement `run.v2`, which runs a package's
-    item that states `platforms` on another machine: this capability does not list it, and the
+    relative command item on another machine: this capability does not list it, and the
     provider's type lists it under `requires` (CTR-016).
 spec:
   operations:

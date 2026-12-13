@@ -895,10 +895,10 @@ fn s1_t2_is_one_install_line() {
     .unwrap();
     success(&lab.run("init", false, &[]), "initialize S1 manifest");
     const T1: [&str; 2] = [
-        "T1: conduit install conformance/fixtures/install-archives/filesystem-0.1.1.tar.gz#eaa13cfee0f2499c1f8dfaf929cdcf7632f3cd3f034d405860411c49dab80614",
-        "T1: conduit install conformance/fixtures/s1/archives/agents-0.2.1.tar.gz#44bc66d36a74313282801f85afcdbfb287e68850a0d2a8c4b946be99de859376",
+        "T1: conduit install conformance/fixtures/install-archives/filesystem-0.1.1.tar.gz#09bbb9d7ae8823aeba4d6065930730cebcb82f6545a4a329c0853d5ebf44f687",
+        "T1: conduit install conformance/fixtures/s1/archives/agents-0.2.1.tar.gz#150589759783ab70738ce38bc32dfaab0ed2b4d9d19a3c4996e83574355b1857",
     ];
-    const T2: &str = "T2: conduit install --mirror conformance/fixtures/s1/mirror conformance/fixtures/s1/archives/history.tar.gz#e946746509490be49cbcc07d41ff5fed24a6e6c8b377bf423c77f79c02502f69";
+    const T2: &str = "T2: conduit install --mirror conformance/fixtures/s1/mirror conformance/fixtures/s1/archives/history.tar.gz#8b334480d4fde48a3defd9f2f84b5897ff1b8b09535cfc9fa47b6b1bfd525e06";
     for line in T1 {
         let args: Vec<_> = line.split_whitespace().skip(3).collect();
         success(&lab.run("install", false, &args), "K3 T1 install");

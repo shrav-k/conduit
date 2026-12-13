@@ -1072,8 +1072,8 @@ metadata:
     starting any run there, a start that finds an owed stop fails, naming it, and may be
     retried once that stop is carried out (INST-004, INST-005). `item` is the implementation
     item, reached by `command` or `package`, and never a `command` item whose program is a
-    relative path, which only the controller's own runner runs, or, for a package's item that states
-    `platforms`, a provider asked with `run.v2` (INST-001). `packageArguments` and `environment`
+    relative path, which only the controller's own runner runs, or, for an installed package's
+    item, a provider asked with `run.v2` (INST-001). `packageArguments` and `environment`
     hold, under the names the item gives, the values that its `packageArguments` and
     `environment` take from the object's configuration, each as a string: a string as it is,
     a number in the form RFC 8785 gives it, and a boolean as `true` or `false`; a place that
@@ -1178,10 +1178,12 @@ kind: Operation
 metadata:
   name: run.v2
   description: >-
-    Run a package's implementation item that states `platforms`. The rules for `run.v1`'s
+    Run an installed package's relative command, using its recorded program form and Type
+    platforms. The rules for `run.v1`'s
     inputs, call and result apply here, except that `item` is a `command` item whose program
-    is a relative path. `program` is the path from the archive's root to the program for
-    the node's pair. `archive` gives the `digest`, `size` in bytes and `urls` of the
+    is a relative path. `program` is the path from the archive's root to the program: the
+    item's path or, in the per-platform form, `platforms/<os>/<arch>/` followed by it for the
+    node's pair. `archive` gives the `digest`, `size` in bytes and `urls` of the
     package's archive as the controller keeps it, with the kept copy's `file` URL first (INST-001).
     For a new start, the provider checks the archive on the run's machine before each
     unpacking, first its byte length and then its SHA-256. On a mismatch it runs nothing and
@@ -1368,9 +1370,8 @@ metadata:
   name: place.v1
   description: >-
     Choose the machine on which an object is placed: one that the provider reports reachable
-    and whose labels match `nodeSelector`, the label selector of the object's type and of
-    the items selected for it, which for an object that has an item that is run and names no
-    `runtime` also holds the hostname of the machine the controller runs on. `hostname` names the
+    and whose labels match `nodeSelector`. For an object that runs on the controller's runner,
+    the selector holds the hostname of the Machine the controller runs on. `hostname` names the
     machine, and is absent where the provider places the object on none. The controller invokes
     it by a provider call, while it decides a request that would instantiate the object, and
     no Conduit lists it.

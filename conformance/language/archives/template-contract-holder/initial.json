@@ -22,6 +22,7 @@
                   },
                   "spec": {
                     "family": "Agent",
+                    "machine": "none",
                     "schema": {
                       "type": "object"
                     }
@@ -41,6 +42,7 @@
               },
               "spec": {
                 "family": "Agent",
+                "machine": "none",
                 "schema": {
                   "type": "object"
                 }

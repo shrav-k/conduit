@@ -355,7 +355,7 @@ fn serve_management_commands_and_fixed_audience() {
     )
     .unwrap();
     let docs = serde_json::json!([
-        {"apiVersion":api,"kind":"Type","metadata":{"name":"empty.v1"},"spec":{"family":"Resource","schema":{"type":"object"},"offers":[],"requires":[]}},
+        {"apiVersion":api,"kind":"Type","metadata":{"name":"empty.v1"},"spec":{"family":"Resource","machine":"none","schema":{"type":"object"},"offers":[],"requires":[]}},
         {"apiVersion":api,"kind":"Pool","metadata":{"name":"team-template"},"spec":{"type":format!("{core}#pool.v1")}},
         {"apiVersion":api,"kind":"Pool","metadata":{"name":"team"},"from":"team-template"},
         {"apiVersion":api,"kind":"Conduit","metadata":{"name":"team-inspection"},"spec":{"capability":format!("{core}#pool-management.v1"),"operations":[format!("{core}#inspect.v1")]}},
@@ -687,7 +687,7 @@ fn root_defaults_allow_startup_setup_and_inspection_while_serving() {
     )
     .unwrap();
     let docs = [
-        json!({"apiVersion":api,"kind":"Type","metadata":{"name":"empty.v1"},"spec":{"family":"Resource","schema":{"type":"object"},"offers":[],"requires":[]}}),
+        json!({"apiVersion":api,"kind":"Type","metadata":{"name":"empty.v1"},"spec":{"family":"Resource","machine":"none","schema":{"type":"object"},"offers":[],"requires":[]}}),
         json!({"apiVersion":api,"kind":"Pool","metadata":{"name":"test-pool"},"spec":{"type":format!("{core}#pool.v1")}}),
         json!({"apiVersion":api,"kind":"Pool","metadata":{"name":"workspace"},"from":"test-pool"}),
         json!({"apiVersion":api,"kind":"Resource","metadata":{"name":"empty-resource"},"spec":{"type":"#empty.v1","config":{}}}),

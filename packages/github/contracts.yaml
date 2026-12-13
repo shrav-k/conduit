@@ -4,6 +4,8 @@ metadata:
   name: repository.v1
 spec:
   family: Resource
+  machine: {kinds: [computer], platforms: [darwin/arm64, linux/amd64, linux/arm64]}
+  protocols: {mcp: {}}
   offers: ['#repository-reading.v1']
   requires: []
   records: {inputs: true, outputs: false}
@@ -136,6 +138,8 @@ metadata:
   name: pull-requests.v1
 spec:
   family: Resource
+  machine: {kinds: [computer], platforms: [darwin/arm64, linux/amd64, linux/arm64]}
+  protocols: {mcp: {}}
   offers: ['#pull-request-writing.v1']
   requires: []
   records: {inputs: true, outputs: true}

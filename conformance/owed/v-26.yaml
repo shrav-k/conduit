@@ -1,6 +1,11 @@
 {
   "promises": [
     {
+      "id": "CTR-016",
+      "kind": "unbuilt",
+      "reason": "No case cited it before V-03a, and no reason in the retired S1 inventory or code `ruleId` shows it built; build it or show it built, and write a case of its `then`. V-26 builds the provider kit; V-16a builds the controller Instance and runtime-provider part."
+    },
+    {
       "id": "PRV-006",
       "kind": "uncased",
       "reason": "Its cases were retired by V-03a: registration-entry-runtime-retained, registration-runtime-explicit, registration-runtime-non-provider, registration-runtime-retired, registration-runtime-wrong-family."

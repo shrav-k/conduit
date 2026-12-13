@@ -43,8 +43,10 @@ The sectioned archive fixtures export the Pool template `catalog` from a templat
 package, or contain a `fleet` key or an empty `agents` section that installation rejects
 under MAN-011.
 
-The platform fixtures declare `darwin/arm64` and `linux/arm64` for one relative command.
+The platform fixtures' Resource Type selects one relative command and, except in
+`platforms-unlisted`, declares `darwin/arm64` and `linux/arm64`.
 `platforms-missing` omits the Linux program, `platforms-not-executable` gives it mode 0644,
-and `platforms-complete` gives both platform programs mode 0755. The fixtures contain only
-inert program bytes.
+and `platforms-complete` gives both platform programs mode 0755. `platforms-unlisted` supplies
+both programs but its selecting Type omits platforms, so installation rejects it. The fixtures
+contain only inert program bytes.
 `platforms-resource` also exports a Resource Type that selects the platform command.

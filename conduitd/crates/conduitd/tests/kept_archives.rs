@@ -174,14 +174,18 @@ fn platforms_require_recognized_go_os_and_arch_values() {
         let mut manifest = json!({
             "apiVersion":"github.com/shrav-k/conduit/v0","address":ADDRESS,
             "implementations":{"server":{"implements":["#probe.v1"],
-                "platforms":[pair],"command":["bin/server"]}}
+                "command":["bin/server"]}}
         });
         let operation = json!({"apiVersion":"github.com/shrav-k/conduit/v0",
             "kind":"Operation","metadata":{"name":"probe.v1"},"spec":{}});
+        let ty = json!({"apiVersion":"github.com/shrav-k/conduit/v0", "kind":"Type",
+            "metadata":{"name":"service.v1"},"spec":{"family":"Resource",
+            "machine":{"kinds":["computer"],"platforms":[pair]},"requires":["#probe.v1"],
+            "implementation":{"#probe.v1":"#server"}}});
         let resolved = catalog
             .resolve(&Project {
                 manifest: Some(manifest.clone()),
-                documents: vec![operation.clone()],
+                documents: vec![operation.clone(), ty.clone()],
                 directory: Some("file:///project/platforms/".into()),
             })
             .unwrap()
@@ -197,7 +201,7 @@ fn platforms_require_recognized_go_os_and_arch_values() {
             ),
             (
                 "probe.json",
-                &serde_json::to_vec(&operation).unwrap(),
+                &serde_json::to_vec(&json!([operation, ty])).unwrap(),
                 0o644,
             ),
             (&format!("platforms/{pair}/bin/server"), b"program", 0o755),
@@ -216,9 +220,9 @@ fn platforms_require_recognized_go_os_and_arch_values() {
             if !succeeded && pair != "linux/arm64" {
                 let diagnostics = reply["diagnostics"].as_array().unwrap();
                 assert_eq!(diagnostics.len(), 1);
-                assert_eq!(diagnostics[0]["ruleId"], "MAN-010");
+                assert_eq!(diagnostics[0]["ruleId"], "CTR-017");
                 let message = diagnostics[0]["message"]["text"].as_str().unwrap();
-                assert!(message.contains("server") && message.contains(pair));
+                assert!(message.contains("service.v1") && message.contains(pair));
             }
         }
     }

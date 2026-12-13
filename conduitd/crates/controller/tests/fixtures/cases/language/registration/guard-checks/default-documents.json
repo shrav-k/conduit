@@ -83,6 +83,16 @@
     },
     "spec": {
       "family": "Resource",
+      "machine": {
+        "kinds": [
+          "computer"
+        ],
+        "platforms": [
+          "darwin/arm64",
+          "linux/amd64",
+          "linux/arm64"
+        ]
+      },
       "schema": {
         "type": "object",
         "properties": {
@@ -229,6 +239,16 @@
     },
     "spec": {
       "family": "Agent",
+      "machine": {
+        "kinds": [
+          "computer"
+        ],
+        "platforms": [
+          "darwin/arm64",
+          "linux/amd64",
+          "linux/arm64"
+        ]
+      },
       "schema": {
         "type": "object",
         "properties": {

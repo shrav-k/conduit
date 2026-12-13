@@ -1,0 +1,19 @@
+{
+  "apiVersion": "github.com/shrav-k/conduit/v0",
+  "kind": "Type",
+  "metadata": {
+    "name": "service.v1"
+  },
+  "spec": {
+    "family": "Resource",
+    "machine": {
+      "kinds": [
+        "computer"
+      ],
+      "platforms": [
+        "linux/arm64",
+        "linux/arm64"
+      ]
+    }
+  }
+}

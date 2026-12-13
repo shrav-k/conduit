@@ -2,7 +2,7 @@
   "name": "agents.tar.gz",
   "address": "example.org/s1/agents",
   "version": "0.1.0",
-  "digest": "sha256:3b73fe853164e58125d960da62795f748b88c06a6eefe86046bbef00bc08b44a",
+  "digest": "sha256:61fba9e383f37b83db55a7f67724b505faf28ce15cdf9228a4551dfbde531d78",
   "directory": null,
   "completion": {
     "status": "complete",

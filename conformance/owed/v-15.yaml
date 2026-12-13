@@ -24,6 +24,11 @@
       "id": "REV-011",
       "kind": "unbuilt",
       "reason": "Public control dispatch remains unfinished and reconciliation no longer checks a revision."
+    },
+    {
+      "id": "TPL-010",
+      "kind": "unbuilt",
+      "reason": "No case cited it before V-03a, and no reason in the retired S1 inventory or code `ruleId` shows it built; build it or show it built, and write a case of its `then`. V-15 owns template controls and the retirement of TPL-010 (V-12 section 10)."
     }
   ]
 }

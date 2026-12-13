@@ -436,8 +436,6 @@ def check_promise_ids(base: str = "origin/main") -> int:
 # All change checks share one merge base and one view of the working tree.
 GIT_TEXT = ('--no-color', '--no-ext-diff', '--text', '--no-textconv',
             '--src-prefix=a/', '--dst-prefix=b/')
-# Undecodable bytes mark binary content, which cannot define or cite promises.
-BINARY_CONTENT = re.compile(r'[\udc80-\udcff]')
 PROMISE_WORD = re.compile(r'\b[A-Z]+-[0-9]{3}\b')
 ORDER_WORD = re.compile(r'\bV-[0-9]{2}[a-z]*(?:-[a-z](?![A-Za-z0-9]))?(?![A-Za-z0-9])')
 DECISION_CHECKS = 'conduitd/crates/conformance/src/checks.rs'
@@ -584,10 +582,9 @@ class PromiseChange:
             if kind != 'D':
                 self.changed.add(path)
         path, number, remaining = None, 0, 0
-        for line in git_read('diff', *GIT_TEXT, '-U0', '-M', self.base).splitlines():
+        for line in git_read('diff', *GIT_TEXT, '-U0', '-M', self.base).split('\n'):
             if remaining and line.startswith('+'):
-                if not BINARY_CONTENT.search(line):
-                    self.added.append((path, number, line[1:]))
+                self.added.append((path, number, line[1:]))
                 number += 1
                 remaining -= 1
             elif line.startswith('+++ '):
@@ -609,7 +606,9 @@ class PromiseChange:
                 continue
             self.changed.add(path)
             if git_read('hash-object', '--', path).strip() not in missing:
-                self.added.extend((path, n, line) for n, line in enumerate(self.after.text(path).splitlines(), 1))
+                text = (ROOT / path).read_bytes().decode('utf-8', errors='surrogateescape')
+                lines = text.removesuffix('\n').split('\n') if text else []
+                self.added.extend((path, n, line) for n, line in enumerate(lines, 1))
         self.old_cases = self.before.cases()
         self.cases = self.after.cases()
         self.old_owed = self.before.fragments('conformance/owed', 'promises')
@@ -630,8 +629,7 @@ def check_retired_promises(change):
     history = git_read('log', *GIT_TEXT, '--format=', '-p', '-U0', '--no-renames',
                        f'{PROMISE_TAG}..{change.base}', '--', 'spec')
     ever = set(change.tag.defined) | set(PROMISE_DEFINITION.findall(
-        '\n'.join(line[1:] for line in history.splitlines()
-                  if line.startswith('+') and not BINARY_CONTENT.search(line))))
+        '\n'.join(line[1:] for line in history.split('\n') if line.startswith('+'))))
     # V-02 already refuses every tag mention (including definitions) and new TPL-1NN IDs.
     tag_seen = set(git_read('grep', '-a', '-h', '-o', '-w', '-E', r'[A-Z]+-[0-9]{3}',
                             change.tag.ref, '--', empty_ok=True).splitlines())

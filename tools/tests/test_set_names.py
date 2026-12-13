@@ -259,25 +259,79 @@ class TrackingFixture(unittest.TestCase):
 
 
 class ChangeReadingTests(TrackingFixture):
-    def test_binary_file_adds_no_citations(self):
-        (self.root / 'spec/archive.tar.gz').write_bytes(b'\x1f\x8b\x08\x00NAM-999 TEST-999\n')
+    def test_binary_file_without_ids_adds_no_citations(self):
+        (self.root / 'spec/archive.tar.gz').write_bytes(b'\x1f\x8b\x08\x00payload\n')
         for state in ['untracked', 'staged', 'committed']:
             with self.subTest(state=state):
                 if state == 'staged':
                     self.git('add', 'spec/archive.tar.gz')
                 elif state == 'committed':
                     self.commit()
-                self.assertEqual(self.read_change().added, [])
-                self.assert_passes(names.check_added_citations)
+                result, output = self.run_check(names.check_added_citations)
+                self.assertEqual(result, 0, output)
+                self.assertIn('Added citations: 0 citations', output)
 
-    def test_binary_file_edit_adds_no_citations(self):
-        path = self.root / 'spec/archive.tar.gz'
-        path.write_bytes(b'\x1f\x8b\x08\x00old\n')
+    def test_invalid_bytes_do_not_hide_added_citations(self):
+        self.write('spec/note.md', 'Old words.\n')
         self.commit()
         self.base()
-        path.write_bytes(b'\x1f\x8b\x08\x00NAM-999 TEST-999\n')
-        self.assertEqual(self.read_change().added, [])
+        for line in [b'\xffTEST-999\n', b'Caf\xe9 cites TEST-999.\n']:
+            with self.subTest(line=line):
+                (self.root / 'spec/note.md').write_bytes(b'Old words.\n' + line)
+                self.assert_refuses(names.check_added_citations,
+                                    'spec/note.md:2: TEST-999: cited and not defined')
+
+    def test_non_lf_separators_do_not_hide_added_citations(self):
+        self.write('spec/note.md', 'Old words.\n')
+        self.commit()
+        self.base()
+        for separator in '\r\v\f\x1c\x1d\x1e\x85\u2028\u2029':
+            with self.subTest(separator=separator):
+                self.write('spec/note.md', f'Old words.\nSee{separator}TEST-999 and{separator}TEST-998\n')
+                output = self.assert_refuses(names.check_added_citations,
+                                            'spec/note.md:2: TEST-999: cited and not defined')
+                self.assertIn('spec/note.md:2: TEST-998: cited and not defined', output)
+
+    def test_binary_fake_hunk_does_not_crash(self):
+        (self.root / 'conformance/archive.tar.gz').write_bytes(b'\x1f\x8b\xff\r@@ \n')
+        self.git('add', 'conformance/archive.tar.gz')
         self.assert_passes(names.check_added_citations)
+
+    def test_binary_fake_hunk_does_not_hide_next_file(self):
+        self.write('spec/note.md', 'Old words.\n')
+        self.commit()
+        self.base()
+        (self.root / 'assets').mkdir()
+        (self.root / 'assets/blob.bin').write_bytes(b'\x1f\x8b\xff\r@@ -1 +1,9 @@\n')
+        self.write('spec/note.md', 'Old words.\nTEST-999\n')
+        self.git('add', '-A')
+        self.assert_refuses(names.check_added_citations,
+                            'spec/note.md:2: TEST-999: cited and not defined')
+
+    def test_removed_binary_fragment_is_not_an_added_citation(self):
+        path = self.root / 'conformance/archive.bin'
+        path.write_bytes(b'\x1f\x8b\xff\r+TEST-999\n')
+        self.commit()
+        self.base()
+        path.write_bytes(b'\x1f\x8b\xfe\n')
+        self.assert_passes(names.check_added_citations)
+
+    def test_invalid_byte_line_keeps_next_line_number(self):
+        self.write('spec/note.md', 'Old words.\n')
+        self.commit()
+        self.base()
+        (self.root / 'spec/note.md').write_bytes(b'Old words.\n\xff\nTEST-999\n')
+        self.assert_refuses(names.check_added_citations,
+                            'spec/note.md:3: TEST-999: cited and not defined')
+
+    def test_untracked_bytes_and_separators_keep_citations_and_line_numbers(self):
+        for text, line in [(b'\xffTEST-999\n', 1),
+                           (b'\xff\nTEST-999\n', 2),
+                           ('First\u2028line\nTEST-999\n'.encode('utf-8'), 2)]:
+            with self.subTest(text=text):
+                (self.root / 'spec/new.md').write_bytes(text)
+                self.assert_refuses(names.check_added_citations,
+                                    f'spec/new.md:{line}: TEST-999: cited and not defined')
 
     def test_definition_comment_with_colons_keeps_location(self):
         path = self.root / 'spec/promises/rules.yaml'
@@ -382,9 +436,19 @@ class ChangeReadingTests(TrackingFixture):
 
 
 class RetiredPromiseTests(TrackingFixture):
-    def test_binary_history_cannot_retire_a_promise(self):
+    def test_binary_history_definition_retires_a_promise(self):
         path = self.root / 'spec/archive.tar.gz'
         path.write_bytes(b'\x1f\x8b\x08\x00\n- id: TEST-003 # \xff\n')
+        self.commit()
+        path.unlink()
+        self.commit()
+        self.base()
+        self.write('spec/promises/later.yaml', self.promise('TEST-003'))
+        self.assert_refuses(names.check_retired_promises, 'TEST-003: defined on main since pre-v0-reset')
+
+    def test_history_only_lf_starts_added_definition_lines(self):
+        path = self.root / 'spec/archive.tar.gz'
+        path.write_bytes(b'\x1f\x8b\x08\x00\r+- id: TEST-003\n')
         self.commit()
         path.unlink()
         self.commit()

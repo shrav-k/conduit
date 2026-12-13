@@ -452,7 +452,7 @@ def git_read(*args, empty_ok=False):
         repair = (f'fetch it: git fetch origin tag {PROMISE_TAG}'
                   if f'{PROMISE_TAG}^{{commit}}' in args else 'check the repository and references')
         raise ValueError(f'{shlex.join(command)} failed: {detail}; {repair} ({REGISTER_RULE})')
-    return result.stdout.decode('utf-8')
+    return result.stdout.decode('utf-8', errors='surrogateescape')
 
 
 def document_rule(path):
@@ -582,7 +582,7 @@ class PromiseChange:
             if kind != 'D':
                 self.changed.add(path)
         path, number, remaining = None, 0, 0
-        for line in git_read('diff', *GIT_TEXT, '-U0', '-M', self.base).splitlines():
+        for line in git_read('diff', *GIT_TEXT, '-U0', '-M', self.base).split('\n'):
             if remaining and line.startswith('+'):
                 self.added.append((path, number, line[1:]))
                 number += 1
@@ -606,7 +606,9 @@ class PromiseChange:
                 continue
             self.changed.add(path)
             if git_read('hash-object', '--', path).strip() not in missing:
-                self.added.extend((path, n, line) for n, line in enumerate(self.after.text(path).splitlines(), 1))
+                text = (ROOT / path).read_bytes().decode('utf-8', errors='surrogateescape')
+                lines = text.removesuffix('\n').split('\n') if text else []
+                self.added.extend((path, n, line) for n, line in enumerate(lines, 1))
         self.old_cases = self.before.cases()
         self.cases = self.after.cases()
         self.old_owed = self.before.fragments('conformance/owed', 'promises')
@@ -627,7 +629,7 @@ def check_retired_promises(change):
     history = git_read('log', *GIT_TEXT, '--format=', '-p', '-U0', '--no-renames',
                        f'{PROMISE_TAG}..{change.base}', '--', 'spec')
     ever = set(change.tag.defined) | set(PROMISE_DEFINITION.findall(
-        '\n'.join(line[1:] for line in history.splitlines() if line.startswith('+'))))
+        '\n'.join(line[1:] for line in history.split('\n') if line.startswith('+'))))
     # V-02 already refuses every tag mention (including definitions) and new TPL-1NN IDs.
     tag_seen = set(git_read('grep', '-a', '-h', '-o', '-w', '-E', r'[A-Z]+-[0-9]{3}',
                             change.tag.ref, '--', empty_ok=True).splitlines())

@@ -232,8 +232,8 @@
   layer: language
   level: must
   when: >-
-    Two objects are made from the same template with the same arguments and `values` entries
-    while the same objects exist.
+    Two objects are made from the same template, with the same arguments and `values` entries,
+    while the same other objects exist.
   then: >-
     The two results are the same, apart from generated names and IDs.
   observable: >-

@@ -320,8 +320,9 @@ in steps of a twelfth of a day [estimate]:
 **State (12-13, after V-04b's merge):** V-01 merged (#670, `a6bd8f79`); V-28 merged (#672,
 `76de9ef7`); V-02 merged (#673, `1de6b9ba`); V-11s-a merged (#671, `42f4c371`); V-11 merged
 (#676, `fdfa9bb4`); V-03a merged (#677, `844714f7`); V-04 merged (#675, `ec4ce76f`);
-V-03t merged (#678, `26ac7344`); V-05 merged (#679, `4a18131c`); V-12 merged (#680, `1696f1b6`); V-04b merged (#682).
-The briefs for V-07, V-20a and V-22a are written. Every other order is not started.
+V-03t merged (#678, `26ac7344`); V-05 merged (#679, `4a18131c`); V-12 merged (#680, `1696f1b6`);
+V-04b merged (#682). The briefs for V-07, V-20a and V-22a are written. Every other order is not
+started.
 
 ### Before the switch
 

@@ -222,8 +222,8 @@
     OPS-012), and each attempt of one invocation carries the same ID (IFC-006), so a wrapper
     that lists its turn can tell its turns apart and say who asked (DEC-067). `keyed` lists
     hooks alone, so a request for an operation of a plain implementation, its result and its
-    repeat stay plain, under IFC-025 and OPS-012. So one program serves an Agent's
-    plain turns beside a sign-in-hook.v1 that carries Conduit's keys, under TPL-019.
+    repeat stay plain, under IFC-025 and OPS-012. So one program serves an Agent's plain turns
+    beside a sign-in-hook.v1 that carries Conduit's keys, under TPL-019.
 
 
 
@@ -409,12 +409,12 @@
   observable: >-
     Installation or resolving returns a diagnostic naming the item and the operation, as for a
     plain item under PKG-020. The operations of those capabilities are reached only by provider
-    calls, under IFC-055, to a provider whose server the controller's own runner runs on `local` and
-    reaches over stdio, under MCH-019 and INST-007, and an item with neither `command` nor
-    `package` gives that runner nothing to run. A provider that works through a service
-    elsewhere, such as a cloud's API, is a `command` or `package` item whose server reaches that
-    service by its own means, as a container runtime that the kubelet reaches at a local socket
-    pulls images from registries itself.
+    calls, under IFC-055, to a provider whose program a machine role starts as a child process
+    and reaches over its standard streams, under MCH-019, and an item with neither `command` nor
+    `package` gives it no program to start. A provider that works through a service elsewhere,
+    such as a cloud's API, is a `command` or `package` item whose server reaches that service by
+    its own means, as a container runtime that the kubelet reaches at a local socket pulls
+    images from registries itself.
 
 - id: PKG-031
   layer: language

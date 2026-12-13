@@ -333,7 +333,7 @@
     {
       "id": "NAM-022",
       "kind": "ahead-of-build",
-      "reason": "V-04b reworded \"nested instantiation\" as \"declared Conduit\" and \"is instantiated\" as \"is made\", wording only; its citing cases check the same rule; recheck them."
+      "reason": "V-04b reworded \"nested instantiation\" as \"declared Conduit\" and \"the template that holds it is instantiated\" as \"an object is made from the template that holds it\", wording only; its citing cases check the same rule; recheck them."
     },
     {
       "id": "NAM-026",
@@ -613,7 +613,7 @@
     {
       "id": "PKG-005",
       "kind": "ahead-of-build",
-      "reason": "V-04b reworded its when, \"A template is instantiated\" becoming \"An object is made from a template\", wording only; its citing case checks the same rule; recheck it."
+      "reason": "V-04b reworded its when, \"A template is instantiated\" becoming \"An object is made from a template\", wording only. Its citing case, archives-registered-project-holder, checks the registration and an installation conflict, and asserts none of the object's package versions or digests, so it does not check this rule; V-39 extends it with assertions comparing the object's package pins with its template's."
     },
     {
       "id": "PKG-006",

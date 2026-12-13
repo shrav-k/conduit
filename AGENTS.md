@@ -1,135 +1,85 @@
-# Conduit
+# Conduit: instructions for Agents
 
-> Conduit is a configuration language for the relationships between independent agents and the
-> things they share. This repository holds the specification, which alone binds, the engine's
-> first build, the packages and the cases. Conduit innovates only on connection and access
-> (ruling 40).
+Conduit is a configuration language for what AI agents may reach, and `conduitd` is the program
+that keeps it: its `controller` role decides access, and its `machine` role enforces it on each
+computer. [`spec/`](spec/README.md) alone binds; [README.md](README.md) says what exists.
 
-The one start point, with its links checked by `tools/check_docs.py`.
+## Where things are
 
-**If you were asked to build an engine independently, stop.** Independent builders work only from
-the `build-base` branch, which is not yet published, and must not read this branch
-([independent builds](docs/implementation/INDEPENDENT_BUILDS.md)). The first build in
-[engine/](engine/README.md) is not one of them: it is written beside the language (ruling 46).
+- `spec/`: the language. `conduitd/`: the controller, the machine role and the CLI's commands.
+  `packages/`: Agents, providers, integrations.
+- `conformance/`: the cases. `tools/`: the checks and the gate.
+- [docs/decisions.md](docs/decisions.md): the owner's decisions in force.
+  [HOW-WE-WORK.md](HOW-WE-WORK.md): the rules of the work. [PLAN.md](PLAN.md): v0's plan, its
+  orders and hand-step ledger, and the roadmap after v0.
+- Each part has its own AGENTS.md and `.part.yaml` ([the root's](.part.yaml)); [docs/PARTS.md](docs/PARTS.md) lists them.
 
-## Start here
+## Words
 
-- [README.md](README.md): the language and what exists.
-- [spec/README.md](spec/README.md): the specification and its reading paths.
-- [spec/definitions.md](spec/definitions.md): the terms in force.
-- [HOW-WE-WORK.md](HOW-WE-WORK.md): the rules of the work.
-- [ROADMAP.md](ROADMAP.md): the order of the work and the experiment register.
-- [docs/README.md](docs/README.md): the documentation map.
-- [The cold readers' instructions](docs/guides/cold-readers.md): how to read the repository cold.
-- [docs/PARTS.md](docs/PARTS.md): every part, its kind, owner, status and interfaces,
-  generated from each part's `.part.yaml` ([the root's](.part.yaml)); each part's own AGENTS.md
-  names its entry and where to read what the part is.
+- Words follow D-14 and D-15: Machine, Instance, object, controller, machine role, placed and
+  runs, native, link, lease, guard (the usage guard). "engine", "node" and "core operation" are
+  retired.
+- A controller operation is one the controller serves itself. A hook is defined by the core
+  package, served by a package and called by the controller.
+- The usage guard's verdicts are `allow` and `hold`. "Admit" means only letting a Machine or a
+  client in; each side of a peer relationship pairs its own half.
+- In spec text, never write a bare "account": say model account, cloud account or service
+  account (D-49).
+- Casing follows MCP and JSON Schema: kinds in PascalCase (`Agent`), keys in camelCase
+  (`providerId`, `endCause`), and every value lowercase with hyphens, such as `lease-ended` (D-67).
+- Spelling is US; a quote keeps its own. Spec examples are vendor-neutral, such as
+  `worker-7@lab-containers`; guides use real names (D-05, D-49).
 
-## What holds
+## If you were given an order
 
-1. [spec/](spec/README.md) alone binds behavior. A behavior missing from it is a gap in it;
-   where any record and the specification differ, the specification governs.
-2. [HOW-WE-WORK.md](HOW-WE-WORK.md): the rules of the work.
-3. [The decision log](docs/decisions/log.md): the owner's decisions, and the archived rulings
-   it cites as "ruling N" ([the archive](docs/archive/README.md)).
-4. Until a later order places each of its lines,
-   [the archived IN_FORCE.md](docs/archive/IN_FORCE.md) states the rulings in force that items
-   1 to 3 do not hold; the owner's words govern it.
+The coordinator plans and assigns; you carry out one order. You may be a Codex session or a Claude
+session (D-10). The order's text (a goal, the files in scope, "done when") comes in your session,
+not as a file in the tree (D-08).
 
-Nothing else binds: not the roadmap, `docs/` or `experiments/`; git keeps every version.
+1. Apply the decisions the order states and do not reopen them. Where one cannot be applied as
+   written, apply the nearest sound reading and say so in your report.
+2. Change only the files in the order's scope. Report anything else that needs changing.
+3. Read the AGENTS.md of each part you change. If you add, move or remove a part, or change what
+   its `.part.yaml` says, update it and run `python3 tools/check_parts.py --write` (D-61).
+4. A change writes its changelog lines in its own fragment, `changes/<order>-<subject>.md` in
+   `spec/`, `conduitd/` and each package it touches, in the form of HOW-WE-WORK.md rule 42, and
+   stores no count. A case the build does not pass yet goes in your order's expected-failures
+   fragment; a case you make pass comes out of its fragment (D-61). The folders and the form are
+   the coordinator's default, which the owner may strike.
+5. If the order adapts code from the tag `pre-v0-reset`, account for every item its source list
+   names: carried, changed or dropped.
+6. Do not commit, push, open a pull request or switch branches unless the order says so; the
+   coordinator does (D-10). Your order may share a pull request with orders it stacks on or is
+   batched with; keep to its own scope, and your report is its record (D-57).
+7. Write nothing that does Conduit's own job: no dispatch, launch, merge or sign-in script. If
+   Conduit cannot yet do a step, report the gap; it becomes an order (D-52, D-58).
+8. Every result, refusal and diagnostic you write says what happened and why, and a refusal names
+   the rule that decided it (D-06).
+9. In text, cite the owner's words by the date they were said, as "(owner, 2026-12-12)", never by
+   a line of a file outside the tree (D-01).
+10. Run the order's checks and the gate rows that apply. Run the whole suite at most once, at the
+    end (D-58).
+11. Answer in the order's report schema. List apart every choice you made yourself and every
+    check's last line. Never report a check you did not run.
 
-## How we work
+## If you are reading an order
 
-- [The rules](HOW-WE-WORK.md#1-the-rules-of-the-work) and
-  [preservation tests](HOW-WE-WORK.md#preservation-tests): what each change must keep.
-- [Who decides and who does](HOW-WE-WORK.md#2-who-decides-and-who-does): the roles.
-- [Branches, gates and merges](HOW-WE-WORK.md#3-branches-gates-and-merges): how work lands.
-- [Where work belongs](CONTRIBUTING.md#where-work-belongs): the homes of code and records.
-- [Checks](CONTRIBUTING.md#checks): what to run and what each check needs.
-- [Proposing an experiment](ROADMAP.md#proposing-an-experiment) and
-  [the register](ROADMAP.md#experiments-and-probes): check existing evidence first.
+A verifier, or a reader for text-facing orders, reads blind: the order and its commit, not the
+other read (D-59). Change nothing. Run only what settles a doubt. A must is a failing case or test,
+not a prose finding (D-58).
 
-## The decision log
+## Never
 
-- [The log](docs/decisions/log.md): the owner's decisions.
-- [Its README](docs/decisions/README.md): how the log is kept.
-- [The archive's index](docs/archive/README.md): retired records and their last versions.
-
-## The spec
-
-- [spec/README.md](spec/README.md): the promises, schemas and examples.
-- [spec/CHANGES.md](spec/CHANGES.md): accepted specification changes.
-- [Words the promises do not use](spec/definitions.md#words-the-promises-do-not-use): older
-  documents keep earlier words; never mass-rename.
-- [conformance/README.md](conformance/README.md): the cases and coverage.
-
-## The engine
-
-- [README.md](engine/README.md): the first build and how to run it.
-- [STANDING.md](engine/STANDING.md): each promise's standing.
-- [CONFORMANCE.md](engine/CONFORMANCE.md): choices and limits.
-- [CLI.md](engine/CLI.md): the command line.
-
-## The packages
-
-- [The client guide](docs/clients.md): the client contract.
-- [agent-claude-code](packages/agent-claude-code/README.md): agent-claude-code.
-- [agent-codex](packages/agent-codex/README.md): agent-codex.
-- [git](packages/git/README.md): Git working copy.
-- [github](packages/github/README.md): Read one GitHub repository.
-- [provider-file](packages/provider-file/README.md): File secret store.
-- [provider-keychain](packages/provider-keychain/README.md): macOS keychain secret store.
-- [provider-local-directory](packages/provider-local-directory/README.md): Local directory package
-  source.
-- [provider-local-machine](packages/provider-local-machine/README.md): Local machine provider.
-- [provider-local-process](packages/provider-local-process/README.md): Local-process runtime
-  provider.
-- [provider-ssh-runtime](packages/provider-ssh-runtime/README.md): SSH runtime provider.
-- [runtime-provider-kit](packages/runtime-provider-kit/README.md): Runtime provider kit.
-- [scenario-s2-linear](packages/scenario-s2-linear/README.md): S2 Conduit-aware Linear
-  implementation.
-- [scenario-s2-linear-adapter](packages/scenario-s2-linear-adapter/README.md): S2 small Linear
-  adapter.
-- [scenario-s2-linear-restrictions](packages/scenario-s2-linear-restrictions/README.md): S2 Linear
-  restriction contracts.
-- [scenario-s4-effect](packages/scenario-s4-effect/README.md): S4 effect servers.
-
-## The work orders
-
-- [WORK_ORDERS.md](docs/implementation/WORK_ORDERS.md): how orders run.
-- [The orders' README](docs/work-orders/README.md): the order index.
-
-## If you were given a work order
-
-The coordinator's session plans and decides (ruling 48), and Codex sessions carry out work
-orders, as [work orders](docs/implementation/WORK_ORDERS.md) describes. If you were started with
-an order from `docs/work-orders/`:
-
-- Apply the decisions the order states. Do not reopen them. Where one cannot be applied as written,
-  apply the nearest sound reading and say so in your report.
-- Change only the files in the order's scope. Report anything else that needs changing.
-- Read the AGENTS.md of each part the order changes, as `docs/PARTS.md` lists them.
-- Where the order adds, moves or removes a part, or changes its kind, owner, status or interfaces,
-  change that part's `.part.yaml` in the same change and run `python3 tools/check_parts.py --write`
-  (DEC-197).
-- An order that changes `spec/` writes its changelog lines in its own fragment under
-  `spec/changes/`, whatever its scope lists, and adds no count to a README
-  ([HOW-WE-WORK section 8](HOW-WE-WORK.md#8-records-where-each-fact-lives)).
-- An order that lists a case the build does not pass yet writes the entry in its own fragment
-  under `conformance/expected-failures/`, named for its order file, whatever its scope lists;
-  an order that makes a listed case pass removes the entry from the fragment that holds it,
-  whatever its scope lists, and deletes a fragment that this empties. The order's scope may name
-  that fragment
-  ([HOW-WE-WORK section 8](HOW-WE-WORK.md#8-records-where-each-fact-lives)).
-- Do not commit, push, open a pull request or switch branches: the admin session does.
-- Do not edit `~/.claude`, `~/.claude.json`, `~/.codex/config.toml` or any other configuration of
-  the owner's, and never read, print or copy a credential.
-- Run the order's checks, and [the checks](CONTRIBUTING.md#checks) that apply, before you finish.
-- Run the whole engine suite at most once, at the end; a verifier or reader runs only what settles
-  a doubt. The gate runs everything before each merge
-  ([DEC-033](docs/decisions/log.md#dec-033-2026-11-20-the-testing-audit)).
-- An order that changes the text of a promise experiment 012 models marks that row of
-  `experiments/012-model-checking/account.yaml` "text changed, not rerun", whatever its scope says
-  ([DEC-033](docs/decisions/log.md#dec-033-2026-11-20-the-testing-audit)).
-- Answer in the order's report schema. List apart every choice you made yourself and every check's
-  last line, and never report a check you did not run.
+- Never print the environment: no `env`, `printenv`, `set` or `export` listing, in a check, a log
+  or a report. A probe that needs an environment starts from an empty one (`env -i`), with fake
+  keys.
+- Never read, print or copy a credential, a login file or a key file. No probe or test reaches the
+  owner's real credentials, the macOS Keychain included; a client that reads them when it starts
+  is measured from its source instead (D-40).
+- Keep secrets and private names (accounts, hosts, addresses, paths, people) out of the tree;
+  documents hold references only (D-58, D-37).
+- Never edit the owner's own Claude Code or Codex configuration.
+- Never run a sign-in, an admission or a pairing, never enroll or use a confirmer key, and never
+  answer a pending action meant for the owner (D-41).
+- Never use an API key as a fallback. If your usage runs out, stop and report it (D-42).
+- Never copy a shared thing into an Agent's own space; share it through a Resource (D-04, test 3).

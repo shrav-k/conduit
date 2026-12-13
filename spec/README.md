@@ -90,7 +90,7 @@ run on its own runner ended with it, for the setup that last asked for that run 
 Status: a draft, incomplete, and not a release. Every area has been written as promises, and
 the core package, the JSON Schemas of documents and the manifest's format have been written
 as documents. The first build has a strict loader, a pure core on S1 and a runnable engine
-shell in [engine/](../engine/README.md).
+shell in [engine/](../conduitd/README.md).
 Portable vectors under [conformance/](../conformance/README.md) test slices of promises, and
 the [manifest](../conformance/manifest.yaml) records the coverage and its gaps; the runner reports
 how many there are.
@@ -101,9 +101,9 @@ core, vectors and promises, and no unsafe finding in the latest round of readers
 This page describes the specification as it stands now. The decision records are listed under
 [Where the reasons are](#where-the-reasons-are).
 
-Accepted decisions still waiting to be written are the [decision log](../docs/decisions/log.md)'s
+Accepted decisions still waiting to be written are the [decision log](https://github.com/shrav-k/conduit/blob/ef0c3231c32cb622d2ad4b24efdaabd0d2645cf6/docs/decisions/log.md)'s
 entries not done, and the spec-pending lines of the
-[archived IN_FORCE.md](../docs/archive/IN_FORCE.md) until a later order places them.
+[archived IN_FORCE.md](https://github.com/shrav-k/conduit/blob/ef0c3231c32cb622d2ad4b24efdaabd0d2645cf6/docs/archive/IN_FORCE.md) until a later order places them.
 The promises here determine the language; those decisions supply no missing promise.
 
 The specification alone binds. Nothing under [docs/protocol](https://github.com/shrav-k/conduit/blob/e271d1c711c9baa799c8d3e55708aedbd9be7fd1/docs/protocol/README.md) binds:
@@ -205,7 +205,7 @@ says what the promises leave open.
 ## Contents
 
 The table states no count: `tools/check_schemas.py` counts what it checks, and
-[STANDING.md](../engine/STANDING.md) gives each promise's cases. A vector tag tests a slice
+[STANDING.md](https://github.com/shrav-k/conduit/blob/ef0c3231c32cb622d2ad4b24efdaabd0d2645cf6/engine/STANDING.md) gives each promise's cases. A vector tag tests a slice
 of a promise, not necessarily its whole obligation; the [coverage
 manifest](../conformance/manifest.yaml) lists each S1 promise's vectors, or the reason it has
 none.
@@ -272,7 +272,7 @@ how many, in all and by layer. The JSON Schemas of documents, contracts and mani
 core package as documents and the manifest's file format exist: they are `schemas/`,
 `core/` and `promises/manifest.yaml`. The vectors and the core exist on S1, with the scope
 and remaining work stated above and in the [conformance
-document](../engine/CONFORMANCE.md). [Where the reasons are](#where-the-reasons-are) lists
+document](https://github.com/shrav-k/conduit/blob/ef0c3231c32cb622d2ad4b24efdaabd0d2645cf6/engine/CONFORMANCE.md). [Where the reasons are](#where-the-reasons-are) lists
 the decision records.
 
 The core package is one package kept in two directories. `core/` holds its manifest and
@@ -373,7 +373,7 @@ An existing closed Conduit stays closed until an explicit permitted opening.
 
 Plan and apply, the reference CLI's commands that bring a running project to its
 documents, are tooling composed of existing requests and no engine operation; [the CLI's
-guide](../engine/CLI.md#duties-under-the-short-form) holds their duties and flags.
+guide](https://github.com/shrav-k/conduit/blob/ef0c3231c32cb622d2ad4b24efdaabd0d2645cf6/engine/CLI.md#duties-under-the-short-form) holds their duties and flags.
 
 ### Fleets, discovery and tombstones
 

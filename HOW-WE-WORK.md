@@ -1,145 +1,84 @@
 # How we work
 
-Status: in force ([DEC-187](docs/decisions/log.md#dec-187-2026-11-24-how-we-work-and-the-decision-log-are-in-force-now)).
+Status: in force (D-01). This file holds the rules of the work, one per line. The owner's decisions
+are in [docs/decisions.md](docs/decisions.md), the work in [PLAN.md](PLAN.md), and Conduit's own
+behavior in [`spec/`](spec/README.md), which alone binds. Each line ends with the decision it comes
+from and how it is enforced: `checked: tools/…` (a check in the gate), `refused: <operation>` (a
+Conduit refusal), or `by review` (the reads of each order). A rule names no date and no order.
 
-Under DEC-187, IN_FORCE.md and the audit are archived. This file holds the rules of the work
-and the [preservation tests](#preservation-tests); the [decision log](docs/decisions/log.md)
-holds the owner's decisions, [spec/](spec/README.md) alone binds behavior, and
-[ROADMAP.md](ROADMAP.md) holds the work. Until a later order places each line,
-[the archived IN_FORCE.md](docs/archive/IN_FORCE.md) states the rulings in force those homes
-do not hold, as [AGENTS.md](AGENTS.md#what-holds) explains. The
-[archived audit](docs/archive/AUDIT.md) still supplies action items to `tools/check_roadmap.py`.
-[AGENTS.md](AGENTS.md#start-here) replaces the removed handover as the one start point; the
-coordinator's state stays outside the tree until `wo status` computes it (DEC-183).
+## 1. Decisions
 
-The owner chose a separate file for the rules of the work, at the root, ruling 92's rules first
-([DEC-001](docs/decisions/log.md#dec-001-2026-11-20-the-decision-framework),
-[DEC-028](docs/decisions/log.md#dec-028-2026-11-20-ruling-92s-rules)).
+1. **The owner decides.** A decision or reading that is not the owner's is labeled as the coordinator's, stays open to the owner's strike until confirmed, and is never logged as the owner's. (D-02) `by review`
+2. **`spec/` alone binds.** A change is done when spec text and a case that can fail exist. (D-01) `by review`
+3. **The log's form.** Each D- entry quotes the owner, states its rule, and names the old numbers it carries, with its tag. (D-01) `checked: tools/check_decisions.py`
+4. **The owner is cited by date**, as `(owner, YYYY-MM-DD)`; no public file cites a line of a private file, though an entry may name the private item it comes from. (D-01) `by review`
+5. **The log holds decisions in force only**: one current rule per entry, a later decision folded into the entry it changes, a superseded entry deleted in the change that supersedes it; an open question never enters it. (D-01, reading) `by review`
+6. **Deferring or dropping an accepted capability needs its own log entry**; there is no freeze. (D-02) `by review`
+7. **A contributor's proposals.** A change a contributor proposes to the spec, the controller, the client contract, the log or these rules goes to the owner, who rules. (D-45) `by review`
 
-The form: one rule per line, current rules only, at most 12 KB in all. Each line ends with the
-decision it comes from (`DEC-NNN`, or `ruling N pt M`) and one label saying how it is enforced:
+## 2. The rules of the work
 
-- `checked: tools/…`, a check in the gate;
-- `refused: <operation>`, a Conduit operation that refuses the breach;
-- `by review`, the read of each order, until a check or a refusal replaces it.
+8. **Purpose gate.** Every order names the preservation tests it serves (D-04); one that copies a shared thing to an Agent is refused; an order over 20 KB is a sign the controller should do the work. (D-58) `by review`
+9. **Languages.** `conduitd` is Rust; a package may be in any language; tooling and experiments are Rust; the Python checkers in `tools/` and the Workflow tool's JavaScript are the named exceptions. (D-52) `by review`
+10. **No private code, no glue.** Code is tested against the real binary, private values live only outside the tree, and a gap in Conduit is a finding and an order, never a script. (D-58, D-52) `by review`
+11. **"Should this exist", once, before dispatch**: which existing tool does this and, if none, which promise makes it Conduit's. (D-58, D-05) `by review`
+12. **Token discipline.** No read rounds on order texts; a must is a failing case or test, not a prose finding; every turn records its tokens. (D-58) `by review`
+13. **One place per fact.** A fact is stated once and cited everywhere else. (D-58) `by review`
+14. **Access must be exercised.** A scenario passes only when the access it exists to show was exercised: a refusal, a close, a shared thing never copied. (D-58) `by review`
+15. **Vendors stay out of the spec.** Its own text names no vendor and no one tool's flags, and its examples are vendor-neutral, such as `worker-7@lab-containers`; packages, guides, the dogfood and the app use real names. (D-05) `by review`
+16. **The spec's words.** US spelling, a quote keeping its own; kinds in PascalCase, keys in camelCase and values lowercase with hyphens, as MCP and JSON Schema write them; never a bare "account". (D-49, D-67) `by review`
+17. **No admin-console change as a guard.** Conduit tracks usage itself. (D-43) `by review`
 
-A rule names no date and no order number. Conduit's own behavior is not here: it is in
-[`spec/`](spec/README.md).
+## 3. Orders and phase 0
 
-## 1. The rules of the work
+18. **Order texts live in `PLAN.md` and the squash message**, never as files in the tree. (D-08) `by review`
+19. **Phase 0.** Until the first order runs through the new dogfood, the coordinator works as Claude Code normally does, with subagents and Workflow scripts; Codex sessions and Claude sessions both build, the client and UI orders going to a second Claude account that runs natively on the Mac until Conduit can run it; the gate and the merge are by hand. (D-10; that account's orders, reading) `by review`
+20. **Concurrency.** At most three orders build Rust at once, the second Claude account's among them; spec and text orders run beside them. (D-10; that account's share, reading) `by review`
+21. **The ledger.** Every hand step is a row in `PLAN.md` naming the order that retires it. (D-10; D-08, reading) `by review`
+22. **Logins in phase 0.** Codex builds on the owner's everyday login (one subscription login, CLI pinned); a login is added when usage runs out, signing in fresh into its own login volume, never onto the Mac. (D-10; D-40, reading) `by review`
+23. **Workflow scripts** may run phase 0's hand steps until the switch, and never enter the tree. (D-10) `by review`
+24. **After phase 0, Conduit builds Conduit**, directly through Conduit. Its first container Agents are the Codex worker and verifier, signed in by device code into their login volumes; the Claude Code reader follows once its container sign-in is researched. (D-62, D-21, D-39) `by review`
+25. **When a login hits its limit**, that model account's work pauses and never moves to another model account, and the coordinator tells the owner at once; overnight, the other builders go on and the morning's state report says so; an API key is never a fallback. (D-10, D-42, D-62; overnight, reading) `by review`
+26. **Testing stays minimal until v0.** A builder runs the whole suite at most once, at the end; a verifier or reader runs only what settles a doubt; the gate runs everything. (D-58) `by review`
+27. **The untested count never rises**: promises with no case may not grow in number. (D-58) `by review`
+28. **AGENTS.md stays at most 150 lines.** (D-59) `checked: tools/check_decisions.py`
 
-1. **Purpose gate.** Every order names the [preservation tests](#preservation-tests) it serves; an order that adds a per-Agent copy of a shared thing fails test 3 and is refused; an order over 20 KB is a sign that the engine should do the work, not a document. (DEC-028, ruling 92 pt 1) `by review`
-2. **No private code.** The engine is Rust, and a package may be written in any language; other code in the tree is Rust, and the Python checkers in `tools/` and the Workflow tool's JavaScript are the named exceptions. Code in the tree is tested against the real binary, private values live only in configuration outside the tree, and a gap in the engine is a finding and an order, never a script. (DEC-025, DEC-028, DEC-111, ruling 92 pt 2) `by review`
-3. **"Should this exist", once, before dispatch.** Each order answers which existing tool does this and, if none, which promise makes it Conduit's; "none" is a finding against the contract, not a licence to build. (DEC-028, DEC-003, ruling 92 pt 3) `by review`
-4. **Token discipline.** An order gets one read, of its diff, after the local gate passes, and no read rounds on order texts; a must is a failing case or test, not a prose finding; every run records its tokens; the target is a fresh reader's orientation under 10k tokens. (DEC-028, ruling 92 pt 4) `by review`
-5. **Milestone check-ins are scenarios**: S2 live, A78's stage 2 through Conduits, a provider called; between them the owner sees one ratio each week, of lines under `spec/` and `engine/` to lines under `docs/work-orders/` and `docs/proposals/`, and if it falls, orders stop until it recovers. (DEC-028, ruling 92 pt 5) `by review`
-6. **The coordinator's decisions are not the owner's.** A decision the owner did not make is a Record line marked as the coordinator's, which the owner may strike until the owner confirms it, and never a log entry. (DEC-029, DEC-028, ruling 92 pt 6) `by review`
-7. **One place per fact.** A fact is stated in one place and cited, not restated, everywhere else. (DEC-028, ruling 92 pt 7) `by review`
-8. **A scenario passes only when the access it exists to show was exercised**: a refusal, a close, a shared thing never copied. (DEC-028, ruling 92 pt 8) `by review`
+## 4. Reads, gate and merge
 
-## 2. Who decides and who does
+29. **Every order is read before it merges.** A Codex verifier reads it blind; a Claude reader also reads, blind and at the same time, an order that changes `spec/`, a diagnostic or refusal, agent- or owner-facing text, or a README; one fix turn covers both; nothing merges unread. (D-59) `by review`
+30. **A merge waits for `tools/gate.py` to pass** on the Mac; CI is a second opinion until it matches. (D-60, D-56) `checked: tools/gate.py`
+31. **A second machine's results never decide a merge.** A build box's Linux leg is advisory: a failure there is a finding with one recorded fix turn, and a merge goes ahead while the box is down, saying so in its record. (D-60, D-13) `by review`
+32. **Commit identity.** A commit passes the gate only when its author and its committer are each the work-order identity that [CONTRIBUTING.md](CONTRIBUTING.md) gives or a human contributor that [CONTRIBUTORS](CONTRIBUTORS) lists; only the owner approves a line there. (D-61) `checked: tools/gate.py`
+33. **A listed human commits under their own name**, and the squash merge keeps them as author. (D-61) `by review`
+34. **Batching in the queue.** Once a queue exists, it may gate up to three orders as one tree while fewer than 10% of the last 20 gate runs failed; a failure splits the batch. (D-60) `by review`
+35. **No machine is bought or rented for the gate** until measured merges per day fall below orders built per day; each gate run records the machine's load. (D-60) `by review`
+36. **One branch and one pull request per piece of work.** Dependent orders may stack and merge in order; several small independent orders that touch different files may be batched into one pull request and one gate run, with one record per order inside it. (D-57) `by review`
+37. **`main` is protected**: it changes only through pull requests, administrators included, with no force-push or deletion. (D-57) `by review`
+38. **CI runs only on free runners.** (D-57) `by review`
+39. **The gate stores no private names**; it derives them at each run. (D-57) `by review`
 
-From [DEC-029](docs/decisions/log.md#dec-029-2026-11-20-who-decides-and-who-does).
-The live rules below come from
-[the audit's authority section](docs/archive/AUDIT.md#who-decides-what), with later
-qualifications kept in
-[the archived rulings](docs/archive/IN_FORCE.md#15-how-the-work-is-governed). Historical
-settlements and handover details stay in those sources.
+## 5. Records
 
-- The owner makes rulings. The specification binds behavior, whatever a record's standing.
-  (DEC-029) `by review`
-- The coordinator may settle a cold reader's finding unless it changes what Conduit is for,
-  and may settle a build finding; a fix that adds or removes a feature goes to the owner.
-  A coordinator may settle a small finding that adds a feature, logged for the owner to
-  strike, except, until the S1 rerun, one that could move S1's author counts: CLI flags,
-  short-form keys, templates and defaults. (DEC-029, ruling 37, ruling 46 pt 4, ruling 71 pt 4)
-  `by review`
-- The coordinator is the admin session: it plans and decides, writes the orders, reviews
-  workers' reports and accepts or undoes each worker's own choice. It is not the owner.
-  A worker carries out one order, changes only what it allows, lists its own choices apart
-  and commits nothing; [work orders](docs/implementation/WORK_ORDERS.md) define the process.
-  (DEC-029, ruling 48) `by review`
-- Until the S1 rerun's pin, one coordinator, the admin session, settles the remaining findings,
-  and no lane runs beside it; from the pin, two or three coordinators do so. Each plans,
-  decides and reviews, and logs each decision for the owner to strike. The admin session
-  keeps merge authority for the core, the conformance runner and manifest, `spec/`, the
-  archived IN_FORCE.md and the ledger. A lane coordinator merges only pull requests confined
-  to its lane's paths, once the local gate passes and the fresh read finds no must; a conflict
-  between lanes goes to the merge authority. (DEC-029, ruling 78 pt 1, ruling 80 pt 10)
-  `by review`
-- Sessions writing the language commit and push at milestones to their pull-request branch.
-  (DEC-029, ruling 38) `by review`
-- A cold reader is a separate session started with no context, given only `spec/` or the whole
-  repository. It changes nothing and writes a report, which is kept outside the tree; the
-  counts of findings for a round are the counts of those reports. (DEC-029) `by review`
-- An editor is a separate session started to apply decisions to named files. It logs each
-  choice it makes and lists what needs a new decision without deciding it.
-  (DEC-029) `by review`
-- The records distinguish owner rulings, coordinator decisions on findings and editor choices.
-  A coordinator's logged choice stays open to the owner's confirmation or strike. Acceptance
-  does not stop a later reader from challenging a decision. (DEC-029, ruling 39 pt 6)
-  `by review`
+40. **Git is the archive.** A retired file leaves the tree; there is no archive folder. (D-03, reading) `by review`
+41. **Records are judged by relevance, not kept as a perfect record**: what is not currently needed is deleted, git history is the only record of what was removed, and no index of removed files is kept. (D-57) `by review`
+42. **Changelog fragments, no stored counts.** A change writes its lines in its own fragment, one file per order and part, `changes/<order>-<subject>.md` in `spec/`, `conduitd/` and each package it changes; each line reads `- Kind: what changed (decision).`, Kind one of Added, Changed, Deprecated, Removed, Fixed or Security, as Keep a Changelog names them; a fragment holds no links and no counts, which the checkers compute. (D-61; the form and the folders, default) `by review`
+43. **Expected-failure fragments.** An order that lists a case the build does not pass writes it in its own fragment; the order that makes it pass removes it. (D-61) `by review`
+44. **Each part has a catalog entry** (`.part.yaml`) and its own AGENTS.md, and every file belongs to a part. (D-61) `checked: tools/check_parts.py`
+45. **Tracking moves to a tracker reached through Conduit**; until then `PLAN.md` holds the work. (D-62, reading) `by review`
+46. **A durable record, kept current.** `PLAN.md` and the log take the place of bespoke handoffs, and each says only what is true now, with no revision layers and no "what changed" sections; git keeps what it said before. (D-03, reading) `by review`
+47. **A study the log cites is published** under `docs/research/`, redacted, each redaction named. (D-03) `by review`
 
-## 3. Branches, gates and merges
+## 6. What stays the owner's
 
-From [DEC-030](docs/decisions/log.md#dec-030-2026-11-20-how-an-order-runs-and-merges).
-
-- A worker runs the whole engine suite at most once, at the end; a verifier or reader runs only
-  what settles a doubt; the gate runs everything before each merge. (DEC-033) `by review`
-- An order that changes a modelled promise's text marks its row of 012's account "text changed,
-  not rerun". (DEC-033) `checked: tools/check_model_account.py`
-- A commit passes the gate only when its author and its committer are each `Conduit work
-  order <work-orders@conduit.invalid>` or a human contributor that [CONTRIBUTORS](CONTRIBUTORS)
-  lists at the merge base. (DEC-089) `checked: tools/gate.py`
-- Agents and the coordinator commit as the work-order identity; a listed human commits under
-  their own name and opens their branch's pull request, and its rebase and squash keep them as
-  author; only the owner approves a line of `CONTRIBUTORS`. (DEC-089) `by review`
-
-## 4. Proof: scenarios, experiments and measurement
-
-From [DEC-026](docs/decisions/log.md#dec-026-2026-11-20-proof-cases-experiments-measurement).
-
-## 5. The dogfood
-
-From [DEC-027](docs/decisions/log.md#dec-027-2026-11-20-conduit-builds-conduit-directly-through-conduit).
-Rules about the owner's own accounts and machines are private, held by the coordinator.
-
-## 6. Model access and allowances
-
-From [DEC-019](docs/decisions/log.md#dec-019-2026-11-20-model-access-subscriptions-now-a-gateway-route-later).
-
-## 7. Scope
-
-From [DEC-004](docs/decisions/log.md#dec-004-2026-11-20-the-scope-guard-and-v0s-scope).
-
-## 8. Records: where each fact lives
-
-1. **Git is the archive.** A retired file leaves the tree, and a link to it points at its last commit. (DEC-031) `checked: tools/check_docs.py`
-2. **The archive's index** ([docs/archive/README.md](docs/archive/README.md)) keeps one line per retired item. (DEC-031) `by review`
-3. **Tracking stays in the repository until it moves**, as rows of [ROADMAP.md](ROADMAP.md), with no GitHub issues; all tracking then moves to a tracker reached through Conduit. (DEC-031, DEC-215) `by review`
-4. **Changelog fragments.** A change to `spec/` writes its lines in its own fragment under `spec/changes/`, in the form [spec/CHANGES.md](spec/CHANGES.md) states; a release moves them into that file. (DEC-177) `checked: tools/check_decisions.py`
-5. **No stored counts.** The READMEs of `spec/`, `spec/core/` and `spec/schemas/` state no count; the checkers print the totals. (DEC-177) `checked: tools/check_schemas.py`
-6. **Expected-failure fragments.** A change that lists a case the build does not pass yet writes the entry in its own fragment under `conformance/expected-failures/`, in the form [conformance/README.md](conformance/README.md#expected-failures) states, and the change that makes the case pass removes the entry from the fragment that holds it, deleting a fragment it empties; the runner and `tools/promise_standing.py` read every fragment as one list and refuse a case listed twice. (DEC-190) `checked: tools/gate.py`
-7. **Each part has a catalog entry**, `.part.yaml` in its directory, with its kind, owner, status and interfaces, and its own AGENTS.md; every file belongs to a part, an order that changes what an entry says changes the entry, and [docs/PARTS.md](docs/PARTS.md) is generated from the entries. (DEC-197) `checked: tools/check_parts.py`
-
-## 9. Publication and organization
-
-From [DEC-005](docs/decisions/log.md#dec-005-2026-11-20-v0s-gate-publication-and-stewardship) and
-[DEC-021](docs/decisions/log.md#dec-021-2026-11-20-how-packages-are-organized).
+48. **Person-only acts** (admitting a Machine or a client, a Machine's join token or loss, sign-in, setting a value or a secret, reading a secret's value, enrolling a later confirmer or revoking one, answering admissions and sign-ins, and pairing once peers are built) need a confirmation the controller verifies: a challenge bound to the exact act, signed by a confirmer key enrolled on one of the owner's devices. D-41 holds the one list. Root's helper never makes them, and reads a secret only for testing until it is retired. (D-41, D-72, D-37, D-70; the confirmer acts, default) `by review`
+49. **No model runs a sign-in, an admission or a pairing**, except the coordinator under the owner's exception while dogfooding and testing, each act recorded as the coordinator's, until the owner withdraws it. The secrets it sets, or reads through root's helper, are test values only, and only for test values may a typed `y` stand in for a confirmer key. (D-41; the exception's terms and the helper's reads, reading) `by review`
+50. **Only root, by the owner's hand, registers a private value.** (D-38) `by review`
+51. **No Agent holds a model service's API key.** (D-42) `by review`
+52. **A contributor's Agents use only the contributor's own accounts**, and run only on the contributor's own machines, never on the owner's Machines. (D-39, D-45; the second clause for every contributor, reading) `by review`
+53. **The coordinator never reads a login file.** In a test window the everyday Codex login is mounted read-only with its refresh blocked, and the Codex login folder leaves Docker Desktop's file sharing after the window. (D-40; the read-only mount and the blocks, default) `by review`
+54. **No probe or test reaches the owner's real credentials**, the macOS Keychain included; a client that reads them when it starts is measured from its source instead. (D-40, reading) `by review`
+55. **The coordinator never ends a running `conduit call`.** (D-63, reading) `by review`
 
 ## Preservation tests
 
-From ruling 17; each change is checked against them. A grant is the access an open Conduit
-carries, and "provision" is setting up (rulings 27 to 29); the tests are not reworded.
-
-| # | Test |
-| --- | --- |
-| 1 | An agent is a participant, never a workload: the language does not specify its reasoning. |
-| 2 | Every access is a relationship with a grant that can be inspected and revoked. |
-| 3 | A shared thing is owned once and never copied to an agent. |
-| 4 | Nothing assumes a particular vendor's agent. |
-| 5 | Every management action is available to an agent under a grant, and delegation only narrows. |
-| 6 | Nothing starts model work or repeats an effect implicitly. |
-| 7 | Everything an agent does through Conduit is attributable. |
-| 8 | No rule assumes exactly one owner: a human's access is an Interface holding grants. |
-| 9 | A restriction always reports whether it is enforced or only mediated, and enforcement is opted into through the language. |
+Every change keeps the five things and passes the nine preservation tests listed in D-04. (D-04) `by review`

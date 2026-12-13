@@ -1,7 +1,6 @@
-# Once a day and on request, the engine tests that fetch the pinned
-# @modelcontextprotocol/server-filesystem from npm and the differential vectors run on ubuntu-latest.
-# The package and engine macOS jobs run on macos-latest. All use standard GitHub-hosted runners
-# for this public repository and need no larger runner, paid service or secret.
+# Once a day and on request, the package and conduitd macOS jobs run on macos-latest.
+# All use standard GitHub-hosted runners for this public repository and need no larger
+# runner, paid service or secret.
 
 name: nightly
 
@@ -22,80 +21,6 @@ env:
   CARGO_INCREMENTAL: "0"
 
 jobs:
-  npm:
-    name: engine with npm
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    defaults:
-      run:
-        working-directory: engine
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@v7
-        with:
-          node-version: "24"
-      - name: Install the toolchain that rust-toolchain.toml pins
-        run: |
-          rustup toolchain install --no-self-update --profile minimal
-          rustup show active-toolchain
-          cargo --version
-          node --version
-          npm --version
-      # The cache the checks workflow saves for engine/ on main; this job only reads it.
-      - name: Restore the cargo cache
-        uses: actions/cache/restore@v6
-        with:
-          path: |
-            ~/.cargo/registry/index/
-            ~/.cargo/registry/cache/
-            ~/.cargo/git/db/
-            engine/target/
-          key: cargo-${{ runner.os }}-engine-${{ hashFiles('engine/Cargo.lock', 'engine/rust-toolchain.toml') }}
-          restore-keys: cargo-${{ runner.os }}-engine-
-      - name: CONDUIT_TEST_NPM=1 cargo test --release
-        env:
-          CONDUIT_TEST_NPM: "1"
-        run: cargo test --release
-
-  # The conformance vectors on the differential build (work order 070). Four threads, stated
-  # rather than taken from the processors: order 071 ran the vectors at four, and at 24 they
-  # ran out of memory.
-  differential:
-    name: differential vectors
-    runs-on: ubuntu-latest
-    timeout-minutes: 300
-    defaults:
-      run:
-        working-directory: engine
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - name: Install the toolchain that rust-toolchain.toml pins
-        run: |
-          rustup toolchain install --no-self-update --profile minimal
-          rustup show active-toolchain
-          cargo --version
-      # The cache the checks workflow saves for engine/ on main; this job only reads it.
-      - name: Restore the cargo cache
-        uses: actions/cache/restore@v6
-        with:
-          path: |
-            ~/.cargo/registry/index/
-            ~/.cargo/registry/cache/
-            ~/.cargo/git/db/
-            engine/target/
-          key: cargo-${{ runner.os }}-engine-${{ hashFiles('engine/Cargo.lock', 'engine/rust-toolchain.toml') }}
-          restore-keys: cargo-${{ runner.os }}-engine-
-      - name: cargo build --release -p conduit-conformance --features differential
-        run: cargo build --release -p conduit-conformance --features differential
-      - name: CONDUIT_VECTOR_THREADS=4 cargo run --release -p conduit-conformance --features differential
-        env:
-          CONDUIT_VECTOR_THREADS: "4"
-        run: cargo run --release -p conduit-conformance --features differential
-
   macos-dirs:
     name: macOS package directories
     runs-on: ubuntu-latest
@@ -148,20 +73,6 @@ jobs:
           rustup component add clippy
           rustup show active-toolchain
           cargo --version
-      # One package's test runs tools/check_schemas.py, which needs PyYAML and jsonschema; the
-      # versions are those of the docs job.
-      - uses: actions/setup-python@v7
-        with:
-          python-version: "3.12"
-      - name: Install PyYAML and jsonschema
-        run: python3 -m pip install "pyyaml==6.0.1" "jsonschema[format-nongpl]==4.20.0"
-      # GitHub's macOS runners have hostnames longer than 63 characters, which provider-local-machine
-      # refuses by design, with no truncation; its tests need a host it accepts.
-      - name: Set a hostname of at most 63 characters
-        run: |
-          sudo scutil --set HostName conduit-ci
-          sudo hostname conduit-ci
-          hostname
       - name: Restore the cargo cache
         id: cache
         uses: actions/cache/restore@v6
@@ -189,13 +100,13 @@ jobs:
             ${{ matrix.dir }}/target/
           key: ${{ steps.cache.outputs.cache-primary-key }}
 
-  macos-engine:
-    name: "macos (engine: loader, core, conformance)"
+  macos-conduitd:
+    name: "macos (conduitd: loader, core, conformance)"
     runs-on: macos-latest
     timeout-minutes: 90
     defaults:
       run:
-        working-directory: engine
+        working-directory: conduitd
     steps:
       - uses: actions/checkout@v7
         with:
@@ -213,9 +124,9 @@ jobs:
             ~/.cargo/registry/index/
             ~/.cargo/registry/cache/
             ~/.cargo/git/db/
-            engine/target/
-          key: cargo-${{ runner.os }}-engine-${{ hashFiles('engine/Cargo.lock', 'engine/rust-toolchain.toml') }}
-          restore-keys: cargo-${{ runner.os }}-engine-
+            conduitd/target/
+          key: cargo-${{ runner.os }}-conduitd-${{ hashFiles('conduitd/Cargo.lock', 'conduitd/rust-toolchain.toml') }}
+          restore-keys: cargo-${{ runner.os }}-conduitd-
       - name: cargo test --release -p conduit-loader -p conduit-core -p conduit-conformance
         run: cargo test --release -p conduit-loader -p conduit-core -p conduit-conformance
       - name: Save the cargo cache
@@ -226,5 +137,5 @@ jobs:
             ~/.cargo/registry/index/
             ~/.cargo/registry/cache/
             ~/.cargo/git/db/
-            engine/target/
+            conduitd/target/
           key: ${{ steps.cache.outputs.cache-primary-key }}

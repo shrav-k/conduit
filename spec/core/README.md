@@ -40,16 +40,16 @@ Every document here validates against those schemas, and `python3 tools/check_sc
 checks it.
 
 The unreleased core remains version 0.1.0. Runtime-sensitive contract edits are staged for
-build order 048a under [036b-staged](../../docs/work-orders/036b-staged/), and enrollment
+build order 048a under [036b-staged](https://github.com/shrav-k/conduit/tree/ef0c3231c32cb622d2ad4b24efdaabd0d2645cf6/docs/work-orders/036b-staged), and enrollment
 bindings for 049a and provider contract edits for 049b under
-[038b-staged](../../docs/work-orders/038b-staged/). Those directories contain exact patches.
+[038b-staged](https://github.com/shrav-k/conduit/tree/ef0c3231c32cb622d2ad4b24efdaabd0d2645cf6/docs/work-orders/038b-staged). Those directories contain exact patches.
 The six enrollment Operation contracts are live. Both `admit-client.v1` and
 `remove-client.v1` are live and bound. The operation tables below distinguish
 active capability bindings from the bindings staged for 049a and 049b. Only the contracts
 and lists present under spec/ are active.
 
 The sign-in build handoff for 048a is also under
-[038c-staged](../../docs/work-orders/038c-staged/); it separates the return built after 048b.
+[038c-staged](https://github.com/shrav-k/conduit/tree/ef0c3231c32cb622d2ad4b24efdaabd0d2645cf6/docs/work-orders/038c-staged); it separates the return built after 048b.
 
 ## Names
 

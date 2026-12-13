@@ -34,7 +34,6 @@ WORKFLOW = Path('.github/workflows/checks.yml')
 OUTPUT = Path('target/gate')
 CONFIG = '.gitleaks.toml'
 TOOL = 'tools/gate.py'
-VECTOR = 'tools/vector_delta.py'
 FALLBACK = '/usr/bin/python3'
 IDENTITY = ('Conduit work order', 'work-orders@conduit.invalid')
 # Direct queries ignore refs/replace, which every worktree shares: git push sends the original.
@@ -59,60 +58,30 @@ PYTHON_GATES = (
     ('docs', ('tools/check_docs.py',)),
     ('parts', ('tools/check_parts.py',)),
     ('names', ('tools/set_names.py', '--check')),
-    ('schemas', ('tools/check_schemas.py',)),
-    ('roadmap', ('tools/check_roadmap.py',)),
-    ('model account', ('tools/check_model_account.py', '--history')),
-    ('promise standing', ('tools/promise_standing.py', '--check')),
     ('private paths', ('tools/check_private_paths.py',)),
     ('tool tests', ('-m', 'unittest', 'discover', '-s', 'tools/tests')),
 )
 PYTHON_REASON = "CI's docs job runs it on each pull request"
 TOOL_TESTS_WHY = ('the branch changes nothing under tools/ or .github/workflows/, and no .rs, '
-                  'Cargo.toml or Cargo.lock under packages/ or experiments/. ' + PYTHON_REASON)
-RUST_WHY = 'rust discovery did not pass, so no Rust directory or engine gate was chosen'
-ENGINE_ROOTS = ('engine/', 'spec/', 'conformance/')
+                  'Cargo.toml or Cargo.lock under packages/. ' + PYTHON_REASON)
+RUST_WHY = 'rust discovery did not pass, so no Rust directory or conduitd gate was chosen'
+ENGINE_ROOTS = ('conduitd/', 'spec/', 'conformance/')
 UNREACHED_WHY = ('the branch changes nothing in these, in a directory they depend on by path, '
                  'or in a path they read: ')
 NOT_BUILT_WHY = ('listed in macos_only of checks.yml, which CI does not build; '
                  'the gate does not run it either')
-OWN_PATHS_ONLY = {
-    'experiments/034-root-adopts-operations/probe': ('A91 is a dated probe whose result is recorded; '
-                                                   'an engine change does not rerun it'),
-    'experiments/011-short-form-spike': ('A79 is finished and its result is recorded. '
-                                        'Order 049a1 still runs its tests. '
-                                        "CI's rust job tests it on each pull request"),
-}
+OWN_PATHS_ONLY = {}
 # directory, path read, evidence file within the directory, literal evidence in that file.
 RUST_READS = (
-    ('experiments/034-root-adopts-operations/probe', 'spec/', 'src/lib.rs', '.join("spec")'),
     ('packages/tracker', 'spec/', 'tests/schema_drift.rs', '"../../spec'),
     ('packages/linear', 'spec/', 'tests/schema_drift.rs', '"../../spec'),
-    ('packages/linear', 'packages/tracker/contracts.yaml',
-     'tests/schema_drift.rs', '"../tracker/contracts.yaml'),
-    ('packages/git', 'spec/', 'tests/schema_drift.rs', '"../../spec'),
+    ('packages/linear', 'packages/tracker/contracts.yaml', 'tests/schema_drift.rs', '"../tracker/contracts.yaml'),
     ('packages/github', 'spec/', 'tests/schema_drift.rs', '"../../spec'),
     ('packages/provider-file', 'spec/', 'tests/schema_drift.rs', '"../../spec'),
     ('packages/provider-keychain', 'spec/', 'tests/schema_drift.rs', '"../../spec'),
-    ('packages/provider-local-directory', 'spec/', 'tests/schema_drift.rs', '"../../spec'),
-    ('packages/provider-local-machine', 'spec/', 'tests/schema_drift.rs', '"../../spec'),
-    ('packages/provider-local-process', 'spec/', 'tests/package.rs', '"../../spec'),
-    ('packages/provider-local-process', 'tools/check_schemas.py', 'tests/package.rs', 'import check_schemas'),
-    ('packages/provider-ssh-runtime', 'spec/', 'tests/package.rs', '"../../spec'),
     ('packages/runtime-provider-kit', 'spec/', 'tests/schema_drift.rs', '"../../spec'),
-    ('packages/scenario-s2-linear', 'spec/', 'tests/schema_drift.rs', '"../../spec'),
-    ('packages/scenario-s2-linear', 'packages/scenario-s2-linear-restrictions/contracts.yaml',
-     'tests/schema_drift.rs', '"../scenario-s2-linear-restrictions/contracts.yaml'),
-    ('packages/scenario-s2-linear-adapter', 'spec/', 'tests/package.rs', '"../../spec'),
-    ('packages/scenario-s2-linear-adapter', 'packages/scenario-s2-linear-restrictions/contracts.yaml',
-     'tests/package.rs', '"../scenario-s2-linear-restrictions/contracts.yaml'),
-    ('packages/scenario-s2-linear-restrictions', 'spec/', 'tests/schema_drift.rs', '"../../spec'),
-    ('packages/scenario-s4-effect', 'spec/', 'tests/declarations.rs', '"../../spec'),
-    ('experiments/011-short-form-spike', 'spec/', 'src/evidence.rs', '.join("spec")'),
-    ('experiments/028-a78-dogfood/coordinator', 'spec/', 'tests/fixtures/queue_fixture.rs', '.join("spec")'),
-    ('experiments/011-short-form-spike', 'conformance/fixtures/s1/', 'src/evidence.rs',
-     '.join("conformance/fixtures/s1")'),
-    ('experiments/022-provider-contracts', 'spec/', 'tests/harness.rs', '.join("spec/'),
 )
+
 NO_COMMITS = 'the branch adds no commit since the merge base'
 PRIVATE_FILE = 'the file that --private-names-file names'
 
@@ -220,7 +189,7 @@ class DiscoveryError(Exception):
 
 
 def rust_manifests(root):
-    return sorted({path for area in ('packages', 'experiments')
+    return sorted({path for area in ('packages',)
                    for pattern in ('*/Cargo.toml', '*/*/Cargo.toml')
                    for path in (root / area).glob(pattern)
                    if path.is_file() and 'target' not in path.relative_to(root).parts},
@@ -247,7 +216,7 @@ def discover_rust(root, manifests, query, *, target_cache=False):
             directories.append(RustDirectory(directory, directory not in not_built,
                                               directory.startswith('packages/')))
     directories.sort(key=lambda entry: os.fsencode(entry.path))
-    holders = [entry.path for entry in directories] + ['engine']
+    holders = [entry.path for entry in directories] + ['conduitd']
     if target_cache:
         cache_names = {}
         for directory in holders:
@@ -339,7 +308,7 @@ def rust_string_literals(text, source):
 
 def engine_paths(root, dependencies, sources):
     """Find the directories the engine's Rust sources read and their path dependencies."""
-    areas = ('packages', 'experiments')
+    areas = ('packages',)
     package_names = {path.name for path in (root / 'packages').glob('*') if path.is_dir()}
     reads = set()
     for source in sources:
@@ -349,7 +318,7 @@ def engine_paths(root, dependencies, sources):
         except (OSError, UnicodeError) as error:
             if isinstance(error, FileNotFoundError) and not os.path.lexists(source_path):
                 continue  # A tracked source may have been removed in the working tree.
-            raise DiscoveryError(f'could not read engine source: {source}') from None
+            raise DiscoveryError(f'could not read conduitd source: {source}') from None
         literals = set(rust_string_literals(text, source))
         if 'packages' in literals:
             reads.update('packages/' + name for name in package_names & literals)
@@ -380,7 +349,7 @@ def engine_paths(root, dependencies, sources):
         added = dependencies.get(directory, set()) - reads
         pending.extend(added)
         reads.update(added)
-    reads.discard('engine')
+    reads.discard('conduitd')
     return ENGINE_ROOTS + tuple(sorted((path + '/' for path in reads), key=os.fsencode))
 
 
@@ -400,14 +369,14 @@ def selects_path(path, entry):
 
 def tool_tests_reached(changed):
     return any(path.startswith((b'tools/', b'.github/workflows/'))
-               or (path.startswith((b'packages/', b'experiments/'))
+               or (path.startswith((b'packages/',))
                    and (path.endswith(b'.rs') or os.path.basename(path) in (b'Cargo.toml', b'Cargo.lock')))
                for path in changed)
 
 
 def select_rust(directories, dependencies, changed, all_directories, engine_prefixes):
     paths = [os.fsdecode(path) for path in changed]
-    holders = [entry.path for entry in directories] + ['engine']
+    holders = [entry.path for entry in directories] + ['conduitd']
     direct = {directory: sum(path.startswith(directory + '/') for path in paths)
               for directory in holders}
 
@@ -452,7 +421,7 @@ def select_rust(directories, dependencies, changed, all_directories, engine_pref
     if prefixes:
         count = sum(any(path.startswith(prefix) for prefix in prefixes) for path in paths)
         engine_reason = f"the branch changes {count} paths under {', '.join(prefixes)}"
-    engine_reason = engine_reason or dependency_reason('engine')
+    engine_reason = engine_reason or dependency_reason('conduitd')
     if engine_reason is None and all_directories:
         engine_reason = '--all was given'
     return selected, skipped_own_paths, engine_reason
@@ -1082,7 +1051,7 @@ def show_derivation(derivation, names_file, ignored_environment_names):
 
 
 def packages_missing():
-    return [label for module, label in (('yaml', 'PyYAML'), ('jsonschema', 'jsonschema'))
+    return [label for module, label in (('yaml', 'PyYAML'),)
             if importlib.util.find_spec(module) is None]
 
 
@@ -1135,7 +1104,7 @@ def show(row, output='', findings=(), plan=False, suffix=''):
         print(f"NOT RUN {label}; {row['why']}" if command else f"NOT RUN {label} {row['why']}")
         # A command's NOT RUN line uses a semicolon after its command, as in the order.
         return
-    if plan:
+    if plan and row['result'] != 'FAIL':
         print(f"WOULD RUN {label}; because {row['reason']}{suffix}")
         return
     label = f"{name} ({row['seconds']:.1f} s): {command}"
@@ -1292,7 +1261,7 @@ def run_gate(root, argv, run, machine, cleanup):
         print(f"Python: {platform.python_version()} cannot import {' and '.join(missing)}; "
               'the checks that need them fail, or skip tests that CI runs.')
     else:
-        print(f'Python: {platform.python_version()} imports PyYAML and jsonschema, as CI\'s docs job does.')
+        print(f'Python: {platform.python_version()} imports PyYAML, as CI\'s docs job does.')
     print('Environment: cargo runs with CARGO_NET_OFFLINE=true, RUSTUP_AUTO_INSTALL=0, '
           f'CARGO_TERM_COLOR=never and CARGO_BUILD_JOBS={options.jobs}, and cargo test with '
           f'RUST_TEST_THREADS={options.test_threads}. Removed from every command: '
@@ -1535,7 +1504,7 @@ def run_gate(root, argv, run, machine, cleanup):
         # Log numbers follow the cheap-first order even when completion order differs.
         indexed = [(row, check, position)
                    for position, (row, check) in enumerate(tests, len(record['gates']) + 1)]
-        engine = next((item for item in indexed if item[0]['name'] == 'engine test'), None)
+        engine = next((item for item in indexed if item[0]['name'] == 'conduitd test'), None)
         if engine is None or options.one_at_a_time:
             run_phase(indexed)
             return
@@ -1544,8 +1513,8 @@ def run_gate(root, argv, run, machine, cleanup):
             if item is not engine:
                 group = before if read_by_engine(item[0]['directory'], engine_prefixes) else beside
                 group.append(item)
-        run_phase(before, suffix="; before the engine test, since the engine's sources read its directory")
-        run_phase(beside, engine=engine, suffix='; beside the engine test')
+        run_phase(before, suffix="; before the conduitd test, since the conduitd's sources read its directory")
+        run_phase(beside, engine=engine, suffix='; beside the conduitd test')
 
     try:
         manifests = rust_manifests(root)
@@ -1583,9 +1552,9 @@ def run_gate(root, argv, run, machine, cleanup):
                     directories, dependencies = discover_rust(
                         root, manifests, query, target_cache=target_cache is not None)
                     files = git(root, environment, 'ls-files', '--cached', '--others',
-                                '--exclude-standard', '-z', '--', 'engine')
+                                '--exclude-standard', '-z', '--', 'conduitd')
                     if files.returncode:
-                        raise DiscoveryError('git ls-files could not list the engine sources')
+                        raise DiscoveryError('git ls-files could not list the conduitd sources')
                     sources = {os.fsdecode(path) for path in files.stdout.split(b'\0')
                                if path.endswith(b'.rs')}
                     engine_prefixes = engine_paths(root, dependencies, sorted(sources, key=os.fsencode))
@@ -1696,11 +1665,8 @@ def run_gate(root, argv, run, machine, cleanup):
         commands = [(name, [sys.executable, *args], ['python3', *args]) for name, args in PYTHON_GATES]
         commands += [('whitespace', ['git', 'diff', '--check', merge_base],
                       ['git', 'diff', '--check', merge_base]),
-                     ('vector changes', [sys.executable, VECTOR, merge_base,
-                                         'WORKTREE', '--declared-changed'],
-                      ['python3', VECTOR, merge_base, 'WORKTREE', '--declared-changed']),
-                     ('decisions', [sys.executable, 'tools/check_decisions.py', merge_base, 'WORKTREE'],
-                      ['python3', 'tools/check_decisions.py', merge_base, 'WORKTREE'])]
+                     ('decisions', [sys.executable, 'tools/check_decisions.py'],
+                      ['python3', 'tools/check_decisions.py'])]
         def python_command(row, args):
             name = row['name']
             env = dict(environment)
@@ -1746,35 +1712,37 @@ def run_gate(root, argv, run, machine, cleanup):
         scan_args = ['gitleaks', 'git', '.', '--config', CONFIG, '--redact', '--no-banner',
                      '--log-opts=--diff-merges=first-parent ' + merge_base + '..HEAD',
                      '--report-format', 'json', '--report-path', '<temporary>/findings.json']
-        secrets = gate_row(current, command_text(scan_args), required=False)
+        secrets = gate_row(current, command_text(scan_args),
+                           reason=('the branch adds commits, which the pinned gitleaks must scan'
+                                   if head != merge_base else None))
         findings = []
         started = time.monotonic()
         with tempfile.TemporaryDirectory() as temporary:
             temp = Path(temporary)
             executable = shutil.which('gitleaks') if pin else None
-            if pin is None:
+            if head == merge_base:
+                secrets.update(required=False, why=NO_COMMITS)
+            elif pin is None:
+                secrets['result'] = 'FAIL'
                 secrets['why'] = 'the pinned version could not be read from .github/workflows/checks.yml'
             elif executable is None:
+                secrets['result'] = 'FAIL'
                 secrets['why'] = (f'gitleaks is not installed; the pin is {pin} '
-                                  "(.github/workflows/checks.yml), and the pull request's secrets job "
-                                  'scans these commits after the push')
+                                  '(.github/workflows/checks.yml)')
             elif record.get('stopped_at') is not None:
-                if head == merge_base:
-                    secrets['why'] = NO_COMMITS
-                else:
-                    omit(secrets)
+                omit(secrets)
             else:
                 raw_output = []
                 version = execute([executable, 'version'], temp / 'version.log', 10,
                                   display='gitleaks version', raw_output=raw_output)
                 found = (raw_output[-1] if raw_output else version.output).strip().lstrip('v')
                 if version.exit != 0 or version.timed_out:
+                    secrets['result'] = 'FAIL'
                     detail = timeout_words(10) if version.timed_out else f'exit {version.exit}'
                     secrets['why'] = f'gitleaks version did not answer ({detail}); the pin is {pin}'
                 elif found != pin:
+                    secrets['result'] = 'FAIL'
                     secrets['why'] = f'gitleaks {found} is installed, not the pinned {pin}'
-                elif head == merge_base:
-                    secrets['why'] = NO_COMMITS
                 else:
                     secrets.update(required=True, reason=f'gitleaks {pin}, the pinned release, is installed',
                                    result='PASS')
@@ -1803,9 +1771,11 @@ def run_gate(root, argv, run, machine, cleanup):
                                            'a finding: the scan did not complete'))
                         if dirty:
                             secrets['partial'] = f'{dirty} uncommitted path(s), since gitleaks reads commits alone'
+        if secrets['result'] == 'FAIL' and secrets['seconds'] is None:
+            secrets['seconds'] = round(time.monotonic() - started, 1)
         finish(secrets, findings=findings)
         if discovery['result'] != 'PASS':
-            finish(gate_row('rust and engine', None, required=False, why=RUST_WHY))
+            finish(gate_row('rust and conduitd', None, required=False, why=RUST_WHY))
         else:
             prepared = set()
             if (not options.plan and record['stopped_at'] is None
@@ -1830,7 +1800,7 @@ def run_gate(root, argv, run, machine, cleanup):
                     return None
                 target = target_cache / directory.replace('/', '-')
                 name = row['name']
-                prefix = f'{directory}: ' if name == 'engine test' else ''
+                prefix = f'{directory}: ' if name == 'conduitd test' else ''
                 if existing_only:
                     try:
                         exists = target.exists()
@@ -1888,7 +1858,7 @@ def run_gate(root, argv, run, machine, cleanup):
                 env = dict(environment)
                 printed = command_text(['cargo', *arguments])
                 target = None
-                engine_test = name == 'engine test'
+                engine_test = name == 'conduitd test'
                 if target_cache is not None and arguments[0] in ('clippy', 'test'):
                     cache_name = directory.replace('/', '-')
                     target = target_cache / cache_name
@@ -1908,7 +1878,7 @@ def run_gate(root, argv, run, machine, cleanup):
                         printed = f'CONDUIT_TEST_TARGET_CACHE={shown} {printed}'
                 is_test = arguments[0] == 'test'
                 if is_test:
-                    side = settings['side_jobs'] is not None and directory != 'engine' and not read_by_engine(
+                    side = settings['side_jobs'] is not None and directory != 'conduitd' and not read_by_engine(
                         directory, engine_prefixes)
                     threads = settings['side_test_threads'] if side else options.test_threads
                     env['RUST_TEST_THREADS'] = str(threads)
@@ -1977,9 +1947,9 @@ def run_gate(root, argv, run, machine, cleanup):
                 for suffix, arguments in (('fmt', ['fmt', '--check']),
                                           ('clippy', ['clippy', '--all-targets', '--', '-D', 'warnings']),
                                           ('test', ['test', '--release'])):
-                    rust_command('engine ' + suffix, 'engine', arguments, engine_reason)
+                    rust_command('conduitd ' + suffix, 'conduitd', arguments, engine_reason)
             else:
-                finish(gate_row('engine', None, required=False, why=engine_why(engine_prefixes)))
+                finish(gate_row('conduitd', None, required=False, why=engine_why(engine_prefixes)))
         if tests:
             run_tests()
     except KeyboardInterrupt:
@@ -1998,12 +1968,14 @@ def run_gate(root, argv, run, machine, cleanup):
 
     if options.plan:
         # Discovery finishes first and is the only gate the plan executes.
-        would = sum(row['result'] != 'NOT RUN' for row in record['gates'][1:])
+        would = sum(row['result'] == 'PASS' for row in record['gates'][1:])
+        failed = sum(row['result'] == 'FAIL' for row in record['gates'][1:])
+        failures = f', {failed} failed' if failed else ''
         state = {'PASS': 'passed', 'FAIL': 'failed'}.get(discovery['result'], 'was not run')
         print(f"Gate plan: rust discovery {state}; {would} other gates would run, "
-              f"{len(record['gates']) - 1 - would} would not. "
+              f"{len(record['gates']) - 1 - would - failed} would not{failures}. "
               'No other gate was checked, and no record was written.')
-        return 0 if discovery['result'] == 'PASS' else 1
+        return 0 if discovery['result'] == 'PASS' and not failed else 1
     failed = [row['name'] for row in record['gates'] if row['result'] == 'FAIL']
     required_missing = [row['name'] for index, row in enumerate(record['gates'])
                         if row['required'] and row['result'] == 'NOT RUN' and index not in stopped_rows]

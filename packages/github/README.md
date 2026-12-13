@@ -52,7 +52,7 @@ after an abrupt front exit.
 An exited child is replaced on a subsequent call. A token change takes effect when the
 engine starts a fresh front. No Conduit gives an Agent the token. An unconfined v0 Agent
 can reach its store using its own tools, as described in
-[DEC-018](../../docs/decisions/log.md#dec-018-2026-11-20-what-an-agent-reaches-enforcement-in-v0-after-s2).
+[DEC-018](https://github.com/shrav-k/conduit/blob/ef0c3231c32cb622d2ad4b24efdaabd0d2645cf6/docs/decisions/log.md#dec-018-2026-11-20-what-an-agent-reaches-enforcement-in-v0-after-s2).
 
 ## Create and merge pull requests
 
@@ -77,7 +77,7 @@ expiry. Pull requests write lets it create a pull request; Contents write lets i
 merge. GitHub also adds Metadata read. Keep the token in the dedicated keychain
 through the [keychain store](../provider-keychain/README.md), or in a regular 0600
 file through the [file store](../provider-file/README.md). Leave the read token as
-it is ([DEC-173](../../docs/decisions/log.md#dec-173-2026-11-23-merging-through-conduit-uses-a-second-fine-grained-github-token)).
+it is ([DEC-173](https://github.com/shrav-k/conduit/blob/ef0c3231c32cb622d2ad4b24efdaabd0d2645cf6/docs/decisions/log.md#dec-173-2026-11-23-merging-through-conduit-uses-a-second-fine-grained-github-token)).
 
 The owner's ruling of 2026-11-24, DEC-212, is:
 "Contents + PR write, this repo (Recommended)". It lands as "the second fine-grained
@@ -87,7 +87,7 @@ Resource reaches the secret through its own declared Conduit, as described above
 root's write Conduit targets the writer. Contents write also lets whoever holds the token
 push to any branch the repository's rules allow, not only merge.
 An unconfined v0 Agent can reach the token's store with its own tools
-([DEC-018](../../docs/decisions/log.md#dec-018-2026-11-20-what-an-agent-reaches-enforcement-in-v0-after-s2)).
+([DEC-018](https://github.com/shrav-k/conduit/blob/ef0c3231c32cb622d2ad4b24efdaabd0d2645cf6/docs/decisions/log.md#dec-018-2026-11-20-what-an-agent-reaches-enforcement-in-v0-after-s2)).
 
 The `writer` item runs `bin/conduit-github --write`, lists only the two write
 operations and receives only its own secret as `GITHUB_PERSONAL_ACCESS_TOKEN`.
@@ -148,7 +148,7 @@ only a filter refusal gives a reason. Server error text is redacted and bounded 
 
 ## D15 inventory
 
-The fields follow [S10's measures](../../experiments/021-s10-swapped-providers/README.md#measures).
+The fields follow [S10's measures](https://github.com/shrav-k/conduit/blob/ef0c3231c32cb622d2ad4b24efdaabd0d2645cf6/experiments/021-s10-swapped-providers/README.md#measures).
 
 | Field | Status and evidence |
 | --- | --- |

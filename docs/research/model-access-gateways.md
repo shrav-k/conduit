@@ -46,7 +46,7 @@ can differ from its tag's source, and a page can change after it was read. A sen
 Claude Code's source is not public, so every claim about it is documentation, which is at or before
 2.1.318 in each version it names; CC8 is its only versioned record. 2.1.318 is the baseline of the
 [Claude Code Agent package](../../packages/agent-claude-code/README.md); CX1 is the tag that
-[experiment 027](../../experiments/027-a5-sign-in/README.md) read. OpenAI's Terms of Use and its
+[experiment 027](https://github.com/shrav-k/conduit/blob/ef0c3231c32cb622d2ad4b24efdaabd0d2645cf6/experiments/027-a5-sign-in/README.md) read. OpenAI's Terms of Use and its
 page on API key safety answered HTTP 403 and were not read.
 
 ## Claude Code 2.1.318
@@ -219,7 +219,7 @@ intermediated by third-party developers (E010, AN1, question 4). **Inference:** 
 path matters, since a gateway that receives a claude.ai token, even by accident, is intermediating
 it. The binary must not be modified and no built-in authentication method removed (E010, AN1); the
 route uses documented settings only. The packages' removal of `ANTHROPIC_API_KEY` is the tension
-that ruling 83 left [waiting for the owner](../archive/AUDIT.md#waiting-for-the-owner); the route does not
+that ruling 83 left [waiting for the owner](https://github.com/shrav-k/conduit/blob/ef0c3231c32cb622d2ad4b24efdaabd0d2645cf6/docs/archive/AUDIT.md#waiting-for-the-owner); the route does not
 change it. OpenAI calls API keys "the right default for automation" (E010, OA3), and asks gateways
 to keep upstream credentials on the gateway (doc CX4) and applications to use a service account (doc
 OA5). Nothing read limits how many Agents one key serves, beyond rate limits and the holder's
@@ -228,7 +228,7 @@ responsibility.
 ## What the probe is to settle
 
 [Work order 205](https://github.com/shrav-k/conduit/blob/b49e8629b087a32f903214ffb517810ab84c471c/docs/work-orders/205-gateway-probe.md) registered
-[experiment 032](../../experiments/032-gateway-probe/README.md) (A85) on 2026-11-18, with its
+[experiment 032](https://github.com/shrav-k/conduit/blob/ef0c3231c32cb622d2ad4b24efdaabd0d2645cf6/experiments/032-gateway-probe/README.md) (A85) on 2026-11-18, with its
 harness and its run in orders 205b and 205c: the two pinned clients, fake tokens, a stub gateway in
 Rust and a network namespace that holds loopback alone. As order 205 words them, it states the
 study's claims K1 to K4, tests K1 and K3 against the clients themselves, and tests only the
@@ -237,7 +237,7 @@ credential (Q2), what each sends with a base URL and no credential in a home wit
 what each does on a 401, the helper's rerun included (Q4), and whether a streamed tool call passes
 (Q5). By its own Not shown, it leaves untested K2 and K4 themselves, since no home holds a login; a
 real gateway, TLS and the vendors; and the clients on other machines and versions. A85's row in
-[the register](../../ROADMAP.md#experiments-and-probes) covers this study, which ran with no order,
+[the register](https://github.com/shrav-k/conduit/blob/ef0c3231c32cb622d2ad4b24efdaabd0d2645cf6/ROADMAP.md#experiments-and-probes) covers this study, which ran with no order,
 and its Source cell links this record, as experiment 032's README does since its amendment of
 2026-11-18.
 

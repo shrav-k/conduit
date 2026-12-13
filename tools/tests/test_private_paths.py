@@ -229,20 +229,6 @@ class PrivatePathChecks(unittest.TestCase):
         (self.root / "edited.txt").write_bytes(b"/home/" + b"synthetic/work")
         self.assertEqual(self.run_check()[0], 1)
 
-    def test_only_the_listed_fixture_user_is_allowed(self):
-        fake_home = b"/Users/" + b"u"
-        self.track(private_paths.FIXTURE, fake_home + b"/x/exp\n" + fake_home)
-        self.assertEqual(self.run_check(), (0, "Errors: 0\n"))
-        with patch.dict(os.environ, {"CONDUIT_PRIVATE_NAMES": "exp"}):
-            self.assertEqual(self.run_check()[0], 1)
-        self.track(private_paths.FIXTURE, b"/Users/" + b"other/x")
-        self.assertEqual(self.run_check()[0], 1)
-        self.track(private_paths.FIXTURE, b"/home/" + b"u/x")
-        self.assertEqual(self.run_check()[0], 1)
-        self.track(private_paths.FIXTURE, b"clean")
-        self.track("elsewhere.rs", fake_home + b"/x")
-        self.assertEqual(self.run_check()[0], 1)
-
     def test_search_patterns_placeholders_and_documentation_are_green(self):
         self.track("order.md", b"grep -nE '/Users/" + b"[A-Za-z]|/home/" + b"[a-z]'\n"
                    b"Codex keeps its login in ~/.codex/" + b"auth.json.\n")

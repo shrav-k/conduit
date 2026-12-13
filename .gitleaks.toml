@@ -27,6 +27,6 @@ id = "private-key"
 
 [[rules.allowlists]]
 condition = "AND"
-paths = ['''(?:^|/)engine/crates/shell/src/https_tests\.rs$''']
+paths = ['''(?:^|/)(?:engine|conduitd)/crates/shell/src/https_tests\.rs$''']
 regexTarget = "line"
 regexes = ['''(?m)^[ \t]*"-----BEGIN PRIVATE KEY-----\\nAQID\\n-----END PRIVATE KEY-----",$''']

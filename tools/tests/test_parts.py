@@ -44,8 +44,8 @@ class PartsTests(unittest.TestCase):
             (".", "repository", "group", "coordinator", [], []),
             ("docs", "docs", "documents", "coordinator", [], []),
             ("spec", "spec", "spec", "core", ["promises"], []),
-            ("engine", "engine", "group", "core", [], []),
-            ("engine/crates/a", "a", "crate", "core", ["a"], ["promises"]),
+            ("conduitd", "engine", "group", "core", [], []),
+            ("conduitd/crates/a", "a", "crate", "core", ["a"], ["promises"]),
             ("packages", "packages", "group", "packages", [], []),
             ("packages/p", "p", "package", "packages", ["example.org/x/p"], ["a"]),
         ]
@@ -54,7 +54,7 @@ class PartsTests(unittest.TestCase):
                          provides=provides, dependsOn=depends)
             self.write(f"{directory}/.part.yaml", yaml.safe_dump(entry, sort_keys=False))
             self.write(f"{directory}/AGENTS.md", "See [the entry](.part.yaml).\n")
-        self.write("engine/crates/a/Cargo.toml", '[package]\nname = "a"\nversion = "0.1.0"\n')
+        self.write("conduitd/crates/a/Cargo.toml", '[package]\nname = "a"\nversion = "0.1.0"\n')
         self.write("packages/p/conduit.yaml", "address: example.org/x/p\n")
         self.write("README.md", "# Repository\n")
         self.write(".gitignore", "target/\n")
@@ -90,7 +90,7 @@ class PartsTests(unittest.TestCase):
     def test_a_part_or_a_file_nobody_claims_fails(self):
         self.tree()
         for name, expected in [
-            ("engine/crates/b/src/lib.rs", ["engine/crates/b: no .part.yaml in a part's directory"]),
+            ("conduitd/crates/b/src/lib.rs", ["conduitd/crates/b: no .part.yaml in a part's directory"]),
             ("web/index.html", ["web: no .part.yaml in a part's directory",
                                 "web/index.html: no part claims this file"]),
         ]:
@@ -114,7 +114,7 @@ class PartsTests(unittest.TestCase):
             ("spec", "kind", "library"), ("spec", "owner", "worker-3"),
             ("spec", "name", "a"), ("spec", "provides", ["promises", "a"]),
             ("spec", "dependsOn", ["nobody"]),
-            ("packages/p", "provides", []), ("engine/crates/a", "provides", []),
+            ("packages/p", "provides", []), ("conduitd/crates/a", "provides", []),
             ("spec", "name", "Not-a-name"), ("spec", "status", "unknown"),
             ("spec", "provides", "promises"), ("spec", "dependsOn", [3]),
             ("spec", "provides", ["promises", "promises"]),
@@ -135,9 +135,9 @@ class PartsTests(unittest.TestCase):
                 self.assertTrue(any(line.startswith(f"{directory}/.part.yaml: {key}:")
                                     for line in output.splitlines()), output)
                 if key in ("name", "provides") and value in ("a", ["promises", "a"]):
-                    self.assertIn(f"engine/crates/a/.part.yaml: {key}:", output)
+                    self.assertIn(f"conduitd/crates/a/.part.yaml: {key}:", output)
                     self.assertIn("also in spec/.part.yaml", output)
-                    self.assertIn("also in engine/crates/a/.part.yaml", output)
+                    self.assertIn("also in conduitd/crates/a/.part.yaml", output)
                 path.write_text(original, encoding="utf-8")
         self.write("spec/.part.yaml", "[]\n")
         code, output = self.invoke()

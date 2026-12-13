@@ -8,4 +8,4 @@ the entry says changes the entry, and runs `python3 tools/check_parts.py --write
 root (DEC-197).
 
 Still to build: the `stdio-json` implementation over the keychain store's existing pipe
-([DEC-153](../../docs/decisions/log.md#dec-153-2026-11-23-the-keychain-secret-store-speaks-json-over-its-pipe)).
+([DEC-153](https://github.com/shrav-k/conduit/blob/ef0c3231c32cb622d2ad4b24efdaabd0d2645cf6/docs/decisions/log.md#dec-153-2026-11-23-the-keychain-secret-store-speaks-json-over-its-pipe)).

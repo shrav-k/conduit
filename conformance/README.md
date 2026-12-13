@@ -133,7 +133,7 @@ never as a pass. Every discovered case runs; there is no layer filter that could
 conventions. The workspace test runs the same suite. Broken fixtures and unsupported inputs fail
 as harness errors, never invented Conduit reasons. An undecidable language case is stopped and
 logged for the admin in
-[the open increment's log](../docs/implementation/first-build/log-increment-4.md).
+[the open increment's log](https://github.com/shrav-k/conduit/blob/ef0c3231c32cb622d2ad4b24efdaabd0d2645cf6/docs/implementation/first-build/log-increment-4.md).
 
 The runner uses `std::thread::available_parallelism()` workers unless
 `CONDUIT_VECTOR_THREADS` supplies a positive integer. `1` runs cases one after another.
@@ -142,7 +142,7 @@ schema checks cover the whole tree before any matching case runs.
 
 The `differential` feature adds to the core an independent computation of each consumer's tool
 list and of the notifications its changes send, which
-[order 070](../docs/work-orders/070-build-state-copies.md) kept from before it made publication
+[order 070](https://github.com/shrav-k/conduit/blob/ef0c3231c32cb622d2ad4b24efdaabd0d2645cf6/docs/work-orders/070-build-state-copies.md) kept from before it made publication
 lazy. Every transition is then checked against that computation, and a difference fails the case
 with an error that names the consumer. From `engine/`, the vectors run on that build with:
 
@@ -696,8 +696,8 @@ with vectors and 91 with reasons. On 2026-11-21 it has 239 with vectors and 83 w
 The reasons include loader tests still to port, missing boundary cases and shell work. The
 increment's I2-09 section records this coverage debt.
 
-The first build's [conformance choices](../engine/CONFORMANCE.md) and the
-[increment 3 handoff](../engine/README.md#the-cores-boundary) state the current
+The first build's [conformance choices](https://github.com/shrav-k/conduit/blob/ef0c3231c32cb622d2ad4b24efdaabd0d2645cf6/engine/CONFORMANCE.md) and the
+[increment 3 handoff](../conduitd/README.md#the-cores-boundary) state the current
 interface, outstanding core work and shell evidence. The increment log also proposes how a
 later order can reduce repeated fixtures and state/record assertions; this order does not
 rewrite the legacy vectors.
@@ -768,7 +768,7 @@ Reconcile the historical 74 cases without safety_rows and review the 38 empty li
 [s1-safety-cases.md](s1-safety-cases.md). Those traces are proposed safety work; safety_rows
 currently has its own tag vocabulary. Neither the counts nor the tags define a safety-promise
 list or establish coverage. Port the scenarios of the 16 “vector pending” and 29 DL-mapped
-runtime rows in [LANGUAGE_DEFECTS](../docs/LANGUAGE_DEFECTS.md), with their actual evidence limits.
+runtime rows in [LANGUAGE_DEFECTS](https://github.com/shrav-k/conduit/blob/ef0c3231c32cb622d2ad4b24efdaabd0d2645cf6/docs/LANGUAGE_DEFECTS.md), with their actual evidence limits.
 
 ### Evidence of vector strength so far
 

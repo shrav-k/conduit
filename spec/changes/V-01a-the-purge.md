@@ -1,0 +1,4 @@
+- Removed: `CHANGES.md` and the old fragments under `changes/`; the tag `pre-v0-reset` keeps them (D-07, D-08).
+- Added: the invalid example `schemas/examples/invalid/SCH-003-format-outside-the-profile.yaml`, the first to exercise SCH-003 (D-07).
+- Changed: the comments of `names.yaml` give the two forms of a `retired:` entry; no entry changes (D-07).
+- Changed: links into deleted files point to the tag's commit (D-08).

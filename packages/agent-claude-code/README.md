@@ -23,7 +23,7 @@ Setup initializes the wrapper and starts no native client or model work. Inputs 
 are excluded from Conduit records by the Type.
 
 **Compatibility only.** Under
-[DEC-078](../../docs/decisions/log.md#dec-078-2026-11-22-only-login-resources-sign-in-trimmed-after-the-sitting),
+[DEC-078](https://github.com/shrav-k/conduit/blob/ef0c3231c32cb622d2ad4b24efdaabd0d2645cf6/docs/decisions/log.md#dec-078-2026-11-22-only-login-resources-sign-in-trimmed-after-the-sitting),
 only a login Resource signs in, and an Agent's login place refers to one. `claude-code.v1` and
 `claude-code.v2` break that rule and are kept for compatibility only. `claude-code.v1` has no
 login place: its client uses the subscription login in the engine user's default home, and
@@ -35,7 +35,7 @@ Agents. [Moving to 0.2.3](#moving-to-023) says how to move a `.v2` Agent to `.v3
 no login of its own to log out: replace it with a `.v3` or later Agent whose `login` names a
 signed-in `account-home.v1` Resource. The first
 release of this package after the second-account sitting
-([DEC-068](../../docs/decisions/log.md#dec-068-2026-11-22-the-second-account-sitting-runs-by-hand-tonight))
+([DEC-068](https://github.com/shrav-k/conduit/blob/ef0c3231c32cb622d2ad4b24efdaabd0d2645cf6/docs/decisions/log.md#dec-068-2026-11-22-the-second-account-sitting-runs-by-hand-tonight))
 removes `claude-code.v1`, `claude-code.v2` and their items `wrapper` and `wrapper-v2`.
 Until then, both Types work as this README describes. An Agent already registered with either
 keeps the release it resolved and goes on working after that release; it moves only when it is
@@ -245,7 +245,7 @@ Limits:
   A double fork that also starts a new session can do this. If Claude Code exits before the stop,
   as at an exit or EOF failure, a child in a session of its own is neither stopped nor named.
 - The client's group lies outside the run's process group, the unit the engine's own runner
-  uses to stop the run ([PRV-030](../../spec/promises/providers.yaml), [DL16](../../engine/CONFORMANCE.md)).
+  uses to stop the run ([PRV-030](../../spec/promises/providers.yaml), [DL16](https://github.com/shrav-k/conduit/blob/ef0c3231c32cb622d2ad4b24efdaabd0d2645cf6/engine/CONFORMANCE.md)).
   If the wrapper is killed without warning, at the engine's loss or by the runner's KILL after
   a `stop_grace` shorter than three seconds, the client's tree is neither stopped nor seen.
   With another runtime provider, its contract states what reaches the client's group.
@@ -412,9 +412,9 @@ The hook waits for a turn that is still running when it arrives.
 Claude Code's pages state that logout removes and revokes the credential a keyless
 Console sign-in wrote. For a claude.ai login the pages state no revocation. The hook runs
 Claude Code's own logout because only that client knows where it keeps the login for
-that directory. [Order 050g, L2](../../experiments/027-a5-sign-in/results-2026-11-17-logout-source.md#l2-whether-it-revokes-anything-and-the-scope)
+that directory. [Order 050g, L2](https://github.com/shrav-k/conduit/blob/ef0c3231c32cb622d2ad4b24efdaabd0d2645cf6/experiments/027-a5-sign-in/results-2026-11-17-logout-source.md#l2-whether-it-revokes-anything-and-the-scope)
 
-The logout evidence comes from a [source and documentation read under item 8](../../experiments/027-a5-sign-in/results-2026-11-17-logout-source.md#the-outcome-under-item-8).
+The logout evidence comes from a [source and documentation read under item 8](https://github.com/shrav-k/conduit/blob/ef0c3231c32cb622d2ad4b24efdaabd0d2645cf6/experiments/027-a5-sign-in/results-2026-11-17-logout-source.md#the-outcome-under-item-8).
 
 Limits:
 
@@ -427,7 +427,7 @@ Limits:
   leaves the hook's outcome unknown and can leave the login in place.
 - The pages do not say whether `claude auth logout` in one `CLAUDE_CONFIG_DIR` leaves
   an Anthropic profile outside it untouched. Claude Code keeps a keyless Console sign-in
-  in that profile. [Order 050g, L3](../../experiments/027-a5-sign-in/results-2026-11-17-logout-source.md#l3-one-login-for-each-home)
+  in that profile. [Order 050g, L3](https://github.com/shrav-k/conduit/blob/ef0c3231c32cb622d2ad4b24efdaabd0d2645cf6/experiments/027-a5-sign-in/results-2026-11-17-logout-source.md#l3-one-login-for-each-home)
 - A login on a machine the hook cannot reach, as on a node declared lost (PLC-027), stays
   until it is revoked at the vendor. Under another runtime provider, the hook runs on
   the instance's node, where the run runs.
@@ -495,7 +495,7 @@ section "CLI commands", read on 2026-11-18, says that
 `claude auth status` emits JSON by default, includes an `authMethod` field, and exits 0 with
 a login and 1 without one. The `--text` flag selects text output.
 
-[A5's stage 0](../../experiments/027-a5-sign-in/results-2026-11-16.md#pass) recorded
+[A5's stage 0](https://github.com/shrav-k/conduit/blob/ef0c3231c32cb622d2ad4b24efdaabd0d2645cf6/experiments/027-a5-sign-in/results-2026-11-16.md#pass) recorded
 Claude Code 2.1.318 naming the account in the field `email` and exiting
 0 with a login and 1 in an empty home. With JSON output, the recorded field identifies a
 top-level key. The hook assumes a top-level boolean spelled `loggedIn`. Its spelling and
@@ -591,7 +591,7 @@ and one challenge, gives the code-page URL to its caller and opens the browser l
 opener, which runs `BROWSER` with the URL as its one argument; and `auth login`, which takes the
 claude.ai login unless `--console` is given, prints the code-page URL and reads a pasted code,
 with its state, as a line of its standard input.
-[A5's stage 0](../../experiments/027-a5-sign-in/results-2026-11-16.md#pass) recorded on macOS
+[A5's stage 0](https://github.com/shrav-k/conduit/blob/ef0c3231c32cb622d2ad4b24efdaabd0d2645cf6/experiments/027-a5-sign-in/results-2026-11-16.md#pass) recorded on macOS
 that Claude Code 2.1.318's login, started with no terminal, handed its browser a loopback
 redirect URL that passed IFC-049's checks while its listener accepted connections, and printed a
 second URL, a page login's, for which the probe's IFC-049 checks found no failure.

@@ -28,7 +28,7 @@ them. This tool keeps the two in step.
     python3 tools/set_names.py --core-package A --api-version B --meta-prefix C
     python3 tools/set_names.py --identity certificateFile=cert.pem
         Show what would change. Add --write to rewrite every file under the given roots
-        (default: spec, conformance, engine, packages) and spec/names.yaml itself. A variable
+        (default: spec, conformance, conduitd, packages) and spec/names.yaml itself. A variable
         of `identity` is rewritten wherever it stands as a whole word; a file of `identity`
         only where it is written in backticks, and not under spec/schemas/examples/, whose
         examples use a word such as `token` for other things. Each line in which a file name
@@ -62,7 +62,7 @@ FILE_NAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9._-]*")
 # for other things. It is counted and rewritten only where it is written in backticks, and not
 # under this directory.
 EXAMPLES = ROOT / "spec" / "schemas" / "examples"
-DEFAULT_ROOTS = ("spec", "conformance", "engine", "packages")
+DEFAULT_ROOTS = ("spec", "conformance", "conduitd", "packages")
 TEXT_SUFFIXES = {".yaml", ".yml", ".md", ".json", ".rs", ".toml", ".txt"}
 # The file that defines Conduit's `_meta` keys. The list of keys is read from it.
 INTERFACE = ROOT / "spec" / "interface" / "implementation.yaml"
@@ -84,16 +84,18 @@ API_VERSION_VALUE = re.compile(r"\bapiVersion: *['\"]?([^\s,}`'\"]+)")
 CLOSE = 0.8
 
 
-def read_names() -> tuple[dict[str, str], list[str]]:
+def read_names() -> tuple[dict[str, str], list[tuple[str, tuple[str, ...]]]]:
     names: dict[str, str] = {}
-    retired: list[str] = []
+    retired: list[tuple[str, tuple[str, ...]]] = []
     in_retired = False
     for raw in NAMES.read_text().splitlines():
         line = raw.split("#", 1)[0].rstrip() if raw.lstrip().startswith("#") else raw.rstrip()
         if not line.strip():
             continue
         if in_retired and line.lstrip().startswith("- "):
-            retired.append(line.split("- ", 1)[1].strip())
+            entry = line.split("- ", 1)[1].strip()
+            name, separator, paths = entry.partition(" @ ")
+            retired.append((name, tuple(paths.split()) if separator else ()))
             continue
         in_retired = False
         key, _, value = line.partition(":")
@@ -231,6 +233,9 @@ def look_alikes(token: str, names: dict[str, str], keys: list[str], in_interface
 def check(roots: list[str]) -> int:
     names, retired = read_names()
     keys = meta_keys(names["metaPrefix"])
+    retired_patterns = [(name, paths, re.compile(
+        r"(?<![A-Za-z0-9_])" + re.escape(name) + r"(?![A-Za-z0-9_])"))
+        for name, paths in retired]
     errors = []
     seen = {k: 0 for k in ("corePackage", "apiVersion", "metaPrefix")}
     identity = {k: 0 for k in IDENTITY_KEYS}
@@ -255,8 +260,8 @@ def check(roots: list[str]) -> int:
                         and token not in CLI_VARIABLES):
                     found.append(f"variable {token!r} begins as those of `identity` do and is "
                                  f"neither {' nor '.join(sorted(variables))}")
-            for old in retired:
-                if old in line:
+            for old, paths, pattern in retired_patterns:
+                if (not paths or rel.as_posix().startswith(paths)) and pattern.search(line):
                     found.append(f"retired name {old!r}")
             # The value of an `apiVersion` key, wherever a document is written out.
             for m in API_VERSION_VALUE.finditer(line):
@@ -323,12 +328,14 @@ def change(new: dict[str, str], roots: list[str], write: bool) -> int:
         # Retire the old repository name and the old prefix; the longer names contain them.
         # A name that is current again is no longer retired.
         current = {new["repository"], new["metaPrefix"].rstrip("/")}
-        keep = [r for r in retired if r not in current]
+        keep = [(name, paths) for name, paths in retired if name not in current]
         for o in (old["repository"], old["metaPrefix"].rstrip("/")):
-            if o not in current and o not in keep:
-                keep.append(o)
+            if o not in current and (o, ()) not in keep:
+                keep.append((o, ()))
         head = text.split("\nretired:", 1)[0].rstrip("\n")
-        text = head + "\nretired:\n" + "".join(f"  - {r}\n" for r in keep)
+        text = head + "\nretired:\n" + "".join(
+            f"  - {name}" + (" @ " + " ".join(paths) if paths else "") + "\n"
+            for name, paths in keep)
         NAMES.write_text(text)
         print(f"Updated {NAMES.relative_to(ROOT)}. {total} occurrences rewritten.")
         return check(roots)

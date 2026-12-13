@@ -1,7 +1,0 @@
-name: scenario-s4-effect
-kind: package
-owner: packages
-status: built
-provides:
-- example.org/conduit/scenario-s4-effect
-dependsOn: []

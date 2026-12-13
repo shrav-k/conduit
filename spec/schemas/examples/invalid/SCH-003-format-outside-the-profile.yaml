@@ -1,0 +1,15 @@
+# Example. It must be rejected:
+# `email` is a format outside the schema profile (SCH-003).
+#
+# This file carries no change narrative; the reasons are in the records listed in spec/README.md, 'Where the reasons are'.
+
+apiVersion: github.com/shrav-k/conduit/v0
+kind: Schema
+metadata:
+  name: contact.v1
+spec:
+  type: object
+  properties:
+    address:
+      type: string
+      format: email

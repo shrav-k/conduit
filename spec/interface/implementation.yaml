@@ -1,10 +1,12 @@
 # The implementation interface: the shared wire between a controller and an implementation, and
-# between a controller and a consumer.
+# between a controller and a consumer. `conduitd` has two roles: the controller decides, signs
+# and records; the machine role starts a Machine's Instances, reaches their programs and
+# enforces.
 # The wire is the Model Context Protocol. One baseline revision is required of everyone; either
 # side may support others, and the protocol's own per-request negotiation picks one. The protocol's
 # own fields are named as its
-# revision 2026-07-28 names them. Promises here have the layer `interface`, but IFC-014, IFC-043
-# and IFC-044, rules on documents, have the layer `language`.
+# revision 2026-07-28 names them. Promises here have the layer `interface`, but IFC-014, a rule
+# on documents, has the layer `language`.
 # Standing: draft specification; see spec/README.md for status and coverage.
 #
 # This file carries no change narrative; the reasons are in the records listed in spec/README.md, 'Where the reasons are'.
@@ -13,38 +15,29 @@
   layer: interface
   level: must
   when: >-
-    A controller invokes an operation of an implementation that is reached by `command`, `package`
-    or `remote`.
+    An operation goes to a program: an Instance's, for a request or a hook, or a provider's,
+    for a provider call (IFC-055).
   then: >-
-    The implementation is a Model Context Protocol server and the controller is its client. The
-    operation is one tool, called with `tools/call`. The tool's `name` is the operation's export
-    name or, for an implementation marked `plain`, the name its `tools` map gives under PKG-020,
-    on every call, one for a hook that its item's `keyed` lists among them.
-    Its `arguments` are the operation's inputs, and the result's `structuredContent` is the
-    operation's outputs, keyed by name. The controller and the implementation each keep every
-    requirement of the protocol at the revision in use, and this specification repeats none of
-    them.
+    The program is a Model Context Protocol server, and the machine role that reaches it
+    (IFC-017) is its client, for the controller. The operation is one tool, called with
+    `tools/call`, whose `name` is the operation's export name or, for a program marked
+    `plain`, the name that its item's `tools` map gives (PKG-020), on every call, one for a
+    hook that its `keyed` lists among them. Its `arguments` are the operation's inputs, and the
+    result's `structuredContent` is the operation's outputs, keyed by name. Each side keeps
+    every requirement of the protocol at the revision in use, and so does the server that the
+    controller presents to a consumer (IFC-012). Over Streamable HTTP the machine role mirrors
+    into `Mcp-Param` headers the arguments that the program's own tool definition marks with
+    `x-mcp-header`, so it reads the program's `tools/list` before its first call to each
+    Instance and to each start of a provider program, and sends nothing where that list cannot
+    be read or does not hold the tool that a call names.
   observable: >-
-    A `tools/call` request for the operation carries exactly the operation's inputs as its
-    `arguments`. Operations of two packages may share an export name. An implementation that
-    implements two such operations has one tool of that name, and tells the two apart by
-    `io.github.shrav-k.conduit/operation`, which IFC-006 sends with every request. A plain
-    implementation is sent no such key, except on a call for a hook that its item's `keyed`
-    lists (PKG-020), and its `tools` map names a tool for each operation. The
-    interface is the protocol with Conduit's keys added. What the protocol requires of a client
-    and of a server, such as the keys it requires in the `_meta` of every request, what a server
-    must implement beside its tools, and what a tool list must carry, binds the controller and an
-    implementation as the protocol states it. The same holds for the server that the controller
-    presents to a consumer under IFC-012. Over Streamable HTTP the controller mirrors into
-    `Mcp-Param` headers the arguments that the implementation's own tool definition marks with
-    `x-mcp-header`, as the protocol requires of every client, so it reads the implementation's
-    `tools/list` before its first call to each run and to an item reached by `remote` at each
-    channel, as it reads `server/discover` under IFC-037. Where that list cannot be read, or
-    does not hold the tool that a call names, the controller cannot keep that requirement, so
-    nothing is sent: the request, the hook or the part that needed the call is not dispatched
-    and reports unavailable, and its record says why, as under IFC-037. A call that the
-    implementation rejects with the protocol's error -32020, because its headers disagree with
-    its body, is sent once more under IFC-046.
+    A `tools/call` request carries exactly the operation's inputs as its `arguments`.
+    Operations of two packages may share an export name: a program that implements both has
+    one tool of that name, and tells the two apart by `io.github.shrav-k.conduit/operation`
+    (IFC-006). Where the tool list cannot be read or does not hold the tool that a call names,
+    the request, the hook or the part that needed the call is not dispatched and reports
+    unavailable, and its record says why. A call that the program rejects with the protocol's
+    error -32020, because its headers disagree with its body, is sent once more (IFC-046).
 
 - id: IFC-002
   layer: interface
@@ -370,16 +363,11 @@
   when: >-
     An implementation makes an onward request on behalf of the object it serves.
   then: >-
-    It makes it as a client of the server the controller presents for that object.
+    It makes it only as a client of the server that the controller presents for that object,
+    with the `token` of its Instance (IFC-057).
   observable: >-
-    An implementation has no other way to reach another object through the controller. Its onward
-    requests name the invocation they serve under IFC-020, and are decided under ACC-016 and
-    ACC-017. The controller gives an implementation reached by `remote` no `identity` and no
-    credential that names an object, under IFC-041, so in this version the controller gives it no
-    means to make an onward request: its server may serve several objects, and a credential
-    that named each of them would let it present as any. The onward requests that this
-    specification provides for, a hook's under LIF-045 among them, come from an implementation
-    that is run, with the `token` of its run, under IFC-057.
+    Its onward requests, a hook's (LIF-045) among them, name the invocation they serve
+    (IFC-020), and are decided as that object's requests are (ACC-016, ACC-017).
 
 - id: IFC-016
   layer: interface
@@ -438,57 +426,31 @@
   layer: interface
   level: must
   when: >-
-    The controller connects to an implementation item, one reached by `command`, `package` or
-    `remote`, to send it requests for an object.
+    A call goes to an Instance's program, for a request, a hook or a turn.
   then: >-
-    An item reached by `command` or `package` is run for the object under INST-001, and the
-    controller reaches it over Streamable HTTP at the `url` that its runtime provider last reported
-    for the run, in the result of `run.v1`, `run.v2` or `inspect-run.v1`; only the controller's own
-    runner returns none, and the controller reaches the process it starts over stdio. An item
-    reached by `remote` is reached over Streamable HTTP at the URL of its Remote, under
-    IFC-041. To a run's `url`, and to an item reached by `remote` that is not `plain`, the controller
-    sends nothing, `server/discover` among it, until the server's side has proved who it is,
-    under IFC-060 for
-    a run and by TLS for the host of its URL for such an item, it follows no HTTP redirect from
-    either, and it presents on every HTTP request the proof of an enforcement point, by the
-    mechanism of DL13, over a connection that keeps the request and its result confidential and
-    unaltered as far as the side that checks the proof.
+    It reaches the program only over the Instance's attach stream: the program's standard
+    input and output, held from before the program starts, or, for an item whose transport is
+    `streamable-http`, the one connection to its server that its Machine's provider holds, as
+    the provider's contract states (INST-003). For a native Instance on a computer Machine
+    (MCH-020), that computer's machine role holds the stream over the program's standard input
+    and output only; a native item whose transport is `streamable-http` is a form its provider
+    does not run (INST-003). For any other, the Machine's provider holds it behind the
+    Instance's gate (IFC-059), and the call reaches only that gate:
+    the enforcing machine role sends nothing, `server/discover` among it, until what answers
+    there has proved the certificate issued for that Instance (IFC-060), follows no redirect,
+    and presents on every request the enforcement point's proof, by the mechanism of DL13, over
+    a channel that keeps the request and its result confidential and unaltered as far as the
+    gate. Nothing but its gate reaches such a program, over the Instance's network or otherwise
+    (IFC-059).
   observable: >-
-    Toward a run, the server's side proves that it serves that object by TLS, with the
-    certificate that names the object's ID, under IFC-060, whether the run's gate or the
-    runtime provider's own end of its connection to the process that it started serves it, and a
-    token in the form of a JWT-SVID names the object's ID as its audience, never the `url`,
-    which may change. Where `run.v1` or `run.v2` answers with an existing run, the server's side
-    presents the certificate that the run received when it started (IFC-060). Toward an item
-    reached by `remote`, TLS proves the host of its URL, against the roots that DL13 states for
-    it, and the form of the proof is IFC-041's. TLS, or
-    the runtime provider's own connection, which IFC-059 has keep what crosses it confidential and
-    unaltered, carries the request, so a value that a secret Resource's server on another
-    machine returns reaches the controller unread and unaltered. In this version the controller is the
-    only enforcement point, and the proof it presents is its own, never a consumer's, under
-    IFC-030. Where the controller cannot verify who answers, nothing is dispatched: the part of the
-    setup or of the retirement, or the request, that needed the item reports unavailable, and
-    its record says why. A redirect leads to a server that has proved nothing for the object,
-    so the controller reads a response that redirects as no result: before anything is dispatched
-    the server cannot be verified, and to a call it is the case of OPS-007 in which no result
-    arrives. A plain item reached by `remote` is sent no proof and none of Conduit's
-    keys, under IFC-007, and is reached as IFC-041 says. Who starts a process, and how, is the
-    runtime provider's, which starts it on the machine of the object's node, under INST-004,
-    and one run serves one object, under INST-001, so no two objects share a process.
-    `run.v1` requires `url` of every runtime provider, and what a result that holds none gives
-    is INST-001. Where the controller's own runner runs the item, how it starts the process is the
-    controller's own, and it runs only on the machine that `local` represents, under MCH-020; stdio
-    reaches only the process it started, so no gate stands before it; which variables of the
-    controller's environment the process receives is INST-006, how it receives what `identity` holds
-    is IFC-057, and what else it receives is DL16 of the implementation-defined list. Where that
-    runner has no process for the object's run, as once the process has ended, the controller has
-    restarted or the part of the controller that held it has stopped, under DL17, nothing is sent: a
-    request or a hook that needs it is not dispatched and reports unavailable, or its part does,
-    as where the controller cannot verify who answers, until a further setup asks for the run again,
-    under INST-001. Two runs are asked for again before that: the run of a Resource that INST-007
-    makes again once the controller has restarted, or that part has stopped, and the run that a
-    retirement asks for to serve its retire hook, under LIF-046. The promises of this file hold
-    whatever runtime provider runs the item.
+    Where what answers cannot be verified, or the Instance has no attach stream, as once its
+    program has ended, the controller has restarted or the part of the controller that held the
+    stream has stopped (DL17), nothing is sent: the request, the hook or the part of the setup
+    or the retirement that needed the program is not dispatched and reports unavailable, and
+    its record says why (INST-001). A response that redirects is no result: before anything is
+    dispatched the program is unverified, and to a call it is the case of OPS-007 in which no
+    result arrives. A closed attach stream closes the program's standard input, as when its
+    provider ends or the controller restarts with the machine role inside it (INST-007).
 
 
 
@@ -592,47 +554,49 @@
     The controller receives a request on a server it presents to a consumer under IFC-012.
   then: >-
     The controller establishes which object the consumer is for that request, from what that
-    request presents and not from the address, machine, network, runtime provider or run it
-    came from. The mechanism by which it does so establishes, from what the request
-    presents, exactly one object or none: the object whose ID it names, while that
-    object exists, and none once it is removed, even where another object has since
-    taken its name. An admitted client's token establishes the Interface its `sub` names
-    only while that Interface exists and the client its `client_id` names is admitted under
-    it, none once either is removed (CLT-003), and neither where only that admission cannot
-    be read. A token naming no client, as root's own (DL13), establishes its object as
-    this rule states. Where only whether that object still exists cannot be read, the
-    request establishes neither, and is decided under ACC-037. Wherever the request crosses
-    machines it does so by a cryptographic proof of the object that sent it. No consumer
-    can present as another, except a program that can read the credential of another
-    object's run, as root and every program of the operating-system user that the run runs
-    as can, or the file of an admitted client's token (CLT-001), as the operating system's
-    superuser and every program of the controller's operating-system user can. What a request
-    presents says who is asking
-    and nothing more: the Conduits still decide what the request may do.
+    request presents and not from the address, Machine, network, Machine's provider or Instance
+    it came from. The mechanism by which it does so establishes, from what the request presents,
+    exactly one object or none: the object whose ID it names, while that object exists, and none
+    once it is removed, even where another object has since taken its name. An admitted client's
+    token establishes the Interface its `sub` names only while that Interface exists and the
+    client its `client_id` names is admitted under it, none once either is removed (CLT-003),
+    and neither where only that admission cannot be read. A token naming no client, as root's
+    own (DL13), establishes its object as this rule states only where DL13 permits that
+    audience. Where only whether that object still exists cannot be read, the request
+    establishes neither, and is decided under ACC-037.
+    Wherever the request crosses machines it does so by a cryptographic proof of the object that
+    sent it. No consumer can present as another, except a program that can read the credential
+    of another object's Instance, as root and every program of the operating-system user that
+    the Instance runs as can, or the file of an admitted client's token (CLT-001), as the
+    operating system's superuser and every program of the controller's operating-system user
+    can. What a request presents says who is asking and nothing more: the Conduits still decide
+    what the request may do.
   observable: >-
-    Every request the controller accepts is attributed to exactly one object, established for that
-    request alone and not from an earlier request: under mutual TLS, the certificate with which
-    the request's TLS connection was made is part of what that request presents. Nothing that
-    one consumer is able to present attributes a request to another object, apart from the
+    Every request the controller accepts is attributed to exactly one object, established for
+    that request alone and not from an earlier request: under mutual TLS, the certificate with
+    which the request's TLS connection was made is part of what that request presents. Nothing
+    that one consumer is able to present attributes a request to another object, apart from the
     exception that the `then` states. The two forms of proof of DL13 each count as the
     cryptographic proof: mutual TLS, with certificates in the form of an X509-SVID, and a signed
     token in the form of a JWT-SVID, whose audience names the controller's address, which is the
-    protocol's own authorization and which the controller's address always accepts, over TLS at an
-    `https` URL, and without TLS at an `http` URL on loopback that DL13 gives a run, under
-    IFC-042. What a request presents, and how the controller establishes the object from it, is
-    DL13 of the implementation-defined list. A run is given the controller's address and what it
-    presents in the input `identity` of `run.v1`, under INST-001, under the names that IFC-057
-    fixes, and its
-    runtime provider delivers them under IFC-057, on another machine as on the machine the
-    controller runs on. Which runtime provider ran an object, or on which machine, establishes
-    nothing, under IFC-056. A run on the controller's own runner runs as the controller's own
-    operating-system user unless DL16 states otherwise, and a program of that user can read the
-    controller's keys and what every such run presents: it is inside the domain of trust, can
-    present as any object whose run is under that user, and can make the controller's proof to
-    every gate, under IFC-059. An object that is not to be trusted that far is given a runtime
-    provider that runs it apart, such as in a container, under PRV-006. What a request reports
-    from which no object can be established is IFC-032, and what the controller does not pass on
-    is IFC-030.
+    protocol's own authorization and which the controller's address always accepts, over TLS at
+    an `https` URL, and without TLS at an `http` URL on loopback that DL13 gives a native
+    Instance on a computer Machine (MCH-020), under IFC-042; or, for an Instance that is not
+    native, the controller's credential ID (IFC-057), which the controller accepts only from
+    that Instance's machine role and at none of its addresses. What a request presents, and how
+    the controller establishes the object from it, is DL13 of the implementation-defined list.
+    An Instance is given what it presents, and a native Instance the controller's address, in
+    the input `identity` of `start-instance.v1` (INST-001), under the names that IFC-057 fixes,
+    and its Machine's provider delivers them by its launch message, on any Machine. Which
+    Machine's provider started an object's Instance, or on which Machine, establishes nothing,
+    under IFC-056. A native Instance runs as its machine role's operating-system user, the
+    controller's in this version, unless DL16 states otherwise, and a program of that user can
+    read the controller's keys and what every such Instance presents: it is inside the domain of
+    trust, can present as any object whose Instance is under that user, and can make the
+    controller's proof to every gate, under IFC-059. An object that is not to be trusted that
+    far is placed on a Machine whose `isolation` is not `none` (INST-011). What a request
+    reports from which no object can be established is IFC-032, and what the controller does not
+    pass on is IFC-030.
 
 - id: IFC-023
   layer: interface
@@ -828,19 +792,18 @@
   layer: interface
   level: must not
   when: >-
-    A controller sends a request to an implementation.
+    A request is passed on to an implementation.
   then: >-
-    The request carries what a consumer presented to the controller to identify itself.
+    It carries any part of what a consumer presented to the controller to identify itself
+    (IFC-022), whatever form DL13 gives it: in its `arguments`, in its `_meta`, in what the
+    transport carries to the implementation, or as the proof presented to the implementation's
+    gate, which is the enforcement point's own (IFC-059).
   observable: >-
-    The implementation is told who asks only by the IDs that IFC-006 names, the caller in
-    `io.github.shrav-k.conduit/caller` and the Conduit in `io.github.shrav-k.conduit/conduit`,
-    and an implementation marked `plain` is told nothing of it. Nothing that a request presents
-    under IFC-022, whatever DL13 of the implementation-defined list makes it, appears in the
-    `arguments`, in the `_meta` or in what the transport carries to the implementation.
-    The proof that the controller presents to an implementation's gate, under IFC-017 and IFC-041,
-    is the controller's own as an enforcement point, and never what a consumer presented.
-    A provider call is not a request, under IFC-055: the input `identity` of `run.v1` carries
-    what a run is to present, and its runtime provider keeps it under IFC-057.
+    The implementation is told who asks only by the caller and Conduit IDs that IFC-006 names. A
+    plain implementation receives only the caller of those two where its item's `attributed`
+    lists the operation, and neither otherwise (IFC-007, PKG-020). A provider call is not a
+    request (IFC-055): the input `identity` of `start-instance.v1` carries what an Instance is
+    to present, and its Machine's provider keeps it (IFC-057).
 
 - id: IFC-031
   layer: interface
@@ -859,34 +822,33 @@
   layer: interface
   level: must
   when: >-
-    The controller receives a request on a server it presents under IFC-012, other than one that the
-    protocol has a server reject with an error or an HTTP status of its own under IFC-036, and
-    what the request presents establishes no object, under IFC-022.
+    The controller receives a request on a server it presents under IFC-012, other than one
+    that the protocol has a server reject with an error or an HTTP status of its own under
+    IFC-036, and what the request presents establishes no object, under IFC-022.
   then: >-
     The request is not dispatched, and reports refused.
   observable: >-
-    A client of the Model Context Protocol that is not an object, or that presents nothing
-    from which the controller establishes one under IFC-022, can use no tool: each of its calls
-    reports refused, and no implementation receives a call. The controller presents no tool to such
-    a client, so it answers each call as IFC-012 states for a tool that is not presented. The
-    record of such a request holds no caller, and says that none could be established, under
+    A client of the Model Context Protocol that is not an object, or that presents nothing from
+    which the controller establishes one under IFC-022, can use no tool: each of its calls
+    reports refused, and no implementation receives a call. The controller presents no tool to
+    such a client, so it answers each call as IFC-012 states for a tool that is not presented.
+    The record of such a request holds no caller, and says that none could be established, under
     REC-002. A credential that names an object that has been removed establishes none, under
-    IFC-022, so a run left on a machine after its object was removed reaches nothing through
-    the controller. Where what a request presents is a credential of the protocol's own
+    IFC-022, so an Instance left on a Machine after its object was removed reaches nothing
+    through the controller. Where what a request presents is a credential of the protocol's own
     authorization on an HTTP transport, a request whose credential is missing or invalid is
     answered as the protocol requires, with the HTTP status it prescribes, which is 401 for a
     credential that is missing or invalid, and with no tool result. It is recorded as refused
-    all the same. A
-    request that the protocol has a server reject with an error of its own, because it cannot be
-    read as a request for a tool, is IFC-036, whoever sent it. Where what a request presents is
-    a credential that is valid in every other way, and only whether the object it names still
-    exists cannot be read, as where the part of the controller that receives it is cut off from the
-    store of the controller's state, under DL17, it has established neither that object nor none:
-    the request is decided under ACC-037, reports unavailable, and is answered with no 401, so
-    that a client does not discard a credential that is good. Its record holds no caller, under
-    REC-002.
-    The refusal explains that no object was established (ACC-056). An HTTP 401 may carry
-    error_description as RFC 6750 allows, without disclosing objects.
+    all the same. A request that the protocol has a server reject with an error of its own,
+    because it cannot be read as a request for a tool, is IFC-036, whoever sent it. Where what a
+    request presents is a credential that is valid in every other way, and only whether the
+    object it names still exists cannot be read, as where the part of the controller that
+    receives it is cut off from the store of the controller's state, under DL17, it has
+    established neither that object nor none: the request is decided under ACC-037, reports
+    unavailable, and is answered with no 401, so that a client does not discard a credential
+    that is good. Its record holds no caller, under REC-002. The refusal explains that no object
+    was established (ACC-056). An HTTP 401 may carry error_description as RFC 6750 allows,
+    without disclosing objects.
 
 
 
@@ -1016,39 +978,32 @@
   layer: interface
   level: must
   when: >-
-    The controller is to send a call under IFC-006 to an implementation, for a request or a hook,
-    or to make a provider call under IFC-055 to a provider's implementation item.
+    A call under IFC-006 is to be sent to an Instance's program for a request or a hook, or a
+    provider call under IFC-055 is to be sent to a provider's program.
   then: >-
-    Before its first such call to each run of the implementation, which for an implementation
-    marked `plain` is its first call for a hook that its item's `keyed` lists (PKG-020), and to
-    an item reached by `remote` at each channel that a setup or a retirement makes to it
-    under IFC-041, the controller reads
-    the implementation's result of `server/discover`, and it may read it again at any time. It
-    declares Conduit's extension, `io.github.shrav-k.conduit/implementation-interface`, with
-    `revision` at `v0` in its settings object, on each call, in
-    `io.modelcontextprotocol/clientCapabilities`. Where that discovery result does not list the
-    extension at the revision `v0`, the request, the hook or the provider call is not dispatched
-    and reports unavailable, its record names the missing extension, and it is never sent
-    without Conduit's keys.
+    Before its first such call to each Instance, which for a program marked `plain` is its
+    first call for a hook that its item's `keyed` lists (PKG-020), and to each start of a
+    provider program, the machine role reads the program's result of `server/discover`,
+    whatever caching hints it carries, and it may read it again at any time. It declares
+    Conduit's extension, `io.github.shrav-k.conduit/implementation-interface`, with `revision`
+    at `v0` in its settings object, on each call, in
+    `io.modelcontextprotocol/clientCapabilities`. Where that result does not list the extension
+    at `v0`, the request, the hook or the provider call is not dispatched and reports
+    unavailable, its record names the missing extension, and it is never sent without
+    Conduit's keys.
   observable: >-
-    The revision `v0` is that of this version of the specification. The controller never falls back
-    to sending such a call as it would to a plain implementation: only a call that IFC-007
-    governs, to an implementation marked `plain` for no hook that its item's `keyed` lists, is
-    sent none of Conduit's keys, but its invocation and caller where its item's `attributed`
-    lists the operation, and the controller declares no extension of Conduit's on it. Where
-    the discovery result of an implementation marked `plain` whose item states `keyed` does not
-    list the extension, only the hooks that `keyed` lists are not dispatched, and its other
-    calls are sent as before. What else a call declares beside the extension is IFC-045's.
-    No plain implementation implements an operation of
-    `runtime-provider.v1`, `machine-provider.v1` or `package-source.v1`, under PKG-020, so every
-    provider call declares the extension. A provider whose discovery result lacks the extension
-    serves no provider call, as the kubelet registers no Node whose container runtime lacks the
-    v1 CRI API; what the part, the request or the call that needed it then reports is IFC-055's.
-    The controller's own implementations of MCH-020 are reached by no server of the protocol, and
-    this promise does not cover them. The controller reads it for each run and at each channel,
-    whatever caching hints it carries, so a discovery result read for one run or one channel
-    is not taken for another. What an implementation answers to a request that declares a
-    revision it does not support is IFC-008.
+    The revision `v0` is that of this version of the specification. A result read for one
+    Instance or one start is not taken for another. Only a call that IFC-007 governs, to a
+    program marked `plain` for no hook that its item's `keyed` lists, is sent none of Conduit's
+    keys, but its invocation and caller where its item's `attributed` lists the operation, and
+    it declares no extension of Conduit's. Where the result of a plain program whose item
+    states `keyed` does not list the extension, only the hooks that `keyed` lists are not
+    dispatched, and its other calls are sent as before. No plain program implements an
+    operation of `runtime-provider.v1`, `machine-provider.v1` or `package-source.v1` (CTR-016,
+    PKG-020), so every provider call declares the extension; what the part, the request or the
+    call that needed it then reports is IFC-055's.
+    A computer's provider is its machine role (MCH-020), which no server of the protocol
+    reaches, so this promise does not cover it.
 
 - id: IFC-038
   layer: interface
@@ -1103,39 +1058,40 @@
   layer: interface
   level: must
   when: >-
-    A consumer sends a request to the controller's address at an `https` URL, or at an `http` URL on
-    loopback that DL13 gives a run in `CONDUIT_URL`.
+    A consumer sends a request to the controller's address at an `https` URL, or at an `http`
+    URL on loopback that DL13 gives a native Instance on a computer Machine (MCH-020) in
+    `CONDUIT_URL`.
   then: >-
     The controller accepts, as what the request presents under IFC-022, a signed token in the
-    form of a JWT-SVID, sent as the protocol's own authorization in the `Authorization`
-    header, whose `sub` names the object and whose audience is the controller's address as its
-    canonical `https` URI, whatever other form of proof DL13 offers beside it. At such an
-    `http` URL it accepts in the same way the token that the run was given in `token`. It
-    accepts there too an admitted client's token, whose audience is that `http` address
-    (CLT-001).
+    form of a JWT-SVID, sent as the protocol's own authorization in the `Authorization` header,
+    whose `sub` names the object and whose audience is the controller's address as its canonical
+    `https` URI, whatever other form of proof DL13 offers beside it. At such an `http` URL it
+    accepts in the same way the token that a native Instance was given in `token`. It accepts
+    there too an admitted client's token, whose audience is that `http` address (CLT-001).
   observable: >-
-    So any client of the protocol that supports its authorization, or that can be configured
-    to send an `Authorization` header, can connect as an Agent from another machine, with no
-    client certificate, which many clients cannot present. A run finds its token in the file
-    of `identity` that IFC-057 names for it, which every run is given, under INST-001. A
+    So any client of the protocol that supports its authorization, or that can be configured to
+    send an `Authorization` header, can connect as an Agent from another machine, with no client
+    certificate, which many clients cannot present. An Instance finds its token in the file of
+    `identity` that IFC-057 names for it, which every Instance is given, under INST-001. A
     consumer that follows the protocol's authorization gets its token from the authorization
     server that DL13 states, by a grant that DL13 states, which names the object that DL13
     decides and has the controller's address as its audience, and no consumer is issued one for
     another receiver, under DL13. The controller's address, as a consumer on another machine
     reaches it, is an `https` URL, and the server there publishes the protected resource
-    metadata of RFC 9728 that the protocol's authorization requires, naming that
-    authorization server. A token whose audience is another receiver, or that names an
-    object that has been removed, establishes no object, and the request is answered
-    with the HTTP status 401, under IFC-032. Mutual TLS may be accepted beside it, under
-    DL13. The controller establishes nothing from the machine that a request came from, under
-    IFC-056, so it accepts the token at its `https` address whichever machine a request
-    comes from. Where DL13 gives a run an `http` URL on loopback, under the condition that
-    it states, the controller accepts the run's `token` there too, beside any other means that
-    DL13 offers there, so that a harness that sends `token` to `CONDUIT_URL` works under
-    every controller, under IFC-057. An admitted client's token is a JWT-SVID: `sub` its
-    Interface's SPIFFE ID (FST-007), audience that `http` address, `client_id` the client's
-    ID (RFC 9068 section 2.2, RFC 8693 section 4.3), no scope. No authorization server
-    issues one, and the `https` address answers it with the HTTP status 401 (IFC-032).
+    metadata of RFC 9728 that the protocol's authorization requires, naming that authorization
+    server. A token whose audience is another receiver, or the controller's credential ID
+    (IFC-057), or that names an object that has been removed, establishes no object, and the
+    request is answered with the HTTP status 401, under IFC-032. Mutual TLS may be accepted
+    beside it, under DL13. The controller establishes nothing from the machine that a request
+    came from (IFC-056), so its `https` address accepts a valid token whose audience is that
+    address whichever machine the request comes from. Where DL13 gives a native
+    Instance an `http` URL on loopback, under the condition that it states, the controller
+    accepts that Instance's `token` there too, beside any other means that DL13 offers there, so
+    that a harness that sends `token` to `CONDUIT_URL` works under every controller, under
+    IFC-057. An admitted client's token is a JWT-SVID: `sub` its Interface's SPIFFE ID
+    (FST-007), audience that `http` address, `client_id` the client's ID (RFC 9068 section 2.2,
+    RFC 8693 section 4.3), no scope. No authorization server issues one, and the `https` address
+    answers it with the HTTP status 401 (IFC-032).
 
 - id: IFC-045
   layer: interface
@@ -1357,38 +1313,33 @@
   level: must
   when: >-
     The controller invokes an operation of `runtime-provider.v1`, `machine-provider.v1` or
-    `package-source.v1` of a provider, which is a provider call.
+    `package-source.v1` (CTR-016), which is a provider call.
   then: >-
     A provider call is not a request: no Conduit permits it, no access decision is made for it
     and no restriction applies to it. Of Conduit's keys it carries `object`, `config` and
     `revision`, which are the provider's own, and `operation`; where it is made within an
-    invocation, `invocation`, the controller's ID for that invocation; and where it is made for a
-    request, that request's `caller`. It declares Conduit's extension, under IFC-037. Its result
-    is read as IFC-009 and OPS-007 read the result of a request to an implementation that
-    carries Conduit's keys, and the error that the provider gives under IFC-008 as OPS-007 gives
-    it. It is recorded under REC-001.
+    invocation, `invocation`, the controller's ID for that invocation; where it is made for a
+    request, that request's `caller`; and no `filters`, no `conduit` and no `idempotencyKey`.
+    It declares Conduit's extension (IFC-037). Its result is read as IFC-009 and OPS-007 read
+    the result of a request to an implementation that carries Conduit's keys, and the error
+    that the provider gives under IFC-008 as OPS-007 gives it. It is recorded under REC-001.
   observable: >-
-    `run.v1`, `stop.v1` and `inspect-run.v1` are made within the invocation of a setup or a
-    retirement that they serve, and the outcome of such a call counts in the part it serves,
-    under OPS-022; the stop that a request to unregister asks for once more is made within
-    that request's invocation, under LIF-036. `place.v1` and `fetch-package.v1` are made while
-    the controller decides a request to register or to install, before it is dispatched, and so
-    carry its `caller` and no `invocation`. A call that the controller makes of its own accord,
-    such as `list-machines.v1` to learn the machines or `inspect-run.v1` to learn the state of
-    a run, is made for no request and carries neither. A provider call carries no `filters`,
-    no `conduit` and no `idempotencyKey`. `_meta`'s `object` names the provider, and the
-    input `object` of `run.v1`, `stop.v1` or `inspect-run.v1` names the object whose run
-    is meant, which the call's record names in its `subject`; the record holds in `invocation`
-    the invocation within which the call is made, and no `serving`, under REC-002. A provider
-    learns its own configuration from `config`, as any implementation does under IFC-006, and
-    `config` is current on each call, while a run keeps the variables it started with, under
-    INST-001. Where the provider's result of `server/discover` does not list the extension at
-    `v0`, the call is not dispatched, and its record names the missing extension: the part of
-    a setup or a retirement that needed it reports unavailable, under INST-001 and INST-002, and
-    so does a request to install, under PKG-024, or one that needed `place.v1`, under PRV-015;
-    a call that the controller would make of its own accord is not made, and counts as a report
-    not received, under DL5 and PRV-009. The read of a secret is a request, and not a provider
-    call, under SEC-011. enroll.v1, accept-machine.v1 and remove-machine.v1 are made within
-    root's enrollment, admission or refusal invocation (MCH-013, MCH-018, ENR-008). No part of
-    enroll.v1's action appears in its call's record, whatever the provider's records policy
-    (MCH-014).
+    `start-instance.v1`, `stop-instance.v1` and `inspect-instance.v1`, the Machine's provider's
+    operations on an Instance (INST-001, INST-002, INST-008), are made within the invocation of
+    the setup or the retirement that they serve, and count in the part they serve (OPS-022);
+    the stop that a request to unregister asks for once more is made within that request's
+    invocation (LIF-036). `place.v1` and `fetch-package.v1` are made while the controller
+    decides a request to register or to install, before it is dispatched, so they carry its
+    `caller` and no `invocation`. A call that the controller makes of its own accord, such as
+    `list-machines.v1` to learn the Machines or `inspect-instance.v1` to learn an Instance's
+    state, is made for no request and carries neither. `_meta`'s `object` names the provider,
+    and the input `object` of an operation on an Instance names the Instance's object, which
+    the call's record names in its `subject`; the record holds in `invocation` the invocation
+    within which the call is made, and no `serving` (REC-002). `config` is current on each
+    call, while an Instance keeps the variables it started with (INST-001). Where the
+    provider's result of `server/discover` does not list the extension at `v0`, the call is not
+    dispatched, and its record names the missing extension: the part of a setup or a retirement
+    that needed it reports unavailable (INST-001, INST-002), and so does a request to install
+    (PKG-024) or one that needed `place.v1` (PRV-015); a call that the controller would make of
+    its own accord is not made, and counts as a report not received (DL5, PRV-009). The read of
+    a secret is a request, not a provider call (SEC-011).

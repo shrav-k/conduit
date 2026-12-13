@@ -213,8 +213,8 @@
     `packageArguments` take from it, under MAN-010, and on a keyed call through IFC-006's keys.
     For a call for a hook that `keyed` lists, the implementation is one that carries Conduit's
     keys: the controller reads its result of `server/discover` before the first such call to
-    each run and declares Conduit's extension on the call, under IFC-037, the call holds the
-    keys of IFC-006, and the implementation keeps IFC-008, IFC-009, IFC-019, IFC-026 and
+    each Instance and declares Conduit's extension on the call, under IFC-037, the call holds
+    the keys of IFC-006, and the implementation keeps IFC-008, IFC-009, IFC-019, IFC-026 and
     IFC-047, and OPS-006 and OPS-007, for it, and a keyed setup or retire hook is given its
     idempotency key and new attempts under OPS-028. Every other call to it is plain, under
     IFC-007 and IFC-010. A call that `attributed` lists declares no extension and needs no

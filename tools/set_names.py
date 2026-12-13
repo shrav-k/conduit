@@ -53,9 +53,11 @@ import sys
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 NAMES = ROOT / "spec" / "names.yaml"
 KEYS = ("repository", "corePackage", "apiVersion", "metaPrefix")
-# The run variables: identity's two (ruling 43, Q1) and the home folder
-# (INST-009). FILE_KEYS below are the files in identity's directory.
-VARIABLE_KEYS = ("controllerUrlVariable", "identityDirVariable", "homeDirVariable")
+# The run variables: identity's two (ruling 43, Q1), the home folder
+# (INST-009) and the isolation variable, the Machine Type's `isolation` (IFC-057).
+# FILE_KEYS below are the files in identity's directory.
+VARIABLE_KEYS = ("controllerUrlVariable", "identityDirVariable", "homeDirVariable",
+                 "isolationVariable")
 # Round 5 of the re-audit (M86) renamed trustBundleFile to x509BundleFile: the trust bundle is
 # that file and jwtBundleFile's.
 FILE_KEYS = ("x509BundleFile", "jwtBundleFile", "controllerIdFile", "tokenFile",

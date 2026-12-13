@@ -6,6 +6,11 @@
       "reason": "No case cited it before V-03a, and no reason in the retired S1 inventory or code `ruleId` shows it built; build it or show it built, and write a case of its `then`. V-26 builds the provider kit; V-16a builds the controller Instance and runtime-provider part."
     },
     {
+      "id": "IFC-057",
+      "kind": "unbuilt",
+      "reason": "Rewritten by V-08a for the launch message: the identity directory held in memory, `CONDUIT_URL` for a native Instance only, a token addressed to the controller's credential ID, and `tls.crt` and `tls.key` with the gate alone, none of which the build or the kit delivers yet; V-03a retired its case s1-whole."
+    },
+    {
       "id": "PRV-006",
       "kind": "uncased",
       "reason": "Its cases were retired by V-03a: registration-entry-runtime-retained, registration-runtime-explicit, registration-runtime-non-provider, registration-runtime-retired, registration-runtime-wrong-family."

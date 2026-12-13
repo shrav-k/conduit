@@ -1,6 +1,16 @@
 {
   "promises": [
     {
+      "id": "IFC-055",
+      "kind": "unbuilt",
+      "reason": "Rewritten by V-08a for `start-instance.v1`, `stop-instance.v1` and `inspect-instance.v1`, which the build lacks: it still makes `run.v1`, `stop.v1` and `inspect-run.v1` calls; V-03a retired its cases setup-review-provider-records and setup-run-v2."
+    },
+    {
+      "id": "IFC-058",
+      "kind": "unbuilt",
+      "reason": "Rewritten by V-08a for `identity` given in `start-instance.v1` or to a native Instance, which the build does not give yet; the owing order must show that no part of it reaches a diagnostic, a record or a public result."
+    },
+    {
       "id": "INST-001",
       "kind": "unbuilt",
       "reason": "V-05 rewrote it for Instances: `start-instance.v1`, with the new Instance's ID and the sender's Conduit to the Machine checked, is unbuilt; the build starts a run, not an Instance. Its case comes with the Instance."

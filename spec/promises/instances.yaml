@@ -97,8 +97,8 @@
   layer: convention
   level: must
   when: >-
-    A machine role starts a process: the program of a native Instance, or a Machine's provider
-    program.
+    A machine role starts a process: the program of a native Instance on a computer Machine
+    (MCH-020), or a Machine's provider program.
   then: >-
     It gives the process the variables the start gives in its environment, its secrets and its
     identity, and of its own environment only `HOME`, `LOGNAME`, `PATH`, `SHELL`, `TERM` and
@@ -108,7 +108,11 @@
     value: where the list names `CONDUIT_URL` or `CONDUIT_IDENTITY_DIR`, the process still gets
     the value its identity gives. The files of the process's identity come by its launch
     message, never through this environment; those two variables only say where. `CONDUIT_HOME`
-    always names the object's home (INST-009).
+    always names the object's home (INST-009). An Instance receives each secret only by its
+    launch message, never as a variable's or an argument's value (SEC-010, SEC-025). The
+    machine role sets `CONDUIT_ISOLATION` even where root's list names it. For a provider
+    program (MCH-019) as for a native Instance's program, the value is the `isolation` of the
+    Machine Type where it runs (CTR-019).
   observable: >-
     The process's environment holds no other variable of the machine role's own.
 

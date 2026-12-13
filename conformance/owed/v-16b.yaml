@@ -2,8 +2,8 @@
   "promises": [
     {
       "id": "IFC-001",
-      "kind": "uncased",
-      "reason": "Its cases were retired by V-03a: requests-keyed-hook-dispatch, s1-whole."
+      "kind": "unbuilt",
+      "reason": "Rewritten by V-08a: the machine role is the client of each Instance's program and each Machine's provider's program, and the build still has the controller call runs and items itself, so the role's client and its case are owed; V-03a retired its cases requests-keyed-hook-dispatch and s1-whole."
     },
     {
       "id": "IFC-002",
@@ -53,7 +53,7 @@
     {
       "id": "IFC-015",
       "kind": "unbuilt",
-      "reason": "No case cited it before V-03a, and no reason in the retired S1 inventory or code `ruleId` shows it built; build it or show it built, and write a case of its `then`."
+      "reason": "Rewritten by V-08a: an onward request carries the `token` of its sender's Instance, and the build has no Instance yet and no case of the onward route."
     },
     {
       "id": "IFC-016",
@@ -62,8 +62,8 @@
     },
     {
       "id": "IFC-017",
-      "kind": "uncased",
-      "reason": "No case cited it before V-03a, though code cites it as a `ruleId`; a case of its `then` is owed."
+      "kind": "unbuilt",
+      "reason": "Rewritten by V-08a as the attach stream, which the build lacks: it reaches a run at a `url` or the own runner's process over stdio, and code cites the old rule as a `ruleId`."
     },
     {
       "id": "IFC-018",
@@ -118,7 +118,7 @@
     {
       "id": "IFC-030",
       "kind": "unbuilt",
-      "reason": "No case cited it before V-03a, and no reason in the retired S1 inventory or code `ruleId` shows it built; build it or show it built, and write a case of its `then`."
+      "reason": "Rewritten by V-08a for the enforcement point's own proof at an Instance's gate and the `identity` of `start-instance.v1`, neither of which the build has yet."
     },
     {
       "id": "IFC-031",
@@ -137,8 +137,8 @@
     },
     {
       "id": "IFC-037",
-      "kind": "uncased",
-      "reason": "Its cases were retired by V-03a: requests-keyed-hook-dispatch."
+      "kind": "unbuilt",
+      "reason": "Rewritten by V-08a for the machine role's discovery read before the first call to each Instance and each start of a provider program, which the build makes per run instead; V-03a retired its case requests-keyed-hook-dispatch."
     },
     {
       "id": "IFC-038",
@@ -181,34 +181,14 @@
       "reason": "Its cases were retired by V-03a: requests-sign-in-device-code, requests-sign-in-hook-part, requests-sign-in-plain-hook-part, requests-sign-in-plain-url-match, requests-sign-in-polling, requests-sign-in-refusals-before-parts, requests-sign-in-url-match, requests-sign-in-url-relayed."
     },
     {
-      "id": "IFC-055",
-      "kind": "uncased",
-      "reason": "Its cases were retired by V-03a: setup-review-provider-records, setup-run-v2."
-    },
-    {
       "id": "IFC-056",
       "kind": "unbuilt",
-      "reason": "No case cited it before V-03a, and no reason in the retired S1 inventory or code `ruleId` shows it built; build it or show it built, and write a case of its `then`."
-    },
-    {
-      "id": "IFC-057",
-      "kind": "uncased",
-      "reason": "Its cases were retired by V-03a: s1-whole."
-    },
-    {
-      "id": "IFC-058",
-      "kind": "unbuilt",
-      "reason": "Identity intents carry only materialization requirements; no credential bytes enter this core. The owing order must show credential material never reaches diagnostics, records or public results."
+      "reason": "Rewritten by V-08a for Machines, Instances, a Machine's joining and admission, and a Machine's certificate, none of which the build yet refuses to take as a request's sender."
     },
     {
       "id": "IFC-059",
       "kind": "unbuilt",
-      "reason": "No case cited it before V-03a, and no reason in the retired S1 inventory or code `ruleId` shows it built; build it or show it built, and write a case of its `then`."
-    },
-    {
-      "id": "IFC-060",
-      "kind": "uncased",
-      "reason": "No case cited it before V-03a, though code cites it as a `ruleId`; a case of its `then` is owed."
+      "reason": "Rewritten by V-08a for the Instance's gate that a Machine's provider starts beside a program that is not native, admitting the enforcement point's proof, which the build has only as the kit's gate before a run."
     },
     {
       "id": "MCH-031",

@@ -97,6 +97,16 @@ class NamesTests(unittest.TestCase):
                 self.assertEqual(code, 1)
                 self.assertIn(diagnostic, output)
 
+    def test_isolation_variable_is_a_known_variable(self):
+        self.assertIn('isolationVariable', names.VARIABLE_KEYS)
+        self.assertEqual(self.current['isolationVariable'], 'CONDUIT_ISOLATION')
+        self.write('spec/prose.md', 'Every program is given CONDUIT_ISOLATION.\n')
+        self.assertEqual(self.check()[0], 0)
+        self.write('spec/prose.md', 'Every program is given CONDUIT_MISSPELLED.\n')
+        code, output = self.check()
+        self.assertEqual(code, 1)
+        self.assertIn("variable 'CONDUIT_MISSPELLED'", output)
+
 
 class PromiseIdTests(unittest.TestCase):
     def setUp(self):

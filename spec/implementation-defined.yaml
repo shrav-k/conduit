@@ -102,7 +102,7 @@
   subject: Proof of who is who
   document: >-
     The mechanism by which the controller establishes, under IFC-022, which object a request
-    comes from, and by which it proves itself, as an enforcement point, to a gate, under
+    comes from, and by which the enforcement point proves itself to a gate, under
     IFC-059 and IFC-017: in this version one root of trust that issues every credential, for
     both directions. What a request presents, and how the controller establishes from it exactly
     one object or none, or neither where whether that object still exists cannot be
@@ -110,64 +110,61 @@
     request crosses machines. Its two forms of proof: a signed token in the form of a
     JWT-SVID, whose `sub` names the sender and whose `aud` names the receiver, which the
     controller's address always accepts, over TLS at an `https` URL and, without TLS, at an
-    `http` URL on loopback that it gives a run, under IFC-042, and which toward a run names
-    as its audience the object's ID exactly as the `sub` of that run's own `token` names
-    it, so that a gate finds in `identity` the audience to admit; and mutual TLS, with X.509
-    certificates that name their holder in exactly one URI and serve both as client and as
-    server, as an X509-SVID does, which the controller's address may accept beside the token. To
-    a run's gate the controller presents both: its certificate, to a gate that asks for one in
-    the TLS handshake, and its token, in the `Authorization` header, so that a gate written
-    once to check either works under every controller, under IFC-059. Which of the two, one or
-    both, it presents to an item reached by `remote`, under IFC-041, and which a run
+    `http` URL on loopback that it gives a native Instance on a computer Machine (MCH-020),
+    under IFC-042, apart from a token whose `aud` is the controller's credential ID, which the
+    controller accepts only from the machine role of the Instance that holds it and at none of
+    its addresses (IFC-057), and which toward an Instance's gate names as its audience the
+    object's ID exactly as the `sub` of that Instance's own `token` names it, so that a gate
+    finds in `identity` the audience to admit; and mutual TLS, with X.509 certificates that name
+    their holder in exactly one URI and serve both as client and as server, as an X509-SVID
+    does, which the controller's address may accept beside the token. To an Instance's gate the
+    enforcement point presents both: its certificate, to a gate that asks for one in the TLS
+    handshake, and its token, in the `Authorization` header, so that a gate written once to
+    check either works under every controller, under IFC-059. Which of the two a native Instance
     presents to the controller beside the token that IFC-042 has it accept. Every credential
     names its holder by the SPIFFE IDs fixed by FST-007 in the controller's unique trust domain:
     `spiffe://<trust-domain>/conduit/controller` and
     `spiffe://<trust-domain>/conduit/object/<id>`. How an object's ID fits the
     characters that the SPIFFE path allows. `/conduit/node/<id>` is reserved. A gate admits
-    the controller's ID in `controller-id`, under IFC-059. The mechanism issues a credential that
-    names the controller's credential ID, a certificate that names the host of the controller's
-    address, and a token whose audience is anything but the controller's address, to the controller
-    alone. Where the signing keys are held, such as with an issuer outside the controller, in a
-    key management service or in the store of the controller's own state, each of which, with
-    its backups and operators, is then inside the domain of trust; where the keys that check
-    a credential are published, so that a credential can be checked without the controller; the
-    authorization server that the protected resource metadata at the controller's address names,
-    under IFC-042, the grants of the protocol's authorization that it supports for a
-    consumer, and how it decides which object a token that it issues names; and how the
-    user configures, for the URL of an item reached by `remote`, an authorization server
-    that the user runs, and the key and the client identifier of the JWT assertion under RFC
-    7523 with which the controller authenticates to it with its own credential, under IFC-041.
-    The issuer that the `iss` of every token that the mechanism signs names is an
-    authorization server that the protected resource metadata at the controller's address lists,
-    and is the one that an item reached by `remote` names where the controller sends it such a
-    token, under IFC-041, since the protocol has a client send a server only tokens that the
-    server's authorization server issued. The roots from which the certificate at the
-    controller's address is issued: the mechanism's own, or others, such as those of a public
-    certification authority. The roots against which the controller checks the certificate of an
-    item reached by `remote`, under IFC-017, such as the operating system's store or roots
-    that the user configures. What the mechanism puts in the input `identity` of `run.v1`,
-    under INST-001, for every run, on the controller's own runner as under any runtime provider,
-    under the names and in the files that IFC-057 fixes: the content of each; the controller's
-    address that it gives a run, which is an `https` URL, or an `http` URL on loopback only
-    for a run on the controller's own runner whose process ends when the controller stops, on a
-    controller that, as configured, can neither restart on another machine nor run as several
-    parts, under DL17, since a run that sends its `token` to that address while the controller
-    does not hold it, as during a restart, gives the token to whatever program has taken it;
-    and where it gives `tls.crt` and `tls.key`, which it gives for every run whose server
-    stands behind a gate. A run's credential, and the certificate that its gate serves, last
-    as long as its object: none is renewed during a run in this version, the time at which
-    it lapses, its `exp` or its `notAfter`, is set so far ahead that it does not lapse while
-    the object exists, and the controller's check on every request that the object still
-    exists is the only revocation. An admitted client's token (CLT-001, IFC-042) lasts as
-    long as its admission in the same way, its only revocation the check that the client is
+    the controller's ID in `controller-id`, under IFC-059. The mechanism issues a credential
+    that names the controller's credential ID, a certificate that names the host of the
+    controller's address, and a token whose audience is anything but the controller's address or
+    its credential ID, to the controller alone. Where the signing keys are held, such as with an
+    issuer outside the controller, in a key management service or in the store of the
+    controller's own state, each of which, with its backups and operators, is then inside the
+    domain of trust; where the keys that check a credential are published, so that a credential
+    can be checked without the controller; the authorization server that the protected resource
+    metadata at the controller's address names, under IFC-042, the grants of the protocol's
+    authorization that it supports for a consumer, and how it decides which object a token that
+    it issues names. The issuer that the `iss` of every token that the mechanism signs names is
+    an authorization server that the protected resource metadata at the controller's address
+    lists. The roots from which the certificate at the controller's address is issued: the
+    mechanism's own, or others, such as those of a public certification authority. What the
+    mechanism puts in the input `identity` of `start-instance.v1` (INST-001), for every
+    Instance, under the names and in the files that IFC-057 fixes: the content of each; the
+    controller's address that it gives a native Instance, an `http` URL on loopback, only where
+    its process ends when the controller stops, on a controller that, as configured, can neither
+    restart on another machine nor run as several parts (DL17), since a native Instance that
+    sends its `token` to that address while the controller does not hold it, as during a
+    restart, gives the token to whatever program has taken it; that it gives an Instance that is
+    not native no address of the controller, and that Instance's `token` the controller's
+    credential ID as its audience; and `tls.crt` and `tls.key`, issued for each start of an
+    Instance that stands behind a gate. An Instance's `token` lasts as long as its object; the
+    certificate that its gate serves is issued for that start and proves only that Instance
+    (IFC-060). None is renewed while an Instance runs in this version, the time at which it
+    lapses, its `exp` or its `notAfter`, is set so far ahead that it does not lapse while the
+    object exists, and the controller's check on every request that the object still exists,
+    with the enforcing machine role's check that a certificate is its Instance's, is the only
+    revocation. An admitted client's token (CLT-001, IFC-042) lasts as long as its admission in
+    the same way, its only revocation the check that the client is
     still admitted (CLT-003): it has no expiry of its own in this version. It is accepted at
     the `http` address on loopback alone, and no token endpoint issues one; a client that
     sends it there while the controller does not hold that address gives it to whatever program
     has taken it. Where the file of CLT-001 is made. Root's own token names no client and
     lasts as long as the store: a copy is root until the store is replaced. A program of the
-    controller's operating-system user, an Agent's run on its own runner among them (DL16), can
-    read either, though no Agent's run is given a client's token (CLT-002). Each root, and
-    each key in `jwks.json`, is kept for as long as a run that holds it lasts. On a controller
+    controller's operating-system user, an Agent's native Instance among them (DL16), can read
+    either, though no Agent's Instance is given a client's token (CLT-002). Each root, and each
+    key in `jwks.json`, is kept for as long as an Instance that holds it lasts. On a controller
     of several parts, under DL17, the controller's own credential is short-lived, and the
     conformance document states its lifetime; on any other controller it may be.
 

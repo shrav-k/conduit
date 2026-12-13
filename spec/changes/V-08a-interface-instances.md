@@ -1,0 +1,6 @@
+- Changed: a Machine's provider starts, stops and inspects an Instance with `start-instance.v1`, `stop-instance.v1` and `inspect-instance.v1`, in place of `run.v1`, `run.v2`, `stop.v1` and `inspect-run.v1` (D-17, D-32).
+- Changed: the controller decides; the machine role that serves the consumer's Machine enforces, and reaches an Instance's program only over its attach stream, through the Instance's gate unless the Instance is native; the gate proves the certificate issued for that Instance, and its key never enters the Instance (D-27, D-32, D-71).
+- Changed: an Instance's identity reaches it by its launch message, under fixed names; only a native Instance is given the controller's address, and no Instance an `https` one (D-33).
+- Added: `CONDUIT_ISOLATION`, the Machine Type's `isolation`, given to every Instance's program and every provider program and reserved from templates (D-20).
+- Removed: the `remote` clauses of the interface and of DL13 (D-49).
+- Removed: ENR-011 → IFC-056 (D-50).

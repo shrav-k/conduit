@@ -2,9 +2,9 @@
 
 As of Sun 2026-12-13. This file holds v0's plan and the roadmap after it. The decisions in force
 are in `docs/decisions.md` (cited here as D-NN); the spec alone binds behavior. The owner's words
-are cited by date, as "(owner, 2026-12-12)". **Default** marks a coordinator's proposal that the
-owner may strike. **Reading** marks the coordinator's reading of the owner's words. **Estimate**
-marks a size or a date from this plan's own model.
+are cited by date, as "(owner, 2026-12-12)". [default] marks a coordinator's proposal that the
+owner may strike. [reading] marks the coordinator's reading of the owner's words. [estimate] marks a
+size or a date from this plan's own model.
 
 Sizes: S, M, L and XL are about 200 to 350, 300 to 600, 550 to 900 and over 900 new or changed
 lines, tests included. They count as 0.5, 1, 1.5 and 2.5 **order-days**. An order-day is one
@@ -15,6 +15,10 @@ Three things are called a gate here:
 - **the server gate** is the piece in front of each MCP server's Instance, through which the
   machine role reaches it (D-71);
 - **v0's gate** is the list of items v0 must pass (section 1).
+
+Two things are called a guard: **the usage guard** checks a login's usage before each call that
+starts model work (D-43), and **the gateway's guard** is Conduit's small piece where the server
+gate meets an MCP server (D-28, D-30).
 
 ## 1. What v0 is, and what the switch is
 
@@ -75,7 +79,8 @@ Full v0 holds:
   - Join and admit.
   - v0 ends with the controller moved to the Pi with its store ("Inside v0", owner, 2026-12-11).
 
-The owner deferred four things past v0, each with its own entry in the decision log:
+The owner deferred four things past v0, each with its own entry in the decision log (D-64 to D-66,
+D-75):
 - Agents on cloud guests;
 - the peer protocol;
 - the cap on turns per Conduit, which is v1's;
@@ -114,8 +119,8 @@ the smallest seed that can carry an order:
 
 The logins are signed in by device code through Conduit's own sign-in route ("Device code via
 Conduit", owner, 2026-12-12). The Claude Code reader follows after the switch (V-34b). Its
-container sign-in route is researched now (V-34r) and built beside the switch inputs (V-34a)
-("Split it", owner, 2026-12-13). At the sitting the owner enrolls the first confirmer at
+container sign-in route is researched before the switch (V-34r) and built beside the switch inputs
+(V-34a) ("Split it", owner, 2026-12-13). At the sitting the owner enrolls the first confirmer at
 `conduitd controller init`, and the recovery codes are printed once and kept offline (D-73).
 
 No second Codex login is added for now: V-20b's first run puts the owner's everyday Codex account
@@ -153,8 +158,8 @@ The switch cannot show:
 
 ### The dates
 
-The model is a list scheduler over section 2's graph as of Sun 12-13, with V-02 merged that
-evening, in steps of a twelfth of a day [estimate]:
+The model is a list scheduler over section 2's graph as of Sun 12-13, with V-02 merged that day,
+in steps of a twelfth of a day [estimate]:
 - **Rates:** one rate per size (above), at the size a written brief gives; work every day except
   12-24 and 12-25.
 - **No date limits** ("I care about deadlines not floors", owner, 2026-12-13): an order starts
@@ -163,17 +168,19 @@ evening, in steps of a twelfth of a day [estimate]:
   gate), four once a measured day shows room (section 2). Two while Docker runs. In the planned
   case, the model's stand-in for Docker "as needed" (section 2), Docker runs in the afternoons of
   the days a Docker order is under way, and a cargo session past two waits at its next cargo call.
-  One merge gate at a time, beside at most two other cargo sessions. A text order is a cargo
-  session for its last two steps: its one build and conformance run, then the merge gate.
-- **Ranks:** containerization first: V-20a, V-20b and V-21, with the orders they wait on (V-04,
-  V-05 and V-07) ("Prioritize containerization", owner, 2026-12-13); then the other switch inputs;
-  then the other orders that may slip or run beside (V-03, V-03b, V-06p, V-07b and V-20c); then
-  the SQLite orders and V-34a; then V-15 and V-19. The last two ranks pause rather than hold a
+  The planned case lets a merge gate run inside a window; keeping it out, as section 2 sets, adds
+  about 0.1 day to the planned case and up to 1.1 days to B at four Rust (sensitivities). One merge gate at a time, beside at most two other cargo
+  sessions. A text order is a cargo session for its last two steps: its one build and conformance
+  run, then the merge gate.
+- **Ranks:** containerization first: V-20a, V-20b and V-21, with the orders they wait on (V-03a,
+  V-04, V-05 and V-07) ("Prioritize containerization", owner, 2026-12-13); then the other switch
+  inputs; then the other orders that may slip or run beside (V-03, V-03b, V-06p, V-07b and V-20c);
+  then the SQLite orders and V-34a; then V-15 and V-19. The last two ranks pause rather than hold a
   slot. Inside a rank, the longest tail goes first, and a running order is never displaced.
 - **The sitting:** the day after the last input.
 - **Containerization merged:** the later merge of V-20b and V-21. From then a Codex login can run
   in a container on its own login volume. The owner's next session at a terminal, for the device
-  code, comes after it and is not modelled.
+  code, comes after it and is not modeled.
 - **Owner-held inputs:** V-27 after the new dogfood's own questions; V-23 and V-24 merge after the
   ruleset and the repository-scoped token; V-02b after the promise audit with the owner, which the
   model takes as done before V-02b starts.
@@ -192,21 +199,20 @@ evening, in steps of a twelfth of a day [estimate]:
 | W, two sessions kept by hand (a window opens only when at most one other cargo session runs): 3 / 4 / 5 Rust | 01-03 / 01-02 / 01-01 | 0% / 1% / 40% | Mon 12-21 |
 | B: two cargo sessions whenever a Docker order runs: 3 / 4 Rust | Mon 01-04 / Sun 01-03 | 0% | Mon 12-21 |
 | Every order 1.3 times as long: W 3 / W 4 / B 3 / B 4 | 01-05 / 01-04 / 01-10 / 01-07 | 0% | 12-22 to 12-26 |
-| Half the rates (the pace of 12-13), the ruleset and token and the dogfood's questions answered by 12-15: W 3 / B 3 | 12-23 / 12-26 | 100% | Thu 12-17 |
+| Orders half as long (the pace of 12-13), the ruleset and token and the dogfood's questions answered by 12-15: W 3 / B 3 | 12-23 / 12-26 | 100% | Thu 12-17 |
 | The same, the ruleset and token at 12-26 | 12-29 / 12-29 | 100% | Thu 12-17 |
-| A third of the rates, W 3: the ruleset and token by 12-15 / at 12-26 | 12-20 / 12-28 | 100% | Wed 12-16 |
+| Orders a third as long, W 3: the ruleset and token by 12-15 / at 12-26 | 12-20 / 12-28 | 100% | Wed 12-16 |
 | No capacity limit at all (the core stack alone) | Tue 12-29 | 100% | Sat 12-19 |
 
 - **Planned: Fri 01-01 at three Rust; Thu 12-31, the booked day, at four**, once a measured day
-  shows the Mac has room. B (two cargo sessions whenever a Docker order runs) gives Sat 01-02 to
+  shows the Mac has room. B (two cargo sessions whenever a Docker order runs) gives Sun 01-03 to
   Mon 01-04. Orders 1.3 times as long give 01-04 to 01-10.
 - **Containerization** merges about Sun 12-20 in the planned case, and about Thu 12-17 at the pace
   of 12-13.
-- **At the pace measured on 12-13 the sitting is about 12-20 to 12-26**, and the owner's answers
-  set it: the ruleset and token held to 12-26 move it to 12-28 or 12-29. They are settled this
-  week (section 6).
-- **These dates assume V-02 merges Sun 12-13 evening.** Each day its merge slips moves every date
-  about a day.
+- **At the pace measured on 12-13 (orders a third to half as long as planned) the sitting is about
+  12-20 to 12-26**, and the owner's answers set it: the ruleset and token held to 12-26 move it to
+  12-28 or 12-29. They are settled this week (section 6).
+- **These dates start from V-02's merge on Sun 12-13.**
 - **Sensitivities** [estimate], each one change; the sittings are for W 3 / W 4 / B 3 / B 4 Rust.
   Dates are one run each; shifts in days are means of paired runs.
 
@@ -222,12 +228,13 @@ evening, in steps of a twelfth of a day [estimate]:
   | At most two orders per builder | +2.1 / +2.6 / +1.0 / +2.5 days |
   | Docker kept up all day from 12-21 | +2.6 / +2.6 / +1.2 / +1.8 days |
 
-  - The window rule decides more than the slot count: a fourth slot gains a day only when the
-    two-session rule is held at each cargo call.
-- **SQLite at the switch.** At the plan's rates its wiring misses 12-28 in most rows. At half the
-  rates it makes 12-28, but where the sitting then comes earlier, the model does not show whether
-  it merges before the last input. If the wiring misses its cut-off (section 1), the switch starts
-  on the file store, as decided.
+  - The window rule decides more than the slot count: at the plan's rates a fourth slot gains
+    about a day in every case in the table, but only under the planned window rule does it reach
+    the booked Thu 12-31.
+- **SQLite at the switch.** At the plan's rates its wiring misses 12-28 in most rows. With orders
+  half as long it makes 12-28, but where the sitting then comes earlier, the model does not show
+  whether it merges before the last input. If the wiring misses its cut-off (section 1), the switch
+  starts on the file store, as decided.
 - **Full v0** [estimate, by hand, not from the model above]: about early February with one Codex
   login, V-39 aside. Team accounts from about 01-04 to 01-09 (section 1) may bring it earlier. It
   is late February to early March if orders take half again as long.
@@ -248,15 +255,15 @@ evening, in steps of a twelfth of a day [estimate]:
   builder's build, a read's build, a text order's one build and conformance run, and the merge
   gate [reading]. Work starts "as the Mac supports them" (owner, 2026-12-13): while the load is
   under about 18 (one and a half times its 12 cores), at least 8 GB is available and swap does not
-  grow [reading]. The fourth slot opens once a measured day shows that room ("Yes, all four",
-  owner, 2026-12-13, of the Mac's levers). Every builder and read runs at `CARGO_BUILD_JOBS=4`
-  [default]. One merge gate runs at a time, never beside more than two other cargo sessions, so
-  its timings stay meaningful.
-- **Docker windows:** Docker runs while a containerization order needs it ("Yes, as needed",
-  owner, 2026-12-13), with at most two cargo sessions while it runs; a session past two waits at
-  its next cargo call [default]. The merge gate runs outside a window [default]. Docker is quit
-  when the window ends. Its settings never change, no login is ever mounted, and every container,
-  network and volume an order creates is removed (owner, 2026-12-13).
+  grow [reading]. The fourth slot opens once a measured day shows that room, one of the Mac's
+  levers ("Yes, all four", owner, 2026-12-13). Every builder and read runs at
+  `CARGO_BUILD_JOBS=4` [default]. One merge gate runs at a time, never beside more than two other
+  cargo sessions, so its timings stay meaningful.
+- **Docker windows** ("Yes, as needed", owner, 2026-12-13): Docker runs while a containerization
+  order needs it and is quit when the window ends. Its settings never change, no login is ever
+  mounted, every container, network and volume an order creates is removed, and at most two cargo
+  sessions run while it runs. A session past two waits at its next cargo call [default]. The
+  merge gate runs outside a window [default].
 - **Ranks:** containerization first, V-20a, V-20b and V-21 with the orders they wait on
   ("Prioritize containerization", owner, 2026-12-13), then the other switch inputs by their
   longest path to the switch.
@@ -306,14 +313,14 @@ evening, in steps of a twelfth of a day [estimate]:
   the bundle).
 - **Either**: a text order, given to whichever builder is free.
 - **Mechanical gaps:** a builder fixes, without stopping, a gap that the order's own maps or rules
-  already cover, a sort order, a tool's normalization or the interpreter. Each fix is logged in the
-  Record and checked at the reads. A real behavior difference, scope outside the order, or
-  direction still stops the builder ("Builders fix mechanical gaps", owner, 2026-12-13).
+  already cover, a sort order, a tool's normalization or the interpreter. Each fix is listed in the
+  order's pull request and checked at the reads. A real behavior difference, scope outside the
+  order, or direction still stops the builder ("Builders fix mechanical gaps", owner, 2026-12-13).
 
-**State (12-13 ~07:40 PST):** V-01 merged (#670, `a6bd8f79`); V-28 merged (#672, `76de9ef7`).
-V-02 is built and in its merge gate and reads (#673). V-11s-a is built and read, and joins after
-V-02. The briefs for V-03a, V-03t, V-04, V-04b, V-05, V-07, V-11, V-12 (with V-12p), V-20a and
-V-22a are written. Every other order is not started.
+**State (12-13, after V-02's merge):** V-01 merged (#670, `a6bd8f79`); V-28 merged (#672,
+`76de9ef7`); V-02 merged (#673, `1de6b9ba`); V-11s-a merged (#671, `42f4c371`). V-11, V-03a and
+V-04 are building. The briefs for V-03t, V-04b, V-05, V-07, V-12 (with V-12p), V-20a and V-22a
+are written. Every other order is not started.
 
 ### Before the switch
 
@@ -323,15 +330,15 @@ Rows marked **beside** are not switch inputs. Rows marked **may slip** may land 
 | ID | What it does | Builder | Size | Depends on | State |
 | --- | --- | --- | --- | --- | --- |
 | V-01a | The purge, in place: the tag; 777 files deleted; `engine/` renamed `conduitd/`; tools and the merge gate re-pointed; gitleaks required; CI trimmed | Codex | L | — | merged (#670) |
-| V-01b | `docs/decisions.md` (decisions in force), this plan and the root documents; stacked on V-01a, one merge once the merge gate passes and an independent review finds no blocking issue ("Merge after gate + review", owner, 2026-12-13); the owner reads the log afterwards, and anything wrong is fixed in a follow-up order | coordinator | M | V-01a | merged (#670) |
+| V-01b | `docs/decisions.md` (decisions in force), this plan and the root documents; stacked on V-01a, one merge once the merge gate passes and an independent review finds no blocking issue ("Merge after gate + review", owner, 2026-12-13); the owner reads the log afterward, and anything wrong is fixed in a follow-up order | coordinator | M | V-01a | merged (#670) |
 | V-28 | The fast merge gate: nextest with a checked-in configuration; tests chosen by reverse dependencies over one build; a cheaper freshness rebuild; JUnit times per gate record; `plan/` and its six slow test programs dropped | Codex | L | V-01 | merged (#672) |
-| V-02 | The glossary pass and the promise-ID map, one scripted, invertible change over spec, controller, cases and packages: object, controller, channel, system, `core`, the usage guard; "controller operation" and "hook"; the usage guard's `allow` and `hold`; the `modelAccount` wire names; the crate names (`conduit-controller`, `conduitd`); `secret.v1`; `secrets-file` and `secrets-keychain`; `CONDUIT_HOME`; the 81 movers renumbered; whole promises deleted; a check refusing any ID used at the tag; the renamed old suite must pass | Codex | L (2.0) | V-01; merges after V-28 | built; in its merge gate and reads (#673) |
+| V-02 | The glossary pass and the promise-ID map, one scripted, invertible change over spec, controller, cases and packages: object, controller, channel, system, `core`, the usage guard; "controller operation" and "hook"; the usage guard's `allow` and `hold`; the `modelAccount` wire names; the crate names (`conduit-controller`, `conduitd`); `secret.v1`; `secrets-file` and `secrets-keychain`; `CONDUIT_HOME`; the 81 movers renumbered; whole promises deleted; a check refusing any ID used at the tag; the renamed old suite must pass | Codex | L (2.0) | V-01; merges after V-28 | merged (#673) |
 | V-02b | The spec in its v0 format, a switch input ("YAML, reading view at switch", owner, 2026-12-13): the spec README, the ID rule, the reworded preservation test 9, `definitions.md`; a `title` on every promise; one area per file; the generated index and the Markdown reading view; the cross-reader test. Its scope, and whether it stays one order, are set after the promise audit with the owner | Claude | L (1.5) [estimate] | V-08b, V-08a, V-07, V-06, V-04b, V-03t | not started |
-| V-03a | The 450 core-tier cases retired after their harvest list; files unit tests read moved into crate fixtures; the register of promises with no case (`conformance/owed/`), its runner check on every merge, and its seeded rows ("Amend V-03a now", owner, 2026-12-13) | Codex | M (about 1.5 with the register) [estimate] | V-02; merges right after it | brief written |
+| V-03a | The 450 core-tier cases retired after their harvest list; files that unit tests read, moved into crate fixtures; the register of promises with no case (`conformance/owed/`), its runner check on every merge, and its seeded rows ("Amend V-03a now", owner, 2026-12-13) | Codex | M (about 1.5 with the register) [estimate] | V-02; merges right after it | building |
 | V-03 | The conformance runner adapted; until it lands, new cases are written but not run. **May slip** | Codex | L | V-03a | not started |
 | V-03b | The 242 language-tier cases on the new format. **May slip** | Codex | M | V-03, V-04 | not started |
 | V-03t | The register's names checks in `tools/set_names.py --check`: retired IDs since the tag, undefined citations in added lines, order names, the ratchet, rewrites under a kept ID; the rules that describe them | Codex | M (1.0) [estimate] | V-03a | brief written |
-| V-04 | Spec, the language base: `machine:`, `protocols:`, `isolation`, "placed" and "runs", a Type "offers"; the casing rule (kinds PascalCase, keys camelCase, values lowercase with hyphens); the breaking-change rule binding from the switch | Claude | L (1.5) | V-02 | brief written |
+| V-04 | Spec, the language base: `machine:`, `protocols:`, `isolation`, "placed" and "runs", a Type "offers"; the casing rule (kinds PascalCase, keys camelCase, values lowercase with hyphens); the breaking-change rule binding from the switch | Claude | L (1.5) | V-02 | building |
 | V-04b | Spec: what the purge's deletions of Pool entries, `remote` items and plan and apply's own rules leave behind, and the retired words V-04 does not reach (V-04's brief, Appendix C) | Claude | M | V-04 | brief written |
 | V-05 | Spec, Machines and Instances: the neighbors mark; isolated, shared or native; the restart rule; Instance IDs and states; the lease; the epoch, raised at the first start on a moved (imported) store; end causes (`endCause`, `endMessage`, `exitCode`, `signal`; `stopped` to `proxy-exited`); the trust domain generated at first start | Claude | L | V-02; merges after V-03a | brief written |
 | V-06 | Spec, Conduits and protocols: CEL `when:` and `rate:`; sampling and roots out of v0; reach, not flow, and the trifecta warning; the placer's Conduit to a Machine; a folder grant's end | Claude | L | V-04, V-05 | not started |
@@ -340,8 +347,8 @@ Rows marked **beside** are not switch inputs. Rows marked **may slip** may land 
 | V-07b | The request files' design rewrites (V-07's brief, Appendix C). **May slip** | Claude | L | V-07 | not started |
 | V-08a | Spec, interface I: `start-instance.v1`, the attach stream, conduitd's two roles | Claude | M | V-05 | not started |
 | V-08b | Spec, interface II: the client API; the owner-only socket; **confirmer keys: controller operations to enroll, list and revoke confirmers and to renew the recovery codes; recovery at the console; a confirmation challenge and its answer; every person-only act taking a confirmation**; long turns; the device code shown only to an admitted client | Claude | L | V-06, V-07 | not started |
-| V-11 | The workspace trimmed: `conduitd.yaml` (`role`, `identity`, `storeDirectory`, `secretsDirectory`); `conduitd controller init` on a new store, generating the trust domain (at least 128 random bits, kept in the store; `--trust-domain` dropped); the store behind a small interface; the new store marker and epoch; `conduitd run` | Codex | XL (2.5) | V-02 | brief written |
-| V-11s-a | The SQLite crate, on its own. **Beside** | Codex | L (2.0) | —; merges after V-02 | built and read; waits for V-02, then the join |
+| V-11 | The workspace trimmed: `conduitd.yaml` (`role`, `identity`, `storeDirectory`, `secretsDirectory`); `conduitd controller init` on a new store, generating the trust domain (at least 128 random bits, kept in the store; `--trust-domain` dropped); the store behind a small interface; the new store marker and epoch; `conduitd run` | Codex | XL (2.5) | V-02 | building |
+| V-11s-a | The SQLite crate, on its own. **Beside** | Codex | L (2.0) | —; merges after V-02 | merged (#671) |
 | V-11s-b | SQLite wired in; one suite on both stores; the default at the switch only if merged by its cut-off (section 1). **Beside** | Claude | M | V-11, V-11s-a | not started |
 | V-12 | Types and packages: `machine:` required; `protocols:`. The `login` key and the `remote` grammar's removal are V-12r's | Codex | L (2.0 with V-12p) | V-02, V-03a, V-04 | brief written |
 | V-12p | The kept packages' Types restated; merged with V-12 | Codex | M | V-04 | brief written (in V-12's) |
@@ -375,17 +382,18 @@ Rows marked **beside** are not switch inputs. Rows marked **may slip** may land 
 | V-34r | Research for V-34a: Claude Code's sign-in in a headless container with the code kept to the owner's screen; its refresh, in place or by rename; the hosts to allow and refuse; its telemetry switches; a version pin; a non-root user. Text, no slot. **Beside** | coordinator | S | — | not started |
 | V-34a | `agent-claude-code` on V-20c's shared wrapper crate; a Claude Code layer on V-21's base image; its container sign-in, the code shown only on the owner's screen. **Beside**: in the lowest ranks, pausing like the SQLite orders | Claude | M [estimate] | V-20c, V-21, V-34r | not started |
 
-Of these 51 orders, 40 are switch inputs, 6 may slip (V-03, V-03b, V-06p, V-07b, V-15, V-19) and 5
-run beside (V-11s-a, V-11s-b, V-20c, V-34r, V-34a). The SQLite orders, V-34a, V-15 and V-19 pause
-rather than hold a Rust slot. A beside order not merged at the sitting finishes as phase-0 work
-until V-30, then through the dogfood, as V-11s-b does.
+Of these 51 orders (V-01a and V-01b as one), 40 lead to the switch (V-29, the sitting, among
+them), 6 may slip (V-03, V-03b, V-06p, V-07b, V-15, V-19) and 5 run beside (V-11s-a, V-11s-b,
+V-20c, V-34r, V-34a). The SQLite orders, V-34a, V-15 and V-19 pause rather than hold a Rust slot. A
+beside order not merged at the sitting finishes as phase-0 work until V-30, then through the
+dogfood, as V-11s-b does.
 
 ### After the switch, inside v0
 
 | ID | What it does | Builder | Size | Depends on | State |
 | --- | --- | --- | --- | --- | --- |
 | V-11s-b | If the wiring missed its cut-off (section 1): it keeps the lowest rank, pauses through the sitting, finishes as phase-0 work until V-30, then through the dogfood. The dogfood's store is then recreated once on SQLite at a quiet point the owner picks, before the move [default] | Claude | M, started before | V-11, V-11s-a | not started |
-| V-39 | The cases still owed for behaviour already built (the register's rows that name it), and the promise text trim; split by promise family after the switch ("Add V-39 now", owner, 2026-12-13) | Codex | about 16 to 30 order-days in all, split [estimate] | V-29 | not started |
+| V-39 | The cases still owed for behavior already built (the register's rows that name it), and the promise text trim; split by promise family after the switch ("Add V-39 now", owner, 2026-12-13) | Codex | about 16 to 30 order-days in all, split [estimate] | V-29 | not started |
 | V-30 | `tracker` and `linear` reset; the first order through the dogfood, which ends phase 0 | Codex | M | V-29 | not started |
 | P-GW | The gateway probe: the loopback half on the agreed terms; the client half in containers | coordinator | S | — | not started |
 | V-31a | agentgateway, pinned, one per Instance, with its `ExtMcp` hook, aimed at the shared server gate; an unlisted tool hidden, and a call to it refused by name | Codex | M | V-30, P-GW | not started |
@@ -432,8 +440,8 @@ V-38.
 - **The core stack**, serial, because its orders write the same core files:
   V-01 → V-02 → V-04 → V-12 (with V-12p) → V-13 → V-14 → V-16a → V-17a → V-24 → V-29. V-16a
   merges after V-16b and V-26, which merge on their own.
-  - From V-02's merge it is 12.5 order-days. From Mon 12-14 it ends Mon 12-28 with no capacity
-    limit at all, so nothing but a shorter stack order brings the switch before Tue 12-29.
+  - From V-02's merge it is 12.5 order-days; begun Mon 12-14, as the model takes it, it ends Mon
+    12-28 with no capacity limit at all, so nothing but a shorter stack order brings the switch before Tue 12-29.
 - **The Docker branch:** V-05 → V-07 → V-20a → V-21 → V-22 → V-23 → V-24, 12.0 order-days from
   V-02's merge.
   - It also runs through V-11 → V-16b → V-22 (11.0) and through V-08a → V-26 → V-22.
@@ -472,6 +480,7 @@ Each step is done by hand until the order named retires it.
 | Docker windows: starting and quitting Docker Desktop around image builds and real-Docker tests; at most two cargo sessions while it runs, a session past two held by the coordinator's own wait at its next cargo call [default]; no merge gate in a window | coordinator | V-24 (`mac-docker` stays up) |
 | The walking skeleton's real-Docker test, run in a window | coordinator | V-24 |
 | Starting `conduitd` | coordinator | V-19 |
+| Keeping the Mac awake with `caffeinate` while work runs, stopped when the work stops ("Yes, while work runs", owner, 2026-12-13) | coordinator | V-19 |
 | Phase 0's hand steps run by the coordinator's own scripts, outside the repository | coordinator | allowed until the switch (owner, 2026-12-11); after it typed by hand [default], each until its order here |
 | Person-only acts in tests, under the owner's narrowed testing exception ("Narrow it", owner, 2026-12-13): before the switch the coordinator works only in test systems; in the owner's real system a typed `y` covers only test values and test secrets; real admissions and sign-ins stay the owner's | coordinator | V-18a and V-18k for real acts; the exception ends when the owner withdraws it |
 | Cleaning the test folders a full run leaks | coordinator | V-37f |
@@ -483,9 +492,9 @@ Each step is done by hand until the order named retires it.
 
 ## 5. After v0: the roadmap
 
-In rough order. The owner's own deferrals each have an entry in the decision log (D-64 to D-66).
-The timings of the rest come from their own decisions or are [default]; an accepted capability
-among them gets its own entry when it is deferred (D-02).
+In rough order. The owner's own deferrals each have an entry in the decision log (D-64 to D-66,
+D-75). The timings of the rest come from their own decisions or are [default]; an accepted
+capability among them gets its own entry when it is deferred (D-02).
 
 1. **Publication.** It comes after v0's gate, on the owner's judgment, into an organization.
 2. **Agents on cloud guests.** "Language in v0, Agents after" (owner, 2026-12-12).
@@ -501,7 +510,7 @@ among them gets its own entry when it is deferred (D-02).
 4. **Our own full MCP gateway.** agentgateway plus the gateway's guard is a stopgap. A study of
    agentgateway, for what to learn, comes with it [default].
    - The `remote` items come with the first hosted MCP server (D-49).
-   - Tool-definition pinning comes with the first hosted MCP server ("Defer", owner, 2026-12-13).
+   - Tool-definition pinning comes with the first hosted MCP server (D-75).
 5. **The peer build**, after the network stage: about 7 orders and about 10 order-days
    [estimate].
    - The peer spec with its cases.
@@ -528,8 +537,8 @@ among them gets its own entry when it is deferred (D-02).
     - Client tokens' expiry, with a fixed and an idle end (D-47).
     - Root's helper deprecated; until then it reads secrets only for testing (D-37).
 12. **v1.**
-    - Self-fencing, signed promotions, a witness and automatic failover ("extending this will be  a
-      large focus of v1", owner, 2026-12-11, said of epoch fencing).
+    - Self-fencing, signed promotions, a witness and automatic failover. Of epoch fencing the owner
+      said "extending this will be  a large focus of v1" (owner, 2026-12-11).
     - Duplicated controller stores, the owner's own idea.
     - The cap on turns per Conduit.
     - A typed state, and the long functions split.
@@ -548,7 +557,8 @@ Answers move into `docs/decisions.md`, and this plan changes to match. These gat
   week", owner, 2026-12-13). The ruleset and the token gate V-23's and V-24's merges and V-29, and
   at the measured pace they set the sitting (section 1). Until then the coordinator pushes every
   branch after gitleaks;
-- how the dogfood's store reaches SQLite if the wiring misses its cut-off (section 1): about 12-20;
+- how the dogfood's store reaches SQLite if the wiring misses its cut-off (section 1): due about
+  12-20;
 - the promise audit, and the compression of promises and decisions to their salient points, with
   the owner ("Let's audit now", owner, 2026-12-13): before V-02b's scope is set;
 - the new dogfood's own questions: settled this week ("This week", owner, 2026-12-13), before V-27

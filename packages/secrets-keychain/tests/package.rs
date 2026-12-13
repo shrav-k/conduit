@@ -2,6 +2,19 @@ use sha2::{Digest, Sha256};
 use std::{fs, io::Read, process::Command};
 #[test]
 fn deterministic_host_archive_metadata_and_digest() {
+    for document in include_str!("../contracts.yaml").split("\n---\n") {
+        if !document.contains("kind: Type\n") {
+            continue;
+        }
+        assert!(document.contains("  machine: {kinds: [computer], platforms: [darwin/arm64]}\n"));
+        if document.contains("  family: Resource\n") && document.contains("  offers:") {
+            if document.contains("core#secret.v1") {
+                assert!(!document.contains("  protocols:"));
+            } else {
+                assert!(document.contains("  protocols: {mcp: {}}\n"));
+            }
+        }
+    }
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
     let pack = || {
         let o = Command::new(env!("CARGO_BIN_EXE_package"))

@@ -1219,7 +1219,7 @@ mod tests {
         let ty = doc(
             "Type",
             "placed.v1",
-            json!({"spec":{"family":"Resource",
+            json!({"spec":{"family":"Resource","machine":"none",
                      "schema":{"type":"object","properties":{"setting":{"type":"string"}}}}}),
         );
         let template = doc(

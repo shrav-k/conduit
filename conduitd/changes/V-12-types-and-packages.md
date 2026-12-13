@@ -1,0 +1,3 @@
+- Changed: the controller requires `machine:` and `protocols:` as the spec says, and takes platforms from the Type (D-18, D-25).
+- Changed: archive installation records single or per-platform programs; placement and run selection use the Type's platforms (MAN-013, MCH-004).
+- Removed: label selectors (D-18).

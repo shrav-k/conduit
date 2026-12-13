@@ -5,10 +5,10 @@
 #   contract.v1             CTR-001 (the four top-level keys and no other; a name that has at
 #                           least one segment and then a version segment), OBJ-018, OBJ-020,
 #                           CTR-008 (the `spec` of a Schema contract is the schema itself)
-#   type-spec.v1            CTR-004 (`family` is required; `nodeSelector` is a label selector
-#                           under MCH-004; `records` may be given; a Type of the family Pool
+#   type-spec.v1            CTR-004 (`family` is required; CTR-017 to CTR-019 give the Machine
+#                           keys; `records` may be given; a Type of the family Pool
 #                           lists the core package's `pool-management.v1` under `offers`),
-#                           TPL-002 (a type is of one of the five families that have one),
+#                           TPL-002 (a type is of one of the families that have one),
 #                           LGN-001 (the closed signIn shape, account pointer and logins;
 #                           the Type lists `sign-in-hook.v1`, `model-account-hook.v1` and
 #                           `sign-out-hook.v1` under `requires`; `loginResource` holds
@@ -138,20 +138,22 @@ kind: Schema
 metadata:
   name: type-spec.v1
   description: >-
-    The `spec` of a Type contract. `family` is required. `schema`, `offers`, `requires`, `implementation`,
-    `controls`, `conditions`, `records`, `signIn` and `nodeSelector` may each be left out, and one that is left
-    out lists nothing. A type that states no `schema` puts no rule on the configuration of its objects,
-    and so lists no control. `nodeSelector` is a label selector that the labels of an object's node
-    must match. A Type of the family Pool lists the core package's capability `pool-management.v1`
-    under `offers`. A Type of family Fleet exists only in the core package and offers fleet-management.v1
-    (FLEET-001). `signIn` holds exactly a `modelAccount` pointer and requires the three core hooks
-    `sign-in-hook.v1`, `model-account-hook.v1` and `sign-out-hook.v1` under `requires` (LGN-001).
-    `toolsDirectory` holds exactly a `directory` pointer and is allowed only for family Agent
-    (CTR-014). `loginResource` holds exactly a required `place` pointer and is allowed only
-    for family Agent, never beside `signIn` (LGN-001).
-    `guard` holds exactly `levers` and `control` on a Resource stating `signIn` and
-    requiring `guard-hook.v1`, or exactly a non-empty unique `loginTypes` list on an
-    Agent stating `loginResource` (LGN-002).
+    The `spec` of a Type contract. `family` is required. `schema`, `offers`, `requires`,
+    `implementation`, `controls`, `conditions`, `records` and `signIn` may each be left out, and
+    one that is left out lists nothing. A type that states no `schema` puts no rule on the
+    configuration of its objects, and so lists no control. Agent and Resource Types require
+    `machine` (CTR-017); only Resource Types may state `protocols` (CTR-018). Machine Types
+    state `kind` and, for a kind that runs Instances, `platforms` and `isolation` (CTR-019). A
+    Type of the family Pool lists the core package's capability `pool-management.v1` under
+    `offers`. A Type of family Fleet exists only in the core package and offers
+    fleet-management.v1 (FLEET-001). `signIn` holds exactly a `modelAccount` pointer and
+    requires the three core hooks `sign-in-hook.v1`, `model-account-hook.v1` and
+    `sign-out-hook.v1` under `requires` (LGN-001). `toolsDirectory` holds exactly a `directory`
+    pointer and is allowed only for family Agent (CTR-014). `loginResource` holds exactly a
+    required `place` pointer and is allowed only for family Agent, never beside `signIn`
+    (LGN-001). `guard` holds exactly `levers` and `control` on a Resource stating `signIn` and
+    requiring `guard-hook.v1`, or exactly a non-empty unique `loginTypes` list on an Agent
+    stating `loginResource` (LGN-002).
 spec:
   type: object
   properties:
@@ -162,6 +164,37 @@ spec:
       - Resource
       - Pool
       - Fleet
+      - Machine
+    machine:
+      oneOf:
+      - const: none
+      - type: object
+        properties:
+          kinds:
+            type: array
+            items: {enum: [computer, container-host, vm, sandbox, printer, cloud]}
+            minItems: 1
+            uniqueItems: true
+          platforms: {$ref: '#/$defs/platforms'}
+        required: [kinds]
+        additionalProperties: false
+        dependentSchemas:
+          platforms:
+            properties:
+              kinds:
+                contains: {enum: [computer, container-host, vm, sandbox]}
+    protocols:
+      type: object
+      minProperties: 1
+      properties:
+        mcp: {type: object, additionalProperties: false}
+        filesystem: {type: object, additionalProperties: false}
+        git: {type: object, additionalProperties: false}
+        http: {type: object, additionalProperties: false}
+      additionalProperties: false
+    kind: {enum: [computer, container-host, vm, sandbox, printer, cloud]}
+    platforms: {$ref: '#/$defs/platforms'}
+    isolation: {enum: [none, container, vm]}
     schema:
       $ref: github.com/shrav-k/conduit/core#schema.v1
     offers:
@@ -188,8 +221,6 @@ spec:
           items: {$ref: github.com/shrav-k/conduit/core#sign-in-login.v1}
       required: [modelAccount, logins]
       additionalProperties: false
-    nodeSelector:
-      $ref: github.com/shrav-k/conduit/core#labels.v1
     conditions:
       type: array
       items:
@@ -242,6 +273,21 @@ spec:
   - family
   additionalProperties: false
   dependentSchemas:
+    machine:
+      properties:
+        family: {enum: [Agent, Resource]}
+    protocols:
+      properties:
+        family: {const: Resource}
+    kind:
+      properties:
+        family: {const: Machine}
+    platforms:
+      properties:
+        family: {const: Machine}
+    isolation:
+      properties:
+        family: {const: Machine}
     guard:
       anyOf:
       - required: [signIn, requires]
@@ -275,6 +321,28 @@ spec:
               const: github.com/shrav-k/conduit/core#model-account-hook.v1
           - contains:
               const: github.com/shrav-k/conduit/core#sign-out-hook.v1
+  allOf:
+  - if:
+      properties:
+        family: {enum: [Agent, Resource]}
+    then:
+      required: [machine]
+  - if:
+      properties:
+        family: {const: Machine}
+    then:
+      required: [kind]
+      propertyNames: {enum: [family, kind, platforms, isolation, schema]}
+      if:
+        properties:
+          kind: {enum: [computer, container-host, vm, sandbox]}
+      then:
+        required: [platforms, isolation]
+      else:
+        not:
+          anyOf:
+          - required: [platforms]
+          - required: [isolation]
   if:
     properties:
       family:
@@ -286,6 +354,12 @@ spec:
       offers:
         contains:
           const: github.com/shrav-k/conduit/core#pool-management.v1
+  $defs:
+    platforms:
+      type: array
+      items: {type: string, pattern: '^[a-z0-9]+/[a-z0-9]+$'}
+      minItems: 1
+      uniqueItems: true
 ---
 apiVersion: github.com/shrav-k/conduit/v0
 kind: Schema

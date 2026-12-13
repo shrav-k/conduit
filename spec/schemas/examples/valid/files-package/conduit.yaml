@@ -11,10 +11,6 @@
 # into the configuration (OBJ-016), which the type's schema requires where a template selects
 # the item (MAN-017).
 #
-# `files-server` and `legacy-reader` have label selectors with different values for one label,
-# so examples/invalid-by-rule/ can show the conflict (PLC-025). `directory.find.v1` is exported
-# and implemented by `files-server`.
-#
 # This file carries no change narrative; the reasons are in the records listed in spec/README.md, 'Where the reasons are'.
 
 apiVersion: github.com/shrav-k/conduit/v0
@@ -59,8 +55,6 @@ implementations:
       FILES_ROOT: /path
     supports:
       - '#rate-limit.v1'
-    nodeSelector:
-      kubernetes.io/os: linux
   # A server published to a registry, as one server.json Package, pinned by the SHA-256 of
   # its package file in `fileSha256`. Its named argument `--root` takes the object's
   # `/path`. A runtime provider that runs `npm` packages runs it (INST-003). The hash does not
@@ -83,9 +77,7 @@ implementations:
     packageArguments:
       --root: /path
   # A remote server that knows nothing of this specification, as one server.json Remote
-  # reached over Streamable HTTP. Its header `X-Directory` takes the object's `/path`. It
-  # reads the directories of Windows machines alone, so its label selector asks for them
-  # (MCH-004), and a template that selects it with `files-server` is rejected (PLC-025).
+  # reached over Streamable HTTP. Its header `X-Directory` takes the object's `/path`.
   legacy-reader:
     implements:
       - '#directory.read.v1'
@@ -97,8 +89,6 @@ implementations:
           isRequired: true
     headers:
       X-Directory: /path
-    nodeSelector:
-      kubernetes.io/os: windows
     plain: true
     tools:
       '#directory.read.v1': read_directory

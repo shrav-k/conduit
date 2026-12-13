@@ -1,0 +1,1 @@
+- Changed: every Type states `machine:`, and each non-provider Resource Type offering a capability states `protocols:` (D-18, D-25).

@@ -6,7 +6,8 @@
   "promises": [
     "CTR-017",
     "CTR-018",
-    "CTR-019"
+    "CTR-019",
+    "SUB-005"
   ],
   "title": "Agent and Resource Types state machine, Resource Types protocols, Machine Types kind and isolation",
   "profile": "first-build",
@@ -22,7 +23,9 @@
     "no-protocols-fixture": "no-protocols-fixture.json",
     "no-protocols-documents": "no-protocols-documents.json",
     "printer-isolation-fixture": "printer-isolation-fixture.json",
-    "printer-isolation-documents": "printer-isolation-documents.json"
+    "printer-isolation-documents": "printer-isolation-documents.json",
+    "no-machine-documents.json": "no-machine-documents.json",
+    "printer-isolation-documents.json": "printer-isolation-documents.json"
   },
   "steps": [
     {
@@ -43,25 +46,42 @@
     },
     {
       "input": {
-        "kind": "resolve-project",
-        "file": "no-machine-fixture"
+        "kind": "load",
+        "files": [
+          "no-machine-documents.json"
+        ]
       },
       "expect": {
-        "reply": {
-          "accepted": false,
-          "reason": "invalid",
-          "diagnostics": [
-            {
-              "ruleId": "CTR-017"
-            }
-          ]
-        },
-        "records": [],
-        "external_intents": [],
-        "required_promises": [
-          "CTR-017"
+        "accepted": false,
+        "diagnostics": [
+          {
+            "ruleId": "SUB-005",
+            "level": "error",
+            "locations": [
+              {
+                "logicalLocations": [
+                  {
+                    "fullyQualifiedName": "/spec"
+                  }
+                ]
+              }
+            ]
+          }
         ],
-        "stateUnchanged": true
+        "diagnostic_facts": [
+          {
+            "index": 0,
+            "message_contains": [
+              "type-spec.v1",
+              "machine"
+            ],
+            "keyword_location": true,
+            "keyword": "required",
+            "contract": "type-spec.v1",
+            "root_schema": "contract.v1",
+            "pointer": "/allOf/0/then/required"
+          }
+        ]
       }
     },
     {
@@ -89,25 +109,42 @@
     },
     {
       "input": {
-        "kind": "resolve-project",
-        "file": "printer-isolation-fixture"
+        "kind": "load",
+        "files": [
+          "printer-isolation-documents.json"
+        ]
       },
       "expect": {
-        "reply": {
-          "accepted": false,
-          "reason": "invalid",
-          "diagnostics": [
-            {
-              "ruleId": "CTR-019"
-            }
-          ]
-        },
-        "records": [],
-        "external_intents": [],
-        "required_promises": [
-          "CTR-019"
+        "accepted": false,
+        "diagnostics": [
+          {
+            "ruleId": "SUB-005",
+            "level": "error",
+            "locations": [
+              {
+                "logicalLocations": [
+                  {
+                    "fullyQualifiedName": "/spec"
+                  }
+                ]
+              }
+            ]
+          }
         ],
-        "stateUnchanged": true
+        "diagnostic_facts": [
+          {
+            "index": 0,
+            "message_contains": [
+              "type-spec.v1",
+              "isolation"
+            ],
+            "keyword_location": true,
+            "keyword": "not",
+            "contract": "type-spec.v1",
+            "root_schema": "contract.v1",
+            "pointer": "/allOf/1/then/else/not"
+          }
+        ]
       }
     }
   ]

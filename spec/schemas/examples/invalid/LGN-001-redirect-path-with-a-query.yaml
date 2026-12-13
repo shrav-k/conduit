@@ -9,6 +9,7 @@ metadata:
   name: signed-resource.v1
 spec:
   family: Resource
+  machine: {kinds: [computer, container-host], platforms: [darwin/arm64, linux/amd64, linux/arm64]}
   schema:
     type: object
     properties:

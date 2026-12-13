@@ -1,0 +1,34 @@
+[
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Operation",
+    "metadata": {
+      "name": "probe.v1"
+    },
+    "spec": {}
+  },
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Type",
+    "metadata": {
+      "name": "service.v1"
+    },
+    "spec": {
+      "family": "Resource",
+      "machine": {
+        "kinds": [
+          "container-host"
+        ],
+        "platforms": [
+          "darwin/arm64"
+        ]
+      },
+      "requires": [
+        "#probe.v1"
+      ],
+      "implementation": {
+        "#probe.v1": "#server"
+      }
+    }
+  }
+]

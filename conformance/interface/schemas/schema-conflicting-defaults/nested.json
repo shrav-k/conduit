@@ -19,6 +19,7 @@
       },
       "spec": {
         "family": "Resource",
+        "machine": "none",
         "schema": {
           "$defs": {
             "a": {
@@ -59,6 +60,7 @@
       },
       "spec": {
         "family": "Resource",
+        "machine": "none",
         "schema": {
           "$defs": {
             "a": {
@@ -103,6 +105,7 @@
       },
       "spec": {
         "family": "Resource",
+        "machine": "none",
         "schema": {
           "$defs": {
             "a": {
@@ -143,6 +146,7 @@
       },
       "spec": {
         "family": "Resource",
+        "machine": "none",
         "schema": {
           "$defs": {
             "a": {

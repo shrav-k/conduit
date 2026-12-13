@@ -21,7 +21,7 @@
     itself. Otherwise the controller asks the provider with `start-instance.v1`, giving the new
     Instance's ID (INST-012), the object's ID, the program, and the arguments and environment
     that the program's item takes from the object's configuration. The program is the one for
-    the Machine's platform where the object's Type lists platforms (MAN-010); one at a relative
+    the Machine's platform where the object's Type lists platforms (MAN-013); one at a relative
     path is started only on the controller's Machine, unless the item comes from an installed
     package's archive, and elsewhere the part ends failed, naming the item. Secrets and identity
     reach the Instance only by its launch message (SEC-025, IFC-057).

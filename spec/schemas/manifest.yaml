@@ -16,7 +16,7 @@
 #                           `command`, `package` and `remote`; a Package pinned by `fileSha256`,
 #                           or an `oci` one by a digest in its `identifier`; `environment` with
 #                           `command` or `package`, `packageArguments` with `package` and
-#                           `headers` with `remote`; `platforms` with `command`), PKG-019, PKG-020
+#                           `headers` with `remote`), PKG-019, PKG-020
 #                           (a plain item gives `tools` and no `supports`, and an item that is
 #                           not plain gives no
 #                           `tools`), OBJ-016, TPL-003, IFC-043 (an item that is not plain
@@ -130,7 +130,6 @@ spec:
               implements:
                 type: array
                 items: {$ref: github.com/shrav-k/conduit/core#selection.v1}
-              nodeSelector: {$ref: github.com/shrav-k/conduit/core#labels.v1}
             required: [implements]
             additionalProperties: false
       required: [apiVersion, address, version]
@@ -159,10 +158,10 @@ metadata:
     no `attributed`. Such an item reached by `remote` stands at an `https` URL, since the
     controller connects to no other, and names no `Authorization`, in any case of its letters, in
     `headers`, since the controller presents its own proof in that header.
-    `supports` and `nodeSelector`, a label selector, may each be left out. An item may list
-    `platforms` beside `command`, whose program must be a relative path under MAN-010. A template
-    is rejected where an item selected for it binds in `environment` a variable that `identity`
-    carries in `run.v1`, or where a `remote` item selected for it carries a secret, in a header
+    `supports` may be left out. An item states no platforms; a Type that selects it may list
+    them under `machine` (CTR-017). A template is rejected where an item selected for it binds
+    in `environment` a variable that `identity` carries in `run.v1`, or where a `remote` item
+    selected for it carries a secret, in a header
     or as the value of `get-secret.v1`, to an `http` URL that the controller does not accept for
     one, or stands at a loopback host that the controller does not accept; none is in this schema,
     since each needs the template.
@@ -174,11 +173,6 @@ spec:
       type: array
       items: {type: string, minLength: 1}
       minItems: 1
-    platforms:
-      type: array
-      items: {type: string, pattern: '^[a-z0-9]+/[a-z0-9]+$'}
-      minItems: 1
-      uniqueItems: true
     package: {$ref: github.com/shrav-k/conduit/core#server-package.v1}
     remote: {$ref: github.com/shrav-k/conduit/core#server-remote.v1}
     plain: {type: boolean}
@@ -197,7 +191,6 @@ spec:
       type: object
       propertyNames: {$ref: github.com/shrav-k/conduit/core#selection.v1}
       additionalProperties: {type: string, minLength: 1}
-    nodeSelector: {$ref: github.com/shrav-k/conduit/core#labels.v1}
     environment: {$ref: '#/$defs/bindings'}
     packageArguments: {$ref: '#/$defs/bindings'}
     headers: {$ref: '#/$defs/bindings'}
@@ -210,7 +203,6 @@ spec:
   dependentRequired:
     packageArguments: [package]
     headers: [remote]
-    platforms: [command]
   dependentSchemas:
     environment:
       not: {required: [remote]}

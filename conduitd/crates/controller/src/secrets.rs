@@ -75,7 +75,11 @@ fn run_selection<'a>(
     };
     let packaged = state
         .selected_package_item(object, selected)
-        .filter(|(_, item)| item.get("platforms").is_some());
+        .filter(|(_, item)| {
+            item["command"][0]
+                .as_str()
+                .is_some_and(crate::packages::relative_program)
+        });
     if packaged.is_none() && !crate::selected_relative_program(object, selected) {
         return Ok(RunSelection::V1);
     }
@@ -94,7 +98,7 @@ fn run_selection<'a>(
     };
     let Some((package, item)) = packaged else {
         return reject(
-            "only the controller's own runner runs a relative program that is not a package's item stating platforms",
+            "MAN-010: only the controller's own runner runs a relative program outside an installed package; name no `runtime`, or select an installed package's item",
         );
     };
     if !crate::registration::requires_operation(provider, &c.qualified("run.v2"), c)? {
@@ -103,29 +107,38 @@ fn run_selection<'a>(
         );
     }
     let node = access::object(state, &object["placement"]).ok_or("run node missing")?;
-    let platforms = item["platforms"]
-        .as_array()
-        .map(Vec::as_slice)
-        .unwrap_or_default();
+    let platforms = crate::object_machine_platforms(object, c)?;
     let pair = crate::platform_pair(&node["status"]["labels"]);
-    let Some(listed_pair) = pair
-        .as_ref()
-        .filter(|pair| platforms.iter().any(|platform| platform == *pair))
-    else {
-        let node_name = node["name"].as_str().unwrap_or("unknown");
-        return reject(&crate::platform_mismatch_message(
-            item_name,
-            node_name,
-            pair.as_deref(),
-            platforms,
+    if !platforms.is_empty()
+        && !pair
+            .as_ref()
+            .is_some_and(|p| platforms.iter().any(|listed| listed == p))
+    {
+        return reject(&format!(
+            "MCH-004: {}",
+            crate::platform_mismatch_message(
+                object["type"].as_str().unwrap_or("unknown Type"),
+                node["name"].as_str().unwrap_or("unknown"),
+                pair.as_deref(),
+                &platforms,
+            )
         ));
+    }
+    let program = if let Some(form) = package.programs.get(item_name) {
+        match form.path(
+            item_name,
+            node["name"].as_str().unwrap_or("unknown"),
+            pair.as_deref(),
+        ) {
+            Ok(path) => path,
+            Err(message) => return reject(&message),
+        }
+    } else {
+        item["command"][0].as_str().unwrap_or("").to_owned()
     };
-    let program = item["command"][0]
-        .as_str()
-        .ok_or("platform item has no program")?;
     Ok(RunSelection::V2 {
         item,
-        program: format!("platforms/{listed_pair}/{program}"),
+        program,
         digest: &package.package.digest,
     })
 }

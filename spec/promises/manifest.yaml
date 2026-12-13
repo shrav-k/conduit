@@ -169,53 +169,28 @@
   when: >-
     The keys of an implementation item are read.
   then: >-
-    `implements` is a list of selections of operations, and `supports` a list of selections of
-    requirements, each written as NAM-018 gives a selection. `command` is a list of one or more
-    strings: a program, then its arguments. `package` is one Package as the schema of the Model
-    Context Protocol Registry's server.json, version 2025-12-11, gives it, whose `transport` is
-    of the `type` `stdio` or `streamable-http`, and which is pinned: by its own `fileSha256`,
-    the SHA-256 of the package file in lowercase hexadecimal, or, where its `registryType` is
-    `oci`, by a digest in its `identifier`, written after the repository as `@sha256:` and the
-    hash in lowercase hexadecimal. `environment` is a map from the name of a variable to a JSON
-    Pointer into the object's configuration, the name being, for a `package` item, one that the
-    Package declares. `packageArguments` is a map from an argument that the Package declares in
-    its own `packageArguments`, named by its `name`, with its dashes, where it is a named
-    argument and by its `valueHint` where it is positional, to such a pointer. Where a `command`
-    item's program is a relative path and the Types that select it list platforms under
-    `machine`, the program for a pair `<os>/<arch>` is `platforms/<os>/<arch>/` followed by that
-    path; where they list none, it is that path, one executable for every platform (CTR-017).
-    `plain` is a boolean. `keyed` and `attributed` are the lists of PKG-020. `tools` is the map
-    of PKG-020, and each of its values is a non-empty string.
+    `implements` lists operations and `supports` lists requirements, as NAM-018 selections.
+    `command` is a non-empty list of strings: a program and its arguments. `package` is a
+    Package from MCP Registry server.json version 2025-12-11, with `stdio` or `streamable-http`
+    transport, pinned by `fileSha256`, the package file's SHA-256 in lowercase hexadecimal, or
+    for `oci`, by `@sha256:` and a lowercase hexadecimal hash in `identifier`. `environment`
+    maps variable names to configuration pointers; for a `package` item, the Package declares
+    each name. `packageArguments` maps a declared Package argument, by its `name`, dashes
+    included, or positional `valueHint`, to one pointer; each key names exactly one argument,
+    with no fixed `value`. It occurs only with `package` and binds no `runtimeArguments` or
+    variable inside an argument's value. `plain` is boolean, with absent meaning false; `keyed`,
+    `attributed` and `tools` follow PKG-020, with non-empty tool names. A relative command holds
+    `/` and does not start with `/`; it is resolved against the manifest directory, and one in a
+    manifest handed over without a directory (MAN-006) is rejected. It is one program at that
+    path, or one per Type platform at `platforms/<os>/<arch>/` followed by that path. An item
+    whose selecting Types differ in whether they list platforms is rejected, naming the item and
+    the Types. A bare command is found as the runtime provider that starts it finds programs.
+    Only the controller's own runner runs a relative program outside an installed package.
   observable: >-
-    A `command` written as one string, a `package` whose `transport` is `sse`, one of any
-    `registryType` but `oci` that states no `fileSha256`, an `oci` one whose `identifier` holds
-    no digest, and a name in `environment` that the Package does not declare, are each rejected
-    with a diagnostic naming the item. So is a key of `packageArguments` that names no argument
-    of the Package's `packageArguments`, that names more than one, or that names one that states
-    a fixed `value`, which server.json says should not be configurable by end users, and so is
-    an item that states `packageArguments` beside anything but `package`. A key of
-    `packageArguments` is the name by which server.json refers to an argument from a Package's
-    transport URL, and a variable inside an argument's `value` is not bound by the map. No key
-    binds the Package's `runtimeArguments`, which go to the runtime command, such as `npx` or
-    `docker`, and so are the runtime provider's, under INST-003. The item states its artifact's
-    hash once, in the Package, as server.json writes it. The hash of a package file does not pin
-    what its registry resolves for the package's dependencies, and a `command` pins nothing.
-    `plain: false` means the same as leaving `plain` out. A program given as a relative path is
-    taken from the directory the manifest was read from, which for a package is the root of its
-    archive, and only the controller's own runner runs it, under INST-001, unless its item is a
-    package's, so a server meant to run on another Machine is a package's item or is published
-    as a `package` item, pinned as above. An item whose selecting Types differ in whether they
-    list platforms is rejected, with a diagnostic naming the item and the Types. Where the
-    manifest was handed over without a
-    directory, as MAN-006 describes, an item whose program is a relative path is rejected. A
-    program is a relative path where it holds a `/` and does not begin with one; one that holds
-    no `/` is a name and not a path, and is found as the one who starts it finds programs. The
-    runtime provider runs a `command` or `package` item, under INST-001: one other than the
-    controller's own runner is reached over Streamable HTTP, under IFC-017, so it runs a
-    `package` whose transport is `stdio` only by bridging it behind its gate, under IFC-059, and
-    otherwise ends the run failed, under INST-003. Which places a pointer may name is MAN-017,
-    and which names `environment` may not bind is MAN-018. What a pointer to a place that
-    `secret-reference.v1` governs yields is SEC-010.
+    An invalid value is rejected, naming the item and key. A per-platform archive is checked
+    under MAN-013. Package pins cover the artifact, not its dependencies; a command pins no
+    artifact. Runtime-provider transport is governed by INST-003 and IFC-059; binding places and
+    reserved names by MAN-017 and MAN-018, and secret values by SEC-010.
 
 - id: MAN-011
   layer: language
@@ -279,20 +254,18 @@
   when: >-
     A package's archive is read.
   then: >-
-    The manifest lies at the root of the archive, with no directory around it, and the
-    package's documents lie beside it, as MAN-011 states. For each implementation item of its
-    manifest whose program is a relative path, where a Type of the package that selects the
-    item lists platforms under `machine` (CTR-017), it holds the executable for each listed pair,
-    at the path MAN-010 gives, as a regular file whose owner may execute it.
+    The manifest lies at the archive root and the package's documents beside it (MAN-011). A
+    relative command has the single form where a regular file stands at its path; otherwise it
+    has the per-platform form where a regular file stands at some `platforms/<os>/<arch>/`
+    followed by that path. In the per-platform form, every pair listed by a selecting Type has a
+    regular file whose owner may execute it there. An item in the per-platform form selected by
+    a Type that lists no platforms is rejected, naming the item and the Type. Installation
+    records the program form and rejects an archive missing its root manifest or any required
+    per-platform executable.
   observable: >-
-    An archive whose root holds no manifest, or holds one only inside a directory, is rejected
-    when the package is installed, with a diagnostic naming the archive. Unpacking the archive
-    into an empty directory gives the project's directory as it was published. An archive
-    that lacks one is rejected when the package is installed, with a diagnostic naming the
-    item, the pair and the path. The digest of PKG-004, taken over the archive as distributed
-    (PKG-022), fixes every such program, so one address and version has one digest whichever
-    Machine runs it (PKG-025). What the archive file itself must be is PKG-022, and which reason
-    the installation reports is PKG-023.
+    The diagnostic names the archive and, for a program, the item, pair and path. Unpacking the
+    archive into an empty directory gives the project's directory as it was published. The
+    distributed archive digest covers all its programs (PKG-004, PKG-022).
 
 - id: MAN-014
   layer: language

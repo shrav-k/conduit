@@ -1,6 +1,51 @@
 {
   "promises": [
     {
+      "id": "CTR-001",
+      "kind": "uncased",
+      "reason": "Strict-loader document/reader acceptance and rejection are workspace tests, including spec/schemas/examples; not yet ported individually to a portable case for this promise. Re-pointed by V-12, which wrote no case for it; owed after the switch (item 105)."
+    },
+    {
+      "id": "CTR-002",
+      "kind": "uncased",
+      "reason": "Strict-loader document/reader acceptance and rejection are workspace tests, including spec/schemas/examples; not yet ported individually to a portable case for this promise. Re-pointed by V-12, which wrote no case for it; owed after the switch (item 105)."
+    },
+    {
+      "id": "CTR-003",
+      "kind": "uncased",
+      "reason": "Capability-member resolution is exercised by S1, but no case rejects a capability listing another package's reserved operation; add it. Re-pointed by V-12, which wrote no case for it; owed after the switch (item 105)."
+    },
+    {
+      "id": "CTR-004",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: registration-type-no-schema. Re-pointed by V-12, which wrote no case for it; owed after the switch (item 105)."
+    },
+    {
+      "id": "CTR-005",
+      "kind": "unbuilt",
+      "reason": "No case cited it before V-03a, and no reason in the retired S1 inventory or code `ruleId` shows it built; build it or show it built, and write a case of its `then`. No planned order before v0 builds the full Requirement contract/filter behavior; V-39 retains this unbuilt debt."
+    },
+    {
+      "id": "CTR-007",
+      "kind": "uncased",
+      "reason": "No dedicated portable package variant gives two capability members one export name. This negative boundary remains coverage debt, not a language ambiguity. Re-pointed by V-12, which wrote no case for it; owed after the switch (item 105)."
+    },
+    {
+      "id": "CTR-008",
+      "kind": "uncased",
+      "reason": "E05 evaluates Schema spec values, but no isolated case asserts the entire-spec rule against an incorrectly unwrapped spec. Add this distinction. Re-pointed by V-12, which wrote no case for it; owed after the switch (item 105)."
+    },
+    {
+      "id": "CTR-009",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: access-reserved-package-operation. Re-pointed by V-12, which wrote no case for it; owed after the switch (item 105)."
+    },
+    {
+      "id": "CTR-012",
+      "kind": "uncased",
+      "reason": "Strict-loader document/reader acceptance and rejection are workspace tests, including spec/schemas/examples; not yet ported individually to a portable case for this promise. Re-pointed by V-12, which wrote no case for it; owed after the switch (item 105)."
+    },
+    {
       "id": "FLEET-001",
       "kind": "uncased",
       "reason": "Its cases were retired by V-03a: access-fixed-kind-references, fleet-object."
@@ -176,6 +221,86 @@
       "reason": "Its cases were retired by V-03a: secret-reads-retire-run, secret-reads-retire-unavailable."
     },
     {
+      "id": "MAN-002",
+      "kind": "uncased",
+      "reason": "Strict-loader document/reader acceptance and rejection are workspace tests, including spec/schemas/examples; not yet ported individually to a portable case for this promise. Re-pointed by V-12, which wrote no case for it; owed after the switch (item 105)."
+    },
+    {
+      "id": "MAN-004",
+      "kind": "uncased",
+      "reason": "Strict-loader document/reader acceptance and rejection are workspace tests, including spec/schemas/examples; not yet ported individually to a portable case for this promise. Re-pointed by V-12, which wrote no case for it; owed after the switch (item 105)."
+    },
+    {
+      "id": "MAN-005",
+      "kind": "uncased",
+      "reason": "Strict-loader document/reader acceptance and rejection are workspace tests, including spec/schemas/examples; not yet ported individually to a portable case for this promise. Re-pointed by V-12, which wrote no case for it; owed after the switch (item 105)."
+    },
+    {
+      "id": "MAN-012",
+      "kind": "uncased",
+      "reason": "S1 selects the built-in controller item; no portable vector independently contrasts it with a user item trying to supply controller command/package/remote/supports fields. Add that boundary. Re-pointed by V-12, which wrote no case for it; owed after the switch (item 105)."
+    },
+    {
+      "id": "NAM-001",
+      "kind": "uncased",
+      "reason": "Strict-loader document/reader acceptance and rejection are workspace tests, including spec/schemas/examples; not yet ported individually to a portable case for this promise. Re-pointed by V-12, which wrote no case for it; owed after the switch (item 105)."
+    },
+    {
+      "id": "NAM-002",
+      "kind": "uncased",
+      "reason": "Strict-loader document/reader acceptance and rejection are workspace tests, including spec/schemas/examples; not yet ported individually to a portable case for this promise. Re-pointed by V-12, which wrote no case for it; owed after the switch (item 105)."
+    },
+    {
+      "id": "NAM-003",
+      "kind": "uncased",
+      "reason": "Bare local names occur throughout registration, but no portable case contrasts a missing bare local name with a same-named package export. Add that isolation check. Re-pointed by V-12, which wrote no case for it; owed after the switch (item 105)."
+    },
+    {
+      "id": "NAM-004",
+      "kind": "uncased",
+      "reason": "Strict-loader document/reader acceptance and rejection are workspace tests, including spec/schemas/examples; not yet ported individually to a portable case for this promise. Re-pointed by V-12, which wrote no case for it; owed after the switch (item 105)."
+    },
+    {
+      "id": "NAM-005",
+      "kind": "uncased",
+      "reason": "Strict-loader document/reader acceptance and rejection are workspace tests, including spec/schemas/examples; not yet ported individually to a portable case for this promise. Re-pointed by V-12, which wrote no case for it; owed after the switch (item 105)."
+    },
+    {
+      "id": "NAM-006",
+      "kind": "uncased",
+      "reason": "Strict-loader document/reader acceptance and rejection are workspace tests, including spec/schemas/examples; not yet ported individually to a portable case for this promise. Re-pointed by V-12, which wrote no case for it; owed after the switch (item 105)."
+    },
+    {
+      "id": "NAM-010",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: registration-frozen-template, registration-retained-package-build-metadata, registration-retained-package-missing. Re-pointed by V-12, which wrote no case for it; owed after the switch (item 105)."
+    },
+    {
+      "id": "NAM-011",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: change-t5. Re-pointed by V-12, which wrote no case for it; owed after the switch (item 105)."
+    },
+    {
+      "id": "NAM-012",
+      "kind": "unbuilt",
+      "reason": "Snapshot resolution and archive installation do not fetch; the explicit source-fetch dispatch and authorization of install.v1 are not implemented. The owing order must complete that path. Re-pointed by V-12 to V-39 as named at dispatch; kind retained."
+    },
+    {
+      "id": "NAM-015",
+      "kind": "uncased",
+      "reason": "No dedicated portable pair registers or installs two compatibility-versioned contract export names together. Add one. Re-pointed by V-12, which wrote no case for it; owed after the switch (item 105)."
+    },
+    {
+      "id": "NAM-017",
+      "kind": "uncased",
+      "reason": "S1 uses one package release. A different-release consumer/target open pair has no vector; add it before claiming release-skew conformance. Re-pointed by V-12, which wrote no case for it; owed after the switch (item 105)."
+    },
+    {
+      "id": "NAM-026",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: access-capability-skew. Re-pointed by V-12, which wrote no case for it; owed after the switch (item 105)."
+    },
+    {
       "id": "OBJ-001",
       "kind": "uncased",
       "reason": "Its cases were retired by V-03a: conduit-as-invalid. Strict-loader document/reader acceptance and rejection are workspace tests, including spec/schemas/examples; not yet ported individually to a portable case for this promise."
@@ -269,6 +394,11 @@
       "id": "OBJ-023",
       "kind": "uncased",
       "reason": "Its cases were retired by V-03a: fleet-names, registration-replacement-checks, registration-value-resource-checks. Registration rejection is covered under SUB-003 and specific rule IDs, but no vector isolates every invalid-versus-name-conflict diagnostic envelope. Add that complete matrix."
+    },
+    {
+      "id": "OBJ-024",
+      "kind": "not-observable",
+      "reason": "The runner and loader read spec/names.yaml on every run; tools/set_names.py --check audits spelling. There is no portable name-assignment mutation vector. Re-pointed by V-12 to V-39 as named at dispatch; kind retained."
     },
     {
       "id": "OBJ-025",
@@ -429,6 +559,31 @@
       "id": "OPS-037",
       "kind": "uncased",
       "reason": "Its cases were retired by V-03a: requests-stop-grace-period-ends, requests-stop-takes-no-new-request."
+    },
+    {
+      "id": "PKG-007",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: registration-reached-package-inspected, registration-retained-package-build-metadata, registration-retained-package-missing. Re-pointed by V-12, which wrote no case for it; owed after the switch (item 105)."
+    },
+    {
+      "id": "PKG-016",
+      "kind": "unbuilt",
+      "reason": "No case cited it before V-03a, and no reason in the retired S1 inventory or code `ruleId` shows it built; build it or show it built, and write a case of its `then`. No planned order before v0 builds the general implementation object-independence guarantee; V-39 retains this unbuilt debt."
+    },
+    {
+      "id": "PKG-019",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: registration-placement-platforms. The S1 trace V-03a retired asserted the selected item and plain operation mapping, but not every malformed implements/binding combination. Add a dedicated complete guard pair. Re-pointed by V-12, which wrote no case for it; owed after the switch (item 105)."
+    },
+    {
+      "id": "PKG-030",
+      "kind": "uncased",
+      "reason": "No case cited it before V-03a, though code cites it as a `ruleId`; a case of its `then` is owed. Re-pointed by V-12, which wrote no case for it; owed after the switch (item 105)."
+    },
+    {
+      "id": "PKG-032",
+      "kind": "unbuilt",
+      "reason": "No case cited it before V-03a, and no reason in the retired S1 inventory or code `ruleId` shows it built; build it or show it built, and write a case of its `then`. No planned order before v0 explicitly builds serialized concurrent package installation; V-39 retains this unbuilt debt."
     },
     {
       "id": "PND-001",
@@ -649,6 +804,26 @@
       "id": "SUB-009",
       "kind": "uncased",
       "reason": "Its cases were retired by V-03a: change-t4, records-replace."
+    },
+    {
+      "id": "TPL-001",
+      "kind": "uncased",
+      "reason": "Strict-loader document/reader acceptance and rejection are workspace tests, including spec/schemas/examples; not yet ported individually to a portable case for this promise. Re-pointed by V-12, which wrote no case for it; owed after the switch (item 105)."
+    },
+    {
+      "id": "TPL-003",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: registration-implementation-controller. Re-pointed by V-12, which wrote no case for it; owed after the switch (item 105)."
+    },
+    {
+      "id": "TPL-005",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: registration-agent-v2-account-hook-missing, registration-implementation-wrong-operation. Re-pointed by V-12, which wrote no case for it; owed after the switch (item 105)."
+    },
+    {
+      "id": "TPL-019",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: registration-implementation-two-runs, registration-live-agents. Re-pointed by V-12, which wrote no case for it; owed after the switch (item 105)."
     },
     {
       "id": "TPL-101",

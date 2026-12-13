@@ -10,8 +10,8 @@
 # with `oneOf` at the root of its `inputSchema`, saying which of two inputs is given; an
 # input with a `default`, which the controller fills in where the input is not supplied
 # (OPS-026); a watch ID that the implementation returns and accepts as a string; a control, whose `changes` maps its input to the setting that input
-# sets and whose `inputSchema` requires `revision` alone (CTR-006); a Type with a label
-# selector as its `nodeSelector`, a default implementation and `records` (CTR-004); and a
+# sets and whose `inputSchema` requires `revision` alone (CTR-006); a Type stating `machine`
+# and `protocols`, a default implementation and `records` (CTR-004, CTR-017, CTR-018); and a
 # Requirement, which a Conduit applies as a filter (CTR-005).
 # `directory.find.v1` is not a control; its `inputSchema` holds `oneOf` beside `type: object`
 # (CTR-012). Operation contracts state no default implementation; `local-directory.v1` states it.
@@ -197,6 +197,8 @@ metadata:
   description: A directory on the machine of its node.
 spec:
   family: Resource
+  machine: {kinds: [computer], platforms: [darwin/arm64, linux/amd64, linux/arm64]}
+  protocols: {mcp: {}}
   schema:
     type: object
     properties:
@@ -232,10 +234,6 @@ spec:
     '#set-read-limit.v1': '#files-server'
   controls:
     - '#set-read-limit.v1'
-  # A label selector (MCH-004): an object is placed only on a node whose machine is
-  # reported with this label and value, and `files-server` asks for the same (PLC-025).
-  nodeSelector:
-    kubernetes.io/os: linux
   conditions: [watching]
   # The records about a directory keep the inputs of its operations and not their outputs
   # (REC-002).

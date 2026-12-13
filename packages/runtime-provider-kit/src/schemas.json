@@ -33,9 +33,6 @@
         ],
         "packageArguments": [
           "package"
-        ],
-        "platforms": [
-          "command"
         ]
       },
       "dependentSchemas": {
@@ -175,9 +172,6 @@
           "type": "array",
           "uniqueItems": true
         },
-        "nodeSelector": {
-          "$ref": "#/$defs/labels.v1"
-        },
         "package": {
           "$ref": "#/$defs/server-package.v1"
         },
@@ -186,15 +180,6 @@
         },
         "plain": {
           "type": "boolean"
-        },
-        "platforms": {
-          "items": {
-            "pattern": "^[a-z0-9]+/[a-z0-9]+$",
-            "type": "string"
-          },
-          "minItems": 1,
-          "type": "array",
-          "uniqueItems": true
         },
         "remote": {
           "$ref": "#/$defs/server-remote.v1"
@@ -475,7 +460,7 @@
                   "const": "streamable-http"
                 },
                 "url": {
-                  "pattern": "^https?://[^\t\n\u000b\f\r    -     　﻿]+$",
+                  "pattern": "^https?://[^\t\n\u000b\f\r \u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]+$",
                   "type": "string"
                 }
               },
@@ -578,7 +563,7 @@
         },
         "url": {
           "format": "uri",
-          "pattern": "^https?://[^\t\n\u000b\f\r    -     　﻿]+$",
+          "pattern": "^https?://[^\t\n\u000b\f\r \u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]+$",
           "type": "string"
         },
         "variables": {
@@ -599,9 +584,6 @@
     "inspect-run.v1": {
       "inputSchema": {
         "properties": {
-          "object": {
-            "$ref": "#/$defs/id.v1"
-          },
           "machine": {
             "properties": {
               "hostname": {
@@ -617,6 +599,9 @@
               "labels"
             ],
             "type": "object"
+          },
+          "object": {
+            "$ref": "#/$defs/id.v1"
           }
         },
         "required": [
@@ -718,9 +703,6 @@
             ],
             "type": "object"
           },
-          "object": {
-            "$ref": "#/$defs/id.v1"
-          },
           "item": {
             "$ref": "#/$defs/implementation-item.v1"
           },
@@ -739,6 +721,9 @@
               "labels"
             ],
             "type": "object"
+          },
+          "object": {
+            "$ref": "#/$defs/id.v1"
           },
           "packageArguments": {
             "additionalProperties": {
@@ -884,9 +869,6 @@
             ],
             "type": "object"
           },
-          "object": {
-            "$ref": "#/$defs/id.v1"
-          },
           "item": {
             "$ref": "#/$defs/implementation-item.v1"
           },
@@ -905,6 +887,9 @@
               "labels"
             ],
             "type": "object"
+          },
+          "object": {
+            "$ref": "#/$defs/id.v1"
           },
           "packageArguments": {
             "additionalProperties": {
@@ -960,9 +945,6 @@
     "stop.v1": {
       "inputSchema": {
         "properties": {
-          "object": {
-            "$ref": "#/$defs/id.v1"
-          },
           "machine": {
             "properties": {
               "hostname": {
@@ -978,6 +960,9 @@
               "labels"
             ],
             "type": "object"
+          },
+          "object": {
+            "$ref": "#/$defs/id.v1"
           }
         },
         "required": [

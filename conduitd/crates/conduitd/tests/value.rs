@@ -124,7 +124,7 @@ async fn worker(controller: &Controller, source: &str) -> Value {
         "manifest":{"apiVersion":API,"address":"example.org/conformance/value-cli-worker"},
         "documents":[
             {"apiVersion":API,"kind":"Type","metadata":{"name":"worker.v1"},"spec":{
-                "family":"Resource","schema":{"type":"object","properties":{"account":{"type":"string"}},
+                "family":"Resource","machine":"none","schema":{"type":"object","properties":{"account":{"type":"string"}},
                 "required":["account"],"additionalProperties":false}
             }},
             {"apiVersion":API,"kind":"Resource","metadata":{"name":"worker-t"},"spec":{

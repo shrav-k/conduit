@@ -1775,6 +1775,7 @@ fn invoke_inner(
                     .map(|p| crate::archives::InstalledPackage {
                         package: p.package.clone(),
                         files: Default::default(),
+                        programs: p.programs.clone(),
                     })
                     .collect(),
                 preinstalled_snapshots: t.state.preinstalled_snapshots.clone(),
@@ -1879,6 +1880,7 @@ fn invoke_inner(
                     .map(|p| crate::archives::InstalledPackage {
                         package: p.package.clone(),
                         files: Default::default(),
+                        programs: p.programs.clone(),
                     })
                     .collect(),
                 ..State::default()

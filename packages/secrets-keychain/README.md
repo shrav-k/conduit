@@ -43,6 +43,9 @@ that extension and the controller's request metadata. A nonempty filter list ret
 `unavailable` with the first restriction before opening a file. The controller supplies
 authorization, delivery, and recording.
 
+Every Type states `machine` with kind `computer` and platforms `darwin/arm64`.
+The secret provider Type has no `protocols` (CTR-016).
+
 ## D15 inventory
 
 | Field | Status and evidence |

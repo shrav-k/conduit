@@ -33,6 +33,7 @@ fn with_read(mut project: packages::Project) -> packages::Project {
         .find(|doc| doc["metadata"]["name"] == "login-holder.v1")
         .unwrap();
     login_type["spec"]["offers"] = json!(["#reading.v1"]);
+    login_type["spec"]["protocols"] = json!({"mcp":{}});
     login_type["spec"]["implementation"]["#limits.v1"] = json!("#resource");
 
     project.documents.extend([
@@ -41,7 +42,7 @@ fn with_read(mut project: packages::Project) -> packages::Project {
         json!({"apiVersion":api,"kind":"Capability","metadata":{"name":"reading.v1"},
                "spec":{"operations":["#limits.v1"]}}),
         json!({"apiVersion":api,"kind":"Type","metadata":{"name":"ordinary.v1"},
-               "spec":{"family":"Resource","schema":{"type":"object"},"offers":["#reading.v1"],
+               "spec":{"family":"Resource","machine":{"kinds":["computer"],"platforms":["darwin/arm64","linux/amd64","linux/arm64"]},"protocols":{"mcp":{}},"schema":{"type":"object"},"offers":["#reading.v1"],
                        "implementation":{"#limits.v1":"#reader"}}}),
         json!({"apiVersion":api,"kind":"Resource","metadata":{"name":"ordinary-t"},
                "spec":{"type":"#ordinary.v1","config":{}}}),

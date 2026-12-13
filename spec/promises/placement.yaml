@@ -1,7 +1,6 @@
 # Placement: where an Agent or Resource runs.
-# A node represents an admitted machine (MCH-018), or local at first start. A type or an
-# implementation selects a node by the labels fixed when the node is made (ENR-010),
-# as a Kubernetes `nodeSelector` does.
+# A node represents an admitted machine (MCH-018), or local at first start.
+# Platforms come from the Type (CTR-017); placement checks the fixed pair (MCH-004, ENR-010).
 # Standing: draft specification; see spec/README.md for status and coverage.
 #
 # This file carries no change narrative; the reasons are in the records listed in spec/README.md, 'Where the reasons are'.
@@ -17,19 +16,13 @@
     Where no item that is run is selected for it, its placement is `local`, and no machine
     provider is asked. Otherwise its placement is the node that represents the machine that the
     machine provider names for it under PRV-015; where no machine provider exists that is not
-    retired, the controller's own machine provider serves under MCH-020, and that node is `local`.
+    retired, the controller's own machine provider serves under MCH-020, and that node is
+    `local`.
   observable: >-
-    The resolved object holds that node's ID. A Resource whose type offers
-    `runtime-provider.v1`, `machine-provider.v1` or `package-source.v1` is placed on `local`
-    under MCH-019, and no machine provider is asked. A retired node is never chosen: a
-    node represents a machine only until it is retired, under PLC-026. The placement is
-    chosen once, when the object is instantiated, and never changes, under MCH-005. An
-    object for which no item that is run is selected, such as one reached only by `remote`, or
-    an Agent that a client drives from another machine under IFC-042, runs nothing on any
-    machine, so it is placed where the controller is, as a provider is under MCH-019, and a machine
-    reported unreachable or gone makes it neither unavailable nor retired, under MCH-011 and
-    PLC-024; MCH-004 checks no label of its type or its items against `local`, since a
-    `nodeSelector` says where a workload runs and nothing of it runs.
+    The resolved object holds the placement's ID. A provider's placement follows MCH-019;
+    retired placements are excluded under PLC-026. Placement is fixed under MCH-005. An object
+    selecting no program runs nothing, and a Machine reported unreachable or gone makes it
+    neither unavailable nor retired (MCH-011, PLC-024).
 
 - id: PLC-008
   layer: language
@@ -117,21 +110,6 @@
     Resource is retired by a report. A further retirement of an object left on the node
     dispatches no retire hook and asks for no run, under MCH-012.
 
-- id: PLC-025
-  layer: language
-  level: must
-  when: >-
-    A template is registered whose selected implementations, by its `implementation` map or by
-    default, include an item whose `nodeSelector` names a label that the `nodeSelector` of the
-    template's type, or of another item that it selects, names with another value.
-  then: >-
-    The template is rejected: the label selectors of a type and of the items its template
-    selects agree on every label that two of them name.
-  observable: >-
-    Resolving returns a diagnostic naming the item, the type or the other item, and the label.
-    Where they agree, the selectors apply together under MCH-004, as Kubernetes merges the
-    `scheduling.nodeSelector` of a RuntimeClass with a Pod's and rejects a Pod for which both
-    name one label with different values.
 
 - id: PLC-026
   layer: convention

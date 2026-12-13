@@ -28,6 +28,7 @@ metadata:
     integration is untested here. README.md records the inventory and test evidence.
 spec:
   family: Resource
+  machine: {kinds: [computer], platforms: [darwin/arm64, linux/amd64, linux/arm64]}
   offers: [github.com/shrav-k/conduit/core#secret.v1]
   implementation:
     github.com/shrav-k/conduit/core#get-secret.v1: '#provider'

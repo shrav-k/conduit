@@ -521,8 +521,8 @@ fn serve_failed_setups(parent: &Path, store: &Path) -> Server {
         "implementations":{"local":{"implements":[hook],"command":[parent.join("missing-program")]}}
     });
     let documents = json!([
-        {"apiVersion":api,"kind":"Type","metadata":{"name":"empty.v1"},"spec":{"family":"Resource","schema":{"type":"object"},"offers":[],"requires":[]}},
-        {"apiVersion":api,"kind":"Type","metadata":{"name":"worker.v1"},"spec":{"family":"Agent","schema":{"type":"object"},"offers":[],"requires":[]}},
+        {"apiVersion":api,"kind":"Type","metadata":{"name":"empty.v1"},"spec":{"family":"Resource","machine":{"kinds":["computer"],"platforms":["darwin/arm64","linux/amd64","linux/arm64"]},"schema":{"type":"object"},"offers":[],"requires":[]}},
+        {"apiVersion":api,"kind":"Type","metadata":{"name":"worker.v1"},"spec":{"family":"Agent","machine":{"kinds":["computer"],"platforms":["darwin/arm64","linux/amd64","linux/arm64"]},"schema":{"type":"object"},"offers":[],"requires":[]}},
         {"apiVersion":api,"kind":"Pool","metadata":{"name":"test-pool"},"spec":{"type":format!("{core}#pool.v1")}},
         {"apiVersion":api,"kind":"Pool","metadata":{"name":"workspace"},"from":"test-pool"},
         {"apiVersion":api,"kind":"Fleet","metadata":{"name":"crew"},"from":format!("{core}#fleet")},
@@ -1133,7 +1133,7 @@ fn pending_and_answer_list_and_dismiss_a_failed_setup() {
         "implementations":{"local":{"implements":[hook],"command":["/test/program"]}}
     });
     let documents = json!([
-        {"apiVersion":api,"kind":"Type","metadata":{"name":"empty.v1"},"spec":{"family":"Resource","schema":{"type":"object"},"offers":[],"requires":[]}},
+        {"apiVersion":api,"kind":"Type","metadata":{"name":"empty.v1"},"spec":{"family":"Resource","machine":{"kinds":["computer"],"platforms":["darwin/arm64","linux/amd64","linux/arm64"]},"schema":{"type":"object"},"offers":[],"requires":[]}},
         {"apiVersion":api,"kind":"Pool","metadata":{"name":"test-pool"},"spec":{"type":format!("{core}#pool.v1")}},
         {"apiVersion":api,"kind":"Pool","metadata":{"name":"workspace"},"from":"test-pool"},
         {"apiVersion":api,"kind":"Resource","metadata":{"name":"failing-template"},"spec":{"type":"#empty.v1","config":{},"implementation":{hook:"#local"}}},

@@ -32,6 +32,19 @@
     },
     "spec": {
       "family": "Resource",
+      "machine": {
+        "kinds": [
+          "computer"
+        ],
+        "platforms": [
+          "darwin/arm64",
+          "linux/amd64",
+          "linux/arm64"
+        ]
+      },
+      "protocols": {
+        "mcp": {}
+      },
       "schema": {
         "type": "object"
       },
@@ -51,6 +64,16 @@
     },
     "spec": {
       "family": "Agent",
+      "machine": {
+        "kinds": [
+          "computer"
+        ],
+        "platforms": [
+          "darwin/arm64",
+          "linux/amd64",
+          "linux/arm64"
+        ]
+      },
       "schema": {
         "type": "object"
       },
@@ -613,6 +636,16 @@
     },
     "spec": {
       "family": "Resource",
+      "machine": {
+        "kinds": [
+          "computer"
+        ],
+        "platforms": [
+          "darwin/arm64",
+          "linux/amd64",
+          "linux/arm64"
+        ]
+      },
       "schema": {
         "type": "object"
       },

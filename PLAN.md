@@ -317,11 +317,11 @@ in steps of a twelfth of a day [estimate]:
   order's pull request and checked at the reads. A real behavior difference, scope outside the
   order, or direction still stops the builder ("Builders fix mechanical gaps", owner, 2026-12-13).
 
-**State (12-13, after V-05's merge):** V-01 merged (#670, `a6bd8f79`); V-28 merged (#672,
+**State (12-13, after V-12's merge):** V-01 merged (#670, `a6bd8f79`); V-28 merged (#672,
 `76de9ef7`); V-02 merged (#673, `1de6b9ba`); V-11s-a merged (#671, `42f4c371`); V-11 merged
 (#676, `fdfa9bb4`); V-03a merged (#677, `844714f7`); V-04 merged (#675, `ec4ce76f`);
-V-03t merged (#678, `26ac7344`); V-05 merged (#679). V-12 is building. The briefs for V-04b,
-V-07, V-20a and V-22a are written. Every other order is not started.
+V-03t merged (#678, `26ac7344`); V-05 merged (#679, `4a18131c`); V-12 merged (#680). The briefs
+for V-04b, V-07, V-20a and V-22a are written. Every other order is not started.
 
 ### Before the switch
 
@@ -351,8 +351,8 @@ Rows marked **beside** are not switch inputs. Rows marked **may slip** may land 
 | V-11 | The workspace trimmed: `conduitd.yaml` (`role`, `identity`, `storeDirectory`, `secretsDirectory`); `conduitd controller init` on a new store, generating the trust domain (at least 128 random bits, kept in the store; `--trust-domain` dropped); the store behind a small interface; the new store marker and epoch; `conduitd run` | Codex | XL (2.5) | V-02 | merged (#676) |
 | V-11s-a | The SQLite crate, on its own. **Beside** | Codex | L (2.0) | —; merges after V-02 | merged (#671) |
 | V-11s-b | SQLite wired in; one suite on both stores; the default at the switch only if merged by its cut-off (section 1). **Beside** | Claude | M | V-11, V-11s-a | not started |
-| V-12 | Types and packages: `machine:` required; `protocols:`. The `login` key and the `remote` grammar's removal are V-12r's | Codex | L (2.0 with V-12p) | V-02, V-03a, V-04 | building |
-| V-12p | The kept packages' Types restated; merged with V-12 | Codex | M | V-04 | brief written (in V-12's) |
+| V-12 | Types and packages: `machine:` required; `protocols:`. The `login` key and the `remote` grammar's removal are V-12r's | Codex | L (2.0 with V-12p) | V-02, V-03a, V-04 | merged (#680) |
+| V-12p | The kept packages' Types restated; merged with V-12 | Codex | M | V-04 | merged (#680) |
 | V-12r | V-12's Part B: the executed `remote` grammar removed; `toolsDirectory` removed; the Agent's `login` key (`loginResource` becomes `login`) | Codex | M | V-12 | not started |
 | V-13 | Machines I: registration, `host:`, placement naming a Machine, root's default Conduit to each Machine, first start from `conduitd.yaml`; Pool-entry code deleted | Codex | L | V-12, V-05, V-11 | not started |
 | V-13b | Machines II: admission as a pending action; the "Conduit's alone" mark; Machines in `list` and `inspect` | Codex | M (1.5 with a rebase) | V-13 | not started |

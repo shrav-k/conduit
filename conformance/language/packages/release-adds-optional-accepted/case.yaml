@@ -111,7 +111,7 @@
               "package": {
                 "address": "example.org/s1/filesystem",
                 "version": "0.1.1",
-                "digest": "sha256:eaa13cfee0f2499c1f8dfaf929cdcf7632f3cd3f034d405860411c49dab80614"
+                "digest": "sha256:09bbb9d7ae8823aeba4d6065930730cebcb82f6545a4a329c0853d5ebf44f687"
               }
             }
           ]
@@ -207,14 +207,14 @@
               "package": {
                 "address": "example.org/s1/filesystem",
                 "version": "0.1.1",
-                "digest": "sha256:eaa13cfee0f2499c1f8dfaf929cdcf7632f3cd3f034d405860411c49dab80614"
+                "digest": "sha256:09bbb9d7ae8823aeba4d6065930730cebcb82f6545a4a329c0853d5ebf44f687"
               }
             },
             {
               "package": {
                 "address": "example.org/s1/filesystem",
                 "version": "0.1.2",
-                "digest": "sha256:4fe17a270d33719d2ae2031a8afae438f592b7d0ee2d110f2434d81a7de3a9c6"
+                "digest": "sha256:df2c8d2bab4a798cec1af7b206ac00cde60154e1b31f40fcde33fdf77aae5a48"
               }
             }
           ]

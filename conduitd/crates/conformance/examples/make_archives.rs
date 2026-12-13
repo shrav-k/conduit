@@ -205,7 +205,7 @@ fn release_fixtures(root: &Path, check: bool, generated: &mut BTreeMap<String, V
             .find(|d| d["kind"] == "Type" && d["metadata"]["name"] == name)
             .unwrap();
         docs.push(json!({"apiVersion":manifest["apiVersion"],"kind":"Type","metadata":{"name":name},"spec":{
-            "family":"Agent","schema":ty["spec"]["schema"],"signIn":ty["spec"]["signIn"],
+            "family":"Agent","machine":ty["spec"]["machine"],"schema":ty["spec"]["schema"],"signIn":ty["spec"]["signIn"],
             "offers":["#conversation.v1"],"requires":ty["spec"]["requires"],"records":{"inputs":false,"outputs":false}
         }}));
         manifest["exports"]
@@ -624,12 +624,19 @@ fn main() {
         ("platforms-missing", None),
         ("platforms-not-executable", Some(0o644)),
         ("platforms-complete", Some(0o755)),
+        ("platforms-unlisted", Some(0o755)),
     ] {
         let manifest = format!(
-            "{api}\naddress: example.org/conformance/platforms\nversion: 1.0.0\nimplementations:\n  server:\n    implements: ['#probe.v1']\n    command: [bin/server]\n    platforms: [darwin/arm64, linux/arm64]\n"
+            "{api}\naddress: example.org/conformance/platforms\nversion: 1.0.0\nimplementations:\n  server:\n    implements: ['#probe.v1']\n    command: [bin/server]\n"
         );
-        let contract =
-            format!("{api}\nkind: Operation\nmetadata: {{name: probe.v1}}\nspec: {{}}\n");
+        let contract = format!(
+            "{api}\nkind: Operation\nmetadata: {{name: probe.v1}}\nspec: {{}}\n---\n{api}\nkind: Type\nmetadata: {{name: service.v1}}\nspec:\n  family: Resource\n  machine: {{kinds: [computer], platforms: [darwin/arm64, linux/arm64]}}\n  requires: ['#probe.v1']\n  implementation: {{'#probe.v1': '#server'}}\n"
+        );
+        let contract = if name == "platforms-unlisted" {
+            contract.replace(", platforms: [darwin/arm64, linux/arm64]", "")
+        } else {
+            contract
+        };
         let mut tar = member("conduit.yaml", manifest.as_bytes(), b'0', "");
         tar.extend(member("contracts.yaml", contract.as_bytes(), b'0', ""));
         tar.extend(member_with_mode(
@@ -652,10 +659,10 @@ fn main() {
         generated.insert(name.into(), gzip(&tar));
     }
     let resource_manifest = format!(
-        "{api}\naddress: example.org/conformance/platform-resource\nversion: 1.0.0\nexports: [service.v1, probe-capability.v1, probe.v1]\nimplementations:\n  server:\n    implements: ['#probe.v1']\n    command: [bin/server]\n    platforms: [darwin/arm64, linux/arm64]\n"
+        "{api}\naddress: example.org/conformance/platform-resource\nversion: 1.0.0\nexports: [service.v1, probe-capability.v1, probe.v1]\nimplementations:\n  server:\n    implements: ['#probe.v1']\n    command: [bin/server]\n"
     );
     let resource_contracts = format!(
-        "{api}\nkind: Type\nmetadata: {{name: service.v1}}\nspec:\n  family: Resource\n  offers: ['#probe-capability.v1']\n  implementation: {{'#probe.v1': '#server'}}\n---\n{api}\nkind: Capability\nmetadata: {{name: probe-capability.v1}}\nspec: {{operations: ['#probe.v1']}}\n---\n{api}\nkind: Operation\nmetadata: {{name: probe.v1}}\nspec: {{}}\n"
+        "{api}\nkind: Type\nmetadata: {{name: service.v1}}\nspec:\n  family: Resource\n  machine: {{kinds: [computer], platforms: [darwin/arm64, linux/arm64]}}\n  protocols: {{mcp: {{}}}}\n  offers: ['#probe-capability.v1']\n  implementation: {{'#probe.v1': '#server'}}\n---\n{api}\nkind: Capability\nmetadata: {{name: probe-capability.v1}}\nspec: {{operations: ['#probe.v1']}}\n---\n{api}\nkind: Operation\nmetadata: {{name: probe.v1}}\nspec: {{}}\n"
     );
     let mut resource_tar = member("conduit.yaml", resource_manifest.as_bytes(), b'0', "");
     resource_tar.extend(member(

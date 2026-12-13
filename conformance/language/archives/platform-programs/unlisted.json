@@ -1,0 +1,11 @@
+{
+  "name": "platforms-unlisted.tar.gz",
+  "address": "example.org/conformance/platforms",
+  "version": "1.0.0",
+  "digest": "sha256:f63c4a800ad6fabc9479f1aa077e34e3daef52fa0dc46d92c56d81ddfbdbb849",
+  "directory": "file:///archive/platforms/",
+  "completion": {
+    "status": "complete",
+    "file": "platforms-unlisted.tar.gz"
+  }
+}

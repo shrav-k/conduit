@@ -44,13 +44,13 @@ impl Archive {
         let retire = format!("{CORE}#retire-hook.v1");
         let manifest = json!({
             "apiVersion":API, "address":ADDRESS, "version":VERSION, "exports":["service.v1"],
-            "implementations":{"server":{"command":["bin/server"], "platforms":platforms,
+            "implementations":{"server":{"command":["bin/server"],
                 "implements":[retire], "environment":{"TEST_PROVIDER_DIR":"/directory",
                     "FIXTURE_EXECUTABLE":"/executable"}}}
         });
         let contract = json!({
             "apiVersion":API, "kind":"Type", "metadata":{"name":"service.v1"},
-            "spec":{"family":"Resource", "requires":[retire],
+            "spec":{"family":"Resource", "machine":{"kinds":["computer"],"platforms":platforms}, "requires":[retire],
                 "implementation":{retire:"#server"},
                 "schema":{"type":"object","required":["directory","executable"],
                     "properties":{"directory":{"type":"string"},"executable":{"type":"string"}}}}
@@ -220,7 +220,7 @@ fn placement_rejects_platform_labels_from_different_pairs() {
     assert_eq!(diagnostics[0]["ruleId"], "MCH-004");
     assert_eq!(
         diagnostics[0]["message"]["text"],
-        format!("service: server lists platforms {first}, {second}; node local is {pair}")
+        format!("service: service.v1 lists platforms {first}, {second}; node local is {pair}")
     );
     assert!(
         !fixture
@@ -447,6 +447,33 @@ fn own_runner_runs_the_program_for_the_nodes_pair() {
         "succeeded",
         "platform own-runner setup"
     );
+    assert!(
+        log(&fixture.temp.path().join("local-service"))
+            .iter()
+            .any(|m| m["method"] == "initialize")
+    );
+}
+
+#[test]
+fn recorded_per_platform_program_survives_reload_and_runs_the_host_pair() {
+    let archive = Archive::new();
+    let fixture = fixture(false, Some(&archive));
+    let state = fixture.shell.state().unwrap();
+    let package = state
+        .installed_packages
+        .iter()
+        .find(|p| p.package.address == ADDRESS)
+        .unwrap();
+    assert_eq!(
+        package.programs["server"]
+            .path("server", "local", Some(&archive.pair))
+            .unwrap(),
+        format!("platforms/{}/bin/server", archive.pair)
+    );
+    drop(state);
+    archive.register(&fixture, None);
+    let reply = service_request(&fixture, "core.set-up.v1");
+    assert_eq!(outcome(&fixture.shell, &reply), "succeeded");
     assert!(
         log(&fixture.temp.path().join("local-service"))
             .iter()

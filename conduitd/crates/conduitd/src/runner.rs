@@ -942,36 +942,42 @@ impl Inner {
                 .is_some_and(|program| program.contains('/') && !Path::new(program).is_absolute())
         }) {
             let command = original["command"][0].as_str().unwrap();
-            let path = if let Some(platforms) = original["platforms"].as_array() {
-                let local = state
-                    .objects
-                    .iter()
-                    .find(|node| {
-                        node["kind"] == "Resource"
-                            && node["name"] == "local"
-                            && node.get("spec").is_none()
-                    })
-                    .ok_or("local node missing")?;
-                let pair = conduit_controller::platform_pair(&local["status"]["labels"]);
-                let Some(listed_pair) = pair
-                    .as_ref()
-                    .filter(|pair| platforms.iter().any(|platform| platform == *pair))
-                else {
-                    let item_name = selected
-                        .and_then(|selection| selection["selection"].as_str())
-                        .and_then(|selection| selection.rsplit_once('#'))
-                        .map_or("implementation", |(_, name)| name);
-                    return Err(conduit_controller::platform_mismatch_message(
-                        item_name,
-                        "local",
-                        pair.as_deref(),
-                        platforms,
+            let item_name = selected
+                .and_then(|s| s["selection"].as_str())
+                .and_then(|s| s.rsplit_once('#'))
+                .map_or("implementation", |(_, n)| n);
+            let local = state.objects.iter().find(|o| {
+                o["kind"] == "Resource" && o["name"] == "local" && o.get("spec").is_none()
+            });
+            let pair =
+                local.and_then(|o| conduit_controller::platform_pair(&o["status"]["labels"]));
+            if object.get("type").is_some()
+                && let Some(shell) = self.shell.upgrade()
+            {
+                let platforms =
+                    conduit_controller::object_machine_platforms(object, &shell.context)?;
+                if !platforms.is_empty()
+                    && !pair
+                        .as_ref()
+                        .is_some_and(|pair| platforms.iter().any(|p| p == pair))
+                {
+                    return Err(format!(
+                        "MCH-004: {}",
+                        conduit_controller::platform_mismatch_message(
+                            object["type"].as_str().unwrap_or("unknown Type"),
+                            "local",
+                            pair.as_deref(),
+                            &platforms
+                        )
                     ));
-                };
-                format!("platforms/{listed_pair}/{command}")
-            } else {
-                command.into()
-            };
+                }
+            }
+            let path = package
+                .programs
+                .get(item_name)
+                .map(|form| form.path(item_name, "local", pair.as_deref()))
+                .transpose()?
+                .unwrap_or_else(|| command.into());
             let root = self.materialize_package(package)?;
             program_path(&root, &path)?
         } else if was_relative {
@@ -2798,6 +2804,7 @@ pub(crate) mod tests {
                 },
             },
             files,
+            programs: BTreeMap::new(),
         });
         state
     }
@@ -3368,6 +3375,7 @@ pub(crate) mod tests {
         state.installed_packages.push(InstalledPackage {
             package: Snapshot { source:SnapshotSource::PreinstalledSnapshot,address:"example.test/provider".into(),version:"1.0.0".into(),digest:digest.clone(),project:Project { manifest:Some(json!({"implementations":{"worker":{"command":["./bin/worker","literal"]}}})),documents:vec![],directory:None } },
             files:BTreeMap::from([("bin".into(),Member::Directory),("bin/worker".into(),Member::File {bytes:b"installed test bytes".to_vec(),mode:0o755})]),
+            programs: BTreeMap::new(),
         });
         let mut other_release = state.installed_packages[0].clone();
         other_release.package.version = "2.0.0".into();

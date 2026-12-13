@@ -471,3 +471,22 @@
     its own. An install fetches and installs no other package, under PKG-028, so no two installs
     wait on each other.
     Cargo likewise waits for the lock on its package cache before proceeding.
+
+- id: PKG-033
+  layer: language
+  level: must
+  when: >-
+    A package is installed or a project is submitted, and a Type states `machine` as a map whose
+    `kinds` lists a kind that runs Instances.
+  then: >-
+    Where the Type's `implementation`, or a template of the Type, selects a program, each
+    listed kind that runs Instances is served by at least one selected program. An item reached
+    by `command`, or by a `package` whose `registryType` is not `oci`, serves `computer`, and
+    serves `container-host` and `vm` where the Type lists a `linux` pair. An `oci` `package`
+    item serves `container-host` and `vm`. No item serves `sandbox` in this version. A Type
+    listing a kind that no selected program serves is rejected.
+  observable: >-
+    The diagnostic names the Type, the kind and the items. A Type that selects no program is
+    placed and does not run, so its kinds are not checked here. On a `computer` a program runs
+    as a process; on a `container-host` or a `vm` it runs in a container, from its own image for
+    an `oci` item, otherwise from the image the Machine's provider gives.

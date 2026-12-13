@@ -28,6 +28,7 @@
     },
     "spec": {
       "family": "Agent",
+      "machine": "none",
       "schema": {
         "type": "object",
         "properties": {

@@ -63,6 +63,7 @@
       },
       "spec": {
         "family": "Resource",
+        "machine": "none",
         "schema": {
           "$defs": {
             "example.org/acme/files#path.v1": true

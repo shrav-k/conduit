@@ -2,7 +2,7 @@
   "name": "release-adds-segment.tar.gz",
   "address": "example.org/s1/filesystem",
   "version": "0.1.2",
-  "digest": "sha256:7d8113d9a3bafd6de0055a0d17a9f7ccf7ffab4977189c6e2552669eb53fa7e7",
+  "digest": "sha256:e7d3d196f6dad064cb01118786136e0346f657d024c8ca5c83d39de4cb1ce8e6",
   "directory": null,
   "completion": {
     "status": "complete",

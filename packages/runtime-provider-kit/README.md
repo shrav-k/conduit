@@ -266,13 +266,16 @@ and owed-stop flag. The ledger never holds an item, ordinary/secret environment,
 identity, URL or staged material. The kit writes no log lines. A gate's in-memory URL belongs
 to that gate and is not persisted.
 
-The kit checks two requirements of `run.v2` before any backend effect. An invalid item
-reports `run.v2 item must be a command item with a relative program that states platforms`.
+The kit checks three requirements of `run.v2` before any backend effect. An invalid item
+reports `run.v2 item must be a command item with a relative program (INST-001)`.
 A selected `program` that starts with `/` or has a `..` segment reports
-`run.v2 program must be a relative path inside the archive`. Valid calls use the same drain,
-repeat, owed-stop, admission and gate policies as `run.v1`. The runtime is responsible for
-checking the archive on the node before each unpacking (INST-004). For `run.v1` the kit ignores
-any `program` or `archive` arguments. Neither member enters the run ledger.
+`run.v2 program must be a relative path inside the archive`. A program that is neither the
+item's relative path nor `platforms/<os>/<arch>/` followed by it reports
+`run.v2 program must equal the item's path or its platforms/os/arch path (MAN-013)`.
+Valid calls use the same drain, repeat, owed-stop, admission and gate policies as `run.v1`. The
+runtime is responsible for checking the archive on the node before each unpacking (INST-004).
+For `run.v1` the kit ignores any `program` or `archive` arguments. Neither member enters the run
+ledger.
 
 ## Schema copies and checks
 

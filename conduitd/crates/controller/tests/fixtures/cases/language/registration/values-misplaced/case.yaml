@@ -370,6 +370,7 @@
                 },
                 "spec": {
                   "family": "Resource",
+                  "machine": "none",
                   "schema": {
                     "type": "object",
                     "properties": {

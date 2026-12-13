@@ -2,7 +2,7 @@
   "name": "platforms-missing.tar.gz",
   "address": "example.org/conformance/platforms",
   "version": "1.0.0",
-  "digest": "sha256:7595a9593c38020c13f431fdbc015bb6106d27ba62a2a435033057b73ab65314",
+  "digest": "sha256:759c0f55d4ec496cb6963941257be773eddefb514eca77852a77df8d5452f31f",
   "directory": "file:///archive/platforms/",
   "completion": {
     "status": "complete",

@@ -25,7 +25,8 @@
 #                           syntax of a Kubernetes label key, and not a name), MCH-021
 #
 # Not expressed here, and checked by the controller: everything about what a reference resolves
-# to, and whether the labels reported for a node match a selector (MCH-004, PLC-025).
+# to, and whether a placement's pair is one its object's Type lists under
+# `machine.platforms` (MCH-004).
 # Standing: draft specification; see spec/README.md for status and coverage.
 #
 # This file carries no change narrative; the reasons are in the records listed in spec/README.md, 'Where the reasons are'.
@@ -184,7 +185,7 @@ kind: Schema
 metadata:
   name: labels.v1
   description: >-
-    A map from a label to its value, the shape of Kubernetes labels and of a `nodeSelector`.
+    A map from a label to its value, the shape of Kubernetes labels.
     It holds the labels reported for a machine, and a label selector, whose labels the labels
     reported for a node must hold with the values it gives. A key has the syntax of a
     Kubernetes label key, an optional prefix that is a DNS subdomain and a `/`, then a name of

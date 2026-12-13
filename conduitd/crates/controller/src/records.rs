@@ -1046,7 +1046,7 @@ mod answer_tests {
                 types,
                 "type.v1",
                 json!({"kind":"Type","metadata":{"name":"type.v1"},
-                "spec":{"family":"Resource","schema":{"type":"object"}}}),
+                "spec":{"family":"Resource","machine":"none","schema":{"type":"object"}}}),
             ),
             (
                 schemas,

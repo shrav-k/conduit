@@ -43,6 +43,26 @@ pub struct InstalledPackage {
     pub package: Snapshot,
     /// A virtual unpacked directory, retaining programs and other non-document files too.
     pub files: BTreeMap<String, Member>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub programs: BTreeMap<String, Program>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "kebab-case", deny_unknown_fields)]
+pub enum Program {
+    Single { path: String },
+    PerPlatform { path: String },
+}
+
+impl Program {
+    pub fn path(&self, item: &str, node: &str, pair: Option<&str>) -> Result<String> {
+        match self {
+            Self::Single { path } => Ok(path.clone()),
+            Self::PerPlatform { path } => pair
+                .map(|pair| format!("platforms/{pair}/{path}"))
+                .ok_or_else(|| format!("MAN-013: item {item} is refused on node {node}: its platform pair is missing; supply the node's os and arch labels to select a per-platform program")),
+        }
+    }
 }
 fn diagnostic(rule: &str, message: impl Into<String>) -> ReportedFault {
     ReportedFault {
@@ -346,6 +366,7 @@ pub(crate) fn install_with_confirmation(
         }
         return Ok(Some(reject(t, diagnostics)));
     }
+    let mut programs = BTreeMap::new();
     if let Some(items) = package
         .project
         .manifest
@@ -359,17 +380,60 @@ pub(crate) fn install_with_confirmation(
             else {
                 continue;
             };
-            for pair in item["platforms"]
-                .as_array()
+            let per_platform = !matches!(resolve(&files, program), Ok(Some(Member::File { .. })))
+                && files.keys().any(|path| {
+                    let Some(path) = path.strip_prefix("platforms/") else {
+                        return false;
+                    };
+                    let mut parts = path.splitn(3, '/');
+                    let (Some(os), Some(arch), Some(_)) =
+                        (parts.next(), parts.next(), parts.next())
+                    else {
+                        return false;
+                    };
+                    matches!(
+                        resolve(&files, &format!("platforms/{os}/{arch}/{program}")),
+                        Ok(Some(Member::File { .. }))
+                    )
+                });
+            programs.insert(
+                name.clone(),
+                if per_platform {
+                    Program::PerPlatform {
+                        path: program.into(),
+                    }
+                } else {
+                    Program::Single {
+                        path: program.into(),
+                    }
+                },
+            );
+            if !per_platform {
+                continue;
+            }
+            let declarations = &resolution.reply["contexts"][&candidate]["program_platforms"][name];
+            for (ty, platforms) in declarations.as_object().into_iter().flatten() {
+                if platforms.is_null() {
+                    diagnostics.push(diagnostic("MAN-013", format!(
+                        "{}: per-platform item {name} is selected by Type {ty}, which lists no platforms; list machine.platforms on the Type or provide one program at {program} (MAN-013)",
+                        input.name
+                    )));
+                }
+            }
+            let pairs: BTreeSet<_> = declarations
+                .as_object()
                 .into_iter()
+                .flat_map(|types| types.values())
+                .filter_map(serde_json::Value::as_array)
                 .flatten()
                 .filter_map(serde_json::Value::as_str)
-            {
+                .collect();
+            for pair in pairs.into_iter() {
                 let path = format!("platforms/{pair}/{program}");
                 if !matches!(resolve(&files, &path), Ok(Some(Member::File { mode, .. })) if mode & 0o100 != 0)
                 {
                     diagnostics.push(diagnostic("MAN-013", format!(
-                        "{}: {name} lists platform {pair}, and {path} is not an executable regular file in the archive",
+                        "{}: item {name}, Type platform {pair}: {path} is not an executable regular file in the archive (MAN-013)",
                         input.name
                     )));
                 }
@@ -429,9 +493,11 @@ pub(crate) fn install_with_confirmation(
         vec![],
     ));
     t.reply = json!({"accepted":true,"outcome":"succeeded","diagnostics":resolution.reply["diagnostics"],"changed":true,"package":package});
-    t.state
-        .installed_packages
-        .push(InstalledPackage { package, files });
+    t.state.installed_packages.push(InstalledPackage {
+        package,
+        files,
+        programs,
+    });
     Ok(None)
 }
 type ArchiveResult<T> = std::result::Result<T, (&'static str, String)>;
@@ -657,6 +723,247 @@ fn unpack(bytes: &[u8]) -> ArchiveResult<BTreeMap<String, Member>> {
 #[cfg(test)]
 mod explanation_record_tests {
     use super::*;
+
+    #[test]
+    fn install_records_single_and_per_platform_programs_and_rejects_missing_pairs() {
+        use std::io::Write;
+        let c = crate::login_resource_tests::context();
+        let api = c.builtin.as_ref().unwrap().manifest.as_ref().unwrap()["apiVersion"].clone();
+        let manifest = json!({"apiVersion":api,"address":"example.org/programs","version":"1.0.0",
+            "implementations":{"server":{"command":["bin/server"],"implements":["#probe.v1"]}}});
+        let documents = json!([
+            {"apiVersion":api,"kind":"Operation","metadata":{"name":"probe.v1"},"spec":{}},
+            {"apiVersion":api,"kind":"Type","metadata":{"name":"service.v1"},"spec":{
+                "family":"Resource","machine":{"kinds":["computer"],"platforms":["linux/arm64","darwin/arm64"]},
+                "requires":["#probe.v1"],"implementation":{"#probe.v1":"#server"}}}
+        ]);
+        for form in [
+            "single",
+            "per-platform",
+            "dotted-per-platform",
+            "missing-pair",
+        ] {
+            let mut manifest = manifest.clone();
+            if form == "dotted-per-platform" {
+                manifest["implementations"]["server"]["command"][0] = json!("./bin/server");
+            }
+            let mut tar = tar::Builder::new(Vec::new());
+            let mut append = |path: &str, bytes: &[u8], mode| {
+                let mut header = tar::Header::new_ustar();
+                header.set_mode(mode);
+                header.set_uid(0);
+                header.set_gid(0);
+                header.set_mtime(0);
+                header.set_size(bytes.len() as u64);
+                tar.append_data(&mut header, path, bytes).unwrap();
+            };
+            append(
+                "conduit.json",
+                &serde_json::to_vec(&manifest).unwrap(),
+                0o644,
+            );
+            append(
+                "contracts.json",
+                &serde_json::to_vec(&documents).unwrap(),
+                0o644,
+            );
+            if form == "single" {
+                append("bin/server", b"program", 0o755);
+            } else {
+                append("platforms/linux/arm64/bin/server", b"linux", 0o755);
+                if form != "missing-pair" {
+                    append("platforms/darwin/arm64/bin/server", b"darwin", 0o755);
+                }
+            }
+            let mut gzip = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
+            gzip.write_all(&tar.into_inner().unwrap()).unwrap();
+            let bytes = gzip.finish().unwrap();
+            let archive = ArchiveInput {
+                name: form.into(),
+                address: "example.org/programs".into(),
+                version: "1.0.0".into(),
+                digest: bytes_digest(&bytes),
+                directory: Some("file:///installed/programs/".into()),
+                completion: FetchCompletion::Complete { bytes },
+            };
+            let t = crate::step(
+                &crate::State::default(),
+                crate::Input::InstallArchive {
+                    archive,
+                    snapshots: vec![],
+                    builtin: c.builtin.clone().unwrap(),
+                },
+                &c,
+            )
+            .unwrap();
+            if form == "missing-pair" {
+                assert_eq!(t.reply["accepted"], false);
+                assert_eq!(t.reply["diagnostics"][0]["ruleId"], "MAN-013");
+                assert!(t.state.installed_packages.is_empty());
+                let text = t.reply["diagnostics"][0]["message"]["text"]
+                    .as_str()
+                    .unwrap();
+                for word in [
+                    "server",
+                    "darwin/arm64",
+                    "platforms/darwin/arm64/bin/server",
+                ] {
+                    assert!(text.contains(word));
+                }
+            } else {
+                assert_eq!(t.reply["accepted"], true, "{}", t.reply);
+                let program = &t.state.installed_packages[0].programs["server"];
+                let expected = if form == "single" {
+                    "bin/server"
+                } else if form == "dotted-per-platform" {
+                    "platforms/linux/arm64/./bin/server"
+                } else {
+                    "platforms/linux/arm64/bin/server"
+                };
+                assert_eq!(
+                    program
+                        .path("server", "local", Some("linux/arm64"))
+                        .unwrap(),
+                    expected
+                );
+            }
+        }
+    }
+
+    const API: &str = "github.com/shrav-k/conduit/v0";
+    const CORE: &str = "github.com/shrav-k/conduit/core";
+    fn platform_project(listed: bool, mixed: bool) -> Project {
+        let mut machine = json!({"kinds":["computer"]});
+        if listed {
+            machine["platforms"] = json!(["linux/arm64", "darwin/arm64"]);
+        }
+        let mut documents = vec![
+            json!({"apiVersion":API,"kind":"Operation","metadata":{"name":"probe.v1"},"spec":{}}),
+            json!({"apiVersion":API,"kind":"Type","metadata":{"name":"service.v1"},"spec":{"family":"Resource","machine":machine,"requires":["#probe.v1"],"implementation":{"#probe.v1":"#server"}}}),
+        ];
+        if mixed {
+            let mut other = documents[1].clone();
+            other["metadata"]["name"] = json!("portable.v1");
+            other["spec"]["machine"]
+                .as_object_mut()
+                .unwrap()
+                .remove("platforms");
+            documents.push(other);
+        }
+        Project {
+            manifest: Some(
+                json!({"apiVersion":API,"address":"example.org/edges","version":"1.0.0","implementations":{"server":{"command":["bin/server"],"implements":["#probe.v1"]}}}),
+            ),
+            documents,
+            directory: Some("file:///fixture/".into()),
+        }
+    }
+    fn install_platform_project(listed: bool, mixed: bool, paired: bool) -> crate::Transition {
+        use std::io::Write;
+        let c = crate::login_resource_tests::context();
+        let p = platform_project(listed, mixed);
+        let mut tar = tar::Builder::new(Vec::new());
+        let mut append = |name: &str, bytes: &[u8], mode| {
+            let mut h = tar::Header::new_ustar();
+            h.set_mode(mode);
+            h.set_uid(0);
+            h.set_gid(0);
+            h.set_mtime(0);
+            h.set_size(bytes.len() as u64);
+            tar.append_data(&mut h, name, bytes).unwrap();
+        };
+        append(
+            "conduit.json",
+            &serde_json::to_vec(&p.manifest.unwrap()).unwrap(),
+            0o644,
+        );
+        append(
+            "contracts.json",
+            &serde_json::to_vec(&p.documents).unwrap(),
+            0o644,
+        );
+        if paired {
+            append("platforms/linux/arm64/bin/server", b"test", 0o755);
+            append("platforms/darwin/arm64/bin/server", b"test", 0o755);
+        } else {
+            append("bin/server", b"test", 0o755);
+        }
+        let mut gzip = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
+        gzip.write_all(&tar.into_inner().unwrap()).unwrap();
+        let bytes = gzip.finish().unwrap();
+        let archive = ArchiveInput {
+            name: "edge.tar.gz".into(),
+            address: "example.org/edges".into(),
+            version: "1.0.0".into(),
+            digest: bytes_digest(&bytes),
+            directory: Some("file:///fixture/".into()),
+            completion: FetchCompletion::Complete { bytes },
+        };
+        crate::step(
+            &crate::State::default(),
+            crate::Input::InstallArchive {
+                archive,
+                snapshots: vec![],
+                builtin: c.builtin.clone().unwrap(),
+            },
+            &c,
+        )
+        .unwrap()
+    }
+    #[test]
+    fn optional_platforms_single_program_is_accepted() {
+        let t = install_platform_project(false, false, false);
+        assert_eq!(t.reply["accepted"], true, "{}", t.reply);
+    }
+    #[test]
+    fn listed_platforms_single_program_is_accepted() {
+        let t = install_platform_project(true, false, false);
+        assert_eq!(t.reply["accepted"], true, "{}", t.reply);
+    }
+    #[test]
+    fn per_pair_program_requires_type_platforms() {
+        let t = install_platform_project(false, false, true);
+        assert_eq!(t.reply["accepted"], false, "{}", t.reply);
+        assert_eq!(t.reply["diagnostics"][0]["ruleId"], "MAN-013");
+        let text = t.reply["diagnostics"][0]["message"]["text"]
+            .as_str()
+            .unwrap();
+        assert!(
+            text.contains("server")
+                && text.contains("service.v1")
+                && text.contains("lists no platforms")
+        );
+        assert!(t.state.installed_packages.is_empty());
+    }
+    #[test]
+    fn mixed_platform_presence_preserves_man010() {
+        let c = crate::login_resource_tests::context();
+        let catalog = Catalog::new(c.builtin.unwrap(), vec![], CORE).unwrap();
+        let reply = catalog
+            .resolve(&platform_project(true, true))
+            .unwrap()
+            .reply;
+        assert_eq!(reply["accepted"], false, "{}", reply);
+        assert_eq!(reply["diagnostics"][0]["ruleId"], "MAN-010");
+        let text = reply["diagnostics"][0]["message"]["text"].as_str().unwrap();
+        assert!(
+            text.contains("server") && text.contains("service.v1") && text.contains("portable.v1")
+        );
+    }
+
+    #[test]
+    fn pkg033_location_points_to_machine_kinds() {
+        let c = crate::login_resource_tests::context();
+        let catalog = Catalog::new(c.builtin.unwrap(), vec![], CORE).unwrap();
+        let mut p = platform_project(true, false);
+        p.documents[1]["spec"]["machine"]["kinds"] = json!(["sandbox"]);
+        let reply = catalog.resolve(&p).unwrap().reply;
+        assert_eq!(reply["diagnostics"][0]["ruleId"], "PKG-033");
+        assert_eq!(
+            reply["diagnostics"][0]["locations"][0]["logicalLocations"][0]["fullyQualifiedName"],
+            "/objects/service.v1/spec/machine/kinds"
+        );
+    }
 
     #[test]
     fn archive_rejection_rule_is_independent_of_serialized_diagnostic() {

@@ -961,7 +961,7 @@ fn login_v2_test_archive(parent: &Path, pins: Value) -> String {
         document(
             "Type",
             "worker.v1",
-            json!({"family":"Agent","schema":{"type":"object",
+            json!({"family":"Agent","machine":{"kinds":["computer"],"platforms":["darwin/arm64","linux/amd64","linux/arm64"]},"schema":{"type":"object",
             "properties":{"login":{"$ref":"github.com/shrav-k/conduit/core#resource-reference.v1"}},
             "required":["login"],"additionalProperties":false},"loginResource":{"place":"/login"},
             "guard":{"loginTypes":["example.org/conduit/agent-codex#codex-login.v2"]},

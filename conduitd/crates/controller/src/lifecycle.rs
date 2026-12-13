@@ -2502,7 +2502,7 @@ mod explanation_tests {
                     json!({"apiVersion":api,"kind":"Pool","metadata":{"name":name},
                            "from":format!("{name}-t")}),
                     json!({"apiVersion":api,"kind":"Type","metadata":{"name":"member.v1"},
-                           "spec":{"family":"Resource"}}),
+                           "spec":{"family":"Resource","machine":"none"}}),
                     json!({"apiVersion":api,"kind":"Resource","metadata":{"name":format!("{name}-member-t")},
                            "spec":{"type":"#member.v1"}}),
                     json!({"apiVersion":api,"kind":"Resource","metadata":{"name":format!("{name}-member")},

@@ -17,14 +17,14 @@ six object documents. Its paths are supplied values, and no directory is created
 
 ## Computed digests
 
-Computed on 2026-11-09 from the retained bytes:
+Computed on 2026-12-13 from the retained bytes:
 
 | File | SHA-256 |
 | --- | --- |
-| [filesystem.tar.gz](archives/filesystem.tar.gz) | `200de7c103aa560201dab8821e974088ce470e76c859c86aa01605cdf72d2160` |
-| [history.tar.gz](archives/history.tar.gz) | `e946746509490be49cbcc07d41ff5fed24a6e6c8b377bf423c77f79c02502f69` |
-| [agents.tar.gz](archives/agents.tar.gz) | `3b73fe853164e58125d960da62795f748b88c06a6eefe86046bbef00bc08b44a` |
-| [agents-0.2.1.tar.gz](archives/agents-0.2.1.tar.gz) | `44bc66d36a74313282801f85afcdbfb287e68850a0d2a8c4b946be99de859376`, computed on 2026-12-13. K3's v2 replay fixture selects a scripted Agent implementation whose executable the test supplies. It is hand-built from the two files of [packages/agents-0.2.1/](packages/agents-0.2.1/), byte for byte, with the archive form below; no generator or check ties them. |
+| [filesystem.tar.gz](archives/filesystem.tar.gz) | `8abf71638fc0e0022f9eaa4c481cad98c6b785d239353647a7531684c065399c` |
+| [history.tar.gz](archives/history.tar.gz) | `8b334480d4fde48a3defd9f2f84b5897ff1b8b09535cfc9fa47b6b1bfd525e06` |
+| [agents.tar.gz](archives/agents.tar.gz) | `61fba9e383f37b83db55a7f67724b505faf28ce15cdf9228a4551dfbde531d78` |
+| [agents-0.2.1.tar.gz](archives/agents-0.2.1.tar.gz) | `150589759783ab70738ce38bc32dfaab0ed2b4d9d19a3c4996e83574355b1857`, computed on 2026-12-13. K3's v2 replay fixture selects a scripted Agent implementation whose executable the test supplies. It is hand-built from the two files of [packages/agents-0.2.1/](packages/agents-0.2.1/), byte for byte, with the archive form below; no generator or check ties them. |
 
 The older Conduit archives in the table hold `conduit.yaml` and `contracts.yaml` at the archive
 root. The agents 0.2.1 archive holds `conduit.json` and `contracts.json` there. The archives
@@ -64,8 +64,9 @@ Computed on 2026-11-10 from the fetched npm archive:
   SHA-256 `a31b8e4e56fd436436290f68cfb1eebb4f7323f346a15d867f53ea0e3adc0889`.
   Its package.json identifies that name/version; its server module includes `append_file`
   and `copy_file`. Neither is in this package's tools map or any Conduit's operations.
-- The repository-authored [filesystem-0.2.0.tar.gz](archives/filesystem-0.2.0.tar.gz):
-  SHA-256 `cbb831f07d2b251c84fcd768a03353203a8a1b2215e862881fef47f866d84436`.
+- The repository-authored [filesystem-0.2.0.tar.gz](archives/filesystem-0.2.0.tar.gz),
+  recomputed on 2026-12-13:
+  SHA-256 `afecd6b9c2c59144853957fbd0acee63e3528d2ace080ed6d650e69271357f11`.
   Only this Conduit archive is retained here. Its registry implementation is recorded fixture
   data; the current runner refuses registry items under D-51.
 
@@ -77,6 +78,6 @@ controller. No current test fetches or runs the npm archive.
 ## The mirror
 
 The mirror contains the bytes of [archives/filesystem.tar.gz](archives/filesystem.tar.gz)
-under the digest filename `200de7c103aa560201dab8821e974088ce470e76c859c86aa01605cdf72d2160`.
+under the digest filename `8abf71638fc0e0022f9eaa4c481cad98c6b785d239353647a7531684c065399c`.
 History’s CLI install uses this filesystem dependency in T2. The conformance and K3 cases
 continue to use their original archives.

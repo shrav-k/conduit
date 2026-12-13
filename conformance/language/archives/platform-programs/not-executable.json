@@ -2,7 +2,7 @@
   "name": "platforms-not-executable.tar.gz",
   "address": "example.org/conformance/platforms",
   "version": "1.0.0",
-  "digest": "sha256:b5347e9b5c452dc78397feac0bb70c173c66018ad5f860a0f5fae8a7f47c3b0c",
+  "digest": "sha256:2c8951e25b157c04927c91e621da92c29f562cb14c4abc3335171efe095a903e",
   "directory": "file:///archive/platforms/",
   "completion": {
     "status": "complete",

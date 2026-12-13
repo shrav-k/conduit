@@ -891,6 +891,11 @@ impl Catalog {
         if diagnostics.iter().any(|d| d["level"] == "error") {
             return Ok(rejected(diagnostics));
         }
+        let program_platforms =
+            check_type_machines(&env, &indexes, &projects, core, &mut diagnostics);
+        if diagnostics.iter().any(|d| d["level"] == "error") {
+            return Ok(rejected(diagnostics));
+        }
         let digest = project_digest(project)?;
         let mut contexts = BTreeMap::new();
         for (scope, p) in &projects {
@@ -904,6 +909,12 @@ impl Catalog {
                 })
                 .collect();
             let mut held = json!({"packages":m.get("packages").cloned().unwrap_or(json!({})),"implementations":expanded[scope].get("implementations").cloned().unwrap_or(json!({})),"relative_programs":relative_programs});
+            let pairs: BTreeMap<_, _> = program_platforms
+                .iter()
+                .filter(|((owner, _), _)| owner == scope)
+                .map(|((_, name), pairs)| (name, pairs))
+                .collect();
+            held["program_platforms"] = json!(pairs);
             for key in ["address", "version"] {
                 if let Some(v) = m.get(key) {
                     held[key] = v.clone();
@@ -940,7 +951,7 @@ impl Catalog {
             "check-implementation-context",
             &[
                 "PKG-019", "PKG-020", "PKG-030", "MAN-010", "MAN-017", "MAN-018", "NAM-022",
-                "TPL-004",
+                "TPL-004", "CTR-016", "CTR-017", "CTR-018", "CTR-019", "PKG-033",
             ],
             &[],
             json!({}),
@@ -973,11 +984,314 @@ pub(crate) fn relative_program(program: &str) -> bool {
     program.contains('/') && !program.starts_with('/')
 }
 
-fn recognized_platform(pair: &str) -> bool {
+const RUNNING_KINDS: [&str; 4] = ["computer", "container-host", "vm", "sandbox"];
+const MACHINE_KINDS: [&str; 6] = [
+    "computer",
+    "container-host",
+    "vm",
+    "sandbox",
+    "printer",
+    "cloud",
+];
+
+fn unique_list(value: &Value, accepts: impl Fn(&str) -> bool) -> bool {
+    let Some(values) = value.as_array().filter(|v| !v.is_empty()) else {
+        return false;
+    };
+    let mut seen = BTreeSet::new();
+    values
+        .iter()
+        .all(|v| v.as_str().is_some_and(|s| accepts(s) && seen.insert(s)))
+}
+
+fn machine_shape_fault(spec: &Value) -> Option<(&'static str, &str, &'static str)> {
+    let family = spec["family"].as_str().unwrap_or("");
+    if family == "Machine" {
+        let kind = spec["kind"].as_str().unwrap_or("");
+        if !MACHINE_KINDS.contains(&kind) {
+            return Some((
+                "CTR-019",
+                "kind",
+                "unrecognized Machine kind; use computer, container-host, vm, sandbox, printer or cloud",
+            ));
+        }
+        if let Some(key) = spec.as_object().and_then(|m| {
+            m.keys().find(|k| {
+                !["family", "kind", "platforms", "isolation", "schema"].contains(&k.as_str())
+            })
+        }) {
+            return Some((
+                "CTR-019",
+                key,
+                "this key is not allowed on a Machine Type; remove it",
+            ));
+        }
+        if RUNNING_KINDS.contains(&kind) {
+            if !unique_list(&spec["platforms"], recognized_platform) {
+                return Some((
+                    "CTR-019",
+                    "platforms",
+                    "a running Machine kind needs a non-empty list of distinct recognized os/arch pairs; supply platforms in that form",
+                ));
+            }
+            if !matches!(
+                spec["isolation"].as_str(),
+                Some("none" | "container" | "vm")
+            ) {
+                return Some((
+                    "CTR-019",
+                    "isolation",
+                    "a running Machine kind needs isolation; state none, container or vm",
+                ));
+            }
+        } else if spec.get("platforms").is_some() || spec.get("isolation").is_some() {
+            return Some((
+                "CTR-019",
+                if spec.get("platforms").is_some() {
+                    "platforms"
+                } else {
+                    "isolation"
+                },
+                "printer and cloud Types state neither platforms nor isolation; remove the key",
+            ));
+        }
+    } else {
+        if ["Agent", "Resource"].contains(&family) {
+            let machine = &spec["machine"];
+            if machine != "none" {
+                if machine.as_object().is_none_or(|m| {
+                    m.keys()
+                        .any(|k| !["kinds", "platforms"].contains(&k.as_str()))
+                }) || !unique_list(&machine["kinds"], |s| MACHINE_KINDS.contains(&s))
+                {
+                    return Some((
+                        "CTR-017",
+                        "machine",
+                        "machine must be none or a map with a non-empty list of distinct Machine kinds and optional platforms; state machine in that form",
+                    ));
+                }
+                if machine.get("platforms").is_some()
+                    && (!unique_list(&machine["platforms"], recognized_platform)
+                        || !strings(machine, "kinds").any(|s| RUNNING_KINDS.contains(&s)))
+                {
+                    return Some((
+                        "CTR-017",
+                        "machine.platforms",
+                        "platforms must be a non-empty list of distinct recognized os/arch pairs and require a kind that runs Instances; supply those pairs or remove platforms",
+                    ));
+                }
+            }
+        } else if spec.get("machine").is_some() {
+            return Some((
+                "CTR-017",
+                "machine",
+                "only Agent and Resource Types state machine; remove the key",
+            ));
+        }
+        if let Some(key) = ["kind", "platforms", "isolation"]
+            .into_iter()
+            .find(|k| spec.get(k).is_some())
+        {
+            return Some((
+                "CTR-019",
+                key,
+                "this key belongs only to a Machine Type; remove it",
+            ));
+        }
+    }
+    if let Some(protocols) = spec.get("protocols")
+        && (family != "Resource"
+            || protocols.as_object().is_none_or(|m| {
+                m.is_empty()
+                    || m.iter().any(|(k, v)| {
+                        !["mcp", "filesystem", "git", "http"].contains(&k.as_str())
+                            || v.as_object().is_none_or(|facts| !facts.is_empty())
+                    })
+            }))
+    {
+        return Some((
+            "CTR-018",
+            "protocols",
+            "only a Resource Type may state protocols, as a non-empty map of mcp, filesystem, git or http to empty fact objects; use that form or remove the key",
+        ));
+    }
+    None
+}
+
+// Retain absence separately from the listed pairs, and keep the selecting Type's name.
+type ProgramPlatforms = BTreeMap<(String, String), BTreeMap<String, Option<BTreeSet<String>>>>;
+
+fn check_type_machines(
+    env: &Environment,
+    indexes: &BTreeMap<String, BTreeMap<String, Value>>,
+    projects: &BTreeMap<String, Project>,
+    core: &str,
+    diagnostics: &mut Vec<Value>,
+) -> ProgramPlatforms {
+    let mut program_platforms = ProgramPlatforms::new();
+    for (scope, project) in projects {
+        for ty in project.documents.iter().filter(|d| d["kind"] == "Type") {
+            let spec = &ty["spec"];
+            let name = ty["metadata"]["name"].as_str().unwrap_or("unknown");
+            let mut refuse = |rule, key: &str, why: String| {
+                let mut d = diag(rule, format!("{scope}: Type {name} {key}: {why} ({rule})"));
+                let pointer = if let Some(member) = key.strip_prefix("machine.") {
+                    format!("machine/{}", member.replace('.', "/"))
+                } else {
+                    key.replace('~', "~0").replace('/', "~1")
+                };
+                object_location(&mut d, name, &format!("/spec/{pointer}"));
+                diagnostics.push(d);
+            };
+            if let Some((rule, key, why)) = machine_shape_fault(spec) {
+                let value = match key {
+                    "machine.platforms" => spec["machine"]["platforms"].clone(),
+                    _ => spec.get(key).cloned().unwrap_or(Value::Null),
+                };
+                refuse(rule, key, format!("{value}: {why}"));
+                continue;
+            }
+            let offers: Vec<_> = strings(spec, "offers")
+                .filter_map(|r| resolve_name(env, indexes, scope, r, "Capability", core).ok())
+                .collect();
+            let provider = |(s, n): &(String, String)| {
+                s == "core"
+                    && [
+                        "runtime-provider.v1",
+                        "machine-provider.v1",
+                        "package-source.v1",
+                        "secret.v1",
+                    ]
+                    .contains(&n.as_str())
+            };
+            let providers = offers.iter().filter(|p| provider(p)).count();
+            if providers > 0 && spec.get("protocols").is_some() {
+                refuse(
+                    "CTR-016",
+                    "protocols",
+                    "a provider Type states no protocols".into(),
+                );
+            } else if providers == 0
+                && spec["family"] == "Resource"
+                && !offers.is_empty()
+                && spec["protocols"].get("mcp").is_none()
+            {
+                refuse(
+                    "CTR-018",
+                    "protocols",
+                    "a Resource offering a non-provider capability must state protocols including mcp".into(),
+                );
+            }
+            let mut variants = vec![None];
+            for (ts, p) in projects {
+                for template in &p.documents {
+                    if template.get("from").is_none()
+                        && !contract(template)
+                        && template["spec"]["type"].as_str().is_some_and(|r| {
+                            resolve_name(env, indexes, ts, r, "Type", core)
+                                .is_ok_and(|(s, n)| s == *scope && n == name)
+                        })
+                    {
+                        variants.push(Some((ts.as_str(), &template["spec"])));
+                    }
+                }
+            }
+            for template in variants {
+                let mut selections = BTreeMap::new();
+                for (source, value) in std::iter::once((scope.as_str(), spec)).chain(template) {
+                    for (operation, item) in items(value, "implementation") {
+                        if let Ok(operation) =
+                            resolve_name(env, indexes, source, operation, "Operation", core)
+                        {
+                            selections.insert(operation, (source, item));
+                        }
+                    }
+                }
+                let programs: BTreeMap<_, _> = selections
+                    .values()
+                    .filter_map(|(source, item)| {
+                        let (s, n) = resolve_name(
+                            env,
+                            indexes,
+                            source,
+                            item.as_str()?,
+                            "Implementation",
+                            core,
+                        )
+                        .ok()?;
+                        let item = &indexes[&s][&n]["spec"];
+                        (item.get("command").is_some() || item.get("package").is_some())
+                            .then_some(((s, n), item))
+                    })
+                    .collect();
+                if programs.is_empty() {
+                    continue;
+                }
+                let selected = programs
+                    .keys()
+                    .map(|(s, n)| format!("{s}#{n}"))
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                if spec["machine"] == "none" {
+                    refuse(
+                        "CTR-017",
+                        "machine",
+                        format!(
+                            "states `machine: none` but selects programs {selected}; state `machine` as a map, or select no program (TPL-019)"
+                        ),
+                    );
+                    continue;
+                }
+                let linux = strings(&spec["machine"], "platforms").any(|p| p.starts_with("linux/"));
+                for kind in strings(&spec["machine"], "kinds").filter(|k| RUNNING_KINDS.contains(k))
+                {
+                    let served = programs.values().any(|item| {
+                        let oci = item["package"]["registryType"] == "oci";
+                        match kind {
+                            "computer" => !oci,
+                            "container-host" | "vm" => oci || linux,
+                            _ => false,
+                        }
+                    });
+                    if !served {
+                        refuse(
+                            "PKG-033",
+                            "machine.kinds",
+                            format!(
+                                "kind {kind} is served by none of items {selected}; list a `linux` pair, select an `oci` item, or drop the kind"
+                            ),
+                        );
+                    }
+                }
+                for (key, _) in programs {
+                    program_platforms.entry(key).or_default().insert(
+                        format!("{scope}#{name}"),
+                        spec["machine"].get("platforms").map(|_| {
+                            strings(&spec["machine"], "platforms")
+                                .map(str::to_owned)
+                                .collect()
+                        }),
+                    );
+                }
+            }
+        }
+    }
+    for ((scope, item), types) in &program_platforms {
+        if types.values().any(Option::is_some) && types.values().any(Option::is_none) {
+            diagnostics.push(diag("MAN-010", format!(
+                "{scope}: item {item} is selected by Types {} that differ in whether they list machine.platforms; make their platform declarations consistent (MAN-010)",
+                types.keys().cloned().collect::<Vec<_>>().join(", ")
+            )));
+        }
+    }
+    program_platforms
+}
+
+pub(crate) fn recognized_platform(pair: &str) -> bool {
     let Some((os, arch)) = pair.split_once('/') else {
         return false;
     };
-    // MAN-010 and MCH-021 use the component values from Go's platform list
+    // CTR-017, CTR-019 and MCH-021 use the component values from Go's platform list
     // (`go tool dist list`). Membership of each component is independent.
     matches!(
         os,
@@ -1056,18 +1370,6 @@ fn expand_manifest(p: &Project, diagnostics: &mut Vec<Value>) -> Result<Value> {
                 continue;
             };
             if relative_program(program) {
-                for pair in item["platforms"]
-                    .as_array()
-                    .into_iter()
-                    .flatten()
-                    .filter_map(Value::as_str)
-                {
-                    if !recognized_platform(pair) {
-                        diagnostics.push(diag("MAN-010", format!(
-                            "{name}: platforms lists {pair}, which does not use recognized GOOS and GOARCH values (MCH-021)"
-                        )));
-                    }
-                }
                 if let Some(base) = &base {
                     let directory = percent_encoding::percent_decode_str(base.path().as_str())
                         .decode_utf8()
@@ -1085,13 +1387,6 @@ fn expand_manifest(p: &Project, diagnostics: &mut Vec<Value>) -> Result<Value> {
                         format!("{name}: relative program {program} has no directory"),
                     ));
                 }
-            } else if item.get("platforms").is_some() {
-                diagnostics.push(diag(
-                    "MAN-010",
-                    format!(
-                        "{name}: platforms is stated beside {program}, which is not a relative path"
-                    ),
-                ));
             }
         }
     }
@@ -2330,6 +2625,183 @@ fn file_reference(base: &UriRef<&str>, reference: &str) -> Result<String> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn type_machine_and_protocol_shapes_name_the_deciding_rule() {
+        for (spec, rule) in [
+            (json!({"family":"Agent"}), "CTR-017"),
+            (json!({"family":"Resource","machine":{}}), "CTR-017"),
+            (
+                json!({"family":"Resource","machine":{"kinds":[]}}),
+                "CTR-017",
+            ),
+            (
+                json!({"family":"Resource","machine":{"kinds":["unknown"]}}),
+                "CTR-017",
+            ),
+            (
+                json!({"family":"Resource","machine":{"kinds":["computer","computer"]}}),
+                "CTR-017",
+            ),
+            (
+                json!({"family":"Resource","machine":{"kinds":["printer"],"platforms":["linux/arm64"]}}),
+                "CTR-017",
+            ),
+            (
+                json!({"family":"Agent","machine":{"kinds":["computer"],"platforms":["unknown/arm64"]}}),
+                "CTR-017",
+            ),
+            (
+                json!({"family":"Agent","machine":{"kinds":["computer"],"platforms":["linux/arm64","linux/arm64"]}}),
+                "CTR-017",
+            ),
+            (json!({"family":"Interface","machine":"none"}), "CTR-017"),
+            (
+                json!({"family":"Agent","machine":"none","protocols":{"mcp":{}}}),
+                "CTR-018",
+            ),
+            (
+                json!({"family":"Resource","machine":"none","protocols":{}}),
+                "CTR-018",
+            ),
+            (
+                json!({"family":"Resource","machine":"none","protocols":{"smtp":{}}}),
+                "CTR-018",
+            ),
+            (
+                json!({"family":"Resource","machine":"none","protocols":{"mcp":{"future":true}}}),
+                "CTR-018",
+            ),
+            (json!({"family":"Machine","kind":"unknown"}), "CTR-019"),
+            (
+                json!({"family":"Machine","kind":"printer","isolation":"none"}),
+                "CTR-019",
+            ),
+            (
+                json!({"family":"Machine","kind":"cloud","platforms":["linux/arm64"]}),
+                "CTR-019",
+            ),
+            (json!({"family":"Machine","kind":"computer"}), "CTR-019"),
+            (
+                json!({"family":"Machine","kind":"computer","platforms":["linux/arm64"]}),
+                "CTR-019",
+            ),
+            (
+                json!({"family":"Machine","kind":"computer","platforms":["linux/arm64"],"isolation":"unknown"}),
+                "CTR-019",
+            ),
+            (
+                json!({"family":"Machine","kind":"printer","machine":"none"}),
+                "CTR-019",
+            ),
+            (
+                json!({"family":"Machine","kind":"printer","protocols":{"mcp":{}}}),
+                "CTR-019",
+            ),
+            (
+                json!({"family":"Machine","kind":"printer","offers":[]}),
+                "CTR-019",
+            ),
+        ] {
+            assert_eq!(
+                machine_shape_fault(&spec).map(|(r, _, _)| r),
+                Some(rule),
+                "{spec}"
+            );
+        }
+        for spec in [
+            json!({"family":"Agent","machine":"none"}),
+            json!({"family":"Resource","machine":{"kinds":["computer"]}}),
+            json!({"family":"Resource","machine":{"kinds":["printer","cloud"]},"protocols":{"http":{}}}),
+            json!({"family":"Machine","kind":"printer"}),
+            json!({"family":"Machine","kind":"vm","platforms":["linux/arm64"],"isolation":"vm"}),
+        ] {
+            assert!(machine_shape_fault(&spec).is_none(), "{spec}");
+        }
+    }
+
+    #[test]
+    fn machine_none_rejects_type_and_template_program_selections() {
+        let c = crate::login_resource_tests::context();
+        let api = c.builtin.as_ref().unwrap().manifest.as_ref().unwrap()["apiVersion"].clone();
+        let catalog = Catalog::new(c.builtin.clone().unwrap(), vec![], &c.core_package).unwrap();
+        for template_selects in [false, true] {
+            let mut ty = json!({"apiVersion":api,"kind":"Type","metadata":{"name":"service.v1"},
+                "spec":{"family":"Resource","machine":"none","requires":["#probe.v1"]}});
+            let mut documents = vec![
+                json!({"apiVersion":api,"kind":"Operation","metadata":{"name":"probe.v1"},"spec":{}}),
+            ];
+            if template_selects {
+                documents.push(
+                    json!({"apiVersion":api,"kind":"Resource","metadata":{"name":"service"},
+                    "spec":{"type":"#service.v1","implementation":{"#probe.v1":"#server"}}}),
+                );
+            } else {
+                ty["spec"]["implementation"] = json!({"#probe.v1":"#server"});
+            }
+            documents.push(ty);
+            let reply = catalog
+                .resolve(&Project {
+                    manifest: Some(json!({"apiVersion":api,"address":"example.org/machines",
+                "implementations":{"server":{"implements":["#probe.v1"],"command":["program"]}}})),
+                    documents,
+                    directory: None,
+                })
+                .unwrap()
+                .reply;
+            assert_eq!(reply["accepted"], false);
+            assert_eq!(reply["diagnostics"][0]["ruleId"], "CTR-017");
+            let text = reply["diagnostics"][0]["message"]["text"].as_str().unwrap();
+            for word in ["service.v1", "machine", "server", "TPL-019"] {
+                assert!(text.contains(word), "{text}");
+            }
+        }
+    }
+
+    #[test]
+    fn provider_types_refuse_protocols() {
+        let c = crate::login_resource_tests::context();
+        let api = c.builtin.as_ref().unwrap().manifest.as_ref().unwrap()["apiVersion"].clone();
+        let catalog = Catalog::new(c.builtin.clone().unwrap(), vec![], &c.core_package).unwrap();
+        for stated in [false, true] {
+            let mut spec = json!({"family":"Resource","machine":"none","offers":[c.qualified("runtime-provider.v1")]});
+            if stated {
+                spec["protocols"] = json!({"mcp":{}});
+            }
+            let reply = catalog.resolve(&Project {manifest:Some(json!({"apiVersion":api,"address":"example.org/providers"})),
+                documents:vec![json!({"apiVersion":api,"kind":"Type","metadata":{"name":"provider.v1"},"spec":spec})], directory:None}).unwrap().reply;
+            assert_eq!(reply["accepted"], !stated, "{reply}");
+            if stated {
+                assert_eq!(reply["diagnostics"][0]["ruleId"], "CTR-016");
+            }
+        }
+    }
+
+    #[test]
+    fn a_nonprovider_capability_requires_mcp_protocol_facts() {
+        let c = crate::login_resource_tests::context();
+        let api = c.builtin.as_ref().unwrap().manifest.as_ref().unwrap()["apiVersion"].clone();
+        let catalog = Catalog::new(c.builtin.clone().unwrap(), vec![], &c.core_package).unwrap();
+        for protocols in [json!({"git":{}}), json!({"mcp":{}})] {
+            let expected = protocols.get("mcp").is_some();
+            let reply = catalog
+                .resolve(&Project {
+                    manifest: Some(json!({"apiVersion":api,"address":"example.org/protocols"})),
+                    documents: vec![
+                        json!({"apiVersion":api,"kind":"Type","metadata":{"name":"service.v1"},
+                    "spec":{"family":"Resource","machine":"none","protocols":protocols,
+                        "offers":[c.qualified("object-management.v1")]}}),
+                    ],
+                    directory: None,
+                })
+                .unwrap()
+                .reply;
+            assert_eq!(reply["accepted"], expected, "{reply}");
+            if !expected {
+                assert_eq!(reply["diagnostics"][0]["ruleId"], "CTR-018");
+            }
+        }
+    }
+
     #[test]
     fn ctr_006_reports_decoded_overlaps_and_prv_016_protects_the_whole_schemes_list() {
         let control =

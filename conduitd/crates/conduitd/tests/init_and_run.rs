@@ -112,6 +112,29 @@ fn refusal(output: &Output, words: &[&str]) {
 }
 
 #[test]
+fn repeated_slash_after_tilde_stays_inside_home_for_both_directories() {
+    for key in ["storeDirectory", "secretsDirectory"] {
+        for value in ["~//missing-directory", "~///missing-directory"] {
+            let mut lab = Lab::new();
+            lab.initialized();
+            lab.config[key] = json!(value);
+            lab.write();
+            let before = snapshot(lab.temp.path());
+            let output = lab
+                .command(&["run"])
+                .env_clear()
+                .env("HOME", lab.temp.path())
+                .env("TMPDIR", lab.temp.path())
+                .output()
+                .unwrap();
+            let expected = lab.temp.path().join("missing-directory");
+            refusal(&output, &[expected.to_str().unwrap(), "nothing changed"]);
+            assert_eq!(snapshot(lab.temp.path()), before);
+        }
+    }
+}
+
+#[test]
 fn init_makes_a_new_store_and_generates_its_trust_domain() {
     let mut domains = Vec::new();
     for empty in [false, true] {
@@ -157,7 +180,14 @@ fn init_refuses_an_existing_store_and_changes_nothing() {
     let before = snapshot(lab.temp.path());
     refusal(
         &lab.init(),
-        &["already holds a store", "new store only", "nothing changed"],
+        &[
+            "already holds a store",
+            "new store only",
+            "D-33",
+            "conduitd run",
+            "storeDirectory",
+            "nothing changed",
+        ],
     );
     assert_eq!(snapshot(lab.temp.path()), before);
 }
@@ -178,6 +208,7 @@ fn init_refuses_a_folder_that_is_not_empty() {
                 "not empty",
                 "holds no store",
                 "move it aside",
+                "D-33",
                 "nothing changed",
             ],
         );
@@ -185,11 +216,43 @@ fn init_refuses_a_folder_that_is_not_empty() {
         assert_eq!(snapshot(lab.temp.path()), before);
         assert!(!lab.secrets.exists());
     }
+    for directory in [false, true] {
+        let lab = Lab::new();
+        if directory {
+            fs::create_dir(&lab.store).unwrap();
+            fs::set_permissions(&lab.store, fs::Permissions::from_mode(0o755)).unwrap();
+        } else {
+            fs::write(&lab.store, b"fixture").unwrap();
+        }
+        let before = snapshot(lab.temp.path());
+        refusal(
+            &lab.init(),
+            if directory {
+                &["has mode 0755", "D-36", "chmod 700", "nothing changed"]
+            } else {
+                &[
+                    "not a real directory",
+                    "D-36",
+                    "another storeDirectory",
+                    "nothing changed",
+                ]
+            },
+        );
+        assert_eq!(snapshot(lab.temp.path()), before);
+    }
     let mut lab = Lab::new();
     lab.config["storeDirectory"] = json!(lab.temp.path().join("missing-parent/store"));
     lab.write();
     let before = snapshot(lab.temp.path());
-    refusal(&lab.init(), &["parent directory", "nothing changed"]);
+    refusal(
+        &lab.init(),
+        &[
+            "parent directory",
+            "D-36",
+            "create the parent",
+            "nothing changed",
+        ],
+    );
     assert_eq!(snapshot(lab.temp.path()), before);
 }
 
@@ -226,7 +289,11 @@ fn run_refuses_before_opening() {
         .unwrap();
     lease.try_lock_exclusive().unwrap();
     for (key, value, words) in [
-        ("role", json!("machine"), vec!["role: machine", "D-32"]),
+        (
+            "role",
+            json!("machine"),
+            vec!["role: machine", "D-32", "set `role: controller`"],
+        ),
         (
             "store",
             json!("sqlite"),
@@ -235,17 +302,23 @@ fn run_refuses_before_opening() {
         (
             "storeDirectory",
             json!(lab.temp.path().join("missing")),
-            vec!["holds no store", "conduitd controller init"],
+            vec!["holds no store", "conduitd controller init", "D-33"],
         ),
         (
             "secretsDirectory",
             json!(lab.temp.path().join("missing-secrets")),
-            vec!["secretsDirectory", "0700"],
+            vec!["secretsDirectory", "0700", "D-36", "create it"],
         ),
         (
             "identity",
             json!("spiffe://other.test/conduit/controller"),
-            vec!["other.test", initialized["identity"].as_str().unwrap()],
+            vec![
+                "other.test",
+                initialized["identity"].as_str().unwrap(),
+                "D-33",
+                "set identity:",
+                "or remove it",
+            ],
         ),
         (
             "listen",
@@ -254,6 +327,8 @@ fn run_refuses_before_opening() {
                 "http://127.0.0.1:1/mcp",
                 "http://127.0.0.1:3000/mcp",
                 "fixed token audience",
+                "D-33",
+                "remove listen.local",
             ],
         ),
     ] {
@@ -264,7 +339,10 @@ fn run_refuses_before_opening() {
         let output = lab.command(&["run"]).output().unwrap();
         refusal(&output, &words);
         refusal(&output, &["nothing changed"]);
-        assert!(!String::from_utf8_lossy(&output.stderr).contains("active shell"));
+        let error = String::from_utf8_lossy(&output.stderr);
+        assert!(
+            !error.contains("active shell") && !error.contains("Some(") && !error.contains("None")
+        );
         assert_eq!(snapshot(lab.temp.path()), before);
     }
     lab.config = base;
@@ -289,6 +367,13 @@ fn run_refuses_before_opening() {
                 "secretsDirectory",
                 "real directory",
                 "0700",
+                "D-36",
+                "create it",
+                match kind {
+                    "mode" => "a directory",
+                    "file" => "a file",
+                    _ => "a symbolic link",
+                },
                 "nothing changed",
             ],
         );
@@ -296,13 +381,56 @@ fn run_refuses_before_opening() {
     }
     lab.config["secretsDirectory"] = json!(lab.secrets);
     lab.write();
+    fs::write(lab.store.join("controller-id"), "invalid-identity").unwrap();
+    let before = snapshot(lab.temp.path());
+    refusal(
+        &lab.command(&["run"]).output().unwrap(),
+        &[
+            "invalid identity",
+            "FST-007",
+            "restore controller-id",
+            "nothing changed",
+        ],
+    );
+    assert_eq!(snapshot(lab.temp.path()), before);
     fs::remove_file(lab.store.join("controller-id")).unwrap();
     let before = snapshot(lab.temp.path());
     refusal(
         &lab.command(&["run"]).output().unwrap(),
-        &["controller-id", "missing or unreadable", "nothing changed"],
+        &[
+            "controller-id",
+            "missing or unreadable",
+            "D-33",
+            "restore controller-id",
+            "backup",
+            "nothing changed",
+        ],
     );
     assert_eq!(snapshot(lab.temp.path()), before);
+    fs::write(
+        lab.store.join("controller-id"),
+        initialized["identity"].as_str().unwrap(),
+    )
+    .unwrap();
+    let address = lab.store.join("controller-url.json");
+    for missing in [false, true] {
+        if missing {
+            fs::remove_file(&address).unwrap();
+        } else {
+            fs::write(&address, b"invalid JSON").unwrap();
+        }
+        let before = snapshot(lab.temp.path());
+        refusal(
+            &lab.command(&["run"]).output().unwrap(),
+            &[
+                "listen.local",
+                "D-33",
+                "make a new store with conduitd controller init",
+                "nothing changed",
+            ],
+        );
+        assert_eq!(snapshot(lab.temp.path()), before);
+    }
 }
 
 struct Server(Child);

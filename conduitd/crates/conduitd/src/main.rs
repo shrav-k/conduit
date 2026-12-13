@@ -19,13 +19,16 @@ fn run() -> Result<()> {
     }
     if raw[0] == "serve" {
         return Err(
-            "conduit serve is now conduitd run, which reads conduitd.yaml; run conduitd --help"
+            "conduit serve is now conduitd run, which reads conduitd.yaml; run conduitd --help (D-32); nothing was written"
                 .into(),
         );
     }
     if raw[0] == "init" {
         if raw[1..].iter().any(|arg| arg == "--store") {
-            return Err("conduit init --store is now conduitd controller init, which reads conduitd.yaml; run conduitd --help; nothing was written".into());
+            return Err("conduit init --store is now conduitd controller init, which reads conduitd.yaml (D-32, D-33); run conduitd --help; nothing was written".into());
+        }
+        if raw[1..].iter().any(|arg| arg == "--grace-period-seconds") {
+            return Err("init: --grace-period-seconds belonged to conduit serve, which is now conduitd run (stop.gracePeriodSeconds in conduitd.yaml) (D-32); nothing was written".into());
         }
         if let Some(option) = raw[1..].iter().find(|arg| {
             matches!(
@@ -39,11 +42,10 @@ fn run() -> Result<()> {
                     | "--call-timeout-seconds"
                     | "--guard-ask-timeout-seconds"
                     | "--pass-environment"
-                    | "--grace-period-seconds"
             )
         }) {
             return Err(format!(
-                "init: {option} belonged to conduit init --store, which is now conduitd controller init; nothing was written"
+                "init: {option} belonged to conduit init --store, which is now conduitd controller init (D-32); nothing was written"
             ));
         }
     }

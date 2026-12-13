@@ -70,6 +70,17 @@ pub(crate) trait StateBackend: Send {
     fn forget_baseline(&mut self);
 }
 
+/// Validate without creating a backend handle or changing the store directory.
+pub(crate) fn preflight(dir: &Path, backend: Backend, marker: &Marker) -> Result<()> {
+    match backend {
+        Backend::File => file::read_committed(dir, marker).map(|_| ()),
+        Backend::Sqlite => Err(
+            "this conduitd has no SQLite store yet; set `store: file` (D-36); nothing changed"
+                .into(),
+        ),
+    }
+}
+
 pub(crate) fn open(dir: &Path, backend: Backend, marker: Marker) -> Result<Box<dyn StateBackend>> {
     match backend {
         Backend::File => Ok(Box::new(file::FileBackend::open(dir, marker)?)),

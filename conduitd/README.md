@@ -15,7 +15,8 @@ It holds the strict loader of increment 1 (A43), in [crates/loader](crates/loade
 package is `conduit-loader`; the pure `conduit-controller` in [crates/controller](crates/controller); and the
 `conduit-conformance` runner in [crates/conformance](crates/conformance);
 the `conduitd` library with its `conduit` and `conduitd` programs in [crates/conduitd](crates/conduitd);
-and the `conduit-model-check` tests in [crates/model-check](https://github.com/shrav-k/conduit/blob/ef0c3231c32cb622d2ad4b24efdaabd0d2645cf6/engine/crates/model-check/README.md).
+and the `conduit-store-sqlite` crate in [crates/store-sqlite](crates/store-sqlite), which is not
+yet wired into the controller.
 
 Where the controller stands is generated, not narrated: [STANDING.md](https://github.com/shrav-k/conduit/blob/ef0c3231c32cb622d2ad4b24efdaabd0d2645cf6/engine/STANDING.md) gives each
 promise's standing, [CONFORMANCE.md](https://github.com/shrav-k/conduit/blob/ef0c3231c32cb622d2ad4b24efdaabd0d2645cf6/engine/CONFORMANCE.md) each choice and limit, and the
@@ -185,8 +186,9 @@ The owner's [setup guides](https://github.com/shrav-k/conduit/blob/ef0c3231c32cb
 
 From this directory, write `conduitd.yaml`. The store's parent directory must exist;
 `controller init` accepts a missing or empty store directory and generates the trust domain.
-An existing empty store directory must have mode 0700. The secrets directory is created if
-missing and must be a real directory, mode 0700, owned by the running user.
+An existing empty store directory must have mode 0700. `controller init` creates the secrets
+directory if missing; `run` refuses a missing one. Either way it must be a real directory,
+mode 0700, owned by the running user.
 
 ```yaml
 role: controller
@@ -211,7 +213,6 @@ stop:
 Paths are absolute or begin `~/`, and the store and secrets directories differ. Unknown or
 missing keys, wrong types and multiple YAML documents are refused before opening a store.
 This build accepts `role: controller` and `store: file`; it refuses `machine` and `sqlite`.
-
 
 ```sh
 cargo run --release -p conduitd --bin conduitd -- controller init --config conduitd.yaml
@@ -255,8 +256,9 @@ Before checking the closure, install prints `list Package/* as=root` and sends
 `present Package/ADDRESS version=VERSION digest=sha256:HEX needed-by=[NEEDER,...] with its dependencies (PKG-028)`.
 The walk treats that package’s closure as present and skips its descendants.
 
-First start uses the Machine's hostname, OS and architecture, with no custom labels. S1 installs filesystem, history and the registration-only
-agents package. Registration and first start leave package installation to the CLI.
+First start uses the Machine's hostname, OS and architecture, with no custom labels. S1 installs
+filesystem, history and the registration-only agents package. Registration and first start leave
+package installation to the CLI.
 `submit` reads the directory through the strict loader, registers it,
 then explicitly requests opening root's submitted Conduits and setup. Registry package items
 are refused under D-51. The retained S1 filesystem fixtures still describe registry items;
@@ -314,7 +316,8 @@ Dropping the runner or killing the controller ends the group and its descendants
 commands run from one read-only copy of the package's files per digest, checked before each
 run; absolute commands run as given, and bare program names use the permitted PATH.
 The library's existing HTTPS support remains for runtime-provider calls, but no startup-file
-key or command-line option enables it in this build.
+key or command-line option enables it in this build. A provider run that needs the HTTPS
+audience therefore fails without that audience.
 
 The store's `StateBackend` interface reads and commits the encoded State document and its
 output retention times together. Its file backend uses atomic, fsynced writes, skipping
@@ -726,7 +729,7 @@ done-when are recorded in
 ## Consumer HTTP adapter (I3-03)
 
 Select `listen.local` at initialization; the token audience is then fixed for that store.
-Using the configuration above:
+Using the configuration above on a fresh store:
 
 ```sh
 cargo run --release -p conduitd --bin conduitd -- controller init --config conduitd.yaml
@@ -806,7 +809,7 @@ objects. Each request prints one JSON result line, including revision inspection
 After startup setup and listener binding, `conduitd run` prints one ready line of the form
 `{"ready":{"store":"STORE","url":"http://127.0.0.1:3000/mcp"}}`, where STORE is the store's
 canonical path; parse it as JSON, since the order of its keys is not fixed.
-Before printing it, the CLI replaces `context.json` in the per-user directory
+Before printing it, `conduitd run` replaces `context.json` in the per-user directory
 with the canonical store path, URL and the line printed by `conduit --version`. The context
 stays after `conduitd run` exits. A context write failure is reported on standard error and `conduitd run`
 continues.

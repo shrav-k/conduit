@@ -2,7 +2,7 @@
 name = "conduitd"
 default-run = "conduit"
 version = "0.1.0"
-description = "Durable first-build shell around the pure Conduit core."
+description = "The Conduit controller, persistence, machine role and client commands."
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true

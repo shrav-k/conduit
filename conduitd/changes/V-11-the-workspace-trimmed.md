@@ -2,3 +2,4 @@
 - Changed: `controller init` makes a new store only and generates its trust domain (D-33).
 - Changed: the store sits behind one interface, its file marked with a format and an epoch; an old store is refused by name, never converted (D-07, D-35).
 - Removed: `conduit serve`, `conduit init --store`, the store's upgrade path, the npm fetch, the `differential` feature and the `s1-archive` program, which no test or check ran (D-07).
+- Fixed: repeated separators after `~/` keep both startup directories under HOME; backend handles open under the writer lease and close before it is released. Startup refusals and help name their rules and recovery steps; damaged stores are distinguished from foreign formats.

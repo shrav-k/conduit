@@ -96,14 +96,20 @@ pub fn print(command: Option<&str>) -> Result<(), String> {
                 "register" => "--store DIR",
                 _ => "[--store DIR]",
             };
+            let usage = format!("conduit {name} {store} {arguments}");
             println!(
-                "conduit {name} {store} {arguments}\n  {}\n  Example: conduit {example}\n",
+                "{}\n  {}\n  Example: conduit {example}\n",
+                usage.trim_end(),
                 DESCRIPTIONS[i]
             );
         }
     }
     println!(
-        "Store options for author commands: --store DIR and --url URL.\nRunner settings for local registration: --output-cap-bytes N, --output-age-seconds N, --initialize-timeout-seconds N, --call-timeout-seconds N, --guard-ask-timeout-seconds N and --pass-environment NAME.\nController startup reads conduitd.yaml; run conduitd --help. Any printed failed result causes exit 1."
+        "--store DIR: select a private store explicitly and bypass the context. Required for register.\n\
+         CONDUIT_CONFIG_DIR: absolute directory for context.json and packages/. When unset or empty, use $HOME/.config/conduit.\n\
+         Without --store, serving commands check the recorded store and its loopback URL as root, then print the context file, store and URL to stderr. If the context is missing, invalid or stale, they exit 2 and say to start conduitd run or give --store DIR.\n\
+         --help: show usage without opening a store.\n\
+         Store and runner options apply to every command but init:\n  --url URL: fixed loopback /mcp address (default http://127.0.0.1:3000/mcp).\n  --output-cap-bytes N: retained output cap (default 67108864).\n  --output-age-seconds N: retained output age (default 604800).\n  --initialize-timeout-seconds N: provider initialization wait (default 30).\n  --call-timeout-seconds N: provider call wait (default 120).\n  --guard-ask-timeout-seconds N: wait for a login's guard ask (default 30).\n  --pass-environment NAME: allow an environment name into provider runs; repeatable, with none passed by default.\nServing commands use the URL fixed in the store. Controller startup reads conduitd.yaml; run conduitd --help. Any printed failed result causes exit 1."
     );
     Ok(())
 }

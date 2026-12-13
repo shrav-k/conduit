@@ -209,8 +209,13 @@ fn decode(
 }
 
 pub(crate) fn read_stored(directory: &Path) -> Result<Stored> {
-    let mut backend = backend::open(directory, Backend::File, Marker::default())?;
-    decode(directory, backend.read()?, backend.marker()).map(|(stored, _)| stored)
+    let marker = Marker::default();
+    decode(
+        directory,
+        file::read_committed(directory, &marker)?,
+        &marker,
+    )
+    .map(|(stored, _)| stored)
 }
 
 pub(crate) fn exists(directory: &Path) -> bool {
@@ -664,10 +669,11 @@ pub(crate) struct Memory {
 pub(crate) struct Store {
     pub directory: PathBuf,
     pub(crate) cleanup: Arc<CleanupDirectory>,
-    _lease: File,
     // DL2: accessed only under Shell's writer mutex while this Store holds its lease.
     cached: RefCell<Option<Memory>>,
     backend: RefCell<Box<dyn StateBackend>>,
+    // Fields drop in declaration order: the backend must close before releasing the lease.
+    _lease: File,
     kept_archives: RefCell<BTreeSet<String>>,
     #[cfg(test)]
     pub state_write_calls: std::cell::Cell<usize>,
@@ -782,7 +788,7 @@ impl Store {
     pub fn open(directory: &Path, backend: Backend, marker: Marker) -> Result<Self> {
         // DL2: parse once at open, before keys/recovery, and hand that state to readers.
         let directory = std::path::absolute(directory).map_err(|e| e.to_string())?;
-        let backend = backend::open(&directory, backend, marker).map_err(|error| {
+        backend::preflight(&directory, backend, &marker).map_err(|error| {
             // An existing controller still serves its committed snapshot if the disk
             // becomes unreadable. Preserve the lease refusal that lets clients reach it,
             // without creating a writer lock for a store whose wrapper is refused.
@@ -809,6 +815,7 @@ impl Store {
             .map_err(|_| "store already has an active shell".to_string())?;
         lease.sync_all().map_err(|e| e.to_string())?;
         cleanup.file.sync_all().map_err(|e| e.to_string())?;
+        let backend = backend::open(&directory, backend, marker)?;
         let store = Self {
             directory,
             cleanup,
@@ -996,6 +1003,97 @@ mod backend_tests {
             );
             assert!(!directory.path().join("writer.lock").exists());
         }
+    }
+
+    #[test]
+    fn a_damaged_current_store_is_not_reported_as_foreign() {
+        for bytes in [
+            b"invalid JSON".to_vec(),
+            br#"{"format":"conduit-store-file/1","epoch":1,"state":{},"output_times":[]}"#.to_vec(),
+            br#"{"format":"conduit-store-file/1","epoch":1,"output_times":{}}"#.to_vec(),
+        ] {
+            let directory = tempfile::tempdir().unwrap();
+            fs::set_permissions(directory.path(), fs::Permissions::from_mode(0o700)).unwrap();
+            atomic_write(directory.path(), "state.json", &bytes).unwrap();
+            let error = Store::open(directory.path(), Backend::File, Marker::default())
+                .err()
+                .unwrap();
+            assert!(
+                error.contains("cannot be decoded:") && error.contains("D-36"),
+                "{error}"
+            );
+            assert!(error.contains("nothing was opened or changed") && error.contains("backup"));
+            assert!(!error.contains("make a new") && !error.contains("No older store"));
+            assert_eq!(
+                fs::read(directory.path().join("state.json")).unwrap(),
+                bytes
+            );
+            assert!(!directory.path().join("writer.lock").exists());
+        }
+    }
+
+    #[test]
+    fn the_backend_is_dropped_before_the_writer_lease() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        struct LeaseProbe {
+            competing_lease: File,
+            held: Arc<AtomicBool>,
+            marker: Marker,
+        }
+        impl Drop for LeaseProbe {
+            fn drop(&mut self) {
+                self.held.store(
+                    self.competing_lease.try_lock_exclusive().is_err(),
+                    Ordering::SeqCst,
+                );
+            }
+        }
+        impl StateBackend for LeaseProbe {
+            fn read(&mut self) -> Result<Option<Committed>> {
+                unreachable!()
+            }
+            fn commit(
+                &mut self,
+                _: &[u8],
+                _: &BTreeMap<String, String>,
+                _: &mut backend::Faults<'_>,
+            ) -> std::result::Result<backend::Written, CommitError> {
+                unreachable!()
+            }
+            fn marker(&self) -> &Marker {
+                &self.marker
+            }
+            fn forget_baseline(&mut self) {
+                unreachable!()
+            }
+        }
+        let parent = tempfile::tempdir().unwrap();
+        let directory = parent.path().join("store");
+        let store = Store::open(&directory, Backend::File, Marker::default()).unwrap();
+        let lease = OpenOptions::new()
+            .read(true)
+            .write(true)
+            .open(directory.join("writer.lock"))
+            .unwrap();
+        let held = Arc::new(AtomicBool::new(false));
+        store.backend.replace(Box::new(LeaseProbe {
+            competing_lease: lease,
+            held: held.clone(),
+            marker: Marker::default(),
+        }));
+        drop(store);
+        assert!(
+            held.load(Ordering::SeqCst),
+            "the lease must stay held while the backend closes"
+        );
+        let lease = OpenOptions::new()
+            .read(true)
+            .write(true)
+            .open(directory.join("writer.lock"))
+            .unwrap();
+        lease
+            .try_lock_exclusive()
+            .expect("the lease is released after the backend closes");
     }
 
     #[test]

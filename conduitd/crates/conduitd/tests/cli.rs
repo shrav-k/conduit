@@ -25,9 +25,28 @@ fn serve_and_init_store_name_conduitd() {
         } else {
             "conduitd controller init"
         }));
-        assert!(error.contains("conduitd --help"));
+        assert!(
+            error.contains("conduitd --help")
+                && error.contains("D-32")
+                && error.contains("nothing was written")
+        );
         assert!(!store.exists());
     }
+    let output = Command::new(env!("CARGO_BIN_EXE_conduit"))
+        .args(["init", "--grace-period-seconds", "1"])
+        .env("HOME", parent.path())
+        .current_dir(parent.path())
+        .output()
+        .unwrap();
+    assert!(!output.status.success());
+    let error = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        error.contains("belonged to conduit serve")
+            && error.contains("conduitd run")
+            && error.contains("stop.gracePeriodSeconds")
+            && error.contains("D-32")
+    );
+    assert!(!parent.path().join("conduit.yaml").exists());
 }
 
 #[test]
@@ -47,7 +66,7 @@ fn conduitd_version_names_the_crate_version_and_the_commit() {
         conduitd::daemon::version_line()
             .starts_with(&format!("conduitd {} (commit ", env!("CARGO_PKG_VERSION")))
     );
-    for args in [vec![], vec!["--help"]] {
+    for args in [vec![], vec!["--help"], vec!["controller", "--help"]] {
         let output = Command::new(env!("CARGO_BIN_EXE_conduitd"))
             .args(args)
             .env("HOME", parent.path())
@@ -61,6 +80,18 @@ fn conduitd_version_names_the_crate_version_and_the_commit() {
                 && help.contains("--config FILE")
         );
     }
+    let output = Command::new(env!("CARGO_BIN_EXE_conduitd"))
+        .arg("controller")
+        .env("HOME", parent.path())
+        .output()
+        .unwrap();
+    assert!(!output.status.success());
+    let error = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        error.contains("controller needs a verb")
+            && error.contains("this build has init")
+            && error.contains("D-32")
+    );
     let output = Command::new(env!("CARGO_BIN_EXE_conduitd"))
         .arg("unknown")
         .env("HOME", parent.path())
@@ -416,6 +447,20 @@ fn help_describes_every_command_without_store_access() {
         .output()
         .unwrap();
     assert!(all.status.success());
+    let all_help = String::from_utf8_lossy(&all.stdout);
+    for text in [
+        "CONDUIT_CONFIG_DIR",
+        "exit 2",
+        "every command but init",
+        "default 67108864",
+        "default 604800",
+        "default 120",
+        "default 30",
+        "repeatable",
+    ] {
+        assert!(all_help.contains(text), "missing {text}: {all_help}");
+    }
+    assert!(all_help.lines().all(|line| line.trim_end() == line));
     for verb in verbs {
         assert!(String::from_utf8_lossy(&all.stdout).contains(&format!("conduit {verb}")));
         let help = Command::new(env!("CARGO_BIN_EXE_conduit"))

@@ -95,7 +95,7 @@ impl Configuration {
             return Err(reader.error(
                 "identity",
                 identity,
-                "spiffe://T/conduit/controller with a valid trust domain (FST-007)",
+                "spiffe://T/conduit/controller with a valid trust domain",
             ));
         }
         let listen = if let Some(value) = top.get("listen") {
@@ -194,7 +194,7 @@ impl Configuration {
 
     pub fn supported(&self) -> Result<()> {
         if self.role == "machine" {
-            return Err("role: machine: the machine role is built into the controller in v0 (D-32); it comes with the network stage; nothing changed".into());
+            return Err("role: machine: the machine role is built into the controller in v0 (D-32); it comes with the network stage; set `role: controller`; nothing changed".into());
         }
         if matches!(self.backend, Backend::Sqlite) {
             return Err("store: sqlite: this conduitd has no SQLite store yet; set `store: file` (D-36); nothing changed".into());
@@ -232,8 +232,13 @@ fn directory_key(path: &Path) -> PathBuf {
 struct Reader<'a>(&'a Path);
 impl Reader<'_> {
     fn error(&self, key: &str, found: &str, accepted: &str) -> String {
+        let rule = match key {
+            "role" => "D-32",
+            "identity" => "D-33, FST-007",
+            _ => "D-36",
+        };
         format!(
-            "{}: {key}: found {found}; expected {accepted} (D-36); nothing changed",
+            "{}: {key}: found {found}; expected {accepted} ({rule}); nothing changed",
             self.0.display()
         )
     }
@@ -282,7 +287,7 @@ impl Reader<'_> {
                         "an absolute path or ~/ with an absolute HOME",
                     )
                 })?
-                .join(tail)
+                .join(tail.trim_start_matches('/'))
         } else {
             PathBuf::from(&text)
         };

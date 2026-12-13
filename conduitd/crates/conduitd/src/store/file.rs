@@ -21,57 +21,32 @@ pub(super) struct FileBackend {
     digest: Option<[u8; 32]>,
 }
 
-impl FileBackend {
-    pub fn open(directory: &Path, marker: Marker) -> Result<Self> {
-        let mut backend = Self {
-            directory: directory.into(),
-            marker,
-            digest: None,
-        };
-        // Refuse a foreign wrapper before creating a directory or writer lock. The read
-        // under the lease still obtains the authoritative committed document.
-        backend.read()?;
-        Ok(backend)
+// A read-only refusal check: it creates no directory, lock or backend handle.
+pub(super) fn read_committed(directory: &Path, marker: &Marker) -> Result<Option<Committed>> {
+    let path = directory.join("state.json");
+    if !path.try_exists().map_err(|e| e.to_string())? {
+        return Ok(None);
     }
-}
-
-impl StateBackend for FileBackend {
-    fn read(&mut self) -> Result<Option<Committed>> {
-        self.digest = None;
-        let path = self.directory.join("state.json");
-        if !path.try_exists().map_err(|e| e.to_string())? {
-            return Ok(None);
-        }
-        let bytes = private_read(&path)?;
-        #[derive(Deserialize)]
-        #[serde(deny_unknown_fields)]
-        struct Wrapper {
-            format: String,
-            epoch: u64,
-            state: Box<RawValue>,
-            output_times: BTreeMap<String, String>,
-        }
-        let mut reader = serde_json::Deserializer::from_slice(&bytes);
-        reader.disable_recursion_limit();
-        let wrapper = Wrapper::deserialize(&mut reader)
-            .ok()
-            .filter(|_| reader.end().is_ok());
-        if let Some(wrapper) = wrapper
-            && wrapper.format == self.marker.format
-            && wrapper.epoch == self.marker.epoch
-        {
-            return Ok(Some(Committed {
-                document: wrapper.state.get().as_bytes().to_vec(),
-                output_times: wrapper.output_times,
-            }));
-        }
-        #[derive(Deserialize, Default)]
-        struct Header {
-            version: Option<serde_json::Value>,
-            format: Option<serde_json::Value>,
-            epoch: Option<serde_json::Value>,
-        }
-        let header: Header = serde_json::from_slice(&bytes).unwrap_or_default();
+    let bytes = private_read(&path)?;
+    let damaged = |error: serde_json::Error| {
+        format!(
+            "{} cannot be decoded: {error} (D-36); preserve the store and restore its committed file from a backup; nothing was opened or changed",
+            path.display()
+        )
+    };
+    #[derive(Deserialize)]
+    struct Header {
+        version: Option<serde_json::Value>,
+        format: Option<serde_json::Value>,
+        epoch: Option<serde_json::Value>,
+    }
+    let mut reader = serde_json::Deserializer::from_slice(&bytes);
+    reader.disable_recursion_limit();
+    let header = Header::deserialize(&mut reader).map_err(damaged)?;
+    reader.end().map_err(damaged)?;
+    if header.format.as_ref().and_then(serde_json::Value::as_str) != Some(marker.format.as_str())
+        || header.epoch.as_ref().and_then(serde_json::Value::as_u64) != Some(marker.epoch)
+    {
         let found = if let Some(version) = header.version {
             format!("version: {version}")
         } else {
@@ -81,12 +56,51 @@ impl StateBackend for FileBackend {
                 header.epoch.unwrap_or_default()
             )
         };
-        Err(format!(
+        return Err(format!(
             "{} is not a store this conduitd reads (found {found}; expected format `{}` and epoch {}). Nothing was opened or changed. No older store is converted (D-07); make a new one with conduitd controller init.",
             path.display(),
-            self.marker.format,
-            self.marker.epoch
-        ))
+            marker.format,
+            marker.epoch
+        ));
+    }
+    #[derive(Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct Wrapper {
+        format: String,
+        epoch: u64,
+        state: Box<RawValue>,
+        output_times: BTreeMap<String, String>,
+    }
+    let mut reader = serde_json::Deserializer::from_slice(&bytes);
+    reader.disable_recursion_limit();
+    let wrapper = Wrapper::deserialize(&mut reader).map_err(damaged)?;
+    reader.end().map_err(damaged)?;
+    // The header and complete wrapper come from the same bytes.
+    debug_assert_eq!(wrapper.format, marker.format);
+    debug_assert_eq!(wrapper.epoch, marker.epoch);
+    Ok(Some(Committed {
+        document: wrapper.state.get().as_bytes().to_vec(),
+        output_times: wrapper.output_times,
+    }))
+}
+
+impl FileBackend {
+    pub fn open(directory: &Path, marker: Marker) -> Result<Self> {
+        let mut backend = Self {
+            directory: directory.into(),
+            marker,
+            digest: None,
+        };
+        // Store has created the private directory and holds its lease before this opens.
+        backend.read()?;
+        Ok(backend)
+    }
+}
+
+impl StateBackend for FileBackend {
+    fn read(&mut self) -> Result<Option<Committed>> {
+        self.digest = None;
+        read_committed(&self.directory, &self.marker)
     }
 
     fn commit(

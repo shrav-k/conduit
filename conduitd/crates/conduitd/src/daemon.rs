@@ -62,6 +62,13 @@ pub fn main_entry(arguments: &[String]) -> Result<()> {
     }
     let (initialize, rest) = match arguments {
         [command, verb, rest @ ..] if command == "controller" && verb == "init" => (true, rest),
+        [command, rest @ ..] if command == "controller" => {
+            if rest == ["--help"] {
+                println!("{HELP}");
+                return Ok(());
+            }
+            return Err("controller needs a verb; this build has init; run conduitd --help (D-32); nothing changed".into());
+        }
         [command, rest @ ..] if command == "run" => (false, rest),
         [command, ..] => {
             return Err(format!(
@@ -105,41 +112,54 @@ fn new_store(directory: &Path) -> Result<()> {
     let refusal = |why: &str| format!("{} {why}; nothing changed", directory.display());
     if store::exists(directory) {
         return Err(refusal(
-            "already holds a store; controller init makes a new store only",
+            "already holds a store; controller init makes a new store only, generating its trust domain (D-33); serve it with conduitd run or name another storeDirectory",
         ));
     }
     match fs::symlink_metadata(directory) {
         Ok(metadata) if metadata.is_dir() => {
             let mut entries = fs::read_dir(directory)
-                .map_err(|e| refusal(&format!("cannot be inspected: {e}")))?
+                .map_err(|e| {
+                    refusal(&format!(
+                        "cannot be inspected: {e} (D-36); make it readable or name another folder"
+                    ))
+                })?
                 .map(|entry| entry.map(|entry| entry.file_name().to_string_lossy().into_owned()))
                 .collect::<std::io::Result<Vec<_>>>()
-                .map_err(|e| refusal(&format!("cannot be inspected: {e}")))?;
+                .map_err(|e| {
+                    refusal(&format!(
+                        "cannot be inspected: {e} (D-36); make it readable or name another folder"
+                    ))
+                })?;
             entries.sort();
             entries.truncate(5);
             if !entries.is_empty() {
                 return Err(refusal(&format!(
-                    "is not empty and holds no store (found: {}); move it aside or name an empty folder",
+                    "is not empty and holds no store (found: {}) (D-33); move it aside or name an empty folder",
                     entries.join(", ")
                 )));
             }
             if metadata.permissions().mode() & 0o777 != 0o700 {
-                return Err(refusal(
-                    "has the wrong permissions; store directories must have mode 0700",
-                ));
+                let found = metadata.permissions().mode() & 0o7777;
+                return Err(refusal(&format!(
+                    "has mode {found:04o}; a store directory must have mode 0700 (D-36); run chmod 700 on it or name another folder",
+                )));
             }
         }
         Ok(_) => {
             return Err(refusal(
-                "is not a real directory; controller init needs a missing or empty directory",
+                "is not a real directory; controller init needs a missing or empty directory (D-36); name another storeDirectory",
             ));
         }
         Err(e) if e.kind() == io::ErrorKind::NotFound => (),
-        Err(e) => return Err(refusal(&format!("cannot be inspected: {e}"))),
+        Err(e) => {
+            return Err(refusal(&format!(
+                "cannot be inspected: {e} (D-36); make it readable or name another folder"
+            )));
+        }
     }
     if directory.parent().is_none_or(|parent| !parent.is_dir()) {
         return Err(refusal(
-            "has no existing parent directory; create the parent before controller init",
+            "has no existing parent directory; create the parent before controller init (D-36)",
         ));
     }
     Ok(())
@@ -156,20 +176,28 @@ fn secrets(directory: &Path, create: bool) -> Result<()> {
             .create(directory)
             .map_err(|e| {
                 format!(
-                    "secretsDirectory {}: cannot create private directory: {e} (D-36)",
+                    "secretsDirectory {}: cannot create private directory: {e} (D-36); create it with mode 0700 or name another directory",
                     directory.display()
                 )
             })?;
     }
-    let metadata = fs::symlink_metadata(directory).map_err(|e| format!("secretsDirectory {}: {e}; expected a real directory with mode 0700 owned by the running user (D-36); nothing changed", directory.display()))?;
+    let metadata = fs::symlink_metadata(directory).map_err(|e| format!("secretsDirectory {}: {e}; expected a real directory with mode 0700 owned by the running user (D-36); create it with mode 0700 or name another directory; nothing changed", directory.display()))?;
     if !metadata.is_dir()
         || metadata.permissions().mode() & 0o7777 != 0o700
         || metadata.uid() != unsafe { libc::geteuid() }
     {
+        let kind = if metadata.is_symlink() {
+            "a symbolic link"
+        } else if metadata.is_dir() {
+            "a directory"
+        } else if metadata.is_file() {
+            "a file"
+        } else {
+            "a special file"
+        };
         return Err(format!(
-            "secretsDirectory {}: found type {:?}, mode {:04o}, owner {}; expected a real directory with mode 0700 owned by the running user (D-36); nothing changed",
+            "secretsDirectory {}: found {kind}, mode {:04o}, owner {}; expected a real directory with mode 0700 owned by the running user (D-36); create it with mode 0700 or name another directory; nothing changed",
             directory.display(),
-            metadata.file_type(),
             metadata.permissions().mode() & 0o7777,
             metadata.uid()
         ));
@@ -210,37 +238,41 @@ fn init(mut config: Configuration) -> Result<()> {
         );
         Ok(())
     })();
-    result.map_err(|error: String| format!("{error}; store at {} is incomplete; move it aside and run conduitd controller init again", config.store_directory.display()))
+    result.map_err(|error: String| format!("{error}; store at {} is incomplete; move it aside and run conduitd controller init again (D-33)", config.store_directory.display()))
 }
 
 fn run(mut config: Configuration) -> Result<()> {
     let directory = &config.store_directory;
     if !store::exists(directory) {
         return Err(format!(
-            "{} holds no store; run conduitd controller init; nothing changed",
+            "{} holds no store; conduitd run never makes one, controller init does (D-33); run conduitd controller init; nothing changed",
             directory.display()
         ));
     }
     secrets(&config.secrets_directory, false)?;
     let identity_path = directory.join("controller-id");
-    let identity = fs::read_to_string(&identity_path).map_err(|e| format!("identity: {} is missing or unreadable ({e}); expected the store's controller identity, configured pin {:?} (D-33); nothing changed", identity_path.display(), config.identity))?;
-    if !daemon_config::valid_identity(&identity)
-        || config.identity.as_ref().is_some_and(|pin| pin != &identity)
-    {
+    let pin = config.identity.as_deref().unwrap_or("no pin");
+    let identity = fs::read_to_string(&identity_path).map_err(|e| format!("identity: {} is missing or unreadable ({e}); expected the store's controller identity, configured pin {pin} (D-33); restore controller-id from this store's backup or make a new store with conduitd controller init; nothing changed", identity_path.display()))?;
+    if !daemon_config::valid_identity(&identity) {
         return Err(format!(
-            "identity: configured {:?}, {} holds {identity:?}; the pin must match the store's controller identity (D-33); nothing changed",
-            config.identity,
+            "identity: {} holds an invalid identity {identity:?} (FST-007); restore controller-id from this store's backup or make a new store with conduitd controller init; nothing changed",
+            identity_path.display()
+        ));
+    }
+    if config.identity.as_ref().is_some_and(|pin| pin != &identity) {
+        return Err(format!(
+            "identity: configured {pin}, {} holds {identity}; the pin must match the store's controller identity (D-33); set identity: to {identity} or remove it; nothing changed",
             identity_path.display()
         ));
     }
     let address_path = directory.join("controller-url.json");
-    let fixed: String = serde_json::from_slice(&store::private_read(&address_path).map_err(|e| format!("listen.local: cannot read {}: {e}; expected the store's fixed token audience; nothing changed", address_path.display()))?)
-        .map_err(|e| format!("listen.local: invalid {}: {e}; expected the store's fixed token audience; nothing changed", address_path.display()))?;
+    let fixed: String = serde_json::from_slice(&store::private_read(&address_path).map_err(|e| format!("listen.local: cannot read {}: {e}; expected the store's fixed token audience (D-33); make a new store with conduitd controller init; nothing changed", address_path.display()))?)
+        .map_err(|e| format!("listen.local: invalid {}: {e}; expected the store's fixed token audience (D-33); make a new store with conduitd controller init; nothing changed", address_path.display()))?;
     if let Some(local) = &config.listen
         && local != &fixed
     {
         return Err(format!(
-            "listen.local {local:?} differs from {} ({fixed:?}); the store's fixed token audience cannot change (D-33); nothing changed",
+            "listen.local {local:?} differs from {} ({fixed:?}); the store's fixed token audience cannot change (D-33); remove listen.local or set it to {fixed}; nothing changed",
             address_path.display()
         ));
     }

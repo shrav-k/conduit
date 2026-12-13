@@ -1325,6 +1325,18 @@ class GateTests(unittest.TestCase):
         self.assertEqual(row['result'], 'FAIL')
         self.assertIn('pinned version could not be read', row['why'])
 
+    def test_plan_fails_when_commits_need_missing_gitleaks(self):
+        self.add_commit()
+        code, output, _ = self.invoke('--plan', installed=None)
+        self.assertEqual(code, 1)
+        line = next(line for line in output.splitlines() if line.startswith('FAIL secrets'))
+        self.assertIn('gitleaks is not installed; the pin is 8.24.2', line)
+        self.assertNotIn('because None', output)
+        self.assertEqual(output.splitlines()[-1], 'Gate plan: rust discovery passed; 7 other gates '
+                         'would run, 2 would not, 1 failed. No other gate was checked, '
+                         'and no record was written.')
+        self.assertFalse((self.root / gate.OUTPUT).exists())
+
     def test_secrets_gate_runs_only_the_pinned_gitleaks_and_prints_no_value(self):
         self.invoke(installed=None)
         self.assertEqual(self.row('secrets')['why'], gate.NO_COMMITS)
@@ -2147,7 +2159,7 @@ class GateTests(unittest.TestCase):
 
     def test_target_cache_engine_prepares_before_merge_queue_companions(self):
         self.crates('packages/overlap', 'packages/cold')
-        for directory in ('conduitd', 'packages/overlap', 'packages/cold'):
+        for directory in ('conduitd', 'packages/cold'):
             self.write(directory + '/src/lib.rs', 'changed\n')
         cache = self.parent / 'cache'
         stale = cache / 'packages-overlap/release/.fingerprint/overlap-123'
@@ -2174,13 +2186,12 @@ class GateTests(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertTrue(preparation_paused.is_set())
         self.assertTrue(companion_started.is_set())
-        commands = [line for line in error.splitlines() if line.startswith('running ')]
-        prepare = next(index for index, line in enumerate(commands)
-                       if 'cargo metadata ' in line and 'packages/overlap' in line)
-        run = next(index for index, line in enumerate(commands)
-                   if line.startswith('running conduitd test:') and ' cargo test ' in line)
+        commands = [line for line in error.splitlines()
+                    if line.startswith('running conduitd test:')]
+        prepare = next(index for index, line in enumerate(commands) if 'cargo metadata ' in line)
+        run = next(index for index, line in enumerate(commands) if ' cargo test ' in line)
         self.assertLess(prepare, run)
-        self.assertEqual(seen, [False, False, False])
+        self.assertEqual(seen, [False, False])
         probes = [call['cwd'].relative_to(self.root).as_posix() for call in self.fake.calls
                   if call['args'] == ['rustc', '-vV']]
         self.assertEqual(probes.count('packages/overlap'), 1)

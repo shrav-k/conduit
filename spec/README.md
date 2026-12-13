@@ -272,7 +272,7 @@ how many, in all and by layer. The JSON Schemas of documents, contracts and mani
 core package as documents and the manifest's file format exist: they are `schemas/`,
 `core/` and `promises/manifest.yaml`. The vectors and the core exist on S1, with the scope
 and remaining work stated above and in the [conformance
-document](../engine/CONFORMANCE.md). [Where the reasons are](#where-the-reasons-are) lists
+document](https://github.com/shrav-k/conduit/blob/ef0c3231c32cb622d2ad4b24efdaabd0d2645cf6/engine/CONFORMANCE.md). [Where the reasons are](#where-the-reasons-are) lists
 the decision records.
 
 The core package is one package kept in two directories. `core/` holds its manifest and
@@ -373,7 +373,7 @@ An existing closed Conduit stays closed until an explicit permitted opening.
 
 Plan and apply, the reference CLI's commands that bring a running project to its
 documents, are tooling composed of existing requests and no engine operation; [the CLI's
-guide](../engine/CLI.md#duties-under-the-short-form) holds their duties and flags.
+guide](https://github.com/shrav-k/conduit/blob/ef0c3231c32cb622d2ad4b24efdaabd0d2645cf6/engine/CLI.md#duties-under-the-short-form) holds their duties and flags.
 
 ### Fleets, discovery and tombstones
 

@@ -1104,7 +1104,7 @@ def show(row, output='', findings=(), plan=False, suffix=''):
         print(f"NOT RUN {label}; {row['why']}" if command else f"NOT RUN {label} {row['why']}")
         # A command's NOT RUN line uses a semicolon after its command, as in the order.
         return
-    if plan:
+    if plan and row['result'] != 'FAIL':
         print(f"WOULD RUN {label}; because {row['reason']}{suffix}")
         return
     label = f"{name} ({row['seconds']:.1f} s): {command}"
@@ -1712,7 +1712,9 @@ def run_gate(root, argv, run, machine, cleanup):
         scan_args = ['gitleaks', 'git', '.', '--config', CONFIG, '--redact', '--no-banner',
                      '--log-opts=--diff-merges=first-parent ' + merge_base + '..HEAD',
                      '--report-format', 'json', '--report-path', '<temporary>/findings.json']
-        secrets = gate_row(current, command_text(scan_args))
+        secrets = gate_row(current, command_text(scan_args),
+                           reason=('the branch adds commits, which the pinned gitleaks must scan'
+                                   if head != merge_base else None))
         findings = []
         started = time.monotonic()
         with tempfile.TemporaryDirectory() as temporary:
@@ -1966,12 +1968,14 @@ def run_gate(root, argv, run, machine, cleanup):
 
     if options.plan:
         # Discovery finishes first and is the only gate the plan executes.
-        would = sum(row['result'] != 'NOT RUN' for row in record['gates'][1:])
+        would = sum(row['result'] == 'PASS' for row in record['gates'][1:])
+        failed = sum(row['result'] == 'FAIL' for row in record['gates'][1:])
+        failures = f', {failed} failed' if failed else ''
         state = {'PASS': 'passed', 'FAIL': 'failed'}.get(discovery['result'], 'was not run')
         print(f"Gate plan: rust discovery {state}; {would} other gates would run, "
-              f"{len(record['gates']) - 1 - would} would not. "
+              f"{len(record['gates']) - 1 - would - failed} would not{failures}. "
               'No other gate was checked, and no record was written.')
-        return 0 if discovery['result'] == 'PASS' else 1
+        return 0 if discovery['result'] == 'PASS' and not failed else 1
     failed = [row['name'] for row in record['gates'] if row['result'] == 'FAIL']
     required_missing = [row['name'] for index, row in enumerate(record['gates'])
                         if row['required'] and row['result'] == 'NOT RUN' and index not in stopped_rows]

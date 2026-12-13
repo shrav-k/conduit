@@ -39,6 +39,9 @@ def check_log(text):
     errors, numbers = [], set()
     if len(text.encode('utf-8')) > LOG_LIMIT:
         errors.append(f'{LOG}: exceeds {LOG_LIMIT} bytes')
+    for line, heading in enumerate(text.splitlines(), 1):
+        if heading.startswith('### D-') and not HEADING.fullmatch(heading):
+            errors.append(f'{LOG}:{line}: invalid decision heading; expected ### D-NN. Title')
     for line, number, body in log_entries(text):
         label = f'{LOG}:{line}: D-{number:02}'
         if number in numbers:

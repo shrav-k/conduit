@@ -64,6 +64,15 @@ class DecisionsTests(unittest.TestCase):
         self.write(decisions.LOG, entry() + entry('001'))
         self.assertIn('duplicate number', self.run_check()[1])
 
+    def test_malformed_decision_heading_names_its_line(self):
+        for heading in ('### D-7. Title', '### D-07 Title', '### D-07. ',
+                        '### D-1000. Title', '### D-seven. Title'):
+            with self.subTest(heading=heading):
+                self.write(decisions.LOG, entry() + heading + '\nUnchecked body.\n')
+                self.assertEqual(self.run_check(),
+                                 (1, 'docs/decisions.md:5: invalid decision heading; '
+                                  'expected ### D-NN. Title\nErrors: 1\n'))
+
     def test_fields_quote_tag_and_order_are_checked(self):
         good = entry()
         variants = [good.replace('- **Owner:** "Keep it."\n', ''),

@@ -5,12 +5,12 @@
 # Standards: platforms are `os/arch` pairs as OCI image indexes write them; evidence items are
 # the core schema `evidence-item.v1`.
 # Reading note: in v0 the machine role of the controller's Machine runs inside the controller's
-# process (INST-007); the network stage makes it a separate service.
-# Open issues:
-# - Reserved for drafted promises: MCH-037 to MCH-041.
-# - PLC-008 and PLC-024 in `placement.yaml` and FST-006 in `first-start.yaml` still state nodes.
-#   Where they disagree with MCH-007 or MCH-023, they describe the build until the code that
-#   makes nodes is deleted.
+# process (INST-007).
+# Open issue: PLC-008, PLC-024 and PLC-026 in `placement.yaml`, the rest of `placement.yaml`,
+# `enrollment.yaml` and `providers.yaml`, and FST-001, FST-005 and FST-006 in `first-start.yaml`
+# still state nodes, enrollment or runs. Where one disagrees with an MCH or INST promise
+# (MCH-006, MCH-007, MCH-011, MCH-018 and MCH-023 among them), it describes the build until its
+# code order deletes it.
 # This file carries no change narrative; the reasons are in the records listed in spec/README.md, 'Where the reasons are'.
 
 - id: MCH-001
@@ -224,13 +224,13 @@
     A joining computer, or a guest's provider, gives evidence for admission.
   then: >-
     It is a list of `evidence-item.v1` items, each with `kind`, `value`, `where` and `proves`
-    (PND-004). A `fingerprint` is derived from the key the Machine made when it joined: a string
-    of 6 to 8 characters, the same on the Machine and in the evidence read. No model's turn
-    supplies evidence. A `code`, or a fact the Machine reports about itself, never admits a
-    Machine.
+    (PND-004); `where` says where on the Machine root finds the item. A `fingerprint` is derived
+    from the key the Machine made when it joined: a string of 6 to 8 characters, the same on the
+    Machine and in the evidence read, which gives it exactly as it was reported (PND-017). No
+    model's turn supplies evidence. A `code`, or a fact the Machine reports about itself, never
+    admits a Machine.
   observable: >-
-    `where` says where on the Machine root finds the item. The evidence read gives the
-    fingerprint exactly as it was reported (PND-017).
+    The evidence read shows each item with its `kind`, `value`, `where` and `proves`.
 
 - id: MCH-017
   layer: convention
@@ -262,10 +262,10 @@
     than, for a computer, a certificate the controller signs for the Machine's key, sent with
     the endpoints, the epoch and the Machine's `lease`. Root's default Conduit to the Machine
     was made when it was registered (FLEET-005). The admission action is answered admitted, and
-    its record holds the evidence shown and the check used: `confirmed`, `fingerprint` or
-    `attested`, with `weaker: true` where it was weaker; never a typed fingerprint. Another
-    party's machine is never admitted as a Machine. The controller's own Machine is admitted by
-    first start, check `first-start` (FST-001).
+    its record holds the evidence shown and the check used: `confirmed`, `fingerprint`,
+    `attested` (a cloud's statement about a guest it made) or, for the controller's own Machine,
+    `first-start`, with `weaker: true` where it was weaker; never a typed fingerprint. Another
+    party's machine is never admitted as a Machine.
   observable: >-
     The digest of the request's contents kept for matching repeats (OPS-008) is the only thing
     kept that derives from the typed fingerprint.
@@ -292,7 +292,8 @@
   then: >-
     Its provider is the machine role of `conduitd` on that computer. The role reports the
     Machine's status and starts the Instance of each object that runs there as a process of the
-    Machine's OS user, so each such Instance is native. The role fetches nothing.
+    Machine's OS user, so each such Instance is native. The role has no package source of its
+    own, and fetches nothing.
   observable: >-
     Inspecting each such Instance shows it `native` (INST-011).
 
@@ -321,29 +322,30 @@
     A Machine awaits admission: a guest admitted by confirmation is reported by its provider
     with its runtime's identity, or a computer has joined (MCH-015).
   then: >-
-    One pending action of kind admission is raised at root alone, its sole subject the Machine;
-    a repeated report raises no second unanswered one for the same Machine. It is answered
-    admitted by root's admission (MCH-018), refused by root's refusal (MCH-015), or expired at
-    its expiry; nothing else answers it. Answering it is a person-only act, confirmed by an
-    enrolled confirmer key: root's helper is refused, and the answer's record names the admitted
-    client that gave it and the confirmer that signed it. Answer records hold the evidence shown
-    and the check used, never a typed fingerprint.
+    One pending action of kind `admission` is raised at root alone, its sole subject the
+    Machine; a repeated report raises no second unanswered one for the same Machine. It is
+    answered admitted by root's admission (MCH-018), refused by root's refusal (MCH-015), or
+    expired at its expiry; nothing else answers it. Answering it is a person-only act, confirmed
+    by an enrolled confirmer key: root's helper is refused, and the answer's record names the
+    admitted client that gave it and the confirmer that signed it. Answer records hold the
+    evidence shown and the check used, never a typed fingerprint. Only the evidence read gives
+    its evidence (reported name, platform, fingerprint, runtime identity) to an admitted client
+    of root (PND-017, PND-004); a tool lists only its ID, kind, subject, expiry and state.
   observable: >-
-    Only the evidence read gives its evidence (reported name, platform, fingerprint, runtime
-    identity) to an admitted client of root (PND-017, PND-004). A tool lists only its ID, kind,
-    subject, expiry and state.
+    Root's pending actions show the action, and the evidence read shows its evidence.
 
 - id: MCH-023
   layer: language
   level: must
   when: >-
-    A Machine document is registered.
+    A Machine document is registered, or first start makes the controller's own Machine
+    (FST-001).
   then: >-
     It makes one object of the family Machine, from a Machine Type. A Machine belongs to no Pool
     or Fleet. It names its host with `host:`, or names none. It starts registered and not ready,
-    and becomes ready only when it is admitted (MCH-018). Only root registers a Machine
-    (ACC-057). A Machine has no Instance of its own; it holds the Instances of the objects that
-    run on it. The controller's own Machine is made at first start (FST-001).
+    and becomes ready only when it is admitted (MCH-018); first start admits the controller's
+    own Machine. Only root registers a Machine (ACC-057). A Machine has no Instance of its own;
+    it holds the Instances of the objects that run on it.
   observable: >-
     Inspecting it shows the kind Machine, its Type, its host or none, and its lifecycle state.
     Its own arguments are OBJ-029's.
@@ -397,13 +399,15 @@
   layer: convention
   level: must
   when: >-
-    The provider of an isolated Machine reports its status.
+    The provider of a Machine whose Type states `isolation` `container` or `vm` (CTR-019)
+    reports its status.
   then: >-
     The report lists every workload on the Machine that Conduit did not start, each a neighbor,
     and every program, or class of program, that can reach the Machine's runtime, each a socket
     holder. On a guest whose host is native, the programs of the host's OS user that can reach
     the guest's runtime are socket holders. The controller never adopts a neighbor or a socket
-    holder, and never starts, stops or places a neighbor or grants it anything.
+    holder, and never starts, stops or places a neighbor or grants it anything. An unmarked
+    Machine's neighbors raise no action (MCH-028).
   observable: >-
     Inspection of the Machine shows each neighbor and socket holder.
 
@@ -411,13 +415,12 @@
   layer: convention
   level: must
   when: >-
-    A Machine's document marks it as meant to be Conduit's alone (`exclusive: true`), and its
-    provider lists a neighbor there (MCH-027).
+    A Machine's document marks it as meant to be Conduit's alone (`exclusive: true`).
   then: >-
-    The mark is confirmed when root admits the Machine. While a neighbor is listed on a marked
-    Machine, one pending action of kind `notice` (PND-001) is raised at root naming the Machine
-    and each neighbor; a repeated report raises no second unanswered one. An unmarked Machine's
-    neighbors raise no action. Nothing is refused because of a neighbor.
+    Root's admission confirms the mark. While its provider lists a neighbor there (MCH-027), one
+    pending action of kind `notice` (PND-001) is raised at root naming the Machine and each
+    neighbor; a repeated report raises no second unanswered one; nothing is refused because of a
+    neighbor.
   observable: >-
     Root's pending actions show the notice, naming the Machine and each neighbor listed.
 
@@ -427,8 +430,8 @@
   when: >-
     The controller starts on a store that already holds an epoch.
   then: >-
-    At its first start on a store imported from another Machine, the epoch rises by one. On any
-    other start on the same store it does not change.
+    The first time it starts on a store imported from another Machine, the epoch rises by one.
+    On any other start on the same store it does not change.
   observable: >-
     The epoch is kept in the store and shown in `core`'s status. Each rise is recorded with both
     epochs.
@@ -439,10 +442,10 @@
   when: >-
     The controller opens a store.
   then: >-
-    The store's marker names its system and its epoch. Exporting a store marks it moved;
-    importing the archive on another Machine makes a store whose marker names the same system. A
-    store whose marker names another system, or that is marked moved because it was exported, is
-    not opened, and the controller does not start on it.
+    The store's marker names its system and its epoch. Exporting a store writes an archive and
+    marks the store moved; importing the archive on another Machine makes a store whose marker
+    names the same system. A store whose marker names another system, or that is marked moved
+    because it was exported, is not opened, and the controller does not start on it.
   observable: >-
     The diagnostic names the marker's system and epoch and why the store was refused.
 
@@ -510,8 +513,8 @@
     Machine's platform and the current epoch; another key, another platform or a lower epoch is
     refused, and the Machine stays not ready with a condition naming the cause. The role then
     reconciles its Instances with the controller's records by Instance ID: an Instance the
-    controller does not hold as live is stopped, and one the controller holds as live that is
-    not found becomes `lost`.
+    records do not hold, or hold as `ended` or `lost`, is stopped, and one they hold as neither
+    `ended` nor `lost` that is not found becomes `lost`.
   observable: >-
     Each stray stopped, and each Instance found missing, is recorded.
 

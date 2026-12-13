@@ -97,8 +97,9 @@
     store's life.
   observable: >-
     The domain is never configured; the system's name, such as `home`, is a separate label. A
-    malformed domain is rejected. A generated domain is never a shared fixed name such as
-    `conduit.local`. Every credential of DL13 names its holder by a SPIFFE ID in that domain:
+    malformed domain read back from the store is rejected. A generated domain is never a shared
+    fixed name such as `conduit.local`. Every credential of DL13 names its holder by a SPIFFE ID
+    in that domain:
     `spiffe://<trust-domain>/conduit/controller` for the controller and
     `spiffe://<trust-domain>/conduit/object/<id>` for an object. `/conduit/machine/<id>` is
     reserved. The file `controller-id` holds the controller's SPIFFE ID (IFC-057). Restarts, a

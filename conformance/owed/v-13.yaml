@@ -27,13 +27,13 @@
     },
     {
       "id": "MCH-001",
-      "kind": "uncased",
-      "reason": "Its cases were retired by V-03a: registration-live-agents, registration-placement-explicit, registration-placement-not-node, registration-s1, registration-s1-orders, registration-s1-reverse, s1-whole."
+      "kind": "unbuilt",
+      "reason": "V-05 rewrote it for Machines: an object naming exactly one Machine in `machine:`, as its Type's `machine` states, is unbuilt; the build places objects on nodes. Its case comes with the Machine family."
     },
     {
       "id": "MCH-002",
-      "kind": "uncased",
-      "reason": "Its cases were retired by V-03a: registration-config-standard-defaults."
+      "kind": "unbuilt",
+      "reason": "V-05 rewrote it for Machines: rejecting a template that writes `machine:` is unbuilt; the build rejects a template's placement or `runtime`. Its case comes with the Machine family."
     },
     {
       "id": "MCH-003",
@@ -42,18 +42,18 @@
     },
     {
       "id": "MCH-004",
-      "kind": "uncased",
-      "reason": "Its cases were retired by V-03a: registration-placement-label-darwin, registration-placement-label-linux, registration-placement-platforms, setup-run-v2."
+      "kind": "unbuilt",
+      "reason": "V-05 rewrote it for Machines: checking a Machine's kind and declared platform against its Type's `machine` lists is unbuilt; the build checks node labels. Its case comes with the Machine family."
     },
     {
       "id": "MCH-005",
-      "kind": "uncased",
-      "reason": "No relocation operation or template variant attempted to move an existing object in the vectors V-03a retired. Add a frozen-placement mutation case before claiming this negative boundary."
+      "kind": "unbuilt",
+      "reason": "V-05 rewrote it for Machines: an object's Machine is unbuilt, so no case can show it fixed; the build fixes a node placement. Its case comes with the Machine family."
     },
     {
       "id": "MCH-006",
-      "kind": "uncased",
-      "reason": "No case cited it before V-03a, though code cites it as a `ruleId`; a case of its `then` is owed."
+      "kind": "unbuilt",
+      "reason": "V-05 rewrote it for Machines: refusing to retire or unregister a Machine with objects placed on it or guests is unbuilt; the build refuses it for a node. Its case comes with the Machine family."
     },
     {
       "id": "MCH-007",
@@ -62,8 +62,8 @@
     },
     {
       "id": "MCH-008",
-      "kind": "uncased",
-      "reason": "Its cases were retired by V-03a: registration-placement-retired."
+      "kind": "unbuilt",
+      "reason": "V-05 rewrote it for Machines: refusing an object that names a retired Machine is unbuilt; the build refuses a retired node. Its case comes with the Machine family."
     },
     {
       "id": "MCH-009",
@@ -122,13 +122,13 @@
     },
     {
       "id": "MCH-020",
-      "kind": "uncased",
-      "reason": "Its cases were retired by V-03a: secret-reads-pool-run, setup-run-failed, setup-run-unknown, setup-run-unknown-run."
+      "kind": "unbuilt",
+      "reason": "V-05 rewrote it for Machines: a `computer` Machine whose provider is the machine role, its Instances native, is unbuilt; the build has the controller's own runner and machine provider. Its case comes with the Machine family."
     },
     {
       "id": "MCH-021",
-      "kind": "uncased",
-      "reason": "Its cases were retired by V-03a: first-start, s1-whole."
+      "kind": "unbuilt",
+      "reason": "V-05 rewrote it for Machines: a Machine's status report, with its platform, runtime identity and `providerId`, is unbuilt; the build lists machines with Kubernetes labels. Its case comes with the Machine family."
     },
     {
       "id": "MCH-022",

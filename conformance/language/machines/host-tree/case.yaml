@@ -31,7 +31,21 @@
           "reason": "invalid",
           "diagnostics": [
             {
-              "ruleId": "MCH-024"
+              "ruleId": "MCH-024",
+              "level": "error",
+              "locations": [
+                {
+                  "logicalLocations": [
+                    {
+                      "fullyQualifiedName": "/machines/lab-containers/host"
+                    }
+                  ]
+                }
+              ],
+              "properties": {
+                "machine": "lab-containers",
+                "host": "lab-missing"
+              }
             }
           ]
         },
@@ -54,7 +68,14 @@
           "reason": "invalid",
           "diagnostics": [
             {
-              "ruleId": "MCH-024"
+              "ruleId": "MCH-024",
+              "level": "error",
+              "properties": {
+                "cycle": [
+                  "lab-a",
+                  "lab-b"
+                ]
+              }
             }
           ]
         },

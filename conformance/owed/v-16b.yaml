@@ -218,7 +218,7 @@
     {
       "id": "MCH-033",
       "kind": "unbuilt",
-      "reason": "A lease that ends unrenewed, closing Conduits, wiping credentials and ending Instances as `lease-ended`, is unbuilt; V-16b builds the Instance's end when its lease lapses, and its case comes with it."
+      "reason": "A lease that ends unrenewed, closing Conduits, wiping credentials and ending Instances as `lease-ended`, is unbuilt; V-16b builds the Instance's end when its lease lapses, and V-14 the Conduits and credentials handed under a lease; its case comes with both."
     }
   ]
 }

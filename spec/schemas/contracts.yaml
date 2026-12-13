@@ -144,7 +144,7 @@ metadata:
     and so lists no control. `nodeSelector` is a label selector that the labels of an object's node
     must match. A Type of the family Pool lists the core package's capability `pool-management.v1`
     under `offers`. A Type of family Fleet exists only in the core package and offers fleet-management.v1
-    (FLEET-001). `signIn` holds exactly an `account` pointer and requires the three core hooks
+    (FLEET-001). `signIn` holds exactly a `modelAccount` pointer and requires the three core hooks
     `sign-in-hook.v1`, `model-account-hook.v1` and `sign-out-hook.v1` under `requires` (LGN-001).
     `toolsDirectory` holds exactly a `directory` pointer and is allowed only for family Agent
     (CTR-014). `loginResource` holds exactly a required `place` pointer and is allowed only

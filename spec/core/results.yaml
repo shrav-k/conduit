@@ -23,7 +23,7 @@
 #   record.v1      REC-002, LIF-013, SEC-015, SEC-018, IFC-058 (no record holds what the
 #                  `secrets` or the `identity` of `run.v1` hold)
 #                  LGN-010 (the end record of a login's guard hook holds its report)
-#                  LGN-006 (an guard ask names its triggering request in `causedBy`)
+#                  LGN-006 (a guard ask names its triggering request in `causedBy`)
 #                  LGN-010 (the dispatch record of a warned call holds its warning in
 #                  `guardWarning`)
 #   usage.v1       LGN-007 (what one call's model work used, by client and model)
@@ -187,7 +187,7 @@ metadata:
     Agent names in `fleet` the Agent's owning Fleet and, where the Agent's Type states
     `loginResource`, in `loginResource` the login Resource its login place referred to when the
     call was made (REC-002). The end record of a login's `guard-hook.v1` call that
-    succeeded holds its report in `guard` (LGN-010). Each record of an guard ask also
+    succeeded holds its report in `guard` (LGN-010). Each record of a guard ask also
     names in `causedBy` the controller's ID for the request whose wait started it (LGN-006). This
     optional member applies to the ask's records even if that request is cancelled before
     dispatch; it is distinct from `serving`. The record of each dispatch that LGN-006 decided

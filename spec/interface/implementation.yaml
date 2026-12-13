@@ -456,13 +456,13 @@
   observable: >-
     Toward a run, the server's side proves that it serves that object by TLS, with the
     certificate that names the object's ID, under IFC-060, whether the run's gate or the
-    runtime provider's own end of its channel to the process that it started serves it, and a
+    runtime provider's own end of its connection to the process that it started serves it, and a
     token in the form of a JWT-SVID names the object's ID as its audience, never the `url`,
     which may change. Where `run.v1` or `run.v2` answers with an existing run, the server's side
     presents the certificate that the run received when it started (IFC-060). Toward an item
     reached by `remote`, TLS proves the host of its URL, against the roots that DL13 states for
     it, and the form of the proof is IFC-041's. TLS, or
-    the runtime provider's own channel, which IFC-059 has keep what crosses it confidential and
+    the runtime provider's own connection, which IFC-059 has keep what crosses it confidential and
     unaltered, carries the request, so a value that a secret Resource's server on another
     machine returns reaches the controller unread and unaltered. In this version the controller is the
     only enforcement point, and the proof it presents is its own, never a consumer's, under

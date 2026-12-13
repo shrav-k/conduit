@@ -129,7 +129,7 @@
     one, by the mechanism of DL13 or, for a server reached by `remote`, a token obtained
     with it under IFC-041, in a form that no server that receives that proof can present to
     another. The gate is the server itself, something between the network and the server or,
-    for a run, the runtime provider's own end of a channel that it holds to the run's machine
+    for a run, the runtime provider's own end of a connection that it holds to the run's machine
     and that authenticates that machine and keeps what crosses it confidential and unaltered.
     Nothing on the server's machine reaches the server other than through the gate, apart from
     root and, for a run, the operating-system user or group that the runtime provider uses there

@@ -901,7 +901,7 @@ guard:
   For example, `codex/codex/15m: {refuseAt: 95}` overrides a default refusal at 90 while
   retaining a default warning at 80. `codex/*` covers all four known windows.
 
-`paidUsage`, together with `billing`, is the lever that stops guard of paid usage:
+`paidUsage`, together with `billing`, is the lever that stops paid usage from being allowed:
 with `paid-from-first-token`, either refusal value refuses without reading usage. An allowed
 turn is never stopped and can itself pass into paid usage, so under `refuse` a window's
 `refuseAt` below 100 leaves room before included usage runs out (LGN-006).
@@ -1010,7 +1010,7 @@ for S, including when the previous trial was already spent. A newer signal permi
 trial. With `allow`, an unknown observation allows for 60 seconds.
 
 A refused Agent call is not dispatched: it reports unavailable with an error diagnostic
-whose `ruleId` is `LGN-006` and whose `properties.guard` is an `guard-hold.v1`.
+whose `ruleId` is `LGN-006` and whose `properties.guard` is a `guard-hold.v1`.
 The hold names the reason, lever and value, window with used percentage and reset, paid
 usage read, and how and when it lifts (`lifts` and `retryAt`), with no amount. A `warning`
 or `cannot-tell` guard dispatches the call; its result carries a LGN-006 warning

@@ -66,7 +66,7 @@ sender/caller UUIDs and their authorizing Conduit's UUID; no credential bytes en
 The protected case reaches FST-006 for root, whose declared `core` default supplies Pool
 registration authority. A separate [Interface with management alone](language/first-start/protected-without-pool/case.yaml)
 retains ACC-033's refused-before-diagnostics coverage. The [root-system snapshot](fixtures/root-system-state.json)
-is a supplied fixture state, not a state the controller can reach: its extra root-to-system Conduit
+is a supplied fixture state, not a state the controller can reach: its extra root-to-core Conduit
 is independent of first start. Its final management and access operation lists follow FST-002.
 The [real first-start list case](conventions/list/from-first-start/case.yaml) starts empty and lists
 all eight objects through root's three declared Conduits (OPS-036).

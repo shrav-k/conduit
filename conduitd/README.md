@@ -336,7 +336,7 @@ Supplied exact package/project scopes keep each manifest's release pins and each
 contract's local root. Authored validation uses separate in-memory resources; publication
 copies each reached contract once into the tool root and rewrites its references, preserving
 siblings, local definitions and recursion. Both paths reuse the loader's validator, formats
-and ECMA pattern controller. `patternProperties` is specialized to the finite set of object keys,
+and ECMA pattern matcher. `patternProperties` is specialized to the finite set of object keys,
 with original schema positions retained for references and `additionalProperties` handled by
 the validator. The published schema itself contains the original patterns.
 

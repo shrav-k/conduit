@@ -315,7 +315,7 @@ impl jsonschema::Retrieve for Supplied {
     }
 }
 
-/// patternProperties uses the loader's ECMA controller. For a finite object, replace each
+/// patternProperties uses the loader's ECMA matcher. For a finite object, replace each
 /// pattern by its exact set of matching names. Keep original schema positions in an extension
 /// and redirect pointers, so recursive references and additionalProperties retain their meaning.
 fn specialize(

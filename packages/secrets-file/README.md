@@ -5,7 +5,7 @@ Unix-only package `example.org/conduit/secrets-file`, version 0.1.0. Its Resourc
 lists no controls, and records neither inputs nor outputs. The controller's own runner starts
 `bin/secrets-file` on the machine holding the file and connects over stdio.
 
-The locator is the object configuration `{path: <absolute path to one file>}`.
+The locator is the object's configuration `{path: <absolute path to one file>}`.
 No extra configuration keys are accepted. Each request opens that file only; the store
 never takes a value from configuration, environment variables or another file, and has
 no fallback. There is no version, stage or structured-key selection.

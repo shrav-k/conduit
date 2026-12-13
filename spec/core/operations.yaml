@@ -32,7 +32,7 @@
 #     `revision` (SUB-009). Setting up, retiring, retiring a Pool with its Resources, opening
 #     and closing name no revision and advance none (REV-012). The core package has no
 #     control: a control's `changes` and its `revision` are CTR-006.
-#   - No input of a operation of the core package states a `default` (CTR-002, OPS-026): each is supplied or
+#   - No input of an operation of the core package states a `default` (CTR-002, OPS-026): each is supplied or
 #     is optional.
 #   - `reservedToRoot: true` marks an operation reserved to the root Interface (ACC-032).
 #     An Operation contract of any package or project may carry the mark (CTR-009).
@@ -1819,13 +1819,13 @@ metadata:
     naming PND-013 and the cause, holding no return value, code, state, URL value,
     error_description or error_uri.
 spec:
-  effect: Begin the object client login.
+  effect: Begin the object's client login.
 ---
 apiVersion: github.com/shrav-k/conduit/v0
 kind: Operation
 metadata:
   name: model-account-hook.v1
-  description: Report the account the object client is signed in to, or null when none, without
+  description: Report the account the object's client is signed in to, or null when none, without
     reading it through the controller (LGN-001, LGN-005). A part of sign-in.v1 or setup only, dispatched
     through no Conduit, starting no model work and changing nothing outside itself.
 spec:
@@ -1843,11 +1843,11 @@ apiVersion: github.com/shrav-k/conduit/v0
 kind: Operation
 metadata:
   name: sign-out-hook.v1
-  description: Remove the object client login from where its client keeps it (LGN-001, LGN-005).
+  description: Remove the object's client login from where its client keeps it (LGN-001, LGN-005).
     Only a part of sign-in.v1 or setup through no Conduit; no consumer calls it and no model work
     starts.
 spec:
-  effect: Remove the object client sign-in.
+  effect: Remove the object's client sign-in.
 
 ---
 apiVersion: github.com/shrav-k/conduit/v0

@@ -1,1 +1,1 @@
-- Changed: the package uses the glossary's words, wire names and promise IDs (D-14, D-43, D-49, D-50).
+- Changed: the package uses the glossary's words, wire names and promise IDs (D-14, D-15, D-43, D-49, D-50).

@@ -8,7 +8,7 @@
   when: >-
     A Type contract states signIn or loginResource.
   then: >-
-    signIn holds exactly account, a pointer into configuration, and logins, a non-empty list of
+    signIn holds exactly modelAccount, a pointer into configuration, and logins, a non-empty list of
     sign-in-login.v1. Every login value is literal, never a configuration pointer. A login
     states name, return, authorization and clientId. Names differ within the Type. Return is
     device, redirect, page or service: device states the verification page, redirect the
@@ -246,7 +246,7 @@
   observable: >-
     The controller first dispatches model-account-hook.v1 as a part, before sign-in-hook.v1. If that
     check succeeds with the expected account, compared ignoring ASCII case, sign-in.v1
-    succeeds with output account and answers any sign-in action signed-in. If that check
+    succeeds with output modelAccount and answers any sign-in action signed-in. If that check
     succeeds with no account or another account, or fails or ends unknown, the controller invokes
     sign-in-hook.v1 as a part and relays its URL elicitation under IFC-049; that initial
     mismatch or failure does not undo the account or end sign-in.v1. A check there that
@@ -289,14 +289,14 @@
   layer: convention
   level: must
   when: >-
-    An model-account-hook.v1 part checks the account during setup, before sign-in-hook.v1 in
+    A model-account-hook.v1 part checks the account during setup, before sign-in-hook.v1 in
     sign-in.v1, or while polling after that hook's URL elicitation.
   then: >-
     Only the expected account, compared ignoring ASCII case, completes sign-in. The check
     before sign-in-hook.v1 follows LGN-004: no account, another account, or a check that
     failed or ended unknown proceeds to that hook. During polling after its URL elicitation,
     the expected account succeeds with output
-    account and answers the action signed-in; the account that the check before sign-in-hook.v1
+    modelAccount and answers the action signed-in; the account that the check before sign-in-hook.v1
     found counts as no account yet; any other account is undone by a sign-out-hook.v1 part,
     sign-in.v1 ends failed naming both accounts, and the action stays
     pending with the attempt as evidence. A failed or unknown
@@ -308,7 +308,7 @@
     until that condition clears, dispatches to that object no request other than the parts
     of sign-in.v1, of a setup and of its retirement: every other request to it, an operation
     that starts its model work among them, reports unavailable, with a diagnostic naming
-    LGN-005 and the condition. The controller does the same when an model-account-hook.v1 part of
+    LGN-005 and the condition. The controller does the same when a model-account-hook.v1 part of
     sign-in.v1 that was in progress when DL18 ended the invocation's wait then reports an
     account other than the expected one and than the one the check before sign-in-hook.v1 found:
     no sign-out-hook.v1 part runs, the invocation stays unknown (OPS-013), and the condition's

@@ -288,7 +288,7 @@
     DL16.
 
 - id: DL21
-  subject: A login's ask for an guard report
+  subject: A login's ask for a guard report
   document: >-
     How long the ask that LGN-006 starts on a login, the controller's call of
     `guard-hook.v1`, is waited for, counted on the controller's own clock from the time

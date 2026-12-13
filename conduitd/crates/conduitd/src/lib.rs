@@ -1222,7 +1222,7 @@ impl Shell {
         executor: &dyn Executor,
     ) -> Result<()> {
         let from_record_fault = intents.iter().any(|intent| intent.from_record_fault);
-        // A discovery commit never starts an guard ask, so this path hands off
+        // A discovery commit never starts a guard ask, so this path hands off
         // no asks. A future discovery change that starts asks must carry them here
         // so guard_asks_started installs their DL21 timers.
         self.drive_committed(intents, notifications, vec![], from_record_fault, executor)

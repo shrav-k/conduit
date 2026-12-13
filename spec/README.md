@@ -5,13 +5,13 @@
 Conduit is a configuration language for the relationships between independent agents and the
 things they share. This directory is its specification: the documents that bind every build.
 
-A set of documents declares objects of six families: Interface, Agent, Resource, Pool,
+A set of documents declares templates and objects of six families: Interface, Agent, Resource, Pool,
 Fleet and Conduit. An Interface is where a person, or a system outside, acts, and an Agent
 is a participant whose model decides its own actions: the two actors, which make requests
 on their own behalf. A Resource is a shared thing that objects use, owned by exactly one
 Pool, and a Fleet owns Agents as a Pool owns Resources. A Conduit is the relationship of
 one consumer to one target for one capability, and every permission is an open Conduit.
-Each object is a template or an object made from one
+An object is made from a template
 ([definitions.md](definitions.md#objects-and-documents)).
 
 Conduit innovates only on connection and access
@@ -192,8 +192,8 @@ in the order of the Contents table, which is an order a reader of the Language l
 5. What the controller reaches behind contracts: `promises/providers.yaml`, then
    `promises/secrets.yaml`.
 6. The core package: [core/README.md](core/README.md), which lists every export with the
-   promise that needs it, and then the files of `core/`. The first-start objects are objects
-   of its templates, and the management verbs of the conventions are its operations.
+   promise that needs it, and then the files of `core/`. The first-start objects are made
+   from its templates, and the management verbs of the conventions are its operations.
 
 A reader of the Controller level goes on to the conventions, beginning with
 `conventions/lifecycle.yaml` and `conventions/access.yaml`, then to
@@ -215,10 +215,6 @@ none.
 | [names.yaml](names.yaml) | The names this version assigns: the core package's address, `apiVersion`, the prefix of its `_meta` keys, and the names of what `identity` carries. The one place they are defined | Current |
 | [definitions.md](definitions.md) | The terms the promises use | Draft; follows the promises as they stand |
 | [promises/objects.yaml](promises/objects.yaml) | Names, IDs, references, kinds and the shape of a document | Draft |
-| [promises/machines.yaml](promises/machines.yaml) | Machines: placement, admission, labels and the controller's own runner | Draft |
-| [promises/instances.yaml](promises/instances.yaml) | Instances: running an object's implementation and managing its run | Draft |
-| [promises/logins.yaml](promises/logins.yaml) | Logins: sign-in hooks, model account checks and the usage guard | Draft |
-| [interface/identity.yaml](interface/identity.yaml) | Identity: authenticating requests, carrying run credentials and proving who answers | Draft |
 | [promises/schemas.yaml](promises/schemas.yaml) | Schemas, document syntax and numbers | Draft |
 | [schema-profile.md](schema-profile.md) | The standards relied on, the YAML features not accepted, the schema keywords in the profile and the formats that are checked | Draft |
 | [promises/instantiation.yaml](promises/instantiation.yaml) | How a template and its arguments become an object, and what `from` may be | Draft |
@@ -231,12 +227,15 @@ none.
 | [promises/submissions.yaml](promises/submissions.yaml) | Handing over several documents at once, the contracts of a submitted project and the address that names them, how a template is replaced, that every controller takes a directory, and documents, files, submissions or archives beyond a limit that the controller states | Draft |
 | [promises/pools.yaml](promises/pools.yaml) | Ownership and entries | Draft |
 | [promises/fleets.yaml](promises/fleets.yaml) | The Fleet family, fixed Agent ownership, names and root defaults | Draft |
-| [promises/placement.yaml](promises/placement.yaml) | Where an Agent or Resource runs: nodes, machines, labels and placement by the provider, and values tied to a node | Draft |
+| [promises/placement.yaml](promises/placement.yaml) | Where an Agent or Resource runs: nodes, machines and placement by the provider; shared placement grants no access; shared-host requirements and agreeing placement selectors | Draft |
+| [promises/machines.yaml](promises/machines.yaml) | Machines: placement, enrollment, admission, labels, the machine provider and the controller's own runner | Draft |
 | [promises/conduits.yaml](promises/conduits.yaml) | What a Conduit is, what its template holds, when it exists and when it is open | Draft |
 | [promises/first-start.yaml](promises/first-start.yaml) | The objects that exist before anything is submitted | Draft |
-| [promises/providers.yaml](promises/providers.yaml) | Providers: what one is and how the user picks one; the runtime provider and its runs, what a run is given to reach the controller, the gate before every server that the controller does not run itself, other than a `plain` server reached by `remote`, and how what answers at a run's URL proves itself, a stop that cannot be carried out now, and what the controller's own runner passes to a process; the machine provider, package sources, the provider call, and a Resource's run made again after the controller restarts | Draft |
-| [promises/enrollment.yaml](promises/enrollment.yaml) | Managed machine enrollment, provider evidence, root admission and refusal, expiry, fixed labels and removal questions (rulings 50, 51, 52, 56 and 68); six contracts live, capability and controller bindings staged for 049a and 049b | Draft |
-| [promises/pending.yaml](promises/pending.yaml) | Pending actions, scope delivery, evidence, answers, sign-in, setup, notices and enrollment | Draft |
+| [promises/providers.yaml](promises/providers.yaml) | Providers: naming a runtime provider, inspecting its run and a run that stops unasked; the machine provider Resource and how it chooses placement; package-source providers and fetching packages | Draft |
+| [promises/instances.yaml](promises/instances.yaml) | Instances: running an object's implementation and managing its run | Draft |
+| [promises/enrollment.yaml](promises/enrollment.yaml) | Managed machine enrollment: join actions, refusal, expiry, fixed labels and removal questions; joining a provider network does not establish request identity or permission | Draft |
+| [promises/pending.yaml](promises/pending.yaml) | Pending actions, scope delivery, evidence, answers, sign-in, setup and notices | Draft |
+| [promises/logins.yaml](promises/logins.yaml) | Logins: sign-in hooks, model account checks and the usage guard | Draft |
 | [promises/secrets.yaml](promises/secrets.yaml) | Secrets: how a document marks one, which Resources hold one and what else their type may offer, who may have one read, how the controller reads one before a run or a channel, and again once it has lost a channel's values, and where the value may go, a header that carries one among it | Draft |
 | [promises/clients.yaml](promises/clients.yaml) | Admitted clients: admission, a token only a file holds, removal | Draft; no vectors yet |
 | [core/](core/README.md) | The core package, written out as documents: what it exports, and the promise that needs each export | Draft; its one implementation is also an export |
@@ -269,6 +268,7 @@ none.
 | [conventions/records.yaml](conventions/records.yaml) | The convention on records | Draft |
 | [conventions/implicit.yaml](conventions/implicit.yaml) | The convention that nothing starts model work or repeats an effect implicitly | Draft |
 | [interface/implementation.yaml](interface/implementation.yaml) | The implementation interface: the Model Context Protocol as the wire between a controller, its implementations and its consumers, with Conduit's keys as an extension of the protocol, and the proof of who is who in both directions | Draft |
+| [interface/identity.yaml](interface/identity.yaml) | Identity: authenticating requests, carrying run credentials and proving who answers | Draft |
 | [implementation-defined.yaml](implementation-defined.yaml) | What is left to each controller, which it documents as its conformance document | Draft |
 
 Every area has been written as promises; step 8 of `python3 tools/check_schemas.py` gives

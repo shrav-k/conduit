@@ -213,7 +213,7 @@ impl<'i> Keyword<'i> for EcmaPattern {
     }
 }
 
-/// The prefix of the message of a schema that holds a `pattern` an ECMA-262 controller rejects.
+/// The prefix of the message of a schema that holds a `pattern` an ECMA-262 matcher rejects.
 pub(crate) const NOT_ECMA: &str = "not a regular expression of ECMA-262";
 
 fn pattern_keyword<'a>(

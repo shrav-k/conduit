@@ -226,7 +226,7 @@ ENR-008).
   reconciles only invocations it sent. Through a Fleet, it reconciles invocations it sent or
   that the Fleet or an Agent the Fleet owns sent; a Fleet is never a sender in this version
   (FLEET-004). Root is exempt only as the consumer of the authorizing Conduit (ACC-055).
-- **Defaults.** No input of a operation of the core package states a `default` (CTR-002, OPS-026). An input
+- **Defaults.** No input of an operation of the core package states a `default` (CTR-002, OPS-026). An input
   that may be left out is one that `required` does not list. Each input of the requirement
   `bound.v1` states `default: []`, and may be left out for that reason alone (OBJ-015).
 - **`deduplicates`.** Declared where the whole effect is a change to what the controller itself
@@ -256,7 +256,7 @@ ENR-008).
   that form, and only the controller writes it. An implementation receives it in its `arguments`,
   in the filters it is sent and in the configuration that every request to it carries
   (IFC-006), and `inspect.v1` shows it under `declared`. An onward request may therefore hold
-  it in an input of a operation of the core package, because the controller handed it to the object that sends
+  it in an input of an operation of the core package, because the controller handed it to the object that sends
   it; a request that an actor makes on its own behalf may not (LIF-031).
 - **Diagnostics.** `register.v1`, `replace.v1`, `register-replacement.v1` and `install.v1`
   declare the output `diagnostics`, for the diagnostics that did not prevent the request. What
@@ -457,7 +457,7 @@ the trust bundle, `controller-id`, the controller's credential ID, `token`, a to
 JWT-SVID, and, where the forms of proof of DL13 need them or a gate stands before the run,
 `tls.crt` and `tls.key`, a certificate in the form of an X509-SVID and its private key
 (IFC-057).
-It carries them, and the run's secrets, to the run's machine only over a channel that
+It carries them, and the run's secrets, to the run's machine only over a connection that
 authenticates that machine and keeps them confidential, which its contract names, and keeps
 them as it keeps a secret's value (SEC-025, IFC-057); the controller's own runner delivers them in
 the same way. A credential lasts as long as its object, and nothing renews it in this version

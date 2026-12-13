@@ -1,4 +1,4 @@
 - Changed: the crates `conduit-core` and `conduit-shell` are renamed `conduit-controller` (`crates/controller/`) and `conduitd` (`crates/conduitd/`); the program keeps its name `conduit` for now (D-53).
 - Changed: code, tests, messages and fixtures use the glossary's words, wire names and promise IDs; outputs change only by those names (D-14, D-15, D-43, D-49, D-50).
 - Changed: the conformance runner accepts, in a decision, a deleted promise the code still cites, until that code is deleted (D-49).
-- Changed: the parts are named for their crates (D-61).
+- Changed: the workspace part is named `conduitd` and the crate parts are named for their crates (D-61).

@@ -15,7 +15,7 @@
 #   node             FST-001, FST-005, PLC-008, PLC-026. The controller instantiates it
 #                    for local at first start and on admission (MCH-018), never by a report
 #                    alone; labels are fixed under ENR-010, and nothing else makes one (FST-006)
-#   value            the template for an system value (OBJ-009, ACC-057)
+#   value            the template for a system value (OBJ-009, ACC-057)
 #   management       FST-001, FST-005
 #   access           FST-001, FST-005
 #   root             FST-001, FST-002 (one Conduit each to `management`, `access` and `core`),

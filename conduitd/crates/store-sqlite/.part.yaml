@@ -1,0 +1,7 @@
+name: conduit-store-sqlite
+kind: crate
+owner: core
+status: built
+provides:
+- conduit-store-sqlite
+dependsOn: []

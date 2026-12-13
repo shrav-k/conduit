@@ -1,0 +1,11 @@
+- Changed: logins are written for v0: one login Resource per model account per Machine, its login volume its home; the model account check and the guard keep their rules in the new words (D-39, D-43, D-49).
+- Added: an Agent Type names its login Conduit with `login`, a `filesystem` Conduit to its login Resource listing `read` and `write`; the client-ID check is its own promise (D-39).
+- Added: a login on a Machine whose `isolation` is `container` or `vm` (CTR-019), or on a Machine other than the controller's, is signed in by device code into its login volume (D-39).
+- Added: `sign-in.v1` takes a code the person types as an input step of the same request and passes it to the login's sign-in hook, keeping it nowhere (D-39, D-41).
+- Changed: root, or an Interface scoped to the login's Pool, signs in a login, a person-only act confirmed by an enrolled confirmer key; root's helper is refused (D-41, D-72).
+- Changed: only a Resource reads a secret, through a Conduit root opens that names no protocol and lists only `get-secret.v1`; a person has one read only through root's client route, never over MCP or to an Agent (D-37, D-41).
+- Changed: a secret reaches an Instance only by its launch message, or is added at its consumer's enforcer; never through an environment or to an Agent (D-26, D-37).
+- Added: `conduit secret set` writes through the store's own program on its Machine, a person-only act recorded without the value (D-37, D-41).
+- Changed: condition values are lowercase with hyphens, statuses `true`, `false` and `unknown` (D-67).
+- Changed: the documented pending kinds add `admission`, for a Machine that awaits it (D-41).
+- Removed: what Pool entries, `remote` items and plan and apply's deleted rules left in these files (D-49).

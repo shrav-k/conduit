@@ -1,0 +1,87 @@
+[
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Type",
+    "metadata": {
+      "name": "coder.v1"
+    },
+    "spec": {
+      "family": "Agent",
+      "machine": {
+        "kinds": [
+          "computer"
+        ],
+        "platforms": [
+          "linux/arm64"
+        ]
+      },
+      "login": "model-login"
+    }
+  },
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Type",
+    "metadata": {
+      "name": "lab-login.v1"
+    },
+    "spec": {
+      "family": "Resource",
+      "machine": {
+        "kinds": [
+          "computer"
+        ],
+        "platforms": [
+          "linux/arm64"
+        ]
+      },
+      "protocols": {
+        "filesystem": {}
+      },
+      "schema": {
+        "type": "object",
+        "properties": {
+          "modelAccount": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "modelAccount"
+        ]
+      },
+      "requires": [
+        "github.com/shrav-k/conduit/core#sign-in-hook.v1",
+        "github.com/shrav-k/conduit/core#model-account-hook.v1",
+        "github.com/shrav-k/conduit/core#sign-out-hook.v1"
+      ],
+      "signIn": {
+        "modelAccount": "/modelAccount",
+        "logins": [
+          {
+            "name": "device",
+            "return": "device",
+            "authorization": "https://example.org/device",
+            "clientId": "placeholder-lab-login-device"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Type",
+    "metadata": {
+      "name": "lab-computer.v1"
+    },
+    "spec": {
+      "family": "Machine",
+      "kind": "computer",
+      "platforms": [
+        "linux/arm64"
+      ],
+      "isolation": "none"
+    }
+  }
+]

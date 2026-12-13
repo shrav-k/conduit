@@ -1,0 +1,64 @@
+{
+  "id": "contracts-agent-login",
+  "title": "An Agent Type's login names a filesystem Conduit to a login Resource listing read and write",
+  "layers": [
+    "language"
+  ],
+  "promises": [
+    "LGN-013"
+  ],
+  "profile": "first-build",
+  "initial": {
+    "recipe": "empty"
+  },
+  "files": {
+    "conduit.json": "conduit.json",
+    "types.json": "types.json",
+    "machines.json": "machines.json",
+    "read-write": "read-write.json",
+    "read-only": "read-only.json",
+    "read-write-fixture": "read-write-fixture.json",
+    "read-only-fixture": "read-only-fixture.json"
+  },
+  "steps": [
+    {
+      "input": {
+        "kind": "resolve-project",
+        "file": "read-write-fixture"
+      },
+      "expect": {
+        "reply": {
+          "accepted": true,
+          "diagnostics": []
+        },
+        "records": [],
+        "external_intents": [],
+        "required_promises": [],
+        "stateUnchanged": true
+      }
+    },
+    {
+      "input": {
+        "kind": "resolve-project",
+        "file": "read-only-fixture"
+      },
+      "expect": {
+        "reply": {
+          "accepted": false,
+          "reason": "invalid",
+          "diagnostics": [
+            {
+              "ruleId": "LGN-013"
+            }
+          ]
+        },
+        "records": [],
+        "external_intents": [],
+        "required_promises": [
+          "LGN-013"
+        ],
+        "stateUnchanged": true
+      }
+    }
+  ]
+}

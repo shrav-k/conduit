@@ -156,11 +156,11 @@
     `CONDUIT_HOME`. Its name or path holds the object's ID and is never reused for another
     object, and the controller reads, records and passes on none of its contents. Removing or
     unregistering the object removes its home with its contents (LIF-035). A login Resource's
-    home is its login volume; an Agent's home holds no model login.
+    home is its login volume (LGN-013); an Agent's home holds no model login.
   observable: >-
-    An Agent reaches its login only through its login Conduit. An Agent's retire or sign-out
-    hook never logs out its login Resource's login; only that Resource's own hooks sign it in or
-    out (LGN-001).
+    An Agent reaches its login only through its login Conduit (LGN-013). An Agent's retire or
+    sign-out hook never logs out its login Resource's login; only that Resource's own hooks
+    sign it in or out (LGN-001).
 
 - id: INST-010
   layer: convention

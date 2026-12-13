@@ -45,7 +45,7 @@
     provider reports its machine unreachable, under MCH-011.
   then: >-
     It is reported as unknown. Except for `limits` under OBS-002, it is reported as a condition
-    whose `status` is `Unknown`, with the time of the last successful observation of it in
+    whose `status` is `unknown`, with the time of the last successful observation of it in
     `lastHeartbeatTime`.
   observable: >-
     The earlier value is not shown as current. Where it was never observed, the inspection

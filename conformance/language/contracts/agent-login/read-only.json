@@ -1,0 +1,32 @@
+{
+  "apiVersion": "github.com/shrav-k/conduit/v0",
+  "pool": "accounts",
+  "fleet": "workers",
+  "resources": {
+    "lab-login": {
+      "type": "#lab-login.v1",
+      "machine": "lab-host",
+      "config": {
+        "modelAccount": "coder@example.org"
+      }
+    }
+  },
+  "agents": {
+    "coder": {
+      "type": "#coder.v1",
+      "machine": "lab-host",
+      "consumes": {
+        "model-login": {
+          "to": {
+            "kind": "Resource",
+            "name": "lab-login"
+          },
+          "protocol": "filesystem",
+          "operations": [
+            "read"
+          ]
+        }
+      }
+    }
+  }
+}

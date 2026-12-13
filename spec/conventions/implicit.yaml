@@ -22,8 +22,8 @@
   layer: convention
   level: must not
   when: >-
-    A template or object is registered, instantiated, set up, retired, inspected or observed; a Conduit is
-    opened or closed; an operation not marked as starting model work is invoked on an Agent,
+    A template or object is registered, made, set up, retired, inspected or observed; a Conduit
+    is opened or closed; an operation not marked as starting model work is invoked on an Agent,
     whatever it delivers to the Agent; a setup hook or a retire hook is dispatched; a runtime
     provider restarts a run; a machine is reported reachable again; or the controller restarts.
   then: >-
@@ -63,8 +63,8 @@
     attempt under OPS-021 is the repeat, and its caller is the attempt's caller, under OPS-028.
     An invocation that was in progress across a restart has the outcome unknown. One that the
     end of the grace period of a stop cut ended then with the outcome OPS-037 gives it:
-    unknown, or, for a setup or a retirement, the outcome that OPS-027 gives it, under OPS-022
-    or LIF-021. It is likewise not dispatched again without a repeat; a request that a
+    unknown, or, for a setup or a retirement, the outcome that OPS-027 gives it, under OPS-022.
+    It is likewise not dispatched again without a repeat; a request that a
     stopping controller did not take ends unavailable under OPS-037, not unknown.
     A request found at a restart decided and not dispatched ends unavailable under REC-007,
     not unknown.

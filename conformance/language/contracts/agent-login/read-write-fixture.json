@@ -1,0 +1,12 @@
+{
+  "snapshots": [],
+  "project": {
+    "files": {
+      "conduit.json": "conduit.json",
+      "types.json": "types.json",
+      "machines.json": "machines.json",
+      "objects.json": "read-write"
+    },
+    "directory": null
+  }
+}

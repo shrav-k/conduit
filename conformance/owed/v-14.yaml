@@ -1,0 +1,284 @@
+{
+  "promises": [
+    {
+      "id": "ACC-002",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: access-s1-exact-access."
+    },
+    {
+      "id": "ACC-003",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: access-s1-exact-access, s1-whole."
+    },
+    {
+      "id": "ACC-005",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: e4-provenance-setup-parts, e4-tombstone-part, s1-whole, secret-reads-nonroot-optional, secret-reads-nonroot-required, setup-base, setup-optional, setup-restore, setup-sender, setup-sender-no-access, setup-sender-onward."
+    },
+    {
+      "id": "ACC-006",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: access-bounds."
+    },
+    {
+      "id": "ACC-008",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: access-bounds."
+    },
+    {
+      "id": "ACC-009",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: access-s1-exact-access."
+    },
+    {
+      "id": "ACC-011",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: access-current-tools, s1-whole, setup-close."
+    },
+    {
+      "id": "ACC-012",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: access-bounds."
+    },
+    {
+      "id": "ACC-014",
+      "kind": "uncased",
+      "reason": "No case cited it before V-03a, though code cites it as a `ruleId`; a case of its `then` is owed."
+    },
+    {
+      "id": "ACC-015",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: access-s1-plain-filter, records-broker, records-broker-filtered."
+    },
+    {
+      "id": "ACC-016",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: access-s1-plain-filter, list-onward-caller, records-broker, records-broker-filtered."
+    },
+    {
+      "id": "ACC-017",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: access-s1-plain-filter, records-broker, records-broker-filtered, setup-close-in-flight."
+    },
+    {
+      "id": "ACC-018",
+      "kind": "uncased",
+      "reason": "No case cited it before V-03a, though code cites it as a `ruleId`; a case of its `then` is owed."
+    },
+    {
+      "id": "ACC-019",
+      "kind": "uncased",
+      "reason": "Serving-chain refusals were asserted under IFC-028 in the access and request cases V-03a retired; no case was tagged for arranging no later work. Add that end-of-serving boundary."
+    },
+    {
+      "id": "ACC-022",
+      "kind": "uncased",
+      "reason": "First start copies the core access template, but no standalone portable assertion explicitly checks the absence of a bound on that path. Add that negative projection."
+    },
+    {
+      "id": "ACC-023",
+      "kind": "unbuilt",
+      "reason": "No case cited it before V-03a, and no reason in the retired S1 inventory or code `ruleId` shows it built; build it or show it built, and write a case of its `then`."
+    },
+    {
+      "id": "ACC-024",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: access-bounds, close-refused, first-start-root-system, root-closes-own."
+    },
+    {
+      "id": "ACC-028",
+      "kind": "unbuilt",
+      "reason": "No case cited it before V-03a, and no reason in the retired S1 inventory or code `ruleId` shows it built; build it or show it built, and write a case of its `then`."
+    },
+    {
+      "id": "ACC-029",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: access-ask-states, access-bounds, access-close-root-outside-bound, access-pool-target, e4-bound-kept-id, e4-lift-bound, e4-pool-bound-removal-lift, e4-pool-bound-removal-reconcile, fleets-bound-fleet-target."
+    },
+    {
+      "id": "ACC-030",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: access-ask-offered, access-bounds, access-pool-target, e4-bound-removal-lift-register-replacement, e4-lift-pass-on, e4-pool-bound-removal-lift, e4-pool-bound-removal-reconcile, e4-reconcile-access-opening-operations, records-broker, records-broker-filtered."
+    },
+    {
+      "id": "ACC-032",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: access-client-admitted, access-client-removed, access-reserved-package-operation, access-root-local-lost, access-routing, records-purge-nonroot."
+    },
+    {
+      "id": "ACC-033",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: access-entry-authority, access-fixed-kind-references, access-reserved-package-operation, access-root-local-lost, access-routing, access-s1-pool-authority, e4-inventory-pool-holder, e4-pool-administrators, e4-reconcile-open-replaced-subject, first-start-lifecycle-pool-target, first-start-lifecycle-protected, first-start-protected, first-start-protected-authorized, first-start-protected-without-pool, fleet-object, fleets-agent-template-lifecycle, fleets-bound-fleet-target, fleets-list-fleet, fleets-list-pool, fleets-manages-agent-own-fleet, fleets-ownership-permits-nothing, fleets-partial-authority-no-count, fleets-reconcile-control, fleets-retire-conflict, fleets-retire-with-agents, fleets-retire-with-agents-authority, fleets-retire-with-agents-partial, fleets-retire-with-resources, fleets-routing, fleets-routing-retired, fleets-setup-registered, list-from-first-start, list-kind-filter, list-management, list-object-details, list-onward-caller, list-refused-without-list, records-expected-id, records-replay-register, records-replay-replace, requests-reconcile-false, requests-reconcile-invalid, requests-reconcile-true, setup-sender, setup-sender-no-access, setup-sender-onward."
+    },
+    {
+      "id": "ACC-034",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: access-s1-plain-filter, setup-close-in-flight."
+    },
+    {
+      "id": "ACC-036",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: access-current-tools, e4-provenance-onward, s1-whole, setup-close."
+    },
+    {
+      "id": "ACC-037",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: access-identity, records-authority."
+    },
+    {
+      "id": "ACC-038",
+      "kind": "unbuilt",
+      "reason": "No case cited it before V-03a, and no reason in the retired S1 inventory or code `ruleId` shows it built; build it or show it built, and write a case of its `then`."
+    },
+    {
+      "id": "ACC-039",
+      "kind": "uncased",
+      "reason": "No case cited it before V-03a, though code cites it as a `ruleId`; a case of its `then` is owed."
+    },
+    {
+      "id": "ACC-044",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: defaults-fleet, defaults-pool, e4-inventory, e4-inventory-from-first-start, e4-inventory-reading, e4-provenance-controller, e4-provenance-onward, e4-provenance-open, e4-provenance-setup-parts, e4-reconcile-open-records-only, e4-reconcile-open-replaced-subject, e4-reconcile-open-retired-consumer, first-start, first-start-lifecycle-protected, first-start-protected, first-start-repeat, first-start-root-system, s1-whole."
+    },
+    {
+      "id": "ACC-053",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: change-t4, e4-as-after-close, e4-bound-kept-id, e4-bound-removal-lift, e4-bound-removal-lift-register-replacement, e4-bound-removal-reconcile, e4-lift-bound, e4-lift-children-uncovered, e4-lift-operation-missing, e4-lift-pass-on, e4-lift-root, e4-lift-root-consumer, e4-lift-uncovered, e4-lift-unknown, e4-pool-bound-removal-lift, e4-pool-bound-removal-reconcile, e4-retirement-lift-reconcile-cause, e4-tombstone-object, e4-tombstone-register-replacement, e4-tombstone-replaced-consumer, root-closes-own, s1-whole, setup-restore, setup-restore-current-template."
+    },
+    {
+      "id": "ACC-054",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: e4-lift-root-consumer, expected-id-access-order, root-consumer-onward, root-consumer-open, root-consumer-register, root-consumer-register-invalid, root-consumer-register-onward-invalid."
+    },
+    {
+      "id": "ACC-055",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: e4-bound-removal-lift, e4-bound-removal-lift-register-replacement, e4-bound-removal-reconcile, e4-pool-bound-removal-lift, e4-pool-bound-removal-reconcile, e4-reconcile-access-bound, e4-reconcile-access-opening-operations, e4-reconcile-access-root, e4-reconcile-sender-fleet, e4-reconcile-sender-hook, e4-reconcile-sender-other, e4-reconcile-sender-own."
+    },
+    {
+      "id": "ACC-057",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: access-value-resource-root-only, register-agent-non-root."
+    },
+    {
+      "id": "CON-001",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: s1-whole."
+    },
+    {
+      "id": "CON-002",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: root-closes-own, s1-whole."
+    },
+    {
+      "id": "CON-004",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: s1-whole, secret-reads-nonroot-optional, secret-reads-nonroot-required, secret-reads-rotate-close, secret-reads-two-conduits, setup-base, setup-children-returned, setup-optional, setup-restore, setup-restore-current-template, setup-sender, setup-sender-no-access, setup-sender-onward."
+    },
+    {
+      "id": "CON-006",
+      "kind": "unbuilt",
+      "reason": "No case cited it before V-03a, and no reason in the retired S1 inventory or code `ruleId` shows it built; build it or show it built, and write a case of its `then`."
+    },
+    {
+      "id": "CON-007",
+      "kind": "uncased",
+      "reason": "No vector crashes a consumer while holding its Conduits open. Core observations must preserve them; add the explicit crash/unreachability observation case."
+    },
+    {
+      "id": "CON-008",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: e4-closed-with-target, fleets-routing-retired."
+    },
+    {
+      "id": "CON-011",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: s1-whole."
+    },
+    {
+      "id": "CON-012",
+      "kind": "uncased",
+      "reason": "The S1 trace V-03a retired, T7 included, used declared slots. A ready consumer receiving an additional standalone Conduit is not independently vectored; add that case."
+    },
+    {
+      "id": "CON-013",
+      "kind": "uncased",
+      "reason": "The S1 trace V-03a retired restored a declared slot via setup, not a new standalone open for a ready consumer. Add the latter independent case."
+    },
+    {
+      "id": "CON-014",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: s1-whole, setup-close."
+    },
+    {
+      "id": "CON-016",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: s1-whole."
+    },
+    {
+      "id": "CON-017",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: access-capability-skew, access-s1-exact-access."
+    },
+    {
+      "id": "CON-018",
+      "kind": "unbuilt",
+      "reason": "No case cited it before V-03a, and no reason in the retired S1 inventory or code `ruleId` shows it built; build it or show it built, and write a case of its `then`."
+    },
+    {
+      "id": "CON-020",
+      "kind": "uncased",
+      "reason": "Strict-loader document/reader acceptance and rejection are workspace tests, including spec/schemas/examples; not yet ported individually to a portable case for this promise."
+    },
+    {
+      "id": "CON-022",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: access-plain-registration."
+    },
+    {
+      "id": "CON-023",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: setup-target-registered."
+    },
+    {
+      "id": "CON-024",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: access-routing, fleets-setup-registered, setup-target-registered."
+    },
+    {
+      "id": "CON-025",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: change-retirement, setup-restore-missing-template, setup-restore-retired-target."
+    },
+    {
+      "id": "CON-027",
+      "kind": "uncased",
+      "reason": "Document schemas restrict endpoint families; the semantic wrong-family target/consumer pair has no dedicated attributed portable case. Add it."
+    },
+    {
+      "id": "CON-028",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: access-duplicate-bound."
+    },
+    {
+      "id": "CON-031",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: e4-reconcile-open-retired-consumer. Retirement boundaries were observed in the setup-review cases V-03a retired, but no public open of a registered Conduit with a retired consumer was attributed to it. Add it."
+    },
+    {
+      "id": "CON-033",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: registration-requirement-authored-id, registration-requirement-bound, registration-requirement-contract-context, registration-requirement-invalid, registration-requirement-missing, registration-requirement-required, registration-requirement-schema-default, registration-requirement-unknown."
+    },
+    {
+      "id": "CON-034",
+      "kind": "unbuilt",
+      "reason": "No case cited it before V-03a, and no reason in the retired S1 inventory or code `ruleId` shows it built; build it or show it built, and write a case of its `then`."
+    },
+    {
+      "id": "TPL-123",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: registration-operations-input-accepted, registration-operations-input-rejected."
+    }
+  ]
+}

@@ -2,9 +2,9 @@ use super::*;
 use crate::login_resource_tests::{context, invoke, project, run_case, subject};
 
 const CHECKS: &str =
-    include_str!("../../../../conformance/language/registration/guard-checks/case.yaml");
+    include_str!("../tests/fixtures/cases/language/registration/guard-checks/case.yaml");
 const REPORT: &str =
-    include_str!("../../../../conformance/conventions/requests/guard-report-kept/case.yaml");
+    include_str!("../tests/fixtures/cases/conventions/requests/guard-report-kept/case.yaml");
 
 fn guarded() -> packages::Project {
     project(
@@ -18,8 +18,8 @@ fn variant(prefix: &str) -> packages::Project {
         ($($prefix:literal),+ $(,)?) => {
             match prefix {
                 $($prefix => project(
-                    include_str!(concat!("../../../../conformance/language/registration/guard-checks/", $prefix, "-manifest.json")),
-                    include_str!(concat!("../../../../conformance/language/registration/guard-checks/", $prefix, "-documents.json")),
+                    include_str!(concat!("../tests/fixtures/cases/language/registration/guard-checks/", $prefix, "-manifest.json")),
+                    include_str!(concat!("../tests/fixtures/cases/language/registration/guard-checks/", $prefix, "-documents.json")),
                 ),)+
                 _ => panic!("unknown guard fixture"),
             }
@@ -1017,15 +1017,15 @@ fn guard_status_shows_the_login_or_not_checked() {
 
     let old = project(
         include_str!(
-            "../../../../conformance/conventions/requests/login-resource-one-at-a-time/conduit.json"
+            "../tests/fixtures/cases/conventions/requests/login-resource-one-at-a-time/conduit.json"
         ),
         include_str!(
-            "../../../../conformance/conventions/requests/login-resource-one-at-a-time/documents.json"
+            "../tests/fixtures/cases/conventions/requests/login-resource-one-at-a-time/documents.json"
         ),
     );
     let (state, c, _) = run_case(
         include_str!(
-            "../../../../conformance/conventions/requests/login-resource-one-at-a-time/case.yaml"
+            "../tests/fixtures/cases/conventions/requests/login-resource-one-at-a-time/case.yaml"
         ),
         old,
         10,
@@ -1605,7 +1605,7 @@ fn guard_ask_started_once_for_waiting_calls() {
 fn guard_single_use_report_spent_once() {
     let time = "2026-11-21T13:01:00Z";
     let case: Value = serde_json::from_str(include_str!(
-        "../../../../conformance/conventions/requests/guard-single-use/case.yaml"
+        "../tests/fixtures/cases/conventions/requests/guard-single-use/case.yaml"
     ))
     .unwrap();
     let r3 =
@@ -2234,7 +2234,7 @@ fn guard_dispatch_diagnostic_distinguishes_failed_and_unreadable_conditions() {
 
 fn refusing_report() -> Value {
     let case: Value = serde_json::from_str(include_str!(
-        "../../../../conformance/conventions/requests/guard-hold/case.yaml"
+        "../tests/fixtures/cases/conventions/requests/guard-hold/case.yaml"
     ))
     .unwrap();
     case["steps"][17]["input"]["completion"]["result"]["structuredContent"]["guard"].clone()
@@ -2242,7 +2242,7 @@ fn refusing_report() -> Value {
 
 fn single_use_report() -> Value {
     let case: Value = serde_json::from_str(include_str!(
-        "../../../../conformance/conventions/requests/guard-single-use/case.yaml"
+        "../tests/fixtures/cases/conventions/requests/guard-single-use/case.yaml"
     ))
     .unwrap();
     case["steps"][18]["input"]["completion"]["result"]["structuredContent"]["guard"].clone()
@@ -2919,7 +2919,7 @@ const GUARD_KEY: &str = "io.github.shrav-k.conduit/guard";
 
 fn warning_report() -> Value {
     let case: Value = serde_json::from_str(include_str!(
-        "../../../../conformance/conventions/requests/guard-warning/case.yaml"
+        "../tests/fixtures/cases/conventions/requests/guard-warning/case.yaml"
     ))
     .unwrap();
     case["steps"][21]["input"]["completion"]["result"]["structuredContent"]["guard"].clone()
@@ -3504,14 +3504,14 @@ fn guard_control_records_omit_explanation_fields() {
 #[test]
 fn guard_refusal_fixes_preserve_root_login_notice_facts() {
     let source = include_str!(
-        "../../../../conformance/conventions/requests/login-resource-one-at-a-time/case.yaml"
+        "../tests/fixtures/cases/conventions/requests/login-resource-one-at-a-time/case.yaml"
     );
     let p = project(
         include_str!(
-            "../../../../conformance/conventions/requests/login-resource-one-at-a-time/conduit.json"
+            "../tests/fixtures/cases/conventions/requests/login-resource-one-at-a-time/conduit.json"
         ),
         include_str!(
-            "../../../../conformance/conventions/requests/login-resource-one-at-a-time/documents.json"
+            "../tests/fixtures/cases/conventions/requests/login-resource-one-at-a-time/documents.json"
         ),
     );
     let (state, c, captures) = run_case(source, p, 20);

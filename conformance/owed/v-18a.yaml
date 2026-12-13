@@ -1,0 +1,19 @@
+{
+  "promises": [
+    {
+      "id": "CLT-001",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: access-client-admitted, access-client-removed."
+    },
+    {
+      "id": "CLT-002",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: access-client-admitted."
+    },
+    {
+      "id": "CLT-003",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: access-client-removed."
+    }
+  ]
+}

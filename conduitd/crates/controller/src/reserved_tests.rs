@@ -2,7 +2,7 @@ use super::*;
 use crate::login_resource_tests::{invoke, subject};
 
 const CASE: &str =
-    include_str!("../../../../conformance/conventions/access/reserved-package-operation/case.yaml");
+    include_str!("../tests/fixtures/cases/conventions/access/reserved-package-operation/case.yaml");
 const ADDRESS: &str = "example.org/conformance/reserved-operation";
 
 fn fixture() -> (State, Context) {
@@ -16,10 +16,10 @@ fn fixture() -> (State, Context) {
     .unwrap();
     let mut project = crate::login_resource_tests::project(
         include_str!(
-            "../../../../conformance/conventions/access/reserved-package-operation/initial-manifest.json"
+            "../tests/fixtures/cases/conventions/access/reserved-package-operation/initial-manifest.json"
         ),
         include_str!(
-            "../../../../conformance/conventions/access/reserved-package-operation/initial-documents.json"
+            "../tests/fixtures/cases/conventions/access/reserved-package-operation/initial-documents.json"
         ),
     );
     let api = project.documents[0]["apiVersion"].clone();
@@ -202,10 +202,10 @@ fn reserved_conduit_refused_at_registration() {
     .unwrap();
     let mut project = crate::login_resource_tests::project(
         include_str!(
-            "../../../../conformance/conventions/access/reserved-package-operation/initial-manifest.json"
+            "../tests/fixtures/cases/conventions/access/reserved-package-operation/initial-manifest.json"
         ),
         include_str!(
-            "../../../../conformance/conventions/access/reserved-package-operation/initial-documents.json"
+            "../tests/fixtures/cases/conventions/access/reserved-package-operation/initial-documents.json"
         ),
     );
     project.documents.push(reserved.clone());

@@ -17,8 +17,8 @@ For example, `415-expected-failures-as-fragments.yaml` could hold this one-entry
 {
   "cases": [
     {
-      "id": "access-ask-offered",
-      "reason": "ACC-058: the first build does not offer request-access.v1; DEC-064's controller orders make it pass"
+      "id": "sectioned-consumes-asking",
+      "reason": "SCT-008: the first build does not offer request-access.v1; DEC-064's controller orders make it pass"
     }
   ]
 }

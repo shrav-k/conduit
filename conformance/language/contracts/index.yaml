@@ -30,30 +30,6 @@
       ]
     },
     {
-      "id": "contracts-own-tools-control",
-      "case": "language/contracts/own-tools-control/case.yaml",
-      "promises": [
-        "CTR-014"
-      ],
-      "safety_rows": []
-    },
-    {
-      "id": "contracts-own-tools-not-string",
-      "case": "language/contracts/own-tools-not-string/case.yaml",
-      "promises": [
-        "CTR-014"
-      ],
-      "safety_rows": []
-    },
-    {
-      "id": "contracts-own-tools-optional",
-      "case": "language/contracts/own-tools-optional/case.yaml",
-      "promises": [
-        "CTR-014"
-      ],
-      "safety_rows": []
-    },
-    {
       "id": "contracts-secret-store-control",
       "case": "language/contracts/secret-store-control/case.yaml",
       "promises": [

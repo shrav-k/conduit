@@ -1273,7 +1273,7 @@ fn scan_sign_in_store(authority: &Path, directory: &Path, markers: &[&str]) {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn sign_in_retry_is_bound_to_the_authenticated_client() {
     let temp = temporary();
-    let case = repository().join("conformance/conventions/requests/sign-in-hold");
+    let case = fixtures::cases().join("conventions/requests/sign-in-hold");
     let shell = Arc::new(fixed_case_shell(temp.path(), &case, 11));
     let helper = sign_in_root_token(&shell, temp.path());
     let mut proofs = Vec::new();
@@ -1353,7 +1353,7 @@ async fn sign_in_retry_is_bound_to_the_authenticated_client() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn sign_in_relays_through_the_interface_and_polls_to_signed_in() {
     let temp = temporary();
-    let case = repository().join("conformance/conventions/requests/sign-in-hold");
+    let case = fixtures::cases().join("conventions/requests/sign-in-hold");
     let shell = Arc::new(fixed_case_shell(temp.path(), &case, 11));
     let signed = actor(&shell, "signed");
     assert!(shell.state().unwrap().sign_in_holds.contains_key(&signed));
@@ -1462,7 +1462,7 @@ async fn sign_in_relays_through_the_interface_and_polls_to_signed_in() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn relayed_sign_in_starts_the_expiry_timer() {
     let temp = temporary();
-    let case = repository().join("conformance/conventions/requests/sign-in-hold");
+    let case = fixtures::cases().join("conventions/requests/sign-in-hold");
     let shell = Arc::new(fixed_case_shell(temp.path(), &case, 11));
     let token = sign_in_root_token(&shell, temp.path());
     let script = Arc::new(SignInScript::new(&shell, false));
@@ -1531,7 +1531,7 @@ async fn sign_in_decline_through_the_interface_ends_failed() {
     const RETURN: &str =
         "http://127.0.0.1:8400/callback?code=join-code-0001&state=join-state-0123456789abcdef";
     let temp = temporary();
-    let case = repository().join("conformance/conventions/requests/sign-in-hold");
+    let case = fixtures::cases().join("conventions/requests/sign-in-hold");
     let shell = Arc::new(fixed_case_shell(temp.path(), &case, 11));
     let signed = actor(&shell, "signed");
     assert!(shell.state().unwrap().sign_in_holds.contains_key(&signed));
@@ -1600,7 +1600,7 @@ async fn sign_in_decline_through_the_interface_ends_failed() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn sign_in_plain_hook_through_the_interface_signs_in() {
     let temp = temporary();
-    let case = repository().join("conformance/conventions/requests/sign-in-plain-hook-part");
+    let case = fixtures::cases().join("conventions/requests/sign-in-plain-hook-part");
     let shell = Arc::new(fixed_case_shell(temp.path(), &case, 2));
     let token = sign_in_root_token(&shell, temp.path());
     let script = Arc::new(SignInScript::new(&shell, true));
@@ -1808,7 +1808,7 @@ fn assert_invalid_sign_in_login(result: &Value, prefix: &str, text: &str) {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn sign_in_command_opens_the_url_and_polls_to_signed_in() {
     let temp = temporary();
-    let case = repository().join("conformance/conventions/requests/sign-in-hold");
+    let case = fixtures::cases().join("conventions/requests/sign-in-hold");
     let shell = Arc::new(fixed_case_shell(temp.path(), &case, 11));
     let prefix = &shell.context.meta_prefix;
     let signed = actor(&shell, "signed");
@@ -1874,7 +1874,7 @@ async fn sign_in_command_opens_the_url_and_polls_to_signed_in() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn sign_in_command_declines_cancels_and_asks_for_a_login() {
     let temp = temporary();
-    let case = repository().join("conformance/conventions/requests/sign-in-hold");
+    let case = fixtures::cases().join("conventions/requests/sign-in-hold");
     let shell = Arc::new(fixed_case_shell(temp.path(), &case, 11));
     let prefix = &shell.context.meta_prefix;
     let signed = actor(&shell, "signed");
@@ -1934,7 +1934,7 @@ async fn sign_in_command_declines_cancels_and_asks_for_a_login() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn sign_in_command_signs_in_through_a_plain_hook() {
     let temp = temporary();
-    let case = repository().join("conformance/conventions/requests/sign-in-plain-hook-part");
+    let case = fixtures::cases().join("conventions/requests/sign-in-plain-hook-part");
     let shell = Arc::new(fixed_case_shell(temp.path(), &case, 2));
     let prefix = &shell.context.meta_prefix;
     let stop = CancellationToken::new();
@@ -3102,7 +3102,7 @@ fn guard_asks_kept_across_a_reopen() {
     drop(shell);
 
     let temp = temporary();
-    let case = repository().join("conformance/conventions/requests/guard-report-kept");
+    let case = fixtures::cases().join("conventions/requests/guard-report-kept");
     let shell = established_case(temp.path(), &case, 15);
     let ticket = shell
         .begin(
@@ -3169,7 +3169,7 @@ fn guard_asks_kept_across_a_reopen() {
 async fn guard_ask_ends_at_its_deadline() {
     assert_eq!(Config::default().guard_ask_timeout, Duration::from_secs(30));
     let temp = temporary();
-    let case = repository().join("conformance/conventions/requests/guard-report-kept");
+    let case = fixtures::cases().join("conventions/requests/guard-report-kept");
     drop(established_case(temp.path(), &case, 15));
     let shell = Arc::new(fixed_endpoint_shell_with_config(
         temp.path(),
@@ -3248,7 +3248,7 @@ async fn guard_ask_ends_at_its_deadline() {
         }
     }
     let temp = temporary();
-    let case = repository().join("conformance/conventions/requests/guard-single-use");
+    let case = fixtures::cases().join("conventions/requests/guard-single-use");
     let shell = established_case(temp.path(), &case, 32);
     let state = shell.state().unwrap();
     let login = state.objects.iter().find(|v| v["name"] == "login").unwrap()["id"]
@@ -3291,7 +3291,7 @@ async fn stop_progress(mut condition: impl FnMut() -> bool) {
 async fn check_serving_stop(agent_work: bool, cut: bool) {
     let temp = temporary();
     let shell = if agent_work {
-        let case = repository().join("conformance/conventions/requests/limits-latest");
+        let case = fixtures::cases().join("conventions/requests/limits-latest");
         drop(established_case_with(temp.path(), &case, 10, |project| {
             let api = project.manifest.as_ref().unwrap()["apiVersion"].clone();
             project.documents.push(json!({"apiVersion":api,"kind":"Conduit","metadata":{"name":"agent-read"},"from":"turns","consumer":{"kind":"Agent","name":"a"},"target":{"kind":"Agent","name":"b"}}));

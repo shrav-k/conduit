@@ -1,0 +1,39 @@
+{
+  "promises": [
+    {
+      "id": "PRV-006",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: registration-entry-runtime-retained, registration-runtime-explicit, registration-runtime-non-provider, registration-runtime-retired, registration-runtime-wrong-family."
+    },
+    {
+      "id": "PRV-009",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: secret-reads-provider-restart, setup-review-conditions-builtin, setup-review-conditions-provider, setup-run-failed, setup-run-unknown, setup-run-unknown-run."
+    },
+    {
+      "id": "PRV-010",
+      "kind": "unbuilt",
+      "reason": "No case cited it before V-03a, and no reason in the retired S1 inventory or code `ruleId` shows it built; build it or show it built, and write a case of its `then`."
+    },
+    {
+      "id": "PRV-013",
+      "kind": "unbuilt",
+      "reason": "No case cited it before V-03a, and no reason in the retired S1 inventory or code `ruleId` shows it built; build it or show it built, and write a case of its `then`."
+    },
+    {
+      "id": "PRV-015",
+      "kind": "unbuilt",
+      "reason": "No case cited it before V-03a, and no reason in the retired S1 inventory or code `ruleId` shows it built; build it or show it built, and write a case of its `then`."
+    },
+    {
+      "id": "PRV-016",
+      "kind": "uncased",
+      "reason": "No case cited it before V-03a, though code cites it as a `ruleId`; a case of its `then` is owed."
+    },
+    {
+      "id": "PRV-017",
+      "kind": "unbuilt",
+      "reason": "No case cited it before V-03a, and no reason in the retired S1 inventory or code `ruleId` shows it built; build it or show it built, and write a case of its `then`."
+    }
+  ]
+}

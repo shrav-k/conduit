@@ -949,7 +949,7 @@ mod tests {
     use super::*;
 
     const MISPLACED: &str =
-        include_str!("../../../../conformance/language/registration/values-misplaced/case.yaml");
+        include_str!("../tests/fixtures/cases/language/registration/values-misplaced/case.yaml");
 
     fn case_context() -> (Value, State, Context) {
         let case: Value = serde_json::from_str(MISPLACED).unwrap();

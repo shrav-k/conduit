@@ -1,0 +1,189 @@
+{
+  "promises": [
+    {
+      "id": "FST-001",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: first-start, first-start-repeat, first-start-trust-domain, s1-whole."
+    },
+    {
+      "id": "FST-002",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: e4-inventory-from-first-start, e4-provenance-controller, first-start, first-start-lifecycle-protected, first-start-protected, first-start-repeat, first-start-root-system, list-from-first-start, s1-whole."
+    },
+    {
+      "id": "FST-003",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: first-start, s1-whole."
+    },
+    {
+      "id": "FST-005",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: first-start, first-start-repeat, first-start-root-system, s1-whole."
+    },
+    {
+      "id": "FST-006",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: access-s1-pool-authority, first-start-protected, first-start-protected-authorized, first-start-protected-without-pool."
+    },
+    {
+      "id": "MCH-001",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: registration-live-agents, registration-placement-explicit, registration-placement-not-node, registration-s1, registration-s1-orders, registration-s1-reverse, s1-whole."
+    },
+    {
+      "id": "MCH-002",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: registration-config-standard-defaults."
+    },
+    {
+      "id": "MCH-003",
+      "kind": "unbuilt",
+      "reason": "No case cited it before V-03a, and no reason in the retired S1 inventory or code `ruleId` shows it built; build it or show it built, and write a case of its `then`."
+    },
+    {
+      "id": "MCH-004",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: registration-placement-label-darwin, registration-placement-label-linux, registration-placement-platforms, setup-run-v2."
+    },
+    {
+      "id": "MCH-005",
+      "kind": "uncased",
+      "reason": "No relocation operation or template variant attempted to move an existing object in the vectors V-03a retired. Add a frozen-placement mutation case before claiming this negative boundary."
+    },
+    {
+      "id": "MCH-006",
+      "kind": "uncased",
+      "reason": "No case cited it before V-03a, though code cites it as a `ruleId`; a case of its `then` is owed."
+    },
+    {
+      "id": "MCH-007",
+      "kind": "unbuilt",
+      "reason": "No case cited it before V-03a, and no reason in the retired S1 inventory or code `ruleId` shows it built; build it or show it built, and write a case of its `then`."
+    },
+    {
+      "id": "MCH-008",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: registration-placement-retired."
+    },
+    {
+      "id": "MCH-009",
+      "kind": "unbuilt",
+      "reason": "No case cited it before V-03a, and no reason in the retired S1 inventory or code `ruleId` shows it built; build it or show it built, and write a case of its `then`."
+    },
+    {
+      "id": "MCH-010",
+      "kind": "unbuilt",
+      "reason": "S1 retains absolute root strings; actual interpretation on the Machine is implementation work. The owing order must qualify the unchanged filesystem server and its MCP Roots behavior."
+    },
+    {
+      "id": "MCH-011",
+      "kind": "unbuilt",
+      "reason": "No case cited it before V-03a, and no reason in the retired S1 inventory or code `ruleId` shows it built; build it or show it built, and write a case of its `then`."
+    },
+    {
+      "id": "MCH-012",
+      "kind": "unbuilt",
+      "reason": "No case cited it before V-03a, and no reason in the retired S1 inventory or code `ruleId` shows it built; build it or show it built, and write a case of its `then`."
+    },
+    {
+      "id": "MCH-013",
+      "kind": "unbuilt",
+      "reason": "No case cited it before V-03a, and no reason in the retired S1 inventory or code `ruleId` shows it built; build it or show it built, and write a case of its `then`."
+    },
+    {
+      "id": "MCH-014",
+      "kind": "unbuilt",
+      "reason": "No case cited it before V-03a, and no reason in the retired S1 inventory or code `ruleId` shows it built; build it or show it built, and write a case of its `then`."
+    },
+    {
+      "id": "MCH-015",
+      "kind": "unbuilt",
+      "reason": "No case cited it before V-03a, and no reason in the retired S1 inventory or code `ruleId` shows it built; build it or show it built, and write a case of its `then`."
+    },
+    {
+      "id": "MCH-016",
+      "kind": "unbuilt",
+      "reason": "No case cited it before V-03a, and no reason in the retired S1 inventory or code `ruleId` shows it built; build it or show it built, and write a case of its `then`."
+    },
+    {
+      "id": "MCH-017",
+      "kind": "unbuilt",
+      "reason": "No case cited it before V-03a, and no reason in the retired S1 inventory or code `ruleId` shows it built; build it or show it built, and write a case of its `then`."
+    },
+    {
+      "id": "MCH-018",
+      "kind": "unbuilt",
+      "reason": "No case cited it before V-03a, and no reason in the retired S1 inventory or code `ruleId` shows it built; build it or show it built, and write a case of its `then`."
+    },
+    {
+      "id": "MCH-019",
+      "kind": "unbuilt",
+      "reason": "No case cited it before V-03a, and no reason in the retired S1 inventory or code `ruleId` shows it built; build it or show it built, and write a case of its `then`."
+    },
+    {
+      "id": "MCH-020",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: secret-reads-pool-run, setup-run-failed, setup-run-unknown, setup-run-unknown-run."
+    },
+    {
+      "id": "MCH-021",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: first-start, s1-whole."
+    },
+    {
+      "id": "MCH-022",
+      "kind": "unbuilt",
+      "reason": "No case cited it before V-03a, and no reason in the retired S1 inventory or code `ruleId` shows it built; build it or show it built, and write a case of its `then`."
+    },
+    {
+      "id": "PLC-002",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: registration-live-agents, registration-s1, registration-s1-orders, registration-s1-reverse, s1-whole."
+    },
+    {
+      "id": "PLC-008",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: first-start, s1-whole."
+    },
+    {
+      "id": "PLC-012",
+      "kind": "uncased",
+      "reason": "A/B colocation granted no extra directory write in s1-whole, which V-03a retired, and no dedicated no-Conduit colocated consumer case exists. Add it."
+    },
+    {
+      "id": "PLC-013",
+      "kind": "unbuilt",
+      "reason": "No case cited it before V-03a, and no reason in the retired S1 inventory or code `ruleId` shows it built; build it or show it built, and write a case of its `then`."
+    },
+    {
+      "id": "PLC-015",
+      "kind": "uncased",
+      "reason": "S1 has no placement-Machine Conduit, but no portable case isolates that absence as its subject. Add an explicit placement authority assertion."
+    },
+    {
+      "id": "PLC-024",
+      "kind": "unbuilt",
+      "reason": "No case cited it before V-03a, and no reason in the retired S1 inventory or code `ruleId` shows it built; build it or show it built, and write a case of its `then`."
+    },
+    {
+      "id": "PLC-025",
+      "kind": "uncased",
+      "reason": "No case cited it before V-03a, though code cites it as a `ruleId`; a case of its `then` is owed."
+    },
+    {
+      "id": "PLC-026",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: first-start, s1-whole."
+    },
+    {
+      "id": "PLC-028",
+      "kind": "unbuilt",
+      "reason": "No case cited it before V-03a, and no reason in the retired S1 inventory or code `ruleId` shows it built; build it or show it built, and write a case of its `then`."
+    },
+    {
+      "id": "POOL-004",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: registration-owner, registration-owner-retired."
+    }
+  ]
+}

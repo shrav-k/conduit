@@ -1,0 +1,9 @@
+{
+  "promises": [
+    {
+      "id": "SCH-014",
+      "kind": "unbuilt",
+      "reason": "No actual MCP server catalog is ingested yet. The owing order must accept unchanged server schemas outside the authored Conduit profile at conduitd's edge."
+    }
+  ]
+}

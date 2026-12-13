@@ -1,0 +1,34 @@
+{
+  "promises": [
+    {
+      "id": "ENR-002",
+      "kind": "unbuilt",
+      "reason": "Joining and admitting a Machine are built at the network stage, and its case comes with them."
+    },
+    {
+      "id": "ENR-008",
+      "kind": "unbuilt",
+      "reason": "Enrollment, from joining and admitting a machine to refusing and removing one, is built at the network stage, and its case comes with it."
+    },
+    {
+      "id": "ENR-009",
+      "kind": "unbuilt",
+      "reason": "Enrollment, from joining and admitting a machine to refusing and removing one, is built at the network stage, and its case comes with it."
+    },
+    {
+      "id": "ENR-010",
+      "kind": "unbuilt",
+      "reason": "Joining and admitting a Machine are built at the network stage, and its case comes with them."
+    },
+    {
+      "id": "ENR-011",
+      "kind": "unbuilt",
+      "reason": "Joining and admitting a Machine are built at the network stage, and its case comes with them."
+    },
+    {
+      "id": "ENR-012",
+      "kind": "unbuilt",
+      "reason": "Enrollment, from joining and admitting a machine to refusing and removing one, is built at the network stage, and its case comes with it."
+    }
+  ]
+}

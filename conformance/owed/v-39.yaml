@@ -1,0 +1,754 @@
+{
+  "promises": [
+    {
+      "id": "FLEET-001",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: access-fixed-kind-references, fleet-object."
+    },
+    {
+      "id": "FLEET-003",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: agent-owner, agent-owner-retired."
+    },
+    {
+      "id": "FLEET-004",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: fleet-consumer, fleets-manages-agent-own-fleet."
+    },
+    {
+      "id": "FLEET-006",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: fleet-names, fleet-register-name-clash."
+    },
+    {
+      "id": "IMP-002",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: s1-whole, setup-base, setup-hook-failed, setup-hook-succeeded, setup-hook-unknown."
+    },
+    {
+      "id": "IMP-003",
+      "kind": "uncased",
+      "reason": "Base types select no turn operation. A portable omitted-versus-false startsModelWork pair is absent; add it with wrapper contract vectors."
+    },
+    {
+      "id": "IMP-007",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: requests-cancellation, requests-reconcile-unfenced-restart, requests-repair-read-success, requests-restart-interrupted, requests-stop-grace-period-ends, requests-unknown-write."
+    },
+    {
+      "id": "LIF-001",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: fleets-setup-registered."
+    },
+    {
+      "id": "LIF-002",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: s1-whole."
+    },
+    {
+      "id": "LIF-003",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: e4-reconcile-setup-records-only, s1-whole, setup-base, setup-children-returned, setup-target-registered."
+    },
+    {
+      "id": "LIF-004",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: setup-cancel, setup-run-failed, setup-run-partial, setup-run-unknown, setup-run-unknown-run, setup-sender, setup-sender-no-access, setup-sender-onward."
+    },
+    {
+      "id": "LIF-006",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: setup-review-retire-channel-succeeded, setup-review-retire-channel-unknown, setup-review-retire-run-succeeded, setup-review-retire-run-unknown."
+    },
+    {
+      "id": "LIF-008",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: s1-whole, setup-restore."
+    },
+    {
+      "id": "LIF-011",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: setup-review-conditions-builtin, setup-review-conditions-provider."
+    },
+    {
+      "id": "LIF-012",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: list-kind-filter, list-management, records-inspection."
+    },
+    {
+      "id": "LIF-013",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: change-unknown-setting, e4-inventory, e4-inventory-from-first-start, e4-inventory-pool-holder, e4-inventory-reading, e4-inventory-scope, e4-inventory-template, e4-inventory-tombstones, e4-pool-administrators, inventory-own-tools-holder, inventory-own-tools-null, inventory-own-tools-string, records-expected-id, records-input-reference, records-inspection, records-purge, records-purge-succeeded, registration-implementations-inspected, requests-turn-names-fleet-and-login."
+    },
+    {
+      "id": "LIF-015",
+      "kind": "uncased",
+      "reason": "No case cited it before V-03a, though code cites it as a `ruleId`; a case of its `then` is owed."
+    },
+    {
+      "id": "LIF-017",
+      "kind": "uncased",
+      "reason": "No case cited it before V-03a, though code cites it as a `ruleId`; a case of its `then` is owed."
+    },
+    {
+      "id": "LIF-019",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: change-retirement, setup-close-in-flight."
+    },
+    {
+      "id": "LIF-020",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: fleets-retire-conflict, fleets-retire-overlap."
+    },
+    {
+      "id": "LIF-024",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: change-retirement, change-retirement-hook-failed, change-retirement-hook-failed-remote, fleets-retire-overlap, fleets-retire-with-agents, fleets-retire-with-resources, s1-whole."
+    },
+    {
+      "id": "LIF-025",
+      "kind": "uncased",
+      "reason": "No case cited it before V-03a, though code cites it as a `ruleId`; a case of its `then` is owed."
+    },
+    {
+      "id": "LIF-026",
+      "kind": "uncased",
+      "reason": "No case cited it before V-03a, though code cites it as a `ruleId`; a case of its `then` is owed."
+    },
+    {
+      "id": "LIF-027",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: setup-cancel, setup-run-failed, setup-run-partial, setup-run-unknown, setup-run-unknown-run, setup-sender, setup-sender-no-access, setup-sender-onward."
+    },
+    {
+      "id": "LIF-028",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: e4-reconcile-open-records-only, e4-reconcile-open-retired-consumer, e4-reconcile-setup-records-only, e4-retirement-lift-reconcile-cause."
+    },
+    {
+      "id": "LIF-031",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: records-expected-id."
+    },
+    {
+      "id": "LIF-032",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: fleets-agent-template-lifecycle. No dedicated actor request targets both a template and a Conduit with set-up/retire. Add the four rejection cases."
+    },
+    {
+      "id": "LIF-035",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: change-retirement, fleets-retire-with-agents, s1-whole, setup-close."
+    },
+    {
+      "id": "LIF-036",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: change-retirement."
+    },
+    {
+      "id": "LIF-040",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: change-t4, e4-as-after-close, e4-bound-removal-lift, e4-bound-removal-lift-register-replacement, e4-bound-removal-reconcile, e4-closed-with-target, e4-inventory-tombstones, e4-lift-children-uncovered, e4-node-readmit-no-tombstone, e4-pool-bound-removal-lift, e4-pool-bound-removal-reconcile, e4-reconcile-open-replaced-subject, e4-retirement-lift-reconcile-cause, e4-tombstone-object, e4-tombstone-purge, e4-tombstone-replaced-consumer, e4-tombstone-replaced-owner, e4-tombstone-visibility, root-closes-own, s1-whole, setup-restore, setup-restore-current-template."
+    },
+    {
+      "id": "LIF-041",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: e4-as-after-close, e4-node-readmit-no-tombstone, e4-reconcile-open-replaced-subject, e4-tombstone-object, e4-tombstone-order, e4-tombstone-part, e4-tombstone-purge, e4-tombstone-register-replacement, e4-tombstone-replaced-consumer, e4-tombstone-second-key."
+    },
+    {
+      "id": "LIF-043",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: change-retirement-hook-failed, change-retirement-hook-failed-remote."
+    },
+    {
+      "id": "LIF-044",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: requests-sign-in-setup-account, requests-sign-in-setup-check-failed, requests-sign-in-setup-check-failed-hook, s1-whole, secret-reads-nonroot-optional, secret-reads-nonroot-required, secret-reads-read-failed, setup-base, setup-cancel, setup-hook-failed, setup-hook-succeeded, setup-hook-unknown, setup-optional, setup-pool-entry, setup-review-hook-refused, setup-review-hook-refused-no-effect, setup-review-hook-unavailable, setup-review-hook-unavailable-no-effect, setup-review-pool-cancel, setup-review-retire-before-run, setup-review-retire-channel-succeeded, setup-review-retire-channel-unknown, setup-review-retire-run-succeeded, setup-review-retire-run-unknown, setup-run-channels, setup-run-failed, setup-run-partial, setup-run-unknown, setup-run-unknown-run, setup-sender, setup-sender-no-access, setup-sender-onward."
+    },
+    {
+      "id": "LIF-045",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: requests-sign-in-setup-check-failed-hook, setup-hook-failed, setup-hook-succeeded, setup-hook-unknown, setup-run-channels."
+    },
+    {
+      "id": "LIF-046",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: secret-reads-retire-run, secret-reads-retire-unavailable."
+    },
+    {
+      "id": "OBJ-001",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: conduit-as-invalid. Strict-loader document/reader acceptance and rejection are workspace tests, including spec/schemas/examples; not yet ported individually to a portable case for this promise."
+    },
+    {
+      "id": "OBJ-003",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: defaults-ids-last, registration-generated-collision, registration-live-agents, registration-pool-entries, registration-s1, registration-s1-orders, registration-s1-reverse, s1-whole."
+    },
+    {
+      "id": "OBJ-004",
+      "kind": "uncased",
+      "reason": "Strict-loader document/reader acceptance and rejection are workspace tests, including spec/schemas/examples; not yet ported individually to a portable case for this promise."
+    },
+    {
+      "id": "OBJ-006",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: access-fixed-kind-references."
+    },
+    {
+      "id": "OBJ-007",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: registration-reference-template."
+    },
+    {
+      "id": "OBJ-008",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: registration-template-entry-missing, registration-template-entry-reference, registration-template-nested-from-note, registration-template-nested-notes, registration-template-unresolved."
+    },
+    {
+      "id": "OBJ-010",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: records-expected-id, records-input-reference, registration-replacement-sources."
+    },
+    {
+      "id": "OBJ-011",
+      "kind": "uncased",
+      "reason": "The continuous S1 trace V-03a retired kept identities and object definitions through close/replacement, and no case tries a forbidden name or object edit. Add one."
+    },
+    {
+      "id": "OBJ-012",
+      "kind": "uncased",
+      "reason": "Strict-loader document/reader acceptance and rejection are workspace tests, including spec/schemas/examples; not yet ported individually to a portable case for this promise."
+    },
+    {
+      "id": "OBJ-013",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: agent-owner, as-declared, conduit-as, conduit-as-invalid, registration-standard-argument-consumer, registration-standard-argument-owner, registration-standard-argument-placement, registration-standard-argument-runtime, registration-standard-argument-target, registration-values-resolved, root-consumer-register, root-consumer-register-invalid."
+    },
+    {
+      "id": "OBJ-014",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: registration-values-resolved. Strict-loader document/reader acceptance and rejection are workspace tests, including spec/schemas/examples; not yet ported individually to a portable case for this promise."
+    },
+    {
+      "id": "OBJ-015",
+      "kind": "uncased",
+      "reason": "Related input/default/reference cases exist, but no case declares an isolated assertion of this complete rule. Port its positive and negative boundary checks."
+    },
+    {
+      "id": "OBJ-016",
+      "kind": "uncased",
+      "reason": "Related input/default/reference cases exist, but no case declares an isolated assertion of this complete rule. Port its positive and negative boundary checks."
+    },
+    {
+      "id": "OBJ-018",
+      "kind": "uncased",
+      "reason": "S1 metadata is loaded and retained; no portable variant changes description/annotations to prove semantic neutrality. Add paired variants."
+    },
+    {
+      "id": "OBJ-019",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: fleets-retire-ordinary-data, fleets-retire-schema-reference, fleets-retire-unused-input. Strict-loader document/reader acceptance and rejection are workspace tests, including spec/schemas/examples; not yet ported individually to a portable case for this promise."
+    },
+    {
+      "id": "OBJ-020",
+      "kind": "uncased",
+      "reason": "Strict-loader document/reader acceptance and rejection are workspace tests, including spec/schemas/examples; not yet ported individually to a portable case for this promise."
+    },
+    {
+      "id": "OBJ-021",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: fleets-retire-schema-applicators, fleets-retire-schema-inactive, registration-reference-chains, registration-reference-config, registration-reference-null, registration-reference-patterns, registration-requirement-bound, registration-requirement-contract-context, registration-type-no-schema, registration-values-misplaced."
+    },
+    {
+      "id": "OBJ-022",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: conduit-as-invalid. Strict-loader document/reader acceptance and rejection are workspace tests, including spec/schemas/examples; not yet ported individually to a portable case for this promise."
+    },
+    {
+      "id": "OBJ-023",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: fleet-names, registration-replacement-checks, registration-value-resource-checks. Registration rejection is covered under SUB-003 and specific rule IDs, but no vector isolates every invalid-versus-name-conflict diagnostic envelope. Add that complete matrix."
+    },
+    {
+      "id": "OBJ-025",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: fleet-names, fleet-register-name-clash, registration-existing-name."
+    },
+    {
+      "id": "OBS-001",
+      "kind": "uncased",
+      "reason": "Runner setup reports are supplied observations; a dedicated before/after definition equality assertion for every report variant remains coverage debt."
+    },
+    {
+      "id": "OBS-002",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: requests-limits-latest, setup-review-conditions-builtin, setup-review-conditions-provider."
+    },
+    {
+      "id": "OBS-003",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: setup-review-conditions-builtin, setup-review-conditions-provider."
+    },
+    {
+      "id": "OBS-004",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: secret-reads-provider-restart."
+    },
+    {
+      "id": "OBS-006",
+      "kind": "uncased",
+      "reason": "Inspection was covered by records-inspection, which V-03a retired, and no isolated authority/effect-neutrality pair is tagged for this complete promise. Add it."
+    },
+    {
+      "id": "OPS-001",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: requests-read-capability-error, requests-read-input-required, requests-read-invalid-parameters, requests-read-is-error, requests-read-missing, requests-read-parameter-headers, requests-read-success, requests-read-unknown-result-type, requests-write-capability-error, requests-write-input-required, requests-write-invalid-parameters, requests-write-is-error, requests-write-missing, requests-write-parameter-headers, requests-write-success, requests-write-unknown-result-type, s1-whole."
+    },
+    {
+      "id": "OPS-002",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: s1-whole."
+    },
+    {
+      "id": "OPS-003",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: requests-cancel-confirmed."
+    },
+    {
+      "id": "OPS-006",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: requests-aware-failed, requests-aware-malformed, requests-aware-unknown."
+    },
+    {
+      "id": "OPS-007",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: requests-aware-capability-extension, requests-aware-capability-undeclared, requests-aware-failed, requests-aware-malformed, requests-aware-unknown, requests-invalid-outputs, requests-metadata-failed-reason-array, requests-metadata-failed-reason-null, requests-metadata-failed-reason-number, requests-metadata-failed-reason-object, requests-metadata-outcome-null, requests-metadata-outcome-number, requests-metadata-succeeded-reason-array, requests-metadata-succeeded-reason-null, requests-metadata-succeeded-reason-number, requests-metadata-succeeded-reason-object, requests-plain-model-work."
+    },
+    {
+      "id": "OPS-008",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: e4-reconcile-sender-hook, records-input-reference, records-purge, records-purge-succeeded, requests-failed-read-repeat, requests-identity-scope, requests-key-scope, requests-reason-reconsidered, requests-unknown-write, s1-whole."
+    },
+    {
+      "id": "OPS-009",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: change-revisions-returned, records-purge-succeeded, records-replay-register, records-replay-replace, requests-declared-outputs, requests-defaults, requests-key-scope, requests-plain-content, requests-reconcile-true, requests-records-disabled, requests-records-inputs, requests-records-key, setup-children-returned."
+    },
+    {
+      "id": "OPS-010",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: records-purge-succeeded, requests-identity-scope, requests-key-scope."
+    },
+    {
+      "id": "OPS-011",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: requests-key-scope."
+    },
+    {
+      "id": "OPS-012",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: records-purge, records-purge-succeeded, requests-aware-failed, requests-aware-headers-no-repair, requests-aware-malformed, requests-aware-unknown, requests-cancellation, requests-effectful-plain-headers, requests-metadata-failed-reason-array, requests-metadata-failed-reason-null, requests-metadata-failed-reason-number, requests-metadata-failed-reason-object, requests-metadata-outcome-null, requests-metadata-outcome-number, requests-metadata-succeeded-reason-array, requests-metadata-succeeded-reason-null, requests-metadata-succeeded-reason-number, requests-metadata-succeeded-reason-object, requests-reconcile-false, requests-reconcile-fenced, requests-repeat-failed-earlier-answered, requests-repeat-failed-earlier-succeeded, requests-repeat-failed-earlier-unanswered, requests-restart-interrupted, requests-stop-grace-period-ends, requests-unknown-write, requests-unsafe-write-headers."
+    },
+    {
+      "id": "OPS-013",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: fleets-reconcile-control, requests-cancellation, requests-reconcile-fenced, requests-restart-interrupted, requests-unknown-write."
+    },
+    {
+      "id": "OPS-014",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: change-unknown-setting, fleets-reconcile-control, requests-reconcile-false, requests-reconcile-fenced, requests-reconcile-true, requests-reconcile-unconfirmed-cancel, requests-reconcile-unfenced-restart, requests-restart-interrupted."
+    },
+    {
+      "id": "OPS-018",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: requests-aware-headers-no-repair, requests-effectful-plain-headers, requests-unknown-write, requests-unsafe-write-headers."
+    },
+    {
+      "id": "OPS-019",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: s1-whole."
+    },
+    {
+      "id": "OPS-021",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: setup-hook-failed, setup-hook-succeeded, setup-hook-unknown."
+    },
+    {
+      "id": "OPS-022",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: change-retirement-hook-failed, change-retirement-hook-failed-remote, e4-tombstone-part, requests-sign-in-setup-check-failed, requests-sign-in-setup-check-failed-hook, setup-hook-failed, setup-hook-succeeded, setup-hook-unknown, setup-optional, setup-pool-entry, setup-review-dependencies-failed, setup-review-dependencies-succeeded, setup-review-hook-refused, setup-review-hook-refused-no-effect, setup-review-hook-unavailable, setup-review-hook-unavailable-no-effect, setup-review-pool-cancel, setup-review-relative-provider, setup-review-retire-before-run, setup-review-retire-channel-succeeded, setup-review-retire-channel-unknown, setup-review-retire-run-succeeded, setup-review-retire-run-unknown, setup-run-channels, setup-run-failed, setup-run-partial, setup-run-unknown, setup-run-unknown-run, setup-sender, setup-sender-no-access, setup-sender-onward."
+    },
+    {
+      "id": "OPS-023",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: access-identity, access-routing, access-s1-exact-access, access-s1-pool-authority, e4-tombstone-order, expected-id-access-order, expected-id-close, expected-id-open, first-start-lifecycle-pool-target, first-start-lifecycle-protected, first-start-protected, first-start-protected-authorized, first-start-protected-without-pool, records-authority, records-expected-id, records-keyed-conflict, records-keyed-invalid, records-keyed-refused, register-agent-non-root, requests-reason-order, requests-reconcile-false, requests-records-inputs-invalid, requests-sign-in-fixed-port, requests-stop-takes-no-new-request, root-consumer-register-invalid, root-consumer-register-onward-invalid."
+    },
+    {
+      "id": "OPS-024",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: requests-aware-capability-extension, requests-aware-capability-undeclared, requests-aware-failed, requests-aware-malformed, requests-aware-unknown, requests-failed-read-repeat, requests-reconcile-true."
+    },
+    {
+      "id": "OPS-025",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: requests-reason-reconsidered."
+    },
+    {
+      "id": "OPS-027",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: requests-cancel-confirmed, requests-cancellation, requests-reconcile-unconfirmed-cancel, setup-cancel, setup-review-pool-cancel."
+    },
+    {
+      "id": "OPS-028",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: setup-hook-failed, setup-hook-succeeded, setup-hook-unknown."
+    },
+    {
+      "id": "OPS-030",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: e4-reconcile-access-bound, e4-reconcile-access-opening-operations, e4-reconcile-access-root, e4-reconcile-sender-own, requests-reconcile-revision-in-progress, requests-reconcile-revision-succeeded, requests-reconcile-true."
+    },
+    {
+      "id": "OPS-032",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: requests-key-scope, requests-reason-order."
+    },
+    {
+      "id": "OPS-034",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: requests-declared-outputs, requests-plain-content."
+    },
+    {
+      "id": "OPS-036",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: e4-tombstone-replaced-owner, e4-tombstone-visibility, fleets-list-fleet, fleets-list-pool, fleets-partial-authority-no-count, list-from-first-start, list-kind-filter, list-management, list-object-details, list-onward-caller, list-refused-without-list."
+    },
+    {
+      "id": "OPS-037",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: requests-stop-grace-period-ends, requests-stop-takes-no-new-request."
+    },
+    {
+      "id": "PND-001",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: requests-sign-in-hold, requests-sign-in-lapse-and-conflict, requests-sign-in-setup-account, setup-action-at-root."
+    },
+    {
+      "id": "PND-002",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: setup-action-at-root, setup-action-by-scope, setup-retirement-notice."
+    },
+    {
+      "id": "PND-003",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: e4-reconcile-setup-action-open, requests-sign-in-account-first, setup-action-answers, setup-action-at-root, setup-retirement-notice."
+    },
+    {
+      "id": "PND-004",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: requests-sign-in-device-code."
+    },
+    {
+      "id": "PND-006",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: e4-reconcile-setup-action-open, setup-action-answers, setup-action-at-root."
+    },
+    {
+      "id": "PND-007",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: setup-retirement-notice."
+    },
+    {
+      "id": "PND-009",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: requests-login-resource-one-at-a-time, setup-action-answers, setup-retirement-notice."
+    },
+    {
+      "id": "PND-012",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: setup-action-answers."
+    },
+    {
+      "id": "PND-013",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: requests-sign-in-polling, requests-sign-in-refusals-before-parts, requests-sign-in-return-kept-nowhere, requests-sign-in-return-not-taken."
+    },
+    {
+      "id": "PND-014",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: requests-sign-in-return-kept-nowhere, requests-sign-in-return-not-taken."
+    },
+    {
+      "id": "PND-017",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: requests-sign-in-device-code."
+    },
+    {
+      "id": "PND-018",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: requests-turn-exclusion-ends, requests-turn-exclusion-held, requests-turn-exclusion-refused."
+    },
+    {
+      "id": "REC-001",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: defaults-ids-last, first-start, first-start-lifecycle-pool-target, first-start-lifecycle-protected, first-start-protected, first-start-protected-authorized, records-authority, records-input-reference, records-inspection, records-purge, records-purge-succeeded, requests-stop-takes-no-new-request, s1-whole, secret-reads-pool-run, secret-reads-two-conduits."
+    },
+    {
+      "id": "REC-002",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: access-client-admitted, access-client-removed, e4-lift-root, first-start, first-start-lifecycle-pool-target, first-start-lifecycle-protected, first-start-protected, first-start-protected-authorized, records-authority, records-input-reference, records-inspection, records-keyed-conflict, records-keyed-invalid, records-keyed-refused, records-purge, records-purge-succeeded, records-refused-operation, records-replay-register, records-replay-replace, requests-limits-kept, requests-limits-paid-usage, requests-records-disabled, requests-records-inputs, requests-records-inputs-invalid, requests-records-key, requests-turn-names-fleet-and-login, requests-usage-kept, s1-whole, secret-reads-pool-run, setup-close-in-flight, setup-review-provider-records, setup-run-v2."
+    },
+    {
+      "id": "REC-003",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: first-start, first-start-lifecycle-pool-target, first-start-lifecycle-protected, first-start-repeat, records-purge, records-purge-succeeded, records-unreadable, s1-whole."
+    },
+    {
+      "id": "REC-004",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: e4-tombstone-purge, records-input-reference, records-purge, records-purge-nonroot, records-purge-succeeded."
+    },
+    {
+      "id": "REC-005",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: records-inspection, records-unreadable."
+    },
+    {
+      "id": "REC-006",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: records-lost, records-purge, records-purge-succeeded, records-unreadable."
+    },
+    {
+      "id": "REC-007",
+      "kind": "uncased",
+      "reason": "No case cited it before V-03a, though code cites it as a `ruleId`; a case of its `then` is owed."
+    },
+    {
+      "id": "REV-001",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: change-revisions-returned, s1-whole."
+    },
+    {
+      "id": "REV-002",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: records-replace."
+    },
+    {
+      "id": "REV-003",
+      "kind": "uncased",
+      "reason": "Template replacement was covered by records-replace, which V-03a retired; full stored-config/control change is not built yet. Add the control/config boundary before claiming the whole rule."
+    },
+    {
+      "id": "REV-004",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: records-replace, s1-whole, setup-base."
+    },
+    {
+      "id": "REV-005",
+      "kind": "uncased",
+      "reason": "The boundary supplies revisions; no dedicated portable test reuses an old revision value. Add this rejection/embedding-boundary check."
+    },
+    {
+      "id": "REV-006",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: change-omitted-input."
+    },
+    {
+      "id": "REV-009",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: change-unknown-setting."
+    },
+    {
+      "id": "REV-010",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: change-unknown-setting, fleets-reconcile-array-element, fleets-reconcile-control, fleets-reconcile-whole-config."
+    },
+    {
+      "id": "REV-012",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: change-retirement, e4-lift-root, setup-children-returned."
+    },
+    {
+      "id": "REV-014",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: fleets-retire-dependencies, fleets-retire-ordinary-data, fleets-retire-overlap, fleets-retire-schema-applicators, fleets-retire-schema-inactive, fleets-retire-schema-reference, fleets-retire-unused-input, fleets-retire-with-agents-partial."
+    },
+    {
+      "id": "REV-015",
+      "kind": "uncased",
+      "reason": "No case cited it before V-03a, though code cites it as a `ruleId`; a case of its `then` is owed."
+    },
+    {
+      "id": "SCH-002",
+      "kind": "uncased",
+      "reason": "Strict-loader document/reader acceptance and rejection are workspace tests, including spec/schemas/examples; not yet ported individually to a portable case for this promise."
+    },
+    {
+      "id": "SCH-003",
+      "kind": "uncased",
+      "reason": "Strict-loader document/reader acceptance and rejection are workspace tests, including spec/schemas/examples; not yet ported individually to a portable case for this promise."
+    },
+    {
+      "id": "SCH-005",
+      "kind": "uncased",
+      "reason": "Strict-loader document/reader acceptance and rejection are workspace tests, including spec/schemas/examples; not yet ported individually to a portable case for this promise."
+    },
+    {
+      "id": "SCH-006",
+      "kind": "uncased",
+      "reason": "Strict-loader document/reader acceptance and rejection are workspace tests, including spec/schemas/examples; not yet ported individually to a portable case for this promise."
+    },
+    {
+      "id": "SCH-008",
+      "kind": "uncased",
+      "reason": "Strict-loader document/reader acceptance and rejection are workspace tests, including spec/schemas/examples; not yet ported individually to a portable case for this promise."
+    },
+    {
+      "id": "SCH-011",
+      "kind": "uncased",
+      "reason": "Related input/default/reference cases exist, but no case declares an isolated assertion of this complete rule. Port its positive and negative boundary checks."
+    },
+    {
+      "id": "SCH-017",
+      "kind": "uncased",
+      "reason": "Strict-loader document/reader acceptance and rejection are workspace tests, including spec/schemas/examples; not yet ported individually to a portable case for this promise."
+    },
+    {
+      "id": "SCH-018",
+      "kind": "uncased",
+      "reason": "Strict-loader document/reader acceptance and rejection are workspace tests, including spec/schemas/examples; not yet ported individually to a portable case for this promise."
+    },
+    {
+      "id": "SCH-020",
+      "kind": "uncased",
+      "reason": "Strict-loader document/reader acceptance and rejection are workspace tests, including spec/schemas/examples; not yet ported individually to a portable case for this promise."
+    },
+    {
+      "id": "SCH-021",
+      "kind": "uncased",
+      "reason": "Strict-loader document/reader acceptance and rejection are workspace tests, including spec/schemas/examples; not yet ported individually to a portable case for this promise."
+    },
+    {
+      "id": "SUB-002",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: registration-live-agents, registration-owner, registration-reference-config, registration-s1, registration-s1-orders, registration-s1-reverse, registration-template-project-local, s1-whole."
+    },
+    {
+      "id": "SUB-006",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: registration-live-agents, registration-s1, registration-s1-orders, registration-s1-reverse, s1-whole."
+    },
+    {
+      "id": "SUB-007",
+      "kind": "uncased",
+      "reason": "Ordinary re-registration cannot replace a template, but a dedicated existing-template positive/negative pair is not tagged in the portable suite. Add it."
+    },
+    {
+      "id": "SUB-009",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: change-t4, records-replace."
+    },
+    {
+      "id": "TPL-101",
+      "kind": "uncased",
+      "reason": "Strict-loader document/reader acceptance and rejection are workspace tests, including spec/schemas/examples; not yet ported individually to a portable case for this promise."
+    },
+    {
+      "id": "TPL-103",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: registration-arguments-unknown, registration-replacement-checks, registration-requirement-unknown, registration-values-unresolved."
+    },
+    {
+      "id": "TPL-104",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: registration-arguments-required, registration-requirement-required, registration-s1-atomic-rejection, registration-s1-rejected-orders, registration-values-resolved."
+    },
+    {
+      "id": "TPL-105",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: registration-arguments-invalid, registration-arguments-null, registration-replacement-checks, registration-requirement-invalid, registration-values-misplaced."
+    },
+    {
+      "id": "TPL-106",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: registration-argument-map-default, registration-argument-overrides, registration-arguments-relative, registration-nested-reference-input, setup-review-replacement-reference."
+    },
+    {
+      "id": "TPL-107",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: registration-argument-map-default, registration-arguments-default."
+    },
+    {
+      "id": "TPL-108",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: registration-arguments-optional, registration-type-default."
+    },
+    {
+      "id": "TPL-109",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: registration-arguments-null, registration-frozen-template."
+    },
+    {
+      "id": "TPL-110",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: registration-destination-overlap."
+    },
+    {
+      "id": "TPL-111",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: registration-destination-parent."
+    },
+    {
+      "id": "TPL-112",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: registration-config-standard-defaults, registration-operations-input-accepted, registration-operations-input-rejected."
+    },
+    {
+      "id": "TPL-113",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: registration-live-agents, registration-replacement-checks, registration-replacement-sources, registration-s1, registration-s1-orders, registration-s1-reverse, registration-values-resolved, s1-whole."
+    },
+    {
+      "id": "TPL-114",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: registration-config-invalid."
+    },
+    {
+      "id": "TPL-116",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: records-broker, records-broker-filtered, registration-generated-collision, registration-live-agents, registration-nested-reference-input, registration-placement-label-darwin, registration-pool-entries, registration-s1, registration-s1-orders, registration-s1-reverse, s1-whole."
+    },
+    {
+      "id": "TPL-117",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: registration-replacement-sources. registration-s1-orders, also retired by V-03a, compared file/document permutations, not separate equal instantiations with generated identities projected out. That distinct comparison has no case."
+    },
+    {
+      "id": "TPL-118",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: registration-arguments-relative."
+    },
+    {
+      "id": "TPL-119",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: registration-argument-map-default, registration-argument-overrides, registration-arguments-default, registration-arguments-optional, registration-type-default."
+    },
+    {
+      "id": "TPL-120",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: change-t4, records-replace, registration-frozen-template, setup-restore-current-template, setup-review-replacement-reference."
+    },
+    {
+      "id": "TPL-121",
+      "kind": "uncased",
+      "reason": "Strict-loader document/reader acceptance and rejection are workspace tests, including spec/schemas/examples; not yet ported individually to a portable case for this promise."
+    },
+    {
+      "id": "TPL-124",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: registration-arguments-default."
+    }
+  ]
+}

@@ -2,18 +2,18 @@ use super::*;
 use crate::login_resource_tests::{complete, invoke, project, run_case, subject};
 
 const LATEST: &str =
-    include_str!("../../../../conformance/conventions/requests/limits-latest/case.yaml");
+    include_str!("../tests/fixtures/cases/conventions/requests/limits-latest/case.yaml");
 const KEPT: &str =
-    include_str!("../../../../conformance/conventions/requests/limits-kept/case.yaml");
+    include_str!("../tests/fixtures/cases/conventions/requests/limits-kept/case.yaml");
 const KEY: &str = "io.github.shrav-k.conduit/limits";
 
 fn login_project() -> packages::Project {
     project(
         include_str!(
-            "../../../../conformance/conventions/requests/login-resource-one-at-a-time/conduit.json"
+            "../tests/fixtures/cases/conventions/requests/login-resource-one-at-a-time/conduit.json"
         ),
         include_str!(
-            "../../../../conformance/conventions/requests/login-resource-one-at-a-time/documents.json"
+            "../tests/fixtures/cases/conventions/requests/login-resource-one-at-a-time/documents.json"
         ),
     )
 }

@@ -1,12 +1,11 @@
-use crate::{Result, boundary};
+use crate::boundary;
 use conduit_controller::packages::{Snapshot, SnapshotSource};
 use conduit_loader::Specification;
 use std::path::Path;
 
-pub fn snapshots(repository: &Path) -> Result<Vec<Snapshot>> {
+pub fn snapshots(repository: &Path) -> std::result::Result<Vec<Snapshot>, String> {
     let spec = Specification::read(&repository.join("spec")).map_err(|e| e.to_string())?;
-    let fixture =
-        boundary::value(&repository.join("conformance/language/registration/s1/fixture.json"))?;
+    let fixture = boundary::value(&repository.join("conformance/fixtures/s1/fixture.json"))?;
     fixture["snapshots"]
         .as_array()
         .ok_or("missing S1 snapshots")?
@@ -35,4 +34,8 @@ pub fn snapshots(repository: &Path) -> Result<Vec<Snapshot>> {
             })
         })
         .collect()
+}
+
+pub fn cases() -> std::path::PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/cases")
 }

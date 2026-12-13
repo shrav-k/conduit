@@ -1,5 +1,8 @@
 mod common;
 mod conduitd_support;
+#[allow(dead_code)]
+#[path = "../src/fixtures.rs"]
+mod fixtures;
 mod wait_support;
 use conduitd::{Config, Execution, Executor, MissingExecutor, Shell, boundary, runner::Runner};
 use serde_json::{Value, json};
@@ -469,7 +472,7 @@ fn sign_in_relays_url_from_rmcp_stdio_provider() {
     ).unwrap();
 
     let repo = repository();
-    let fixtures = repo.join("conformance/conventions/requests");
+    let fixtures = fixtures::cases().join("conventions/requests");
     let manifest_path = fixtures.join("sign-in-login-plain-hook/manifest.json");
     let documents_path = fixtures.join("sign-in-lapse-and-conflict/documents.json");
     let mut manifest = boundary::value(&manifest_path).unwrap();
@@ -2096,7 +2099,7 @@ fn graceful_stop_delivers_cut_retirement_to_runtime_provider() {
         },
     );
     shell.submit(json!({"kind":"first-start","machine":conduitd::local_machine(BTreeMap::new()).unwrap()}), &MissingExecutor).unwrap();
-    let base = repository().join("conformance/conventions/setup/review-relative-provider");
+    let base = fixtures::cases().join("conventions/setup/review-relative-provider");
     let mut documents: Value =
         serde_json::from_slice(&fs::read(base.join("documents.json")).unwrap()).unwrap();
     let hook = format!("{}#retire-hook.v1", shell.context.core_package);

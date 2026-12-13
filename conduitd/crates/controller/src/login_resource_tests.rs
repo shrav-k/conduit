@@ -117,6 +117,27 @@ macro_rules! fixture {
     };
 }
 
+macro_rules! retired_fixture {
+    ($case:literal, $prefix:literal) => {
+        project(
+            include_str!(concat!(
+                "../tests/fixtures/cases/",
+                $case,
+                "/",
+                $prefix,
+                "conduit.json"
+            )),
+            include_str!(concat!(
+                "../tests/fixtures/cases/",
+                $case,
+                "/",
+                $prefix,
+                "documents.json"
+            )),
+        )
+    };
+}
+
 fn registration_request(c: &Context) -> Request {
     Request {
         sender: "00000000-0000-4000-8000-000000000005".into(),
@@ -129,7 +150,7 @@ fn registration_request(c: &Context) -> Request {
 
 fn start(c: &Context) -> State {
     let case = from_json(include_str!(
-        "../../../../conformance/conventions/requests/login-resource-lapse/case.yaml"
+        "../tests/fixtures/cases/conventions/requests/login-resource-lapse/case.yaml"
     ));
     let input = serde_json::from_value(case["steps"][0]["input"].clone()).unwrap();
     step(&State::default(), input, c).unwrap().state
@@ -328,7 +349,7 @@ fn login_resource_type_rules() {
     }
     let base = register(
         &start(&c),
-        fixture!("language/registration/login-place", ""),
+        retired_fixture!("language/registration/login-place", ""),
         40,
         &c,
     );
@@ -337,8 +358,8 @@ fn login_resource_type_rules() {
         "login-place environment binding"
     );
     for (index, project) in [
-        fixture!("language/registration/login-place", "no-sign-in-"),
-        fixture!("language/registration/login-place", "null-"),
+        retired_fixture!("language/registration/login-place", "no-sign-in-"),
+        retired_fixture!("language/registration/login-place", "null-"),
     ]
     .into_iter()
     .enumerate()
@@ -351,7 +372,7 @@ fn login_resource_type_rules() {
 #[test]
 fn login_resource_pool_authority_refuses_registration_without_the_grant() {
     let c = context();
-    let project = fixture!("conventions/requests/login-resource-lapse", "");
+    let project = retired_fixture!("conventions/requests/login-resource-lapse", "");
     let base = register(&start(&c), project.clone(), 50, &c);
     assert_eq!(
         base.reply["accepted"], true,
@@ -406,7 +427,7 @@ fn login_resource_run_binding() {
     let c = context();
     let base = register(
         &start(&c),
-        fixture!("conventions/requests/login-resource-lapse", ""),
+        retired_fixture!("conventions/requests/login-resource-lapse", ""),
         60,
         &c,
     );
@@ -485,8 +506,8 @@ fn login_resource_run_binding() {
 #[test]
 fn login_resource_lapse_and_hold() {
     let (mut state, c, _) = run_case(
-        include_str!("../../../../conformance/conventions/requests/login-resource-lapse/case.yaml"),
-        fixture!("conventions/requests/login-resource-lapse", ""),
+        include_str!("../tests/fixtures/cases/conventions/requests/login-resource-lapse/case.yaml"),
+        retired_fixture!("conventions/requests/login-resource-lapse", ""),
         usize::MAX,
     );
     let root = subject(&state, "Interface", "root")["id"].clone();
@@ -564,9 +585,9 @@ fn login_resource_lapse_and_hold() {
 fn login_resource_plain_url_lapse() {
     let (state, _, captures) = run_case(
         include_str!(
-            "../../../../conformance/conventions/requests/login-resource-one-at-a-time/case.yaml"
+            "../tests/fixtures/cases/conventions/requests/login-resource-one-at-a-time/case.yaml"
         ),
-        fixture!("conventions/requests/login-resource-one-at-a-time", ""),
+        retired_fixture!("conventions/requests/login-resource-one-at-a-time", ""),
         12,
     );
     let ending = state
@@ -584,9 +605,9 @@ fn login_resource_plain_url_lapse() {
 #[test]
 fn login_resource_one_call_at_a_time() {
     let source = include_str!(
-        "../../../../conformance/conventions/requests/login-resource-one-at-a-time/case.yaml"
+        "../tests/fixtures/cases/conventions/requests/login-resource-one-at-a-time/case.yaml"
     );
-    let project = fixture!("conventions/requests/login-resource-one-at-a-time", "");
+    let project = retired_fixture!("conventions/requests/login-resource-one-at-a-time", "");
     run_case(source, project.clone(), usize::MAX);
     let (mut active, c, captures) = run_case(source, project.clone(), 13);
     let login = subject(&active, "Resource", "login")["id"]
@@ -652,9 +673,9 @@ fn login_resource_one_call_at_a_time() {
 #[test]
 fn login_resource_retirement_conflict() {
     let source = include_str!(
-        "../../../../conformance/conventions/fleets/e3b/login-resource-retire/case.yaml"
+        "../tests/fixtures/cases/conventions/fleets/e3b/login-resource-retire/case.yaml"
     );
-    let project = fixture!("conventions/fleets/e3b/login-resource-retire", "");
+    let project = retired_fixture!("conventions/fleets/e3b/login-resource-retire", "");
     run_case(source, project.clone(), usize::MAX);
     let (state, c, _) = run_case(source, project, 3);
     let root = &subject(&state, "Interface", "root")["id"];
@@ -682,7 +703,7 @@ fn login_resource_retirement_never_runs_with_an_ineligible_directory() {
     let c = context();
     let base = register(
         &start(&c),
-        fixture!("conventions/requests/login-resource-lapse", ""),
+        retired_fixture!("conventions/requests/login-resource-lapse", ""),
         60,
         &c,
     );
@@ -749,9 +770,9 @@ fn login_resource_retirement_never_runs_with_an_ineligible_directory() {
 fn login_resource_lapse_evidence_obeys_agent_inspection_scope() {
     let (mut state, c, captures) = run_case(
         include_str!(
-            "../../../../conformance/conventions/requests/login-resource-one-at-a-time/case.yaml"
+            "../tests/fixtures/cases/conventions/requests/login-resource-one-at-a-time/case.yaml"
         ),
-        fixture!("conventions/requests/login-resource-one-at-a-time", ""),
+        retired_fixture!("conventions/requests/login-resource-one-at-a-time", ""),
         12,
     );
     let root = subject(&state, "Interface", "root")["id"].clone();
@@ -792,11 +813,11 @@ fn login_resource_lapse_evidence_obeys_agent_inspection_scope() {
 #[test]
 fn login_resource_notice_cites_the_triggering_request_record() {
     let source = include_str!(
-        "../../../../conformance/conventions/requests/login-resource-one-at-a-time/case.yaml"
+        "../tests/fixtures/cases/conventions/requests/login-resource-one-at-a-time/case.yaml"
     );
     let (mut state, c, captures) = run_case(
         source,
-        fixture!("conventions/requests/login-resource-one-at-a-time", ""),
+        retired_fixture!("conventions/requests/login-resource-one-at-a-time", ""),
         11,
     );
     let request = state

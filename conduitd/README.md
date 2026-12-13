@@ -630,9 +630,9 @@ expiry. Reconciliation uses current ACC-033 authority and records checked eviden
 Dispatch, parameter-header repair and cancellation return intents only; the shell must
 persist state and records before carrying them out. Control reconciliation now uses REV-010 and current Pool/Fleet authority (ACC-033);
 setup/open reconciliation remains unfinished. Pool and Fleet retirement cascades use
-[cascade.rs](crates/controller/src/cascade.rs), under LIF-021 and REV-014; records purge is described under I2-08 below. The
-[request vectors](../conformance/README.md#request-endings-i2-06) describe their observations,
-and the [finding log](https://github.com/shrav-k/conduit/blob/f1cb473493fbb7b8667686d6fdf639ae96579ec3/docs/proposals/first-build/log-increment-2.md#i2-06-request-endings-work-order-015)
+[cascade.rs](crates/controller/src/cascade.rs), under LIF-021 and REV-014; records purge is
+described under I2-08 below. The old core-tier request cases were retired (D-07). The
+[finding log](https://github.com/shrav-k/conduit/blob/f1cb473493fbb7b8667686d6fdf639ae96579ec3/docs/proposals/first-build/log-increment-2.md#i2-06-request-endings-work-order-015)
 records the admin’s narrowing of header repair and the return-review regressions.
 
 I2-07 adds the pure `lifecycle` module. `invoke` now carries out `set-up.v1`,
@@ -709,12 +709,9 @@ state-changing preconditions, after current authority checks. Registration resul
 
 ## Integrated S1 and the shell boundary (I2-09)
 
-The [continuous S1 vector](../conformance/conventions/s1/whole/case.yaml) now takes an empty
-core through first start, resolution, registration and setup, then T1/T2 requests and T7's
-close, independent B access and explicit restoration. Its 58 steps use scripted completions;
-no real Agent or filesystem server runs. All requests it dispatches end with validated
-records. The [manifest](../conformance/manifest.yaml) inventories every study-section-2
-promise with vector IDs or an explicit reason for missing coverage, validated by the runner.
+The old core-tier S1 case and its inventory were retired (D-07). The
+[register of promises owed a case](../conformance/owed/README.md) records the cases
+later orders owe, and the runner checks it on every run.
 
 [CONFORMANCE.md](https://github.com/shrav-k/conduit/blob/ef0c3231c32cb622d2ad4b24efdaabd0d2645cf6/engine/CONFORMANCE.md) documents implemented and pending DL choices. The
 [increment 3 handoff](https://github.com/shrav-k/conduit/blob/f1cb473493fbb7b8667686d6fdf639ae96579ec3/docs/proposals/first-build/increment-3-handoff.md) lists the inputs,
@@ -722,9 +719,7 @@ intents, completions, consumer tool contract and shell work items as increment 2
 At that handoff, archive admission lacked the complete `install.v1` request workflow, and
 public retirement/stop-run paths still needed core work. Orders 025 and 027 supplied those
 paths on 2026-11-10; [Change a serving project](#change-a-serving-project) gives the commands,
-and CONFORMANCE.md states what remains unfinished. The handoff's limits and the increment's
-done-when are recorded in
-[the log](../conformance/README.md#evidence-of-vector-strength-so-far).
+and CONFORMANCE.md states what remains unfinished.
 
 ## Consumer HTTP adapter (I3-03)
 

@@ -5,8 +5,7 @@ use std::path::Path;
 
 pub fn snapshots(repository: &Path) -> Result<Vec<Snapshot>> {
     let spec = Specification::read(&repository.join("spec")).map_err(|e| e.to_string())?;
-    let fixture =
-        boundary::value(&repository.join("conformance/language/registration/s1/fixture.json"))?;
+    let fixture = boundary::value(&repository.join("conformance/fixtures/s1/fixture.json"))?;
     fixture["snapshots"]
         .as_array()
         .ok_or("missing S1 snapshots")?

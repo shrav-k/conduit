@@ -24,6 +24,7 @@ Statuses are `built` (in use), `partial` (in use with a named piece still to bui
 | [conduit-conformance](../conduitd/crates/conformance/AGENTS.md) | `conduitd/crates/conformance` | crate | core | built | `conduit-conformance` | `conduit-controller`, `conduit-loader`, `promises`, `core-package`, `cases` |
 | [conduit-controller](../conduitd/crates/controller/AGENTS.md) | `conduitd/crates/controller` | crate | core | built | `conduit-controller` | `conduit-loader`, `promises`, `core-package` |
 | [conduit-loader](../conduitd/crates/loader/AGENTS.md) | `conduitd/crates/loader` | crate | core | built | `conduit-loader` | `promises`, `core-package` |
+| [conduit-store-sqlite](../conduitd/crates/store-sqlite/AGENTS.md) | `conduitd/crates/store-sqlite` | crate | core | built | `conduit-store-sqlite` |  |
 | [conformance](../conformance/AGENTS.md) | `conformance` | cases | core | built | `cases` |  |
 | [docs](../docs/AGENTS.md) | `docs` | documents | coordinator | built |  |  |
 | [packages](../packages/AGENTS.md) | `packages` | group | packages | built |  |  |

@@ -1,0 +1,1 @@
+- Added: the crate `conduit-store-sqlite` in `crates/store-sqlite/`, which keeps one JSON document and one string map in a SQLite file and writes only the rows a commit changes; `conduitd` does not use it yet (D-36).

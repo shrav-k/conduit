@@ -12,7 +12,7 @@ computer. [`spec/`](spec/README.md) alone binds; [README.md](README.md) says wha
 - [docs/decisions.md](docs/decisions.md): the owner's decisions in force.
   [HOW-WE-WORK.md](HOW-WE-WORK.md): the rules of the work. [PLAN.md](PLAN.md): v0's plan, its
   orders and hand-step ledger, and the roadmap after v0.
-- Each part has its own AGENTS.md and `.part.yaml`; [docs/PARTS.md](docs/PARTS.md) lists them.
+- Each part has its own AGENTS.md and `.part.yaml` ([the root's](.part.yaml)); [docs/PARTS.md](docs/PARTS.md) lists them.
 
 ## Words
 

@@ -48,7 +48,7 @@
     {
       "id": "LGN-014",
       "kind": "unbuilt",
-      "reason": "No permitted case input can sign in a login on an isolated Machine or a Machine other than the controller's, and the build has no device-code sign-in into a login volume; V-17b builds it and gives it a case."
+      "reason": "The build has no device-code sign-in that runs the sign-in hook in an Instance of the login on a Machine whose `isolation` is `container` or `vm`, or on a Machine other than the controller's, and writes the login into its login volume; V-17b builds it and gives it a case."
     }
   ]
 }

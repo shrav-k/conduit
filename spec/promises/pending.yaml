@@ -49,10 +49,10 @@
   then: >-
     The answer is decided under ordinary access using the Conduits the actor holds. Sign-in is
     answered signed-in by sign-in.v1; setup is answered retried, retired or dismissed
-    (PND-006); notice is answered acknowledged by answer.v1. Enrollment, machine and
-    machine-removal are answered under MCH-022 at root alone; anything touching a secret
-    remains root's. A scoped Interface completes sign-ins only for Agents of its scoped
-    Fleets. A retired sign-in subject answers void.
+    (PND-006); notice is answered acknowledged by answer.v1. Enrollment and machine are
+    answered under MCH-022, and machine-removal under ENR-012, at root alone; anything touching
+    a secret remains root's. Only root, or an Interface scoped to the login's Pool, completes a
+    sign-in (LGN-004). A retired sign-in subject answers void.
   observable: >-
     Every action has an expiry, whose duration is DL19; enrollment shares the expiry
     bounded by MCH-013 and DL5. Once it passes the answer is
@@ -138,7 +138,7 @@
     whether it exists. An answer not accepted by the kind reports invalid and names the
     answering operation: sign-in.v1 for sign-in, admit-machine.v1 and refuse-machine.v1
     for enrollment, and refuse-machine.v1 for machine. answer.v1 accepts
-    dismissed for setup, acknowledged for notice and kept for machine-removal (MCH-022).
+    dismissed for setup, acknowledged for notice and kept for machine-removal (ENR-012).
     Only root answers a notice that LGN-003 raises for a login Resource; another caller's
     answer reports refused.
     It has no outputs and dispatches no hook or model work. Already answered actions report

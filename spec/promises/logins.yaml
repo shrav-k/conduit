@@ -7,7 +7,15 @@
 # Protocol's URL-mode elicitation.
 # Open issues: LGN-001 and LGN-013 describe v0's keys. Until the build changes, it reads
 # `loginResource`, not the login Conduit, and names LGN-001 for the client-ID check. PND-013,
-# PND-014 and PND-018 describe the build until their code is deleted.
+# PND-014 and PND-018 describe the build until their code is deleted. LGN-004's and LGN-014's
+# sign-in hook runs in an Instance of the login, which neither INST-001 nor INST-012 starts yet.
+# LGN-011 no longer holds back a runtime provider's retirement while an object names it;
+# PRV-006 still cites it for that, and the build keeps that rule until runtime providers go.
+# ACC-033's row (16), ACC-056's row for LGN-004 and ACC-058's row for `sign-in` in
+# spec/conventions/access.yaml, "LGN-004's scoped authority" in spec/README.md's "Pending
+# actions, sign-in and the network", and the core `sign-in.v1` description still speak of
+# signing in an object, or an Agent of a scoped Interface's Fleets; LGN-004 signs in only a
+# login, for root or an Interface scoped to the login's Pool.
 # This file carries no change narrative; the reasons are in the records listed in spec/README.md, 'Where the reasons are'.
 
 - id: LGN-001
@@ -26,17 +34,18 @@
     `device` states the verification page; `redirect` the loopback host, ports and a path with
     neither `?` nor `#`; `page` and `service` the HTTPS page used as `redirect_uri`, which holds
     no user information. Only `redirect` may state `issuer`. No other member is allowed. The
-    model account place and every member on its path are required and confined to string or null
-    (MAN-017), and no control's `changes` holds it, lies inside it or over it (CTR-006). No URL
-    passes IFC-049's checks for two of its logins, fixed ports included. The logins are part of
-    the Type: PKG-004's and SUB-008's digests cover them. A string at the model account place is
-    the expected model account; null turns off both sign-in actions and the model account check.
-    A Type states `signIn` only where its `model-account-hook.v1` reports a model account the
-    service attests, never one that configuration or a person supplies. Its hooks are shown
-    through no consumer's tool. The controller starts no login and holds no token one yields:
-    the login's own program completes it and keeps it in the login's login volume (LGN-014). A
-    login serves whatever subscription plan its vendor's sign-in serves; no Type states a plan.
-    `install.v1` and `inspect.v1` may output a Type's logins.
+    model account place and every member on its path are required, the place is confined to
+    string or null (MAN-017), and no control's `changes` holds it, lies inside it or over it
+    (CTR-006). No URL passes IFC-049's checks for two of its logins, fixed ports included. The
+    logins are part of the Type: PKG-004's and SUB-008's digests cover them. A string at the
+    model account place is the expected model account; null turns off the sign-in action,
+    `sign-in.v1` and the model account check. A Type states `signIn` only where its
+    `model-account-hook.v1` reports a model account the service attests, never one that
+    configuration or a person supplies. Its hooks are shown through no consumer's tool. The
+    controller starts no login and holds no token one yields: the login's own program completes
+    it and keeps it in the login's login volume (LGN-013). A login serves whatever subscription
+    plan its vendor's sign-in serves; no Type states a plan. `install.v1` and `inspect.v1` may
+    output a Type's logins.
 
 - id: LGN-002
   layer: language
@@ -46,34 +55,43 @@
   then: >-
     On a Resource Type that states `signIn`, `guard` holds exactly `levers`, a pointer to the
     levers place in configuration, and `control`, a selection of a control the Type lists; the
-    Type requires `guard-hook.v1`. The levers' schema requires `billing` (`included` or
+    Type requires `guard-hook.v1`. The levers place and every member on its path are required by
+    the Type's `schema`, and the levers' schema requires `billing` (`included` or
     `paid-from-first-token`), `paidUsage` (`allow`, `refuse` or `refuse-if-possible`) and
-    `whenUnknown` (`hold`, `one-trial` or `allow`), with no `default` at or under the place, and
-    only that control changes it. On an Agent Type, `guard` holds exactly `loginTypes`, a
-    non-empty list of Types that state `signIn` and `guard`. No other Type states `guard`. A
-    contract that breaks these rules is rejected at install or submission.
+    `whenUnknown` (`hold`, `one-trial` or `allow`), each confined by `enum` to some of those
+    words, with no `default` at or under the place. The control's `changes` is exactly
+    `{levers: <the levers pointer>}`, and no other control the Type lists has a pointer in its
+    `changes` equal to it, inside it or over it, compared as CTR-006 compares pointers. On an
+    Agent Type, `guard` holds exactly `loginTypes`, a non-empty list of Types that state
+    `signIn` and `guard`. No other Type states `guard`. A contract that breaks these rules is
+    rejected at install or submission, its diagnostic naming this promise, the Type and the
+    cause.
   observable: >-
     An Agent whose login Conduit targets a login of a Type that states `guard` is registered
     only where its own Type lists that Type under `guard.loginTypes`; otherwise the request
     reports invalid, naming this promise and both Types, and so does replacing such a login with
     one whose Type a current Agent of it does not list. A levers value holding
     `whenUnknown: allow` beside `paidUsage: refuse` or `refuse-if-possible` reports invalid at
-    registration and replacement, and a control that would store one reports invalid. A Conduit
+    registration and replacement, and a control that would store one is not dispatched and
+    reports invalid, each with a diagnostic naming this promise and both pointers. The package's
+    schema states the rule against `whenUnknown` `allow` beside `paidUsage` `refuse` or
+    `refuse-if-possible` as `if` and `then`, so REV-015 rejects that value first. A Conduit
     whose consumer is an Agent and that lists the guard's control is never opened, by any
     sender, root included, alone or as a part of a setup: the request reports refused under this
     promise, its diagnostic naming the Conduit and the operation, saying that nothing was
     opened, that the Conduit may be registered again without that operation, and that an
-    Interface's client tunes the levers through a Conduit of its own. Meanings: `billing` says
-    whether model work is included or paid from the first token, and a `paid-from-first-token`
-    login whose `paidUsage` is `refuse` or `refuse-if-possible` lets nothing start.
-    `paidUsage: allow` allows paid usage, `refuse` refuses usage billed beyond the included
-    usage, and `refuse-if-possible` refuses whenever such billing is possible. `whenUnknown`
-    chooses what happens where the login cannot tell: `hold`, `one-trial` (one call, by a
-    single-use report) or `allow`. A package may add levers; no lever is an amount of money or
-    credits, a balance or a currency. The levers reach only the login's own calls and its
-    `guard-hook.v1`; nothing of `guard` reaches a call to an Agent's implementation. Listing a
-    Type under `loginTypes` says that the Agent Type's results of calls that start model work
-    carry the limits members (LGN-008) that the listed Type's package documents.
+    Interface's client tunes the levers through a Conduit of its own. All of this diagnostic is
+    in tier 1 (ACC-056). Meanings: `billing` says whether model work is included or paid from
+    the first token, and a `paid-from-first-token` login whose `paidUsage` is `refuse` or
+    `refuse-if-possible` lets nothing start. `paidUsage: allow` allows paid usage, `refuse`
+    refuses usage billed beyond the included usage, and `refuse-if-possible` refuses whenever
+    such billing is possible. `whenUnknown` chooses what happens where the login cannot tell:
+    `hold`, `one-trial` (one call, by a single-use report) or `allow`. A package may add levers;
+    no lever is an amount of money or credits, a balance or a currency. The levers reach only
+    the login's own calls and its `guard-hook.v1`; nothing of `guard` reaches a call to an
+    Agent's implementation. Listing a Type under `loginTypes` says that the Agent Type's results
+    of calls that start model work carry the limits members (LGN-008) that the listed Type's
+    package documents.
 
 - id: LGN-003
   layer: convention
@@ -85,29 +103,37 @@
     lapsed login; an Agent whose login Conduit targets it reports one; or its sign-in hook gives
     a device code (LGN-004).
   then: >-
-    A sign-in action is raised for the login, unless one is unanswered (PND-001). Until
-    `sign-in.v1` answers it signed in, the login is held: an operation that starts model work on
-    any Agent whose login Conduit targets the login, and any request to the login other than the
-    parts of `sign-in.v1`, of its setup and of its retirement, is not dispatched and reports
-    unavailable, with the action's ID in `io.github.shrav-k.conduit/pendingAction` and a
-    diagnostic naming this promise and the login, never its expected model account.
+    A sign-in action is raised for the login, unless one is unanswered (PND-001). An Agent's
+    report puts no sign-in hold on the login, since it may be a refresh collision while the
+    login is good. On any other cause, until `sign-in.v1` answers the action `signed-in`, the
+    login is held: an operation that starts model work on any Agent whose login Conduit targets
+    the login, and any request to the login other than the parts of `sign-in.v1`, of its setup
+    and of its retirement, is not dispatched and reports unavailable, with the action's ID in
+    `io.github.shrav-k.conduit/pendingAction` and a diagnostic naming this promise and the
+    login, never its expected model account.
   observable: >-
     The action's evidence names the expected model account (subject to PND-004), the login
     started by name, and a device code as one item of kind `code`, whose `where` is the
     verification page and whose `proves` is that entering the code there completes this sign-in;
     a later code replaces it. The triggering request and each attempt are listed with their
-    results, never a value. Every held request is final: nothing of it is queued, resumed or
-    dispatched after it ends, and the caller sends a new request. The hold is the login's, not
-    the action's: an expiry lifts nothing, and after it a new action is raised on the next held
+    results, never a value. A contract reports a missing or lapsed login in one of two forms: an
+    implementation that carries Conduit's keys ends the call failed or unknown, as it can tell,
+    with an error diagnostic naming this promise; a plain one reports it only by a URL request,
+    under IFC-016. Every held request is final: nothing of it is queued, resumed or dispatched
+    after it ends, and the caller sends a new request. The hold is the login's, not the
+    action's: an expiry lifts nothing, and after it a new action is raised on the next held
     request or setup. An Agent's report of a lapsed login may be a refresh collision while the
     login is good: its diagnostic names the login and says so, that the Agent may send its
-    request again, and that root sends `sign-in.v1` for the login if it is gone. Where such a
-    report comes from a call that started model work, one notice is also raised for the login,
-    its subjects the login and the Agent, unless one is unanswered; until root answers it
-    acknowledged, the login takes one call that starts model work at a time, and another, while
-    one runs, is not dispatched and reports unavailable, with the notice's ID in `pendingAction`
-    and a diagnostic naming the running call and how the hold lifts. Otherwise calls on one
-    login run in parallel, subject to LGN-006 and PND-018. No action is raised for a login whose
+    request again, and that root or an Interface scoped to the login's Pool sends `sign-in.v1`
+    for the login if it is gone. Where such a report comes from a call that started model work,
+    one notice is also raised for the login, its subjects the login and the Agent, unless one is
+    unanswered, and its evidence names the Agent, the call and its invocation; until root
+    answers it acknowledged, the login takes one call that starts model work at a time, and
+    another, while one runs, is not dispatched and reports unavailable, with the notice's ID in
+    `pendingAction` and a diagnostic naming the running call and how the hold lifts. Where the
+    login's hold also applies, both are reported, the hold first. The notice's expiry lifts
+    nothing: after it, the next call held back raises a new notice. Otherwise calls on one login
+    run in parallel, subject to LGN-006 and PND-018. No action is raised for a login whose
     expected model account is null.
 
 - id: LGN-004
@@ -116,30 +142,46 @@
   when: >-
     An Interface calls `sign-in.v1` for a login Resource.
   then: >-
-    The controller serves it only for the Interface on its own behalf, authorized through the
-    login's Pool (ACC-033); for root it is a person-only act, served to an admitted client of
-    root with a confirmation of that act signed by an enrolled confirmer key, and never to
-    root's helper. It first dispatches `model-account-hook.v1` as a part. Where that reports the
-    expected model account, compared ignoring ASCII case, `sign-in.v1` succeeds with the output
-    `modelAccount` and answers the sign-in action signed in. Otherwise it dispatches
-    `sign-in-hook.v1` as a part, in an Instance of the login on the login's Machine; relays the
-    URL or device code the hook gives (IFC-049, LGN-003); where the hook asks for a code that
-    the person types, takes it from the client as an input step of the same request and passes
-    it to the hook, keeping it in no record, log or store; and polls `model-account-hook.v1`
-    (LGN-005) until the expected model account appears or DL18 ends.
+    The controller serves it only for root, or for an Interface scoped to the login's Pool, each
+    on its own behalf and authorized through that Pool (ACC-033), as a person-only act served to
+    an admitted client of that Interface with a confirmation of that act signed by an enrolled
+    confirmer key; a request from root's helper or from any other Interface reports refused,
+    naming this promise. The record of a served request names the admitted client that asked and
+    the confirmer that signed. It first dispatches `model-account-hook.v1` as a part. Where that
+    reports the expected model account, compared ignoring ASCII case, `sign-in.v1` succeeds with
+    the output `modelAccount` and answers the sign-in action `signed-in`. Otherwise it
+    dispatches `sign-in-hook.v1` as a part, in an Instance of the login on the login's Machine;
+    relays the hook's URL (IFC-049) and puts a device code in the sign-in action's evidence
+    (LGN-003); where the hook asks for a code that the person types, takes it from the client as
+    an input step of the same request and passes it to the hook, keeping it in no record, log or
+    store; and polls `model-account-hook.v1` (LGN-005) until the expected model account appears
+    or DL18 ends.
   observable: >-
     A request for a target that is not a login, or whose expected model account is null, reports
-    invalid. A Conduit whose consumer is not an Interface cannot be opened listing `sign-in.v1`;
-    the open reports refused. A `signInLogin` that names no login the Type states, or that names
-    one for a hook marked `plain` (IFC-007), reports invalid before any part. The request
-    reports unavailable where another `sign-in.v1` in progress on the same Machine may start a
-    login stating a fixed port that this one may also start; logins on different Machines never
-    conflict. A `sign-in.v1` while an earlier one, a setup or a retirement of the same login is
-    in progress reports conflict. A decline or cancel on a retry ends failed; DL18 ending
-    without completion ends unknown, and a later answer changes nothing but LGN-005's hold
-    (OPS-013). A request that does not declare URL elicitation gets -32021 with
-    `requiredCapabilities` and reports invalid (IFC-049). The operation starts no model work and
-    resumes no held request. Nothing is signed in elsewhere and carried in.
+    invalid. A request whose target is an Agent reports invalid, its diagnostic naming this
+    promise and the login its login Conduit targets, and saying that root or an Interface scoped
+    to that login's Pool sends `sign-in.v1` for that login. A Conduit whose consumer is not an
+    Interface cannot be opened listing `sign-in.v1`; the open reports refused. A `signInLogin`
+    that names no login the Type states, or that names one for a hook marked `plain` (IFC-007),
+    reports invalid before any part, for a plain hook its diagnostic saying that such a hook
+    gets no login name and that the request may be sent without `signInLogin`. A `signInLogin`
+    naming a stated login is passed to the hook, which starts that login or fails, its
+    diagnostic naming this promise and why; without one the hook starts one of the Type's
+    logins. The request reports unavailable where another `sign-in.v1` in progress on the same
+    Machine may start a login stating a fixed port that this one may also start, its diagnostic
+    naming the port; logins on different Machines never conflict. A `sign-in.v1` while an
+    earlier one, a setup or a retirement of the same login is in progress reports conflict. The
+    conflict and unavailable results name the other invocation's pending action only where the
+    caller may see it (PND-002). The typed code is a new input of that step, not PND-013's
+    `signInReturn`; a client that cannot take the step gets `sign-in.v1` ended failed, its
+    diagnostic naming this promise and saying that the login asks for a typed code, and the hook
+    gets no code. A decline or cancel on a retry ends failed; DL18 ending without completion
+    ends unknown, and a later answer changes nothing but LGN-005's hold (OPS-013); where that
+    answer reports the expected model account, a diagnostic names this promise and says that the
+    wait ended and that, if the login landed, a new `sign-in.v1` completes on its first
+    model account check with no URL action. A request that does not declare URL elicitation gets
+    -32021 with `requiredCapabilities` and reports invalid (IFC-049). The operation starts no
+    model work and resumes no held request. Nothing is signed in elsewhere and carried in.
 
 - id: LGN-005
   layer: convention
@@ -152,21 +194,20 @@
     Only the expected model account, compared ignoring ASCII case, completes sign-in. The check
     before `sign-in-hook.v1` follows LGN-004: no model account, another model account, or a
     check that failed or ended unknown proceeds to that hook. During polling, the expected
-    model account succeeds with the output `modelAccount` and answers the action signed in; the
-    model account that the check before `sign-in-hook.v1` found counts as no model account yet;
-    any other model account is undone by a `sign-out-hook.v1` part, `sign-in.v1` ends failed
-    naming both model accounts, and the action stays pending with the attempt as evidence. A
-    failed or unknown model account hook completes no sign-in and clears no condition, and its
-    uncertainty is explained. It counts as no model account before `sign-in-hook.v1` and in
-    setup, and as no model account yet during polling; no model account yet during polling
-    follows LGN-004.
+    model account succeeds with the output `modelAccount` and answers the action `signed-in`;
+    the model account that the check before `sign-in-hook.v1` found counts as no model account
+    yet; any other model account is undone by a `sign-out-hook.v1` part, `sign-in.v1` ends
+    failed naming both model accounts, and the action stays pending with the attempt as
+    evidence. A failed or unknown model account hook completes no sign-in and clears no
+    condition, and its uncertainty is explained. It counts as no model account before
+    `sign-in-hook.v1` and in setup, and as no model account yet during polling; no model account
+    yet during polling follows LGN-004.
   observable: >-
     If sign-out does not succeed, the controller reports the condition `sign-in-undone` as
     false, with its cause, and, until that condition clears, dispatches to that login no request
     other than the parts of `sign-in.v1`, of a setup and of its retirement, and no operation
-    that starts model work on an Agent whose login Conduit targets it: each reports
-    unavailable, with a diagnostic naming this promise and the condition. The controller does
-    the same when a
+    that starts model work on an Agent whose login Conduit targets it: each reports unavailable,
+    with a diagnostic naming this promise and the condition. The controller does the same when a
     `model-account-hook.v1` part of `sign-in.v1` that was in progress when DL18 ended the
     invocation's wait then reports a model account other than the expected one and than the one
     the check before `sign-in-hook.v1` found: no `sign-out-hook.v1` part runs, the invocation
@@ -174,18 +215,17 @@
     wait ended. Only a later `model-account-hook.v1` part within `sign-in.v1` or setup that
     reports the expected model account or none, and that does not answer after DL18 ended the
     wait of its `sign-in.v1`, clears that condition; a check that answers after that end
-    completes nothing either (LGN-004);
-    reconciliation never clears it. Hooks run only as parts of `sign-in.v1` or setup, for that
-    invocation's caller and filters, through no Conduit, never on an implementation
-    notification. `guard-hook.v1` is the one exception (LGN-002): the
-    controller invokes it as its own invocation of the login, with no filter, never
-    as a part and never on an implementation notification (LGN-010), for the caller of
-    the request whose wait started it (LGN-006). Setup checks the model account after its
-    declared Conduits open and its Instance starts, and before its setup hook, in LIF-044's
-    order; no model account or a different model account raises the action under LGN-003, and a
-    different model account is undone by a `sign-out-hook.v1` part before setup proceeds. A
-    setup check that failed or ended unknown raises the action under LGN-003 as no model account
-    does, undoes nothing, and lets setup proceed to its setup hook (LIF-044).
+    completes nothing either (LGN-004); reconciliation never clears it. Hooks run only as parts
+    of `sign-in.v1` or setup, for that invocation's caller and filters, through no Conduit,
+    never on an implementation notification. `guard-hook.v1` is the one exception (LGN-002): the
+    controller invokes it as its own invocation of the login, with no filter, never as a part
+    and never on an implementation notification (LGN-010), for the caller of the request whose
+    wait started it (LGN-006). Setup checks the model account after its declared Conduits open
+    and its Instance starts, and before its setup hook, in LIF-044's order; no model account or
+    a different model account raises the action under LGN-003, and a different model account is
+    undone by a `sign-out-hook.v1` part before setup proceeds. A setup check that failed or
+    ended unknown raises the action under LGN-003 as no model account does, undoes nothing, and
+    lets setup proceed to its setup hook (LIF-044).
 
 - id: LGN-006
   layer: convention
@@ -555,28 +595,30 @@
     An Agent Type states `login`.
   then: >-
     It names one local name, and every Agent of the Type declares under that name a `filesystem`
-    Conduit whose target is a Resource whose Type states `signIn` and that lists `read` and
-    `write`: the Agent's login Conduit. A Type, template or object that breaks this is rejected.
-    Only an Agent Type states `login`.
+    Conduit whose target is a Resource whose Type states `signIn` and `filesystem` under
+    `protocols` (CTR-018) and that lists `read` and `write`: the Agent's login Conduit. A Type,
+    template or object that breaks this is rejected. Only an Agent Type states `login`.
   observable: >-
     A registration whose login Conduit targets a Resource that is retired, or whose expected
     model account is not a string, is rejected, naming this promise, the Conduit and the
     Resource. The login is placed on the Agent's own Machine, as a `filesystem` Conduit's target
     is on its consumer's own Machine, so a model account used on two Machines has a login on
-    each. The login's login volume is the login Resource's home (INST-009): the login's own
-    Instances find it under `CONDUIT_HOME`, the Agents' login Conduits mount it, and removing or
-    unregistering the login removes it with the model login in it (LIF-035). Every Agent whose
-    login Conduit targets one login shares that login and can overwrite it for the others, and
-    inspection shows them as sharing a login (LIF-013). The Agent holds no other credential. The
-    model account check, `sign-in.v1` and the sign-in action are the login's, never the Agent's
-    (LGN-003, LGN-004).
+    each. Registering or replacing a login whose expected model account, compared ignoring ASCII
+    case, is that of a login not retired on the same Machine reports conflict, naming this
+    promise and both logins. The login's login volume is the login Resource's home (INST-009):
+    the login's own Instances find it under `CONDUIT_HOME`, the Agents' login Conduits mount it,
+    and removing or unregistering the login removes it with the model login in it (LIF-035).
+    Every Agent whose login Conduit targets one login shares that login and can overwrite it for
+    the others, and inspection shows them as sharing a login (LIF-013). The Agent holds no other
+    credential. The model account check, `sign-in.v1` and the sign-in action are the login's,
+    never the Agent's (LGN-003, LGN-004).
 
 - id: LGN-014
   layer: convention
   level: must
   when: >-
-    `sign-in.v1` signs in a login Resource placed on an isolated Machine, or on a Machine other
-    than the controller's.
+    `sign-in.v1` signs in a login Resource placed on a Machine whose `isolation` is `container`
+    or `vm` (CTR-019), or on a Machine other than the controller's.
   then: >-
     The sign-in hook runs in an Instance of the login on the login's own Machine and starts a
     login whose `return` is `device`, so the login it completes is written into the login's

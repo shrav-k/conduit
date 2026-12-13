@@ -6,6 +6,8 @@
 # marked for deletion at once and removed when its finalizers finish. Which Conduit permits each
 # of these operations is ACC-033.
 # Standing: draft specification; see spec/README.md for status and coverage.
+# Open issues: PRV-009 and the core schema `condition.v1` still spell `Running`, `True`, `False`
+# and `Unknown`; they describe the build until its code changes.
 #
 # This file carries no change narrative; the reasons are in the records listed in spec/README.md, 'Where the reasons are'.
 
@@ -235,11 +237,12 @@
     The object is as it was. The only requests that address a retired object and can be
     dispatched are to inspect it, to retire it again under LIF-026, to reconcile its setup or
     its retirement under LIF-028, to reconcile any other invocation that was dispatched to it,
-    to unregister it under LIF-017, and to declare it lost under MCH-007 where it is a node. A
-    reconciliation of a control dispatched to it records the outcome alone under REV-010. Requests through the Conduits of which it was the target are
-    requests through closed Conduits, which ACC-011 covers. The Conduits of which it is the
-    consumer are closed once its shutdown is confirmed, or once a request to unregister it
-    removes it, under CON-008 and LIF-017, and ACC-039 says what they permit until then.
+    to unregister it under LIF-017, and to declare it lost under MCH-007 where it is a Machine.
+    A reconciliation of a control dispatched to it records the outcome alone under REV-010.
+    Requests through the Conduits of which it was the target are requests through closed
+    Conduits, which ACC-011 covers. The Conduits of which it is the consumer are closed once its
+    shutdown is confirmed, or once a request to unregister it removes it, under CON-008 and
+    LIF-017, and ACC-039 says what they permit until then.
 
 - id: LIF-016
   layer: convention
@@ -289,7 +292,7 @@
   observable: >-
     After a reconciliation that records the retirement as having occurred, the shutdown is
     confirmed and the object is removed, under LIF-035, as LIF-028 states. Whether the run
-    was stopped, the actor can tell from the condition `Running`, under PRV-009. Nothing
+    was stopped, the actor can tell from the condition `running`, under PRV-009. Nothing
     confirms the shutdown by the passing of time. An object whose node was declared lost may
     have no such invocation to reconcile; it, like any retired object, may be removed by a
     request to unregister it, under LIF-017, while its shutdown is still unknown. A Conduit's
@@ -711,10 +714,10 @@
     An object is set up by an invocation of `set-up.v1`.
   then: >-
     The setup is these parts, in this order: first opening its declared Conduits, under CON-004;
-    then asking for its run, under INST-001; then, where its Type states signIn and its model
-    account pointer holds a string, checking the model account with model-account-hook.v1 and
-    undoing any different model account with sign-out-hook.v1, under LGN-003 and LGN-005; then
-    dispatching its setup hook, under LIF-045.
+    then asking for its run, under INST-001; then, where its Type states signIn and the place
+    `signIn.modelAccount` names holds a string, checking the model account with
+    model-account-hook.v1 and undoing any different model account with sign-out-hook.v1, under
+    LGN-003 and LGN-005; then dispatching its setup hook, under LIF-045.
     A part is begun only once
     every part that comes before it in that order, and is not marked optional, has succeeded; a
     model account check that failed or ended unknown counts here as one that succeeded with no
@@ -802,7 +805,7 @@
     permit them under ACC-039. Where the run cannot be had, as where a read
     fails under SEC-012, the hook is not dispatched and reports unavailable, and the stop is
     asked for all the same, under LIF-043. Where the object's node was declared lost, the hook
-    is not dispatched, and no run is asked for it, under MCH-012. No
+    is not dispatched, and no run is asked for, under MCH-012. No
     hook is dispatched for an object for which no setup was ever dispatched, under LIF-025. A
     template selects the hook in its `implementation` map or, where its type lists
     `retire-hook.v1` under `requires`, takes the default that the type states, under TPL-004. No

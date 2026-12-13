@@ -50,8 +50,8 @@
     supplied one or the controller gave one under OPS-028, the time, and how it ended. The
     record of an invocation's end, where the operation's contract is marked
     `startsModelWork: true` and the target is an Agent, also holds the Agent's owning Fleet
-    and, where the Agent's Type states `loginResource`, the login Resource that its login
-    place referred to when the call was made (LGN-001).
+    and, where the Agent's Type states `login`, the login its login Conduit targeted when the
+    call was made (LGN-013).
   observable: >-
     Each of those is present in every record to which it applies. The operation applies to
     each record of a request that was not dispatched wherever the request's tool resolves to
@@ -70,7 +70,7 @@
     `loginResource` in `record.v1`, each an ID, as the record names the caller and the
     target. Both are held whatever `records` states and however the invocation
     ended, in an end recorded late under REC-007 or as unknown at a restart under IMP-007 too;
-    `loginResource` is absent where the Agent's Type states no `loginResource`. No other record
+    `loginResource` is absent where the Agent's Type states no `login`. No other record
     holds the members `fleet` and `loginResource`: neither the other records of the same request,
     nor the record of a request that ends without being dispatched, which starts no model work,
     nor the end record of a call whose target is not an Agent; so a turn still running appears
@@ -116,12 +116,12 @@
     SEC-004. Records naming pending actions follow PND-012: request records hold action IDs and no
     prompt, code or fingerprint; the answer records its evidence separately (PND-004). Exception
     to management's keeping no inputs: an install.v1 request confirming shared client IDs
-    (LGN-012) keeps data.inputs.confirmClientIds, the client IDs confirmed, and no other input. A
-    return under PND-013 is none of the _meta values this rule keeps. Each record of a request
-    that presents an admitted client's token (CLT-001) names that client in `client`, its ID and
-    name, not `usage.client` (LGN-007); a token naming no client, as root's own (DL13), gives
-    none. Exception to management's keeping no outputs: the record of admit-client.v1 or
-    remove-client.v1 keeps data.outputs.client alone.
+    (LGN-012) keeps data.inputs.confirmClientIds, the client IDs confirmed, and no other input.
+    A return under PND-013 is none of the _meta values this rule keeps. Each record of a
+    request that presents an admitted client's token (CLT-001) names that client in `client`,
+    its ID and name, not `usage.client` (LGN-007); a token naming no client, as root's own
+    (DL13), gives none. Exception to management's keeping no outputs: the record of
+    admit-client.v1 or remove-client.v1 keeps data.outputs.client alone.
 
 - id: REC-003
   layer: convention

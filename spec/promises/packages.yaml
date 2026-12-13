@@ -164,7 +164,8 @@
   observable: >-
     Whether an implementation implements an operation, supports a filter or can run on a Machine
     is answered from the manifest and those Types, without starting it: the last by their
-    `machine`, among whose kinds and platforms the Machine's must be (CTR-017, MCH-004). The
+    `machine`: the Machine's kind is among their kinds and, where they list platforms, its
+    platform is among their platforms (CTR-017, MCH-004). The
     keys of an item and their values are MAN-009 and MAN-010, and which places a pointer may
     name is MAN-017. Which kinds of `package` a runtime provider can run is part of its
     contract, under INST-003. The one implementation that is reached by neither of the two is

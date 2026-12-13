@@ -14,7 +14,7 @@
   observable: >-
     It offers `fleet-management.v1`, implemented by the controller with no selection (TPL-004).
     It has no config, Machine, program, hooks or declared Conduits. It owns Agents and nothing
-    else, and contains no Pool or machine. Its setup has no parts. Its shutdown is confirmed
+    else, and contains no Pool or Machine. Its setup has no parts. Its shutdown is confirmed
     when its retirement succeeds, or at once if never set up (LIF-024). Registration, setup,
     retirement and inspection of the Fleet go through `management` (ACC-033). A Fleet document
     with `owner`, `machine` or `arguments`, a Fleet template submitted in a project or outside

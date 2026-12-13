@@ -476,14 +476,14 @@
     A framed Machine object document is read.
   then: >-
     Beside `apiVersion`, `kind`, `from` and `metadata`, its standard arguments are `host`, the
-    Machine it is a guest of, optional and fixed for life; `platform`, where its Type lists
-    platforms, one of those pairs, which admission expects; `lease`, a duration, five minutes
-    when left out; and `exclusive`, a boolean, false when left out, marking a Machine meant to
-    be Conduit's alone, which admission confirms. It has no `owner`, `machine`, `arguments` or
-    `values`.
+    Machine it is a guest of, optional and fixed for life; `platform`, required where its Type
+    lists platforms and refused where it lists none, one of those pairs, which admission
+    expects; `lease`, a duration written as a positive whole number and one unit, `s`, `m` or
+    `h`, such as `5m`, five minutes when left out; and `exclusive`, a boolean, false when left
+    out, marking a Machine meant to be Conduit's alone, which admission confirms. It has no
+    `owner`, `machine`, `arguments` or `values`.
   observable: >-
-    Any other standard argument, `arguments`, `values`, a `platform` its Type does not list or
-    does not allow, or a `lease` that is no duration is rejected, naming the key. A Machine's
-    hostname, OS, capacity and reachability are its provider's status, never written
-    (OBJ-004). What `host` and the mark do once the Machine is registered and admitted is the
-    Machines family's.
+    Any other standard argument, `arguments`, `values`, a `platform` that breaks this, or a
+    `lease` not written so is rejected, naming the key. A Machine's hostname, OS, capacity and
+    reachability are its provider's status, never written (OBJ-004). What `host` and the mark
+    do once the Machine is registered and admitted is the Machines family's.

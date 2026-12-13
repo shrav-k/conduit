@@ -1,6 +1,6 @@
-- Added: an Agent or Resource Type states `machine:`, `none` or the Machine kinds and platforms it can use; a Resource Type states its `protocols:`; a Machine Type its `kind`, `platforms` and `isolation`, `none` being native (D-14, D-15, D-18, D-20, D-25).
+- Added: an Agent or Resource Type states `machine:`, `none` or the Machine kinds and platforms it can use; a Resource Type that offers a capability over `mcp` states its `protocols:`; a Machine Type its `kind` and, only for kinds that run Instances, `platforms` and `isolation`, `isolation: none` being native (D-14, D-15, D-18, D-20, D-25).
 - Added: the framed Machine document, with `host`, `platform`, `lease` and `exclusive`, and the `machines:` section (D-15, D-19, D-20, D-35).
-- Changed: an object names its Machine with `machine`, not `placement` and `runtime`; a Type whose `machine` is `none` selects no program (D-18, D-19).
-- Changed: an implementation item states no platforms, no label selector and no `remote` or `headers`; its Types' `machine` says where it runs (D-18, D-49).
+- Changed: an object names its Machine with `machine`, not `placement` and `runtime`; a template whose Type's `machine` is `none` selects no program (D-18, D-19).
+- Changed: an implementation item states no platforms, no label selector and no `remote` or `headers`; the `machine` of the Types that select it says which Machines it serves (D-18, D-49).
 - Changed: kinds are PascalCase, keys camelCase, values lowercase with hyphens (D-67).
 - Changed: NAM-024 absorbs NAM-025, which is removed; a breaking change takes a new `.vN` name, binding from the switch (D-49).

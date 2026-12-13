@@ -1,10 +1,10 @@
 # Naming: how packages, their exports and contracts are named, and where versions live.
 # Each rule follows an existing practice: Go for address-like identity, and RFC 1123 for the
-# host part of an address; Go and Cargo for one project
-# file holding versions; a URL fragment, as in JSON Schema's `$ref`, for naming one thing inside
-# an address; Kubernetes for a contract's own version being independent of the release that ships
-# it; Go's standard library for a built-in package that no project file lists. The manifest's own
-# format is in manifest.yaml.
+# host part of an address; Go and Cargo for one project file holding versions; a URL fragment,
+# as in JSON Schema's `$ref`, for naming one thing inside an address; Kubernetes for a
+# contract's own version being independent of the release that ships it; Go's standard library
+# for a built-in package that no project file lists. The manifest's own format is in
+# manifest.yaml.
 # Standing: draft specification; see spec/README.md for status and coverage.
 #
 # This file carries no change narrative; the reasons are in the records listed in spec/README.md, 'Where the reasons are'.
@@ -373,8 +373,8 @@
   layer: language
   level: must
   when: >-
-    A release of a package is installed while an earlier release at the same address is
-    installed, and both export a contract under one name, version segment included.
+    A release of a package is installed while another release at the same address is installed,
+    and both export a contract under one name, version segment included.
   then: >-
     The later contract may add optional things, such as an optional input of an operation, a
     further operation of a capability or an optional property of a Type's `schema`. A further
@@ -388,25 +388,9 @@
     changes otherwise is exported under a name with another version segment (NAM-015), at the
     same address.
   observable: >-
-    Comparing the two contracts shows only such additions. Any other change is made as a new
-    contract, under a name with another version segment, as NAM-015 states. A request that was
-    dispatched under the earlier release, made again with the same target and inputs, names no
-    further operation, since a request that names an operation that the version the target holds
-    does not include reaches no implementation, under NAM-026; so a further operation changes
-    nothing such a request may do. A login, or a member of a login, added later would change
-    what such a request may do: a `sign-in.v1` that names no login may start any of its Type's
-    logins, the hook choosing among them under LGN-004. So a login, or a member of one, that the
-    first release exporting a Type under its name does not state is stated only under a name
-    with another version segment. An input of a requirement that states a `default` is filled in
-    and sent with every filter of it, under CON-033 and IFC-018, and an implementation built for
-    the earlier release cannot apply a filter whose `arguments` hold an input that its version
-    does not declare, under IFC-019, so such an input would make every request through a Conduit
-    that applies the filter report unavailable there. An added input that states none is sent
-    only where a document writes it. Under SCH-009 an added property's default would change what
-    an unchanged document means when it is next registered after a pin moves. A default requires
-    a new version segment. When installing a release while another at the same address is
-    installed, a same-named contract that breaks this rule is rejected: installation reports
-    invalid under PKG-023, with a NAM-024 diagnostic naming the contract and changed pointer.
+    Comparing the two contracts shows only such additions. A same-named contract that breaks
+    this rule is rejected: installation reports invalid under PKG-023, with a NAM-024 diagnostic
+    naming the contract and the changed pointer.
 
 - id: NAM-026
   layer: convention

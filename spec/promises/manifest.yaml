@@ -182,10 +182,10 @@
     its own `packageArguments`, named by its `name`, with its dashes, where it is a named
     argument and by its `valueHint` where it is positional, to such a pointer. Where a `command`
     item's program is a relative path and the Types that select it list platforms under
-    `machine`, each pair written as CTR-017 writes it, such as `linux/arm64`, the program for a
-    pair `<os>/<arch>` is `platforms/<os>/<arch>/` followed by that path. `plain` is a boolean.
-    `keyed` and `attributed` are the lists of PKG-020. `tools` is the map of PKG-020, and each
-    of its values is a non-empty string.
+    `machine`, the program for a pair `<os>/<arch>` is `platforms/<os>/<arch>/` followed by that
+    path; where they list none, it is that path, one executable for every platform (CTR-017).
+    `plain` is a boolean. `keyed` and `attributed` are the lists of PKG-020. `tools` is the map
+    of PKG-020, and each of its values is a non-empty string.
   observable: >-
     A `command` written as one string, a `package` whose `transport` is `sse`, one of any
     `registryType` but `oci` that states no `fileSha256`, an `oci` one whose `identifier` holds
@@ -203,9 +203,10 @@
     `plain: false` means the same as leaving `plain` out. A program given as a relative path is
     taken from the directory the manifest was read from, which for a package is the root of its
     archive, and only the controller's own runner runs it, under INST-001, unless its item is a
-    package's and the Types that select it list platforms, so a server meant to run on another
-    Machine is a package's item whose Types list platforms or is published as a `package` item,
-    pinned as above; no shell reads the list. Where the manifest was handed over without a
+    package's, so a server meant to run on another Machine is a package's item or is published
+    as a `package` item, pinned as above. An item whose selecting Types differ in whether they
+    list platforms is rejected, with a diagnostic naming the item and the Types. Where the
+    manifest was handed over without a
     directory, as MAN-006 describes, an item whose program is a relative path is rejected. A
     program is a relative path where it holds a `/` and does not begin with one; one that holds
     no `/` is a name and not a path, and is found as the one who starts it finds programs. The
@@ -280,9 +281,9 @@
   then: >-
     The manifest lies at the root of the archive, with no directory around it, and the
     package's documents lie beside it, as MAN-011 states. For each implementation item of its
-    manifest whose program is a relative path, and each pair that a Type of the package that
-    selects the item lists under `machine` (CTR-017), it holds that pair's program, at the path
-    MAN-010 gives, as a regular file whose owner may execute it.
+    manifest whose program is a relative path, where a Type of the package that selects the
+    item lists platforms under `machine` (CTR-017), it holds the executable for each listed pair,
+    at the path MAN-010 gives, as a regular file whose owner may execute it.
   observable: >-
     An archive whose root holds no manifest, or holds one only inside a directory, is rejected
     when the package is installed, with a diagnostic naming the archive. Unpacking the archive

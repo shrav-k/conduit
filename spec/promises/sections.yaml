@@ -287,7 +287,7 @@
   then: >-
     Each member N makes Machine N and its template `N--t`, as an inline definition does
     (SCT-006). A member holds `type`, and may hold `config`, OBJ-029's standard arguments,
-    `description` and `annotations`, nothing else; there is no `from`.
+    `description` and `annotations`, nothing else.
   observable: >-
     `fleet:` and `pool:` give a Machine no owner. Another key, or `from`, is rejected at the
     authored place under SUB-005. The framed documents follow TPL-001 and OBJ-029.

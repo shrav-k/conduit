@@ -94,16 +94,16 @@
     A Type contract is read.
   then: >-
     Its `spec` holds `family`: `Interface`, `Agent`, `Resource`, `Pool`, `Fleet` or `Machine`.
-    An Agent or Resource Type also states `machine` (CTR-017), a Resource Type `protocols` where
-    CTR-018 asks for them, and a Machine Type `kind` and, where its kind runs Instances,
-    `platforms` and `isolation` (CTR-019). It may also hold `schema`, the schema of an object's
-    `config`; `offers`, the capabilities its objects offer over `mcp`, apart from the provider
-    capabilities, which the controller reaches only by provider calls (CTR-016); `requires`, the
-    operations its objects must have implemented; `implementation`, its default implementations,
-    a map in the form TPL-003 gives for a template; `controls`, a list of selections of its
-    controls; `conditions`, the names of the further conditions it reports; and `records`, which
-    holds `inputs` and `outputs`, each true or false, and says whether the records about its
-    objects keep the inputs and the outputs of their operations.
+    An Agent or Resource Type also states `machine` (CTR-017), a Resource Type `protocols` as
+    CTR-018 says, and a Machine Type `kind` and, where its kind runs Instances, `platforms` and
+    `isolation` (CTR-019). It may also hold `schema`, the schema of an object's `config`;
+    `offers`, the capabilities its objects offer over `mcp`, apart from the provider
+    capabilities (CTR-016); `requires`, the operations its objects must have implemented;
+    `implementation`, its default implementations, a map in the form TPL-003 gives for a
+    template; `controls`, a list of selections of its controls; `conditions`, the names of the
+    further conditions it reports; and `records`, which holds `inputs` and `outputs`, each true
+    or false, and says whether the records about its objects keep the inputs and the outputs of
+    their operations.
   observable: >-
     A Type contract with no `family` is rejected when its package is installed or its project is
     submitted. A type whose default implementation cannot be resolved through its own package's
@@ -352,40 +352,38 @@
     An Agent or Resource Type contract is read.
   then: >-
     Its `spec` states `machine`: `none`, or a map of `kinds`, a non-empty list of Machine kinds
-    (CTR-019), none twice, and, where a listed kind runs Instances, `platforms`, a non-empty
-    list of `os/arch` pairs, none twice. A pair is written with the `os` and `architecture`
-    values of the OCI image specification's platform, such as `linux/arm64`. A Type that states
-    no `machine`, `machine: {}`, an empty list, or `platforms` where no listed kind runs
+    (CTR-019), none twice, and, where a listed kind runs Instances, optionally `platforms`, a
+    non-empty list of `os/arch` pairs, none twice. A pair is written with the `os` and
+    `architecture` values of the OCI image specification's platform, such as `linux/arm64`.
+    Where it states `platforms`, its package's archive holds the program's executable for each
+    pair (MAN-013); where it states none, one executable serves every platform, such as a script
+    that an interpreter on the Machine runs (MAN-010). A Type that states no `machine`,
+    `machine: {}`, an empty list, a kind or pair twice, or `platforms` where no listed kind runs
     Instances is rejected when its package is installed or its project is submitted.
   observable: >-
     The diagnostic names the Type and the key. With `none`, an object of the Type is placed on
-    no Machine and never runs. With a map, each object names one Machine of a listed kind and
-    platform (MCH-001, MCH-004) and is placed there; it runs there only when its template
-    selects a program (TPL-019), which then has an Instance, so a folder or a device's API is
-    placed and does not run. Platforms are written here once: an item states none, and a
-    package's archive holds a program for each pair (MAN-013). Interface, Pool, Fleet and
-    Conduit documents write no `machine` (MCH-003).
+    no Machine and never runs. With a map, each object names one Machine of a listed kind and,
+    where its Type lists platforms, of a listed platform (MCH-001, MCH-004), and is placed
+    there; it runs there only while it has an Instance, which only an object whose template
+    selects a program (TPL-019) can have, so a folder or a device's API is placed and does not
+    run. Interface, Pool, Fleet and Conduit documents write no `machine` (MCH-003).
 
 - id: CTR-018
   layer: language
   level: must
   when: >-
-    A Resource Type contract is read.
+    An Agent or Resource Type contract is read.
   then: >-
-    Where it offers a capability other than a provider capability (CTR-016), its `spec` states
+    A Resource Type that offers a capability other than a provider capability (CTR-016) states
     `protocols`, a non-empty map from each protocol its objects offer to that protocol's facts,
-    `mcp` among them. A protocol is `mcp`, `filesystem`, `git` or `http`; `http` reaches whole
-    hosts the object names, TLS passed through unread. A Type whose `offers` lists only provider
-    capabilities, `secret.v1` among them, states no `protocols`. One that offers nothing may
-    state them; core's `value.v1`, whose value a document names under `values` (OBJ-009),
-    states none.
+    `mcp` among them. A protocol is `mcp`, `filesystem`, `git` or `http`. A Resource Type whose
+    `offers` lists only a provider capability, such as `secret.v1`, states no `protocols`; one
+    that offers nothing may state them, and core's `value.v1` states none. An Agent Type states
+    no `protocols`.
   observable: >-
-    A Resource Type that breaks this, or states an empty map or another protocol, is rejected
-    at install or submission, naming the Type and the key. An Agent Type that states
-    `protocols` is rejected the same way: an Agent is reached over `mcp` alone. Every
-    capability under `offers` is offered over `mcp`, apart from the provider capabilities,
-    which the controller reaches only by provider calls (PKG-020). What a protocol's facts hold
-    is that protocol's own promise.
+    A Type that breaks this, or states an empty map or another protocol, is rejected at install
+    or submission, naming the Type and the key. What a protocol's facts hold is that protocol's
+    own promise.
 
 - id: CTR-019
   layer: language

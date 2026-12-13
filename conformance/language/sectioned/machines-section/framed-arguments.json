@@ -1,0 +1,9 @@
+{
+  "apiVersion": "github.com/shrav-k/conduit/v0",
+  "kind": "Machine",
+  "metadata": {
+    "name": "lab-host"
+  },
+  "from": "lab-host--t",
+  "arguments": {}
+}

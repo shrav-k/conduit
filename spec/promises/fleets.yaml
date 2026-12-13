@@ -6,20 +6,20 @@
   layer: language
   level: must
   when: >-
-    A Fleet is instantiated, or a template or Type of family Fleet is read.
+    A Fleet is made, or a template or Type of family Fleet is read.
   then: >-
     A Fleet is an object of the core template `fleet`, of Type `fleet.v1`. No other template
     or Type of this family is accepted. Its document has `apiVersion`, `kind`, `from` and
     optionally `metadata`, with no standard argument and no `arguments`.
   observable: >-
-    It offers `fleet-management.v1`, implemented by the controller with no selection (TPL-004). It
-    has no config, placement, runtime, run, hooks, entries or declared Conduits. It owns Agents
-    and nothing else, and contains no Pool or machine. Its setup has no parts. Its shutdown is
-    confirmed when its retirement succeeds, or at once if never set up (LIF-024). Registration,
-    setup, retirement and inspection of the Fleet go through `management` (ACC-033). A Fleet
-    document with `owner`, `placement`, `runtime` or `arguments`, a Fleet template submitted in
-    a project or outside the core package, or a Type of family Fleet outside the core package is
-    rejected with a diagnostic naming it; registration reports invalid (OBJ-023).
+    It offers `fleet-management.v1`, implemented by the controller with no selection (TPL-004).
+    It has no config, Machine, program, hooks or declared Conduits. It owns Agents and nothing
+    else, and contains no Pool or machine. Its setup has no parts. Its shutdown is confirmed
+    when its retirement succeeds, or at once if never set up (LIF-024). Registration, setup,
+    retirement and inspection of the Fleet go through `management` (ACC-033). A Fleet document
+    with `owner`, `machine` or `arguments`, a Fleet template submitted in a project or outside
+    the core package, or a Type of family Fleet outside the core package is rejected with a
+    diagnostic naming it; registration reports invalid (OBJ-023).
 
 - id: FLEET-002
   layer: language

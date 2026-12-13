@@ -12,26 +12,26 @@
   layer: language
   level: must
   when: >-
-    The `spec` of an Interface, Agent, Resource, Pool or Fleet template is read.
+    The `spec` of an Interface, Agent, Resource, Pool, Fleet or Machine template is read.
   then: >-
-    For a Fleet it holds `type` alone (FLEET-001). For any other such family it may hold `type`,
-    `inputs`, `config`, `implementation` and `controls`; for an Interface, Agent or Resource
-    also `conduits`; and for a Pool `entries`. There are no other keys, and no family has keys
-    of its own beyond these. `inputs`, `conduits` and `entries` are maps keyed by name, as
-    OBJ-022 states.
+    For a Fleet it holds `type` alone (FLEET-001), and for a Machine `type` and `config` alone.
+    For any other such family it may hold `type`, `inputs`, `config`, `implementation` and
+    `controls`, and for an Interface, Agent or Resource also `conduits`. There are no other
+    keys, and no family has keys of its own beyond these. `inputs` and `conduits` are maps keyed
+    by name, as OBJ-022 states.
   observable: >-
-    An account, a model or a frontend is written inside `config`, where the type's schema checks
-    it. A Pool template that declares Conduits is rejected, because a Pool is never the consumer
-    of a Conduit. A template that writes `runtimes`, `setup` or `retire` is rejected by
-    `template.v1`, under SUB-005, as OBJ-019 requires: an object's run is INST-001, and its own
-    work at setup and at retirement is a hook, under LIF-045 and LIF-046. A Fleet template
+    A model account, a model or a frontend is written inside `config`, where the type's schema
+    checks it. A Pool template that declares Conduits is rejected, because a Pool is never the
+    consumer of a Conduit. A template that writes `runtimes`, `setup` or `retire` is rejected by
+    `template.v1`, under SUB-005, as OBJ-019 requires: an object's Instance is INST-001, and its
+    own work at setup and at retirement is a hook, under LIF-045 and LIF-046. A Fleet template
     instead holds `type` alone; only the core `fleet` template is accepted (FLEET-001).
 
 - id: TPL-002
   layer: language
   level: must
   when: >-
-    An Interface, Agent, Resource, Pool or Fleet template is registered.
+    An Interface, Agent, Resource, Pool, Fleet or Machine template is registered.
   then: >-
     Its `type` is the selection of a Type contract of the same family, written as NAM-018 gives
     a selection. A Conduit template has no `type`.
@@ -158,17 +158,18 @@
   level: must
   when: >-
     A template is registered whose selected implementations, in its `implementation` map or by
-    default under TPL-004, include two different implementation items that are reached by
-    `command` or by `package`, or, where the template is of an Interface or a Pool, include one.
+    default under TPL-004, include two different programs, or, where the template is of an
+    Interface or a Pool or its Type states `machine: none`, include one. A program is an
+    implementation item reached by `command` or by `package`.
   then: >-
-    The template is rejected: an Agent or a Resource has at most one item that is run, and an
-    Interface or a Pool none.
+    The template is rejected: an Agent or a Resource selects at most one program, and an
+    Interface, a Pool and a template whose Type states `machine: none` select none.
   observable: >-
-    Resolving returns a diagnostic naming the two items, or the one item of an Interface or a
-    Pool. An item reached by `command` or `package` is one that is run, and a run is named by
-    the object's ID, under INST-001, so one run serves one object. One item that implements
-    several of the selected operations is one run, which serves them all. An item reached by
-    `remote`, and one reached by none of the three, as `controller` is under MAN-012, is not run and
-    does not count. An Interface or a Pool has no placement and no `runtime`, under MCH-003 and
-    OBJ-013, so there is no machine on which to run an item for it, under INST-004, or to give in
-    `machine`, under INST-001: its implementations are `controller` or reached by `remote`.
+    Resolving returns a diagnostic naming the two programs, or the one program the template may
+    not select. A program's Instance is named by the object's ID, under INST-001, so one
+    Instance serves one object. One program that implements several of the selected operations
+    has one Instance, which serves them all. The controller's own implementation, `controller`
+    under MAN-012, which is reached by neither `command` nor `package`, is no program and does
+    not count. An Interface or a Pool names no Machine (MCH-003), and an object whose Type
+    states `machine: none` is placed on none (CTR-017), so none of them has a Machine on which a
+    program could run.

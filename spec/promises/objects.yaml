@@ -7,7 +7,7 @@
   layer: language
   level: must
   when: >-
-    A template or an object of one of the six families gives a name that is not made only of
+    A template or an object of one of the seven families gives a name that is not made only of
     lowercase letters, digits and hyphens, or does not start with a letter, or is longer than 63
     characters.
   then: >-
@@ -210,25 +210,26 @@
     A framed object document is read.
   then: >-
     It has `apiVersion`, `kind` and `from` as top-level keys and, beside them, the standard
-    arguments of its family: `owner` for a Resource or an Agent, `placement` and `runtime` for
-    an Agent or a Resource, and `consumer`, `target` and optional `as` for a Conduit. `owner`,
-    `consumer` and `target` are required for those families. A Resource's owner is a Pool, and
-    an Agent's owner is a Fleet, each written as a bare name because its kind is fixed
-    (OBJ-006). `placement` may be left out and PLC-002 chooses it; `runtime` may be left out
-    under PRV-006. The document may have `metadata` and, under `arguments` or `values`
-    (OBJ-009), values for its template's inputs. A Fleet has no standard arguments, no
-    `arguments` and no `values` (FLEET-001). A Conduit's consumer is an Interface, Agent or
-    Resource; its target is an Interface, Agent, Resource, Pool or Fleet. `as` is its local
-    name, a name under OBJ-022.
+    arguments of its family: `owner` and `machine` for an Agent or a Resource, `consumer`,
+    `target` and optional `as` for a Conduit, and OBJ-029's for a Machine. `owner`, `consumer`
+    and `target` are required for those families. `machine` names the object's Machine: it is
+    required where the object's Type states a map under `machine`, and refused where it states
+    `none` (CTR-017, MCH-001). A Resource's owner is a Pool, and an Agent's owner is a Fleet,
+    each written as a bare name because its kind is fixed (OBJ-006). The document may have
+    `metadata` and, under `arguments` or `values` (OBJ-009), values for its template's inputs.
+    A Fleet has no standard arguments, no `arguments` and no `values` (FLEET-001), and a
+    Machine no `arguments` and no `values` (OBJ-029). A Conduit's consumer is an Interface,
+    Agent or Resource; its target is an Interface, Agent, Resource, Pool or Fleet. `as` is its
+    local name, a name under OBJ-022.
   observable: >-
     Leaving out `arguments` supplies no arguments, as an empty map does. Leaving out `metadata`
     gives no name and OBJ-003 names the object. A standard argument is accepted whatever
     inputs the template declares. A standard argument under `arguments`, a standard argument of
-    another family, such as `as` on a Resource or `runtime` on a Fleet, a template input at top
+    another family, such as `as` on a Resource or `machine` on a Fleet, a template input at top
     level, or values under `inputs`, are each rejected with a diagnostic naming the key.
     `consumer` and `target` each state their kind under OBJ-006. A declared Conduit's local name
-    stays its key; `as` is for a Conduit instantiated on its own. Without `as` its local name is
-    its own name (IFC-012). What `from` may be is TPL-125.
+    stays its key; `as` is for a Conduit made on its own. Without `as` its local name is its own
+    name (IFC-012). What `from` may be is TPL-125.
 
 - id: OBJ-014
   layer: language
@@ -330,26 +331,28 @@
     author gives a member of `properties`, `dependentRequired`, `dependentSchemas` or `$defs`, a
     pattern that keys a member of `patternProperties`, and a key inside a value the schema
     states under `const`, `enum`, `default` or `examples`; a key inside the `arguments` of an
-    object, a nested instantiation or an applied requirement; a name that keys a member of a
-    map this specification says is keyed by name, such as `inputs` or `conduits`; a label that
-    keys a member of a label selector under `nodeSelector`; a selection, which is a qualified
-    reference or `#name` under NAM-018, that keys an `implementation`, `controls` or `tools`
-    map; a key inside an implementation item's `package` or `remote`, which the schema of
-    server.json governs under MAN-010; and a key of an item's `environment`, `packageArguments`
-    or `headers`.
+    object, a declared Conduit or an applied requirement; a name that keys a member of a map
+    this specification says is keyed by name, such as `inputs` or `conduits`; a selection,
+    which is a qualified reference or `#name` under NAM-018, that keys an `implementation`,
+    `controls` or `tools` map; a key inside an implementation item's `package`, which the schema
+    of server.json governs under MAN-010; and a key of an item's `environment` or
+    `packageArguments`.
   then: >-
-    The document is rejected. Every key this specification defines is written in camelCase.
+    The document is rejected. Every key this specification defines is written in camelCase,
+    every kind in PascalCase, and every value it defines from a closed list, such as a state, a
+    Machine kind or a cause, in lowercase words joined by hyphens.
   observable: >-
-    Resolving returns a diagnostic naming the key. `depends_on`, `runtimes`, `setup` or
-    `retire` written in a template, and a family-specific key on an Interface or an Agent are
-    each rejected in this way. An input's `default` is a literal value whether a template or a
+    Resolving returns a diagnostic naming the key. `depends_on`, `runtimes`, `setup` or `retire`
+    written in a template, and a family-specific key on an Interface or an Agent are each
+    rejected in this way. An input's `default` is a literal value whether a template or a
     Requirement contract declares the input, and an Operation contract's input states its
     `default` inside its `inputSchema`, so a key inside a `default` that is a map is the
-    author's. Inside a schema only the names and the patterns are the author's: its keywords
-    are closed by the profile, and one outside it is rejected by `schema.v1`, under SUB-005,
-    as SCH-002 requires. Section maps, `templates` family maps and `consumes` have author-named members
-    (SCT-001, SCT-005 to SCT-007, SCT-013). Their
-    member bodies remain closed.
+    author's. Inside a schema only the names and the patterns are the author's: its keywords are
+    closed by the profile, and one outside it is rejected by `schema.v1`, under SUB-005, as
+    SCH-002 requires. Section maps, `templates` family maps and `consumes` have author-named
+    members (SCT-001, SCT-005 to SCT-007, SCT-013). Their member bodies remain closed. A kind
+    written as a value, as in `family: Agent` or `kind: Type`, keeps its PascalCase; a value an
+    outside standard defines keeps that standard's form, as MCP's `input_required` does.
 
 
 
@@ -359,13 +362,13 @@
   when: >-
     A framed template, object or contract document is read.
   then: >-
-    It carries `kind`, one of eleven: the six families `Interface`, `Agent`, `Resource`, `Pool`,
-    `Fleet` and `Conduit`, and the five contract kinds `Type`, `Capability`, `Operation`,
-    `Requirement` and `Schema`.
+    It carries `kind`, one of twelve: the seven families `Interface`, `Agent`, `Resource`,
+    `Pool`, `Fleet`, `Conduit` and `Machine`, and the five contract kinds `Type`, `Capability`,
+    `Operation`, `Requirement` and `Schema`.
   observable: >-
-    A framed document with no `kind`, or one outside the eleven, is rejected with a diagnostic
+    A framed document with no `kind`, or one outside the twelve, is rejected with a diagnostic
     naming it. Outside the manifest, a map without `kind` is judged as a sectioned document
-    under SCT-001, which rejects a frame missing its kind.
+    under SCT-001, which rejects a frame missing its kind. An Instance is no document kind.
 
 - id: OBJ-021
   layer: language
@@ -399,9 +402,10 @@
   layer: language
   level: must
   when: >-
-    A document declares named members: the `inputs`, `conduits`, `entries` or `requirements`
-    of a template, or the `inputs` of a Requirement contract, or section members, members
-    under `templates` families or `consumes` keys in a sectioned document.
+    A document declares named members: the `inputs`, `conduits` or `requirements` of a
+    template, or the `inputs` of a Requirement contract, or section members, `machines`
+    members among them, members under `templates` families or `consumes` keys in a sectioned
+    document.
   then: >-
     Each is a map keyed by a name the document chooses. Such a name is made only of lowercase
     letters, digits and hyphens, starts with a letter and is no longer than 63 characters, the
@@ -412,9 +416,8 @@
     names of an Operation contract's inputs and outputs, the properties of its `inputSchema`
     and `outputSchema`, are outside this rule: CTR-002 lets each be any non-empty string, and
     the keys of a control's `changes` and of the `inputs` a template gives a control are those
-    names. The keys of a label selector under MCH-004 are labels and not names, and the schema
-    `labels.v1` gives their form. SCT-013 further restricts sectioned names and local names;
-    their generated names must fit OBJ-001 too.
+    names. SCT-013 further restricts sectioned names and local names; their generated names must
+    fit OBJ-001 too.
 
 
 
@@ -465,3 +468,22 @@
     `structuredContent` as IFC-025 states, and nothing is registered, as SUB-003 states. Every
     other cause of rejection reports invalid under OBJ-023. Where both causes are present, or
     the actor is not permitted, OPS-023 says which reason is reported.
+
+- id: OBJ-029
+  layer: language
+  level: must
+  when: >-
+    A framed Machine object document is read.
+  then: >-
+    Beside `apiVersion`, `kind`, `from` and `metadata`, its standard arguments are `host`, the
+    Machine it is a guest of, optional and fixed for life; `platform`, where its Type lists
+    platforms, one of those pairs, which admission expects; `lease`, a duration, five minutes
+    when left out; and `exclusive`, a boolean, false when left out, marking a Machine meant to
+    be Conduit's alone, which admission confirms. It has no `owner`, `machine`, `arguments` or
+    `values`.
+  observable: >-
+    Any other standard argument, `arguments`, `values`, a `platform` its Type does not list or
+    does not allow, or a `lease` that is no duration is rejected, naming the key. A Machine's
+    hostname, OS, capacity and reachability are its provider's status, never written
+    (OBJ-004). What `host` and the mark do once the Machine is registered and admitted is the
+    Machines family's.

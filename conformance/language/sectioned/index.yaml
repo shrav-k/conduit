@@ -162,6 +162,14 @@
       ]
     },
     {
+      "id": "sectioned-machines-section",
+      "case": "language/sectioned/machines-section/case.yaml",
+      "promises": [
+        "SCT-018",
+        "OBJ-029"
+      ]
+    },
+    {
       "id": "sectioned-manifest-is-framed",
       "case": "language/sectioned/manifest-is-framed/case.yaml",
       "promises": [

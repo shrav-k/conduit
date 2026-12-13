@@ -153,17 +153,15 @@
     A manifest lists `implementations`.
   then: >-
     `implementations` is a map keyed by each implementation's name. An item holds the keys that
-    PKG-019 and PKG-020 name, and no other: `implements`; exactly one of `command`, `package`
-    and `remote`; and, where they are given, `plain`, `keyed`, `attributed`, `tools`,
-    `supports`, `nodeSelector`, `environment`, `packageArguments`, `headers` and `platforms` as
-    MAN-010 allows.
+    PKG-019 and PKG-020 name, and no other: `implements`; exactly one of `command` and
+    `package`; and, where they are given, `plain`, `keyed`, `attributed`, `tools`, `supports`,
+    `environment` and `packageArguments` as MAN-010 allows.
   observable: >-
-    An item with two of `command`, `package` and `remote`, with none of them, or with any other
-    key, such as `url` or `graph`, is rejected with a diagnostic naming the item. What leaving
-    out `supports` or `nodeSelector` means is PKG-019, what `plain`, `keyed`, `attributed` and
-    `tools` require of each other is PKG-020, which keys go with which way of reaching the
-    implementation is MAN-010, and the name follows NAM-004. The one exception is the core
-    package's own manifest, under MAN-012.
+    An item with both `command` and `package`, with neither, or with any other key, such as
+    `url` or `graph`, is rejected with a diagnostic naming the item. What leaving out `supports`
+    means is PKG-019, what `plain`, `keyed`, `attributed` and `tools` require of each other is
+    PKG-020, which keys go with which way of reaching the implementation is MAN-010, and the
+    name follows NAM-004. The one exception is the core package's own manifest, under MAN-012.
 
 - id: MAN-010
   layer: language
@@ -178,57 +176,45 @@
     of the `type` `stdio` or `streamable-http`, and which is pinned: by its own `fileSha256`,
     the SHA-256 of the package file in lowercase hexadecimal, or, where its `registryType` is
     `oci`, by a digest in its `identifier`, written after the repository as `@sha256:` and the
-    hash in lowercase hexadecimal. `remote` is one Remote of that schema whose `type` is
-    `streamable-http`. `environment` is a map from the name of a variable to a JSON Pointer into
-    the object's configuration, the name being, for a `package` item, one that the Package
-    declares. `packageArguments` is a map from an argument that the Package declares in its own
-    `packageArguments`, named by its `name`, with its dashes, where it is a named argument and
-    by its `valueHint` where it is positional, and `headers` a map from the name of a header
-    that the Remote declares, to such a pointer. `nodeSelector` is a label selector.
-    `platforms` is a list of one or more pairs, no pair twice, each `<os>/<arch>` in the values
-    that `kubernetes.io/os` and `kubernetes.io/arch` take under MCH-021, such as `linux/arm64`.
-    It is stated only beside a `command` whose program is a relative path, and that pair's
-    program is then `platforms/<os>/<arch>/` followed by that path. `plain` is a boolean.
+    hash in lowercase hexadecimal. `environment` is a map from the name of a variable to a JSON
+    Pointer into the object's configuration, the name being, for a `package` item, one that the
+    Package declares. `packageArguments` is a map from an argument that the Package declares in
+    its own `packageArguments`, named by its `name`, with its dashes, where it is a named
+    argument and by its `valueHint` where it is positional, to such a pointer. Where a `command`
+    item's program is a relative path and the Types that select it list platforms under
+    `machine`, each pair written as CTR-017 writes it, such as `linux/arm64`, the program for a
+    pair `<os>/<arch>` is `platforms/<os>/<arch>/` followed by that path. `plain` is a boolean.
     `keyed` and `attributed` are the lists of PKG-020. `tools` is the map of PKG-020, and each
     of its values is a non-empty string.
   observable: >-
     A `command` written as one string, a `package` whose `transport` is `sse`, one of any
-    `registryType` but `oci` that states no `fileSha256`, an `oci` one whose `identifier`
-    holds no digest, a `remote` whose `url` is not a URI or whose `type` is another transport,
-    and a name in `environment` or `headers` that the Package or the Remote does not declare,
-    are each rejected with a diagnostic naming the item. So is a key of `packageArguments`
-    that names no argument of the Package's `packageArguments`, that names more than one, or
-    that names one that states a fixed `value`, which server.json says should not be
-    configurable by end users, and so is an item that states `environment` beside `remote`,
-    `packageArguments` beside anything but `package`, or `headers` beside anything but
-    `remote`. A `url` that holds a variable, written in braces as server.json writes one, such
-    as `https://{tenant}.example.com/mcp`, is not a URI and is so rejected: no key binds a
-    variable of a Remote, so the item writes its URL whole, and a Remote's `variables` are
-    never used. A key of `packageArguments` is the name by which server.json refers to an
-    argument from a Package's transport URL, and a variable inside an argument's `value` is
-    not bound by the map. No key binds the Package's `runtimeArguments`, which go to the
-    runtime command, such as `npx` or `docker`, and so are the runtime provider's, under
-    INST-003. The item states its artifact's hash once, in the Package, as server.json writes
-    it. The hash of a package file does not pin what its registry resolves for the package's
-    dependencies, and a `command` pins nothing. `plain: false` means the same as leaving
-    `plain` out. A key of `nodeSelector` is a label and not a name, under OBJ-022. A program
-    given as a relative path is taken from the directory the manifest was read from, which for
-    a package is the root of its archive, and only the controller's own runner runs it, under
-    INST-001, unless its item is a package's and states `platforms`, so a server meant to run on
-    another machine is a package's item that states `platforms` or is published as a `package`
-    item, pinned as above; no shell reads the list. Where the manifest was handed over without a
+    `registryType` but `oci` that states no `fileSha256`, an `oci` one whose `identifier` holds
+    no digest, and a name in `environment` that the Package does not declare, are each rejected
+    with a diagnostic naming the item. So is a key of `packageArguments` that names no argument
+    of the Package's `packageArguments`, that names more than one, or that names one that states
+    a fixed `value`, which server.json says should not be configurable by end users, and so is
+    an item that states `packageArguments` beside anything but `package`. A key of
+    `packageArguments` is the name by which server.json refers to an argument from a Package's
+    transport URL, and a variable inside an argument's `value` is not bound by the map. No key
+    binds the Package's `runtimeArguments`, which go to the runtime command, such as `npx` or
+    `docker`, and so are the runtime provider's, under INST-003. The item states its artifact's
+    hash once, in the Package, as server.json writes it. The hash of a package file does not pin
+    what its registry resolves for the package's dependencies, and a `command` pins nothing.
+    `plain: false` means the same as leaving `plain` out. A program given as a relative path is
+    taken from the directory the manifest was read from, which for a package is the root of its
+    archive, and only the controller's own runner runs it, under INST-001, unless its item is a
+    package's and the Types that select it list platforms, so a server meant to run on another
+    Machine is a package's item whose Types list platforms or is published as a `package` item,
+    pinned as above; no shell reads the list. Where the manifest was handed over without a
     directory, as MAN-006 describes, an item whose program is a relative path is rejected. A
-    program is a relative path where it holds a `/` and does not begin with one; one that
-    holds no `/` is a name and not a path, and is found as the one who starts it finds
-    programs. The runtime provider runs a `command` or `package` item, under INST-001: one
-    other than the controller's own runner is reached over Streamable HTTP, under IFC-017, so it
-    runs a `package` whose transport is `stdio` only by bridging it behind its gate, under
-    IFC-059, and otherwise ends the run failed, under INST-003. Which places a pointer may name
-    is MAN-017, and which names `environment` may not bind is MAN-018. What a pointer to a
-    place that `secret-reference.v1` governs yields is SEC-010 and SEC-013, and to which URL a
-    header that carries a secret may go is SEC-024. `platforms` beside `package` or `remote` or
-    beside a program that is not a relative path, empty, or with a pair written twice or not
-    as `<os>/<arch>`, is rejected with a diagnostic naming the item.
+    program is a relative path where it holds a `/` and does not begin with one; one that holds
+    no `/` is a name and not a path, and is found as the one who starts it finds programs. The
+    runtime provider runs a `command` or `package` item, under INST-001: one other than the
+    controller's own runner is reached over Streamable HTTP, under IFC-017, so it runs a
+    `package` whose transport is `stdio` only by bridging it behind its gate, under IFC-059, and
+    otherwise ends the run failed, under INST-003. Which places a pointer may name is MAN-017,
+    and which names `environment` may not bind is MAN-018. What a pointer to a place that
+    `secret-reference.v1` governs yields is SEC-010.
 
 - id: MAN-011
   layer: language
@@ -273,19 +259,18 @@
     The manifest of the core package, whose address is `github.com/shrav-k/conduit/core`, is
     read.
   then: >-
-    Its implementations are the controller itself. Each item states `implements`, may state
-    `nodeSelector`, and states none of `command`, `package` and `remote` and no `supports`.
+    Its implementations are the controller itself. Each item states `implements`, and states
+    neither `command` nor `package` and no `supports`.
   observable: >-
-    An item of any other package that states none of the three is rejected by
-    `implementation-item.v1`, under SUB-005. The core package is built into the controller under
-    NAM-020, so it has no archive and no digest, and its manifest lists no `packages`. What a
-    template or an object that refers to it then holds is NAM-009 and PKG-005. The controller
-    applies the requirements of the core package, `bound.v1` and `shared-host.v1`, itself and
-    is sent none, under CTR-005, so a request for an operation of the core package that
-    carries a filter reports unavailable under ACC-015. Its items list no operation of a
-    provider capability: the controller's own runner, machine provider and fetching serve under
-    MCH-020 without being selected as an implementation, and no controller serves `get-secret.v1`,
-    under SEC-020.
+    An item of any other package that states neither is rejected by `implementation-item.v1`,
+    under SUB-005. The core package is built into the controller under NAM-020, so it has no
+    archive and no digest, and its manifest lists no `packages`. What a template or an object
+    that refers to it then holds is NAM-009 and PKG-005. The controller applies the requirements
+    of the core package, `bound.v1` and `shared-host.v1`, itself and is sent none, under
+    CTR-005, so a request for an operation of the core package that carries a filter reports
+    unavailable under ACC-015. Its items list no operation of a provider capability: the
+    controller's own runner, machine provider and fetching serve under MCH-020 without being
+    selected as an implementation, and no controller serves `get-secret.v1`, under SEC-020.
 
 - id: MAN-013
   layer: language
@@ -294,9 +279,10 @@
     A package's archive is read.
   then: >-
     The manifest lies at the root of the archive, with no directory around it, and the
-    package's documents lie beside it, as MAN-011 states. For each pair that the `platforms`
-    of an implementation item of its manifest lists, it holds that pair's program, at the
-    path MAN-010 gives, as a regular file whose owner may execute it.
+    package's documents lie beside it, as MAN-011 states. For each implementation item of its
+    manifest whose program is a relative path, and each pair that a Type of the package that
+    selects the item lists under `machine` (CTR-017), it holds that pair's program, at the path
+    MAN-010 gives, as a regular file whose owner may execute it.
   observable: >-
     An archive whose root holds no manifest, or holds one only inside a directory, is rejected
     when the package is installed, with a diagnostic naming the archive. Unpacking the archive
@@ -304,7 +290,7 @@
     that lacks one is rejected when the package is installed, with a diagnostic naming the
     item, the pair and the path. The digest of PKG-004, taken over the archive as distributed
     (PKG-022), fixes every such program, so one address and version has one digest whichever
-    node runs it (PKG-025). What the archive file itself must be is PKG-022, and which reason
+    Machine runs it (PKG-025). What the archive file itself must be is PKG-022, and which reason
     the installation reports is PKG-023.
 
 - id: MAN-014

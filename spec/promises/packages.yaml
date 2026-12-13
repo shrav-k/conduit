@@ -154,23 +154,21 @@
     A package's manifest lists its `implementations`.
   then: >-
     Each has a name, which is an export, and states `implements`, the operations it implements,
-    and how it is reached, which is exactly one of `command`, `package` and `remote`. It may
-    state `nodeSelector`, a label selector, and `supports`, the requirements it can apply as
-    filters. A `package` item's Package is pinned to one artifact, under MAN-010. A `command` or
-    `package` item may state `environment`, a `package` item `packageArguments`, and a `remote`
-    item `headers`, each giving the places in the object's configuration that supply values.
-    An item that leaves out `supports` supports no requirement, and one that leaves out
-    `nodeSelector` contributes no labels to the selector. Where it states `platforms`, its
-    platform pairs still apply under MCH-004.
+    and how it is reached, which is exactly one of `command` and `package`. It may state
+    `supports`, the requirements it can apply as filters. A `package` item's Package is pinned
+    to one artifact, under MAN-010. A `command` or `package` item may state `environment`, and a
+    `package` item `packageArguments`, each giving the places in the object's configuration that
+    supply values. An item that leaves out `supports` supports no requirement. It states no
+    platforms: the Machines it can serve follow from the `machine` of the Types that select it
+    (CTR-017).
   observable: >-
-    Whether an implementation implements an operation, supports a filter or can run on a node is
-    answered from the manifest, without starting it: the last by matching its `nodeSelector`,
-    with its type's, against the labels of the node, and matching its `platforms` where
-    stated, under MCH-004. The keys of an item and their values are MAN-009 and MAN-010, and
-    which places a pointer may name is MAN-017. Which kinds of `package` a runtime provider
-    can run is part of its contract, under INST-003. The
-    one implementation that is reached by none of the three is the controller itself, in the core
-    package's own manifest, under MAN-012.
+    Whether an implementation implements an operation, supports a filter or can run on a Machine
+    is answered from the manifest and those Types, without starting it: the last by their
+    `machine`, among whose kinds and platforms the Machine's must be (CTR-017, MCH-004). The
+    keys of an item and their values are MAN-009 and MAN-010, and which places a pointer may
+    name is MAN-017. Which kinds of `package` a runtime provider can run is part of its
+    contract, under INST-003. The one implementation that is reached by neither of the two is
+    the controller itself, in the core package's own manifest, under MAN-012.
 
 - id: PKG-020
   layer: language

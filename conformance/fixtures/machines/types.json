@@ -1,0 +1,107 @@
+[
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Operation",
+    "metadata": {
+      "name": "ledger.read.v1"
+    },
+    "spec": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "entry": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "entry"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Capability",
+    "metadata": {
+      "name": "ledger.v1"
+    },
+    "spec": {
+      "operations": [
+        "#ledger.read.v1"
+      ]
+    }
+  },
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Type",
+    "metadata": {
+      "name": "ledger-store.v1"
+    },
+    "spec": {
+      "family": "Resource",
+      "machine": {
+        "kinds": [
+          "computer",
+          "container-host"
+        ]
+      },
+      "protocols": {
+        "mcp": {}
+      },
+      "offers": [
+        "#ledger.v1"
+      ],
+      "implementation": {
+        "#ledger.read.v1": "#ledger-server"
+      }
+    }
+  },
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Type",
+    "metadata": {
+      "name": "lab-computer.v1"
+    },
+    "spec": {
+      "family": "Machine",
+      "kind": "computer",
+      "platforms": [
+        "darwin/arm64",
+        "linux/arm64"
+      ],
+      "isolation": "none"
+    }
+  },
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Type",
+    "metadata": {
+      "name": "lab-containers.v1"
+    },
+    "spec": {
+      "family": "Machine",
+      "kind": "container-host",
+      "platforms": [
+        "linux/arm64"
+      ],
+      "isolation": "container"
+    }
+  },
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Type",
+    "metadata": {
+      "name": "lab-vm.v1"
+    },
+    "spec": {
+      "family": "Machine",
+      "kind": "vm",
+      "platforms": [
+        "linux/arm64"
+      ],
+      "isolation": "vm"
+    }
+  }
+]

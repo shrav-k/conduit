@@ -29,6 +29,31 @@
       "id": "ENR-012",
       "kind": "unbuilt",
       "reason": "Enrollment, from joining and admitting a machine to refusing and removing one, is built at the network stage, and its case comes with it."
+    },
+    {
+      "id": "MCH-029",
+      "kind": "unbuilt",
+      "reason": "The epoch's rise at the first start on an imported store is unbuilt; it comes with export and import and their cross-store move test, and its case with them."
+    },
+    {
+      "id": "MCH-030",
+      "kind": "unbuilt",
+      "reason": "The store marker's system and moved mark, and the refusal to open a moved or foreign store, are unbuilt; the refusal comes before the core runs and the runner restores state, never a store file, so its case comes with export and import."
+    },
+    {
+      "id": "MCH-032",
+      "kind": "unbuilt",
+      "reason": "`disconnected` on a missed heartbeat is unbuilt; no case input supplies a Machine other than the controller's or a role's heartbeat until the standalone machine role, and its case comes with it."
+    },
+    {
+      "id": "MCH-034",
+      "kind": "unbuilt",
+      "reason": "A close carried to a `disconnected` machine role is unbuilt; it needs a standalone machine role that the controller cannot reach, and its case comes with it."
+    },
+    {
+      "id": "MCH-035",
+      "kind": "unbuilt",
+      "reason": "A machine role's return, with its key, platform and epoch checked and its Instances reconciled by ID, is unbuilt; it needs a standalone machine role, and its case comes with it."
     }
   ]
 }

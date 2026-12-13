@@ -2,13 +2,13 @@
   "promises": [
     {
       "id": "INST-001",
-      "kind": "uncased",
-      "reason": "Its cases were retired by V-03a: s1-whole, setup-base, setup-pool-entry, setup-review-relative-provider, setup-review-retire-before-run, setup-run-channels, setup-run-failed, setup-run-partial, setup-run-unknown, setup-run-unknown-run, setup-run-v2."
+      "kind": "unbuilt",
+      "reason": "V-05 rewrote it for Instances: `start-instance.v1`, with the new Instance's ID and the sender's Conduit to the Machine checked, is unbuilt; the build starts a run, not an Instance. Its case comes with the Instance."
     },
     {
       "id": "INST-002",
-      "kind": "uncased",
-      "reason": "Its cases were retired by V-03a: change-retirement-hook-failed."
+      "kind": "unbuilt",
+      "reason": "V-05 rewrote it for Instances: `stop-instance.v1` and the end cause `retired` are unbuilt; the build stops a run, not an Instance. Its case comes with the Instance."
     },
     {
       "id": "INST-003",
@@ -31,19 +31,14 @@
       "reason": "No case cited it before V-03a, and no reason in the retired S1 inventory or code `ruleId` shows it built; build it or show it built, and write a case of its `then`."
     },
     {
-      "id": "INST-007",
-      "kind": "uncased",
-      "reason": "Its cases were retired by V-03a: secret-reads-provider-restart."
-    },
-    {
       "id": "INST-008",
       "kind": "unbuilt",
       "reason": "No case cited it before V-03a, and no reason in the retired S1 inventory or code `ruleId` shows it built; build it or show it built, and write a case of its `then`."
     },
     {
       "id": "INST-009",
-      "kind": "uncased",
-      "reason": "No case cited it before V-03a, though code cites it as a `ruleId`; a case of its `then` is owed."
+      "kind": "unbuilt",
+      "reason": "V-05 rewrote it for Instances: the home is built only as the controller's own runner's state directory; a container host's volume, and one home kept across an object's Instances, are unbuilt. Its case comes with the Instance."
     },
     {
       "id": "INST-010",
@@ -53,7 +48,7 @@
     {
       "id": "INST-011",
       "kind": "unbuilt",
-      "reason": "Inspection reports mediated in the records implementation; real routes around the controller and runtime confinement have no core-only proof. The owing order must report mediated and inventory those routes."
+      "reason": "Inspection reports `mediated` in the records implementation; real routes around the controller and runtime confinement have no core-only proof. The owing order must report native, isolated or shared, and inventory those routes."
     },
     {
       "id": "LIF-005",

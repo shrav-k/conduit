@@ -1,0 +1,26 @@
+{
+  "cases": [
+    {
+      "id": "machines-epoch-at-first-start",
+      "case": "conventions/machines/epoch-at-first-start/case.yaml",
+      "promises": [
+        "MCH-036",
+        "FST-007"
+      ]
+    },
+    {
+      "id": "machines-guest-follows-host",
+      "case": "conventions/machines/guest-follows-host/case.yaml",
+      "promises": [
+        "MCH-025"
+      ]
+    },
+    {
+      "id": "machines-registered-not-ready",
+      "case": "conventions/machines/registered-not-ready/case.yaml",
+      "promises": [
+        "MCH-023"
+      ]
+    }
+  ]
+}

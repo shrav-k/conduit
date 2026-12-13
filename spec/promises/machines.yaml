@@ -1,81 +1,69 @@
-# Machines: placement, enrollment, admission, labels, the machine provider and the controller's own runner.
+# Machines: what a Machine is, how one is declared and admitted, the tree of hosts and guests,
+# what a Machine's provider reports, what is placed on a Machine, what happens when a Machine
+# cannot be reached or is declared lost, the lease and the epoch.
 # Standing: draft specification; see spec/README.md for status and coverage.
+# Standards: platforms are `os/arch` pairs as OCI image indexes write them; evidence items are
+# the core schema `evidence-item.v1`.
+# Reading note: in v0 the machine role of the controller's Machine runs inside the controller's
+# process (INST-007).
+# Open issue: PLC-008, PLC-024 and PLC-026 in `placement.yaml`, the rest of `placement.yaml`,
+# `enrollment.yaml` and `providers.yaml`, and FST-001, FST-005 and FST-006 in `first-start.yaml`
+# still state nodes, enrollment or runs. Where one disagrees with an MCH or INST promise
+# (MCH-006, MCH-007, MCH-011, MCH-018 and MCH-023 among them), it describes the build until its
+# code order deletes it.
 # This file carries no change narrative; the reasons are in the records listed in spec/README.md, 'Where the reasons are'.
 
 - id: MCH-001
   layer: language
   level: must
   when: >-
-    An Agent or a Resource is instantiated.
+    An Agent or Resource object is made.
   then: >-
-    It has exactly one placement, which is a node. The object holds it in the resolved
-    form of OBJ-009, with the node's ID.
+    Where its Type states a map under `machine` (CTR-017), the object names exactly one Machine
+    in its `machine:`. Where its Type states `machine: none`, the object names none. A document
+    that breaks either rule is rejected. The controller never picks a Machine for an object.
+    Registering an object that names a Machine also needs the registrant's open Conduit to that
+    Machine.
   observable: >-
-    Inspecting the object shows one placement. A document that gives two, or a
-    placement that is not a node, is rejected.
+    Resolving returns a diagnostic naming the object, its Type's `machine:` and the Machine
+    named, or that none was named. Inspecting the object shows its one Machine, in the resolved
+    form of OBJ-009, or none.
 
 - id: MCH-002
   layer: language
   level: must
   when: >-
-    A template is registered that gives a placement or a `runtime`: in an entry that writes
-    `placement` or `runtime`, or as the `default` of an input whose destination is an entry's
-    `placement` or `runtime`.
+    A template is registered that writes `machine:`, or that declares an input whose `default`
+    would supply an object's `machine:`.
   then: >-
-    The template is rejected. A placement and a `runtime` are given only when an object is
-    instantiated.
+    The template is rejected. Only an object names its Machine.
   observable: >-
-    Resolving returns a diagnostic naming the entry or the input. An object names its runtime
-    provider as it names its placement, under PRV-006, so no template supplies either. A
-    template may refer to a node in any other way, such as among the `targets` of a bound or
-    in a place of `config` that a reference schema governs. A node offers no capability,
-    under PLC-008, so no Conduit to one is instantiated, under CON-021.
+    Resolving returns a diagnostic naming the template and the place.
 
 - id: MCH-003
   layer: language
   level: must
   when: >-
-    An object document for an Interface, a Pool, a Fleet or a Conduit gives a placement.
+    A document for an Interface, a Pool, a Fleet, a Conduit or a Machine writes `machine:`.
   then: >-
     The document is rejected.
   observable: >-
-    Resolving returns a diagnostic naming the document and the placement field.
+    Resolving returns a diagnostic naming the document and the field.
 
 - id: MCH-004
   layer: language
   level: must
   when: >-
-    An Agent or a Resource would be instantiated with a placement, and the labels fixed for
-    that node under ENR-010 do not hold each label of the object's label selector with the
-    value it gives. Where an item that is run is selected for the object, that selector is
-    the union of the `nodeSelector` that the object's type and each implementation item
-    selected for it state and, where the object names no `runtime`, the label
-    `kubernetes.io/hostname` with the value that `local`'s status holds. Where no item that is
-    run is selected for it, the selector is empty, since nothing of the object runs. Or,
-    where an item that is run and is selected for the object states `platforms`, the fixed
-    `kubernetes.io/os` and `kubernetes.io/arch` of the node are not one of its pairs.
+    An Agent or Resource object would be made naming a Machine whose kind is not among its
+    Type's `machine.kinds`, or, where its Type lists `machine.platforms`, whose declared
+    `platform` is not one of them.
   then: >-
-    The object is not instantiated.
+    The object is not made. Platforms are compared as exact `os/arch` pairs, and a Machine that
+    declares no platform matches no listed platform. The check reads the documents, never the
+    Machine, and is made when the object is made and not again.
   observable: >-
-    Resolving returns a diagnostic naming the label, the node and which of the type, the item
-    or the controller's own runner gives the label, before any effect. For `platforms`, the
-    diagnostic names the item, the node's pair and the listed pairs; a node that lacks either
-    label matches none. The pairs are no selector: `linux/amd64` and `darwin/arm64` admit
-    neither `linux/arm64` nor `darwin/amd64`. A label that is absent from the node's fixed labels
-    does not match. PLC-025 keeps the type and the
-    items from naming one label with two values; where the type or an item names
-    `kubernetes.io/hostname` with another value for an object that runs on the controller's own
-    runner, no node matches. The label of the controller's own runner is added as Kubernetes
-    merges the `scheduling.nodeSelector` of a Pod's RuntimeClass into the Pod's own, because
-    that runner runs only on the machine that `local` represents, under MCH-020 and PRV-006. An
-    object with no item that is run, such as one reached only by `remote`, gets no such label,
-    and its type's and items' `nodeSelector` are not checked, as round 5's V6 settled.
-    The selector is decided from the documents and the labels that the node's status holds
-    under PLC-026, without reaching the machine, when the object is instantiated and not
-    again: a later report of other labels changes neither the node's labels nor an object
-    placed on it (ENR-010). A
-    placement that the machine provider chose under PRV-015 is checked in the same way, and the
-    provider is given this selector.
+    Resolving returns a diagnostic naming the object, the Machine, its kind or platform, and the
+    Type's list, before any effect.
 
 - id: MCH-005
   layer: language
@@ -83,463 +71,460 @@
   when: >-
     An object exists.
   then: >-
-    Its placement is changed.
+    Its Machine is changed.
   observable: >-
-    No operation changes the placement of an existing object. Running it elsewhere means
-    instantiating another object.
+    No operation changes the Machine of an existing object.
 
 - id: MCH-006
   layer: convention
   level: must
   when: >-
-    An actor asks to retire or to unregister a node that has other objects placed on it
-    that exist, retired or not.
+    An actor asks to retire or unregister a Machine on which another object is placed, retired
+    or not, or that is the host of another Machine.
   then: >-
-    The request is not dispatched and reports conflict. Only the declare-lost operation, which
-    is reserved to the root Interface, and a report of the machine provider that the node's
-    machine is gone, under PLC-024, retire a node that still has objects.
+    The request is not dispatched and reports conflict. Every object whose `machine:` names the
+    Machine counts, a retired one included, until it is removed or unregistered, and so does
+    every guest that names it as `host:`. Only root's declaring the Machine lost (MCH-007)
+    retires a Machine that still has objects placed on it or guests.
   observable: >-
-    The node and its objects still exist, in the states they had. Every object that
-    exists and whose placement is the node counts, a retired one included, whatever its
-    shutdown reports: a retired object keeps its placement until it is removed or
-    unregistered. So a node is retired by a request only once every other object placed on
-    it has been removed or unregistered, and no object whose shutdown is pending or unknown is
-    left on a node that a request retired.
+    The Machine, its guests and its objects keep the states they had. The diagnostic names each
+    object and guest that counts.
 
 - id: MCH-007
   layer: convention
   level: must
   when: >-
-    The root Interface declares a node lost.
+    Root declares a Machine lost.
   then: >-
-    The node and every object placed on it are retired. The status of each reports its
-    shutdown as unknown, and states that it could not be confirmed because the node was
-    declared lost. The shutdown of an object for which no setup was ever dispatched is
-    confirmed, as LIF-025 states, and the object is removed, under LIF-035. A node's setup
-    under PLC-026 counts as dispatched even though its parts dispatch nothing: a node set up
-    before the declaration is retired with shutdown unknown and its fixed labels in status,
-    and may be unregistered as MCH-006 permits; a node whose setup was never dispatched,
-    and every object on it whose setup MCH-009 held back, is under LIF-025. A node that a
-    request has already retired is declared lost in the same way. A request to declare lost a
-    node that was already declared lost changes nothing and has the outcome succeeded.
+    The Machine, its guests and theirs in turn, and every object placed on any of them are
+    retired, and each of their Instances that has not ended becomes `lost`. The status of each
+    states that its shutdown could not be confirmed because the Machine was declared lost. The
+    declaration takes effect at once, dispatches nothing and asks for no stop; a second one for
+    the same Machine changes nothing and succeeds. It is a person-only act, confirmed by an
+    enrolled confirmer key: root's helper is refused, and the record names the admitted client
+    that asked and the confirmer that signed.
   observable: >-
-    One of them whose shutdown is unknown is removed by a request to unregister it, under
-    LIF-017, with no reconciliation, and that request asks its runtime provider for the stop
-    once more, under LIF-036; one whose shutdown is confirmed is removed under LIF-035. The
-    Conduits of which any of them was an end are closed under CON-008. The declaration asks
-    for no stop: a run left on a machine that comes back is asked to stop only by a further
-    retirement, under MCH-012 and INST-002, or by the request to unregister, under LIF-036. The
-    declaration takes effect at once and dispatches nothing, so REV-012 does not hold it back
-    where a setup, a retirement or a change of an object placed there is in progress: the
-    parts already dispatched end as they end, and no later part begins, under LIF-044. LIF-015
-    lists the request among those that a retired object takes: a node that a request
-    retired, and whose own shutdown is not confirmed, is declared lost and can then be
-    unregistered. A second request for one node succeeds because the effect that
-    `declare-lost.v1` describes has occurred. The controller declares a node lost in the same way
-    where the machine provider reports its machine gone, under PLC-024. If the provider still
-    reports its machine other than gone, ENR-012 raises a machine-removal question at root;
-    declaring lost removes nothing at the provider.
+    ACC-032 refuses any other actor first. Inspecting each Machine and object so retired shows
+    that statement in its status.
 
 - id: MCH-008
   layer: language
   level: must
   when: >-
-    An Agent or a Resource would be instantiated with a placement that is a retired node.
+    An Agent or Resource object would be made naming a retired Machine.
   then: >-
-    The object is not instantiated.
+    The object is not made. One naming a Machine that is registered and not yet ready is made.
   observable: >-
-    Resolving returns a diagnostic naming the node and stating that it is retired. A
-    node that is registered and not yet ready is accepted as a placement, and MCH-009 says
-    what a request to set up the object then reports.
-
-
+    Resolving returns a diagnostic naming the Machine and stating that it is retired.
 
 - id: MCH-009
   layer: convention
   level: must
   when: >-
-    An actor asks to set up an object, other than the node itself, whose node is in
-    the state registered and so is not ready.
+    An actor asks to set up an object whose Machine is not ready.
   then: >-
     The request is not dispatched, and reports unavailable.
   observable: >-
-    The object is in the state it had, and no implementation receives a call for its setup.
-    Once the node is ready, a request to set up the object is decided as any other.
-
-
+    The object keeps the state it had, no provider call is made for it, and no Instance is made.
+    The diagnostic names the Machine and why it is not ready: not yet admitted, its host not
+    ready (MCH-025), its reported platform or runtime identity not the admitted one (MCH-021,
+    MCH-026).
 
 - id: MCH-010
   layer: convention
   level: must not
   when: >-
-    An object holds a value that is tied to a node: one that has its meaning only at that
-    node, such as an absolute path.
+    An object holds a value tied to its Machine: one that has its meaning only on that Machine,
+    such as an absolute path.
   then: >-
-    The value is interpreted anywhere other than by the object's implementation at the
-    object's placement.
+    The value is interpreted anywhere other than by the object's own program, or its Machine's
+    provider, on that Machine.
   observable: >-
-    The controller stores the value and passes it on as it was written, and never opens it, expands
-    it or checks it against the machine the controller itself runs on or against any other node.
-    An absolute path in the configuration of a Resource means that path on the machine of the
-    Resource's node. That the controller joins no base to a relative path is TPL-118.
-
-
+    The controller stores the value and passes it on as it was written, and never opens it,
+    expands it or checks it against the controller's own Machine or any other.
 
 - id: MCH-011
   layer: convention
   level: must
   when: >-
-    A machine other than the one that `local` represents is reported unreachable by the
-    machine provider, or, while a node represents it, is omitted from the provider's latest
-    report or no report has been received since the controller last started, and a request, or a
-    setup hook or retire hook, would be dispatched to the implementation of an object placed
-    on the node that represents that machine, other than a read of a secret that INST-007 makes
-    to run the machine provider again, or the controller would ask that object's runtime provider
-    for its run or its stop, other than the stop that a request to unregister the object asks
-    for under LIF-036.
+    A Machine other than the controller's is reported not reachable by its provider, or is
+    `disconnected` (MCH-032), and a request, a setup or a retirement would be dispatched to an
+    object placed on it, or an Instance would be started or stopped there, other than the stop
+    that a request to unregister an object asks for (LIF-036).
   then: >-
-    It is not dispatched, or not asked for, and reports unavailable, and no secret is read for a
-    run that is not asked for. Nothing is retired because a machine is unreachable or omitted.
+    It is not dispatched, and reports unavailable, and the Instances there read `unknown` at the
+    controller. The stop that unregistering an object asks for is still asked for. Nothing is
+    retired because a Machine cannot be reached, or because its provider reports it gone.
   observable: >-
-    In a setup or a retirement, the part that would ask for the run or the stop reports
-    unavailable, as INST-001 and INST-002 have it report where the runtime provider is not
-    ready. The object keeps its lifecycle state, under LIF-010, and what cannot be observed
-    of it is reported as unknown, under OBS-003. Its Conduits stay open, under CON-007. Once
-    the provider reports the machine reachable again, a request to the object is decided as
-    any other. A machine that sleeps, or whose network is cut, so loses no object: only a
-    machine reported gone retires, under PLC-024. A machine that a report omits counts as
-    reported unreachable until a report gives it a state, as Kubernetes sets a Node's
-    condition `Ready` to `Unknown` once its kubelet stops reporting; where no report arrives
-    within the time that DL5 of the implementation-defined list gives, every machine but the
-    one that `local` represents counts as omitted. How often the controller asks the machine
-    provider is DL5 too; after the controller restarts, it runs the machine provider again to ask
-    for its next report, under INST-007, rather than wait for an actor to set it up; a report
-    received before the controller last started counts for nothing, so until the first report
-    after it every machine but the one that `local` represents counts as omitted. A read of a
-    secret that the machine provider's run needs is dispatched all the same, wherever its
-    secret Resource is placed: that provider's report is what gives a machine a state again,
-    so holding the read back would keep every machine but that one omitted after every
-    restart. Where the read cannot reach its machine, it does not succeed, and the report
-    counts as not received, under INST-007. A report that the machine that `local` represents
-    is unreachable, or that omits it, makes nothing unavailable: the controller runs on that
-    machine, and `management` and `access` are placed there at first start, and every provider
-    other than a secret Resource under MCH-019. Where the actor is not permitted, OPS-023
-    gives refused first. A report that gives a node's hostname under another machine id, its
-    id under another hostname, or comes from another provider Resource does not represent that
-    node: it counts as omitted and gets a condition naming the mismatch (PLC-026). Only a
-    matching triple can report that node reachable again.
+    Inspecting the object shows the lifecycle state it had.
 
 - id: MCH-012
   layer: convention
   level: must
   when: >-
-    A retirement of an object whose node was declared lost, under MCH-007 or PLC-024, would
-    dispatch the object's retire hook or ask for its run to serve that hook, under LIF-046.
+    A retirement of an object whose Machine was declared lost would dispatch the object's retire
+    hook, start an Instance to serve that hook, or read a secret for one.
   then: >-
-    Neither is done: the hook is not dispatched, no run is asked for and no secret is read for
-    one, and the part of the hook reports unavailable.
+    None of them is done, and the hook's part reports unavailable. The stop is still asked for
+    (INST-002).
   observable: >-
-    A node declared lost is retired, and a retired node represents no machine, under
-    PLC-026, so there is no machine on which to run the item, under INST-004, or to give in
-    `machine`, under INST-001; and the Conduits of which the object is the consumer were
-    closed when the node was declared lost, under CON-008. As where the machine is reported
-    unreachable, under MCH-011, nothing is dispatched to it, and this holds for a hook whose
-    implementation is a `remote` item too, since the object's node decides. The stop is
-    asked for all the same, under LIF-043 and INST-002. A retirement in which this holds does not
-    succeed, under OPS-022: the object's shutdown stays unknown, under LIF-024. A machine that
-    comes back is given a new node, under PLC-026, and the object's placement never
-    changes, under MCH-005, so the hook is never dispatched. As an object with a finalizer stays
-    terminating, and removing the finalizer by hand asserts that its work is accomplished in
-    another way, a request to unregister the object is that assertion: it asks the object's
-    runtime provider for the stop once more, under LIF-036, and removes the object, under
-    LIF-017. A retirement in which no hook is to be dispatched, because the template selects
-    none or the hook succeeded before, succeeds once the stop has succeeded, and the object is
-    then removed, under LIF-035.
+    A retirement in which this holds does not succeed (OPS-022), and the object's shutdown stays
+    unknown (LIF-024).
 
 - id: MCH-013
   layer: convention
   level: must
   when: >-
-    The root Interface asks enroll-machine.v1 to open an enrollment.
+    Root asks for a join line for a registered Machine of kind `computer` or `vm` that is not
+    admitted and not retired.
   then: >-
-    Within that invocation the controller allocates an enrollment ID and calls enroll.v1 of the
-    machine provider in force, with that ID, labels, expires, require and headless. Once the
-    call succeeds and its declared evidence kinds meet the checks below, one enrollment is
-    open and one pending action of kind enrollment is raised at root (MCH-022). The enrollment
-    holds its ID, provider Resource's ID, labels, expiry, require, headless and
-    acceptWeakerCheck. Omitted labels and require mean empty collections, and omitted
-    headless and acceptWeakerCheck mean false; these are no schema defaults. Its expiry
-    is no later than the provider's action's expiry or the
-    requested expires. The result gives only enrollment and pendingAction, their two IDs.
+    The controller makes one single-use join token naming that Machine, lapsing at an expiry no
+    later than DL5's longest; when it lapses, nothing is dispatched, removed or retried. The
+    result gives one join line holding that token, the controller's identity, the hash of the
+    system's CA, the controller's endpoints in order, and the digest of the `conduitd` package
+    for the Machine's declared platform. Issuing the token is a person-only act, confirmed by an
+    enrolled confirmer key: root's helper is refused.
   observable: >-
-    ACC-032 refuses any other actor first. A reserved label key, an expires that is past or
-    beyond DL5's maximum, or acceptWeakerCheck without headless reports invalid, naming the
-    input under this rule. Reserved keys are os, arch and kubernetes.io/hostname, and every
-    key under kubernetes.io/ or k8s.io/. require accepts only attestation. With no registered
-    machine provider that is not retired, or one that is not ready, the request reports
-    unavailable, naming the missing or unready provider (MCH-020). The declared kinds must
-    include fingerprint for an enrollment that is not headless; fingerprint and attestation
-    for headless without acceptWeakerCheck; and at least one of fingerprint or attestation
-    for headless with acceptWeakerCheck. require: [attestation] adds attestation in every
-    case. If these checks fail, the invocation ends failed with a diagnostic naming this rule
-    and the missing kinds, including the alternatives where neither minimum kind is declared.
-    No action is shown, no pending action is raised and no enrollment stays open. A provider
-    call that does not succeed likewise leaves no open enrollment. No input lowers MCH-016's
-    minimum. The weaker-check flag is recorded on the enrollment and with its answer; the
-    person's named flag is --accept-weaker-check. IFC-049 governs returning the two IDs when
-    a secret-free URL is relayed; no subsequent client answer opens or closes the enrollment.
+    ACC-032 refuses any other actor first. A Machine that is admitted, retired, or of a kind
+    that does not join reports conflict, naming this rule.
 
 - id: MCH-014
   layer: interface
   level: must not
   when: >-
-    The controller holds the action returned by enroll.v1.
+    The controller holds a join token, or the join line that carries it.
   then: >-
-    Any part of it appears in a record, result, inspection, observation, diagnostic or _meta,
-    whatever the provider's type states under records; or an elicitation message holds any
-    part of the join action.
+    Any part of the token appears in a record, an inspection, a diagnostic, `_meta`, an
+    elicitation, anything an Agent receives, or any result other than the one that answers
+    root's request for the line.
   observable: >-
-    A command action, and any action that carries a secret, is given only by the evidence
-    read, to an admitted client of root (PND-017), which is none of the places above. Only
-    a secret-free url satisfying IFC-049 may be relayed as URL elicitation, outside tool
-    content and structuredContent. The evidence read gives the join action only while the
-    enrollment is open, unexpired and no machine has joined. A join replaces it with
-    MCH-015's machine evidence. An action listed through a tool gives its ID, kind,
-    subject, expiry and state, never its join action or pending machine's evidence
-    (MCH-022). A request without URL elicitation capability gets the two IDs at once, with
-    no -32021; its action is given only by the evidence read. Actions are held only until
-    that join, answer or expiry (PND-004).
+    The record of that request names the Machine and the token's expiry, never the token. A
+    diagnostic about a join names the Machine and the cause, never the token.
 
 - id: MCH-015
   layer: convention
   level: must
   when: >-
-    list-machines.v1 reports a machine pending.
+    A computer joins: its `conduitd` dials the controller with a join token that names a
+    registered Machine that is not admitted, and the token has neither lapsed nor been spent.
   then: >-
-    No node represents it and the provider places no object on it. If its enrollment
-    names an open, unexpired enrollment of this provider, the controller attaches the machine
-    to that enrollment's pending action. The evidence read then gives, for the action,
-    hostname, id, labels, evidence and each admission check that does not hold (MCH-017),
-    and no longer the join action (PND-017). Otherwise one action of kind machine is
-    raised at root for that machine, saying why it cannot be admitted. A pending machine
-    is neither a template or object nor a subject.
+    The token is spent, and the Machine awaits admission: the admission action is raised at root
+    (MCH-022). Nothing starts on the Machine and nothing is granted until root admits it. Root
+    may refuse it instead, a person-only act, confirmed by an enrolled confirmer key: root's
+    helper is refused. The action is then answered refused, and nothing is removed or retried by
+    itself.
   observable: >-
-    Two machines attributed to one enrollment are both shown and neither is admissible. A
-    repeated report of the same pending machine raises no duplicate unanswered action.
-    Evidence is given only by the evidence read, never in tool results or notifications
-    (MCH-022, PND-017). Nothing is granted by the join (ENR-011). Only a new enrollment
-    and admission may make a node after refusal, expiry or retirement of its earlier node.
+    A join with a spent or lapsed token, or one naming another Machine, is refused, naming this
+    rule, and changes nothing.
 
 - id: MCH-016
   layer: language
   level: must
   when: >-
-    A machine provider reports evidence for enrollment.
+    A joining computer, or a guest's provider, gives evidence for admission.
   then: >-
-    It is a list of evidence-item.v1 items, each with kind, value, where and proves, all
-    required (PND-004). fingerprint is derived from the machine's key and has a string
-    value of 6 to 8 characters, the same on the machine and in the evidence read, which
-    gives the value exactly as the provider reported it (PND-017). attestation is a
-    platform or hardware statement that the provider verified. code is for one
-    transaction, such as a device-flow user code, and is not derived from a key. fact is
-    something the machine reports about itself.
+    It is a list of `evidence-item.v1` items, each with `kind`, `value`, `where` and `proves`
+    (PND-004); `where` says where on the Machine root finds the item. A `fingerprint` is derived
+    from the key the Machine made when it joined: a string of 6 to 8 characters, the same on the
+    Machine and in the evidence read, which gives it exactly as it was reported (PND-017). No
+    model's turn supplies evidence. A `code`, or a fact the Machine reports about itself, never
+    admits a Machine.
   observable: >-
-    At least one item must be fingerprint or attestation for admission; code and fact alone
-    never meet the minimum. where says where on the machine the person finds the item, for
-    example a command to read it. Every answer to an action showing evidence records that
-    evidence under PND-012, with disclosure limited by PND-004 and MCH-022. No model's turn
-    supplies evidence. Attestation never replaces MCH-017's fingerprint comparison outside
-    the recorded headless exception.
+    The evidence read shows each item with its `kind`, `value`, `where` and `proves`.
 
 - id: MCH-017
   layer: convention
   level: must
   when: >-
-    The root Interface asks admit-machine.v1 with enrollment and machine, the provider's id.
+    Root asks to admit a computer Machine that joined, giving the fingerprint it typed.
   then: >-
-    The request is dispatched only if all applicable checks hold.
-    (1) The provider in force reports that id pending and attributed to this enrollment.
-    (2) Root opened the enrollment through that provider, its enroll.v1 succeeded, it is
-    open and unexpired, and no other machine has joined by it.
-    (3) The hostname is neither local's, a non-retired node's, nor another pending machine's.
-    (4) The labels are exactly kubernetes.io/hostname, kubernetes.io/os and kubernetes.io/arch
-    plus the enrollment's labels, with their values.
-    (5) The evidence holds at least one fingerprint or attestation.
-    (6) If require includes attestation, or headless is set without acceptWeakerCheck, the
-    evidence holds attestation.
-    (7) Except for headless with acceptWeakerCheck, the provider reports exactly one
-    fingerprint item for this machine.
-    (8) Except for that same exception, the request carries fingerprint. When check 7 holds,
-    it equals that item's value character for character. The controller folds no case and trims
-    nothing. If check 7 fails no comparison is attempted; a supplied, schema-valid input
-    then fails no part of check 8, while a missing input still fails it.
+    The Machine is admitted only if every check holds: (1) it is registered, not admitted and
+    not retired; (2) it joined with a token that named it and was unspent then (MCH-015); (3)
+    the platform it reports is its document's `platform`; (4) the hostname it reports is no
+    other Machine's that is not retired; (5) the typed fingerprint equals the reported one
+    character for character, with no case folded and nothing trimmed. A failed check 5, a
+    missing fingerprint among them, reports invalid, and every other failed check conflict. A
+    Machine on which root can read no fingerprint is admitted only with the weaker check, which
+    root names in the request: check 5 does not apply, and a typed fingerprint is neither
+    compared nor recorded. Admitting is a person-only act, confirmed by an enrolled confirmer
+    key: root's helper is refused.
   observable: >-
-    Any other actor reports refused first (ACC-032). A failed check 8, including a missing
-    fingerprint input, reports invalid; every other failed check reports conflict, including
-    an unknown enrollment or machine in checks 1 and 2, and none or several
-    fingerprint items in check 7. If several checks fail, OPS-023 selects exactly one reason,
-    with invalid before conflict. Each failed check has one diagnostic naming this rule, its
-    check and cause. Diagnostics hold neither fingerprint value, code nor part of a join
-    action. With headless and acceptWeakerCheck, checks 7 and 8 do not apply: an optional
-    fingerprint input is schema-validated but ignored, never compared or recorded. Check 5
-    still applies, and require: [attestation] still requires attestation. Headless without
-    the flag requires both attestation and a typed fingerprint, read where the item's where
-    says, such as over a remote shell. A machine on which the person can read no fingerprint
-    at all is admitted only with --accept-weaker-check, recorded. A failed check dispatches
-    no accept-machine.v1. Where all checks pass but the provider is not ready, the request
-    reports unavailable with a diagnostic naming that cause under this rule. A machine
-    that cannot be admitted can still be refused (ENR-008).
+    ACC-032 refuses any other actor first. Each failed check has one diagnostic naming this
+    rule, the check and its cause, and no diagnostic holds a fingerprint.
 
 - id: MCH-018
   layer: convention
   level: must
   when: >-
-    admit-machine.v1 is dispatched after MCH-017's checks pass.
+    Root's admission of a Machine passes its checks (MCH-017, MCH-026).
   then: >-
-    The controller calls accept-machine.v1 within that invocation. Once it succeeds, the controller
-    registers a node from core node, owned by core, names it under PLC-026 and sets it up.
-    The node represents the triple of provider Resource, machine id and hostname; its labels
-    follow ENR-010. The action is answered admitted and the enrollment closes. The answer's
-    record holds enrollment, machine id, evidence shown, the weaker-check flag and whether
-    the fingerprint was compared or the weaker check accepted. The output node is object.v1.
+    The Machine becomes ready. Admission makes no object, no Conduit and no credential other
+    than, for a computer, a certificate the controller signs for the Machine's key, sent with
+    the endpoints, the epoch and the Machine's `lease`. Root's default Conduit to the Machine
+    was made when it was registered (FLEET-005). The admission action is answered admitted, and
+    its record holds the evidence shown and the check used: `confirmed`, `fingerprint`,
+    `attested` (a cloud's statement about a guest it made) or, for the controller's own Machine,
+    `first-start`, with `weaker: true` where it was weaker; never a typed fingerprint. Another
+    party's machine is never admitted as a Machine.
   observable: >-
-    Registration is part of root's invocation and needs no Conduit to core. No actor
-    registers a node (PLC-028, FST-006). Admission asserts that the person controls the
-    machine; another party's machine is never a node. No Conduit or credential is made
-    (ENR-011); credentials still follow FST-007, DL6, DL13 and IFC-057. A failed accept call
-    makes no node, ends the invocation failed and leaves the action answerable. An unknown
-    accept call likewise makes no node and ends unknown; repeats follow OPS-012, not an
-    implicit retry. A repeat after success follows OPS-009. A refused, closed or expired
-    enrollment reports conflict under MCH-017. No record of a request, result, diagnostic or
-    _meta holds the typed fingerprint. Only the digest of the request's contents that
-    OPS-008 keeps as the invocation's own state, apart from records, covers it for matching
-    repeats under OPS-009 and OPS-010; that digest is the only thing derived from the typed
-    input the controller keeps. Recorded evidence is what the provider reported, not that input.
+    The digest of the request's contents kept for matching repeats (OPS-008) is the only thing
+    kept that derives from the typed fingerprint.
 
 - id: MCH-019
   layer: convention
   level: must
   when: >-
-    A Resource is instantiated whose type offers `runtime-provider.v1`, `machine-provider.v1` or
-    `package-source.v1`.
+    A Machine's provider program is started.
   then: >-
-    Its placement is `local`, whether or not its document gives one, and the controller's own runner
-    runs it. An object document that gives it another placement or any `runtime`, or an input
-    of a Pool's template that supplies either for its entry, makes the document that gives it
-    rejected.
+    It runs as a child process of the machine role of the Machine's host, or, for a Machine with
+    no host that has no machine role of its own, of the controller's Machine, reached over its
+    standard streams. It is never an Instance, never placed by a document, and never started by
+    another provider. The machine role supervises it: it ends when the role stops and is started
+    again when the role starts.
   observable: >-
-    Inspecting such a Resource shows `local` as its placement and no `runtime`. The controller's own
-    runner starts the provider's own server, as the kubelet reaches its container runtime at a
-    socket that its configuration names, so no provider is run by another provider and the
-    machine provider is not asked where to place one. The controller reaches the provider's server
-    over stdio, so no gate stands before it, under IFC-059; that server ends when the controller
-    stops, or the part of it that holds the server under DL17, and the controller runs it again once
-    it has restarted, or that part has stopped, under INST-007. A secret Resource is not among
-    them: it is placed and run as any other Resource is, and where the controller's own runner runs
-    it, its process too is reached over stdio and ends as that server does, and it is run again
-    under INST-007.
+    The controller reaches a provider only by provider calls (IFC-055), which are no requests.
 
 - id: MCH-020
   layer: convention
   level: must
   when: >-
-    No provider of a kind serves: for a run, the object names no `runtime`; for machines, no
-    machine provider exists that is not retired; for a package whose `fetch` has the scheme
-    `https` or `file`, no package-source provider that is not retired claims that scheme.
+    A Machine is of kind `computer`.
   then: >-
-    The controller's own implementation of that capability serves in its place, and keeps every
-    promise that this file makes of a provider of that kind: its own runner runs the object's
-    implementation on the machine the controller runs on, and on no other, and runs a `package` item
-    only where its `transport` is of the `type` `stdio` and its `registryType` is one that DL16
-    states, ending the run of any other failed, under INST-003; its own machine provider reports
-    one machine, the one that `local` represents; and it fetches the archive itself.
+    Its provider is the machine role of `conduitd` on that computer. The role reports the
+    Machine's status and starts the Instance of each object that runs there as a process of the
+    Machine's OS user, so each such Instance is native. The role has no package source of its
+    own, and fetches nothing.
   observable: >-
-    A user who picks no provider gets these. They are part of the controller: no package provides
-    them, they are no Resource, and no Conduit reaches them, so no provider call reaches them.
-    The controller gives its own runner, without a call, what `run.v1` would give, `secrets` and
-    `identity` among it, and that runner delivers them as SEC-025 and IFC-057 have a runtime
-    provider deliver them. It returns no `url`, the one exception to the `url` that `run.v1`
-    requires, and the controller reaches the process it starts over stdio, which reaches no other
-    process, so no gate stands before it, under IFC-059; what it passes to that process of the
-    controller's own environment is INST-006. That process runs as the operating-system user that
-    DL16 states, which is usually the controller's own and can then read what the controller makes its
-    proof with, so an Agent that is not to be trusted that far names a runtime provider that
-    runs it apart, under PRV-006. Asked to run an object whose placement is a node other
-    than `local`, it ends the run failed and runs nothing, under INST-004, and MCH-004 keeps an
-    object that has an item that is run and names no `runtime` from being placed there, so
-    an object placed on another machine runs only where it names, under PRV-006, a runtime
-    provider that runs items there. The controller's own machine provider reports the machine the
-    controller runs on, reachable, under the controller's own hostname, under PLC-026, with the labels
-    of MCH-021, and places every object on `local`. A `fetch` with any other scheme that no
-    provider claims is PKG-023. Its own machine provider enrolls no machine; enroll-machine.v1
-    reports unavailable under MCH-013 until a registered machine provider is ready.
+    Inspecting each such Instance shows it `native` (INST-011).
 
 - id: MCH-021
   layer: convention
   level: must
   when: >-
-    The controller asks the machine provider for its machines with `list-machines.v1`.
+    A Machine's provider reports the Machine's status.
   then: >-
-    The result gives, for each machine, its required, opaque, provider-scoped, stable id under
-    ENR-002; its enrollment where attributed and evidence under MCH-016; its `hostname`, in
-    canonical form, trimmed and lowercased; its `labels`, which hold `kubernetes.io/hostname`,
-    whose value is the hostname, and `kubernetes.io/os` and `kubernetes.io/arch`, whose values
-    are those that Go gives `GOOS` and `GOARCH`; and its `state`, which is `pending`,
-    `reachable`, `unreachable` or `gone`, and `gone` only where the provider knows that the
-    machine no longer exists. It gives no hostname twice and none longer than 63 characters,
-    the most that a label's value holds, and the provider's contract states which name of a
-    machine it reports.
+    The report gives, each with when it was observed and its source (OBS-002), the facts the
+    provider can read: OS and architecture, the runtime and its version, capacity, whether the
+    Machine is reachable, the runtime's own identity where it has one, `providerId` where the
+    provider has its own ID for the Machine (INST-017), and for a computer its `conduitd`
+    version. A Linux system inside another OS reports `linux`. A reported platform other than
+    the Machine document's `platform` leaves the Machine not ready, with a condition naming
+    both. The controller acts only on reachability (MCH-011), the platform and the runtime's
+    identity (MCH-026); every other fact is shown, never acted on. A report that gives one fact
+    twice is not used and counts as not received.
   observable: >-
-    These are the well-known labels of Kubernetes, so `kubernetes.io/os: linux` and
-    `kubernetes.io/arch: arm64` mean on every machine provider what they mean on a
-    Kubernetes Node. For a pending machine its labels are exactly the three descriptive
-    ones plus those its enrollment named, bound by the provider (ENR-002, MCH-017). A
-    node's labels are fixed at admission, or first start for local; a later report changes
-    none and adds a condition where they differ (ENR-010). A Linux environment inside
-    another operating system, such as WSL2 on Windows, reports linux for kubernetes.io/os.
-    A cloud's API that reports a server deleted is such knowledge, and silence is not: a
-    machine that is only cut off may come back with its runs, as Kubernetes warns that
-    deleting a Pod by force on silence can duplicate a Pod that is still running, and what
-    a machine reported gone retires is PLC-024. One that the provider cannot reach is
-    `unreachable`, and one that a report omits counts as unreachable, under MCH-011. A
-    report that gives one hostname or one id twice is not used, and counts as a report not
-    received, under DL5. The controller's own machine provider reports the machine the controller
-    runs on, reachable, under the controller's own hostname, under PLC-026. How often the
-    controller asks is DL5 of the implementation-defined list; what a machine reported
-    unreachable means is MCH-011, and what one reported gone retires is PLC-024. A machine
-    whose canonical name is longer is reported under a name that fits, as its provider's
-    contract states, such as the part before the first dot, which RFC 1035 keeps to 63
-    characters as a DNS label. The controller's own machine provider reports the controller's own
-    hostname, under MCH-020, so a controller whose operating system's hostname is longer is
-    configured with another, under PLC-026 and DL5. A machine joins pending, gets no node
-    until admission, and is never a placement while pending (MCH-015). The provider's
-    evidence reaches only the evidence read and the answer record (MCH-022, PND-017).
+    Inspecting the Machine shows each fact with when it was observed and its source.
 
 - id: MCH-022
   layer: convention
   level: must
   when: >-
-    An enrollment opens, a pending machine is reported without an open enrollment to attach
-    to, or a retired node's machine remains reported (MCH-013, MCH-015, ENR-012).
+    A Machine awaits admission: a guest admitted by confirmation is reported by its provider
+    with its runtime's identity, or a computer has joined (MCH-015).
   then: >-
-    The kind is enrollment, machine or machine-removal respectively. The sole subject of
-    enrollment and machine is the machine provider Resource, owned by core (PRV-013).
-    The sole subject of machine-removal is the node, also owned by core (PLC-026). A
-    pending machine is not a template or object and is no subject. These actions are raised at root
-    alone: core belongs to no scope (PND-001, PND-002). Only the evidence read gives
-    their machine evidence, code, fingerprint or join action, to an admitted client of
-    root, though IFC-049 may also relay a secret-free join URL (PND-017, MCH-014, MCH-015,
-    PND-004).
+    One pending action of kind `admission` is raised at root alone, its sole subject the
+    Machine; a repeated report raises no second unanswered one for the same Machine. It is
+    answered admitted by root's admission (MCH-018), refused by root's refusal (MCH-015), or
+    expired at its expiry; nothing else answers it. Answering it is a person-only act, confirmed
+    by an enrolled confirmer key: root's helper is refused, and the answer's record names the
+    admitted client that gave it and the confirmer that signed it. Answer records hold the
+    evidence shown and the check used, never a typed fingerprint. Only the evidence read gives
+    its evidence (reported name, platform, fingerprint, runtime identity) to an admitted client
+    of root (PND-017, PND-004); a tool lists only its ID, kind, subject, expiry and state.
   observable: >-
-    enrollment is answered admitted by admit-machine.v1, refused by refuse-machine.v1, or
-    expired on expiry. machine is answered refused on removal by refuse-machine.v1, or
-    expired. machine-removal is answered removed by refuse-machine.v1, kept by answer.v1
-    without removal, or expired. A retired provider closes its open enrollments refused
-    (PRV-013). DL19 governs the machine and machine-removal durations; an enrollment action
-    shares MCH-013's expiry, bounded by DL5. Other answers report invalid under PND-009,
-    naming the operation for that kind; already answered actions report conflict under
-    PND-003, after access. Tools list only ID, kind, subject, expiry and state, never a
-    pending machine's evidence, even at root: evidence is an empty list in these kinds'
-    pending-action.v1 wire views. Answer records hold the evidence shown, the
-    weaker-check flag and whether a fingerprint was compared or the weaker check accepted;
-    tool inspection and export withhold this evidence as well (PND-004, MCH-018).
+    Root's pending actions show the action, and the evidence read shows its evidence.
+
+- id: MCH-023
+  layer: language
+  level: must
+  when: >-
+    A Machine document is registered, or first start makes the controller's own Machine
+    (FST-001).
+  then: >-
+    It makes one object of the family Machine, from a Machine Type. A Machine belongs to no Pool
+    or Fleet. It names its host with `host:`, or names none. It starts registered and not ready,
+    and becomes ready only when it is admitted (MCH-018); first start admits the controller's
+    own Machine. Only root registers a Machine (ACC-057). A Machine has no Instance of its own;
+    it holds the Instances of the objects that run on it.
+  observable: >-
+    Inspecting it shows the kind Machine, its Type, its host or none, and its lifecycle state.
+    Its own arguments are OBJ-029's.
+
+- id: MCH-024
+  layer: language
+  level: must
+  when: >-
+    A Machine document names `host:`.
+  then: >-
+    The host is an existing Machine that is not retired, and it is fixed for the guest's life.
+    Following `host:` from any Machine ends at a Machine with no host, never back at itself. A
+    document that names a missing or retired host, or that closes a cycle, is rejected. Machines
+    form a tree rooted at the controller's Machine: a Machine with no host sits directly under
+    it, an edge that is shown and is no control. After the controller moves, the tree re-roots
+    at the new controller's Machine and no Machine document changes. A host drives its guest
+    only through its provider, never through a Conduit.
+  observable: >-
+    Resolving returns a diagnostic naming the Machine and its host, or the cycle.
+
+- id: MCH-025
+  layer: convention
+  level: must
+  when: >-
+    A guest's host is not ready, or is reported not reachable, or is `disconnected`.
+  then: >-
+    The guest counts as not ready, or not reachable, or `disconnected`, in the same way and for
+    as long as its host does.
+  observable: >-
+    The guest's status names its host as the cause.
+
+- id: MCH-026
+  layer: convention
+  level: must
+  when: >-
+    Root admits a guest Machine that its provider reaches only through the guest's host, such as
+    a container host.
+  then: >-
+    The admission is by root's confirmation: the provider reports the runtime's own identity,
+    read from the runtime itself and never taken from a document, root confirms the Machine, and
+    the provider pins that identity. A later report of another identity leaves the Machine not
+    ready for good, with a condition naming both: it is never admitted again, and a request to
+    admit it reports conflict, naming this rule. The runtime now there is a new Machine,
+    admitted under its own document. The record names the check `confirmed`. Admitting is a
+    person-only act, confirmed by an enrolled confirmer key: root's helper is refused.
+  observable: >-
+    ACC-032 refuses any other actor first. The Machine's status shows the pinned identity, or
+    both identities once another is reported.
+
+- id: MCH-027
+  layer: convention
+  level: must
+  when: >-
+    The provider of a Machine whose Type states `isolation` `container` or `vm` (CTR-019)
+    reports its status.
+  then: >-
+    The report lists every workload on the Machine that Conduit did not start, each a neighbor,
+    and every program, or class of program, that can reach the Machine's runtime, each a socket
+    holder. On a guest whose host is native, the programs of the host's OS user that can reach
+    the guest's runtime are socket holders. The controller never adopts a neighbor or a socket
+    holder, and never starts, stops or places a neighbor or grants it anything. An unmarked
+    Machine's neighbors raise no action (MCH-028).
+  observable: >-
+    Inspection of the Machine shows each neighbor and socket holder.
+
+- id: MCH-028
+  layer: convention
+  level: must
+  when: >-
+    A Machine's document marks it as meant to be Conduit's alone (`exclusive: true`).
+  then: >-
+    Root's admission confirms the mark. While its provider lists a neighbor there (MCH-027), one
+    pending action of kind `notice` (PND-001) is raised at root naming the Machine and each
+    neighbor; a repeated report raises no second unanswered one; nothing is refused because of a
+    neighbor.
+  observable: >-
+    Root's pending actions show the notice, naming the Machine and each neighbor listed.
+
+- id: MCH-029
+  layer: convention
+  level: must
+  when: >-
+    The controller starts on a store that already holds an epoch.
+  then: >-
+    The first time it starts on a store imported from another Machine, the epoch rises by one.
+    On any other start on the same store it does not change.
+  observable: >-
+    The epoch is kept in the store and shown in `core`'s status. Each rise is recorded with both
+    epochs.
+
+- id: MCH-030
+  layer: convention
+  level: must
+  when: >-
+    The controller opens a store.
+  then: >-
+    The store's marker names its system and its epoch. Exporting a store writes an archive and
+    marks the store moved; importing the archive on another Machine makes a store whose marker
+    names the same system. A store whose marker names another system, or that is marked moved
+    because it was exported, is not opened, and the controller does not start on it.
+  observable: >-
+    The diagnostic names the marker's system and epoch and why the store was refused.
+
+- id: MCH-031
+  layer: convention
+  level: must
+  when: >-
+    The controller hands a machine role the open Conduits it enforces, with the credentials for
+    its Instances.
+  then: >-
+    It hands them under a lease valid until an absolute time no later than the Machine's `lease`
+    after the lease is issued. Each heartbeat the role sends renews the lease. The role measures
+    it both by that time and on its own clock that counts sleep, and either one ending ends the
+    lease. A lease grants nothing beyond the open Conduits it carries.
+  observable: >-
+    Inspecting the Machine shows when its lease ends. How often heartbeats go, and which clock
+    counts sleep on each OS, are DL5.
+
+- id: MCH-032
+  layer: convention
+  level: must
+  when: >-
+    A machine role misses its heartbeat (DL5) while its lease has not ended.
+  then: >-
+    Its Machine is `disconnected`. Until the lease ends, the role passes only what the held
+    lease allows: no Instance starts there, and no destination is reached that the lease does
+    not hold. A call through an `mcp` Conduit the lease holds still passes where its server can
+    be reached without the controller; a call that changes the system's own objects reports
+    unavailable.
+  observable: >-
+    The Machine's status shows `disconnected` and `reachable: false`.
+
+- id: MCH-033
+  layer: convention
+  level: must
+  when: >-
+    A machine role's lease ends without being renewed.
+  then: >-
+    The role closes every Conduit it enforces, wipes every credential it holds, and ends each
+    Instance it started, cause `lease-ended`, without the controller. Nothing passes there until
+    a new lease is issued.
+  observable: >-
+    Each Instance so ended shows `endCause: lease-ended` (INST-014).
+
+- id: MCH-034
+  layer: convention
+  level: must
+  when: >-
+    A Conduit closes while the machine role that enforces it is `disconnected`.
+  then: >-
+    The close takes effect on that Machine when the role next hears it, and at the latest when
+    the role's lease ends. A role that heard a close keeps it and reports it, and applying a
+    close twice changes nothing. Until the role reports it, inspection shows the close as not
+    yet carried out on that Machine.
+  observable: >-
+    The controller shows the Conduit closed at once (ACC-011).
+
+- id: MCH-035
+  layer: convention
+  level: must
+  when: >-
+    A machine role connects again after its Machine was `disconnected` or not reachable.
+  then: >-
+    The controller renews its lease only once the role presents the Machine's admitted key, the
+    Machine's platform and the current epoch; another key, another platform or a lower epoch is
+    refused, and the Machine stays not ready with a condition naming the cause. The role then
+    reconciles its Instances with the controller's records by Instance ID: an Instance the
+    records do not hold, or hold as `ended` or `lost`, is stopped, and one they hold as neither
+    `ended` nor `lost` that is not found becomes `lost`.
+  observable: >-
+    Each stray stopped, and each Instance found missing, is recorded.
+
+- id: MCH-036
+  layer: interface
+  level: must
+  when: >-
+    The controller sends a machine role an instruction or a lease, or a record is written.
+  then: >-
+    It carries the epoch. Each machine role keeps the highest epoch it has seen on its own disk,
+    and refuses an instruction or a lease that carries a lower one.
+  observable: >-
+    Each refusal is recorded with both epochs.

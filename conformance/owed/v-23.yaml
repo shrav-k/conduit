@@ -1,0 +1,9 @@
+{
+  "promises": [
+    {
+      "id": "INST-019",
+      "kind": "unbuilt",
+      "reason": "The per-Instance egress proxy and the end cause `proxy-exited` are unbuilt; no case input supplies a proxy's end until the `egress` package builds it, and its case comes with it."
+    }
+  ]
+}

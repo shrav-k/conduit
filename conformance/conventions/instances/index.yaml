@@ -1,0 +1,30 @@
+{
+  "cases": [
+    {
+      "id": "instances-restart-ends-instances",
+      "case": "conventions/instances/restart-ends-instances/case.yaml",
+      "promises": [
+        "INST-007",
+        "INST-015"
+      ]
+    },
+    {
+      "id": "instances-root-stops-an-instance",
+      "case": "conventions/instances/root-stops-an-instance/case.yaml",
+      "promises": [
+        "INST-014",
+        "INST-016",
+        "INST-018"
+      ]
+    },
+    {
+      "id": "instances-setup-makes-an-instance",
+      "case": "conventions/instances/setup-makes-an-instance/case.yaml",
+      "promises": [
+        "INST-012",
+        "INST-013",
+        "INST-017"
+      ]
+    }
+  ]
+}

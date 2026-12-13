@@ -585,7 +585,7 @@ fn commit_latency_on_s1() {
     );
     println!(
         "state_bytes={} objects_bytes={} package_file_bytes={}",
-        fs::metadata(store.join("state.json")).unwrap().len(),
+        conduitd::store_checks::stored_bytes(&store),
         serde_json::to_vec(&state.objects).unwrap().len(),
         package_bytes
     );

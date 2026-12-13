@@ -29,15 +29,23 @@ conduitd --version
 
 On macOS the default file is ~/Library/Application Support/Conduit/conduitd.yaml.
 Elsewhere --config FILE is required. Required keys: role, store, storeDirectory,
-secretsDirectory. This build accepts role: controller and store: file.
+secretsDirectory. This build accepts role: controller, and store: file or store: sqlite;
+run refuses a store of the other kind, or a folder holding both (D-36).
 Optional keys: identity, listen.local, runner.callTimeoutSeconds (120),
 runner.initializeTimeoutSeconds (30), runner.guardAskTimeoutSeconds (30),
 runner.outputCapBytes (67108864), runner.outputAgeSeconds (604800),
 runner.passEnvironment ([]), stop.gracePeriodSeconds (30).";
 
+// A program built with test targets carries the test store's selector and read-back.
+const CHECKS: &str = if cfg!(feature = "store-checks") {
+    " (store-checks)"
+} else {
+    ""
+};
+
 pub fn client_version_line() -> String {
     format!(
-        "conduit {} (commit {})",
+        "conduit {} (commit {}){CHECKS}",
         env!("CARGO_PKG_VERSION"),
         env!("CLI_GIT_COMMIT")
     )
@@ -45,7 +53,7 @@ pub fn client_version_line() -> String {
 
 pub fn version_line() -> String {
     format!(
-        "conduitd {} (commit {})",
+        "conduitd {} (commit {}){CHECKS}",
         env!("CARGO_PKG_VERSION"),
         env!("CLI_GIT_COMMIT")
     )
@@ -104,7 +112,7 @@ pub fn main_entry(arguments: &[String]) -> Result<()> {
     if initialize {
         init(config)
     } else {
-        run(config)
+        run(config, &file)
     }
 }
 
@@ -241,7 +249,7 @@ fn init(mut config: Configuration) -> Result<()> {
     result.map_err(|error: String| format!("{error}; store at {} is incomplete; move it aside and run conduitd controller init again (D-33)", config.store_directory.display()))
 }
 
-fn run(mut config: Configuration) -> Result<()> {
+fn run(mut config: Configuration, file: &Path) -> Result<()> {
     let directory = &config.store_directory;
     if !store::exists(directory) {
         return Err(format!(
@@ -249,6 +257,7 @@ fn run(mut config: Configuration) -> Result<()> {
             directory.display()
         ));
     }
+    store::refuse_other_kind(directory, config.store, file)?;
     secrets(&config.secrets_directory, false)?;
     let identity_path = directory.join("controller-id");
     let pin = config.identity.as_deref().unwrap_or("no pin");

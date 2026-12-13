@@ -25,7 +25,8 @@ impl Lab {
         let file = temp.path().join("conduitd.yaml");
         let store = temp.path().join("store");
         let secrets = temp.path().join("secrets");
-        let config = json!({"role":"controller","store":"file","storeDirectory":store,"secretsDirectory":secrets});
+        let kind = conduitd::store_checks::kind().name();
+        let config = json!({"role":"controller","store":kind,"storeDirectory":store,"secretsDirectory":secrets});
         let lab = Self {
             temp,
             file,
@@ -159,12 +160,13 @@ fn init_makes_a_new_store_and_generates_its_trust_domain() {
             fs::read_to_string(lab.store.join("controller-id")).unwrap(),
             identity
         );
-        let disk: Value =
-            serde_json::from_slice(&fs::read(lab.store.join("state.json")).unwrap()).unwrap();
-        assert_eq!(disk["format"], "conduit-store-file/1");
-        assert_eq!(disk["epoch"], 1);
+        let (format, epoch) = conduitd::store_checks::marker(&lab.store);
+        let kind = conduitd::store_checks::kind().name();
+        assert_eq!(format, format!("conduit-store-{kind}/1"));
+        assert_eq!(epoch, 1);
+        let disk = conduitd::store_checks::committed_document(&lab.store);
         assert!(disk.get("version").is_none());
-        assert_eq!(disk["state"]["objects"][0]["status"]["trustDomain"], domain);
+        assert_eq!(disk["objects"][0]["status"]["trustDomain"], domain);
         let secrets = fs::symlink_metadata(&lab.secrets).unwrap();
         assert!(secrets.is_dir());
         assert_eq!(secrets.mode() & 0o7777, 0o700);
@@ -288,6 +290,12 @@ fn run_refuses_before_opening() {
         .open(lab.store.join("writer.lock"))
         .unwrap();
     lease.try_lock_exclusive().unwrap();
+    // The kind the Lab did not name: refused before opening, by name (D-36).
+    let other = match conduitd::store_checks::kind() {
+        conduitd::StoreKind::File => conduitd::StoreKind::Sqlite,
+        conduitd::StoreKind::Sqlite => conduitd::StoreKind::File,
+    };
+    let says = format!("says store: {}", other.name());
     for (key, value, words) in [
         (
             "role",
@@ -296,8 +304,8 @@ fn run_refuses_before_opening() {
         ),
         (
             "store",
-            json!("sqlite"),
-            vec!["store: sqlite", "no SQLite store", "store: file"],
+            json!(other.name()),
+            vec!["store refused", says.as_str(), "D-36", "export and import"],
         ),
         (
             "storeDirectory",
@@ -338,7 +346,14 @@ fn run_refuses_before_opening() {
         let before = snapshot(lab.temp.path());
         let output = lab.command(&["run"]).output().unwrap();
         refusal(&output, &words);
-        refusal(&output, &["nothing changed"]);
+        refusal(
+            &output,
+            &[if key == "store" {
+                "Nothing was opened or changed"
+            } else {
+                "nothing changed"
+            }],
+        );
         let error = String::from_utf8_lossy(&output.stderr);
         assert!(
             !error.contains("active shell") && !error.contains("Some(") && !error.contains("None")
@@ -509,4 +524,326 @@ fn the_default_file_is_the_macs_path() {
         String::from_utf8_lossy(&output.stderr)
     );
     assert!(lab.store.join("controller-id").is_file());
+}
+
+const FILE_STORE: &str = conduitd::store_checks::FILE_STORE;
+const SQLITE_STORE: &str = conduitd::store_checks::SQLITE_STORE;
+
+impl Lab {
+    fn listening(&mut self) {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/mcp", listener.local_addr().unwrap());
+        drop(listener);
+        self.config["listen"] = json!({"local":url});
+        self.write();
+    }
+    fn serve(&self) -> Server {
+        let mut server = Server(
+            self.command(&["run"])
+                .stdout(Stdio::piped())
+                .stderr(Stdio::null())
+                .spawn()
+                .unwrap(),
+        );
+        let stdout = server.0.stdout.take().unwrap();
+        let (send, receive) = mpsc::channel();
+        std::thread::spawn(move || {
+            let mut line = String::new();
+            BufReader::new(stdout).read_line(&mut line).unwrap();
+            let _ = send.send(line);
+        });
+        let ready = wait_support::receive("controller ready line", wait_support::HANG, &receive);
+        assert!(ready.contains("\"ready\""), "{ready}");
+        server
+    }
+    fn tools(&self) -> Output {
+        Command::new(env!("CARGO_BIN_EXE_conduit"))
+            .args(["tools", "--store"])
+            .arg(&self.store)
+            .env("HOME", self.temp.path())
+            .env("CONDUIT_CONFIG_DIR", self.temp.path().join("client"))
+            .output()
+            .unwrap()
+    }
+}
+
+fn stop(server: &mut Server) {
+    let pid = server.0.id().to_string();
+    assert!(
+        Command::new("kill")
+            .args(["-TERM", &pid])
+            .status()
+            .unwrap()
+            .success()
+    );
+    let status = wait_support::child("conduitd run to stop", wait_support::HANG, &mut server.0);
+    assert!(status.success(), "{status}");
+}
+
+#[test]
+fn the_other_kind_of_store_is_refused_unchanged() {
+    for (held, named, file) in [
+        (
+            conduitd::StoreKind::File,
+            conduitd::StoreKind::Sqlite,
+            FILE_STORE,
+        ),
+        (
+            conduitd::StoreKind::Sqlite,
+            conduitd::StoreKind::File,
+            SQLITE_STORE,
+        ),
+    ] {
+        let mut lab = Lab::new();
+        lab.config["store"] = json!(held.name());
+        lab.write();
+        lab.initialized();
+        lab.config["store"] = json!(named.name());
+        lab.write();
+        let before = snapshot(lab.temp.path());
+        let says = format!("{} says store: {}", lab.file.display(), named.name());
+        let keep = format!("set store: {}", held.name());
+        refusal(
+            &lab.command(&["run"]).output().unwrap(),
+            &[
+                "store refused",
+                lab.store.to_str().unwrap(),
+                file,
+                &says,
+                &keep,
+                "D-36",
+                "Nothing was opened or changed",
+            ],
+        );
+        assert_eq!(snapshot(lab.temp.path()), before);
+        refusal(&lab.init(), &["already holds a store", "nothing changed"]);
+        assert_eq!(snapshot(lab.temp.path()), before);
+    }
+}
+
+#[test]
+fn two_stores_in_one_directory_are_refused() {
+    let lab = Lab::new();
+    lab.initialized();
+    // Stores are told apart by their files alone, so any file of the other name is a store.
+    let other = match conduitd::store_checks::kind() {
+        conduitd::StoreKind::File => SQLITE_STORE,
+        conduitd::StoreKind::Sqlite => FILE_STORE,
+    };
+    fs::write(lab.store.join(other), b"another store").unwrap();
+    fs::set_permissions(lab.store.join(other), fs::Permissions::from_mode(0o600)).unwrap();
+    let before = snapshot(lab.temp.path());
+    let both = format!("two stores ({FILE_STORE} and {SQLITE_STORE})");
+    let words = [
+        "store refused",
+        both.as_str(),
+        "never chooses",
+        "D-36",
+        "Move one away",
+    ];
+    refusal(&lab.command(&["run"]).output().unwrap(), &words);
+    assert_eq!(snapshot(lab.temp.path()), before);
+    // The conduit program reads no conduitd.yaml; its own open refuses the same.
+    let output = Command::new(env!("CARGO_BIN_EXE_conduit"))
+        .args(["inspect", "--store"])
+        .arg(&lab.store)
+        .env("HOME", lab.temp.path())
+        .env("CONDUIT_CONFIG_DIR", lab.temp.path().join("client"))
+        .output()
+        .unwrap();
+    refusal(&output, &words);
+    assert_eq!(snapshot(lab.temp.path()), before);
+    refusal(&lab.init(), &["already holds a store", "nothing changed"]);
+    assert_eq!(snapshot(lab.temp.path()), before);
+}
+
+#[test]
+fn init_and_run_serve_a_sqlite_store() {
+    let mut lab = Lab::new();
+    lab.config["store"] = json!(conduitd::StoreKind::Sqlite.name());
+    lab.listening();
+    lab.initialized();
+    let database = fs::symlink_metadata(lab.store.join(SQLITE_STORE)).unwrap();
+    assert!(database.is_file());
+    assert_eq!(database.mode() & 0o7777, 0o600);
+    assert!(!lab.store.join(FILE_STORE).exists());
+    for round in 0..2 {
+        let mut server = lab.serve();
+        let output = lab.tools();
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        if round == 1 {
+            // A second controller is refused by the lease, as on the file store.
+            refusal(&lab.command(&["run"]).output().unwrap(), &["active shell"]);
+        }
+        stop(&mut server);
+    }
+    assert!(!lab.store.join(FILE_STORE).exists());
+}
+
+#[test]
+fn readers_leave_a_sqlite_store_unchanged() {
+    let mut lab = Lab::new();
+    lab.config["store"] = json!(conduitd::StoreKind::Sqlite.name());
+    lab.listening();
+    lab.initialized();
+    let database = lab.store.join(SQLITE_STORE);
+    let names = || {
+        fs::read_dir(&lab.store)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+            .filter(|name| name.starts_with(SQLITE_STORE))
+            .collect::<Vec<_>>()
+    };
+    let sorted = |mut names: Vec<String>| {
+        names.sort();
+        names
+    };
+    // Stopped: state.db is unchanged, and only SQLite's two sidecars appear.
+    assert_eq!(names(), [SQLITE_STORE]);
+    let bytes = fs::read(&database).unwrap();
+    assert_eq!(
+        conduitd::store_checks::committed_document(&lab.store)["started"],
+        true
+    );
+    assert_eq!(fs::read(&database).unwrap(), bytes);
+    let wal = format!("{SQLITE_STORE}-wal");
+    let shm = format!("{SQLITE_STORE}-shm");
+    assert_eq!(
+        sorted(names()),
+        [SQLITE_STORE.to_owned(), shm.clone(), wal.clone()]
+    );
+    for (name, length) in [(&wal, 0), (&shm, 32_768)] {
+        let metadata = fs::symlink_metadata(lab.store.join(name)).unwrap();
+        assert_eq!((metadata.len(), metadata.mode() & 0o7777), (length, 0o600));
+    }
+    // Running: the conduit program reads through the store and adds nothing.
+    let mut server = lab.serve();
+    let bytes = fs::read(&database).unwrap();
+    let before = sorted(names());
+    let output = lab.tools();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert_eq!(fs::read(&database).unwrap(), bytes);
+    assert_eq!(sorted(names()), before);
+    stop(&mut server);
+}
+
+#[test]
+fn damaged_sqlite_stores_are_refused_by_name() {
+    for problem in ["mode", "type", "access"] {
+        let mut lab = Lab::new();
+        lab.config["store"] = json!(conduitd::StoreKind::Sqlite.name());
+        lab.write();
+        lab.initialized();
+        let database = lab.store.join(SQLITE_STORE);
+        let repair = match problem {
+            "mode" => {
+                fs::set_permissions(&database, fs::Permissions::from_mode(0o644)).unwrap();
+                "set state.db to mode 0600"
+            }
+            "type" => {
+                fs::rename(&database, lab.store.join("saved")).unwrap();
+                fs::create_dir(&database).unwrap();
+                "put the regular database file at state.db"
+            }
+            _ => {
+                fs::create_dir(lab.store.join(format!("{SQLITE_STORE}-wal"))).unwrap();
+                "check access to the store directory"
+            }
+        };
+        let output = lab.command(&["run"]).output().unwrap();
+        refusal(&output, &[repair, "D-36"]);
+        assert!(!String::from_utf8_lossy(&output.stderr).contains("backup"));
+    }
+    for damage in ["bytes", "epoch"] {
+        let mut lab = Lab::new();
+        lab.config["store"] = json!(conduitd::StoreKind::Sqlite.name());
+        lab.write();
+        lab.initialized();
+        let database = lab.store.join(SQLITE_STORE);
+        fs::remove_file(&database).unwrap();
+        let words = if damage == "bytes" {
+            fs::write(&database, b"not a database").unwrap();
+            fs::set_permissions(&database, fs::Permissions::from_mode(0o600)).unwrap();
+            ["cannot be read", "D-36", "restore it from a backup"]
+        } else {
+            // A store made through the crate, whose marker says epoch 2.
+            let marker = vec![("epoch".to_owned(), "2".to_owned())];
+            let mut store = conduit_store_sqlite::Store::open(&lab.store, marker).unwrap();
+            store
+                .commit(br#"{"started":true}"#, &BTreeMap::new())
+                .unwrap();
+            drop(store);
+            ["is not a store this conduitd reads", "epoch: 2", "D-07"]
+        };
+        let bytes = fs::read(&database).unwrap();
+        let output = lab.command(&["run"]).output().unwrap();
+        refusal(&output, &words);
+        refusal(
+            &output,
+            &[
+                database.to_str().unwrap(),
+                "state.db is unchanged",
+                "open and close remove",
+            ],
+        );
+        assert_eq!(fs::read(&database).unwrap(), bytes);
+    }
+}
+
+#[test]
+fn the_selector_picks_the_test_store() {
+    for (value, made) in [
+        ("file", Some(FILE_STORE)),
+        ("sqlite", Some(SQLITE_STORE)),
+        ("disk", None),
+    ] {
+        let temp = tempfile::tempdir().unwrap();
+        let store = temp.path().join("store");
+        let output = Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", "selector_child", "--nocapture"])
+            .env("CONDUITD_TEST_STORE", value)
+            .env("SELECTOR_CHILD_STORE", &store)
+            .output()
+            .unwrap();
+        let error = String::from_utf8_lossy(&output.stderr);
+        match made {
+            Some(file) => {
+                assert!(output.status.success(), "{error}");
+                assert!(store.join(file).is_file(), "{value} made no {file}");
+                let other = if file == FILE_STORE {
+                    SQLITE_STORE
+                } else {
+                    FILE_STORE
+                };
+                assert!(!store.join(other).exists());
+            }
+            None => {
+                assert!(!output.status.success());
+                assert!(error.contains("CONDUITD_TEST_STORE") && error.contains("file or sqlite"));
+                assert!(!store.exists(), "a refused selector created the store");
+            }
+        }
+    }
+}
+
+#[test]
+fn selector_child() {
+    let Some(store) = std::env::var_os("SELECTOR_CHILD_STORE") else {
+        return;
+    };
+    let repository = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
+    let context = conduitd::boundary::context(&repository).unwrap();
+    if let Err(error) =
+        conduitd::Shell::open(Path::new(&store), context, conduitd::Config::default())
+    {
+        panic!("{error}");
+    }
 }

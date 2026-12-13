@@ -2005,6 +2005,89 @@ class GateTests(unittest.TestCase):
                                      ['conduitd fmt', 'conduitd clippy', 'conduitd test', 'conduitd doctest'])
                 change.unlink()
 
+    def test_a_store_change_runs_conduitd_tests_on_both_stores(self):
+        self.fake.members = [gate.WorkspaceMember('conduitd', 'conduitd/crates/conduitd', ()),
+                             gate.WorkspaceMember('conduit-store-sqlite', 'conduitd/crates/store-sqlite', ())]
+        lock = ('[[package]]\nname = "rusqlite"\nversion = "0.43.0"\n\n'
+                '[[package]]\nname = "serde"\nversion = "1.0.0"\n')
+        self.write('conduitd/Cargo.lock', lock)
+        self.commit()
+        self.git('branch', '-f', 'base', 'HEAD')
+        for path, value, both, selection in (
+                ('conduitd/crates/conduitd/src/lib.rs', 'changed\n', False, 'rdeps(conduitd)'),
+                ('conduitd/crates/conduitd/src/store.rs', 'changed\n', True, 'rdeps(conduitd)'),
+                ('conduitd/crates/conduitd/src/store/sqlite.rs', 'changed\n', True, 'rdeps(conduitd)'),
+                ('conduitd/crates/conduitd/tests/conduitd_support/mod.rs', 'changed\n', True,
+                 'rdeps(conduitd)'),
+                ('conduitd/crates/store-sqlite/src/lib.rs', 'changed\n', True,
+                 'rdeps(conduit-store-sqlite)'),
+                ('conduitd/Cargo.lock', lock.replace('0.43.0', '0.44.0'), True, 'all'),
+                ('conduitd/Cargo.lock', lock.replace('1.0.0', '1.0.1'), False, 'all')):
+            with self.subTest(path=path, both=both):
+                change = self.write(path, value)
+                self.fake.calls.clear()
+                with mock.patch.dict(os.environ, CONDUITD_TEST_STORE='file'):
+                    self.assertEqual(self.invoke()[0], 0)
+                runs = [call for call in self.fake.calls if call['args'][1:3] == ['nextest', 'run']]
+                names = [row['name'] for row in self.record()['gates'] if row.get('directory') == 'conduitd']
+                if not both:
+                    self.assertEqual(names, ['conduitd fmt', 'conduitd clippy', 'conduitd test',
+                                             'conduitd doctest'])
+                    self.assertEqual(len(runs), 1)
+                    # The scrub keeps a caller's value from the row: the tests' own default holds.
+                    self.assertNotIn('CONDUITD_TEST_STORE', runs[0]['env'])
+                else:
+                    self.assertEqual(names, ['conduitd fmt', 'conduitd clippy', 'conduitd test',
+                                             gate.FILE_STORE_ROW, 'conduitd doctest'])
+                    self.assertEqual([run['env']['CONDUITD_TEST_STORE'] for run in runs],
+                                     ['sqlite', 'file'])
+                    files = ('package(conduitd)' if selection == 'all'
+                             else f'({selection}) & package(conduitd)')
+                    self.assertEqual(runs[1]['args'][-2:], ['-E', files])
+                    if selection != 'all':
+                        self.assertEqual(runs[0]['args'][-2:], ['-E', selection])
+                    for name, store in (('conduitd test', 'sqlite'), (gate.FILE_STORE_ROW, 'file')):
+                        row = self.row(name)
+                        self.assertTrue(row['command'].startswith(f'CONDUITD_TEST_STORE={store} '))
+                        self.assertIn('so the tests run on both stores', row['reason'])
+                if path == 'conduitd/Cargo.lock':
+                    self.write(path, lock)
+                else:
+                    change.unlink()
+
+    def test_the_scrub_removes_the_test_store(self):
+        with mock.patch.dict(os.environ, CONDUITD_TEST_STORE='file'):
+            clean, removed, _ = gate.scrub_environment()
+        self.assertIn('CONDUITD_TEST_STORE', removed)
+        self.assertNotIn('CONDUITD_TEST_STORE', clean)
+
+    def test_the_file_store_row_runs_alone_after_the_conduitd_test(self):
+        self.queue_fixture()
+        self.write('conduitd/crates/conduitd/src/store.rs', '// changed\n')
+        order, running = [], []
+        lock = threading.Lock()
+
+        def check(name, args, kwargs, fallback):
+            if name == 'conduitd test' and kwargs['env'].get('CONDUITD_TEST_STORE') == 'file':
+                name = gate.FILE_STORE_ROW
+            with lock:
+                running.append(name)
+                order.append((name, tuple(running)))
+            try:
+                return fallback()
+            finally:
+                with lock:
+                    running.remove(name)
+
+        self.queue_runner(check)
+        self.assertEqual(self.invoke('--merge-queue')[0], 0)
+        alone = ('conduitd test', gate.FILE_STORE_ROW, 'conduitd doctest')
+        self.assertEqual([name for name, _ in order if name in alone], list(alone))
+        for name, concurrent in order:
+            if name in alone:
+                self.assertEqual(concurrent, (name,))
+        self.assertEqual(self.row(gate.FILE_STORE_ROW)['result'], 'PASS')
+
     def test_declared_reads_follow_transitive_path_dependencies(self):
         self.crates('packages/read', 'packages/middle', 'packages/leaf')
         self.fake.members = [gate.WorkspaceMember('reader', 'conduitd/crates/reader', ('packages/read/',))]

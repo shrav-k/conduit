@@ -6,7 +6,7 @@ use super::{Fixture, deadline, groups, id, invoke, log, outcome, repository, run
 use conduit_controller::{Input, packages::bytes_digest, step_owned};
 use conduitd::{MissingExecutor, Shell, boundary, local_machine};
 use serde_json::{Value, json};
-use std::{collections::BTreeMap, fs, path::Path};
+use std::{collections::BTreeMap, fs, os::unix::fs::PermissionsExt, path::Path};
 
 const ADDRESS: &str = "example.org/test/platform-resource";
 const VERSION: &str = "1.0.0";
@@ -122,10 +122,22 @@ impl Archive {
         let config = shell.config.clone();
         drop(shell);
         let directory = root.join("store");
-        let state_file = directory.join("state.json");
-        let mut stored: Value = serde_json::from_slice(&fs::read(&state_file).unwrap()).unwrap();
+        // File only: this writes a file store's bytes from before order 278, which no SQLite
+        // store held; a new SQLite store is first rewritten as a file store with its document.
+        let state_file = directory.join(conduitd::store_checks::FILE_STORE);
+        let mut stored: Value = if state_file.is_file() {
+            serde_json::from_slice(&fs::read(&state_file).unwrap()).unwrap()
+        } else {
+            let document = conduitd::store_checks::committed_document(&directory);
+            for suffix in ["", "-wal", "-shm"] {
+                let name = format!("{}{suffix}", conduitd::store_checks::SQLITE_STORE);
+                let _ = fs::remove_file(directory.join(name));
+            }
+            json!({"format":"conduit-store-file/1","epoch":1,"state":document,"output_times":{}})
+        };
         stored["state"]["installed_packages"] = json!(transition.state.installed_packages);
-        fs::write(state_file, serde_json::to_vec(&stored).unwrap()).unwrap();
+        fs::write(&state_file, serde_json::to_vec(&stored).unwrap()).unwrap();
+        fs::set_permissions(&state_file, fs::Permissions::from_mode(0o600)).unwrap();
         assert!(!self.kept_path(root).exists());
         Shell::open(
             &directory,

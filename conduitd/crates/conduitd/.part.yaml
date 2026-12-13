@@ -8,6 +8,7 @@ provides:
 dependsOn:
 - conduit-controller
 - conduit-loader
+- conduit-store-sqlite
 - promises
 - core-package
 - cases

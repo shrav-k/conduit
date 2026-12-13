@@ -1,10 +1,13 @@
 //! A process lease, committed document, cache and files beside the state.
 pub(crate) mod backend;
+#[cfg(feature = "store-checks")]
+pub mod checks;
 mod file;
+mod sqlite;
 use crate::Result;
 use crate::boundary::archive_metadata::unpack;
 pub(crate) use backend::CommitError;
-use backend::{Backend, Committed, Marker, StateBackend};
+use backend::{Backend, Committed, Marker, Outcome, StateBackend, StoreKind, Written};
 use conduit_controller::{
     State,
     archives::Member,
@@ -38,7 +41,7 @@ pub(crate) struct Stored {
 impl Default for Stored {
     fn default() -> Self {
         Self {
-            format: Marker::default().format,
+            format: Marker::of(Backend::File).format,
             epoch: 1,
             state: State::default(),
             output_times: BTreeMap::new(),
@@ -208,18 +211,77 @@ fn decode(
     Ok((stored, kept))
 }
 
-pub(crate) fn read_stored(directory: &Path) -> Result<Stored> {
-    let marker = Marker::default();
-    decode(
-        directory,
-        file::read_committed(directory, &marker)?,
-        &marker,
-    )
-    .map(|(stored, _)| stored)
+/// The store a directory opens: the named kind, or the one its files hold; with neither, the
+/// file store, or under store-checks the test store's selector.
+pub(crate) fn chosen(directory: &Path, named: Option<StoreKind>) -> Result<(Backend, Marker)> {
+    let held = backend::held(directory)?;
+    let backend = match (named, held) {
+        (Some(kind), _) => kind.into(),
+        (None, Some(backend)) => backend,
+        #[cfg(feature = "store-checks")]
+        (None, None) => {
+            checks::selector(std::env::var_os("CONDUITD_TEST_STORE").as_deref())?.into()
+        }
+        #[cfg(not(feature = "store-checks"))]
+        (None, None) => Backend::File,
+    };
+    Ok((backend, Marker::of(backend)))
+}
+
+/// `conduitd run`'s check, before anything opens: the named kind, never the other or two (D-36).
+pub(crate) fn refuse_other_kind(directory: &Path, named: StoreKind, file: &Path) -> Result<()> {
+    match backend::held(directory)? {
+        Some(found) if found != named.into() => Err(backend::other_kind(
+            directory,
+            found,
+            &file.display().to_string(),
+        )),
+        _ => Ok(()),
+    }
 }
 
 pub(crate) fn exists(directory: &Path) -> bool {
-    file::exists(directory)
+    file::exists(directory) || sqlite::exists(directory)
+}
+
+// The readers around the store read either kind without the lease, and never write state.db.
+fn read_any(directory: &Path) -> Result<Option<(Marker, Committed)>> {
+    let Some(backend) = backend::held(directory)? else {
+        return Ok(None);
+    };
+    let marker = Marker::of(backend);
+    let committed = match backend {
+        Backend::File => file::read_committed(directory, &marker)?,
+        Backend::Sqlite => sqlite::read_committed(directory, &marker)?,
+    };
+    Ok(committed.map(|committed| (marker, committed)))
+}
+
+/// Whether the directory holds a store of either kind.
+pub fn initialized(directory: &Path) -> bool {
+    exists(directory)
+}
+
+/// The last commit's document, untyped, as the controller committed it.
+pub(crate) fn read_committed_document(directory: &Path) -> Result<Value> {
+    let (_, committed) = read_any(directory)?.ok_or_else(|| {
+        format!(
+            "{} holds no store; run conduitd controller init",
+            directory.display()
+        )
+    })?;
+    let mut decoder = serde_json::Deserializer::from_slice(&committed.document);
+    decoder.disable_recursion_limit();
+    Value::deserialize(&mut decoder).map_err(|_| "invalid store".to_string())
+}
+
+/// The last commit, typed, with kept archives restored; a directory with none reads as empty.
+pub(crate) fn read_committed(directory: &Path) -> Result<Stored> {
+    let (marker, committed) = match read_any(directory)? {
+        Some((marker, committed)) => (marker, Some(committed)),
+        None => (Marker::of(Backend::File), None),
+    };
+    decode(directory, committed, &marker).map(|(stored, _)| stored)
 }
 
 fn create_store_directory(path: &Path) -> Result<fs::Metadata> {
@@ -576,6 +638,8 @@ pub(crate) enum WriteFault {
     Rename,
     DirectorySync,
     PauseBeforeRename,
+    /// SQLite's COMMIT itself fails, so its outcome cannot be told; the file store has none.
+    AtCommit,
 }
 
 pub(crate) fn atomic_write(directory: &Path, name: &str, bytes: &[u8]) -> Result<()> {
@@ -657,7 +721,11 @@ fn atomic_write_inner(
         let _ = fs::remove_file(temporary);
     }
     result.map_err(|message| CommitError {
-        may_have_landed,
+        outcome: if may_have_landed {
+            Outcome::MayHaveLanded
+        } else {
+            Outcome::NotLanded
+        },
         message,
     })
 }
@@ -675,6 +743,14 @@ pub(crate) struct Store {
     // Fields drop in declaration order: the backend must close before releasing the lease.
     _lease: File,
     kept_archives: RefCell<BTreeSet<String>>,
+    // D-04: after a commit whose outcome is unknown, every later call is refused with this text.
+    unknown: RefCell<Option<String>>,
+    // Ruling 139: the never-kept values the last commit holds, and whether an erasing commit
+    // that may have landed did not finish, so the next commit erases again.
+    never_kept: RefCell<BTreeSet<String>>,
+    erasure_owed: std::cell::Cell<bool>,
+    #[cfg(test)]
+    pub erasing_commits: std::cell::Cell<usize>,
     #[cfg(test)]
     pub state_write_calls: std::cell::Cell<usize>,
     #[cfg(test)]
@@ -823,6 +899,11 @@ impl Store {
             cached: RefCell::new(None),
             backend: RefCell::new(backend),
             kept_archives: RefCell::new(BTreeSet::new()),
+            unknown: RefCell::new(None),
+            never_kept: RefCell::new(BTreeSet::new()),
+            erasure_owed: std::cell::Cell::new(false),
+            #[cfg(test)]
+            erasing_commits: std::cell::Cell::new(0),
             #[cfg(test)]
             state_write_calls: std::cell::Cell::new(0),
             #[cfg(test)]
@@ -840,6 +921,7 @@ impl Store {
         let committed = backend.read()?;
         let (stored, kept) = decode(&self.directory, committed, backend.marker())?;
         self.kept_archives.replace(kept);
+        self.never_kept.replace(never_kept(&stored.state));
         Ok(stored)
     }
 
@@ -899,6 +981,9 @@ impl Store {
         Ok(json!({"digest":digest,"size":file.len(),"urls":[url.as_str()]}))
     }
     fn load(&self) -> Result<()> {
+        if let Some(refusal) = self.unknown.borrow().as_ref() {
+            return Err(refusal.clone());
+        }
         // DL2: a missing cache means open or a failed/consumed commit; disk is authoritative.
         if self.cached.borrow().is_none() {
             let stored = self.read()?;
@@ -923,13 +1008,9 @@ impl Store {
         // DL2: only open/reload or a fully durable commit may install a snapshot.
         *self.cached.borrow_mut() = Some(memory);
     }
-    pub fn write_state(
-        &self,
-        state: &State,
-        output_times: &BTreeMap<String, String>,
-    ) -> std::result::Result<(usize, bool), CommitError> {
+    /// The shared encode: the State document, without the members of packages kept by digest.
+    pub(crate) fn encode(&self, state: &State) -> Result<Vec<u8>> {
         // DL2: omit only members whose digest has a verified kept archive.
-        self.cached.borrow_mut().take();
         #[derive(Serialize)]
         struct PackageRef<'a> {
             package: &'a Snapshot,
@@ -948,23 +1029,71 @@ impl Store {
                 files: (!kept.contains(&entry.package.digest)).then_some(&entry.files),
             })
             .collect();
-        let bytes = serde_json::to_vec(&state.with_installed_packages(&packages)).map_err(|e| {
-            CommitError {
-                may_have_landed: false,
-                message: e.to_string(),
-            }
-        })?;
-        let written = self.backend.borrow_mut().commit(
-            &bytes,
-            output_times,
-            #[cfg(test)]
-            &mut backend::Faults {
-                fault: &self.fault,
-                faults: &self.faults,
-                writes: &self.state_write_calls,
-            },
-        )?;
-        Ok((written.state_bytes, written.written_bytes > 0))
+        serde_json::to_vec(&state.with_installed_packages(&packages)).map_err(|e| e.to_string())
+    }
+    pub fn write_state(
+        &self,
+        state: &State,
+        output_times: &BTreeMap<String, String>,
+    ) -> std::result::Result<Written, CommitError> {
+        if let Some(refusal) = self.unknown.borrow().as_ref() {
+            return Err(CommitError {
+                outcome: Outcome::Unknown,
+                message: refusal.clone(),
+            });
+        }
+        self.cached.borrow_mut().take();
+        let bytes = self.encode(state).map_err(CommitError::not_landed)?;
+        // Ruling 139: a commit that drops or replaces a never-kept value the last commit held is
+        // an erasing commit, as is the next one after an erasing commit that may have landed.
+        let held = never_kept(state);
+        let erase = self.erasure_owed.get() || !self.never_kept.borrow().is_subset(&held);
+        #[cfg(test)]
+        if erase {
+            self.erasing_commits.set(self.erasing_commits.get() + 1);
+        }
+        let written = self
+            .backend
+            .borrow_mut()
+            .commit(
+                &bytes,
+                output_times,
+                erase,
+                #[cfg(test)]
+                &mut backend::Faults {
+                    fault: &self.fault,
+                    faults: &self.faults,
+                    writes: &self.state_write_calls,
+                },
+            )
+            .map_err(|mut error| {
+                // Not landed: the last commit still holds the values, so the next commit erases.
+                if erase && error.outcome != Outcome::NotLanded {
+                    self.erasure_owed.set(true);
+                }
+                if error.outcome == Outcome::Unknown {
+                    // D-04: no reply, no record fault, no further commit; the next open settles it.
+                    error.message = format!(
+                        "store commit outcome unknown: SQLite reported an error from COMMIT ({}) (D-04, D-36); this controller takes no further input and stops; open the store again (conduitd run, or the next conduit command), and SQLite's recovery settles what landed",
+                        error.message
+                    );
+                    self.unknown.replace(Some(error.message.clone()));
+                }
+                error
+            })?;
+        self.never_kept.replace(held);
+        self.erasure_owed.set(false);
+        // An unchanged commit still promises the same bytes and output times on disk.
+        #[cfg(feature = "store-checks")]
+        {
+            let read = self.backend.borrow_mut().read_back();
+            assert!(
+                matches!(&read, Ok(Some(back)) if back.document == bytes && &back.output_times == output_times),
+                "store-checks: the commit read back from {} differs from the commit written",
+                self.directory.display()
+            );
+        }
+        Ok(written)
     }
     #[cfg(test)]
     pub fn write(&self, stored: &Stored) -> Result<()> {
@@ -973,6 +1102,23 @@ impl Store {
             .map(|_| ())
             .map_err(|error| error.message)
     }
+}
+
+/// The values State holds that a rule says are never kept once their use ends: a commit that
+/// drops or replaces one is an erasing commit (ruling 139). There is one such value: a sign-in
+/// hook's `requestState`, which the controller holds on its sign-in-hook.v1 part
+/// (`hook_input.request_state`) while the sign-in waits for its retry, and keeps nowhere once
+/// the part ends (PND-013, PND-014). The controller drops it in `requests::finish` when the part
+/// ends: through `sign_in::end_hook_wait` when its sign-in.v1 succeeds, fails, ends unknown or is
+/// cancelled, and through `requests::recover` after a restart. Comparing the two States finds a
+/// commit that drops or replaces it any other way too.
+fn never_kept(state: &State) -> BTreeSet<String> {
+    state
+        .invocations
+        .iter()
+        .filter_map(|invocation| invocation["hook_input"]["request_state"].as_str())
+        .map(str::to_owned)
+        .collect()
 }
 
 #[cfg(test)]
@@ -993,7 +1139,7 @@ mod backend_tests {
             wrapper["output_times"] = json!({});
             let bytes = serde_json::to_vec(&wrapper).unwrap();
             atomic_write(directory.path(), "state.json", &bytes).unwrap();
-            let error = Store::open(directory.path(), Backend::File, Marker::default())
+            let error = Store::open(directory.path(), Backend::File, Marker::of(Backend::File))
                 .err()
                 .unwrap();
             assert!(error.contains(&directory.path().display().to_string()));
@@ -1018,7 +1164,7 @@ mod backend_tests {
             let directory = tempfile::tempdir().unwrap();
             fs::set_permissions(directory.path(), fs::Permissions::from_mode(0o700)).unwrap();
             atomic_write(directory.path(), "state.json", &bytes).unwrap();
-            let error = Store::open(directory.path(), Backend::File, Marker::default())
+            let error = Store::open(directory.path(), Backend::File, Marker::of(Backend::File))
                 .err()
                 .unwrap();
             assert!(
@@ -1059,6 +1205,7 @@ mod backend_tests {
                 &mut self,
                 _: &[u8],
                 _: &BTreeMap<String, String>,
+                _: bool,
                 _: &mut backend::Faults<'_>,
             ) -> std::result::Result<backend::Written, CommitError> {
                 unreachable!()
@@ -1069,10 +1216,14 @@ mod backend_tests {
             fn forget_baseline(&mut self) {
                 unreachable!()
             }
+            #[cfg(feature = "store-checks")]
+            fn read_back(&mut self) -> Result<Option<Committed>> {
+                unreachable!()
+            }
         }
         let parent = tempfile::tempdir().unwrap();
         let directory = parent.path().join("store");
-        let store = Store::open(&directory, Backend::File, Marker::default()).unwrap();
+        let store = Store::open(&directory, Backend::File, Marker::of(Backend::File)).unwrap();
         let lease = OpenOptions::new()
             .read(true)
             .write(true)
@@ -1082,7 +1233,7 @@ mod backend_tests {
         store.backend.replace(Box::new(LeaseProbe {
             competing_lease: lease,
             held: held.clone(),
-            marker: Marker::default(),
+            marker: Marker::of(Backend::File),
         }));
         drop(store);
         assert!(
@@ -1103,7 +1254,8 @@ mod backend_tests {
     fn the_marker_stays_across_commits() {
         let directory = tempfile::tempdir().unwrap();
         fs::set_permissions(directory.path(), fs::Permissions::from_mode(0o700)).unwrap();
-        let store = Store::open(directory.path(), Backend::File, Marker::default()).unwrap();
+        let store =
+            Store::open(directory.path(), Backend::File, Marker::of(Backend::File)).unwrap();
         assert!(!exists(directory.path()));
         let state = State::default();
         store.write_state(&state, &BTreeMap::new()).unwrap();
@@ -1116,59 +1268,214 @@ mod backend_tests {
         assert_eq!(disk["epoch"], 1);
         assert!(disk.get("version").is_none());
         drop(store);
-        let store = Store::open(directory.path(), Backend::File, Marker::default()).unwrap();
+        let store =
+            Store::open(directory.path(), Backend::File, Marker::of(Backend::File)).unwrap();
         assert_eq!(store.read().unwrap().output_times, times);
     }
 
     #[test]
-    fn only_the_file_backend_and_existing_readers_join_the_state_path() {
-        fn visit(root: &Path, directory: &Path) {
+    fn a_commit_that_drops_a_never_kept_value_is_an_erasing_commit() {
+        let with = |states: &[&str]| {
+            State {
+            invocations: states
+                .iter()
+                .enumerate()
+                .map(|(i, state)| {
+                    json!({"id":format!("h{i}"),"hook_input":{"key":"sign-in","request_state":state}})
+                })
+                .chain([json!({"id":"other","state":"in-progress"})])
+                .collect(),
+            ..State::default()
+        }
+        };
+        for backend in [Backend::File, Backend::Sqlite] {
+            let directory = tempfile::tempdir().unwrap();
+            fs::set_permissions(directory.path(), fs::Permissions::from_mode(0o700)).unwrap();
+            let open = || Store::open(directory.path(), backend, Marker::of(backend)).unwrap();
+            let store = open();
+            let times = BTreeMap::new();
+            let erasing = |store: &Store, state: &State| {
+                let before = store.erasing_commits.get();
+                store.write_state(state, &times).unwrap();
+                store.erasing_commits.get() - before == 1
+            };
+            // Adding or keeping a value erases nothing; dropping or replacing one does.
+            assert!(!erasing(&store, &State::default()));
+            assert!(!erasing(&store, &with(&["hook-state-erase-1"])));
+            assert!(!erasing(
+                &store,
+                &with(&["hook-state-erase-1", "hook-state-erase-2"])
+            ));
+            assert!(erasing(
+                &store,
+                &with(&["hook-state-erase-3", "hook-state-erase-2"])
+            ));
+            assert!(erasing(&store, &with(&["hook-state-erase-3"])));
+            assert!(!erasing(&store, &with(&["hook-state-erase-3"])));
+            // The value read at open counts as the last commit's.
+            drop(store);
+            let store = open();
+            assert!(erasing(&store, &with(&[])));
+            // An erasing commit that may have landed leaves the next commit erasing.
+            assert!(!erasing(&store, &with(&["hook-state-erase-4"])));
+            store.fault.replace(Some(WriteFault::DirectorySync));
+            let Err(error) = store.write_state(&with(&[]), &times) else {
+                panic!("the directory-sync fault was not taken");
+            };
+            assert!(error.may_have_landed(), "{}", error.message);
+            assert_eq!(store.erasing_commits.get(), 2);
+            assert!(store.read().is_ok());
+            assert!(erasing(&store, &with(&[])));
+            assert!(!erasing(&store, &with(&[])));
+            if backend == Backend::Sqlite {
+                let files: Vec<_> = fs::read_dir(directory.path())
+                    .unwrap()
+                    .map(|entry| entry.unwrap().path())
+                    .filter(|path| path.is_file())
+                    .collect();
+                for file in files {
+                    let bytes = fs::read(&file).unwrap();
+                    assert!(
+                        !bytes
+                            .windows(b"hook-state-erase-".len())
+                            .any(|window| window == b"hook-state-erase-"),
+                        "{} holds a dropped request state",
+                        file.display()
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn only_the_backends_name_the_store_files_and_tests_pin_a_store_by_name() {
+        // Test code that pins a store kind, by file and function: the file-only tests (each
+        // writes a file store's bytes for a store that never existed as SQLite) and the tests
+        // of the choice between stores.
+        const PINS: &[(&str, &str)] = &[
+            (
+                "src/held_copy_tests.rs",
+                "held_copy_compacted_when_a_store_opens",
+            ),
+            (
+                "src/tests.rs",
+                "store_rejects_versions_permissions_and_competing_owners",
+            ),
+            (
+                "src/tests.rs",
+                "sqlite_measures_match_the_file_store_and_write_little",
+            ),
+            (
+                "src/tests.rs",
+                "a_commit_whose_outcome_is_unknown_stops_the_controller",
+            ),
+            ("src/tests.rs", "the_selector_picks_the_test_store"),
+            ("src/tests.rs", "unknown_deferred_setup"),
+            (
+                "src/tests.rs",
+                "unchanged_commit_detects_wrong_output_times",
+            ),
+            ("src/tests.rs", "parity_pair"),
+            ("src/tests.rs", "every_member"),
+            (
+                "tests/init_and_run.rs",
+                "the_other_kind_of_store_is_refused_unchanged",
+            ),
+            (
+                "tests/init_and_run.rs",
+                "two_stores_in_one_directory_are_refused",
+            ),
+            ("tests/init_and_run.rs", "init_and_run_serve_a_sqlite_store"),
+            (
+                "tests/init_and_run.rs",
+                "readers_leave_a_sqlite_store_unchanged",
+            ),
+            (
+                "tests/init_and_run.rs",
+                "damaged_sqlite_stores_are_refused_by_name",
+            ),
+            ("tests/init_and_run.rs", "run_refuses_before_opening"),
+            ("tests/init_and_run.rs", "the_selector_picks_the_test_store"),
+            (
+                "tests/kept_archives.rs",
+                "members_kept_in_state_json_before_order_278_still_load",
+            ),
+            ("tests/run_v2/mod.rs", "install_legacy"),
+            (
+                "tests/serve.rs",
+                "records_fallback_uses_serving_snapshot_when_disk_is_unreadable",
+            ),
+        ];
+        // The backends and the store-checks module name the files; tests take its constants.
+        const NAMING: &[&str] = &[
+            "src/store/file.rs",
+            "src/store/sqlite.rs",
+            "src/store/checks.rs",
+        ];
+        fn visit(directory: &Path, files: &mut Vec<PathBuf>) {
             for entry in fs::read_dir(directory).unwrap() {
                 let path = entry.unwrap().path();
                 if path.is_dir() {
-                    visit(root, &path);
-                    continue;
+                    visit(&path, files);
+                } else if path.extension().is_some_and(|extension| extension == "rs") {
+                    files.push(path);
                 }
-                if path.extension().is_none_or(|extension| extension != "rs") {
-                    continue;
-                }
-                let name = path.file_name().unwrap().to_str().unwrap();
-                if name == "tests.rs" || name.ends_with("_tests.rs") {
-                    continue;
-                }
-                let relative = path.strip_prefix(root).unwrap();
-                if [
-                    "store/file.rs",
-                    "author.rs",
-                    "server.rs",
-                    "sign_in.rs",
-                    "value.rs",
-                    "user_config.rs",
-                    "main.rs",
-                ]
-                .iter()
-                .any(|allowed| relative == Path::new(allowed))
-                {
-                    continue;
-                }
-                let source = fs::read_to_string(&path).unwrap();
-                let production = source
-                    .lines()
-                    .take_while(|line| {
-                        !line.contains("mod tests {")
-                            && !line.contains("mod backend_tests {")
-                            && !line.contains("mod certificate_tests {")
-                    })
-                    .collect::<String>();
-                let compact: String = production.chars().filter(|c| !c.is_whitespace()).collect();
-                assert!(
-                    !compact.contains(".join(\"state.json\")"),
-                    "{} bypasses the state backend",
-                    relative.display()
-                );
             }
         }
-        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
-        visit(&root, &root);
+        let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let mut files = Vec::new();
+        visit(&root.join("src"), &mut files);
+        visit(&root.join("tests"), &mut files);
+        let quoted = ["\"state.json\"", "\"state.db\""];
+        let mut faults = Vec::new();
+        for path in files {
+            let relative = path
+                .strip_prefix(root)
+                .unwrap()
+                .to_str()
+                .unwrap()
+                .to_owned();
+            let name = path.file_name().unwrap().to_str().unwrap();
+            let mut test =
+                relative.starts_with("tests/") || name == "tests.rs" || name.ends_with("_tests.rs");
+            let mut function = String::new();
+            for (number, line) in fs::read_to_string(&path).unwrap().lines().enumerate() {
+                if [
+                    "mod tests {",
+                    "mod backend_tests {",
+                    "mod certificate_tests {",
+                ]
+                .iter()
+                .any(|module| line.contains(module))
+                {
+                    test = true;
+                }
+                if let Some((_, rest)) = line.split_once("fn ")
+                    && let Some((named, _)) = rest.split_once(['(', '<'])
+                    && named.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+                {
+                    function = named.to_owned();
+                }
+                let backend_tests = relative == "src/store.rs" && test;
+                let at = || format!("{relative}:{} ({function})", number + 1);
+                if quoted.iter().any(|literal| line.contains(literal))
+                    && !NAMING.contains(&relative.as_str())
+                    && !backend_tests
+                {
+                    faults.push(format!("{} names a store file", at()));
+                }
+                if test
+                    && (line.contains("StoreKind::") || line.contains("Backend::"))
+                    && !backend_tests
+                    && !PINS.contains(&(relative.as_str(), function.as_str()))
+                {
+                    faults.push(format!(
+                        "{} pins a store kind outside the listed tests",
+                        at()
+                    ));
+                }
+            }
+        }
+        assert!(faults.is_empty(), "{}", faults.join("\n"));
     }
 }

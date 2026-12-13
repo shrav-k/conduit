@@ -56,7 +56,15 @@ PUBLIC_WORDS = {
 }
 NAMED = frozenset(('CONDUIT_TEST_NPM', 'SCR_AGENT_CODEX', 'RUSTUP_TOOLCHAIN',
                    'RUSTFLAGS', 'CARGO_ENCODED_RUSTFLAGS', 'RUSTDOCFLAGS',
-                   'CONDUIT_PRIVATE_NAMES', 'CONDUIT_TEST_TARGET_CACHE'))
+                   'CONDUIT_PRIVATE_NAMES', 'CONDUIT_TEST_TARGET_CACHE', 'CONDUITD_TEST_STORE'))
+# A change to the controller's store runs conduitd's tests on both stores (V-11s-b): the
+# conduitd test row on SQLite, then a row on the file store for the conduitd package.
+STORE_PATHS = ('conduitd/crates/conduitd/src/store.rs', 'conduitd/crates/conduitd/src/store/',
+               'conduitd/crates/conduitd/tests/conduitd_support/', 'conduitd/crates/store-sqlite/')
+STORE_LOCK = 'conduitd/Cargo.lock'
+STORE_LOCK_PACKAGES = ('rusqlite', 'libsqlite3-sys')
+FILE_STORE_ROW = 'conduitd test (file store)'
+CONDUITD_TESTS = ('conduitd test', FILE_STORE_ROW)
 CREDENTIAL = re.compile('KEY|TOKEN|SECRET|PASSWORD|CREDENTIAL')
 PYTHON_GATES = (
     ('docs', ('tools/check_docs.py',)),
@@ -415,6 +423,28 @@ def select_conduitd(members, dependencies, changed, all_tests):
 
 def selects_path(path, entry):
     return path.startswith(entry) if entry.endswith('/') else path == entry
+
+
+def lock_packages(text, names):
+    blocks = re.split(r'^\[\[package\]\][ \t]*$', text, flags=re.MULTILINE)
+    pattern = re.compile(r'^name = "(?:' + '|'.join(map(re.escape, names)) + r')"$', re.MULTILINE)
+    return sorted(block.strip() for block in blocks if pattern.search(block))
+
+
+def store_change(root, merge_base, changed, env):
+    """The changed paths that make a store change, after which conduitd's tests run on both stores."""
+    paths = sorted((os.fsdecode(path) for path in changed), key=os.fsencode)
+    matched = [path for path in paths if any(selects_path(path, entry) for entry in STORE_PATHS)]
+    if STORE_LOCK in paths:
+        before = git(root, env, 'show', f'{merge_base}:{STORE_LOCK}')
+        old = before.stdout.decode('utf-8', errors='replace') if before.returncode == 0 else ''
+        try:
+            new = (root / STORE_LOCK).read_text(encoding='utf-8', errors='replace')
+        except OSError:
+            new = ''
+        if lock_packages(old, STORE_LOCK_PACKAGES) != lock_packages(new, STORE_LOCK_PACKAGES):
+            matched.append(f"{STORE_LOCK} ({' and '.join(STORE_LOCK_PACKAGES)})")
+    return matched
 
 
 def tool_tests_reached(changed):
@@ -1650,9 +1680,13 @@ def run_gate(root, argv, run, machine, cleanup):
             run_phase(indexed)
             return
         doctest = next((item for item in indexed if item[0]['name'] == 'conduitd doctest'), None)
-        before = [item for item in indexed if item is not conduitd and item is not doctest]
+        files = next((item for item in indexed if item[0]['name'] == FILE_STORE_ROW), None)
+        before = [item for item in indexed if item not in (conduitd, doctest, files)]
         run_phase(before, suffix='; before the conduitd test')
         run_one(*conduitd)
+        # The file store's row runs alone too, after the first, then the doctest.
+        if files is not None:
+            run_one(*files)
         if doctest is not None:
             run_one(*doctest)
 
@@ -1707,6 +1741,7 @@ def run_gate(root, argv, run, machine, cleanup):
             selected, skipped_own_paths = select_rust(
                 directories, dependencies, changed, options.all)
             conduitd_reason, selection = select_conduitd(members, dependencies, changed, options.all)
+            store_paths = store_change(root, merge_base, changed, environment)
 
         current = 'identity'
         identity_args = ['log', '-z', IDENTITY_FORMAT, merge_base + '..HEAD']
@@ -1937,7 +1972,7 @@ def run_gate(root, argv, run, machine, cleanup):
                     return None
                 target = target_cache / directory.replace('/', '-')
                 name = row['name']
-                prefix = f'{directory}: ' if name == 'conduitd test' else ''
+                prefix = f'{directory}: ' if name in CONDUITD_TESTS else ''
                 if existing_only:
                     try:
                         exists = target.exists()
@@ -1989,13 +2024,13 @@ def run_gate(root, argv, run, machine, cleanup):
                     return ''
                 prepared.add(directory)
 
-            def rust_command(name, directory, arguments, reason):
+            def rust_command(name, directory, arguments, reason, store=None):
                 nonlocal current
                 current = name
                 env = dict(environment)
                 printed = command_text(['cargo', *arguments])
                 target = None
-                conduitd_test = name == 'conduitd test'
+                conduitd_test = name in CONDUITD_TESTS
                 cargo_test = arguments[0] == 'test'
                 nextest = arguments[0] == 'nextest'
                 if target_cache is not None and (arguments[0] == 'clippy' or cargo_test or nextest):
@@ -2023,6 +2058,9 @@ def run_gate(root, argv, run, machine, cleanup):
                     env.pop('RUST_TEST_THREADS', None)
                     env['CONDUIT_VECTOR_THREADS'] = str(NEXTEST_VECTOR_THREADS)
                     printed = f'CONDUIT_VECTOR_THREADS={NEXTEST_VECTOR_THREADS} ' + printed
+                if store is not None:
+                    env['CONDUITD_TEST_STORE'] = store
+                    printed = f'CONDUITD_TEST_STORE={store} ' + printed
                 row = gate_row(name, printed, reason=reason)
                 row['directory'] = directory
                 if nextest:
@@ -2109,12 +2147,22 @@ def run_gate(root, argv, run, machine, cleanup):
                 finish(gate_row('rust unreached', None, required=False,
                                 why=UNREACHED_WHY + ', '.join(unreached)))
             if conduitd_reason:
+                nextest = ['nextest', 'run', '--release', '--workspace', '--profile', 'gate']
                 for suffix, arguments in (('fmt', ['fmt', '--check']),
                                           ('clippy', ['clippy', '--all-targets', '--', '-D', 'warnings']),
-                                          ('test', ['nextest', 'run', '--release', '--workspace', '--profile', 'gate']),
+                                          ('test', list(nextest)),
                                           ('doctest', ['test', '--release', '--doc', '--workspace'])):
                     if suffix == 'test' and selection['filter'] != 'all':
                         arguments += ['-E', selection['filter']]
+                    if suffix == 'test' and store_paths:
+                        reason = (f"{conduitd_reason}; the branch changes the store ({', '.join(store_paths)}), "
+                                  'so the tests run on both stores')
+                        rust_command('conduitd test', 'conduitd', arguments, reason, store='sqlite')
+                        files = ('package(conduitd)' if selection['filter'] == 'all'
+                                 else f"({selection['filter']}) & package(conduitd)")
+                        rust_command(FILE_STORE_ROW, 'conduitd', [*nextest, '-E', files], reason,
+                                     store='file')
+                        continue
                     rust_command('conduitd ' + suffix, 'conduitd', arguments, conduitd_reason)
             else:
                 finish(gate_row('conduitd', None, required=False, why=conduitd_why(members, dependencies)))

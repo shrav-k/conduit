@@ -125,7 +125,7 @@ pub async fn run(
             }
         },
     };
-    if !store.join("state.json").is_file() {
+    if !crate::store::initialized(&store) {
         person.tell(&format!(
             "conduit value {verb}: store is not initialized; run conduitd controller init; nothing was sent"
         ));

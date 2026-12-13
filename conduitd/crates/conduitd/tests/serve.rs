@@ -22,8 +22,7 @@ impl Drop for Server {
     }
 }
 fn state(store: &Path) -> Value {
-    serde_json::from_slice::<Value>(&fs::read(store.join("state.json")).unwrap()).unwrap()["state"]
-        .clone()
+    conduitd::store_checks::committed_document(store)
 }
 fn cli(store: &Path, verb: &str, args: &[&str]) -> Value {
     let output = cli_output(store, verb, args);
@@ -1026,7 +1025,13 @@ async fn records_route_answers_root_alone() {
 fn records_fallback_uses_serving_snapshot_when_disk_is_unreadable() {
     let temp = tempfile::tempdir().unwrap();
     let store = temp.path().join("store");
-    let (port, _) = records_store(&store);
+    // File only: give the CLI a damaged view of the active store.
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let address = format!("http://127.0.0.1:{port}/mcp");
+    drop(listener);
+    let file = conduitd::StoreKind::File.name();
+    cli(&store, "init", &["--url", &address, "--store", file]);
     // Start as an existing store that predates publication of the root ID.
     let metadata = store.join("root-client-id");
     if metadata.exists() {
@@ -1035,14 +1040,30 @@ fn records_fallback_uses_serving_snapshot_when_disk_is_unreadable() {
     let mut server = start_server(&store, port);
     let expected = complete_records(&store);
     assert!(!expected.is_empty());
-    fs::write(store.join("state.json"), b"invalid JSON").unwrap();
+    // Share the live lease and endpoint. Only the client sees corrupt bytes, so the server
+    // can still verify every commit against its real file, including the export itself.
+    use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, symlink};
+    let client = temp.path().join("unreadable");
+    fs::DirBuilder::new().mode(0o700).create(&client).unwrap();
+    for name in ["writer.lock", "controller-url.json", "root-client-id"] {
+        fs::hard_link(store.join(name), client.join(name)).unwrap();
+    }
+    symlink(store.join("client-tokens"), client.join("client-tokens")).unwrap();
+    fs::OpenOptions::new()
+        .create_new(true)
+        .write(true)
+        .mode(0o600)
+        .open(client.join(conduitd::store_checks::FILE_STORE))
+        .unwrap()
+        .write_all(b"invalid JSON")
+        .unwrap();
     assert!(
-        complete_records(&store) == expected,
+        complete_records(&client) == expected,
         "live export differs from the serving snapshot"
     );
     // Simulate a serving build that has not published the root ID.
-    fs::remove_file(metadata).unwrap();
-    let output = cli_output(&store, "records", &[]);
+    fs::remove_file(client.join("root-client-id")).unwrap();
+    let output = cli_output(&client, "records", &[]);
     assert!(!output.status.success());
     assert!(output.stdout.is_empty());
     assert_eq!(

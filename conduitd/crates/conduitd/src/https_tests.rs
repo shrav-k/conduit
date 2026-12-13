@@ -226,7 +226,7 @@ fn https_materialization_follows_runner_and_helpers_keep_loopback_audience() {
     let id = actor(&shell, "agent-a");
     let desc = descriptor(&shell, &id);
     let own = shell.materialize_identity(&desc).unwrap();
-    let state_before = fs::read(temp.path().join("state.json")).unwrap();
+    let state_before = crate::store_checks::mark(temp.path());
     let helper = temp.path().join("client-tokens").join(&id);
     assert_eq!(
         claims(&fs::read_to_string(&helper).unwrap())["aud"],
@@ -255,10 +255,7 @@ fn https_materialization_follows_runner_and_helpers_keep_loopback_audience() {
         claims(&fs::read_to_string(helper).unwrap())["aud"],
         json!([shell.config.controller_url])
     );
-    assert_eq!(
-        fs::read(temp.path().join("state.json")).unwrap(),
-        state_before
-    );
+    assert!(crate::store_checks::unchanged(temp.path(), &state_before));
     let root = actor(&shell, "root");
     shell.issue_client_token(&root).unwrap();
     assert_eq!(

@@ -20,7 +20,7 @@ Statuses are `built` (in use), `partial` (in use with a named piece still to bui
 | --- | --- | --- | --- | --- | --- | --- |
 | [repository](../AGENTS.md) | `.` | group | coordinator | built |  |  |
 | [conduitd-workspace](../conduitd/AGENTS.md) | `conduitd` | group | core | partial |  |  |
-| [conduitd](../conduitd/crates/conduitd/AGENTS.md) | `conduitd/crates/conduitd` | crate | core | partial | `conduitd`, `conduit` | `conduit-controller`, `conduit-loader`, `promises`, `core-package`, `cases` |
+| [conduitd](../conduitd/crates/conduitd/AGENTS.md) | `conduitd/crates/conduitd` | crate | core | partial | `conduitd`, `conduit` | `conduit-controller`, `conduit-loader`, `conduit-store-sqlite`, `promises`, `core-package`, `cases` |
 | [conduit-conformance](../conduitd/crates/conformance/AGENTS.md) | `conduitd/crates/conformance` | crate | core | built | `conduit-conformance` | `conduit-controller`, `conduit-loader`, `promises`, `core-package`, `cases` |
 | [conduit-controller](../conduitd/crates/controller/AGENTS.md) | `conduitd/crates/controller` | crate | core | built | `conduit-controller` | `conduit-loader`, `promises`, `core-package` |
 | [conduit-loader](../conduitd/crates/loader/AGENTS.md) | `conduitd/crates/loader` | crate | core | built | `conduit-loader` | `promises`, `core-package` |

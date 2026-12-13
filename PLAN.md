@@ -131,10 +131,9 @@ escape test", owner, 2026-12-13): about 01-04 to 01-09 at the plan's rates [esti
 
 The change feed is a switch input: "We should build it before the switch" (owner, 2026-12-12).
 
-The store at the switch is SQLite only if its wiring has merged and passed the merge gate by its
-cut-off: about 12-28, or before the last switch input merges if that comes first [reading].
-Otherwise the switch starts on the file store ("Yes, but SQLite default at the switch", owner,
-2026-12-11), and the wiring finishes after it (V-11s-b, section 2).
+The store at the switch is SQLite: its wiring merged and passed the merge gate before its
+cut-off (V-11s-b, section 2), as asked ("Yes, but SQLite default at the switch", owner,
+2026-12-11).
 
 The sitting is booked for **Thu 12-31, with Sat 01-02 as the fallback** (owner, 2026-12-11). Thu
 12-31 is the deadline: when the last input merges, the coordinator tells the owner, and the
@@ -231,15 +230,13 @@ in steps of a twelfth of a day [estimate]:
   - The window rule decides more than the slot count: at the plan's rates a fourth slot gains
     about a day in every case in the table, but only under the planned window rule does it reach
     the booked Thu 12-31.
-- **SQLite at the switch.** At the plan's rates its wiring misses 12-28 in most rows. With orders
-  half as long it makes 12-28, but where the sitting then comes earlier, the model does not show
-  whether it merges before the last input. If the wiring misses its cut-off (section 1), the switch
-  starts on the file store, as decided.
+- **SQLite at the switch.** Its wiring merged before its 12-28 cut-off, so the switch starts on
+  SQLite (section 1).
 - **Full v0** [estimate, by hand, not from the model above]: about early February with one Codex
   login, V-39 aside. Team accounts from about 01-04 to 01-09 (section 1) may bring it earlier. It
   is late February to early March if orders take half again as long.
   - The count: about 30 order-days of orders after the switch (section 2's second table before
-    v0's gate, SQLite's wiring included, V-39 aside); up to 6.5 more for orders that slipped; about
+    v0's gate, V-39 aside); up to 6.5 more for orders that slipped; about
     5.5 for v0's gate (V-38a to V-38); about 15 for the network stage and the move; and V-39's 16
     to 30, split by family, which v0's gate waits on (the register empty). The dates in this
     bullet do not count V-39.
@@ -317,12 +314,12 @@ in steps of a twelfth of a day [estimate]:
   order's pull request and checked at the reads. A real behavior difference, scope outside the
   order, or direction still stops the builder ("Builders fix mechanical gaps", owner, 2026-12-13).
 
-**State (12-13, after V-08a's merge):** V-01 merged (#670, `a6bd8f79`); V-28 merged (#672,
+**State (12-13, after V-11s-b's merge):** V-01 merged (#670, `a6bd8f79`); V-28 merged (#672,
 `76de9ef7`); V-02 merged (#673, `1de6b9ba`); V-11s-a merged (#671, `42f4c371`); V-11 merged
 (#676, `fdfa9bb4`); V-03a merged (#677, `844714f7`); V-04 merged (#675, `ec4ce76f`);
 V-03t merged (#678, `26ac7344`); V-05 merged (#679, `4a18131c`); V-12 merged (#680, `1696f1b6`);
-V-04b merged (#682); V-07 merged (#683). V-08a merged (#685). The briefs for V-20a and V-22a
-are written. Every other order is not started.
+V-04b merged (#682); V-07 merged (#683). V-08a merged (#685). V-11s-b merged (#686).
+The briefs for V-20a and V-22a are written. Every other order is not started.
 
 ### Before the switch
 
@@ -351,7 +348,7 @@ Rows marked **beside** are not switch inputs. Rows marked **may slip** may land 
 | V-08b | Spec, interface II: the client API; the owner-only socket; **confirmer keys: controller operations to enroll, list and revoke confirmers and to renew the recovery codes; recovery at the console; a confirmation challenge and its answer; every person-only act taking a confirmation**; long turns; the device code shown only to an admitted client | Claude | L | V-06, V-07 | not started |
 | V-11 | The workspace trimmed: `conduitd.yaml` (`role`, `identity`, `storeDirectory`, `secretsDirectory`); `conduitd controller init` on a new store, generating the trust domain (at least 128 random bits, kept in the store; `--trust-domain` dropped); the store behind a small interface; the new store marker and epoch; `conduitd run` | Codex | XL (2.5) | V-02 | merged (#676) |
 | V-11s-a | The SQLite crate, on its own. **Beside** | Codex | L (2.0) | —; merges after V-02 | merged (#671) |
-| V-11s-b | SQLite wired in; one suite on both stores; the default at the switch only if merged by its cut-off (section 1). **Beside** | Claude | M | V-11, V-11s-a | not started |
+| V-11s-b | SQLite wired in; one suite on both stores; the default at the switch only if merged by its cut-off (section 1). **Beside** | Claude | M | V-11, V-11s-a | merged (#686) |
 | V-12 | Types and packages: `machine:` required; `protocols:`. The `login` key and the `remote` grammar's removal are V-12r's | Codex | L (2.0 with V-12p) | V-02, V-03a, V-04 | merged (#680) |
 | V-12p | The kept packages' Types restated; merged with V-12 | Codex | M | V-04 | merged (#680) |
 | V-12r | V-12's Part B: the executed `remote` grammar removed; `toolsDirectory` removed; the Agent's `login` key (`loginResource` becomes `login`) | Codex | M | V-12 | not started |
@@ -391,13 +388,12 @@ Of these 51 orders (V-01a and V-01b as one), 40 lead to the switch (V-29, the si
 them), 6 may slip (V-03, V-03b, V-06p, V-07b, V-15, V-19) and 5 run beside (V-11s-a, V-11s-b,
 V-20c, V-34r, V-34a). The SQLite orders, V-34a, V-15 and V-19 pause rather than hold a Rust slot. A
 beside order not merged at the sitting finishes as phase-0 work until V-30, then through the
-dogfood, as V-11s-b does.
+dogfood.
 
 ### After the switch, inside v0
 
 | ID | What it does | Builder | Size | Depends on | State |
 | --- | --- | --- | --- | --- | --- |
-| V-11s-b | If the wiring missed its cut-off (section 1): it keeps the lowest rank, pauses through the sitting, finishes as phase-0 work until V-30, then through the dogfood. The dogfood's store is then recreated once on SQLite at a quiet point the owner picks, before the move [default] | Claude | M, started before | V-11, V-11s-a | not started |
 | V-39 | The cases still owed for behavior already built (the register's rows that name it), and the promise text trim; split by promise family after the switch ("Add V-39 now", owner, 2026-12-13) | Codex | about 16 to 30 order-days in all, split [estimate] | V-29 | not started |
 | V-30 | `tracker` and `linear` reset; the first order through the dogfood, which ends phase 0 | Codex | M | V-29 | not started |
 | P-GW | The gateway probe: the loopback half on the agreed terms; the client half in containers | coordinator | S | — | not started |
@@ -562,8 +558,6 @@ Answers move into `docs/decisions.md`, and this plan changes to match. These gat
   week", owner, 2026-12-13). The ruleset and the token gate V-23's and V-24's merges and V-29, and
   at the measured pace they set the sitting (section 1). Until then the coordinator pushes every
   branch after gitleaks;
-- how the dogfood's store reaches SQLite if the wiring misses its cut-off (section 1): due about
-  12-20;
 - the promise audit, and the compression of promises and decisions to their salient points, with
   the owner ("Let's audit now", owner, 2026-12-13): before V-02b's scope is set;
 - the new dogfood's own questions: settled this week ("This week", owner, 2026-12-13), before V-27

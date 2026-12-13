@@ -19,7 +19,8 @@ path = "src/bin/conduitd.rs"
 [dependencies]
 conduit-controller = { path = "../controller" }
 conduit-loader = { path = "../loader" }
-serde = { version = "1", features = ["derive"] }
+conduit-store-sqlite = { path = "../store-sqlite" }
+serde ={ version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["raw_value", "unbounded_depth"] }
 chrono = { version = "0.4", features = ["clock"] }
 uuid = { version = "1", features = ["v4"] }
@@ -49,6 +50,16 @@ tar = "0.4"
 [dev-dependencies]
 tokio = { version = "1", features = ["test-util"] }
 tempfile = "3"
+# The SQLite store's fault hooks, for the unit tests that arm a fault.
+conduit-store-sqlite = { path = "../store-sqlite", features = ["test-hooks"] }
+# Every build with test targets turns on store-checks: the test store's selector and the
+# read-back after each commit. `cargo build --release --bins` leaves it off.
+conduitd = { path = ".", features = ["store-checks"] }
+
+[features]
+# For tests only: CONDUITD_TEST_STORE picks the store of a directory that holds none, and each
+# commit is read back from disk. The programs' --version lines then end in (store-checks).
+store-checks = []
 
 [package.metadata.conduit]
 # Paths from the repository root, outside this crate, that its build or tests read. The merge

@@ -1,0 +1,208 @@
+//! The SQLite store: `conduit-store-sqlite` behind the store's one interface (D-36). The crate
+//! keeps the document and `output_times`; the marker pairs are this module's.
+use super::backend::{CommitError, Committed, Marker, Outcome, StateBackend, Written, state_bytes};
+use crate::Result;
+use conduit_store_sqlite as sqlite;
+use std::{
+    collections::BTreeMap,
+    path::{Path, PathBuf},
+};
+
+pub(super) const NAME: &str = "state.db";
+pub(super) const FORMAT: &str = "conduit-store-sqlite/1";
+
+/// Present as any kind of entry, so a link or a directory in its place is refused by name.
+pub(super) fn exists(directory: &Path) -> bool {
+    std::fs::symlink_metadata(directory.join(NAME)).is_ok()
+}
+
+fn pairs(marker: &Marker) -> sqlite::Marker {
+    vec![("epoch".into(), marker.epoch.to_string())]
+}
+
+const LEFT: &str = "state.db is unchanged; a read of a stopped store may leave state.db-wal and state.db-shm beside it, which the next writer's open and close remove";
+
+fn foreign(path: &Path, found: &sqlite::Marker, marker: &Marker) -> String {
+    let found = if found.is_empty() {
+        "no marker".to_string()
+    } else {
+        found
+            .iter()
+            .map(|(key, value)| format!("{key}: {value}"))
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
+    format!(
+        "{} is not a store this conduitd reads (found {found}; expected format `{}` and epoch {}). Nothing was opened; {LEFT}. No older store is converted (D-07); make a new one with conduitd controller init.",
+        path.display(),
+        marker.format,
+        marker.epoch
+    )
+}
+
+fn unreadable(path: &Path, error: &sqlite::Error) -> String {
+    let message = &error.message;
+    let repair = if message.starts_with("store mode rule:") {
+        "set state.db to mode 0600 and try again"
+    } else if message.starts_with("store file rule: state.db must be a regular file") {
+        "move that entry aside and put the regular database file at state.db"
+    } else if message.starts_with("store file rule:") || message.starts_with("store access rule:") {
+        "check access to the store directory, state.db and its sidecars, release conflicting locks and try again"
+    } else {
+        "preserve the store and restore it from a backup"
+    };
+    format!(
+        "{} cannot be read: {error} (D-36); {repair}; nothing was opened; {LEFT}",
+        path.display()
+    )
+}
+
+/// Read without the lease, for the refusal check and the readers; never writes `state.db`.
+pub(super) fn read_committed(directory: &Path, marker: &Marker) -> Result<Option<Committed>> {
+    let path = directory.join(NAME);
+    let Some(read) = sqlite::read_only(directory).map_err(|error| unreadable(&path, &error))?
+    else {
+        return Ok(None);
+    };
+    if read.marker != pairs(marker) {
+        return Err(foreign(&path, &read.marker, marker));
+    }
+    Ok(Some(Committed {
+        document: read.committed.document,
+        output_times: read.committed.output_times,
+    }))
+}
+
+pub(super) struct SqliteBackend {
+    store: sqlite::Store,
+    path: PathBuf,
+    marker: Marker,
+}
+
+impl SqliteBackend {
+    /// Under the lease. With no `state.db`, the first commit creates the store whole.
+    pub fn open(directory: &Path, marker: Marker) -> Result<Self> {
+        let path = directory.join(NAME);
+        let mut store = sqlite::Store::open(directory, pairs(&marker)).map_err(|e| {
+            // The writer's open checkpoint: the store is sound, so no backup is called for.
+            if e.message.starts_with("erasure rule:") {
+                format!("{}: {e} (D-36)", path.display())
+            } else {
+                unreadable(&path, &e)
+            }
+        })?;
+        let found = store.marker().map_err(|e| unreadable(&path, &e))?;
+        if !found.is_empty() && found != pairs(&marker) {
+            return Err(foreign(&path, &found, &marker));
+        }
+        Ok(Self {
+            store,
+            path,
+            marker,
+        })
+    }
+
+    #[cfg(test)]
+    fn fault(&self, fault: super::WriteFault) -> sqlite::Fault {
+        use super::WriteFault;
+        match fault {
+            WriteFault::Write | WriteFault::FileSync | WriteFault::Rename => {
+                sqlite::Fault::BeforeCommit
+            }
+            WriteFault::DirectorySync => sqlite::Fault::AfterCommit,
+            WriteFault::PauseBeforeRename => {
+                sqlite::Fault::Pause(self.path.with_file_name("write-ready"))
+            }
+            WriteFault::AtCommit => sqlite::Fault::AtCommit,
+        }
+    }
+}
+
+fn outcome(error: sqlite::CommitError) -> CommitError {
+    CommitError {
+        outcome: match error.outcome {
+            sqlite::Outcome::NotLanded => Outcome::NotLanded,
+            sqlite::Outcome::Landed => Outcome::MayHaveLanded,
+            sqlite::Outcome::CannotTell => Outcome::Unknown,
+        },
+        message: error.message,
+    }
+}
+
+impl StateBackend for SqliteBackend {
+    fn read(&mut self) -> Result<Option<Committed>> {
+        let committed = self
+            .store
+            .read()
+            .map_err(|e| format!("{}: {e}", self.path.display()))?;
+        Ok(committed.map(|committed| Committed {
+            document: committed.document,
+            output_times: committed.output_times,
+        }))
+    }
+
+    fn commit(
+        &mut self,
+        document: &[u8],
+        output_times: &BTreeMap<String, String>,
+        erase: bool,
+        #[cfg(test)] faults: &mut super::backend::Faults<'_>,
+    ) -> std::result::Result<Written, CommitError> {
+        // An erasing commit's failure after COMMIT is the crate's Landed, naming its erasure
+        // rule, and maps to may-have-landed as the per-commit checkpoint's does.
+        // The crate takes a fault only at its write point; one left untaken goes back.
+        #[cfg(test)]
+        let result = {
+            let armed = faults.arm();
+            let mut fault = armed.map(|(fault, _)| self.fault(fault));
+            let result = if erase {
+                self.store
+                    .erasing_commit_with_fault(document, output_times, &mut fault)
+            } else {
+                self.store
+                    .commit_with_fault(document, output_times, &mut fault)
+            };
+            let taken = armed.is_some() && fault.is_none();
+            faults.settle(
+                armed,
+                taken,
+                result.as_ref().is_ok_and(|w| w.written_bytes > 0),
+            );
+            result.map_err(|mut error| {
+                if let Some((fault, _)) = armed.filter(|_| taken) {
+                    error.message =
+                        format!("injected state write failure: {fault:?}; {}", error.message);
+                }
+                error
+            })
+        };
+        #[cfg(not(test))]
+        let result = if erase {
+            self.store.erasing_commit(document, output_times)
+        } else {
+            self.store.commit(document, output_times)
+        };
+        let written = result.map_err(outcome)?;
+        Ok(Written {
+            state_bytes: state_bytes(document, output_times),
+            written_bytes: usize::try_from(written.written_bytes).unwrap_or(usize::MAX),
+        })
+    }
+
+    fn marker(&self) -> &Marker {
+        &self.marker
+    }
+
+    #[cfg(test)]
+    fn forget_baseline(&mut self) {
+        // Refused only after an unknown outcome, when the store takes no further commit.
+        let _ = self.store.forget_baseline();
+    }
+
+    #[cfg(feature = "store-checks")]
+    fn read_back(&mut self) -> Result<Option<Committed>> {
+        // The crate's read replaces its baseline with the same rows, so no-change commits
+        // still write nothing.
+        self.read()
+    }
+}

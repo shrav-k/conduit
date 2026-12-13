@@ -490,7 +490,7 @@ impl Walk<'_> {
         if self.ordered.is_empty() {
             return Ok(());
         }
-        let mut snapshot = store::read_stored(directory)?.state;
+        let mut snapshot = store::read_committed(directory)?.state;
         let builtin = context.builtin.as_ref().ok_or("missing built-in package")?;
         for candidate in &self.ordered {
             let input = Input::InstallArchive {

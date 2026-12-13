@@ -1429,6 +1429,12 @@ pub async fn serve_with_ready(
         let result = async {
             tokio::select! {
                 biased;
+                // D-04: a commit whose outcome is unknown ends serving; the store's refusal
+                // names it.
+                _ = shell.outcome_unknown.cancelled() => {
+                    stop_state(&shell).await?;
+                    return Err("store commit outcome unknown (D-04)".to_string());
+                }
                 _ = executor.stop_started.cancelled() => stop_result(&executor).await?,
                 _ = shutdown.cancelled() => stop(
                     shell.clone(), executor.clone(), "token", CancellationToken::new(),
@@ -1469,15 +1475,11 @@ mod relay;
 mod session_tests;
 
 fn client_token(directory: &Path, asked: &str) -> Result<String> {
-    let bytes = crate::store::private_read(&directory.join("state.json"))?;
-    let mut decoder = serde_json::Deserializer::from_slice(&bytes);
-    decoder.disable_recursion_limit();
-    let state: Value =
-        serde::Deserialize::deserialize(&mut decoder).map_err(|_| "invalid store")?;
+    let state = crate::store::read_committed_document(directory)?;
     let (kind, name) = asked
         .split_once('/')
         .map_or((None, asked), |(k, n)| (Some(k), n));
-    let id = state["state"]["objects"]
+    let id = state["objects"]
         .as_array()
         .ok_or("missing objects")?
         .iter()

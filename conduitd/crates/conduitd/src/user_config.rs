@@ -75,7 +75,7 @@ pub async fn current() -> Result<(PathBuf, ControllerContext)> {
         return Err(invalid());
     }
     let store_error = |cause: &str| format!("{file:?}: store {:?} {cause}", context.store);
-    if !context.store.join("state.json").is_file() {
+    if !crate::store::initialized(&context.store) {
         return Err(store_error("is not initialized"));
     }
     let fixed = Config::for_context(&context.store)

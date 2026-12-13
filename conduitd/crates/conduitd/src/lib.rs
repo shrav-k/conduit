@@ -19,6 +19,11 @@ pub mod value;
 use chrono::{DateTime, SecondsFormat, Utc};
 use conduit_controller::{Context, Input, RecordFault, State, Transition};
 pub use identity::RunIdentity;
+pub use store::backend::StoreKind;
+/// For tests: the test store's selector and readers of either store (V-11s-b).
+#[cfg(feature = "store-checks")]
+pub use store::checks as store_checks;
+pub use store::initialized as store_initialized;
 
 /// Install the single TLS crypto provider used by the shell and its tests.
 pub fn install_crypto_provider() {
@@ -53,6 +58,8 @@ pub struct Config {
     pub guard_ask_timeout: Duration,
     pub stop_grace: Duration,
     pub grace_period: Duration,
+    /// The kind of store to open; none: the kind the directory holds (D-36).
+    pub store: Option<StoreKind>,
 }
 impl Default for Config {
     fn default() -> Self {
@@ -69,6 +76,7 @@ impl Default for Config {
             guard_ask_timeout: Duration::from_secs(30),
             stop_grace: Duration::from_secs(10),
             grace_period: Duration::from_secs(30),
+            store: None,
         }
     }
 }
@@ -152,8 +160,18 @@ impl Executor for MissingExecutor {}
 
 #[derive(Default)]
 struct ReplyCell {
-    value: Mutex<Option<Value>>,
+    value: Mutex<Option<Result<Value>>>,
     changed: Condvar,
+}
+
+impl ReplyCell {
+    fn finish(&self, reply: Result<Value>) {
+        // A poisoned lock is already an error for both kinds of waiter. Wake them either way.
+        if let Ok(mut value) = self.value.lock() {
+            *value = Some(reply);
+        }
+        self.changed.notify_all();
+    }
 }
 
 /// An internal wait handle, never a successful pending MCP result.
@@ -166,12 +184,12 @@ impl Ticket {
         self.invocation.as_deref()
     }
     pub fn try_reply(&self) -> Result<Option<Value>> {
-        Ok(self
-            .cell
+        self.cell
             .value
             .lock()
             .map_err(|_| "reply lock poisoned")?
-            .clone())
+            .clone()
+            .transpose()
     }
     pub fn wait(&self) -> Result<Value> {
         let mut value = self.cell.value.lock().map_err(|_| "reply lock poisoned")?;
@@ -182,7 +200,7 @@ impl Ticket {
                 .wait(value)
                 .map_err(|_| "reply lock poisoned")?;
         }
-        Ok(value.clone().unwrap())
+        value.clone().unwrap()
     }
 }
 
@@ -205,14 +223,16 @@ fn micros(duration: Duration) -> u64 {
 #[derive(Default)]
 struct CommitMeasures {
     state_bytes: usize,
+    written_bytes: usize,
     writes: u64,
     step_time: Duration,
     write_time: Duration,
 }
 impl CommitMeasures {
-    fn written(&mut self, (bytes, wrote, elapsed): (usize, bool, Duration)) {
-        self.state_bytes = bytes;
-        self.writes += u64::from(wrote);
+    fn written(&mut self, (written, elapsed): (store::backend::Written, Duration)) {
+        self.state_bytes = written.state_bytes;
+        self.written_bytes += written.written_bytes;
+        self.writes += u64::from(written.written_bytes > 0);
         self.write_time += elapsed;
     }
 }
@@ -233,6 +253,8 @@ struct Intent {
 #[derive(Debug)]
 enum PersistenceError {
     Write(CommitError),
+    // D-04: the commit's outcome is unknown; the controller stops, taking no record-fault path.
+    Unknown(String),
     Other(String),
 }
 
@@ -252,7 +274,7 @@ impl From<PersistenceError> for String {
     fn from(error: PersistenceError) -> Self {
         match error {
             PersistenceError::Write(error) => error.message,
-            PersistenceError::Other(message) => message,
+            PersistenceError::Unknown(message) | PersistenceError::Other(message) => message,
         }
     }
 }
@@ -264,9 +286,13 @@ pub struct Shell {
     authority: identity::Authority,
     pub context: Context,
     pub config: Config,
+    // D-04: cancelled when a commit's outcome is unknown, so `conduitd run` stops serving.
+    pub(crate) outcome_unknown: tokio_util::sync::CancellationToken,
     // Only tests can replace OS evidence; the production entry point always generates it.
     #[cfg(test)]
     evidence: Mutex<VecDeque<Value>>,
+    #[cfg(test)]
+    output_time: Option<DateTime<Utc>>,
     #[cfg(test)]
     trace: Mutex<Option<Vec<Transition>>>,
     #[cfg(test)]
@@ -299,11 +325,8 @@ impl Shell {
         let started = Instant::now();
         // DL2/DL13: Store hands its one parsed committed snapshot to identity and recovery.
         local_controller_url(&config.controller_url)?;
-        let store = Store::open(
-            directory,
-            store::backend::Backend::File,
-            store::backend::Marker::default(),
-        )?;
+        let (backend, marker) = store::chosen(directory, config.store)?;
+        let store = Store::open(directory, backend, marker)?;
         let address = store.directory.join("controller-url.json");
         let address_exists = address.try_exists().map_err(|e| e.to_string())?;
         if address_exists {
@@ -340,8 +363,11 @@ impl Shell {
             authority,
             context,
             config,
+            outcome_unknown: tokio_util::sync::CancellationToken::new(),
             #[cfg(test)]
             evidence: Mutex::new(VecDeque::new()),
+            #[cfg(test)]
+            output_time: None,
             #[cfg(test)]
             trace: Mutex::new(None),
             #[cfg(test)]
@@ -689,8 +715,11 @@ impl Shell {
         writer: &Writer,
         stored: &mut Memory,
         transition: &Transition,
-    ) -> std::result::Result<(usize, bool, Duration), PersistenceError> {
-        let now = Utc::now().to_rfc3339_opts(SecondsFormat::Nanos, true);
+    ) -> std::result::Result<(store::backend::Written, Duration), PersistenceError> {
+        let now = Utc::now();
+        #[cfg(test)]
+        let now = self.output_time.unwrap_or(now);
+        let now = now.to_rfc3339_opts(SecondsFormat::Nanos, true);
         stored.output_times.retain(|id, _| {
             transition
                 .state
@@ -715,11 +744,23 @@ impl Shell {
         }
         // DL2/REC-003/OPS-013: persist records and outcomes before advancing memory.
         let started = Instant::now();
-        let (bytes, wrote) = writer
+        let written = writer
             .store
             .write_state(&transition.state, &stored.output_times)
-            .map_err(PersistenceError::Write)?;
-        Ok((bytes, wrote, started.elapsed()))
+            .map_err(|error| {
+                if error.outcome == store::backend::Outcome::Unknown {
+                    // Startup and registration can be waiting for a deferred setup before
+                    // the server observes cancellation. Refuse every pending attempt here.
+                    for cell in writer.waiters.values().flatten().filter_map(Weak::upgrade) {
+                        cell.finish(Err(error.message.clone()));
+                    }
+                    self.outcome_unknown.cancel();
+                    PersistenceError::Unknown(error.message)
+                } else {
+                    PersistenceError::Write(error)
+                }
+            })?;
+        Ok((written, started.elapsed()))
     }
 
     fn retention(
@@ -804,7 +845,7 @@ impl Shell {
                     stored.state = Arc::new(t.state);
                 }
                 Err(PersistenceError::Write(error)) => {
-                    if error.may_have_landed {
+                    if error.may_have_landed() {
                         writer.held_records.pop_front();
                     }
                     return Err(PersistenceError::Write(error));
@@ -938,10 +979,7 @@ impl Shell {
                         .store
                         .keep_archive(&t.state, digest, &bytes)
                         .map_err(|message| {
-                            PersistenceError::Write(CommitError {
-                                may_have_landed: false,
-                                message,
-                            })
+                            PersistenceError::Write(CommitError::not_landed(message))
                         })?;
                 }
                 self.persist(&writer, &mut stored, &t)
@@ -954,13 +992,14 @@ impl Shell {
                 Err(error) => {
                     // CLT-001: readback can recover a renamed admission. Its synced file
                     // must stay; reopening sweeps it if the state rename did not survive.
-                    if !matches!(&error, PersistenceError::Write(error) if error.may_have_landed)
+                    if !matches!(&error, PersistenceError::Write(error) if error.may_have_landed())
+                        && !matches!(error, PersistenceError::Unknown(_))
                         && let Some(file) = &client_file
                     {
                         file.remove().map_err(|e| e.to_string())?;
                     }
                     match error {
-                        PersistenceError::Write(error) if covered => Some(error.may_have_landed),
+                        PersistenceError::Write(error) if covered => Some(error.may_have_landed()),
                         error => return Err(error.into()),
                     }
                 }
@@ -987,7 +1026,7 @@ impl Shell {
                     kept_fault = true;
                 }
                 Err(PersistenceError::Write(error)) => {
-                    if error.may_have_landed {
+                    if error.may_have_landed() {
                         writer.held_records.clear();
                     } else {
                         writer.held_records.push_back(fault);
@@ -1076,25 +1115,7 @@ impl Shell {
                         .is_some_and(|reads| reads.values().any(|read| read == id.as_str()))
             })
         });
-        // Publish replies only after both records and invocation state are durable.
-        for ended in &t.request_replies {
-            if let Some(cells) = writer
-                .waiters
-                .remove(&(ended.invocation.clone(), ended.attempt))
-            {
-                for cell in cells.iter().filter_map(Weak::upgrade) {
-                    let mut value = cell.value.lock().map_err(|_| "reply lock poisoned")?;
-                    *value = Some(ended.reply.clone());
-                    cell.changed.notify_all();
-                }
-            }
-        }
-        writer.waiters.retain(|_, cells| {
-            cells.retain(|cell| cell.strong_count() > 0);
-            !cells.is_empty()
-        });
-        let cell = Arc::new(ReplyCell::default());
-        let invocation = if t.reply["pending"] == true {
+        let pending = if t.reply["pending"] == true {
             let id = t.reply["invocation"]
                 .as_str()
                 .ok_or("pending reply has no invocation")?
@@ -1106,6 +1127,39 @@ impl Shell {
                 .find(|v| v["id"] == id)
                 .and_then(|v| v["attempt"].as_u64())
                 .ok_or("pending reply has no request attempt")?;
+            Some((id, attempt))
+        } else {
+            None
+        };
+        // A last expiry write can also return an unknown outcome. Keep all tickets pending
+        // through that write. Ordinary expiry errors still allow the durable replies below.
+        if failed.is_none() || kept_fault {
+            stored.state = Arc::new(std::mem::take(&mut t.state));
+        }
+        let retention = if failed.is_none() {
+            self.retention(&writer, &mut stored, &mut measures)
+        } else {
+            Ok(())
+        };
+        if let Err(PersistenceError::Unknown(message)) = retention {
+            return Err(message);
+        }
+        for ended in &t.request_replies {
+            if let Some(cells) = writer
+                .waiters
+                .remove(&(ended.invocation.clone(), ended.attempt))
+            {
+                for cell in cells.iter().filter_map(Weak::upgrade) {
+                    cell.finish(Ok(ended.reply.clone()));
+                }
+            }
+        }
+        writer.waiters.retain(|_, cells| {
+            cells.retain(|cell| cell.strong_count() > 0);
+            !cells.is_empty()
+        });
+        let cell = Arc::new(ReplyCell::default());
+        let invocation = if let Some((id, attempt)) = pending {
             writer
                 .waiters
                 .entry((id.clone(), attempt))
@@ -1113,7 +1167,7 @@ impl Shell {
                 .push(Arc::downgrade(&cell));
             Some(id)
         } else {
-            *cell.value.lock().map_err(|_| "reply lock poisoned")? = Some(t.reply.clone());
+            cell.finish(Ok(t.reply.clone()));
             None
         };
         for input in std::mem::take(&mut t.input_required) {
@@ -1122,20 +1176,11 @@ impl Shell {
                 let value = serde_json::to_value(input).map_err(|e| e.to_string())?;
                 let reply = json!({"inputRequired": value});
                 for cell in cells.iter().filter_map(Weak::upgrade) {
-                    let mut value = cell.value.lock().map_err(|_| "reply lock poisoned")?;
-                    *value = Some(reply.clone());
-                    cell.changed.notify_all();
+                    cell.finish(Ok(reply.clone()));
                 }
             }
         }
-        // DL10/IFC-038: keep the second retention check before notices. Expiry
-        // changes only retained outputs, so the committed objects are still t's.
-        if failed.is_none() || kept_fault {
-            stored.state = Arc::new(std::mem::take(&mut t.state));
-        }
-        if failed.is_none() {
-            self.retention(&writer, &mut stored, &mut measures)?;
-        }
+        retention?;
         let mut notifications =
             conduit_controller::access::tool_list_changes(&before, &stored.state, &self.context)?;
         for o in before.objects.iter().filter(|o| {
@@ -1175,6 +1220,7 @@ impl Shell {
             "at": Utc::now().to_rfc3339_opts(SecondsFormat::Millis, true),
             "input": kind,
             "stateBytes": measures.state_bytes,
+            "writtenBytes": measures.written_bytes,
             "invocations": invocations,
             "writes": measures.writes,
             "stepMicros": micros(measures.step_time),

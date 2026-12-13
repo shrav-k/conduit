@@ -113,7 +113,13 @@ fn held_copy_store_measure() {
 #[test]
 fn held_copy_compacted_when_a_store_opens() {
     // DL2, IMP-007: emulate version 1 from an earlier controller, in this test's store alone.
+    // File only: it edits a file store's bytes; version 1 never existed as a SQLite store.
     let temp = temporary();
+    let file = Config {
+        store: Some(crate::StoreKind::File),
+        ..Config::default()
+    };
+    drop(Shell::open(temp.path(), context(), file).unwrap());
     let shell = first_started(temp.path());
     assert_eq!(list(&shell, "key")["isError"], false);
     let repeated = list(&shell, "key");
@@ -140,7 +146,7 @@ fn held_copy_compacted_when_a_store_opens() {
         )
     };
     drop(shell);
-    let path = temp.path().join("state.json");
+    let path = temp.path().join(crate::store_checks::FILE_STORE);
     let mut disk: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
     let v = disk["state"]["invocations"]
         .as_array_mut()

@@ -4,9 +4,8 @@ use super::*;
 fn guard_reports_read_from_an_earlier_controllers_store() {
     let temp = temporary();
     let shell = established(temp.path());
-    let disk: Value =
-        serde_json::from_slice(&fs::read(temp.path().join("state.json")).unwrap()).unwrap();
-    assert!(disk["state"].get("guard_reports").is_none());
+    let disk = crate::store_checks::committed_document(temp.path());
+    assert!(disk.get("guard_reports").is_none());
     let root = actor(&shell, "root");
     shell
         .submit(
@@ -17,9 +16,8 @@ fn guard_reports_read_from_an_earlier_controllers_store() {
             &MissingExecutor,
         )
         .unwrap();
-    let mut disk: Value =
-        serde_json::from_slice(&fs::read(temp.path().join("state.json")).unwrap()).unwrap();
-    assert!(disk["state"].get("guard_reports").is_none());
+    let mut disk = crate::store_checks::committed_document(temp.path());
+    assert!(disk.get("guard_reports").is_none());
     assert_memory_equals_disk(&shell);
     drop(shell);
     let report = json!({
@@ -31,14 +29,10 @@ fn guard_reports_read_from_an_earlier_controllers_store() {
     let id = "00000000-0000-4000-a317-000000000001";
     let entry = json!({"report":report,"invocation":"00000000-0000-4000-a317-000000000002",
         "keptAt":"2026-11-21T13:01:00Z","ended":null});
-    disk["state"]["guard_reports"] = json!({id:entry});
-    let stored: store::Stored = serde_json::from_value(disk).expect("read the new report state");
-    let store = Store::open(
-        temp.path(),
-        crate::store::backend::Backend::File,
-        crate::store::backend::Marker::default(),
-    )
-    .unwrap();
+    disk["guard_reports"] = json!({id:entry});
+    let mut stored = crate::store_checks::committed(temp.path());
+    stored.state = serde_json::from_value(disk).expect("read the new report state");
+    let store = crate::store_checks::open_store(temp.path()).unwrap();
     store.write(&stored).unwrap();
     drop(store);
     for _ in 0..2 {
@@ -47,9 +41,8 @@ fn guard_reports_read_from_an_earlier_controllers_store() {
             serde_json::to_value(shell.state().unwrap().as_ref()).unwrap()["guard_reports"][id],
             entry
         );
-        let disk: Value =
-            serde_json::from_slice(&fs::read(temp.path().join("state.json")).unwrap()).unwrap();
-        assert_eq!(disk["state"]["guard_reports"][id], entry);
+        let disk = crate::store_checks::committed_document(temp.path());
+        assert_eq!(disk["guard_reports"][id], entry);
         assert_memory_equals_disk(&shell);
     }
 }

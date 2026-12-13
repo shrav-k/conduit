@@ -251,27 +251,37 @@ fn install_keeps_the_archive_outside_state_json() {
         };
         let control_dir = temp.path().join(format!("{name}-control"));
         let control = start(&control_dir);
-        let control_file = control_dir.join("state.json");
-        let control_before = fs::metadata(&control_file).unwrap().len();
+        let control_before = conduitd::store_checks::stored_bytes(&control_dir);
         install(&control, &tiny, &bytes_digest(&tiny));
-        let control_growth = fs::metadata(&control_file).unwrap().len() - control_before;
+        let control_growth = conduitd::store_checks::stored_bytes(&control_dir) - control_before;
         eprintln!("tiny {name} archive: state.json grew by {control_growth} bytes");
         drop(control);
 
         let directory = temp.path().join(name);
         let shell = start(&directory);
-        let state_file = directory.join("state.json");
-        let before = fs::metadata(&state_file).unwrap().len();
+        let before = conduitd::store_checks::stored_bytes(&directory);
         install(&shell, &bytes, &digest);
-        let growth = fs::metadata(&state_file).unwrap().len() - before;
+        let growth = conduitd::store_checks::stored_bytes(&directory) - before;
         eprintln!("{name}: state.json grew by {growth} bytes");
-        let stored = fs::read(&state_file).unwrap();
+        let stored = conduitd::store_checks::committed_document(&directory).to_string();
+        let stored = stored.as_bytes();
         assert!(
             !stored
                 .windows(marker.len())
                 .any(|part| part == marker.as_bytes()),
             "{name}: state.json contains the payload's member bytes"
         );
+        // The store's own files too: a value the document no longer holds must not linger.
+        for file in conduitd::store_checks::store_files(&directory) {
+            let bytes = fs::read(&file).unwrap();
+            assert!(
+                !bytes
+                    .windows(marker.len())
+                    .any(|part| part == marker.as_bytes()),
+                "{name}: {} contains the payload's member bytes",
+                file.display()
+            );
+        }
         let added_growth = growth.saturating_sub(control_growth);
         eprintln!("{name} archive size added {added_growth} bytes of state.json growth");
         assert!(
@@ -384,6 +394,14 @@ fn a_missing_or_altered_kept_archive_stops_the_store_opening() {
 fn members_kept_in_state_json_before_order_278_still_load() {
     let temp = tempfile::tempdir().unwrap();
     let directory = temp.path().join("store");
+    // File only: it writes a file store's bytes from before order 278, which SQLite never held.
+    let repository = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
+    let context = boundary::context(&repository).unwrap();
+    let file = Config {
+        store: Some(conduitd::StoreKind::File),
+        ..Config::default()
+    };
+    drop(Shell::open(&directory, context, file).unwrap());
     let shell = start(&directory);
     let bytes = archive(65_536);
     let digest = bytes_digest(&bytes);
@@ -392,7 +410,7 @@ fn members_kept_in_state_json_before_order_278_still_load() {
     assert_eq!(transition.reply["changed"], true);
     let expected = transition.state.installed_packages;
     drop(shell);
-    let state_file = directory.join("state.json");
+    let state_file = directory.join(conduitd::store_checks::FILE_STORE);
     let read_state = || serde_json::from_slice::<Value>(&fs::read(&state_file).unwrap()).unwrap();
     let mut stored = read_state();
     stored["state"]["installed_packages"] = json!(expected);

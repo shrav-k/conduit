@@ -1,6 +1,6 @@
 //! Until the switch, new State fields enter with defaults; the format changes only on a
 //! declared breaking change. This rule across builds ends at the v0 tag (D-36).
-use super::backend::{CommitError, Committed, Marker, StateBackend, Written};
+use super::backend::{CommitError, Committed, Marker, StateBackend, Written, state_bytes};
 use super::{atomic_write_inner, private_read};
 use crate::Result;
 use serde::{Deserialize, Serialize};
@@ -11,8 +11,11 @@ use std::{
     path::{Path, PathBuf},
 };
 
+pub(super) const NAME: &str = "state.json";
+pub(super) const FORMAT: &str = "conduit-store-file/1";
+
 pub(super) fn exists(directory: &Path) -> bool {
-    directory.join("state.json").is_file()
+    directory.join(NAME).is_file()
 }
 
 pub(super) struct FileBackend {
@@ -23,7 +26,7 @@ pub(super) struct FileBackend {
 
 // A read-only refusal check: it creates no directory, lock or backend handle.
 pub(super) fn read_committed(directory: &Path, marker: &Marker) -> Result<Option<Committed>> {
-    let path = directory.join("state.json");
+    let path = directory.join(NAME);
     if !path.try_exists().map_err(|e| e.to_string())? {
         return Ok(None);
     }
@@ -107,6 +110,8 @@ impl StateBackend for FileBackend {
         &mut self,
         document: &[u8],
         output_times: &BTreeMap<String, String>,
+        // Every write replaces the whole file by rename, so an erasing commit is the ordinary one.
+        _erase: bool,
         #[cfg(test)] faults: &mut super::backend::Faults<'_>,
     ) -> std::result::Result<Written, CommitError> {
         #[derive(Serialize)]
@@ -116,10 +121,7 @@ impl StateBackend for FileBackend {
             state: &'a RawValue,
             output_times: &'a BTreeMap<String, String>,
         }
-        let encode_error = |error: serde_json::Error| CommitError {
-            may_have_landed: false,
-            message: error.to_string(),
-        };
+        let encode_error = |error: serde_json::Error| CommitError::not_landed(error.to_string());
         let state: &RawValue = serde_json::from_slice(document).map_err(encode_error)?;
         let bytes = serde_json::to_vec(&Wrapper {
             format: &self.marker.format,
@@ -128,24 +130,32 @@ impl StateBackend for FileBackend {
             output_times,
         })
         .map_err(encode_error)?;
+        let state_bytes = state_bytes(document, output_times);
         let digest: [u8; 32] = Sha256::digest(&bytes).into();
         if self.digest == Some(digest) {
             return Ok(Written {
-                state_bytes: bytes.len(),
+                state_bytes,
                 written_bytes: 0,
             });
         }
         self.digest = None;
+        #[cfg(test)]
+        let fault = faults.take();
+        #[cfg(test)]
+        assert!(
+            fault != Some(super::WriteFault::AtCommit),
+            "AtCommit is the SQLite store's at-COMMIT test fault; the file store has no such point"
+        );
         atomic_write_inner(
             &self.directory,
-            "state.json",
+            NAME,
             &bytes,
             #[cfg(test)]
-            faults.take(),
+            fault,
         )?;
         self.digest = Some(digest);
         Ok(Written {
-            state_bytes: bytes.len(),
+            state_bytes,
             written_bytes: bytes.len(),
         })
     }
@@ -156,5 +166,11 @@ impl StateBackend for FileBackend {
     #[cfg(test)]
     fn forget_baseline(&mut self) {
         self.digest = None;
+    }
+
+    #[cfg(feature = "store-checks")]
+    fn read_back(&mut self) -> Result<Option<Committed>> {
+        // Not `read`, which forgets the digest, so the next unchanged commit would write.
+        read_committed(&self.directory, &self.marker)
     }
 }

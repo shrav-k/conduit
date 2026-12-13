@@ -317,9 +317,10 @@ in steps of a twelfth of a day [estimate]:
   order's pull request and checked at the reads. A real behavior difference, scope outside the
   order, or direction still stops the builder ("Builders fix mechanical gaps", owner, 2026-12-13).
 
-**State (12-13, after V-02's merge):** V-01 merged (#670, `a6bd8f79`); V-28 merged (#672,
-`76de9ef7`); V-02 merged (#673, `1de6b9ba`); V-11s-a merged (#671, `42f4c371`). V-11, V-03a and
-V-04 are building. The briefs for V-03t, V-04b, V-05, V-07, V-12 (with V-12p), V-20a and V-22a
+**State (12-13, after V-03a's merge):** V-01 merged (#670, `a6bd8f79`); V-28 merged (#672,
+`76de9ef7`); V-02 merged (#673, `1de6b9ba`); V-11s-a merged (#671, `42f4c371`); V-11 merged
+(#676, `fdfa9bb4`); V-03a merged (#677, `844714f7`); V-03t merged (#N). V-04 is building.
+The briefs for V-04b, V-05, V-07, V-12 (with V-12p), V-20a and V-22a
 are written. Every other order is not started.
 
 ### Before the switch
@@ -334,10 +335,10 @@ Rows marked **beside** are not switch inputs. Rows marked **may slip** may land 
 | V-28 | The fast merge gate: nextest with a checked-in configuration; tests chosen by reverse dependencies over one build; a cheaper freshness rebuild; JUnit times per gate record; `plan/` and its six slow test programs dropped | Codex | L | V-01 | merged (#672) |
 | V-02 | The glossary pass and the promise-ID map, one scripted, invertible change over spec, controller, cases and packages: object, controller, channel, system, `core`, the usage guard; "controller operation" and "hook"; the usage guard's `allow` and `hold`; the `modelAccount` wire names; the crate names (`conduit-controller`, `conduitd`); `secret.v1`; `secrets-file` and `secrets-keychain`; `CONDUIT_HOME`; the 81 movers renumbered; whole promises deleted; a check refusing any ID used at the tag; the renamed old suite must pass | Codex | L (2.0) | V-01; merges after V-28 | merged (#673) |
 | V-02b | The spec in its v0 format, a switch input ("YAML, reading view at switch", owner, 2026-12-13): the spec README, the ID rule, the reworded preservation test 9, `definitions.md`; a `title` on every promise; one area per file; the generated index and the Markdown reading view; the cross-reader test. Its scope, and whether it stays one order, are set after the promise audit with the owner | Claude | L (1.5) [estimate] | V-08b, V-08a, V-07, V-06, V-04b, V-03t | not started |
-| V-03a | The 450 core-tier cases retired after their harvest list; files that unit tests read, moved into crate fixtures; the register of promises with no case (`conformance/owed/`), its runner check on every merge, and its seeded rows ("Amend V-03a now", owner, 2026-12-13) | Codex | M (about 1.5 with the register) [estimate] | V-02; merges right after it | building |
+| V-03a | The 450 core-tier cases retired after their harvest list; files that unit tests read, moved into crate fixtures; the register of promises with no case (`conformance/owed/`), its runner check on every merge, and its seeded rows ("Amend V-03a now", owner, 2026-12-13) | Codex | M (about 1.5 with the register) [estimate] | V-02; merges right after it | merged (#677) |
 | V-03 | The conformance runner adapted; until it lands, new cases are written but not run. **May slip** | Codex | L | V-03a | not started |
 | V-03b | The 242 language-tier cases on the new format. **May slip** | Codex | M | V-03, V-04 | not started |
-| V-03t | The register's names checks in `tools/set_names.py --check`: retired IDs since the tag, undefined citations in added lines, order names, the ratchet, rewrites under a kept ID; the rules that describe them | Codex | M (1.0) [estimate] | V-03a | brief written |
+| V-03t | The register's names checks in `tools/set_names.py --check`: retired IDs since the tag, undefined citations in added lines, order names, the ratchet, rewrites under a kept ID; the rules that describe them | Codex | M (1.0) [estimate] | V-03a | merged (#N) |
 | V-04 | Spec, the language base: `machine:`, `protocols:`, `isolation`, "placed" and "runs", a Type "offers"; the casing rule (kinds PascalCase, keys camelCase, values lowercase with hyphens); the breaking-change rule binding from the switch | Claude | L (1.5) | V-02 | building |
 | V-04b | Spec: what the purge's deletions of Pool entries, `remote` items and plan and apply's own rules leave behind, and the retired words V-04 does not reach (V-04's brief, Appendix C) | Claude | M | V-04 | brief written |
 | V-05 | Spec, Machines and Instances: the neighbors mark; isolated, shared or native; the restart rule; Instance IDs and states; the lease; the epoch, raised at the first start on a moved (imported) store; end causes (`endCause`, `endMessage`, `exitCode`, `signal`; `stopped` to `proxy-exited`); the trust domain generated at first start | Claude | L | V-02; merges after V-03a | brief written |
@@ -347,7 +348,7 @@ Rows marked **beside** are not switch inputs. Rows marked **may slip** may land 
 | V-07b | The request files' design rewrites (V-07's brief, Appendix C). **May slip** | Claude | L | V-07 | not started |
 | V-08a | Spec, interface I: `start-instance.v1`, the attach stream, conduitd's two roles | Claude | M | V-05 | not started |
 | V-08b | Spec, interface II: the client API; the owner-only socket; **confirmer keys: controller operations to enroll, list and revoke confirmers and to renew the recovery codes; recovery at the console; a confirmation challenge and its answer; every person-only act taking a confirmation**; long turns; the device code shown only to an admitted client | Claude | L | V-06, V-07 | not started |
-| V-11 | The workspace trimmed: `conduitd.yaml` (`role`, `identity`, `storeDirectory`, `secretsDirectory`); `conduitd controller init` on a new store, generating the trust domain (at least 128 random bits, kept in the store; `--trust-domain` dropped); the store behind a small interface; the new store marker and epoch; `conduitd run` | Codex | XL (2.5) | V-02 | building |
+| V-11 | The workspace trimmed: `conduitd.yaml` (`role`, `identity`, `storeDirectory`, `secretsDirectory`); `conduitd controller init` on a new store, generating the trust domain (at least 128 random bits, kept in the store; `--trust-domain` dropped); the store behind a small interface; the new store marker and epoch; `conduitd run` | Codex | XL (2.5) | V-02 | merged (#676) |
 | V-11s-a | The SQLite crate, on its own. **Beside** | Codex | L (2.0) | —; merges after V-02 | merged (#671) |
 | V-11s-b | SQLite wired in; one suite on both stores; the default at the switch only if merged by its cut-off (section 1). **Beside** | Claude | M | V-11, V-11s-a | not started |
 | V-12 | Types and packages: `machine:` required; `protocols:`. The `login` key and the `remote` grammar's removal are V-12r's | Codex | L (2.0 with V-12p) | V-02, V-03a, V-04 | brief written |

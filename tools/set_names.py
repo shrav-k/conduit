@@ -41,6 +41,8 @@ No third-party modules are needed.
 from __future__ import annotations
 
 import argparse
+import ast
+import json
 import difflib
 import pathlib
 import re
@@ -430,6 +432,431 @@ def check_promise_ids(base: str = "origin/main") -> int:
     return int(errors != 0)
 
 
+# All change checks share one merge base and one view of the working tree.
+GIT_TEXT = ('--no-color', '--no-ext-diff', '--src-prefix=a/', '--dst-prefix=b/')
+PROMISE_WORD = re.compile(r'\b[A-Z]+-[0-9]{3}\b')
+ORDER_WORD = re.compile(r'\bV-[0-9]{2}[a-z]*(?:-[a-z](?![A-Za-z0-9]))?(?![A-Za-z0-9])')
+DECISION_CHECKS = 'conduitd/crates/conformance/src/checks.rs'
+REGISTER_RULE = 'conformance/owed/README.md'
+
+
+def git_read(*args, empty_ok=False):
+    result = subprocess.run(['git', '--no-optional-locks', '-c', 'core.quotePath=false',
+                             '-c', 'color.ui=false', *args],
+                            cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    if result.returncode and not (empty_ok and result.returncode == 1):
+        raise ValueError(f"git {args[0]} failed; check the repository and references ({REGISTER_RULE})")
+    return result.stdout.decode('utf-8')
+
+
+def changelog(path):
+    parts = pathlib.PurePosixPath(path).parts
+    return (path.endswith('.md') and len(parts) >= 3 and parts[-2] == 'changes'
+            and ((len(parts) == 3 and parts[0] in ('spec', 'conduitd'))
+                 or (len(parts) == 4 and parts[0] == 'packages')))
+
+
+class PromiseTree:
+    def __init__(self, ref=None):
+        self.ref = ref
+        self.texts = {}
+        self.blobs = {}
+        if ref:
+            for entry in git_read('ls-tree', '-rz', ref).split('\0'):
+                if entry:
+                    metadata, path = entry.split('\t', 1)
+                    self.blobs[path] = metadata.split()[2]
+            self.paths = set(self.blobs)
+            lines = git_read('grep', '-a', '-n', '-E',
+                             r'^[[:blank:]]*-[[:blank:]]+id:[[:blank:]]+[A-Z]+-[0-9]{3}([[:blank:]]*(#.*)?)?$',
+                             ref, '--', 'spec', empty_ok=True)
+            self.defined = {}
+            for line in lines.splitlines():
+                match = re.fullmatch(r'(.*):([0-9]+):(.*)', line[len(ref) + 1:])
+                definition = PROMISE_DEFINITION.fullmatch(match[3])
+                self.defined[definition[1]] = (match[1], int(match[2]))
+        else:
+            self.paths = {p for p in git_read('ls-files', '-z', '--cached', '--others',
+                                             '--exclude-standard').split('\0')
+                          if p and (ROOT / p).is_file()}
+            self.defined = {}
+            for path in sorted((ROOT / 'spec').rglob('*')):
+                if not path.is_file():
+                    continue
+                name = path.relative_to(ROOT).as_posix()
+                for match in PROMISE_DEFINITION.finditer(self.text(name)):
+                    self.defined[match[1]] = (name, self.text(name).count('\n', 0, match.start()) + 1)
+
+    def text(self, path):
+        if path not in self.texts:
+            if self.ref:
+                self.texts[path] = git_read('show', *GIT_TEXT, f'{self.ref}:{path}')
+            else:
+                try:
+                    self.texts[path] = (ROOT / path).read_text(encoding='utf-8')
+                except UnicodeError:
+                    self.texts[path] = ''  # Binary files cannot define or cite promises.
+        return self.texts[path]
+
+    def document(self, path):
+        try:
+            value = json.loads(self.text(path))
+            if not isinstance(value, dict):
+                raise ValueError('expected an object')
+            return value
+        except (OSError, ValueError) as error:
+            where = f' at {self.ref}' if self.ref else ''
+            raise ValueError(f'{path}{where}: cannot read JSON: {error}; '
+                             f'write a JSON object ({REGISTER_RULE})') from error
+
+    def fragments(self, folder, member):
+        result = {}
+        for path in sorted(self.paths):
+            if pathlib.PurePosixPath(path).parent.as_posix() != folder or not path.endswith('.yaml'):
+                continue
+            rows = self.document(path).get(member)
+            if not isinstance(rows, list) or any(not isinstance(row, dict) for row in rows):
+                raise ValueError(f'{path}: cannot read {member}; write a list of rows ({REGISTER_RULE})')
+            result[path] = rows
+        return result
+
+    def cases(self):
+        result = {}
+        for path in sorted(self.paths):
+            if not path.startswith('conformance/') or not path.endswith('/index.yaml'):
+                continue
+            rows = self.document(path).get('cases')
+            if not isinstance(rows, list):
+                raise ValueError(f'{path}: cannot read cases; write the index entries ({REGISTER_RULE})')
+            for row in rows:
+                if (not isinstance(row, dict) or not isinstance(row.get('id'), str)
+                        or not isinstance(row.get('case'), str)
+                        or not isinstance(row.get('promises'), list)
+                        or any(not isinstance(key, str) for key in row['promises'])):
+                    raise ValueError(f'{path}: cannot read case id, case or promises; '
+                                     f'repair the index entry ({REGISTER_RULE})')
+                folder = (pathlib.PurePosixPath('conformance') / row['case']).parent.as_posix() + '/'
+                for key in row['promises']:
+                    result.setdefault(key, set()).add((row['id'], folder))
+        return result
+
+
+class PromiseChange:
+    def __init__(self, base='origin/main'):
+        if git_read('rev-parse', '--is-shallow-repository').strip() == 'true':
+            raise ValueError('the clone is shallow; these checks read every commit since '
+                             f'{PROMISE_TAG}; run git fetch --unshallow ({REGISTER_RULE})')
+        self.base = git_read('merge-base', 'HEAD', base).strip()
+        self.before = PromiseTree(self.base)
+        self.after = PromiseTree()
+        self.tag = PromiseTree(git_read('rev-parse', '--verify', f'{PROMISE_TAG}^{{commit}}').strip())
+        self.added = []
+        self.changed = set()
+        # NUL-delimited paths retain whitespace and quotes in filenames.
+        status = iter(git_read('diff', *GIT_TEXT, '--name-status', '-z', '-M', self.base).split('\0'))
+        for kind in status:
+            if not kind:
+                continue
+            path = next(status)
+            if kind.startswith(('R', 'C')):
+                path = next(status)
+            if kind != 'D':
+                self.changed.add(path)
+        path, number, remaining = None, 0, 0
+        for line in git_read('diff', *GIT_TEXT, '-U0', '-M', self.base).splitlines():
+            if remaining and line.startswith('+'):
+                self.added.append((path, number, line[1:]))
+                number += 1
+                remaining -= 1
+            elif line.startswith('+++ '):
+                value = line[4:]
+                if value.startswith('"'):
+                    value = ast.literal_eval(value)
+                else:
+                    value = value.rstrip('\t')
+                path = value[2:] if value.startswith('b/') else None
+            elif line.startswith('@@ '):
+                hunk = re.search(r'\+([0-9]+)(?:,([0-9]+))?', line)
+                number, remaining = int(hunk[1]), int(hunk[2] or '1')
+            elif remaining and line.startswith(' '):
+                number += 1
+                remaining -= 1
+        missing = {blob for name, blob in self.before.blobs.items() if not (ROOT / name).exists()}
+        for path in git_read('ls-files', '-z', '--others', '--exclude-standard').split('\0'):
+            if not path or not (ROOT / path).is_file():
+                continue
+            self.changed.add(path)
+            if git_read('hash-object', '--', path).strip() not in missing:
+                self.added.extend((path, n, line) for n, line in enumerate(self.after.text(path).splitlines(), 1))
+        self.old_cases = self.before.cases()
+        self.cases = self.after.cases()
+        self.old_owed = self.before.fragments('conformance/owed', 'promises')
+        self.owed = self.after.fragments('conformance/owed', 'promises')
+        self.expected = self.after.fragments('conformance/expected-failures', 'cases')
+        self.old_policy = self.before.document('conformance/manifest.yaml').get('newPromisesOwed')
+        self.policy = self.after.document('conformance/manifest.yaml').get('newPromisesOwed')
+
+
+def report(label, counts, errors):
+    for error in errors:
+        print(error)
+    print(f'{label}: {counts}; Errors: {len(errors)}')
+    return int(bool(errors))
+
+
+def check_retired_promises(change):
+    history = git_read('log', *GIT_TEXT, '--format=', '-p', '-U0', '--no-renames',
+                       f'{PROMISE_TAG}..{change.base}', '--', 'spec')
+    ever = set(change.tag.defined) | set(PROMISE_DEFINITION.findall(
+        '\n'.join(line[1:] for line in history.splitlines() if line.startswith('+'))))
+    # V-02 already refuses every tag mention (including definitions) and new TPL-1NN IDs.
+    tag_seen = set(git_read('grep', '-a', '-h', '-o', '-w', '-E', r'[A-Z]+-[0-9]{3}',
+                            change.tag.ref, '--', empty_ok=True).splitlines())
+    retired = ever - change.before.defined.keys() - tag_seen
+    errors = []
+    for key in sorted(retired & change.after.defined.keys()):
+        if re.fullmatch(r'TPL-1[0-9]{2}', key) and any(
+                re.fullmatch(r'TPL-1[0-9]{2}', old) for old in change.before.defined):
+            continue
+        path, line = change.after.defined[key]
+        errors.append(f'{path}:{line}: {key}: defined on main since pre-v0-reset and deleted since; '
+                      'an ID is never reused (CONTRIBUTING rule 2; D-50); take the next number '
+                      'never used under its prefix')
+    removed = change.before.defined.keys() - change.after.defined.keys()
+    named = {key for path, _, line in change.added if changelog(path) and line.startswith('- Removed:')
+             for key in PROMISE_WORD.findall(line)}
+    for key in sorted(removed - named):
+        path, line = change.before.defined[key]
+        errors.append(f'{path}:{line}: {key}: defined at the merge base and deleted by this change, '
+                      'and no `- Removed:` line in its fragments names it; add '
+                      f'`- Removed: {key} → NEW (D-NN).` or `- Removed: {key}; nothing replaces it '
+                      '(D-NN).` to its fragment (CONTRIBUTING rule 3)')
+    return report('Retired promises', f'{len(retired)} retired since the tag, {len(removed)} removed', errors)
+
+
+def rust_code(text):
+    """Blank comments while preserving strings and offsets, including nested block comments."""
+    token = re.compile(r'//[^\n]*|/\*|r(\#*)"|"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])\'', re.S)
+    parts, start, position = [], 0, 0
+    while True:
+        match = token.search(text, position)
+        if not match:
+            break
+        end = match.end()
+        if match[0] == '/*':
+            depth = 1
+            while depth and end < len(text):
+                next_mark = re.search(r'/\*|\*/', text[end:])
+                if not next_mark:
+                    end = len(text)
+                    break
+                depth += 1 if next_mark[0] == '/*' else -1
+                end += next_mark.end()
+        elif match[0].startswith('r'):
+            close = text.find('"' + match[1], end)
+            end = len(text) if close < 0 else close + 1 + len(match[1])
+        if match[0].startswith(('//', '/*')):
+            parts.extend([text[start:match.start()], re.sub(r'[^\n]', ' ', text[match.start():end])])
+            start = end
+        position = end
+    return ''.join(parts) + text[start:]
+
+
+def rust_ids(text):
+    # Whole regular or raw string literals; an ID inside a longer message is not a citation.
+    literal = re.compile(r'r(\#*)"(.*?)"\1|"((?:\\.|[^"\\])*)"|\'(?:\\.|[^\'\\])\'', re.S)
+    return [(match[2] if match[1] is not None else match[3], match.start())
+            for match in literal.finditer(rust_code(text))
+            if re.fullmatch(r'[A-Z]+-[0-9]{3}', (match[2] if match[1] is not None else match[3]) or '')]
+
+
+def check_added_citations(change):
+    errors, entries = [], {}
+    gone = False
+    if DECISION_CHECKS not in change.after.paths:
+        errors.append(f'{DECISION_CHECKS}: the runner list file is missing; re-point its reader '
+                      f'in tools/set_names.py if it moved ({REGISTER_RULE})')
+    else:
+        text = change.after.text(DECISION_CHECKS)
+        constant = re.search(r'\bconst DELETED_DECISION_PROMISES\b[^=]*=\s*&\[(.*?)\];', rust_code(text), re.S)
+        gone = constant is None
+        if constant:
+            entries = {key: text.count('\n', 0, constant.start(1) + start) + 1
+                       for key, start in rust_ids(constant[1])}
+        cited = set()
+        for path in sorted(change.after.paths):
+            if (path.startswith('conduitd/crates/') and path.endswith('.rs')
+                    and not path.startswith('conduitd/crates/conformance/')):
+                cited.update(key for key, _ in rust_ids(change.after.text(path)))
+        for key in sorted(entries.keys() - cited):
+            errors.append(f'{DECISION_CHECKS}:{entries[key]}: {key}: no code cites it any more; '
+                          f'delete the entry ({REGISTER_RULE})')
+    families = {key.split('-')[0] for key in change.tag.defined.keys() | change.after.defined.keys()}
+    citations = 0
+    for path, line, text in change.added:
+        if not path.startswith(('spec/', 'conformance/', 'conduitd/')) or changelog(path):
+            continue
+        for key in sorted(set(PROMISE_WORD.findall(text))):
+            if key.split('-')[0] not in families:
+                continue
+            citations += 1
+            if key in change.after.defined or (path.startswith('conduitd/') and key in entries):
+                continue
+            errors.append(f'{path}:{line}: {key}: cited and not defined; cite a defined promise, '
+                          'or cut the clause (CONTRIBUTING rules 6, 7)')
+    listing = 'runner list is gone' if gone else f'{len(entries)} runner list entries'
+    return report('Added citations', f'{citations} citations, {listing}', errors)
+
+
+def plan_orders(text):
+    section = re.search(r'(?ms)^## 2\. The orders\s*\n(.*?)(?=^## |\Z)', text)
+    orders, state, tables = {}, None, 0
+    for line in section[1].splitlines() if section else []:
+        if not line.startswith('|'):
+            state = None
+            continue
+        cells = [cell.strip().replace('*', '') for cell in line.strip('|').split('|')]
+        if cells[0] == 'ID':
+            if 'State' not in cells:
+                raise ValueError('an ID table has no State column')
+            state, tables = cells.index('State'), tables + 1
+        elif state is not None and not re.fullmatch(r'[-: ]+', cells[0]):
+            if len(cells) <= state:
+                raise ValueError(f'{cells[0]} has no State cell')
+            orders[cells[0].lower()] = (cells[0], cells[state])
+    if not tables:
+        raise ValueError('section 2 has no table headed ID')
+    return orders
+
+
+def check_order_names(change):
+    errors = []
+    try:
+        orders = plan_orders(change.after.text('PLAN.md'))
+    except (OSError, ValueError) as error:
+        return report('Order names', 'orders unreadable', [f'PLAN.md: {error}; '
+                      f'write section 2 order tables with ID and State columns ({REGISTER_RULE})'])
+    owed = {pathlib.PurePosixPath(path).stem.lower(): path for path in change.owed}
+    for order, path in sorted(owed.items()):
+        if order not in orders:
+            errors.append(f'{path}: names no order in PLAN.md section 2; name the order that will '
+                          f'give these promises their cases ({REGISTER_RULE})')
+        elif orders[order][1].startswith('merged'):
+            errors.append(f'{path}: names {orders[order][0]}, which PLAN.md section 2 marks merged; '
+                          'clear each row with a case that can fail, or re-point it with a reason '
+                          'to an order not yet merged, then delete the file (CONTRIBUTING rule 8)')
+    for path, rows in change.expected.items():
+        for row in rows:
+            for order in ORDER_WORD.findall(str(row.get('reason', ''))):
+                if order.lower() not in orders:
+                    errors.append(f'{path}: {row.get("id", "case")}: {order}: reason names no order '
+                                  f'in PLAN.md section 2; name an existing order ({REGISTER_RULE})')
+    for path in sorted(change.changed):
+        if not changelog(path):
+            continue
+        name = pathlib.PurePosixPath(path).name.lower()
+        order = next((key for key in sorted(orders, key=lambda k: (-len(k), k))
+                      if name.startswith(key + '-')), None)
+        if order is None:
+            errors.append(f'{path}: its name starts with no order ID in PLAN.md section 2; name it '
+                          'changes/<order>-<subject>.md for the order that writes it (HOW-WE-WORK rule 42)')
+        elif order in owed:
+            fragment = owed[order]
+            errors.append(f'{path}: order {orders[order][0]} writes its changelog while {fragment} '
+                          f'lists {len(change.owed[fragment])} promises; clear each row with a case '
+                          'that can fail, or re-point it to another PLAN.md order with a reason, '
+                          'then delete the file (CONTRIBUTING rule 8)')
+    return report('Order names', f'{len(orders)} orders, {len(owed)} owing fragments', errors)
+
+
+def check_owed_ratchet(change):
+    errors = []
+    for value, where in [(change.old_policy, ' at the merge base'), (change.policy, '')]:
+        if value not in ('allowed', 'refused'):
+            errors.append(f'conformance/manifest.yaml{where}: newPromisesOwed is missing or invalid; '
+                          f'set it to allowed or refused ({REGISTER_RULE})')
+    if change.old_policy == 'refused' and change.policy == 'allowed':
+        errors.append('conformance/manifest.yaml: newPromisesOwed went from refused to allowed; '
+                      f'restore refused, the switch cannot be reversed ({REGISTER_RULE}; D-58)')
+    count = 0
+    for path, rows in change.owed.items():
+        for row in rows:
+            count += 1
+            key = row.get('id')
+            if key in change.old_cases and row.get('kind') != 'ahead-of-build':
+                errors.append(f'{path}: {key}: a case cited it at the merge base; restore the case, '
+                              'list it as an expected failure, or, if a case still cites it, '
+                              'use ahead-of-build (CONTRIBUTING rule 8)')
+            if key not in change.before.defined and change.policy != 'allowed':
+                errors.append(f'{path}: {key}: a new promise is owed while newPromisesOwed is not allowed; '
+                              'add its case and remove the row; from the switch a new promise lands '
+                              'with its case (CONTRIBUTING rule 8; D-58)')
+    return report('Owed ratchet', f'{count} rows, newPromisesOwed {change.policy}', errors)
+
+
+def promise_fields(tree, key):
+    path, number = tree.defined[key]
+    lines = tree.text(path).splitlines()
+    indent = len(lines[number - 1]) - len(lines[number - 1].lstrip())
+    block = []
+    for line in lines[number:]:
+        if line.strip() and len(line) - len(line.lstrip()) <= indent:
+            break
+        block.append(line)
+    values = []
+    for field in ('when', 'then', 'observable'):
+        value = None
+        for n, line in enumerate(block):
+            match = re.fullmatch(r'(\s*)' + field + r':\s*(.*)', line)
+            if not match or len(match[1]) != indent + 2:
+                continue
+            value = match[2]
+            if value in ('>-', '>', '|-', '|'):
+                following = []
+                for content in block[n + 1:]:
+                    if content.strip() and len(content) - len(content.lstrip()) <= len(match[1]):
+                        break
+                    following.append(content)
+                value = '\n'.join(following)
+            if not value.strip():
+                value = None
+            break
+        if value is None:
+            where = ' at the merge base' if tree.ref else ''
+            raise ValueError(f'{path}:{number}: {key}: its {field} cannot be read{where}; '
+                             'write each of when, then and observable as a `>-` block (CONTRIBUTING rule 1)')
+        values.append(' '.join(value.split()))
+    return values
+
+
+def check_promise_rewrites(change):
+    errors, rewrites = [], 0
+    expected = {row.get('id') for rows in change.expected.values() for row in rows}
+    ahead = {row.get('id') for rows in change.owed.values() for row in rows
+             if row.get('kind') == 'ahead-of-build'}
+    keys = (change.before.defined.keys() & change.after.defined.keys()
+            & (change.old_cases.keys() | change.cases.keys()))
+    for key in sorted(keys):
+        try:
+            before, after = promise_fields(change.before, key), promise_fields(change.after, key)
+        except ValueError as error:
+            errors.append(str(error))
+            continue
+        if before == after:
+            continue
+        rewrites += 1
+        cases = change.old_cases.get(key, set()) | change.cases.get(key, set())
+        if (key in ahead or any(case in expected for case, _ in cases)
+                or any(path.startswith(folder) for _, folder in cases for path in change.changed)):
+            continue
+        path, number = change.after.defined[key]
+        ids = ', '.join(sorted({case for case, _ in cases}))
+        errors.append(f'{path}:{number}: {key}: its when, then or observable changed, and no citing '
+                      f'case ({ids}) is touched, listed as an expected failure, or covered by an '
+                      'ahead-of-build row; change a citing case or list the gap (CONTRIBUTING rule 8)')
+    return report('Promise rewrites', f'{len(keys)} cased promises compared, {rewrites} rewritten', errors)
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--check", action="store_true")
@@ -445,9 +872,20 @@ def main() -> int:
     ap.add_argument("--roots", nargs="*", default=list(DEFAULT_ROOTS))
     args = ap.parse_args()
     if args.check:
+        try:
+            tracking = PromiseChange(args.base)
+        except (OSError, UnicodeError, ValueError) as error:
+            return report('Promise tracking', 'cannot read the change', [str(error)])
         names_result = check(args.roots)
         ids_result = check_promise_ids(args.base)
-        return int(names_result != 0 or ids_result != 0)
+        results = [names_result, ids_result]
+        for checker in (check_retired_promises, check_added_citations, check_order_names,
+                        check_owed_ratchet, check_promise_rewrites):
+            try:
+                results.append(checker(tracking))
+            except (OSError, UnicodeError, ValueError) as error:
+                results.append(report(checker.__name__, 'cannot read the change', [str(error)]))
+        return int(any(results))
     old, _ = read_names()
     new = derive(args, old)
     for item in args.identity:

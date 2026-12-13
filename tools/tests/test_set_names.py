@@ -3,6 +3,7 @@
 import contextlib
 import importlib.util
 import io
+import json
 from pathlib import Path
 import subprocess
 import tempfile
@@ -182,6 +183,438 @@ class PromiseIdTests(unittest.TestCase):
         result, output = self.check()
         self.assertEqual(result, 1)
         self.assertEqual(output, 'Promise IDs: cannot read tag pre-v0-reset\n')
+
+
+class TrackingFixture(unittest.TestCase):
+    git = PromiseIdTests.git
+    write = PromiseIdTests.write
+    commit = PromiseIdTests.commit
+
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name)
+        changed = patch.object(names, 'ROOT', self.root)
+        changed.start()
+        self.addCleanup(changed.stop)
+        self.git('init', '-q')
+        self.write('spec/promises/rules.yaml', self.promise('TEST-001') + self.promise('TEST-002'))
+        self.write(names.DECISION_CHECKS, 'const DELETED_DECISION_PROMISES: &[&str] = &[];\n')
+        self.write('PLAN.md', '## 2. The orders\n\n| ID | State |\n| --- | --- |\n'
+                   + ''.join(f'| {key} | not started |\n'
+                             for key in ['V-12', 'V-11', 'V-11s-a', 'V-39', 'Network'])
+                   + '\n## 3. More\n')
+        self.document('conformance/manifest.yaml', {'newPromisesOwed': 'allowed'})
+        self.document('conformance/language/index.yaml', {'cases': [
+            {'id': 'example', 'case': 'language/example/case.yaml', 'promises': ['TEST-001']}]})
+        self.write('conformance/language/example/case.yaml', '{}\n')
+        self.owe('TEST-002')
+        self.commit()
+        self.git('tag', 'pre-v0-reset')
+        self.base()
+
+    def base(self):
+        self.git('update-ref', 'refs/remotes/origin/main', 'HEAD')
+
+    @staticmethod
+    def promise(key, then='It works.', observable='A result is visible.', scalar='>-'):
+        return (f'- id: {key}\n  when: >-\n    A caller asks.\n  then: >-\n    {then}\n'
+                f'  observable: {scalar}\n    {observable}\n\n')
+
+    def document(self, path, value):
+        self.write(path, json.dumps(value, indent=2) + '\n')
+
+    def owe(self, key, kind='uncased', order='v-39'):
+        self.document(f'conformance/owed/{order}.yaml', {'promises': [
+            {'id': key, 'kind': kind, 'reason': 'A case is owed.'}]})
+
+    def expected(self, reason='The case is not passing yet.'):
+        self.document('conformance/expected-failures/v-12.yaml', {'cases': [
+            {'id': 'example', 'reason': reason}]})
+
+    def read_change(self):
+        return names.PromiseChange()
+
+    def run_check(self, checker):
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            result = checker(self.read_change())
+        return result, output.getvalue()
+
+    def assert_passes(self, checker):
+        result, output = self.run_check(checker)
+        self.assertEqual(result, 0, output)
+        self.assertIn('Errors: 0', output)
+
+    def assert_refuses(self, checker, diagnostic):
+        result, output = self.run_check(checker)
+        self.assertEqual(result, 1, output)
+        self.assertIn(diagnostic, output)
+        return output
+
+    def rewrite(self, key='TEST-001', **kwargs):
+        text = self.promise('TEST-001', **kwargs) if key == 'TEST-001' else self.promise('TEST-001')
+        text += self.promise('TEST-002', **kwargs) if key == 'TEST-002' else self.promise('TEST-002')
+        self.write('spec/promises/rules.yaml', text)
+
+
+class ChangeReadingTests(TrackingFixture):
+    def test_shallow_clone_refused(self):
+        target = self.root / 'shallow'
+        self.git('clone', '-q', '--depth=1', self.root.as_uri(), str(target))
+        with patch.object(names, 'ROOT', target), self.assertRaisesRegex(ValueError, 'clone is shallow'):
+            names.PromiseChange()
+
+    def test_untracked_lines_count(self):
+        self.write('spec/new.md', 'TEST-999\n')
+        self.assertIn(('spec/new.md', 1, 'TEST-999'), self.read_change().added)
+
+    def test_identical_unstaged_move_adds_no_lines(self):
+        self.write('spec/old.md', 'TEST-999\n' + 'Old words.\n' * 20)
+        self.commit()
+        self.base()
+        (self.root / 'spec/old.md').rename(self.root / 'spec/new.md')
+        self.assertEqual(self.read_change().added, [])
+        self.assert_passes(names.check_added_citations)
+
+    def test_edited_move_counts_in_full_until_staged(self):
+        self.write('spec/old.md', 'TEST-999\n' + 'Old words.\n' * 20)
+        self.commit()
+        self.base()
+        (self.root / 'spec/old.md').rename(self.root / 'spec/new.md')
+        with (self.root / 'spec/new.md').open('a') as file:
+            file.write('New words.\n')
+        self.assertEqual(len(self.read_change().added), 22)
+        self.assert_refuses(names.check_added_citations, 'TEST-999: cited and not defined')
+        self.git('add', '-A')
+        self.assertEqual(self.read_change().added, [('spec/new.md', 22, 'New words.')])
+        self.assert_passes(names.check_added_citations)
+
+    def test_invalid_json_names_the_fragment(self):
+        self.write('conformance/owed/v-39.yaml', 'not JSON\n')
+        with self.assertRaisesRegex(ValueError, 'conformance/owed/v-39.yaml: cannot read JSON'):
+            self.read_change()
+
+    def test_fixed_git_text_and_filename_with_spaces(self):
+        self.git('config', 'color.ui', 'always')
+        self.git('config', 'diff.noprefix', 'true')
+        self.write('spec/a file.md', 'old\n')
+        self.commit()
+        self.base()
+        self.write('spec/a file.md', 'TEST-999\n')
+        self.assertIn(('spec/a file.md', 1, 'TEST-999'), self.read_change().added)
+
+    def test_added_text_that_looks_like_diff_header(self):
+        self.write('spec/note.md', 'Old text.\n')
+        self.commit()
+        self.base()
+        self.write('spec/note.md', '++ b/TEST-999\n')
+        self.assertIn(('spec/note.md', 1, '++ b/TEST-999'), self.read_change().added)
+        self.assert_refuses(names.check_added_citations, 'spec/note.md:1: TEST-999: cited')
+
+
+class RetiredPromiseTests(TrackingFixture):
+    def born_after_tag(self):
+        self.write('spec/promises/later.yaml', self.promise('TEST-003'))
+        self.commit()
+        self.base()
+
+    def test_retired_since_tag_refused(self):
+        self.born_after_tag()
+        (self.root / 'spec/promises/later.yaml').unlink()
+        self.commit()
+        self.base()
+        self.write('spec/promises/later.yaml', self.promise('TEST-003'))
+        self.assert_refuses(names.check_retired_promises, 'TEST-003: defined on main since pre-v0-reset')
+
+    def test_born_after_tag_kept_or_moved_passes(self):
+        self.born_after_tag()
+        self.assert_passes(names.check_retired_promises)
+        (self.root / 'spec/promises/later.yaml').rename(self.root / 'spec/promises/moved.yaml')
+        self.assert_passes(names.check_retired_promises)
+
+    def test_tag_retirement_not_reported_twice(self):
+        self.write('spec/promises/rules.yaml', self.promise('TEST-002'))
+        self.commit()
+        self.base()
+        self.rewrite()
+        self.assert_passes(names.check_retired_promises)
+        self.assert_refuses(lambda _: names.check_promise_ids(), 'retired IDs cannot be reused')
+
+    def test_removed_promise_needs_added_removal_line(self):
+        self.write('spec/changes/V-12-old.md', '- Removed: TEST-002; nothing replaces it (D-50).\n')
+        self.commit()
+        self.base()
+        self.write('spec/promises/rules.yaml', self.promise('TEST-001'))
+        (self.root / 'conformance/owed/v-39.yaml').unlink()
+        self.assert_refuses(names.check_retired_promises, 'TEST-002: defined at the merge base and deleted')
+        self.write('spec/changes/V-12-new.md', '- Changed: TEST-002 was removed (D-50).\n')
+        self.assert_refuses(names.check_retired_promises, 'no `- Removed:` line')
+        self.write('spec/changes/V-12-new.md', '- Removed: TEST-002; nothing replaces it (D-50).\n')
+        self.assert_passes(names.check_retired_promises)
+
+    def test_deletion_with_case_and_row_still_needs_note(self):
+        self.write('spec/promises/rules.yaml', self.promise('TEST-002'))
+        self.document('conformance/language/index.yaml', {'cases': []})
+        self.assert_refuses(names.check_retired_promises, 'TEST-001: defined at the merge base and deleted')
+        self.write('conduitd/changes/V-12-remove.md', '- Removed: TEST-001 → TEST-002 (D-50).\n')
+        self.assert_passes(names.check_retired_promises)
+
+
+class AddedCitationTests(TrackingFixture):
+    def listed(self):
+        self.write(names.DECISION_CHECKS,
+                   'const DELETED_DECISION_PROMISES: &[&str] = &["TEST-009"];\n')
+        self.write('conduitd/crates/controller/src/rules.rs', 'let rule = "TEST-009";\n')
+
+    def test_undefined_family_citation_refused(self):
+        self.write('spec/new.md', 'TEST-999\n')
+        self.assert_refuses(names.check_added_citations, 'spec/new.md:1: TEST-999: cited and not defined')
+
+    def test_unchanged_undefined_citation_passes(self):
+        self.write('spec/old.md', 'TEST-999\n')
+        self.commit()
+        self.base()
+        self.assert_passes(names.check_added_citations)
+
+    def test_changelog_and_unknown_family_pass(self):
+        self.write('spec/changes/V-12-x.md', '- Removed: TEST-999 (D-50).\n')
+        self.write('spec/new.md', 'UNKNOWN-999 SHA-256 xTEST-999 TEST-999_extra\n')
+        self.assert_passes(names.check_added_citations)
+
+    def test_conformance_changes_folder_is_not_changelog(self):
+        self.write('conformance/changes/V-12-x.md', 'TEST-999\n')
+        self.assert_refuses(names.check_added_citations, 'TEST-999: cited and not defined')
+
+    def test_listed_id_in_conduitd_passes(self):
+        self.listed()
+        self.assert_passes(names.check_added_citations)
+
+    def test_listed_id_in_spec_or_conformance_refused(self):
+        self.listed()
+        for folder in ['spec', 'conformance']:
+            with self.subTest(folder=folder):
+                self.write(f'{folder}/new.md', 'TEST-009\n')
+                self.assert_refuses(names.check_added_citations, f'{folder}/new.md:1: TEST-009: cited')
+
+    def test_uncited_entry_refused(self):
+        self.listed()
+        (self.root / 'conduitd/crates/controller/src/rules.rs').unlink()
+        self.assert_refuses(names.check_added_citations, 'TEST-009: no code cites it any more')
+
+    def test_comments_and_longer_messages_keep_no_entry(self):
+        self.listed()
+        for code in ['// "TEST-009"\n', '/* outer /* "TEST-009" */ nested */\n',
+                     'let message = "TEST-009: longer";\n', 'let message = "\\\"TEST-009\\\"";\n']:
+            with self.subTest(code=code):
+                self.write('conduitd/crates/controller/src/rules.rs', code)
+                self.assert_refuses(names.check_added_citations, 'TEST-009: no code cites it any more')
+
+    def test_raw_literal_keeps_entry(self):
+        self.listed()
+        self.write('conduitd/crates/controller/src/rules.rs', 'let rule = r#"TEST-009"#;\n')
+        self.assert_passes(names.check_added_citations)
+
+    def test_list_gone_passes(self):
+        self.write(names.DECISION_CHECKS, '// No deleted promises remain.\n')
+        self.assert_passes(names.check_added_citations)
+        self.assertIn('runner list is gone', self.run_check(names.check_added_citations)[1])
+
+    def test_list_file_missing_refused(self):
+        (self.root / names.DECISION_CHECKS).unlink()
+        self.assert_refuses(names.check_added_citations, 'runner list file is missing')
+
+
+class OrderNameTests(TrackingFixture):
+    def test_owing_order_exists_and_is_not_merged(self):
+        self.assert_passes(names.check_order_names)
+
+    def test_placeholder_refused(self):
+        (self.root / 'conformance/owed/v-39.yaml').rename(self.root / 'conformance/owed/v0.yaml')
+        self.assert_refuses(names.check_order_names, 'v0.yaml: names no order')
+
+    def test_merged_owing_order_refused_without_changelog(self):
+        path = self.root / 'PLAN.md'
+        path.write_text(path.read_text().replace('| V-39 | not started |', '| V-39 | merged (#1) |'))
+        self.assert_refuses(names.check_order_names, 'names V-39, which PLAN.md section 2 marks merged')
+
+    def test_non_id_table_adds_no_order(self):
+        self.write('PLAN.md', '## 2. The orders\n| ID | State |\n| --- | --- |\n| V-12 | not started |\n'
+                   '\n| Other | State |\n| --- | --- |\n| V-39 | not started |\n')
+        self.assert_refuses(names.check_order_names, 'v-39.yaml: names no order')
+
+    def test_missing_order_table_or_state_refused(self):
+        for table in ['', '| ID | What |\n| --- | --- |\n| V-39 | Words |\n']:
+            with self.subTest(table=table):
+                self.write('PLAN.md', '## 2. The orders\n' + table)
+                self.assert_refuses(names.check_order_names, 'PLAN.md:')
+
+    def test_unknown_expected_failure_order_refused(self):
+        self.expected('V-99 supplies the case.')
+        self.assert_refuses(names.check_order_names, 'V-99: reason names no order')
+
+    def test_expected_failure_order_suffixes(self):
+        for reason in ['V-12 supplies the case.', 'A V-12-style case.', 'V-11s-a.']:
+            with self.subTest(reason=reason):
+                self.expected(reason)
+                self.assert_passes(names.check_order_names)
+
+    def test_own_changelog_with_debt_refused_then_cleared(self):
+        self.owe('TEST-002', order='v-12')
+        self.write('spec/changes/V-12-x.md', '- Changed: the rules (D-50).\n')
+        self.assert_refuses(names.check_order_names, 'order V-12 writes its changelog')
+        (self.root / 'conformance/owed/v-12.yaml').unlink()
+        self.assert_passes(names.check_order_names)
+
+    def test_modified_own_changelog_also_refused(self):
+        self.write('packages/example/changes/V-12-x.md', '- Changed: the rules (D-50).\n')
+        self.commit()
+        self.base()
+        self.owe('TEST-002', order='v-12')
+        self.write('packages/example/changes/V-12-x.md', '- Changed: more rules (D-50).\n')
+        self.assert_refuses(names.check_order_names, 'order V-12 writes its changelog')
+
+    def test_longest_fragment_order_wins(self):
+        self.owe('TEST-002', order='v-11')
+        self.write('spec/changes/V-11s-a-x.md', '- Changed: the rules (D-50).\n')
+        self.assert_passes(names.check_order_names)
+        self.owe('TEST-002', order='v-11s-a')
+        self.assert_refuses(names.check_order_names, 'order V-11s-a writes its changelog')
+
+    def test_unknown_fragment_order_refused_only_when_changed(self):
+        self.write('spec/changes/notes.md', '- Changed: old rules (D-50).\n')
+        self.commit()
+        self.base()
+        self.assert_passes(names.check_order_names)
+        self.write('spec/changes/notes.md', '- Changed: new rules (D-50).\n')
+        self.assert_refuses(names.check_order_names, 'its name starts with no order ID')
+
+
+class OwedRatchetTests(TrackingFixture):
+    def test_cased_promise_cannot_gain_uncased_or_unbuilt_row(self):
+        for kind in ['uncased', 'unbuilt']:
+            with self.subTest(kind=kind):
+                self.owe('TEST-001', kind)
+                self.assert_refuses(names.check_owed_ratchet, 'TEST-001: a case cited it at the merge base')
+
+    def test_case_removal_does_not_evade_ratchet(self):
+        self.document('conformance/language/index.yaml', {'cases': []})
+        self.owe('TEST-001', 'unbuilt')
+        self.assert_refuses(names.check_owed_ratchet, 'a case cited it at the merge base')
+
+    def test_ahead_of_build_passes(self):
+        self.owe('TEST-001', 'ahead-of-build')
+        self.assert_passes(names.check_owed_ratchet)
+
+    def test_new_owed_promise_allowed_until_switch(self):
+        self.write('spec/promises/new.yaml', self.promise('TEST-003'))
+        self.owe('TEST-003')
+        self.assert_passes(names.check_owed_ratchet)
+        self.document('conformance/manifest.yaml', {'newPromisesOwed': 'refused'})
+        self.assert_refuses(names.check_owed_ratchet, 'from the switch a new promise lands with its case')
+
+    def test_policy_cannot_be_reopened(self):
+        self.document('conformance/manifest.yaml', {'newPromisesOwed': 'refused'})
+        self.commit()
+        self.base()
+        self.document('conformance/manifest.yaml', {'newPromisesOwed': 'allowed'})
+        self.assert_refuses(names.check_owed_ratchet, 'went from refused to allowed')
+
+    def test_missing_or_invalid_policy_refused(self):
+        for policy in [{}, {'newPromisesOwed': 'maybe'}]:
+            with self.subTest(policy=policy):
+                self.document('conformance/manifest.yaml', policy)
+                self.assert_refuses(names.check_owed_ratchet, 'newPromisesOwed is missing or invalid')
+
+    def test_missing_policy_at_base_refused(self):
+        self.document('conformance/manifest.yaml', {})
+        self.commit()
+        self.base()
+        self.document('conformance/manifest.yaml', {'newPromisesOwed': 'allowed'})
+        self.assert_refuses(names.check_owed_ratchet, 'conformance/manifest.yaml at the merge base')
+
+
+class PromiseRewriteTests(TrackingFixture):
+    def test_then_rewrite_alone_refused(self):
+        self.rewrite(then='It works differently.')
+        self.assert_refuses(names.check_promise_rewrites, 'no citing case (example) is touched')
+
+    def test_refolding_passes(self):
+        self.rewrite(then='It\n    works.')
+        self.assert_passes(names.check_promise_rewrites)
+
+    def test_touched_case_passes_but_neighbor_does_not(self):
+        self.rewrite(then='It works differently.')
+        self.write('conformance/language/example-other/data.json', '{}\n')
+        self.assert_refuses(names.check_promise_rewrites, 'no citing case (example) is touched')
+        self.write('conformance/language/example/data.json', '{}\n')
+        self.assert_passes(names.check_promise_rewrites)
+
+    def test_expected_failure_passes(self):
+        self.rewrite(then='It works differently.')
+        self.expected()
+        self.assert_passes(names.check_promise_rewrites)
+
+    def test_existing_ahead_of_build_row_passes(self):
+        self.owe('TEST-001', 'ahead-of-build')
+        self.commit()
+        self.base()
+        self.rewrite(then='It works differently.')
+        self.assert_passes(names.check_promise_rewrites)
+
+    def test_uncased_rewrite_passes(self):
+        self.rewrite('TEST-002', then='It works differently.')
+        self.assert_passes(names.check_promise_rewrites)
+
+    def test_literal_observable_rewrite_and_refolding(self):
+        self.rewrite(scalar='|-')
+        self.commit()
+        self.base()
+        self.rewrite(scalar='|-', observable='A different result is visible.')
+        self.assert_refuses(names.check_promise_rewrites, 'its when, then or observable changed')
+        self.rewrite(scalar='|-', observable='A result\n    is visible.')
+        self.assert_passes(names.check_promise_rewrites)
+        self.rewrite(scalar='>')
+        self.assert_passes(names.check_promise_rewrites)
+
+    def test_missing_field_names_the_block(self):
+        self.write('spec/promises/rules.yaml', self.promise('TEST-001').replace('  then:', '  other:'))
+        self.assert_refuses(names.check_promise_rewrites, 'spec/promises/rules.yaml:1: TEST-001: its then cannot be read')
+
+    def test_nested_prose_is_not_a_missing_field(self):
+        self.write('spec/promises/rules.yaml', self.promise(
+            'TEST-001', observable='then: this is prose').replace('  then: >-', '  other: >-'))
+        self.assert_refuses(names.check_promise_rewrites, 'TEST-001: its then cannot be read')
+
+    def test_unreadable_base_field_refused(self):
+        self.write('spec/promises/rules.yaml', self.promise('TEST-001').replace('  then:', '  other:'))
+        self.commit()
+        self.base()
+        self.rewrite()
+        self.assert_refuses(names.check_promise_rewrites, 'its then cannot be read at the merge base')
+
+    def test_moved_promise_compared_by_id(self):
+        (self.root / 'spec/promises/rules.yaml').unlink()
+        self.write('spec/promises/moved.yaml', self.promise('TEST-001', then='Different.') + self.promise('TEST-002'))
+        self.assert_refuses(names.check_promise_rewrites, 'spec/promises/moved.yaml:1: TEST-001:')
+
+    def test_case_added_in_this_change_also_requires_rewrite_support(self):
+        self.document('conformance/language/index.yaml', {'cases': []})
+        self.commit()
+        self.base()
+        self.document('conformance/language/index.yaml', {'cases': [
+            {'id': 'example', 'case': 'language/example/case.yaml', 'promises': ['TEST-001']}]})
+        self.rewrite(then='Different.')
+        self.assert_refuses(names.check_promise_rewrites, 'no citing case (example) is touched')
+
+    def test_scalar_key_lines_are_read_as_written(self):
+        path = self.root / 'spec/promises/rules.yaml'
+        path.write_text(path.read_text().replace('  then: >-\n    It works.', '  then: "It works."'))
+        self.commit()
+        self.base()
+        self.assert_passes(names.check_promise_rewrites)
+        path.write_text(path.read_text().replace('then: "It works."', 'then: "Different."'))
+        self.assert_refuses(names.check_promise_rewrites, 'its when, then or observable changed')
 
 
 if __name__ == '__main__':

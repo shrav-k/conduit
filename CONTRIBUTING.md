@@ -61,7 +61,7 @@ Run these from the repository root before each commit:
 ```sh
 python3 tools/check_docs.py          # links, anchors, reference links, code fences
 python3 tools/check_parts.py         # part entries, AGENTS.md files, docs/PARTS.md
-python3 tools/set_names.py --check   # names agree with spec/names.yaml
+python3 tools/set_names.py --check   # names, promise IDs and the register of promises owed a case
 python3 tools/check_private_paths.py # no private paths, e-mail addresses or names
 python3 tools/check_decisions.py     # the D- log, HOW-WE-WORK.md's lines, AGENTS.md
 python3 -m unittest discover -s tools/tests  # the tools' own tests
@@ -100,10 +100,15 @@ These checks prove links, names and form, not behavior.
    `interface`; `level` is `must`, `must not`, `should` or `may`. Only the cases' `promises` tags
    record which cases test it.
 2. IDs are never reused or renumbered. A new promise takes the next number never used under its
-   prefix (check the head comment's register); no ID that existed at `pre-v0-reset` returns (D-50).
-3. A removed promise is deleted and named in its file's head comment, with the decision that
-   removed it and where its content went: `Removed: OLD → NEW (D-NN).` or
-   `OLD: nothing replaces it (D-NN).`
+   prefix (for TPL, the next below TPL-100: the TPL-1NN block is closed) when the change that
+   lands it is written; no number is reserved ahead. No ID that existed at `pre-v0-reset`, or
+   was defined on `main` since, returns; `tools/set_names.py --check` refuses both, from git
+   (D-50).
+3. A removed promise is deleted, with its row under `conformance/owed/` if it has one, and the
+   change's fragment names it, the decision that removed it and where its content went: `-
+   Removed: OLD → NEW (D-NN).` or `- Removed: OLD; nothing replaces it (D-NN).`
+   `tools/set_names.py --check` refuses a deletion no such line names. No file head keeps a
+   register: git keeps the text, and the names check the number (D-50, D-57).
 4. A promise keeps its ID while it stays in its family, even reworded or moved to another file; one
    that moves to another family is removed, its content taking a new ID there (D-50).
 5. Every promise about a request that is not dispatched names exactly one of refused, invalid,
@@ -112,14 +117,19 @@ These checks prove links, names and form, not behavior.
 7. A rewrite keeps everything the accepted change does not name, apart from sentences citing a
    removed ID or a retired word, which are cut or pointed at the replacement.
 8. A new promise enters `spec/` in the same change as a case under `conformance/` that cites it
-   and can fail. Where the build does not pass the case yet, the change lists it, with its reason,
-   in its own fragment of [the expected failures](conformance/README.md#expected-failures); the
-   change that makes it pass removes the entry. A case a spec change rewrites, and the build does
-   not pass yet, is listed the same way. No order writes promises alone, and promises with no case
-   may not grow in number (D-58). A change that adds no promise ID is exempt.
+   and can fail, or, while `conformance/manifest.yaml`'s `newPromisesOwed` reads `allowed`
+   (until the switch), with a row in [the register](conformance/owed/README.md) naming the
+   `PLAN.md` order that will give it one. A case the build does not pass yet is listed, with its
+   reason, in the change's own fragment of [the expected
+   failures](conformance/README.md#expected-failures), and the change that makes it pass removes
+   the entry. A change that rewrites the `when`, `then` or `observable` of a promise a case
+   cites also changes a citing case, lists one as an expected failure, or leaves the promise
+   with an `ahead-of-build` row. A promise with a case never loses it unlisted, and an order
+   deletes its own fragment of the register before it merges. The conformance runner and
+   `tools/set_names.py --check` check this (D-58).
 
-A head comment holds what its file holds, its standing, reading notes, standards, open issues and
-the register of removed IDs, and no change narrative
+A head comment holds what its file holds, its standing, reading notes, standards, open issues,
+and no change narrative
 ([the form of a promise](spec/README.md#the-form-of-a-promise)). Write in the words of
 `spec/definitions.md`, D-14, D-15 and D-67, in US spelling (quotes keep theirs), never a bare
 "account" (D-49), with vendor-neutral examples (D-05). A changed word is a spec change.

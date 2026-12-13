@@ -897,19 +897,16 @@ fn s1_t2_is_one_install_line() {
     )
     .unwrap();
     success(&lab.run("init", false, &[]), "initialize S1 manifest");
-    let k3 = fs::read_to_string(
-        repository().join("conduitd/crates/shell/tests/fixtures/plan-and-apply/reference.txt"),
-    )
-    .unwrap();
-    let t1 = lines(&k3, "T1: conduit install ");
-    let t2 = lines(&k3, "T2: conduit install ");
-    assert_eq!(t1.len(), 2);
-    assert_eq!(t2.len(), 1, "K3 T2 is one author command");
-    for line in t1 {
+    const T1: [&str; 2] = [
+        "T1: conduit install conformance/fixtures/install-archives/filesystem-0.1.1.tar.gz#eaa13cfee0f2499c1f8dfaf929cdcf7632f3cd3f034d405860411c49dab80614",
+        "T1: conduit install conformance/fixtures/s1/archives/agents-0.2.1.tar.gz#13f8a1252769975905fae3ba3732ada43b538b76c6fee8740577f0b7e22ca47a",
+    ];
+    const T2: &str = "T2: conduit install --mirror conformance/fixtures/s1/mirror conformance/fixtures/s1/archives/history.tar.gz#e946746509490be49cbcc07d41ff5fed24a6e6c8b377bf423c77f79c02502f69";
+    for line in T1 {
         let args: Vec<_> = line.split_whitespace().skip(3).collect();
         success(&lab.run("install", false, &args), "K3 T1 install");
     }
-    let args: Vec<_> = t2[0].split_whitespace().skip(3).collect();
+    let args: Vec<_> = T2.split_whitespace().skip(3).collect();
     let output = lab.run("install", false, &args);
     let stdout = success(&output, "K3 T2 installs the filesystem beside T1's release");
     let installs = lines(&stdout, "install Package/");

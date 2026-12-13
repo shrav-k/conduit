@@ -2,7 +2,7 @@ mod package_target;
 mod plan_apply_support;
 
 use conduit_shell::{Config, Result, sign_in::Person, value};
-use plan_apply_support::{Engine, cli::*, result, sha256};
+use plan_apply_support::{Engine, cli::*, result};
 use serde_json::{Value, json};
 use std::{
     collections::VecDeque,
@@ -726,28 +726,5 @@ async fn value_unset_refuses_while_an_instance_names_it() {
         "conduit value unset: root sees no value Resource named absent; conduit value list names those it sees; nothing was sent\n"
     );
     assert_eq!(engine.write_requests(), before);
-    engine.close().await;
-}
-
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn plan_is_unchanged_by_values_outside_the_project() {
-    let (engine, config, dir, case) = first_case().await;
-    let (code, output, _, _) = scripted(&engine, &["set", "extra"], true, &[NEW, "y"]).await;
-    assert_eq!(code, 0);
-    no_values(&output);
-    let out = tokio::task::block_in_place(|| tool(&engine, dir.path(), config.path(), &["plan"]));
-    assert_eq!(
-        out.status.code(),
-        Some(0),
-        "{}",
-        String::from_utf8_lossy(&out.stderr)
-    );
-    let text = stdin_free(&out);
-    no_values(text);
-    assert_eq!(text, case["recorded"]["text"].as_str().unwrap());
-    assert_eq!(
-        json!(format!("sha256:{}", sha256(text))),
-        case["recorded"]["digest"]
-    );
     engine.close().await;
 }

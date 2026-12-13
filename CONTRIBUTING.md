@@ -71,7 +71,10 @@ python3 tools/gate.py                # these, Rust and gitleaks for the branch; 
 
 In `conduitd/` and each package Rust directory a change reaches, run `cargo fmt --check`,
 `cargo clippy --all-targets -- -D warnings` and `cargo test --release` from inside the directory,
-so its `rust-toolchain.toml` applies.
+so its `rust-toolchain.toml` applies. In `conduitd/`, the gate runs
+`cargo nextest run --release --workspace --profile gate` (cargo-nextest at the version
+`conduitd/.config/nextest.toml` pins) and `cargo test --release --doc --workspace`, choosing
+tests by what a change reaches. `cargo test --release` still runs every test for a person.
 
 - The checkers need Python 3 and Git; `check_parts.py` also needs PyYAML.
 - `gate.py` also needs rustup and the crates in cargo's cache, since it runs cargo offline. It

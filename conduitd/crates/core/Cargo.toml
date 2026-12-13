@@ -26,3 +26,8 @@ url = "2"
 
 [features]
 differential = []
+
+[package.metadata.conduit]
+# Paths outside this crate that its build or tests read. The merge gate runs this crate's
+# tests, and its dependents', when one of them changes.
+reads = ["spec/", "conformance/"]

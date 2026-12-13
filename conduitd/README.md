@@ -155,10 +155,14 @@ rustup installs on first use. Run the commands from this directory, so that the 
 
 ```sh
 cargo test --release
+CONDUIT_VECTOR_THREADS=4 cargo nextest run --release
 cargo clippy --all-targets -- -D warnings
 cargo fmt --check
 cargo run --release -p conduit-conformance
 ```
+
+nextest counts the vector tests as four slots; without `CONDUIT_VECTOR_THREADS=4`, the
+vector runner uses every core.
 
 `Cargo.lock` is committed, and the build output, `target/`, is ignored. The tests read the
 specification from `../spec/`, so they run inside a checkout of this repository.

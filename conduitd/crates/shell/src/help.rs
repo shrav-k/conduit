@@ -1,4 +1,4 @@
-const COMMANDS: [(&str, &str, &str); 18] = [
+const COMMANDS: [(&str, &str, &str); 16] = [
     (
         "init",
         "[--label KEY=VALUE] [--trust-domain DOMAIN]",
@@ -63,22 +63,12 @@ const COMMANDS: [(&str, &str, &str); 18] = [
         "call --store /tmp/conduit management.inspect.v1 '{\"object\":{\"kind\":\"Interface\",\"name\":\"root\"}}'",
     ),
     (
-        "plan",
-        "[PROJECT_DIR] [--reopen OBJECT] [--recreate OBJECT] [--prune OBJECT] [--replace OBJECT] [--adopt OBJECT] [--with-resources OBJECT] [--with-agents OBJECT]",
-        "plan --replace shared",
-    ),
-    (
-        "apply",
-        "[PROJECT_DIR] [--reopen OBJECT] [--recreate OBJECT] [--prune OBJECT] [--replace OBJECT] [--adopt OBJECT] [--with-resources OBJECT] [--with-agents OBJECT] [--expect sha256:HEX]",
-        "apply --replace shared",
-    ),
-    (
         "value",
         "set NAME [--node NODE] | list [--show] | unset NAME",
         "value set example-account",
     ),
 ];
-const DESCRIPTIONS: [&str; 18] = [
+const DESCRIPTIONS: [&str; 16] = [
     "Create the project's conduit.yaml skeleton unless a manifest already exists. With --store, initialize a private store and root identity instead.",
     "Register a local project, open root's submitted Conduits and set up instances. Owns runs until exit; stop serve first. --package explicitly installs an archive before registration.",
     "Submit a project to serve, open root's submitted Conduits and set up instances. Prints each attempted step after its results; completed steps persist on failure. Relative fetch/program values must be made absolute.",
@@ -94,13 +84,6 @@ const DESCRIPTIONS: [&str; 18] = [
     "Hold the store, set up registered instances and serve MCP on its fixed loopback URL. With an https address, also serve /mcp for that address on a second loopback listener. Records the current context before printing its JSON ready line. SIGTERM or Ctrl-C stops it gracefully: no new request is taken, those in progress may end within the grace period; it stops as soon as none is in progress, and at the latest when the grace period ends; then runs end; a second signal ends the grace period at once.",
     "List tools presented to root or a named instance. Set up the instance first and open its Conduits if its list is empty.",
     "Call a presented root tool once through serve. Arguments must be a JSON object (default {}). --arguments-file - reads standard input to its end. Failed or unknown outcomes cause a nonzero exit.",
-    "Read the project and engine as root, and print the requests apply would send. \
-     A missing approval operand stops before engine reads. An unused or ambiguous operand stops \
-     after discovery. Prints the plan's digest on stderr, for apply --expect.",
-    "Compute, print and record the plan, then send its requests as root without a prompt. \
-     A missing approval operand stops before engine reads. An unused or ambiguous operand stops \
-     after discovery. With --expect sha256:HEX, sends nothing unless the plan computed now has \
-     that digest.",
     "Keep installation values, such as an account, as value Resources root registers, which documents name under values:. set shows the value as typed, echoes it and saves it only on y, never from an argument; a script registers one as root. list gives each value's name, node and the instances it fills, the value only with --show. unset retires a value no instance names. A value is not secret: inspect and records show it; a password or token goes on a secret Resource, named by a secret reference (SEC-001).",
 ];
 pub fn print(command: Option<&str>) -> Result<(), String> {

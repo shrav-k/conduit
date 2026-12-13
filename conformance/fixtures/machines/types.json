@@ -45,6 +45,10 @@
         "kinds": [
           "computer",
           "container-host"
+        ],
+        "platforms": [
+          "darwin/arm64",
+          "linux/arm64"
         ]
       },
       "protocols": {

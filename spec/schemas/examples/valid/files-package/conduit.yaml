@@ -9,7 +9,7 @@
 # server (PKG-020). Each takes values from the object's configuration: `environment` for the
 # command, `packageArguments` for the package and `headers` for the remote, each a JSON Pointer
 # into the configuration (OBJ-016), which the type's schema requires where a template selects
-# the item (MAN-017).
+# the item (MAN-017). `directory.find.v1` is exported and implemented by `files-server`.
 #
 # This file carries no change narrative; the reasons are in the records listed in spec/README.md, 'Where the reasons are'.
 

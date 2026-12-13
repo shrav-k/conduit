@@ -329,9 +329,8 @@
     of `run.v2` is governed by the promises that govern `run.v1` and the operations of
     `runtime-provider.v1`.
   observable: >-
-    The diagnostic names the Type and the capabilities or key. Its Machine is governed by
-    MCH-019; its operations by PKG-020, TPL-004 and SEC-006, and a secret Resource's
-    capabilities by SEC-022.
+    The diagnostic names the Type and the capabilities or key. Its operations are governed by
+    PKG-020, TPL-004 and SEC-006, and a secret Resource's capabilities by SEC-022.
 
 - id: CTR-017
   layer: language

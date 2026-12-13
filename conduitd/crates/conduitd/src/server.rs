@@ -1232,7 +1232,7 @@ async fn stop_inner(
     let report = matches!(means, "SIGTERM" | "SIGINT");
     if report {
         eprintln!(
-            "conduit serve: stopping (OPS-037); waiting up to {} seconds for calls in progress; send SIGTERM or Ctrl-C again to cut them now.",
+            "conduitd run: stopping (OPS-037); waiting up to {} seconds for calls in progress; send SIGTERM or Ctrl-C again to cut them now.",
             shell.config.grace_period.as_secs()
         );
     }
@@ -1250,7 +1250,7 @@ async fn stop_inner(
         // Never ask for a second stop after that recovery.
         if stop_state(&shell).await? != Some(conduit_controller::StopState::Asked) {
             if report {
-                eprintln!("conduit serve: stopped (OPS-037); cut 0 call(s).");
+                eprintln!("conduitd run: stopped (OPS-037); cut 0 call(s).");
             }
             return Ok(());
         }
@@ -1262,7 +1262,7 @@ async fn stop_inner(
         }
     }
     if report {
-        eprintln!("conduit serve: grace period ended (OPS-037); cutting remaining calls.");
+        eprintln!("conduitd run: grace period ended (OPS-037); cutting remaining calls.");
     }
     let reply = stop_input_reply(
         shell,
@@ -1272,7 +1272,7 @@ async fn stop_inner(
     .await?;
     if report {
         eprintln!(
-            "conduit serve: stopped (OPS-037); cut {} call(s).",
+            "conduitd run: stopped (OPS-037); cut {} call(s).",
             reply["cut"].as_array().map_or(0, Vec::len)
         );
     }
@@ -1495,7 +1495,7 @@ fn client_token(directory: &Path, asked: &str) -> Result<String> {
 
 pub(crate) fn root_client_token(directory: &Path) -> Result<String> {
     let id = crate::store::private_read(&directory.join(crate::ROOT_CLIENT_ID_FILE)).map_err(
-        |_| "root client identity is unavailable. Restart conduit serve with this build.",
+        |_| "root client identity is unavailable. Restart conduitd run with this build.",
     )?;
     let id = std::str::from_utf8(&id).map_err(|_| "invalid root client ID")?;
     uuid::Uuid::parse_str(id).map_err(|_| "invalid root client ID")?;
@@ -1513,7 +1513,7 @@ pub async fn records_client(directory: &Path) -> Result<Value> {
     let connect_timeout = std::time::Duration::from_secs(2);
     let unanswered = || {
         format!(
-            "another process holds the store and conduit serve does not answer at {}",
+            "another process holds the store and conduitd run does not answer at {}",
             config.controller_url
         )
     };
@@ -1642,7 +1642,7 @@ async fn client_inner(
                 Err(_) => "timed out".into(),
             };
         let message = format!(
-            "controller session initialization at {} failed after {:.3} seconds (attempt {attempt}/3): {error}; run conduit serve --store {} and check its diagnostics",
+            "controller session initialization at {} failed after {:.3} seconds (attempt {attempt}/3): {error}; start conduitd run for store {} and check its diagnostics",
             controller_url,
             started.elapsed().as_secs_f64(),
             directory.display()

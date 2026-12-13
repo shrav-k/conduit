@@ -48,6 +48,9 @@ priority = 100
 [[profile.default.overrides]]
 # These tests kill children, wait for process cleanup, or observe asynchronous delivery.
 # Ignored subprocess fixtures are invoked by their parent test and need no separate slot.
+# The gate's configuration test uses a small workspace with serve but no init_and_run binary.
+# The anchored binary filter includes serve so it validates there; the preceding serve filter
+# already selects every serve test, so this alternative adds no tests to the group.
 filter = '''
 package(conduitd) & (
   test(=tests::killed_after_commit_before_send) |
@@ -69,8 +72,12 @@ package(conduitd) & (
     test(=dropping_runner_during_initialize_ends_group_with_shell_still_open)
   )) |
   binary(=serve) |
+  (binary(/^(init_and_run|serve)$/) & (
+    test(=repeated_slash_after_tilde_stays_inside_home_for_both_directories) |
+    test(=run_refuses_before_opening) |
+    test(=run_serves_with_its_identity_pinned)
+  )) |
   (binary(=cli) & (
-    test(=real_npm_register_completes_setup_and_ends_runs_on_exit) |
     test(=serve_management_commands_and_fixed_audience) |
     test(=root_defaults_allow_startup_setup_and_inspection_while_serving)
   ))

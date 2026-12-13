@@ -66,21 +66,13 @@ Computed on 2026-11-10 from the fetched npm archive:
   and `copy_file`. Neither is in this package's tools map or any Conduit's operations.
 - The repository-authored [filesystem-0.2.0.tar.gz](archives/filesystem-0.2.0.tar.gz):
   SHA-256 `cbb831f07d2b251c84fcd768a03353203a8a1b2215e862881fef47f866d84436`.
-  Only this Conduit archive is retained here; the npm archive is fetched by the runner when
-  the opted-in integration tests run.
+  Only this Conduit archive is retained here. Its registry implementation is recorded fixture
+  data; the current runner refuses registry items under D-51.
 
-From the repository root, rebuild that Conduit archive and print its digest:
-
-```sh
-(cd conduitd && cargo run --release --bin s1-archive -- \
-  ../conformance/fixtures/s1/packages/filesystem-0.2.0 \
-  ../conformance/fixtures/s1/archives/filesystem-0.2.0.tar.gz)
-```
-
-The Rust builder uses the pinned workspace dependencies, sorted USTAR members, zero
-uid/gid/mtime, mode 0644 and gzip level 9, mtime zero, no filename and OS byte 255. The
-portable `change-t5` case supplies this archive's bytes to the pure core; the serving-store
-test fetches its file URL through public `install.v1`, sets up and reads the 2.2.0 server.
+The Conduit archive holds the package's documents byte for byte, as sorted USTAR members,
+with zero uid/gid/mtime, mode 0644, empty owner names and gzip level 9, mtime zero,
+no filename and OS byte 255. The portable `change-t5` case supplies its bytes to the
+controller. No current test fetches or runs the npm archive.
 
 ## The mirror
 

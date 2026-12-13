@@ -36,7 +36,7 @@ pub(crate) fn random_text(length: usize) -> Result<String> {
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct AuthorityFile {
-    controller_id: String,
+    trust_domain: String,
     key: String,
     certificate: String,
 }
@@ -74,11 +74,8 @@ impl RunIdentity {
 }
 
 impl Authority {
-    pub fn open(store: &Store, configured_domain: Option<&str>) -> Result<Self> {
+    pub fn open(store: &Store) -> Result<Self> {
         // DL2/DL13: use the state parsed at open to bind the signing authority.
-        if configured_domain.is_some_and(|d| !conduit_controller::valid_trust_domain(d)) {
-            return Err("malformed trustDomain (FST-007)".into());
-        }
         let path = store.directory.join("authority.json");
         let data: AuthorityFile = if path.try_exists().map_err(|e| e.to_string())? {
             serde_json::from_slice(&private_read(&path)?)
@@ -91,10 +88,8 @@ impl Authority {
             let key = rcgen::KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256)
                 .map_err(|_| "key generation failed")?;
             // FST-007: UUID v4 supplies 122 random bits; two supply at least 128.
-            let controller_id = configured_domain.map(str::to_owned).unwrap_or_else(|| {
-                format!("{}{}", Uuid::new_v4().simple(), Uuid::new_v4().simple())
-            });
-            let mut params = rcgen::CertificateParams::new(vec![controller_id.clone()])
+            let trust_domain = format!("{}{}", Uuid::new_v4().simple(), Uuid::new_v4().simple());
+            let mut params = rcgen::CertificateParams::new(vec![trust_domain.clone()])
                 .map_err(|_| "invalid root parameters")?;
             params.is_ca = rcgen::IsCa::Ca(rcgen::BasicConstraints::Unconstrained);
             params.key_usages = vec![
@@ -106,7 +101,7 @@ impl Authority {
                 .map_err(|_| "root signing failed")?
                 .pem();
             let data = AuthorityFile {
-                controller_id,
+                trust_domain,
                 key: key.serialize_pem(),
                 certificate,
             };
@@ -117,12 +112,11 @@ impl Authority {
             )?;
             data
         };
-        if !conduit_controller::valid_trust_domain(&data.controller_id)
-            || configured_domain.is_some_and(|d| d != data.controller_id)
+        if !conduit_controller::valid_trust_domain(&data.trust_domain)
             || store.snapshot()?.objects.iter().any(|o| {
                 o["name"] == "core"
                     && o["kind"] == "Pool"
-                    && o["status"]["trustDomain"] != data.controller_id
+                    && o["status"]["trustDomain"] != data.trust_domain
             })
         {
             return Err("trustDomain never changes (FST-007)".into());
@@ -130,13 +124,13 @@ impl Authority {
         atomic_write(
             &store.directory,
             "controller-id",
-            format!("spiffe://{}/conduit/controller", data.controller_id).as_bytes(),
+            format!("spiffe://{}/conduit/controller", data.trust_domain).as_bytes(),
         )?;
         let key = SigningKey::from_pkcs8_pem(&data.key).map_err(|_| "invalid signing key")?;
         Ok(Self { data, key })
     }
     pub fn trust_domain(&self) -> &str {
-        &self.data.controller_id
+        &self.data.trust_domain
     }
     fn jwks(&self) -> Result<Value> {
         let point = self.key.verifying_key().to_encoded_point(false);
@@ -151,7 +145,7 @@ impl Authority {
     fn object_id(&self, object: &str) -> String {
         format!(
             "spiffe://{}/conduit/object/{object}",
-            self.data.controller_id
+            self.data.trust_domain
         )
     }
     pub(crate) fn admitted_client_token(
@@ -232,7 +226,7 @@ impl Authority {
         let contents = [
             self.data.certificate.clone(),
             self.jwks()?.to_string(),
-            format!("spiffe://{}/conduit/controller", self.data.controller_id),
+            format!("spiffe://{}/conduit/controller", self.data.trust_domain),
             self.token(object, address)?,
         ];
         let mut materialized = BTreeMap::new();
@@ -317,7 +311,7 @@ impl Authority {
         Ok(())
     }
     pub(crate) fn bridge_files(&self, object: &str) -> Result<BTreeMap<String, String>> {
-        let controller = format!("spiffe://{}/conduit/controller", self.data.controller_id);
+        let controller = format!("spiffe://{}/conduit/controller", self.data.trust_domain);
         let subject = self.object_id(object);
         let (cert, key) = self.certificate(&controller)?;
         Ok(BTreeMap::from([
@@ -374,7 +368,7 @@ impl Authority {
         {
             return None;
         }
-        let prefix = format!("spiffe://{}/conduit/object/", self.data.controller_id);
+        let prefix = format!("spiffe://{}/conduit/object/", self.data.trust_domain);
         let object_id = claims["sub"].as_str()?.strip_prefix(&prefix)?;
         let id = Uuid::parse_str(object_id).ok()?;
         if id.to_string() != object_id || !exists(state, object_id) {

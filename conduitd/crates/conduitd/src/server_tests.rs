@@ -3115,7 +3115,8 @@ fn guard_asks_kept_across_a_reopen() {
         .unwrap();
     assert!(ticket.try_reply().unwrap().is_none());
     let disk = read(temp.path());
-    assert_eq!(disk["version"], 1);
+    assert_eq!(disk["format"], "conduit-store-file/1");
+    assert_eq!(disk["epoch"], 1);
     let login = shell
         .state()
         .unwrap()

@@ -3,6 +3,8 @@ pub mod author;
 pub mod boundary;
 #[cfg(test)]
 mod client_tests;
+pub mod daemon;
+mod daemon_config;
 pub mod diagnostics;
 pub mod http_bridge;
 mod https;
@@ -30,7 +32,7 @@ use std::sync::{Arc, Condvar, Mutex, Weak};
 use std::time::{Duration, Instant};
 #[cfg(test)]
 use store::Stored;
-use store::{Memory, StateWriteError, Store};
+use store::{CommitError, Memory, Store};
 use uuid::Uuid;
 
 pub type Result<T> = std::result::Result<T, String>;
@@ -39,7 +41,6 @@ const ROOT_CLIENT_ID_FILE: &str = "root-client-id";
 
 #[derive(Clone)]
 pub struct Config {
-    pub trust_domain: Option<String>,
     pub max_output_bytes: usize,
     pub max_output_age: Duration,
     pub controller_url: String,
@@ -47,8 +48,6 @@ pub struct Config {
     pub https_listen: Option<std::net::SocketAddr>,
     pub https_roots: Option<String>,
     pub pass_environment: Vec<String>,
-    /// Additional directories of digest-named archives for moving earlier stores.
-    pub archive_places: Vec<std::path::PathBuf>,
     pub initialize_timeout: Duration,
     pub call_timeout: Duration,
     pub guard_ask_timeout: Duration,
@@ -58,7 +57,6 @@ pub struct Config {
 impl Default for Config {
     fn default() -> Self {
         Self {
-            trust_domain: None,
             max_output_bytes: 64 * 1024 * 1024,
             max_output_age: Duration::from_secs(7 * 24 * 60 * 60),
             controller_url: "http://127.0.0.1:3000/mcp".into(),
@@ -66,7 +64,6 @@ impl Default for Config {
             https_listen: None,
             https_roots: None,
             pass_environment: Vec::new(),
-            archive_places: Vec::new(),
             initialize_timeout: Duration::from_secs(30),
             call_timeout: Duration::from_secs(120),
             guard_ask_timeout: Duration::from_secs(30),
@@ -235,7 +232,7 @@ struct Intent {
 
 #[derive(Debug)]
 enum PersistenceError {
-    Write(StateWriteError),
+    Write(CommitError),
     Other(String),
 }
 
@@ -262,7 +259,6 @@ impl From<PersistenceError> for String {
 
 pub struct Shell {
     directory: std::path::PathBuf,
-    package_store_messages: Vec<String>,
     pub(crate) run_groups: Mutex<Vec<Arc<runner::ProcessGroup>>>,
     writer: Mutex<Writer>,
     authority: identity::Authority,
@@ -303,8 +299,11 @@ impl Shell {
         let started = Instant::now();
         // DL2/DL13: Store hands its one parsed committed snapshot to identity and recovery.
         local_controller_url(&config.controller_url)?;
-        let store = Store::open(directory)?;
-        let package_store_messages = store.move_package_members(&config.archive_places)?;
+        let store = Store::open(
+            directory,
+            store::backend::Backend::File,
+            store::backend::Marker::default(),
+        )?;
         let address = store.directory.join("controller-url.json");
         let address_exists = address.try_exists().map_err(|e| e.to_string())?;
         if address_exists {
@@ -325,10 +324,9 @@ impl Shell {
                 &serde_json::to_vec(&config.controller_url).map_err(|e| e.to_string())?,
             )?;
         }
-        let authority = identity::Authority::open(&store, config.trust_domain.as_deref())?;
+        let authority = identity::Authority::open(&store)?;
         let mut shell = Self {
             directory: store.directory.clone(),
-            package_store_messages,
             run_groups: Mutex::new(Vec::new()),
             writer: Mutex::new(Writer {
                 store,
@@ -361,11 +359,6 @@ impl Shell {
             return Err("recovery unexpectedly requested external work".into());
         }
         Ok(shell)
-    }
-
-    /// Packages whose members could not move out of state.json at this open.
-    pub fn package_store_messages(&self) -> &[String] {
-        &self.package_store_messages
     }
 
     pub fn state(&self) -> Result<Arc<State>> {
@@ -811,7 +804,7 @@ impl Shell {
                     stored.state = Arc::new(t.state);
                 }
                 Err(PersistenceError::Write(error)) => {
-                    if error.renamed {
+                    if error.may_have_landed {
                         writer.held_records.pop_front();
                     }
                     return Err(PersistenceError::Write(error));
@@ -945,8 +938,8 @@ impl Shell {
                         .store
                         .keep_archive(&t.state, digest, &bytes)
                         .map_err(|message| {
-                            PersistenceError::Write(StateWriteError {
-                                renamed: false,
+                            PersistenceError::Write(CommitError {
+                                may_have_landed: false,
                                 message,
                             })
                         })?;
@@ -961,13 +954,13 @@ impl Shell {
                 Err(error) => {
                     // CLT-001: readback can recover a renamed admission. Its synced file
                     // must stay; reopening sweeps it if the state rename did not survive.
-                    if !matches!(&error, PersistenceError::Write(error) if error.renamed)
+                    if !matches!(&error, PersistenceError::Write(error) if error.may_have_landed)
                         && let Some(file) = &client_file
                     {
                         file.remove().map_err(|e| e.to_string())?;
                     }
                     match error {
-                        PersistenceError::Write(error) if covered => Some(error.renamed),
+                        PersistenceError::Write(error) if covered => Some(error.may_have_landed),
                         error => return Err(error.into()),
                     }
                 }
@@ -994,7 +987,7 @@ impl Shell {
                     kept_fault = true;
                 }
                 Err(PersistenceError::Write(error)) => {
-                    if error.renamed {
+                    if error.may_have_landed {
                         writer.held_records.clear();
                     } else {
                         writer.held_records.push_back(fault);

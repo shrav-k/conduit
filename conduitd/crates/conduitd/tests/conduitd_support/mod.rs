@@ -1,0 +1,78 @@
+use serde_json::{Value, json};
+use std::{fs, os::unix::fs::DirBuilderExt, path::Path, process::Command};
+
+/// Existing integration fixtures share the real startup-file and program boundary.
+pub fn command(store: &Path, verb: &str, extra: &[&str]) -> Command {
+    let parent = store.parent().unwrap();
+    let mut command;
+    if matches!(verb, "init" | "serve") {
+        let secrets = parent.join(format!(
+            "{}-secrets",
+            store.file_name().unwrap().to_string_lossy()
+        ));
+        if verb == "serve" && !secrets.exists() {
+            fs::DirBuilder::new().mode(0o700).create(&secrets).unwrap();
+        }
+        let mut config = json!({"role":"controller", "store":"file", "storeDirectory":store, "secretsDirectory":secrets});
+        for pair in extra.chunks_exact(2) {
+            let number = || {
+                pair[1]
+                    .parse::<u64>()
+                    .map(Value::from)
+                    .unwrap_or_else(|_| json!(pair[1]))
+            };
+            match pair[0] {
+                "--url" => config["listen"]["local"] = json!(pair[1]),
+                "--grace-period-seconds" => config["stop"]["gracePeriodSeconds"] = number(),
+                "--call-timeout-seconds" => config["runner"]["callTimeoutSeconds"] = number(),
+                "--initialize-timeout-seconds" => {
+                    config["runner"]["initializeTimeoutSeconds"] = number()
+                }
+                "--guard-ask-timeout-seconds" => {
+                    config["runner"]["guardAskTimeoutSeconds"] = number()
+                }
+                "--output-cap-bytes" => config["runner"]["outputCapBytes"] = number(),
+                "--output-age-seconds" => config["runner"]["outputAgeSeconds"] = number(),
+                "--pass-environment" => {
+                    if config["runner"]["passEnvironment"].is_null() {
+                        config["runner"]["passEnvironment"] = json!([]);
+                    }
+                    config["runner"]["passEnvironment"]
+                        .as_array_mut()
+                        .unwrap()
+                        .push(json!(pair[1]));
+                }
+                other => panic!("unconverted startup fixture option {other}"),
+            }
+        }
+        assert!(extra.len().is_multiple_of(2));
+        let file = parent.join(format!("conduitd-{}.yaml", uuid::Uuid::new_v4()));
+        fs::write(&file, serde_json::to_vec(&config).unwrap()).unwrap();
+        command = Command::new(env!("CARGO_BIN_EXE_conduitd"));
+        if verb == "init" {
+            command.args(["controller", "init"]);
+        } else {
+            command.arg("run");
+        }
+        command.arg("--config").arg(file);
+    } else {
+        command = Command::new(env!("CARGO_BIN_EXE_conduit"));
+        command.arg(verb).arg("--store").arg(store).args(extra);
+    }
+    command
+        .env("HOME", parent)
+        .env("CONDUIT_CONFIG_DIR", parent.join("config"));
+    command
+}
+
+#[allow(dead_code)]
+pub fn first_reply(stdout: &[u8]) -> Value {
+    let rows: Vec<Value> = std::str::from_utf8(stdout)
+        .unwrap()
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    assert_eq!(rows.len(), 2, "init must print two JSON lines");
+    assert!(rows[1]["initialized"]["identity"].is_string());
+    rows[0].clone()
+}

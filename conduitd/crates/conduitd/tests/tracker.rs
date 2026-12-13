@@ -1,4 +1,5 @@
 //! Tracker roles through the controller, with a fresh loopback stand-in and store.
+mod conduitd_support;
 mod package_target;
 mod wait_support;
 
@@ -647,13 +648,9 @@ impl Tracker {
         let output = wait_support::async_output(
             &format!("conduit {verb} child exit"),
             wait_support::HANG,
-            Command::new(env!("CARGO_BIN_EXE_conduit"))
+            Command::from(conduitd_support::command(&self.store, verb, args))
                 .env_clear()
                 .env("CONDUIT_CONFIG_DIR", self.temp.path().join("config"))
-                .arg(verb)
-                .arg("--store")
-                .arg(&self.store)
-                .args(args)
                 .stdin(Stdio::null())
                 .kill_on_drop(true),
         )
@@ -714,11 +711,9 @@ impl Tracker {
         let index = self.serve_logs.len();
         let stdout = self.temp.path().join(format!("serve-{index}.out"));
         let stderr = self.temp.path().join(format!("serve-{index}.err"));
-        let mut child = Command::new(env!("CARGO_BIN_EXE_conduit"))
+        let mut child = Command::from(conduitd_support::command(&self.store, "serve", &[]))
             .env_clear()
             .env("CONDUIT_CONFIG_DIR", self.temp.path().join("config"))
-            .args(["serve", "--store"])
-            .arg(&self.store)
             .stdout(fs::File::create(&stdout).unwrap())
             .stderr(fs::File::create(&stderr).unwrap())
             .stdin(Stdio::null())

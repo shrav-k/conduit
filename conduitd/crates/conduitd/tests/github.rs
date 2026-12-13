@@ -1,5 +1,6 @@
 #![cfg(unix)]
 
+mod conduitd_support;
 mod package_target;
 mod wait_support;
 
@@ -139,16 +140,13 @@ struct Fixture<'a> {
 }
 
 impl Fixture<'_> {
-    fn command(&self, verb: &str) -> Command {
-        let mut child = Command::new(env!("CARGO_BIN_EXE_conduit"));
+    fn command(&self, verb: &str, args: &[&str]) -> Command {
+        let mut child = Command::from(conduitd_support::command(&self.store, verb, args));
         child
             .current_dir(self.repo)
             .env_clear()
             .env("HOME", &self.home)
             .env("PATH", &self.path)
-            .arg(verb)
-            .arg("--store")
-            .arg(&self.store)
             .stdin(Stdio::null())
             .kill_on_drop(true);
         child
@@ -158,7 +156,7 @@ impl Fixture<'_> {
         let output = wait_support::async_output(
             &format!("conduit {verb} child exit"),
             wait_support::HANG,
-            self.command(verb).args(args),
+            &mut self.command(verb, args),
         )
         .await;
         no_marker(&output.stdout, self.marker);
@@ -188,7 +186,7 @@ impl Fixture<'_> {
 
     async fn serve(&self, port: u16) -> Child {
         let mut child = self
-            .command("serve")
+            .command("serve", &[])
             .stdout(fs::File::create(self.home.join("serve.stdout")).unwrap())
             .stderr(fs::File::create(self.home.join("serve.stderr")).unwrap())
             .spawn()

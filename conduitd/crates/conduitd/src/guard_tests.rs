@@ -33,7 +33,12 @@ fn guard_reports_read_from_an_earlier_controllers_store() {
         "keptAt":"2026-11-21T13:01:00Z","ended":null});
     disk["state"]["guard_reports"] = json!({id:entry});
     let stored: store::Stored = serde_json::from_value(disk).expect("read the new report state");
-    let store = Store::open(temp.path()).unwrap();
+    let store = Store::open(
+        temp.path(),
+        crate::store::backend::Backend::File,
+        crate::store::backend::Marker::default(),
+    )
+    .unwrap();
     store.write(&stored).unwrap();
     drop(store);
     for _ in 0..2 {

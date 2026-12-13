@@ -1,4 +1,5 @@
 //! The controller's own runner reads from the installed file store through a Pool entry.
+mod conduitd_support;
 mod package_target;
 mod wait_support;
 
@@ -77,11 +78,7 @@ fn no_marker(bytes: &[u8], markers: &[&str]) {
 }
 
 fn cli(store: &Path, markers: &[&str], args: &[&str], succeeded: bool) -> Output {
-    let output = Command::new(env!("CARGO_BIN_EXE_conduit"))
-        .arg(args[0])
-        .arg("--store")
-        .arg(store)
-        .args(&args[1..])
+    let output = conduitd_support::command(store, args[0], &args[1..])
         .output()
         .unwrap();
     no_marker(&output.stdout, markers);

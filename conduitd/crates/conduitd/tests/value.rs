@@ -338,7 +338,7 @@ async fn check_local_faults(controller: &Controller) {
         (
             missing.path().to_owned(),
             None,
-            "store is not initialized; run conduit init",
+            "store is not initialized; run conduitd controller init",
         ),
         (
             controller.directory(),

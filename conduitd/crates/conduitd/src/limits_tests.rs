@@ -128,7 +128,12 @@ fn limits_signals_read_from_an_earlier_controllers_store() {
         agent.clone(),
         serde_json::from_value(entry.clone()).unwrap(),
     );
-    let store = Store::open(temp.path()).unwrap();
+    let store = Store::open(
+        temp.path(),
+        crate::store::backend::Backend::File,
+        crate::store::backend::Marker::default(),
+    )
+    .unwrap();
     store.write(&stored).unwrap();
     drop(store);
     for _ in 0..2 {

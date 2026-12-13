@@ -45,7 +45,7 @@ The engine supplies authorization, delivery and its recording obligations.
 
 ## D15 inventory
 
-The fields follow [S10's measures](../../experiments/021-s10-swapped-providers/README.md#measures).
+The fields follow [S10's measures](https://github.com/shrav-k/conduit/blob/ef0c3231c32cb622d2ad4b24efdaabd0d2645cf6/experiments/021-s10-swapped-providers/README.md#measures).
 Evidence here is package tests; engine integration and the shared store suite are untested.
 
 | Field | Status and evidence |
@@ -57,7 +57,7 @@ Evidence here is package tests; engine integration and the shared store suite ar
 
 The independent crate copies and adapts the small MCP/discovery/result construction,
 deterministic archive builder, package test and YAML schema-reference converter from
-[provider-local-machine](../provider-local-machine/README.md). It adds request metadata
+[provider-local-machine](https://github.com/shrav-k/conduit/blob/ef0c3231c32cb622d2ad4b24efdaabd0d2645cf6/packages/provider-local-machine/README.md). It adds request metadata
 handling for secret reads and has no machine-provider state or calls. This duplication
 is deliberate under work order 132's prohibition on repository crate dependencies.
 

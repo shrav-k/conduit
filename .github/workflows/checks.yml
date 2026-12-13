@@ -113,10 +113,8 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
-      # The versions AGENTS.md names. The format extras give jsonschema a checker for each
-      # format the schema profile names; check_schemas.py's second line says whether it has them.
-      - name: Install PyYAML and jsonschema
-        run: python3 -m pip install "pyyaml==6.0.1" "jsonschema[format-nongpl]==4.20.0"
+      - name: Install PyYAML
+        run: python3 -m pip install "pyyaml==6.0.1"
       # Each check runs even if one before it failed, so that one run reports every failure.
       - name: python3 tools/check_docs.py
         run: python3 tools/check_docs.py
@@ -126,20 +124,6 @@ jobs:
       - name: python3 tools/set_names.py --check
         if: ${{ !cancelled() }}
         run: python3 tools/set_names.py --check
-      - name: python3 tools/check_schemas.py
-        if: ${{ !cancelled() }}
-        run: python3 tools/check_schemas.py
-      - name: python3 tools/check_roadmap.py
-        if: ${{ !cancelled() }}
-        run: python3 tools/check_roadmap.py
-      - name: python3 tools/check_model_account.py --history
-        if: ${{ !cancelled() }}
-        run: python3 tools/check_model_account.py --history
-      # engine/STANDING.md is generated from the promises, the coverage index, the expected
-      # failures and the engine's sources (work order 185); it must match what they give.
-      - name: python3 tools/promise_standing.py --check
-        if: ${{ !cancelled() }}
-        run: python3 tools/promise_standing.py --check
       # A repository variable supplies optional private names without a secret or a name
       # written into the workflow. Check tracked bytes without echoing the matched values.
       - name: python3 tools/check_private_paths.py
@@ -154,23 +138,13 @@ jobs:
       - name: git diff --check (whitespace errors the pull request adds)
         if: ${{ !cancelled() && github.event_name == 'pull_request' }}
         run: git diff --check HEAD^1 HEAD
-      # Every vector change must match a declaration that the pull request adds or changes
-      # under docs/work-orders/ (the full review's FR-493, gate 5). It runs on every pull
-      # request, since some cases read fixtures under engine/ and spec/.
-      - name: python3 tools/vector_delta.py HEAD^1 HEAD --declared-changed
-        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
-        run: python3 tools/vector_delta.py HEAD^1 HEAD --declared-changed
-      # Compare decision records and ratchets against the pull request's base.
-      - name: python3 tools/check_decisions.py HEAD^1 HEAD
-        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
-        run: python3 tools/check_decisions.py HEAD^1 HEAD
+      - name: python3 tools/check_decisions.py
+        if: ${{ !cancelled() }}
+        run: python3 tools/check_decisions.py
 
-  # Packages and experiments with a Cargo.toml one or two directories down, excluding target/
-  # and members built by a workspace above them. The engine builds in its own job.
-  # An experiment is evidence, kept as it ran: its tests run, but formatting and
-  # clippy, whose rules change with the toolchain, are checked only in engine/ and
-  # packages/. A directory listed in macos_only is a probe of macOS itself that cannot compile on
-  # Linux, and is listed without being built.
+  # Packages with a Cargo.toml one or two directories down, excluding target/
+  # and members built by a workspace above them. Conduitd builds in its own job.
+  # A directory listed in macos_only is listed without being built on Linux.
   rust-dirs:
     name: rust directories
     runs-on: ubuntu-latest
@@ -183,9 +157,9 @@ jobs:
           persist-credentials: false
       - id: find
         run: |
-          macos_only=" experiments/005-macos-keychain "
+          macos_only=" "
           entries=()
-          for manifest in packages/*/Cargo.toml packages/*/*/Cargo.toml experiments/*/Cargo.toml experiments/*/*/Cargo.toml; do
+          for manifest in packages/*/Cargo.toml packages/*/*/Cargo.toml; do
             [ -f "$manifest" ] || continue
             case "$manifest" in */target/*) continue ;; esac
             # Cargo resolves membership, including workspace globs and exclusions, without
@@ -196,7 +170,6 @@ jobs:
             build=true
             case "$macos_only" in *" $dir "*) build=false ;; esac
             lint=true
-            case "$dir" in experiments/*) lint=false ;; esac
             entries+=("$(jq -cn --arg dir "$dir" --argjson build "$build" --argjson lint "$lint" '{dir: $dir, build: $build, lint: $lint}')")
           done
           matrix=$(printf '%s\n' "${entries[@]}" | jq -cs .)
@@ -260,14 +233,14 @@ jobs:
             ${{ matrix.dir }}/target/
           key: ${{ steps.cache.outputs.cache-primary-key }}
 
-  # Build the engine independently so a package or experiment cannot skip its results.
-  engine-build:
-    name: engine build
+  # Build the conduitd independently so a package cannot skip its results.
+  conduitd-build:
+    name: conduitd build
     runs-on: ubuntu-latest
     timeout-minutes: 90
     defaults:
       run:
-        working-directory: engine
+        working-directory: conduitd
     steps:
       - uses: actions/checkout@v7
         with:
@@ -286,9 +259,9 @@ jobs:
             ~/.cargo/registry/index/
             ~/.cargo/registry/cache/
             ~/.cargo/git/db/
-            engine/target/
-          key: cargo-${{ runner.os }}-engine-${{ hashFiles('engine/Cargo.lock', 'engine/rust-toolchain.toml') }}
-          restore-keys: cargo-${{ runner.os }}-engine-
+            conduitd/target/
+          key: cargo-${{ runner.os }}-conduitd-${{ hashFiles('conduitd/Cargo.lock', 'conduitd/rust-toolchain.toml') }}
+          restore-keys: cargo-${{ runner.os }}-conduitd-
       - name: cargo fmt --check
         run: cargo fmt --check
       - name: cargo clippy --all-targets -- -D warnings
@@ -299,16 +272,16 @@ jobs:
         uses: taiki-e/install-action@v2
         with:
           tool: cargo-nextest@0.9.140
-      # Compile engine tests once, then move their executables to the shard runners.
+      # Compile conduitd tests once, then move their executables to the shard runners.
       - name: cargo nextest archive --release
         if: ${{ !cancelled() }}
         run: cargo nextest archive --release --archive-file nextest-archive.tar.zst
-      - name: Upload the engine test archive
+      - name: Upload the conduitd test archive
         if: ${{ success() }}
         uses: actions/upload-artifact@v4
         with:
-          name: engine-nextest
-          path: engine/nextest-archive.tar.zst
+          name: conduitd-nextest
+          path: conduitd/nextest-archive.tar.zst
           if-no-files-found: error
           compression-level: 0 # nextest already compresses the archive
           retention-days: 1
@@ -321,15 +294,15 @@ jobs:
             ~/.cargo/registry/index/
             ~/.cargo/registry/cache/
             ~/.cargo/git/db/
-            engine/target/
+            conduitd/target/
           key: ${{ steps.cache.outputs.cache-primary-key }}
 
   # Count partitions are disjoint and together run every enabled test, without retries.
   # The measured run had 9,098 summed test seconds; four partitions held 1,876 to 2,987
   # each. One indivisible test took 658 seconds, limiting the benefit of more runners.
-  engine-tests:
-    name: engine tests (${{ matrix.shard }}/4)
-    needs: engine-build
+  conduitd-tests:
+    name: conduitd tests (${{ matrix.shard }}/4)
+    needs: conduitd-build
     runs-on: ubuntu-latest
     timeout-minutes: 90
     strategy:
@@ -338,7 +311,7 @@ jobs:
         shard: [1, 2, 3, 4]
     defaults:
       run:
-        working-directory: engine
+        working-directory: conduitd
     steps:
       - uses: actions/checkout@v7
         with:
@@ -349,44 +322,44 @@ jobs:
         uses: taiki-e/install-action@v2
         with:
           tool: cargo-nextest@0.9.140
-      - name: Download the engine test archive
+      - name: Download the conduitd test archive
         uses: actions/download-artifact@v4
         with:
-          name: engine-nextest
-          path: engine
+          name: conduitd-nextest
+          path: conduitd
       # Extract into the same checkout layout as the build: tests use compiled-in paths
       # to conduit as well as source paths to spec/ and conformance/.
-      - name: Run this engine shard
+      - name: Run this conduitd shard
         run: >-
           cargo nextest run --archive-file nextest-archive.tar.zst
-          --extract-to "$GITHUB_WORKSPACE/engine" --workspace-remap "$GITHUB_WORKSPACE/engine"
+          --extract-to "$GITHUB_WORKSPACE/conduitd" --workspace-remap "$GITHUB_WORKSPACE/conduitd"
           --partition count:${{ matrix.shard }}/4
 
   # nextest does not run doctests. Reuse the build cache and keep them a separate result.
-  engine-doc:
-    name: engine doctests
-    needs: engine-build
+  conduitd-doc:
+    name: conduitd doctests
+    needs: conduitd-build
     runs-on: ubuntu-latest
     timeout-minutes: 90
     defaults:
       run:
-        working-directory: engine
+        working-directory: conduitd
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - name: Install the toolchain that rust-toolchain.toml pins
         run: rustup toolchain install --no-self-update --profile minimal
-      - name: Restore the engine build cache
+      - name: Restore the conduitd build cache
         uses: actions/cache/restore@v6
         with:
           path: |
             ~/.cargo/registry/index/
             ~/.cargo/registry/cache/
             ~/.cargo/git/db/
-            engine/target/
-          key: cargo-${{ runner.os }}-engine-${{ hashFiles('engine/Cargo.lock', 'engine/rust-toolchain.toml') }}
-          restore-keys: cargo-${{ runner.os }}-engine-
+            conduitd/target/
+          key: cargo-${{ runner.os }}-conduitd-${{ hashFiles('conduitd/Cargo.lock', 'conduitd/rust-toolchain.toml') }}
+          restore-keys: cargo-${{ runner.os }}-conduitd-
       - name: cargo test --release --doc
         run: cargo test --release --doc
 
@@ -554,12 +527,12 @@ jobs:
             exit 1
           fi
 
-  # One result for all Rust directories, all engine shards, the doctests and the
+  # One result for all Rust directories, all conduitd shards, the doctests and the
   # repeated package tests. A skipped or cancelled dependency fails it, so its stable name stays
   # useful; the repeats alone may be skipped, and only when changed packages listed no crate.
   rust:
     name: rust
-    needs: [rust-dirs, rust-dir, engine-build, engine-tests, engine-doc, changed-packages, package-repeats]
+    needs: [rust-dirs, rust-dir, conduitd-build, conduitd-tests, conduitd-doc, changed-packages, package-repeats]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -568,14 +541,14 @@ jobs:
         env:
           DIRS: ${{ needs.rust-dirs.result }}
           CHECKS: ${{ needs.rust-dir.result }}
-          BUILD: ${{ needs.engine-build.result }}
-          SHARDS: ${{ needs.engine-tests.result }}
-          DOCTESTS: ${{ needs.engine-doc.result }}
+          BUILD: ${{ needs.conduitd-build.result }}
+          SHARDS: ${{ needs.conduitd-tests.result }}
+          DOCTESTS: ${{ needs.conduitd-doc.result }}
           CHANGED: ${{ needs.changed-packages.result }}
           ANY_CHANGED: ${{ needs.changed-packages.outputs.any }}
           REPEATS: ${{ needs.package-repeats.result }}
         run: |
-          echo "rust directories: $DIRS; rust checks: $CHECKS; engine build: $BUILD; shards: $SHARDS; doctests: $DOCTESTS; changed packages: $CHANGED (any: $ANY_CHANGED); repeated package tests: $REPEATS"
+          echo "rust directories: $DIRS; rust checks: $CHECKS; conduitd build: $BUILD; shards: $SHARDS; doctests: $DOCTESTS; changed packages: $CHANGED (any: $ANY_CHANGED); repeated package tests: $REPEATS"
           test "$DIRS" = success && test "$CHECKS" = success && test "$BUILD" = success && test "$SHARDS" = success && test "$DOCTESTS" = success &&
             test "$CHANGED" = success &&
             { { test "$ANY_CHANGED" = true && test "$REPEATS" = success; } || { test "$ANY_CHANGED" = false && test "$REPEATS" = skipped; }; }

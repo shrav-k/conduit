@@ -1,0 +1,1 @@
+- Changed: links into files the purge deleted point to the tag's commit (D-08).

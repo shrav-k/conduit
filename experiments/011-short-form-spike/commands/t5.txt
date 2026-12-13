@@ -1,2 +1,0 @@
-conduit install conformance/fixtures/s1/archives/filesystem-0.2.0.tar.gz
-conduit apply . --replace shared

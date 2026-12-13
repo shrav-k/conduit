@@ -3,8 +3,8 @@
 # own, and `python3 tools/set_names.py --check` verifies that each agrees with this file.
 # Until there is a domain, the names come from the repository. To change them, run
 # `python3 tools/set_names.py` with the new values; it rewrites every occurrence and this file
-# together, and moves the old values to `retired`, which the check then refuses anywhere under
-# spec/.
+# together, and moves the old values to `retired`, which the check refuses in its roots
+# as whole words, within any path scopes the entry gives.
 # Standing: draft specification; see spec/README.md for status and coverage.
 #
 # This file carries no change narrative; the reasons are in the records listed in spec/README.md, 'Where the reasons are'.
@@ -45,6 +45,8 @@ tokenFile: token
 certificateFile: tls.crt
 keyFile: tls.key
 
-# Names used before, one per line. None may appear anywhere under spec/.
+# Names used before, one plain string per line: NAME or NAME @ PATH [PATH ...].
+# NAME may contain spaces and matches as a whole word, case-sensitively. Without paths it
+# applies under every checked root; paths limit it to repository-relative path prefixes.
 retired:
   - conduit.dev

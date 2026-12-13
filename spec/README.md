@@ -90,7 +90,7 @@ run on its own runner ended with it, for the setup that last asked for that run 
 Status: a draft, incomplete, and not a release. Every area has been written as promises, and
 the core package, the JSON Schemas of documents and the manifest's format have been written
 as documents. The first build has a strict loader, a pure core on S1 and a runnable engine
-shell in [engine/](../engine/README.md).
+shell in [engine/](../conduitd/README.md).
 Portable vectors under [conformance/](../conformance/README.md) test slices of promises, and
 the [manifest](../conformance/manifest.yaml) records the coverage and its gaps; the runner reports
 how many there are.
@@ -101,9 +101,9 @@ core, vectors and promises, and no unsafe finding in the latest round of readers
 This page describes the specification as it stands now. The decision records are listed under
 [Where the reasons are](#where-the-reasons-are).
 
-Accepted decisions still waiting to be written are the [decision log](../docs/decisions/log.md)'s
+Accepted decisions still waiting to be written are the [decision log](https://github.com/shrav-k/conduit/blob/ef0c3231c32cb622d2ad4b24efdaabd0d2645cf6/docs/decisions/log.md)'s
 entries not done, and the spec-pending lines of the
-[archived IN_FORCE.md](../docs/archive/IN_FORCE.md) until a later order places them.
+[archived IN_FORCE.md](https://github.com/shrav-k/conduit/blob/ef0c3231c32cb622d2ad4b24efdaabd0d2645cf6/docs/archive/IN_FORCE.md) until a later order places them.
 The promises here determine the language; those decisions supply no missing promise.
 
 The specification alone binds. Nothing under [docs/protocol](https://github.com/shrav-k/conduit/blob/e271d1c711c9baa799c8d3e55708aedbd9be7fd1/docs/protocol/README.md) binds:
@@ -205,7 +205,7 @@ says what the promises leave open.
 ## Contents
 
 The table states no count: `tools/check_schemas.py` counts what it checks, and
-[STANDING.md](../engine/STANDING.md) gives each promise's cases. A vector tag tests a slice
+[STANDING.md](https://github.com/shrav-k/conduit/blob/ef0c3231c32cb622d2ad4b24efdaabd0d2645cf6/engine/STANDING.md) gives each promise's cases. A vector tag tests a slice
 of a promise, not necessarily its whole obligation; the [coverage
 manifest](../conformance/manifest.yaml) lists each S1 promise's vectors, or the reason it has
 none.

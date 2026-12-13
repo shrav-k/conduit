@@ -8,4 +8,4 @@ tools/check_parts.py --write` from the root (DEC-197).
 
 Still to build: model and vector coverage of the whole specification, followed by the next
 cold read, as [the draft status](README.md#status) records for this `partial` part
-([DEC-197](../docs/decisions/log.md#dec-197-2026-11-24-a-checked-catalog-entry-for-each-part)).
+([DEC-197](https://github.com/shrav-k/conduit/blob/ef0c3231c32cb622d2ad4b24efdaabd0d2645cf6/docs/decisions/log.md#dec-197-2026-11-24-a-checked-catalog-entry-for-each-part)).

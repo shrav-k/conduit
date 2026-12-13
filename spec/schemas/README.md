@@ -329,4 +329,4 @@ levers value pair rule. `tools/check_schemas.py` makes none of these CTR-015 che
 the schema cannot express.
 
 MAN-018 also reserves the state-directory variable from names.yaml. The current checker
-reservation change is [staged for 048a](../../docs/work-orders/036b-staged/048a.md).
+reservation change is [staged for 048a](https://github.com/shrav-k/conduit/blob/ef0c3231c32cb622d2ad4b24efdaabd0d2645cf6/docs/work-orders/036b-staged/048a.md).

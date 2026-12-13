@@ -1,0 +1,4 @@
+- Changed: the workspace moves from `engine/` to `conduitd/`. Crate names and behaviour stay; one repair message in `crates/conformance/src/pieces.rs` now names `conduitd/` (D-07).
+- Removed: `CLI.md`, `CONFORMANCE.md`, `STANDING.md`, the `model-check` crate, and the tests that build deleted packages or read deleted files; the tag `pre-v0-reset` keeps them (D-07, D-08).
+- Changed: the plan-and-apply fixtures move into `crates/shell/tests/fixtures/plan-and-apply/`, unchanged (D-07).
+- Added: the loader's verdict for the SCH-003 invalid example (D-07).

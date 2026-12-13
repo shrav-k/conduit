@@ -35,7 +35,7 @@ loses access, so each such upgrade repeats the owner's authorization step A63-OK
 Experiment 005 tested the rebuild and the two keychain formats. The package tests use
 throwaway keychains and authorize the development binary at its test path. Authorizing
 the copy the engine installs at its own path is outside the package tests.
-[Experiment 005](../../experiments/005-macos-keychain/README.md#what-it-means-for-a-macos-keychain-provider-package)
+[Experiment 005](https://github.com/shrav-k/conduit/blob/ef0c3231c32cb622d2ad4b24efdaabd0d2645cf6/experiments/005-macos-keychain/README.md#what-it-means-for-a-macos-keychain-provider-package)
 
 Conduit dispatches the operation as the reading instance through its own Conduit. Discovery
 advertises the implementation-interface extension at revision `v0`. The provider checks

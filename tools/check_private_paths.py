@@ -35,7 +35,6 @@ PATTERNS = (
     ("SSH key fingerprint", re.compile(rb"SHA256:([A-Za-z0-9+/]{43})(?![A-Za-z0-9+/])")),
     ("Windows home directory", WINDOWS_HOME_PATH),
 )
-FIXTURE = "experiments/005-macos-keychain/src/lib.rs"
 # An email address in its common form: a local part of letters, digits and . _ % + -, then @,
 # then DNS labels, the last of letters only. The lookbehind starts a match only where a run of
 # local-part characters begins, which keeps the search linear on long runs.
@@ -120,9 +119,6 @@ def check(root=ROOT):
                     continue
                 if (category == "SSH key fingerprint"
                         and re.fullmatch(rb"[A-Fa-f0-9]+", match.group(1))):
-                    continue
-                if (path == FIXTURE and category == "home directory"
-                        and match.group() == b"/Users/" + b"u"):
                     continue
                 # Documentation may say where Codex keeps its login; only other files are checked.
                 if category == "Codex authentication file" and path.endswith(".md"):

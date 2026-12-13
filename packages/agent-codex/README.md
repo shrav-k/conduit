@@ -3,7 +3,7 @@
 Maintainer: the Conduit project's owner. Lowest tested client: Codex 0.167.1. Work orders 023
 and 024 tested this package with its scripted client only.
 The admin's [real-client closeout](https://github.com/shrav-k/conduit/blob/077fa47ecd4d2172d4f9204c6fcbf0f43a4e2b9d/docs/proposals/first-build/increment-3/closeout-results-2026-11-10.md)
-and [increment 4 log](../../docs/implementation/first-build/log-increment-4.md) record subsequent trials on 2026-11-10.
+and [increment 4 log](https://github.com/shrav-k/conduit/blob/ef0c3231c32cb622d2ad4b24efdaabd0d2645cf6/docs/implementation/first-build/log-increment-4.md) record subsequent trials on 2026-11-10.
 
 This standalone Rust crate has no dependency on another repository directory. Its lockfile
 and pinned toolchain travel with it. Its manifest exports five Agent Types, two login Resource
@@ -22,7 +22,7 @@ Agent setup initializes the wrapper and starts no model work. Inputs and outputs
 excluded from Conduit records by the Types.
 
 **Compatibility only.** Under
-[DEC-078](../../docs/decisions/log.md#dec-078-2026-11-22-only-login-resources-sign-in-trimmed-after-the-sitting),
+[DEC-078](https://github.com/shrav-k/conduit/blob/ef0c3231c32cb622d2ad4b24efdaabd0d2645cf6/docs/decisions/log.md#dec-078-2026-11-22-only-login-resources-sign-in-trimmed-after-the-sitting),
 only a login Resource signs in, and an Agent's login place refers to one. `codex.v1` and
 `codex.v2` break that rule and are kept for compatibility only. `codex.v1` has no login place:
 its client uses the subscription login in the engine user's default home, and Conduit neither
@@ -33,7 +33,7 @@ Agents. [Moving to 0.2.3](#moving-to-023) says how to move a `.v2` Agent to `.v3
 no login of its own to log out: replace it with a `.v3` or later Agent whose `login` names a
 signed-in `codex-login.v1` Resource. The first
 release of this package after the second-account sitting
-([DEC-068](../../docs/decisions/log.md#dec-068-2026-11-22-the-second-account-sitting-runs-by-hand-tonight))
+([DEC-068](https://github.com/shrav-k/conduit/blob/ef0c3231c32cb622d2ad4b24efdaabd0d2645cf6/docs/decisions/log.md#dec-068-2026-11-22-the-second-account-sitting-runs-by-hand-tonight))
 removes `codex.v1`, `codex.v2` and their items `wrapper`, `wrapper-v2` and `wrapper-v2-path`.
 Until then, both Types work as this README describes. An Agent already registered with either
 keeps the release it resolved and goes on working after that release; it moves only when it is
@@ -126,7 +126,7 @@ so the metadata-only feature listing used an empty temporary CODEX_HOME instead.
 three explicit disable flags, the feature listing reports all three false. No client session
 or model work ran for that metadata check.
 
-The real-client follow-up in [order 027's Record](../../docs/implementation/WORK_ORDERS.md#order-027)
+The real-client follow-up in [order 027's Record](https://github.com/shrav-k/conduit/blob/ef0c3231c32cb622d2ad4b24efdaabd0d2645cf6/docs/implementation/WORK_ORDERS.md#order-027)
 corrected that metadata-only observation (the open status below is historical):
 
 Decision 6 did not hold with the real client: with `multi_agent`, `multi_agent_v2` and
@@ -144,7 +144,7 @@ flags, a spawned sub-agent had no shell, could not read outside its sandbox and 
 `apply_patch` write refused by the read-only sandbox. Its requests of the engine carry the
 parent Agent's credential, so it reaches only what that Agent may. This is a route to more
 parallel model work within the Agent's own access, not around it. What offers the tools is
-still not found; the [log](../../docs/implementation/first-build/log-increment-4.md) records the
+still not found; the [log](https://github.com/shrav-k/conduit/blob/ef0c3231c32cb622d2ad4b24efdaabd0d2645cf6/docs/implementation/first-build/log-increment-4.md) records the
 trial and settlement.
 
 ## The .v2 Agent
@@ -260,11 +260,11 @@ Every `.v2` launch passes `-c cli_auth_credentials_store="file"` because
 `--ignore-user-config` skips the home's `config.toml`. The setting makes Codex keep each
 Agent's login in a file in its own home, so two Agents' logins never share a store, unless
 a managed requirement supplies the setting, which then takes precedence
-([order 197](../../experiments/027-a5-sign-in/results-2026-11-17-account-read-source.md#r1-whether-the-app-server-offers-accountread-and-how-it-is-reached)).
+([order 197](https://github.com/shrav-k/conduit/blob/ef0c3231c32cb622d2ad4b24efdaabd0d2645cf6/experiments/027-a5-sign-in/results-2026-11-17-account-read-source.md#r1-whether-the-app-server-offers-accountread-and-how-it-is-reached)).
 
 Codex 0.167.1 treats a non-Unicode `CODEX_HOME` as unset and falls back to the engine
 user's default Codex home
-([order 197](../../experiments/027-a5-sign-in/results-2026-11-17-account-read-source.md#r1-whether-the-app-server-offers-accountread-and-how-it-is-reached)).
+([order 197](https://github.com/shrav-k/conduit/blob/ef0c3231c32cb622d2ad4b24efdaabd0d2645cf6/experiments/027-a5-sign-in/results-2026-11-17-account-read-source.md#r1-whether-the-app-server-offers-accountread-and-how-it-is-reached)).
 The wrapper refuses such paths before launching Codex.
 Codex reads the home's `.env` into its own environment after the wrapper launches it.
 The file can set any variable whose name does not begin `CODEX_` in any ASCII case,
@@ -277,7 +277,7 @@ If a `.env` is written between the check and Codex's read, that launch alone rea
 the next launch refuses it if it is still present. Codex creates `tmp/` in the home for
 its helper aliases. A release build may skip the aliases for a home under the system's
 temporary directory and emit a warning that the wrapper discards. Order 197 left open
-whether the comparison would match a given directory. [Order 197's source reading](../../experiments/027-a5-sign-in/results-2026-11-17-account-read-source.md#r4-what-answering-reads-writes-refreshes-or-calls)
+whether the comparison would match a given directory. [Order 197's source reading](https://github.com/shrav-k/conduit/blob/ef0c3231c32cb622d2ad4b24efdaabd0d2645cf6/experiments/027-a5-sign-in/results-2026-11-17-account-read-source.md#r4-what-answering-reads-writes-refreshes-or-calls)
 
 ## The .v2 client's process tree
 
@@ -307,7 +307,7 @@ Limits:
   between two samples, or before a stop's first read, is neither stopped nor named. A double fork that also starts a new session can do this. If Codex exits before the stop,
   as at an exit or EOF failure, a child in a session of its own is neither stopped nor named.
 - The client's group lies outside the run's process group, the unit the engine's own runner
-  uses to stop the run ([PRV-030](../../spec/promises/providers.yaml), [DL16](../../engine/CONFORMANCE.md)).
+  uses to stop the run ([PRV-030](../../spec/promises/providers.yaml), [DL16](https://github.com/shrav-k/conduit/blob/ef0c3231c32cb622d2ad4b24efdaabd0d2645cf6/engine/CONFORMANCE.md)).
   If the wrapper is killed without warning, at the engine's loss or by the runner's KILL after
   a `stop_grace` shorter than three seconds, the client's tree is neither stopped nor seen.
   With another runtime provider, its contract states what reaches the client's group.
@@ -515,9 +515,9 @@ The hook waits for a turn that is still running when it arrives.
 At the tag named in the read, Codex's source attempts one best-effort revocation request
 naming the home's own stored token, when the home holds one, and then removes the home's login
 even if the request fails, so successful local sign-out gives no confirmation of vendor
-revocation. This result comes from reading the source. [Order 050g, C3](../../experiments/027-a5-sign-in/results-2026-11-17-logout-source.md#c3-whether-it-revokes-at-the-vendor-and-the-scope)
+revocation. This result comes from reading the source. [Order 050g, C3](https://github.com/shrav-k/conduit/blob/ef0c3231c32cb622d2ad4b24efdaabd0d2645cf6/experiments/027-a5-sign-in/results-2026-11-17-logout-source.md#c3-whether-it-revokes-at-the-vendor-and-the-scope)
 
-The logout evidence comes from a [source and documentation read under item 8](../../experiments/027-a5-sign-in/results-2026-11-17-logout-source.md#the-outcome-under-item-8).
+The logout evidence comes from a [source and documentation read under item 8](https://github.com/shrav-k/conduit/blob/ef0c3231c32cb622d2ad4b24efdaabd0d2645cf6/experiments/027-a5-sign-in/results-2026-11-17-logout-source.md#the-outcome-under-item-8).
 
 Limits:
 
@@ -603,16 +603,16 @@ logout stopped at its deadline can stop at any point. The engine reads the outco
 account or none.
 
 Order 197 read Codex 0.167.1 at its source tag without running the client. The following behavior
-comes from that source. [Order 197's results](../../experiments/027-a5-sign-in/results-2026-11-17-account-read-source.md)
+comes from that source. [Order 197's results](https://github.com/shrav-k/conduit/blob/ef0c3231c32cb622d2ad4b24efdaabd0d2645cf6/experiments/027-a5-sign-in/results-2026-11-17-account-read-source.md)
 
 - Before the app-server starts, Codex's bootstrap reads a `.env` in the home. The hook refuses
   such a home. The bootstrap also creates helper aliases under `tmp/` in the home. A release build
   refuses to create them for a home under the system temporary directory and writes a warning to
-  stderr, which the hook discards. [R4](../../experiments/027-a5-sign-in/results-2026-11-17-account-read-source.md#r4-what-answering-reads-writes-refreshes-or-calls)
+  stderr, which the hook discards. [R4](https://github.com/shrav-k/conduit/blob/ef0c3231c32cb622d2ad4b24efdaabd0d2645cf6/experiments/027-a5-sign-in/results-2026-11-17-account-read-source.md#r4-what-answering-reads-writes-refreshes-or-calls)
 - Startup loads the login from the home's file store into memory and creates and writes state files
   in the home. Codex returns the email it parsed from the ID token's email claim, or null if the
-  claim is absent. [R3](../../experiments/027-a5-sign-in/results-2026-11-17-account-read-source.md#r3-where-the-email-comes-from),
-  [R6](../../experiments/027-a5-sign-in/results-2026-11-17-account-read-source.md#r6-what-it-returns-when-the-claim-is-absent)
+  claim is absent. [R3](https://github.com/shrav-k/conduit/blob/ef0c3231c32cb622d2ad4b24efdaabd0d2645cf6/experiments/027-a5-sign-in/results-2026-11-17-account-read-source.md#r3-where-the-email-comes-from),
+  [R6](https://github.com/shrav-k/conduit/blob/ef0c3231c32cb622d2ad4b24efdaabd0d2645cf6/experiments/027-a5-sign-in/results-2026-11-17-account-read-source.md#r6-what-it-returns-when-the-claim-is-absent)
 - `refreshToken` false asks for no refresh. Without the block below, answering may refresh a
   ChatGPT login and rewrite the home's login file when configuration acquires auth for a token
   near expiry or a cloud configuration bundle, or when a routing call receives an unauthorized
@@ -640,7 +640,7 @@ comes from that source. [Order 197's results](../../experiments/027-a5-sign-in/r
   expired access token, a 401 from workspace discovery can leave `account/read` answering
   with an error. The hook reports `account hook (account/read): error answer, code N` and fails.
   In the probe the discovery error was a timeout. A turn can still refresh as before.
-  [Order 208's results](../../experiments/027-a5-sign-in/results-2026-11-19-refresh-probe.md)
+  [Order 208's results](https://github.com/shrav-k/conduit/blob/ef0c3231c32cb622d2ad4b24efdaabd0d2645cf6/experiments/027-a5-sign-in/results-2026-11-19-refresh-probe.md)
 
   Where a system or environment proxy is configured, the refresh request can reach it
   (`codex-rs/http-client/src/outbound_proxy.rs:373-403`). A system proxy that receives the request
@@ -651,12 +651,12 @@ comes from that source. [Order 197's results](../../experiments/027-a5-sign-in/r
   that flag without a token. The variable is undocumented and used only by Codex's tests.
   It must be read again at every version bump. The source read covers 0.167.1.
 - The CLI marks `app-server` experimental. `account/read` and its parameter are unmarked.
-  [R5](../../experiments/027-a5-sign-in/results-2026-11-17-account-read-source.md#r5-whether-it-is-marked-experimental)
+  [R5](https://github.com/shrav-k/conduit/blob/ef0c3231c32cb622d2ad4b24efdaabd0d2645cf6/experiments/027-a5-sign-in/results-2026-11-17-account-read-source.md#r5-whether-it-is-marked-experimental)
 
 The hook was built against a scripted stand-in. A5's stage 1, step 1 observes the hook against
 Codex and tests the assumed framing of one JSON message per line without a `jsonrpc` member.
 The source read covered version 0.167.1 only and did not cover the framing.
-[Pre-registered live check](../../experiments/027-a5-sign-in/README.md#stage-1-step-1-the-account-check)
+[Pre-registered live check](https://github.com/shrav-k/conduit/blob/ef0c3231c32cb622d2ad4b24efdaabd0d2645cf6/experiments/027-a5-sign-in/README.md#stage-1-step-1-the-account-check)
 
 The reported account is the one OpenAI's ID token named at sign-in, as Codex parsed it. The hook
 does not check the token itself. A ChatGPT login whose ID token has no email claim leaves sign-in
@@ -698,11 +698,11 @@ The literals come from Codex 0.167.1, tag `rust-v0.167.1`.
   default at `codex-rs/cli/src/login.rs:397`, passed to the authorization endpoint by
   `codex-rs/login/src/device_code_auth.rs:63-75,172`.
 
-[Order 195's source read](../../experiments/027-a5-sign-in/results-2026-11-16-0b-source.md)
+[Order 195's source read](https://github.com/shrav-k/conduit/blob/ef0c3231c32cb622d2ad4b24efdaabd0d2645cf6/experiments/027-a5-sign-in/results-2026-11-16-0b-source.md)
 
 `codex.v2` states `signIn` only where A5's stage 1, step 1 passed. Order 050n joins this
 package into 0.2.0 only on that pass. On a fail, `codex.v2` states no `signIn` (ruling 82,
-point 1). [Pre-registered live check](../../experiments/027-a5-sign-in/README.md#stage-1-step-1-the-account-check)
+point 1). [Pre-registered live check](https://github.com/shrav-k/conduit/blob/ef0c3231c32cb622d2ad4b24efdaabd0d2645cf6/experiments/027-a5-sign-in/README.md#stage-1-step-1-the-account-check)
 
 1. The hook refuses a `.v1` Agent, returns an existing configuration refusal when the
    state directory is unset, and refuses once retirement has begun. It refuses a return
@@ -1018,7 +1018,7 @@ diagnostic in `_meta` under `io.github.shrav-k.conduit/admission`. A single-use 
 spent at once. PND-016 and IFC-054 define these caller-visible results.
 
 A login left idle until its access token lapses can fail every read because refresh is
-blocked, just as its account check can ([the accounts guide](../../docs/guides/accounts.md)).
+blocked, just as its account check can ([the accounts guide](https://github.com/shrav-k/conduit/blob/ef0c3231c32cb622d2ad4b24efdaabd0d2645cf6/docs/guides/accounts.md)).
 With `refuse`, it stays held: each later ask reads again, and no turn runs to refresh it.
 The hold says "It cannot tell: the client's read failed." It lifts once a newer observation
 says otherwise, and ends when root signs the login in again or changes a lever. Choosing

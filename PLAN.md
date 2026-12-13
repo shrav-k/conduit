@@ -317,10 +317,10 @@ in steps of a twelfth of a day [estimate]:
   order's pull request and checked at the reads. A real behavior difference, scope outside the
   order, or direction still stops the builder ("Builders fix mechanical gaps", owner, 2026-12-13).
 
-**State (12-13, after V-03a's merge):** V-01 merged (#670, `a6bd8f79`); V-28 merged (#672,
+**State (12-13, after V-03t's merge):** V-01 merged (#670, `a6bd8f79`); V-28 merged (#672,
 `76de9ef7`); V-02 merged (#673, `1de6b9ba`); V-11s-a merged (#671, `42f4c371`); V-11 merged
-(#676, `fdfa9bb4`); V-03a merged (#677, `844714f7`); V-03t merged (#678); V-04 merged (#675, `ec4ce76f`). V-12 and V-05 are building.
-The briefs for V-04b, V-05, V-07, V-12 (with V-12p), V-20a and V-22a
+(#676, `fdfa9bb4`); V-03a merged (#677, `844714f7`); V-04 merged (#675, `ec4ce76f`);
+V-03t merged (#678). V-12 and V-05 are building. The briefs for V-04b, V-07, V-20a and V-22a
 are written. Every other order is not started.
 
 ### Before the switch

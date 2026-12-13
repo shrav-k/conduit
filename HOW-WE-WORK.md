@@ -40,7 +40,7 @@ Conduit refusal), or `by review` (the reads of each order). A rule names no date
 24. **After phase 0, Conduit builds Conduit**, directly through Conduit. Its first container Agents are the Codex worker and verifier, signed in by device code into their login volumes; the Claude Code reader follows once its container sign-in is researched. (D-62, D-21, D-39) `by review`
 25. **When a login hits its limit**, that model account's work pauses and never moves to another model account, and the coordinator tells the owner at once; overnight, the other builders go on and the morning's state report says so; an API key is never a fallback. (D-10, D-42, D-62; overnight, reading) `by review`
 26. **Testing stays minimal until v0.** A builder runs the whole suite at most once, at the end; a verifier or reader runs only what settles a doubt; the gate chooses tests by what a change reaches. (D-58) `by review`
-27. **Every promise without a case is listed**: each has a row naming the order that owes its case; a promise with a case never loses it unlisted; until the switch a new promise may land owed, and from the switch it needs a case. The conformance runner checks the rows too. (D-58) `checked: tools/set_names.py`
+27. **Every promise without a case is listed**: each has a row in the file named for the order that owes its case; a promise with a case keeps a citing case (one the build does not pass is listed as an expected failure); until the switch a new promise may land owed, and from the switch it needs a case. The conformance runner checks the rows too. (D-58) `checked: tools/set_names.py`
 28. **AGENTS.md stays at most 150 lines.** (D-59) `checked: tools/check_decisions.py`
 
 ## 4. Reads, gate and merge

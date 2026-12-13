@@ -46,6 +46,7 @@ import json
 import difflib
 import pathlib
 import re
+import shlex
 import subprocess
 import sys
 
@@ -433,7 +434,8 @@ def check_promise_ids(base: str = "origin/main") -> int:
 
 
 # All change checks share one merge base and one view of the working tree.
-GIT_TEXT = ('--no-color', '--no-ext-diff', '--src-prefix=a/', '--dst-prefix=b/')
+GIT_TEXT = ('--no-color', '--no-ext-diff', '--text', '--no-textconv',
+            '--src-prefix=a/', '--dst-prefix=b/')
 PROMISE_WORD = re.compile(r'\b[A-Z]+-[0-9]{3}\b')
 ORDER_WORD = re.compile(r'\bV-[0-9]{2}[a-z]*(?:-[a-z](?![A-Za-z0-9]))?(?![A-Za-z0-9])')
 DECISION_CHECKS = 'conduitd/crates/conformance/src/checks.rs'
@@ -441,12 +443,24 @@ REGISTER_RULE = 'conformance/owed/README.md'
 
 
 def git_read(*args, empty_ok=False):
-    result = subprocess.run(['git', '--no-optional-locks', '-c', 'core.quotePath=false',
-                             '-c', 'color.ui=false', *args],
-                            cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    command = ['git', '--no-optional-locks', '-c', 'core.quotePath=false',
+               '-c', 'color.ui=false', *args]
+    result = subprocess.run(command, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     if result.returncode and not (empty_ok and result.returncode == 1):
-        raise ValueError(f"git {args[0]} failed; check the repository and references ({REGISTER_RULE})")
+        stderr = result.stderr.decode('utf-8', errors='replace').splitlines()
+        detail = stderr[0] if stderr else f'exit {result.returncode}, no diagnostic'
+        repair = (f'fetch it: git fetch origin tag {PROMISE_TAG}'
+                  if f'{PROMISE_TAG}^{{commit}}' in args else 'check the repository and references')
+        raise ValueError(f'{shlex.join(command)} failed: {detail}; {repair} ({REGISTER_RULE})')
     return result.stdout.decode('utf-8')
+
+
+def document_rule(path):
+    if path.startswith('conformance/owed/'):
+        return REGISTER_RULE
+    if path.startswith('conformance/expected-failures/'):
+        return 'conformance/README.md#expected-failures'
+    return 'conformance/README.md'
 
 
 def changelog(path):
@@ -472,8 +486,11 @@ class PromiseTree:
                              ref, '--', 'spec', empty_ok=True)
             self.defined = {}
             for line in lines.splitlines():
-                match = re.fullmatch(r'(.*):([0-9]+):(.*)', line[len(ref) + 1:])
-                definition = PROMISE_DEFINITION.fullmatch(match[3])
+                match = re.fullmatch(r'(.*?):([0-9]+):(.*)', line[len(ref) + 1:])
+                definition = PROMISE_DEFINITION.fullmatch(match[3]) if match else None
+                if definition is None:
+                    raise ValueError(f'spec/: cannot read a promise definition at {ref}; '
+                                     'write a definition as - id: PREFIX-NNN (CONTRIBUTING rule 1)')
                 self.defined[definition[1]] = (match[1], int(match[2]))
         else:
             self.paths = {p for p in git_read('ls-files', '-z', '--cached', '--others',
@@ -507,7 +524,7 @@ class PromiseTree:
         except (OSError, ValueError) as error:
             where = f' at {self.ref}' if self.ref else ''
             raise ValueError(f'{path}{where}: cannot read JSON: {error}; '
-                             f'write a JSON object ({REGISTER_RULE})') from error
+                             f'write a JSON object ({document_rule(path)})') from error
 
     def fragments(self, folder, member):
         result = {}
@@ -516,7 +533,8 @@ class PromiseTree:
                 continue
             rows = self.document(path).get(member)
             if not isinstance(rows, list) or any(not isinstance(row, dict) for row in rows):
-                raise ValueError(f'{path}: cannot read {member}; write a list of rows ({REGISTER_RULE})')
+                raise ValueError(f'{path}: cannot read {member}; '
+                                 f'write a list of rows ({document_rule(path)})')
             result[path] = rows
         return result
 
@@ -527,14 +545,15 @@ class PromiseTree:
                 continue
             rows = self.document(path).get('cases')
             if not isinstance(rows, list):
-                raise ValueError(f'{path}: cannot read cases; write the index entries ({REGISTER_RULE})')
+                raise ValueError(f'{path}: cannot read cases; '
+                                 f'write the index entries ({document_rule(path)})')
             for row in rows:
                 if (not isinstance(row, dict) or not isinstance(row.get('id'), str)
                         or not isinstance(row.get('case'), str)
                         or not isinstance(row.get('promises'), list)
                         or any(not isinstance(key, str) for key in row['promises'])):
                     raise ValueError(f'{path}: cannot read case id, case or promises; '
-                                     f'repair the index entry ({REGISTER_RULE})')
+                                     f'repair the index entry ({document_rule(path)})')
                 folder = (pathlib.PurePosixPath('conformance') / row['case']).parent.as_posix() + '/'
                 for key in row['promises']:
                     result.setdefault(key, set()).add((row['id'], folder))
@@ -628,9 +647,9 @@ def check_retired_promises(change):
     for key in sorted(removed - named):
         path, line = change.before.defined[key]
         errors.append(f'{path}:{line}: {key}: defined at the merge base and deleted by this change, '
-                      'and no `- Removed:` line in its fragments names it; add '
+                      'and no `- Removed:` line in its changelog fragments names it; add '
                       f'`- Removed: {key} → NEW (D-NN).` or `- Removed: {key}; nothing replaces it '
-                      '(D-NN).` to its fragment (CONTRIBUTING rule 3)')
+                      '(D-NN).` to its changelog fragment (CONTRIBUTING rule 3)')
     return report('Retired promises', f'{len(retired)} retired since the tag, {len(removed)} removed', errors)
 
 
@@ -670,6 +689,33 @@ def rust_ids(text):
             if re.fullmatch(r'[A-Z]+-[0-9]{3}', (match[2] if match[1] is not None else match[3]) or '')]
 
 
+def decision_list(text):
+    """None means absent; a declaration with an unreadable initializer always fails."""
+    code = rust_code(text)
+    declaration = re.search(r'\bconst\s+DELETED_DECISION_PROMISES\b', code)
+    if declaration is None:
+        return None
+    location = f'{DECISION_CHECKS}:{text.count(chr(10), 0, declaration.start()) + 1}'
+    refusal = (f'{location}: DELETED_DECISION_PROMISES: its initializer cannot be read; '
+               'write an array reference of whole promise-ID string literals, '
+               f'such as &["PREFIX-001"], or remove the unused constant ({REGISTER_RULE})')
+    constant = re.match(r'const\s+DELETED_DECISION_PROMISES\b[^=;]*=\s*&\s*\[(.*?)\]\s*;',
+                        code[declaration.start():], re.S)
+    if constant is None:
+        raise ValueError(refusal)
+    literal = re.compile(r'\s*(?:"([A-Z]+-[0-9]{3})"|r(\#*)"([A-Z]+-[0-9]{3})"\2)\s*(?:,|$)')
+    body, position, entries = constant[1], 0, {}
+    while body[position:].strip():
+        match = literal.match(body, position)
+        if match is None:
+            raise ValueError(refusal)
+        group = 1 if match[1] is not None else 3
+        offset = declaration.start() + constant.start(1) + match.start(group)
+        entries[match[group]] = text.count('\n', 0, offset) + 1
+        position = match.end()
+    return entries
+
+
 def check_added_citations(change):
     errors, entries = [], {}
     gone = False
@@ -678,11 +724,12 @@ def check_added_citations(change):
                       f'in tools/set_names.py if it moved ({REGISTER_RULE})')
     else:
         text = change.after.text(DECISION_CHECKS)
-        constant = re.search(r'\bconst DELETED_DECISION_PROMISES\b[^=]*=\s*&\[(.*?)\];', rust_code(text), re.S)
-        gone = constant is None
-        if constant:
-            entries = {key: text.count('\n', 0, constant.start(1) + start) + 1
-                       for key, start in rust_ids(constant[1])}
+        try:
+            parsed = decision_list(text)
+            gone = parsed is None
+            entries = parsed or {}
+        except ValueError as error:
+            errors.append(str(error))
         cited = set()
         for path in sorted(change.after.paths):
             if (path.startswith('conduitd/crates/') and path.endswith('.rs')
@@ -784,9 +831,11 @@ def check_owed_ratchet(change):
             count += 1
             key = row.get('id')
             if key in change.old_cases and row.get('kind') != 'ahead-of-build':
-                errors.append(f'{path}: {key}: a case cited it at the merge base; restore the case, '
-                              'list it as an expected failure, or, if a case still cites it, '
-                              'use ahead-of-build (CONTRIBUTING rule 8)')
+                errors.append(f'{path}: {key}: a {row.get("kind")} row is refused: a case cited '
+                              'this promise at the merge base, and a promise with a case keeps one; '
+                              'restore its case, or keep the case and list it as an expected failure, '
+                              'then delete this row; if a case still cites it, make the row '
+                              'ahead-of-build (CONTRIBUTING rule 8)')
             if key not in change.before.defined and change.policy != 'allowed':
                 errors.append(f'{path}: {key}: a new promise is owed while newPromisesOwed is not allowed; '
                               'add its case and remove the row; from the switch a new promise lands '
@@ -811,14 +860,23 @@ def promise_fields(tree, key):
             if not match or len(match[1]) != indent + 2:
                 continue
             value = match[2]
-            if value in ('>-', '>', '|-', '|'):
-                following = []
-                for content in block[n + 1:]:
-                    if content.strip() and len(content) - len(content.lstrip()) <= len(match[1]):
-                        break
-                    following.append(content)
+            following = []
+            for content in block[n + 1:]:
+                if content.strip() and len(content) - len(content.lstrip()) <= len(match[1]):
+                    break
+                following.append(content)
+            if re.fullmatch(r'[>|][-+]?(?:[ \t]+#.*)?', value):
                 value = '\n'.join(following)
-            if not value.strip():
+            elif value.startswith(('>', '|', '[', '{', '&', '*', '!')):
+                value = None  # Unsupported headers, collections, aliases and tags cannot pass as text.
+            elif value.startswith(('"', "'")):
+                quoted = r'"(?:\\.|[^"\\])*"|\'(?:\'\'|[^\'])*\''
+                if (not re.fullmatch(r'(?:' + quoted + r')(?:[ \t]+#.*)?', value)
+                        or any(line.strip() and not line.lstrip().startswith('#') for line in following)):
+                    value = None  # Multiline quoted scalars need a YAML parser; refuse them here.
+            else:
+                value = '\n'.join([value] + following)
+            if value is not None and not value.strip():
                 value = None
             break
         if value is None:
@@ -851,9 +909,12 @@ def check_promise_rewrites(change):
             continue
         path, number = change.after.defined[key]
         ids = ', '.join(sorted({case for case, _ in cases}))
-        errors.append(f'{path}:{number}: {key}: its when, then or observable changed, and no citing '
+        fields = ', '.join(field for field, old, new in zip(('when', 'then', 'observable'), before, after)
+                           if old != new)
+        errors.append(f'{path}:{number}: {key}: its {fields} changed, and no citing '
                       f'case ({ids}) is touched, listed as an expected failure, or covered by an '
-                      'ahead-of-build row; change a citing case or list the gap (CONTRIBUTING rule 8)')
+                      'ahead-of-build row; change a citing case, list one as an expected failure, '
+                      'or add an ahead-of-build row (CONTRIBUTING rule 8)')
     return report('Promise rewrites', f'{len(keys)} cased promises compared, {rewrites} rewritten', errors)
 
 
@@ -872,19 +933,22 @@ def main() -> int:
     ap.add_argument("--roots", nargs="*", default=list(DEFAULT_ROOTS))
     args = ap.parse_args()
     if args.check:
+        names_result = check(args.roots)
+        ids_result = check_promise_ids(args.base)
         try:
             tracking = PromiseChange(args.base)
         except (OSError, UnicodeError, ValueError) as error:
             return report('Promise tracking', 'cannot read the change', [str(error)])
-        names_result = check(args.roots)
-        ids_result = check_promise_ids(args.base)
         results = [names_result, ids_result]
-        for checker in (check_retired_promises, check_added_citations, check_order_names,
-                        check_owed_ratchet, check_promise_rewrites):
+        for label, checker in (('Retired promises', check_retired_promises),
+                               ('Added citations', check_added_citations),
+                               ('Order names', check_order_names),
+                               ('Owed ratchet', check_owed_ratchet),
+                               ('Promise rewrites', check_promise_rewrites)):
             try:
                 results.append(checker(tracking))
             except (OSError, UnicodeError, ValueError) as error:
-                results.append(report(checker.__name__, 'cannot read the change', [str(error)]))
+                results.append(report(label, 'cannot read the change', [str(error)]))
         return int(any(results))
     old, _ = read_names()
     new = derive(args, old)

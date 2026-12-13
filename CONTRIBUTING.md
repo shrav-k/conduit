@@ -77,6 +77,7 @@ so its `rust-toolchain.toml` applies. In `conduitd/`, the gate runs
 Run by hand, `cargo test --release` still runs every test.
 
 - The checkers need Python 3 and Git; `check_parts.py` also needs PyYAML.
+  `set_names.py --check` needs full Git history and the `pre-v0-reset` tag.
 - `gate.py` also needs rustup and the crates in cargo's cache, since it runs cargo offline. It
   compares the tree with `origin/main` as last fetched (or `--base REF`) and never fetches, pushes
   or calls GitHub. It fails a commit whose author or committer is neither the work-order identity
@@ -105,8 +106,9 @@ These checks prove links, names and form, not behavior.
    was defined on `main` since, returns; `tools/set_names.py --check` refuses both, from git
    (D-50).
 3. A removed promise is deleted, with its row under `conformance/owed/` if it has one, and the
-   change's fragment names it, the decision that removed it and where its content went: `-
-   Removed: OLD → NEW (D-NN).` or `- Removed: OLD; nothing replaces it (D-NN).`
+   change's changelog fragment (HOW-WE-WORK rule 42) names it, the decision that removed it
+   and where its content went: `- Removed: OLD → NEW (D-NN).` or
+   `- Removed: OLD; nothing replaces it (D-NN).`
    `tools/set_names.py --check` refuses a deletion no such line names. No file head keeps a
    register: git keeps the text, and the names check the number (D-50, D-57).
 4. A promise keeps its ID while it stays in its family, even reworded or moved to another file; one
@@ -118,14 +120,16 @@ These checks prove links, names and form, not behavior.
    removed ID or a retired word, which are cut or pointed at the replacement.
 8. A new promise enters `spec/` in the same change as a case under `conformance/` that cites it
    and can fail, or, while `conformance/manifest.yaml`'s `newPromisesOwed` reads `allowed`
-   (until the switch), with a row in [the register](conformance/owed/README.md) naming the
-   `PLAN.md` order that will give it one. A case the build does not pass yet is listed, with its
-   reason, in the change's own fragment of [the expected
+   (until the switch), with a row in the owing order's fragment of
+   [the register](conformance/owed/README.md), the file named for the `PLAN.md` order that
+   will give it one. A case the build does not pass yet is listed, with its reason,
+   in the change's own fragment of [the expected
    failures](conformance/README.md#expected-failures), and the change that makes it pass removes
    the entry. A change that rewrites the `when`, `then` or `observable` of a promise a case
    cites also changes a citing case, lists one as an expected failure, or leaves the promise
-   with an `ahead-of-build` row. A promise with a case never loses it unlisted, and an order
-   deletes its own fragment of the register before it merges. The conformance runner and
+   with an `ahead-of-build` row. A promise with a case keeps a citing case (one the build does
+   not pass is listed as an expected failure), and an order deletes its own fragment of the
+   register before it merges. The conformance runner and
    `tools/set_names.py --check` check this (D-58).
 
 A head comment holds what its file holds, its standing, reading notes, standards, open issues,

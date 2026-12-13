@@ -259,6 +259,54 @@ class TrackingFixture(unittest.TestCase):
 
 
 class ChangeReadingTests(TrackingFixture):
+    def test_definition_comment_with_colons_keeps_location(self):
+        path = self.root / 'spec/promises/rules.yaml'
+        path.write_text(path.read_text().replace('- id: TEST-001', '- id: TEST-001 # at 10:30:00'))
+        self.commit()
+        self.base()
+        change = self.read_change()
+        self.assertEqual(change.before.defined['TEST-001'], ('spec/promises/rules.yaml', 1))
+        self.assert_passes(names.check_promise_rewrites)
+
+    def test_binary_attribute_cannot_hide_added_citation(self):
+        self.write('spec/note.md', 'Old words.\n')
+        self.commit()
+        self.base()
+        self.write('.gitattributes', 'spec/note.md -diff\n')
+        self.write('spec/note.md', 'Old words.\nTEST-999\n')
+        self.assert_refuses(names.check_added_citations, 'spec/note.md:2: TEST-999: cited and not defined')
+
+    def test_textconv_cannot_hide_added_citation(self):
+        self.write('spec/note.md', 'Old words.\n')
+        self.write('.gitattributes', 'spec/note.md diff=hidden\n')
+        self.git('config', 'diff.hidden.textconv', 'true')
+        self.commit()
+        self.base()
+        self.write('spec/note.md', 'Old words.\nTEST-999\n')
+        self.assert_refuses(names.check_added_citations, 'TEST-999: cited and not defined')
+
+    def test_json_refusals_cite_the_document_rules(self):
+        for path, value, rule in [
+                ('conformance/owed/v-39.yaml', 'bad JSON', names.REGISTER_RULE),
+                ('conformance/expected-failures/v-12.yaml', 'bad JSON',
+                 'conformance/README.md#expected-failures'),
+                ('conformance/expected-failures/v-12.yaml', '{"cases": {}}',
+                 'conformance/README.md#expected-failures'),
+                ('conformance/language/index.yaml', 'bad JSON', 'conformance/README.md'),
+                ('conformance/language/index.yaml', '{"cases": {}}', 'conformance/README.md'),
+                ('conformance/language/index.yaml', '{"cases": [{}]}', 'conformance/README.md')]:
+            with self.subTest(path=path, value=value):
+                target = self.root / path
+                saved = target.read_text() if target.exists() else None
+                self.write(path, value)
+                with self.assertRaises(ValueError) as caught:
+                    self.read_change()
+                self.assertIn(rule, str(caught.exception))
+                if saved is None:
+                    target.unlink()
+                else:
+                    target.write_text(saved)
+
     def test_shallow_clone_refused(self):
         target = self.root / 'shallow'
         self.git('clone', '-q', '--depth=1', self.root.as_uri(), str(target))
@@ -314,6 +362,15 @@ class ChangeReadingTests(TrackingFixture):
 
 
 class RetiredPromiseTests(TrackingFixture):
+    def test_binary_attribute_cannot_hide_retirement_history(self):
+        self.write('.gitattributes', 'spec/promises/later.yaml -diff\n')
+        self.born_after_tag()
+        (self.root / 'spec/promises/later.yaml').unlink()
+        self.commit()
+        self.base()
+        self.write('spec/promises/later.yaml', self.promise('TEST-003'))
+        self.assert_refuses(names.check_retired_promises, 'TEST-003: defined on main since pre-v0-reset')
+
     def born_after_tag(self):
         self.write('spec/promises/later.yaml', self.promise('TEST-003'))
         self.commit()
@@ -362,6 +419,31 @@ class RetiredPromiseTests(TrackingFixture):
 
 
 class AddedCitationTests(TrackingFixture):
+    def test_constant_comments_and_whitespace_keep_the_list_checked(self):
+        for initializer in ['& /* comment */ ["TEST-009"]', '&\n["TEST-009"]']:
+            with self.subTest(initializer=initializer):
+                self.write(names.DECISION_CHECKS,
+                           'const DELETED_DECISION_PROMISES: &[&str] = ' + initializer + ';\n')
+                output = self.assert_refuses(names.check_added_citations, 'TEST-009: no code cites it any more')
+                self.assertNotIn('runner list is gone', output)
+
+    def test_unreadable_constant_initializer_refused(self):
+        for initializer in ['{ &["TEST-009"] }', '&[UNKNOWN]', '&["TEST-009", UNKNOWN]']:
+            with self.subTest(initializer=initializer):
+                self.write(names.DECISION_CHECKS,
+                           'const DELETED_DECISION_PROMISES: &[&str] = ' + initializer + ';\n')
+                output = self.assert_refuses(names.check_added_citations,
+                                            'DELETED_DECISION_PROMISES: its initializer cannot be read')
+                self.assertIn(names.REGISTER_RULE, output)
+                self.assertIn('write an array reference', output)
+                self.assertNotIn('runner list is gone', output)
+
+    def test_constant_comment_with_cited_literal_passes(self):
+        self.listed()
+        self.write(names.DECISION_CHECKS,
+                   'const DELETED_DECISION_PROMISES: &[&str] = & /* note */ [r#"TEST-009"#];\n')
+        self.assert_passes(names.check_added_citations)
+
     def listed(self):
         self.write(names.DECISION_CHECKS,
                    'const DELETED_DECISION_PROMISES: &[&str] = &["TEST-009"];\n')
@@ -495,12 +577,12 @@ class OwedRatchetTests(TrackingFixture):
         for kind in ['uncased', 'unbuilt']:
             with self.subTest(kind=kind):
                 self.owe('TEST-001', kind)
-                self.assert_refuses(names.check_owed_ratchet, 'TEST-001: a case cited it at the merge base')
+                self.assert_refuses(names.check_owed_ratchet, 'a case cited this promise at the merge base')
 
     def test_case_removal_does_not_evade_ratchet(self):
         self.document('conformance/language/index.yaml', {'cases': []})
         self.owe('TEST-001', 'unbuilt')
-        self.assert_refuses(names.check_owed_ratchet, 'a case cited it at the merge base')
+        self.assert_refuses(names.check_owed_ratchet, 'a case cited this promise at the merge base')
 
     def test_ahead_of_build_passes(self):
         self.owe('TEST-001', 'ahead-of-build')
@@ -535,6 +617,45 @@ class OwedRatchetTests(TrackingFixture):
 
 
 class PromiseRewriteTests(TrackingFixture):
+    def test_plain_scalar_continuation_is_compared(self):
+        path = self.root / 'spec/promises/rules.yaml'
+        original = path.read_text()
+        path.write_text(original.replace('  then: >-\n    It works.',
+                                         '  then: It works.\n    It also deletes the saved result.', 1))
+        self.assert_refuses(names.check_promise_rewrites, 'TEST-001: its then changed')
+        path.write_text(original.replace('  then: >-\n    It works.', '  then: It\n    works.', 1))
+        self.assert_passes(names.check_promise_rewrites)
+
+    def test_commented_and_keep_chomping_block_headers_are_read(self):
+        path = self.root / 'spec/promises/rules.yaml'
+        original = path.read_text()
+        for header in ['>- # result', '|- # result', '>+ # result', '|+']:
+            with self.subTest(header=header):
+                text = original.replace('  then: >-', '  then: ' + header, 1)
+                path.write_text(text)
+                self.commit()
+                self.base()
+                self.assert_passes(names.check_promise_rewrites)
+                path.write_text(text.replace('    It works.', '    It deletes the saved result.', 1))
+                self.assert_refuses(names.check_promise_rewrites, 'TEST-001: its then changed')
+
+    def test_unsupported_scalar_forms_are_refused_with_rule(self):
+        path = self.root / 'spec/promises/rules.yaml'
+        original = path.read_text()
+        for scalar in ['  then: >2\n    It works.',
+                       '  then: "It works.\n    It deletes the saved result."',
+                       '  then: &value\n    It works.']:
+            with self.subTest(scalar=scalar):
+                path.write_text(original.replace('  then: >-\n    It works.', scalar, 1))
+                output = self.assert_refuses(names.check_promise_rewrites,
+                                            'TEST-001: its then cannot be read')
+                self.assertIn('CONTRIBUTING rule 1', output)
+
+    def test_rewrite_diagnostic_names_changed_fields_and_repairs(self):
+        self.rewrite(then='Different result.', observable='Different observation.')
+        output = self.assert_refuses(names.check_promise_rewrites, 'its then, observable changed')
+        self.assertIn('change a citing case, list one as an expected failure, or add an ahead-of-build row', output)
+
     def test_then_rewrite_alone_refused(self):
         self.rewrite(then='It works differently.')
         self.assert_refuses(names.check_promise_rewrites, 'no citing case (example) is touched')
@@ -571,7 +692,7 @@ class PromiseRewriteTests(TrackingFixture):
         self.commit()
         self.base()
         self.rewrite(scalar='|-', observable='A different result is visible.')
-        self.assert_refuses(names.check_promise_rewrites, 'its when, then or observable changed')
+        self.assert_refuses(names.check_promise_rewrites, 'its observable changed')
         self.rewrite(scalar='|-', observable='A result\n    is visible.')
         self.assert_passes(names.check_promise_rewrites)
         self.rewrite(scalar='>')
@@ -614,7 +735,43 @@ class PromiseRewriteTests(TrackingFixture):
         self.base()
         self.assert_passes(names.check_promise_rewrites)
         path.write_text(path.read_text().replace('then: "It works."', 'then: "Different."'))
-        self.assert_refuses(names.check_promise_rewrites, 'its when, then or observable changed')
+        self.assert_refuses(names.check_promise_rewrites, 'its then changed')
+
+
+class TrackingDiagnosticTests(TrackingFixture):
+    def main_output(self):
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output), patch.object(
+                names.sys, 'argv', ['set_names.py', '--check']), patch.object(
+                names, 'check', side_effect=lambda _: print('Names: Errors: 0') or 0), patch.object(
+                names, 'check_promise_ids', side_effect=lambda _: print('Promise IDs: Errors: 0') or 0):
+            result = names.main()
+        return result, output.getvalue()
+
+    def test_git_failure_has_command_first_stderr_line_and_tag_repair(self):
+        failure = subprocess.CompletedProcess([], 128, b'', b'first diagnostic\nsecond diagnostic\n')
+        with patch.object(names.subprocess, 'run', return_value=failure), self.assertRaises(ValueError) as caught:
+            names.git_read('rev-parse', '--verify', 'pre-v0-reset^{commit}')
+        message = str(caught.exception)
+        self.assertIn('git --no-optional-locks', message)
+        self.assertIn("rev-parse --verify 'pre-v0-reset^{commit}' failed: first diagnostic", message)
+        self.assertNotIn('second diagnostic', message)
+        self.assertIn('fetch it: git fetch origin tag pre-v0-reset', message)
+        self.assertIn(names.REGISTER_RULE, message)
+
+    def test_names_summaries_survive_tracking_read_failure(self):
+        self.write('conformance/owed/v-39.yaml', 'bad JSON')
+        result, output = self.main_output()
+        self.assertEqual(result, 1)
+        self.assertTrue(output.startswith('Names: Errors: 0\nPromise IDs: Errors: 0\n'), output)
+        self.assertIn('Promise tracking: cannot read the change; Errors: 1', output)
+
+    def test_checker_failure_uses_its_summary_label(self):
+        with patch.object(names, 'check_order_names', side_effect=ValueError('PLAN.md unreadable')):
+            result, output = self.main_output()
+        self.assertEqual(result, 1)
+        self.assertIn('Order names: cannot read the change; Errors: 1', output)
+        self.assertNotIn('check_order_names:', output)
 
 
 if __name__ == '__main__':

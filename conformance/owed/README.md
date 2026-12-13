@@ -52,24 +52,54 @@ counts both as cited and owed, so those totals can sum to more than the defined 
 It becomes `refused` at the switch, when new promises need cases. The runner validates
 the policy's value; the names checks below enforce growth and order duties.
 
-
 ## Checks on a change
 
 Run `python3 tools/set_names.py --check` from the repository root. It compares the working tree,
 including untracked files that git does not ignore, with the merge base of `HEAD` and `origin/main`;
 `--base REF` chooses another base. The clone must have its full history and the `pre-v0-reset` tag.
 
-- **Retired IDs and removals:** an ID retired since the tag cannot return; take the next unused number. Each removed ID needs an added `- Removed:` line in the change's changelog fragment; name the ID, its replacement (or that none replaces it), and the decision (CONTRIBUTING rules 2 and 3).
-- **Added citations:** a promise-family ID in an added line under `spec/`, `conformance/` or `conduitd/` must be defined; correct or cut an undefined citation. Changelog fragments may name removed IDs. Only `conduitd/` may also cite the runner's deleted-promise list, whose entries must each remain a whole string literal in Rust code outside the conformance crate; remove an entry when its citing code goes (CONTRIBUTING rules 6 and 7).
-- **Order names:** owed filenames and orders named in expected-failure reasons must resolve in `PLAN.md` section 2. Changed changelog fragments start with their order ID. Clear or re-point an order's owed rows before writing its changelog or marking it merged; correct an unknown name (CONTRIBUTING rule 8; HOW-WE-WORK rule 42).
-- **The ratchet:** a promise cased at the merge base may have only an `ahead-of-build` row; restore its case or list the case as an expected failure. New promises may be owed only under `allowed`; from the switch add their cases, and never change `refused` back to `allowed` (CONTRIBUTING rule 8).
-- **Kept-ID rewrites:** changing a cased promise's `when`, `then` or `observable` requires a changed file in a citing case's folder, a citing expected failure, or an `ahead-of-build` row. Re-folding whitespace alone passes. An unreadable field must be written as a `>-` block (CONTRIBUTING rules 1 and 8).
+- **Retired IDs and removals:** an ID retired since the tag cannot return; take the next
+  number never used under its prefix. Each removed ID needs an added `- Removed:` line in
+  the change's changelog fragment; name the ID, its replacement (or that none replaces it),
+  and the decision (CONTRIBUTING rules 2 and 3).
+- **Added citations:** a promise-family ID in an added line under `spec/`, `conformance/` or
+  `conduitd/` must be defined; correct or cut an undefined citation. Changelog fragments may
+  name removed IDs. Only `conduitd/` may also cite the runner's deleted-promise list, whose
+  entries must each remain a whole string literal in a `.rs` file under `conduitd/crates/`
+  outside the conformance crate; a comment or an ID inside a longer string does not count.
+  Remove an entry when its citing code goes. An unreadable list initializer must be written
+  as an array reference of whole promise-ID string literals (CONTRIBUTING rules 6 and 7).
+- **Order names:** owed filenames and orders named in expected-failure reasons must resolve
+  in `PLAN.md` section 2. Changed changelog fragments start with their order ID. Clear or
+  re-point an order's owed rows before writing its changelog or marking it merged; correct
+  an unknown name (CONTRIBUTING rule 8; HOW-WE-WORK rule 42).
+- **The ratchet:** a promise cased at the merge base may have only an `ahead-of-build` row;
+  restore its case, or keep the case and list it as an expected failure, then delete any
+  other row. New promises may be owed only under `allowed`; from the switch add their cases,
+  and never change `refused` back to `allowed` (CONTRIBUTING rule 8).
+- **Kept-ID rewrites:** changing a cased promise's `when`, `then` or `observable` requires a
+  changed file in a citing case's folder, a citing case listed as an expected failure, or an
+  `ahead-of-build` row. Re-folding whitespace alone passes. Plain scalar continuations and
+  block headers with comments are read; an unsupported field form, including a multiline
+  quoted scalar, must be written as a `>-` block (CONTRIBUTING rules 1 and 8).
 
 Each order records rows added, removed or re-pointed, by kind, and the reader checks each
-re-pointing reason. A spec order deletes the rows of promises it deletes and re-points coarse
-seeded rows to the orders that build them. A code order clears or re-points its rows with reasons.
-An order's branch writes its own `PLAN.md` State as `merged (#N)` before its gate; its owed
-fragment must already be gone. The State check also covers orders that write no changelog.
+re-pointing reason. A spec order deletes the rows of promises it deletes and re-points rows
+seeded for its family to the orders that build them. A code order clears or re-points its rows
+with reasons. An order's branch writes its own `PLAN.md` State as `merged (#N)` before its gate;
+its owed fragment must already be gone. Order names also covers orders that write no changelog.
+
+A row uses this shape, with the owing order in its filename:
+
+```json
+{"promises": [{"id": "<id>", "kind": "<kind>", "reason": "<reason>"}]}
+```
+
+A removal is named in the change's changelog fragment:
+
+```text
+- Removed: <id> → <new id> (D-NN).
+```
 
 An untracked file identical to a deleted tracked file counts as a move and adds no lines.
 A moved file that is also edited counts in full until staged; if git pairs it as a move after

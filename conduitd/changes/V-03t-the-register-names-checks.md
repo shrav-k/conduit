@@ -1,1 +1,1 @@
-- Changed: in a decision, the conformance runner accepts a deleted promise only while the controller's code still cites it; the entries no code cites are removed (D-49).
+- Changed: the conformance runner accepts a deleted promise in a decision only while the controller's code still cites it; the entries no code cites are removed (D-49).

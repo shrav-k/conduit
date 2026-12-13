@@ -379,7 +379,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "access.open.v1",
@@ -456,7 +456,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "access.open.v1",
@@ -513,12 +513,12 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "store.set-up.v1",
           "arguments": {
-            "instance": {
+            "object": {
               "kind": "Resource",
               "name": "shared"
             }
@@ -628,7 +628,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "access.open.v1",
@@ -685,7 +685,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "$a"
           },
           "tool": "to-shared.ping.v1",
@@ -798,7 +798,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "$viewer"
           },
           "tool": "pool.reconcile.v1",
@@ -863,7 +863,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "store.reconcile.v1",
@@ -922,7 +922,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "$viewer"
           },
           "tool": "pool.reconcile.v1",

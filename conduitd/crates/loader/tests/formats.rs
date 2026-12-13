@@ -1,6 +1,6 @@
 //! The formats and the patterns of the profile: the grammar of `uuid` that SCH-004 cites, RFC
 //! 9562; the other formats asserted, not only annotated (SCH-001); and `pattern` matched as
-//! ECMA-262 matches it with the `u` flag (SCH-016), whatever library another engine uses.
+//! ECMA-262 matches it with the `u` flag (SCH-016), whatever library another controller uses.
 
 mod common;
 
@@ -10,10 +10,10 @@ use conduit_loader::{
 };
 use serde_json::{Value, json};
 
-fn valid(schema: &Value, instance: &str) -> bool {
+fn valid(schema: &Value, object: &str) -> bool {
     compile(schema)
         .unwrap_or_else(|fault| panic!("{schema}: {fault}"))
-        .is_valid(&json!(instance))
+        .is_valid(&json!(object))
 }
 
 fn uuid(text: &str) -> bool {

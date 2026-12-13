@@ -1,9 +1,9 @@
 # Example. One document, valid against the schemas, that must be rejected:
-# an instance has at most one implementation item that is run, because a run is named by the
-# instance's ID (TPL-019). The type `example.org/files#local-directory.v1`, in
+# an object has at most one implementation item that is run, because a run is named by the
+# object's ID (TPL-019). The type `example.org/files#local-directory.v1`, in
 # ../valid/files-package/, has every operation of a directory implemented by `files-server`, a
 # `command` item, by default; this template selects `listing`, a `package` item, for
-# `directory.list.v1`, so its instances would need two runs. A schema cannot tell: which item
+# `directory.list.v1`, so its objects would need two runs. A schema cannot tell: which item
 # is run is in the package's manifest.
 #
 # This file carries no change narrative; the reasons are in the records listed in spec/README.md, 'Where the reasons are'.

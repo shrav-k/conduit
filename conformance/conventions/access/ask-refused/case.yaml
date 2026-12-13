@@ -26,7 +26,7 @@
     "agents-a": "../../../fixtures/s1/archives/agents.tar.gz",
     "conduit.yaml": "../../../fixtures/s1/project/conduit.yaml",
     "templates.yaml": "../../../fixtures/s1/project/templates.yaml",
-    "instances.yaml": "../../../fixtures/s1/project/instances.yaml"
+    "objects.yaml": "../../../fixtures/s1/project/objects.yaml"
   },
   "steps": [
     {
@@ -815,7 +815,7 @@
           "accepted": true
         },
         "required_promises": [
-          "INS-016"
+          "TPL-116"
         ],
         "external_intents": []
       }
@@ -883,7 +883,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "access.open.v1",
@@ -1051,12 +1051,12 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "management.set-up.v1",
           "arguments": {
-            "instance": {
+            "object": {
               "kind": "Pool",
               "name": "workspace"
             }
@@ -1222,12 +1222,12 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "root-workspace.set-up.v1",
           "arguments": {
-            "instance": {
+            "object": {
               "kind": "Resource",
               "name": "shared"
             }
@@ -1371,7 +1371,7 @@
                 "fileNames": [
                   "ca.crt",
                   "jwks.json",
-                  "engine-id",
+                  "controller-id",
                   "token"
                 ]
               }
@@ -1619,12 +1619,12 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "root-workspace.set-up.v1",
           "arguments": {
-            "instance": {
+            "object": {
               "kind": "Resource",
               "name": "history"
             }
@@ -1768,7 +1768,7 @@
                 "fileNames": [
                   "ca.crt",
                   "jwks.json",
-                  "engine-id",
+                  "controller-id",
                   "token"
                 ]
               }
@@ -2016,12 +2016,12 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "s1.set-up.v1",
           "arguments": {
-            "instance": {
+            "object": {
               "kind": "Agent",
               "name": "agent-a"
             }
@@ -2376,12 +2376,12 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "s1.set-up.v1",
           "arguments": {
-            "instance": {
+            "object": {
               "kind": "Agent",
               "name": "agent-b"
             }
@@ -2754,7 +2754,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "management.register.v1",
@@ -2874,7 +2874,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "access.open.v1",
@@ -2976,7 +2976,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000109"
           },
           "tool": "ask.request-access.v1",
@@ -3108,7 +3108,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000109"
           },
           "tool": "ask.request-access.v1",
@@ -3240,7 +3240,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000109"
           },
           "tool": "ask.request-access.v1",
@@ -3270,7 +3270,7 @@
                   }
                 },
                 "message": {
-                  "text": "github.com/shrav-k/conduit/core#sign-in.v1 cannot be asked for (ACC-058): only an Interface acting on its own behalf signs in an instance. No Conduit whose consumer is an Agent may list it (PND-010). Nothing was raised. If a login has lapsed, say so in your reply; root signs in."
+                  "text": "github.com/shrav-k/conduit/core#sign-in.v1 cannot be asked for (ACC-058): only an Interface acting on its own behalf signs in an object. No Conduit whose consumer is an Agent may list it (LGN-004). Nothing was raised. If a login has lapsed, say so in your reply; root signs in."
                 }
               }
             ]
@@ -3278,7 +3278,7 @@
           "content": [
             {
               "type": "text",
-              "text": "refused: github.com/shrav-k/conduit/core#sign-in.v1 cannot be asked for (ACC-058): only an Interface acting on its own behalf signs in an instance. No Conduit whose consumer is an Agent may list it (PND-010). Nothing was raised. If a login has lapsed, say so in your reply; root signs in."
+              "text": "refused: github.com/shrav-k/conduit/core#sign-in.v1 cannot be asked for (ACC-058): only an Interface acting on its own behalf signs in an object. No Conduit whose consumer is an Agent may list it (LGN-004). Nothing was raised. If a login has lapsed, say so in your reply; root signs in."
             }
           ]
         },
@@ -3372,7 +3372,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000109"
           },
           "tool": "ask.request-access.v1",
@@ -3402,7 +3402,7 @@
                   }
                 },
                 "message": {
-                  "text": "github.com/shrav-k/conduit/core#run.v2 cannot be asked for (ACC-058): the engine alone calls it, by a provider call (PRV-005). No Conduit whose consumer is an Agent may list it (PRV-004). Nothing was raised. It happens within set-up.v1 or retire.v1 of the instance whose run it is. If your task needs that, ask for set-up.v1 or retire.v1 with the instance's owning Pool or Fleet as the target."
+                  "text": "github.com/shrav-k/conduit/core#run.v2 cannot be asked for (ACC-058): the controller alone calls it, by a provider call (IFC-055). No Conduit whose consumer is an Agent may list it (CON-034). Nothing was raised. It happens within set-up.v1 or retire.v1 of the object whose run it is. If your task needs that, ask for set-up.v1 or retire.v1 with the object's owning Pool or Fleet as the target."
                 }
               }
             ]
@@ -3410,7 +3410,7 @@
           "content": [
             {
               "type": "text",
-              "text": "refused: github.com/shrav-k/conduit/core#run.v2 cannot be asked for (ACC-058): the engine alone calls it, by a provider call (PRV-005). No Conduit whose consumer is an Agent may list it (PRV-004). Nothing was raised. It happens within set-up.v1 or retire.v1 of the instance whose run it is. If your task needs that, ask for set-up.v1 or retire.v1 with the instance's owning Pool or Fleet as the target."
+              "text": "refused: github.com/shrav-k/conduit/core#run.v2 cannot be asked for (ACC-058): the controller alone calls it, by a provider call (IFC-055). No Conduit whose consumer is an Agent may list it (CON-034). Nothing was raised. It happens within set-up.v1 or retire.v1 of the object whose run it is. If your task needs that, ask for set-up.v1 or retire.v1 with the object's owning Pool or Fleet as the target."
             }
           ]
         },
@@ -3504,7 +3504,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000109"
           },
           "tool": "ask.request-access.v1",
@@ -3534,7 +3534,7 @@
                   }
                 },
                 "message": {
-                  "text": "github.com/shrav-k/conduit/core#list-machines.v1 cannot be asked for (ACC-058): the engine alone calls it, of its own accord (PRV-005). No Conduit whose consumer is an Agent may list it (PRV-004). Nothing was raised. There is nothing to ask for."
+                  "text": "github.com/shrav-k/conduit/core#list-machines.v1 cannot be asked for (ACC-058): the controller alone calls it, of its own accord (IFC-055). No Conduit whose consumer is an Agent may list it (CON-034). Nothing was raised. There is nothing to ask for."
                 }
               }
             ]
@@ -3542,7 +3542,7 @@
           "content": [
             {
               "type": "text",
-              "text": "refused: github.com/shrav-k/conduit/core#list-machines.v1 cannot be asked for (ACC-058): the engine alone calls it, of its own accord (PRV-005). No Conduit whose consumer is an Agent may list it (PRV-004). Nothing was raised. There is nothing to ask for."
+              "text": "refused: github.com/shrav-k/conduit/core#list-machines.v1 cannot be asked for (ACC-058): the controller alone calls it, of its own accord (IFC-055). No Conduit whose consumer is an Agent may list it (CON-034). Nothing was raised. There is nothing to ask for."
             }
           ]
         },
@@ -3636,7 +3636,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000109"
           },
           "tool": "ask.request-access.v1",
@@ -3666,7 +3666,7 @@
                   }
                 },
                 "message": {
-                  "text": "github.com/shrav-k/conduit/core#place.v1 cannot be asked for (ACC-058): the engine alone calls it, by a provider call, while it decides a registration (PRV-005). No Conduit whose consumer is an Agent may list it (PRV-004). Nothing was raised. If your task needs something registered, say so in your reply."
+                  "text": "github.com/shrav-k/conduit/core#place.v1 cannot be asked for (ACC-058): the controller alone calls it, by a provider call, while it decides a registration (IFC-055). No Conduit whose consumer is an Agent may list it (CON-034). Nothing was raised. If your task needs something registered, say so in your reply."
                 }
               }
             ]
@@ -3674,7 +3674,7 @@
           "content": [
             {
               "type": "text",
-              "text": "refused: github.com/shrav-k/conduit/core#place.v1 cannot be asked for (ACC-058): the engine alone calls it, by a provider call, while it decides a registration (PRV-005). No Conduit whose consumer is an Agent may list it (PRV-004). Nothing was raised. If your task needs something registered, say so in your reply."
+              "text": "refused: github.com/shrav-k/conduit/core#place.v1 cannot be asked for (ACC-058): the controller alone calls it, by a provider call, while it decides a registration (IFC-055). No Conduit whose consumer is an Agent may list it (CON-034). Nothing was raised. If your task needs something registered, say so in your reply."
             }
           ]
         },
@@ -3768,7 +3768,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000109"
           },
           "tool": "ask.request-access.v1",
@@ -3798,7 +3798,7 @@
                   }
                 },
                 "message": {
-                  "text": "github.com/shrav-k/conduit/core#fetch-package.v1 cannot be asked for (ACC-058): the engine alone calls it, by a provider call, while it decides an installation (PRV-005). No Conduit whose consumer is an Agent may list it (PRV-004). Nothing was raised. If your task needs a package, say so in your reply."
+                  "text": "github.com/shrav-k/conduit/core#fetch-package.v1 cannot be asked for (ACC-058): the controller alone calls it, by a provider call, while it decides an installation (IFC-055). No Conduit whose consumer is an Agent may list it (CON-034). Nothing was raised. If your task needs a package, say so in your reply."
                 }
               }
             ]
@@ -3806,7 +3806,7 @@
           "content": [
             {
               "type": "text",
-              "text": "refused: github.com/shrav-k/conduit/core#fetch-package.v1 cannot be asked for (ACC-058): the engine alone calls it, by a provider call, while it decides an installation (PRV-005). No Conduit whose consumer is an Agent may list it (PRV-004). Nothing was raised. If your task needs a package, say so in your reply."
+              "text": "refused: github.com/shrav-k/conduit/core#fetch-package.v1 cannot be asked for (ACC-058): the controller alone calls it, by a provider call, while it decides an installation (IFC-055). No Conduit whose consumer is an Agent may list it (CON-034). Nothing was raised. If your task needs a package, say so in your reply."
             }
           ]
         },
@@ -3900,7 +3900,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000109"
           },
           "tool": "ask.request-access.v1",
@@ -3930,7 +3930,7 @@
                   }
                 },
                 "message": {
-                  "text": "github.com/shrav-k/conduit/core#setup-hook.v1 cannot be asked for (ACC-058): the engine alone dispatches it, as a part of a setup or a retirement, through no Conduit (TPL-017, TPL-018). Nothing was raised. If your task needs that, ask for set-up.v1 or retire.v1 with the instance's owning Pool or Fleet as the target."
+                  "text": "github.com/shrav-k/conduit/core#setup-hook.v1 cannot be asked for (ACC-058): the controller alone dispatches it, as a part of a setup or a retirement, through no Conduit (LIF-045, LIF-046). Nothing was raised. If your task needs that, ask for set-up.v1 or retire.v1 with the object's owning Pool or Fleet as the target."
                 }
               }
             ]
@@ -3938,7 +3938,7 @@
           "content": [
             {
               "type": "text",
-              "text": "refused: github.com/shrav-k/conduit/core#setup-hook.v1 cannot be asked for (ACC-058): the engine alone dispatches it, as a part of a setup or a retirement, through no Conduit (TPL-017, TPL-018). Nothing was raised. If your task needs that, ask for set-up.v1 or retire.v1 with the instance's owning Pool or Fleet as the target."
+              "text": "refused: github.com/shrav-k/conduit/core#setup-hook.v1 cannot be asked for (ACC-058): the controller alone dispatches it, as a part of a setup or a retirement, through no Conduit (LIF-045, LIF-046). Nothing was raised. If your task needs that, ask for set-up.v1 or retire.v1 with the object's owning Pool or Fleet as the target."
             }
           ]
         },
@@ -4032,7 +4032,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000109"
           },
           "tool": "ask.request-access.v1",
@@ -4062,7 +4062,7 @@
                   }
                 },
                 "message": {
-                  "text": "github.com/shrav-k/conduit/core#sign-in-hook.v1 cannot be asked for (ACC-058): the engine alone dispatches it, as a part of a sign-in or a setup, through no Conduit (PND-011). Nothing was raised. If a login has lapsed, say so in your reply; root signs in."
+                  "text": "github.com/shrav-k/conduit/core#sign-in-hook.v1 cannot be asked for (ACC-058): the controller alone dispatches it, as a part of a sign-in or a setup, through no Conduit (LGN-005). Nothing was raised. If a login has lapsed, say so in your reply; root signs in."
                 }
               }
             ]
@@ -4070,7 +4070,7 @@
           "content": [
             {
               "type": "text",
-              "text": "refused: github.com/shrav-k/conduit/core#sign-in-hook.v1 cannot be asked for (ACC-058): the engine alone dispatches it, as a part of a sign-in or a setup, through no Conduit (PND-011). Nothing was raised. If a login has lapsed, say so in your reply; root signs in."
+              "text": "refused: github.com/shrav-k/conduit/core#sign-in-hook.v1 cannot be asked for (ACC-058): the controller alone dispatches it, as a part of a sign-in or a setup, through no Conduit (LGN-005). Nothing was raised. If a login has lapsed, say so in your reply; root signs in."
             }
           ]
         },
@@ -4164,7 +4164,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000109"
           },
           "tool": "ask.request-access.v1",
@@ -4194,7 +4194,7 @@
                   }
                 },
                 "message": {
-                  "text": "github.com/shrav-k/conduit/core#enroll.v1 cannot be asked for (ACC-058): the engine alone calls it, by a provider call within root's enrollment (PRV-005). Nothing was raised. Only root enrolls machines. If your task needs it, say so in your reply."
+                  "text": "github.com/shrav-k/conduit/core#enroll.v1 cannot be asked for (ACC-058): the controller alone calls it, by a provider call within root's enrollment (IFC-055). Nothing was raised. Only root enrolls machines. If your task needs it, say so in your reply."
                 }
               }
             ]
@@ -4202,7 +4202,7 @@
           "content": [
             {
               "type": "text",
-              "text": "refused: github.com/shrav-k/conduit/core#enroll.v1 cannot be asked for (ACC-058): the engine alone calls it, by a provider call within root's enrollment (PRV-005). Nothing was raised. Only root enrolls machines. If your task needs it, say so in your reply."
+              "text": "refused: github.com/shrav-k/conduit/core#enroll.v1 cannot be asked for (ACC-058): the controller alone calls it, by a provider call within root's enrollment (IFC-055). Nothing was raised. Only root enrolls machines. If your task needs it, say so in your reply."
             }
           ]
         },
@@ -4296,7 +4296,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000109"
           },
           "tool": "ask.request-access.v1",
@@ -4326,7 +4326,7 @@
                   }
                 },
                 "message": {
-                  "text": "github.com/shrav-k/conduit/core#get-secret.v1 cannot be asked for (ACC-058): no instance's request for it is ever dispatched (SEC-007); the engine alone reads a secret, into a run, through a Conduit only root opens (SEC-008). Nothing was raised. If your task needs a secret, say so in your reply."
+                  "text": "github.com/shrav-k/conduit/core#get-secret.v1 cannot be asked for (ACC-058): no object's request for it is ever dispatched (SEC-007); the controller alone reads a secret, into a run, through a Conduit only root opens (SEC-008). Nothing was raised. If your task needs a secret, say so in your reply."
                 }
               }
             ]
@@ -4334,7 +4334,7 @@
           "content": [
             {
               "type": "text",
-              "text": "refused: github.com/shrav-k/conduit/core#get-secret.v1 cannot be asked for (ACC-058): no instance's request for it is ever dispatched (SEC-007); the engine alone reads a secret, into a run, through a Conduit only root opens (SEC-008). Nothing was raised. If your task needs a secret, say so in your reply."
+              "text": "refused: github.com/shrav-k/conduit/core#get-secret.v1 cannot be asked for (ACC-058): no object's request for it is ever dispatched (SEC-007); the controller alone reads a secret, into a run, through a Conduit only root opens (SEC-008). Nothing was raised. If your task needs a secret, say so in your reply."
             }
           ]
         },
@@ -4428,7 +4428,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000109"
           },
           "tool": "ask.request-access.v1",
@@ -4560,7 +4560,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000109"
           },
           "tool": "ask.request-access.v1",
@@ -4692,7 +4692,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000109"
           },
           "tool": "ask.request-access.v1",
@@ -4821,7 +4821,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000109"
           },
           "tool": "ask.request-access.v1",
@@ -4953,7 +4953,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "management.list.v1",

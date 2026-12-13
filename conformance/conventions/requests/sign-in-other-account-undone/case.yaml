@@ -5,10 +5,10 @@
     "interface"
   ],
   "promises": [
-    "PND-011",
-    "PND-005"
+    "LGN-005",
+    "LGN-003"
   ],
-  "title": "Undo another account found while sign-in.v1 polls: the sign-in ends failed naming both accounts, its action keeps the attempt as evidence, and a failed, cancelled or interrupted undo holds the instance under SignInUndone until an account check clears it",
+  "title": "Undo another account found while sign-in.v1 polls: the sign-in ends failed naming both accounts, its action keeps the attempt as evidence, and a failed, cancelled or interrupted undo holds the object under SignInUndone until an account check clears it",
   "profile": "first-build",
   "initial": {
     "recipe": "empty"
@@ -525,12 +525,12 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "group.set-up.v1",
           "arguments": {
-            "instance": {
+            "object": {
               "kind": "Agent",
               "name": "signed"
             }
@@ -914,7 +914,7 @@
             "call": {
               "params": {
                 "_meta": {
-                  "io.github.shrav-k.conduit/operation": "@core#account-hook.v1",
+                  "io.github.shrav-k.conduit/operation": "@core#model-account-hook.v1",
                   "io.github.shrav-k.conduit/caller": "00000000-0000-4000-8000-000000000005",
                   "io.modelcontextprotocol/clientCapabilities": {
                     "extensions": {
@@ -1098,7 +1098,7 @@
             },
             "content": [],
             "structuredContent": {
-              "account": "primary-account"
+              "modelAccount": "primary-account"
             }
           }
         }
@@ -1258,7 +1258,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "access.open.v1",
@@ -1278,7 +1278,7 @@
         "kind": "invoke",
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "to-signed.work.v1",
@@ -1528,7 +1528,7 @@
             "structuredContent": {
               "diagnostics": [
                 {
-                  "ruleId": "PND-005",
+                  "ruleId": "LGN-003",
                   "level": "error",
                   "message": {
                     "text": "Login lapsed."
@@ -1693,7 +1693,7 @@
           "structuredContent": {
             "diagnostics": [
               {
-                "ruleId": "PND-005",
+                "ruleId": "LGN-003",
                 "level": "error"
               }
             ]
@@ -1706,7 +1706,7 @@
         "kind": "invoke",
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "group.inspect.v1",
@@ -2034,12 +2034,12 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "group.sign-in.v1",
           "arguments": {
-            "instance": {
+            "object": {
               "kind": "Agent",
               "name": "signed"
             }
@@ -2114,7 +2114,7 @@
             "call": {
               "params": {
                 "_meta": {
-                  "io.github.shrav-k.conduit/operation": "@core#account-hook.v1",
+                  "io.github.shrav-k.conduit/operation": "@core#model-account-hook.v1",
                   "io.github.shrav-k.conduit/caller": "00000000-0000-4000-8000-000000000005",
                   "io.modelcontextprotocol/clientCapabilities": {
                     "extensions": {
@@ -2298,7 +2298,7 @@
             },
             "content": [],
             "structuredContent": {
-              "account": "first-account"
+              "modelAccount": "first-account"
             }
           }
         }
@@ -2729,7 +2729,7 @@
         "invocation": "$signin1_11",
         "attempt": 1,
         "identity": {
-          "kind": "instance",
+          "kind": "object",
           "id": "00000000-0000-4000-8000-000000000005"
         },
         "responses": {
@@ -2802,7 +2802,7 @@
             "call": {
               "params": {
                 "_meta": {
-                  "io.github.shrav-k.conduit/operation": "@core#account-hook.v1",
+                  "io.github.shrav-k.conduit/operation": "@core#model-account-hook.v1",
                   "io.github.shrav-k.conduit/caller": "00000000-0000-4000-8000-000000000005",
                   "io.modelcontextprotocol/clientCapabilities": {
                     "extensions": {
@@ -2986,7 +2986,7 @@
             },
             "content": [],
             "structuredContent": {
-              "account": "third-account"
+              "modelAccount": "third-account"
             }
           }
         }
@@ -3250,10 +3250,10 @@
           "structuredContent": {
             "diagnostics": [
               {
-                "ruleId": "PND-011",
+                "ruleId": "LGN-005",
                 "level": "error",
                 "message": {
-                  "text": "github.com/shrav-k/conduit/core#sign-in.v1 for Agent/signed via tool group.sign-in.v1 ended failed under PND-011: While sign-in.v1 polled, the account check found the account \"third-account\", which is neither the expected account \"primary-account\" nor the account its first check found, so a sign-out-hook.v1 part signed it out; any unanswered sign-in action of the instance stays pending. Send sign-in.v1 again and sign in to \"primary-account\"."
+                  "text": "github.com/shrav-k/conduit/core#sign-in.v1 for Agent/signed via tool group.sign-in.v1 ended failed under LGN-005: While sign-in.v1 polled, the account check found the account \"third-account\", which is neither the expected account \"primary-account\" nor the account its first check found, so a sign-out-hook.v1 part signed it out; any unanswered sign-in action of the object stays pending. Send sign-in.v1 again and sign in to \"primary-account\"."
                 }
               }
             ]
@@ -3261,7 +3261,7 @@
         },
         "external_intents": [],
         "absent": [
-          "/reply/structuredContent/account",
+          "/reply/structuredContent/modelAccount",
           "/reply/_meta/io.github.shrav-k.conduit~1pendingAction"
         ]
       }
@@ -3412,7 +3412,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "group.inspect.v1",
@@ -3446,7 +3446,7 @@
                       "kind": "fact",
                       "value": "primary-account",
                       "where": "config/account",
-                      "proves": "the account this instance is configured for"
+                      "proves": "the account this object is configured for"
                     },
                     {
                       "kind": "fact",
@@ -3632,7 +3632,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "to-signed.work.v1",
@@ -3652,7 +3652,7 @@
           "structuredContent": {
             "diagnostics": [
               {
-                "ruleId": "PND-005",
+                "ruleId": "LGN-003",
                 "level": "error"
               }
             ]
@@ -3810,12 +3810,12 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "group.sign-in.v1",
           "arguments": {
-            "instance": {
+            "object": {
               "kind": "Agent",
               "name": "signed"
             }
@@ -3890,7 +3890,7 @@
             "call": {
               "params": {
                 "_meta": {
-                  "io.github.shrav-k.conduit/operation": "@core#account-hook.v1",
+                  "io.github.shrav-k.conduit/operation": "@core#model-account-hook.v1",
                   "io.github.shrav-k.conduit/caller": "00000000-0000-4000-8000-000000000005",
                   "io.modelcontextprotocol/clientCapabilities": {
                     "extensions": {
@@ -4074,7 +4074,7 @@
             },
             "content": [],
             "structuredContent": {
-              "account": "first-account"
+              "modelAccount": "first-account"
             }
           }
         }
@@ -4505,7 +4505,7 @@
         "invocation": "$signin1_19",
         "attempt": 1,
         "identity": {
-          "kind": "instance",
+          "kind": "object",
           "id": "00000000-0000-4000-8000-000000000005"
         },
         "responses": {
@@ -4578,7 +4578,7 @@
             "call": {
               "params": {
                 "_meta": {
-                  "io.github.shrav-k.conduit/operation": "@core#account-hook.v1",
+                  "io.github.shrav-k.conduit/operation": "@core#model-account-hook.v1",
                   "io.github.shrav-k.conduit/caller": "00000000-0000-4000-8000-000000000005",
                   "io.modelcontextprotocol/clientCapabilities": {
                     "extensions": {
@@ -4762,7 +4762,7 @@
             },
             "content": [],
             "structuredContent": {
-              "account": "FIRST-ACCOUNT"
+              "modelAccount": "FIRST-ACCOUNT"
             }
           }
         }
@@ -4943,7 +4943,7 @@
         "invocation": "$signin1_19",
         "attempt": 1,
         "identity": {
-          "kind": "instance",
+          "kind": "object",
           "id": "00000000-0000-4000-8000-000000000005"
         },
         "responses": {
@@ -5016,7 +5016,7 @@
             "call": {
               "params": {
                 "_meta": {
-                  "io.github.shrav-k.conduit/operation": "@core#account-hook.v1",
+                  "io.github.shrav-k.conduit/operation": "@core#model-account-hook.v1",
                   "io.github.shrav-k.conduit/caller": "00000000-0000-4000-8000-000000000005",
                   "io.modelcontextprotocol/clientCapabilities": {
                     "extensions": {
@@ -5200,7 +5200,7 @@
             },
             "content": [],
             "structuredContent": {
-              "account": "third-account"
+              "modelAccount": "third-account"
             }
           }
         }
@@ -5465,10 +5465,10 @@
           "structuredContent": {
             "diagnostics": [
               {
-                "ruleId": "PND-011",
+                "ruleId": "LGN-005",
                 "level": "error",
                 "message": {
-                  "text": "github.com/shrav-k/conduit/core#sign-in.v1 for Agent/signed via tool group.sign-in.v1 ended failed under PND-011: While sign-in.v1 polled, the account check found the account \"third-account\", which is neither the expected account \"primary-account\" nor the account its first check found, and the sign-out-hook.v1 part that was to sign it out ended failed, so that account may still be signed in: SignInUndone is False, and requests to the instance other than the parts of sign-in.v1, of a setup and of its retirement report unavailable until an account check finds the expected account or none."
+                  "text": "github.com/shrav-k/conduit/core#sign-in.v1 for Agent/signed via tool group.sign-in.v1 ended failed under LGN-005: While sign-in.v1 polled, the account check found the account \"third-account\", which is neither the expected account \"primary-account\" nor the account its first check found, and the sign-out-hook.v1 part that was to sign it out ended failed, so that account may still be signed in: SignInUndone is False, and requests to the object other than the parts of sign-in.v1, of a setup and of its retirement report unavailable until an account check finds the expected account or none."
                 }
               }
             ]
@@ -5476,7 +5476,7 @@
         },
         "external_intents": [],
         "absent": [
-          "/reply/structuredContent/account",
+          "/reply/structuredContent/modelAccount",
           "/reply/_meta/io.github.shrav-k.conduit~1pendingAction"
         ]
       }
@@ -5627,7 +5627,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "group.inspect.v1",
@@ -5666,7 +5666,7 @@
                       "kind": "fact",
                       "value": "primary-account",
                       "where": "config/account",
-                      "proves": "the account this instance is configured for"
+                      "proves": "the account this object is configured for"
                     },
                     {
                       "kind": "fact",
@@ -5864,7 +5864,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "to-signed.ping.v1",
@@ -5881,7 +5881,7 @@
           "structuredContent": {
             "diagnostics": [
               {
-                "ruleId": "PND-011",
+                "ruleId": "LGN-005",
                 "level": "error"
               }
             ]
@@ -5900,7 +5900,7 @@
             "type": "request-ended",
             "data": {
               "reason": "unavailable",
-              "ruleId": "PND-011"
+              "ruleId": "LGN-005"
             }
           }
         ]
@@ -6052,7 +6052,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "to-signed.work.v1",
@@ -6072,11 +6072,11 @@
           "structuredContent": {
             "diagnostics": [
               {
-                "ruleId": "PND-005",
+                "ruleId": "LGN-003",
                 "level": "error"
               },
               {
-                "ruleId": "PND-011",
+                "ruleId": "LGN-005",
                 "level": "error"
               }
             ]
@@ -6094,7 +6094,7 @@
             "type": "request-ended",
             "data": {
               "reason": "unavailable",
-              "ruleId": "PND-005",
+              "ruleId": "LGN-003",
               "pendingAction": [
                 "$signin"
               ]
@@ -6249,12 +6249,12 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "group.sign-in.v1",
           "arguments": {
-            "instance": {
+            "object": {
               "kind": "Agent",
               "name": "signed"
             }
@@ -6329,7 +6329,7 @@
             "call": {
               "params": {
                 "_meta": {
-                  "io.github.shrav-k.conduit/operation": "@core#account-hook.v1",
+                  "io.github.shrav-k.conduit/operation": "@core#model-account-hook.v1",
                   "io.github.shrav-k.conduit/caller": "00000000-0000-4000-8000-000000000005",
                   "io.modelcontextprotocol/clientCapabilities": {
                     "extensions": {
@@ -6513,7 +6513,7 @@
             },
             "content": [],
             "structuredContent": {
-              "account": "first-account"
+              "modelAccount": "first-account"
             }
           }
         }
@@ -6944,7 +6944,7 @@
         "invocation": "$signin1_30",
         "attempt": 1,
         "identity": {
-          "kind": "instance",
+          "kind": "object",
           "id": "00000000-0000-4000-8000-000000000005"
         },
         "responses": {
@@ -7017,7 +7017,7 @@
             "call": {
               "params": {
                 "_meta": {
-                  "io.github.shrav-k.conduit/operation": "@core#account-hook.v1",
+                  "io.github.shrav-k.conduit/operation": "@core#model-account-hook.v1",
                   "io.github.shrav-k.conduit/caller": "00000000-0000-4000-8000-000000000005",
                   "io.modelcontextprotocol/clientCapabilities": {
                     "extensions": {
@@ -7201,7 +7201,7 @@
             },
             "content": [],
             "structuredContent": {
-              "account": "third-account"
+              "modelAccount": "third-account"
             }
           }
         }
@@ -7608,7 +7608,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "group.inspect.v1",
@@ -7647,7 +7647,7 @@
                       "kind": "fact",
                       "value": "primary-account",
                       "where": "config/account",
-                      "proves": "the account this instance is configured for"
+                      "proves": "the account this object is configured for"
                     },
                     {
                       "kind": "fact",
@@ -7857,12 +7857,12 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "group.sign-in.v1",
           "arguments": {
-            "instance": {
+            "object": {
               "kind": "Agent",
               "name": "signed"
             }
@@ -7937,7 +7937,7 @@
             "call": {
               "params": {
                 "_meta": {
-                  "io.github.shrav-k.conduit/operation": "@core#account-hook.v1",
+                  "io.github.shrav-k.conduit/operation": "@core#model-account-hook.v1",
                   "io.github.shrav-k.conduit/caller": "00000000-0000-4000-8000-000000000005",
                   "io.modelcontextprotocol/clientCapabilities": {
                     "extensions": {
@@ -8121,7 +8121,7 @@
             },
             "content": [],
             "structuredContent": {
-              "account": "first-account"
+              "modelAccount": "first-account"
             }
           }
         }
@@ -8552,7 +8552,7 @@
         "invocation": "$signin1_37",
         "attempt": 1,
         "identity": {
-          "kind": "instance",
+          "kind": "object",
           "id": "00000000-0000-4000-8000-000000000005"
         },
         "responses": {
@@ -8625,7 +8625,7 @@
             "call": {
               "params": {
                 "_meta": {
-                  "io.github.shrav-k.conduit/operation": "@core#account-hook.v1",
+                  "io.github.shrav-k.conduit/operation": "@core#model-account-hook.v1",
                   "io.github.shrav-k.conduit/caller": "00000000-0000-4000-8000-000000000005",
                   "io.modelcontextprotocol/clientCapabilities": {
                     "extensions": {
@@ -8809,7 +8809,7 @@
             },
             "content": [],
             "structuredContent": {
-              "account": "third-account"
+              "modelAccount": "third-account"
             }
           }
         }
@@ -9213,7 +9213,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "group.inspect.v1",
@@ -9252,7 +9252,7 @@
                       "kind": "fact",
                       "value": "primary-account",
                       "where": "config/account",
-                      "proves": "the account this instance is configured for"
+                      "proves": "the account this object is configured for"
                     },
                     {
                       "kind": "fact",
@@ -9474,12 +9474,12 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "group.sign-in.v1",
           "arguments": {
-            "instance": {
+            "object": {
               "kind": "Agent",
               "name": "signed"
             }
@@ -9554,7 +9554,7 @@
             "call": {
               "params": {
                 "_meta": {
-                  "io.github.shrav-k.conduit/operation": "@core#account-hook.v1",
+                  "io.github.shrav-k.conduit/operation": "@core#model-account-hook.v1",
                   "io.github.shrav-k.conduit/caller": "00000000-0000-4000-8000-000000000005",
                   "io.modelcontextprotocol/clientCapabilities": {
                     "extensions": {
@@ -9738,7 +9738,7 @@
             },
             "content": [],
             "structuredContent": {
-              "account": "PRIMARY-ACCOUNT"
+              "modelAccount": "PRIMARY-ACCOUNT"
             }
           }
         }
@@ -9902,7 +9902,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "group.inspect.v1",
@@ -10083,7 +10083,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "to-signed.ping.v1",

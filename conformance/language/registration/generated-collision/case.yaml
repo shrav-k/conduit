@@ -6,7 +6,7 @@
   ],
   "promises": [
     "OBJ-003",
-    "INS-016"
+    "TPL-116"
   ],
   "title": "generated-collision",
   "profile": "first-build",
@@ -93,7 +93,7 @@
         "external_intents": [],
         "required_promises": [
           "OBJ-003",
-          "INS-016"
+          "TPL-116"
         ],
         "reply": {
           "accepted": true,

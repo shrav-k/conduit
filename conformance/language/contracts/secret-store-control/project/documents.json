@@ -36,7 +36,7 @@
     "spec": {
       "family": "Resource",
       "offers": [
-        "github.com/shrav-k/conduit/core#secret-provider.v1"
+        "github.com/shrav-k/conduit/core#secret.v1"
       ],
       "schema": {
         "type": "object",

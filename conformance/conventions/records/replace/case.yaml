@@ -10,7 +10,7 @@
     "SUB-009",
     "NAM-009",
     "NAM-022",
-    "INS-020",
+    "TPL-120",
     "REV-002",
     "REV-004",
     "NAM-028"
@@ -320,7 +320,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "management.replace.v1",
@@ -471,7 +471,7 @@
         ],
         "required_promises": [
           "SUB-009",
-          "INS-020",
+          "TPL-120",
           "REV-002"
         ]
       }
@@ -564,7 +564,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "management.replace.v1",
@@ -761,7 +761,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "management.replace.v1",
@@ -958,7 +958,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "management.replace.v1",
@@ -1096,7 +1096,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "management.register.v1",
@@ -1112,7 +1112,7 @@
                   "kind": "Resource",
                   "name": "worker"
                 },
-                "owner": "system"
+                "owner": "core"
               }
             ]
           }
@@ -1166,7 +1166,7 @@
           }
         ],
         "required_promises": [
-          "INS-020"
+          "TPL-120"
         ]
       }
     },
@@ -1258,7 +1258,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "management.replace.v1",

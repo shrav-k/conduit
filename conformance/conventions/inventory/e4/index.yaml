@@ -36,7 +36,6 @@
         "ACC-030",
         "ACC-053",
         "ACC-055",
-        "LIF-009",
         "LIF-040"
       ],
       "safety_rows": []
@@ -236,8 +235,8 @@
       "safety_rows": []
     },
     {
-      "id": "e4-provenance-engine",
-      "case": "conventions/inventory/e4/provenance-engine/case.yaml",
+      "id": "e4-provenance-controller",
+      "case": "conventions/inventory/e4/provenance-controller/case.yaml",
       "promises": [
         "ACC-044",
         "FST-002"
@@ -391,8 +390,8 @@
       "safety_rows": []
     },
     {
-      "id": "e4-tombstone-instance",
-      "case": "conventions/inventory/e4/tombstone-instance/case.yaml",
+      "id": "e4-tombstone-object",
+      "case": "conventions/inventory/e4/tombstone-object/case.yaml",
       "promises": [
         "LIF-040",
         "LIF-041",
@@ -434,8 +433,7 @@
       "case": "conventions/inventory/e4/tombstone-register-replacement/case.yaml",
       "promises": [
         "LIF-041",
-        "ACC-053",
-        "LIF-009"
+        "ACC-053"
       ],
       "safety_rows": []
     },

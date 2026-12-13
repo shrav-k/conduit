@@ -7,8 +7,7 @@ promises:
 - SEC-008
 - ACC-005
 - CON-004
-- POOL-015
-- TPL-012
+- LIF-044
 - SEC-010
 - SEC-012
 profile: first-build
@@ -19,7 +18,7 @@ files:
   manifest: ../project/conduit.yaml
   contracts: ../project/contracts.yaml
   templates: ../project/templates.yaml
-  instances: ../project/instances.yaml
+  objects: ../project/objects.yaml
   extra: ../actors.yaml
 steps:
 - input:
@@ -87,7 +86,7 @@ steps:
     - NAM-020
     - PLC-008
     - PLC-026
-    - PRV-014
+    - MCH-021
     - REC-001
     - REC-002
     - REC-003
@@ -234,11 +233,11 @@ steps:
     kind: invoke
     request:
       identity:
-        kind: instance
+        kind: object
         id: 00000000-0000-4000-8000-000000000005
       tool: management.set-up.v1
       arguments:
-        instance:
+        object:
           kind: Interface
           name: operator
     evidence:
@@ -278,11 +277,11 @@ steps:
     kind: invoke
     request:
       identity:
-        kind: instance
+        kind: object
         id: $operator
       tool: manage.set-up.v1
       arguments:
-        instance:
+        object:
           kind: Pool
           name: demo
     evidence:
@@ -478,7 +477,7 @@ steps:
     kind: invoke
     request:
       identity:
-        kind: instance
+        kind: object
         id: 00000000-0000-4000-8000-000000000005
       tool: demo.inspect.v1
       arguments:

@@ -15,7 +15,7 @@
     "scripted-claude-code": {
       "implements": [
         "#turn.v1",
-        "github.com/shrav-k/conduit/core#account-hook.v1",
+        "github.com/shrav-k/conduit/core#model-account-hook.v1",
         "github.com/shrav-k/conduit/core#sign-in-hook.v1",
         "github.com/shrav-k/conduit/core#sign-out-hook.v1",
         "github.com/shrav-k/conduit/core#retire-hook.v1"
@@ -35,7 +35,7 @@
       "plain": true,
       "tools": {
         "#turn.v1": "turn",
-        "github.com/shrav-k/conduit/core#account-hook.v1": "account",
+        "github.com/shrav-k/conduit/core#model-account-hook.v1": "account",
         "github.com/shrav-k/conduit/core#sign-in-hook.v1": "sign-in",
         "github.com/shrav-k/conduit/core#sign-out-hook.v1": "sign-out",
         "github.com/shrav-k/conduit/core#retire-hook.v1": "retire"
@@ -44,7 +44,7 @@
     "scripted-codex": {
       "implements": [
         "#turn.v1",
-        "github.com/shrav-k/conduit/core#account-hook.v1",
+        "github.com/shrav-k/conduit/core#model-account-hook.v1",
         "github.com/shrav-k/conduit/core#sign-in-hook.v1",
         "github.com/shrav-k/conduit/core#sign-out-hook.v1",
         "github.com/shrav-k/conduit/core#retire-hook.v1"
@@ -63,7 +63,7 @@
       "plain": true,
       "tools": {
         "#turn.v1": "turn",
-        "github.com/shrav-k/conduit/core#account-hook.v1": "account",
+        "github.com/shrav-k/conduit/core#model-account-hook.v1": "account",
         "github.com/shrav-k/conduit/core#sign-in-hook.v1": "sign-in",
         "github.com/shrav-k/conduit/core#sign-out-hook.v1": "sign-out",
         "github.com/shrav-k/conduit/core#retire-hook.v1": "retire"

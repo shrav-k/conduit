@@ -5,11 +5,10 @@
     "convention"
   ],
   "promises": [
-    "LIF-009",
-    "INS-013",
+    "TPL-113",
     "OBJ-009",
-    "INS-003",
-    "INS-005",
+    "TPL-103",
+    "TPL-105",
     "OBJ-023"
   ],
   "title": "Replacement checks held values against the current template and Type",
@@ -157,7 +156,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "management.register.v1",
@@ -170,7 +169,7 @@
                   "name": "acct"
                 },
                 "from": "github.com/shrav-k/conduit/core#value",
-                "owner": "system",
+                "owner": "core",
                 "arguments": {
                   "value": "synthetic-installation-label"
                 }
@@ -182,7 +181,7 @@
                   "name": "home"
                 },
                 "from": "github.com/shrav-k/conduit/core#value",
-                "owner": "system",
+                "owner": "core",
                 "arguments": {
                   "value": "/example/install-value-directory",
                   "node": "local"
@@ -389,10 +388,10 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
-          "tool": "system.inspect.v1",
+          "tool": "core.inspect.v1",
           "arguments": {
             "object": {
               "kind": "Resource",
@@ -486,10 +485,10 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
-          "tool": "system.inspect.v1",
+          "tool": "core.inspect.v1",
           "arguments": {
             "object": {
               "kind": "Resource",
@@ -583,7 +582,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "management.inspect.v1",
@@ -692,7 +691,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "team.inspect.v1",
@@ -736,12 +735,12 @@
         "kind": "invoke",
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "team.retire.v1",
           "arguments": {
-            "instance": {
+            "object": {
               "kind": "Resource",
               "name": "worker-t-00100"
             }
@@ -816,7 +815,7 @@
         "kind": "invoke",
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "management.inspect.v1",
@@ -899,7 +898,7 @@
         "kind": "invoke",
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "management.replace.v1",
@@ -1028,12 +1027,12 @@
         "kind": "invoke",
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "management.register-replacement.v1",
           "arguments": {
-            "instance": {
+            "object": {
               "kind": "Pool",
               "name": "team"
             },
@@ -1107,7 +1106,7 @@
           "structuredContent": {
             "diagnostics": [
               {
-                "ruleId": "INS-003",
+                "ruleId": "TPL-103",
                 "level": "error",
                 "message": {
                   "text": "team-t: /spec/entries/worker/values/home names {kind: Resource, name: home}: the current template worker-t declares no input home; the replacement takes the value held at registration: replace worker-t so it accepts it, or register team again to resolve its values anew"
@@ -1220,7 +1219,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "management.inspect.v1",
@@ -1268,7 +1267,7 @@
         "kind": "invoke",
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "management.inspect.v1",
@@ -1351,7 +1350,7 @@
         "kind": "invoke",
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "management.replace.v1",
@@ -1488,12 +1487,12 @@
         "kind": "invoke",
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "management.register-replacement.v1",
           "arguments": {
-            "instance": {
+            "object": {
               "kind": "Pool",
               "name": "team"
             },
@@ -1567,7 +1566,7 @@
           "structuredContent": {
             "diagnostics": [
               {
-                "ruleId": "INS-005",
+                "ruleId": "TPL-105",
                 "level": "error",
                 "message": {
                   "text": "team: /values/account names {kind: Resource, name: acct}: the value does not satisfy the input schema (/type) (input account in template worker-t); the replacement takes the value held at registration: replace worker-t so it accepts it, or register team again to resolve its values anew"
@@ -1680,7 +1679,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "management.inspect.v1",
@@ -1728,7 +1727,7 @@
         "kind": "invoke",
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "management.inspect.v1",
@@ -1811,7 +1810,7 @@
         "kind": "invoke",
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "management.replace.v1",
@@ -1948,12 +1947,12 @@
         "kind": "invoke",
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "management.register-replacement.v1",
           "arguments": {
-            "instance": {
+            "object": {
               "kind": "Pool",
               "name": "team"
             },
@@ -2140,7 +2139,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "management.inspect.v1",
@@ -2188,7 +2187,7 @@
         "kind": "invoke",
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "management.inspect.v1",
@@ -2271,7 +2270,7 @@
         "kind": "invoke",
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "management.replace.v1",
@@ -2412,12 +2411,12 @@
         "kind": "invoke",
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "management.register-replacement.v1",
           "arguments": {
-            "instance": {
+            "object": {
               "kind": "Pool",
               "name": "team"
             },
@@ -2604,7 +2603,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "management.inspect.v1",
@@ -2652,7 +2651,7 @@
         "kind": "invoke",
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "management.inspect.v1",
@@ -2735,7 +2734,7 @@
         "kind": "invoke",
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "management.replace.v1",
@@ -2872,7 +2871,7 @@
         "kind": "invoke",
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "management.list.v1",
@@ -2943,7 +2942,7 @@
         "kind": "invoke",
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "access.lift.v1",
@@ -3013,12 +3012,12 @@
         "kind": "invoke",
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "management.register-replacement.v1",
           "arguments": {
-            "instance": {
+            "object": {
               "kind": "Pool",
               "name": "team"
             },
@@ -3121,7 +3120,7 @@
         "kind": "invoke",
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "team.inspect.v1",

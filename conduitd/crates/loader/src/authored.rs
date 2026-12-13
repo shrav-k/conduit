@@ -38,7 +38,7 @@ pub(crate) fn check_patterns(document: &Document) -> Vec<Diagnostic> {
     let kind = root.get("kind").and_then(Node::as_str).unwrap_or("");
     let role = if FAMILIES.contains(&kind) {
         if root.get("from").is_some() {
-            "instance"
+            "object"
         } else {
             "template"
         }

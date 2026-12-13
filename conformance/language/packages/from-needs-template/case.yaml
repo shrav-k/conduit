@@ -4,7 +4,7 @@
     "language"
   ],
   "promises": [
-    "INS-002"
+    "TPL-102"
   ],
   "title": "from-needs-template; preinstalled snapshots, no installation",
   "profile": "first-build",
@@ -31,7 +31,7 @@
           "reason": "invalid",
           "diagnostics": [
             {
-              "ruleId": "INS-002"
+              "ruleId": "TPL-102"
             }
           ]
         },
@@ -39,7 +39,7 @@
         "external_intents": [],
         "stateUnchanged": true,
         "required_promises": [
-          "INS-002"
+          "TPL-102"
         ],
         "absent": [
           "/reply/environment",

@@ -5,7 +5,7 @@
     "convention"
   ],
   "promises": [
-    "INS-025"
+    "TPL-125"
   ],
   "title": "template kind name",
   "profile": "first-build",
@@ -91,7 +91,7 @@
       "expect": {
         "external_intents": [],
         "required_promises": [
-          "INS-025"
+          "TPL-125"
         ],
         "reply": {
           "accepted": true

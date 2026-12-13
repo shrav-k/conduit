@@ -5,5 +5,5 @@
     "name": "submitted-access"
   },
   "from": "github.com/shrav-k/conduit/core#access",
-  "owner": "system"
+  "owner": "core"
 }

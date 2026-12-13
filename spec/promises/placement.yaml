@@ -1,119 +1,35 @@
 # Placement: where an Agent or Resource runs.
-# A node represents an admitted machine (ENR-007), or local at first start. A type or an
+# A node represents an admitted machine (MCH-018), or local at first start. A type or an
 # implementation selects a node by the labels fixed when the node is made (ENR-010),
 # as a Kubernetes `nodeSelector` does.
 # Standing: draft specification; see spec/README.md for status and coverage.
 #
-# Removed IDs (not reused):
-# Removed: PLC-003 → PLC-002 and PRV-015 (provider placement) (ruling 41).
-# Removed: PLC-004 → PLC-002 and PRV-015 (provider placement) (ruling 41).
-# Removed: PLC-010 → OBS-003 and LIF-010 (ruling 32).
-# Removed: PLC-014 → CTR-004 (ruling 32).
-# Removed: PLC-016 → PLC-002 and PRV-015 (provider placement) (ruling 41).
-# Removed: PLC-021 → PLC-026 (reported labels) (ruling 41).
-# Removed: PLC-022 → PLC-002 and PRV-015 (provider placement) (ruling 41).
-#
 # This file carries no change narrative; the reasons are in the records listed in spec/README.md, 'Where the reasons are'.
-
-- id: PLC-001
-  layer: language
-  level: must
-  when: >-
-    An Agent or a Resource is instantiated.
-  then: >-
-    It has exactly one placement, which is a node. The instance holds it in the resolved
-    form of OBJ-009, with the node's ID.
-  observable: >-
-    Inspecting the instance shows one placement. A document that gives two, or a
-    placement that is not a node, is rejected.
 
 - id: PLC-002
   layer: convention
   level: must
   when: >-
-    An Agent or a Resource is instantiated with no placement given: its instance document gives
+    An Agent or a Resource is instantiated with no placement given: its object document gives
     none or, for the Resource of a Pool's entry, no input of the Pool's template supplies one,
     under POOL-016.
   then: >-
     Where no item that is run is selected for it, its placement is `local`, and no machine
     provider is asked. Otherwise its placement is the node that represents the machine that the
     machine provider names for it under PRV-015; where no machine provider exists that is not
-    retired, the engine's own machine provider serves under PRV-003, and that node is `local`.
+    retired, the controller's own machine provider serves under MCH-020, and that node is `local`.
   observable: >-
-    The resolved instance holds that node's ID. A Resource whose type offers
+    The resolved object holds that node's ID. A Resource whose type offers
     `runtime-provider.v1`, `machine-provider.v1` or `package-source.v1` is placed on `local`
-    under PRV-002, and no machine provider is asked. A retired node is never chosen: a
+    under MCH-019, and no machine provider is asked. A retired node is never chosen: a
     node represents a machine only until it is retired, under PLC-026. The placement is
-    chosen once, when the instance is instantiated, and never changes, under PLC-009. An
-    instance for which no item that is run is selected, such as one reached only by `remote`, or
+    chosen once, when the object is instantiated, and never changes, under MCH-005. An
+    object for which no item that is run is selected, such as one reached only by `remote`, or
     an Agent that a client drives from another machine under IFC-042, runs nothing on any
-    machine, so it is placed where the engine is, as a provider is under PRV-002, and a machine
-    reported unreachable or gone makes it neither unavailable nor retired, under PLC-023 and
-    PLC-024; PLC-007 checks no label of its type or its items against `local`, since a
+    machine, so it is placed where the controller is, as a provider is under MCH-019, and a machine
+    reported unreachable or gone makes it neither unavailable nor retired, under MCH-011 and
+    PLC-024; MCH-004 checks no label of its type or its items against `local`, since a
     `nodeSelector` says where a workload runs and nothing of it runs.
-
-- id: PLC-005
-  layer: language
-  level: must
-  when: >-
-    A template is registered that gives a placement or a `runtime`: in an entry that writes
-    `placement` or `runtime`, or as the `default` of an input whose destination is an entry's
-    `placement` or `runtime`.
-  then: >-
-    The template is rejected. A placement and a `runtime` are given only when an instance is
-    instantiated.
-  observable: >-
-    Resolving returns a diagnostic naming the entry or the input. An instance names its runtime
-    provider as it names its placement, under PRV-006, so no template supplies either. A
-    template may refer to a node in any other way, such as among the `targets` of a bound or
-    in a place of `config` that a reference schema governs. A node offers no capability,
-    under PLC-008, so no Conduit to one is instantiated, under CON-021.
-
-- id: PLC-006
-  layer: language
-  level: must
-  when: >-
-    An instance document for an Interface, a Pool, a Fleet or a Conduit gives a placement.
-  then: >-
-    The document is rejected.
-  observable: >-
-    Resolving returns a diagnostic naming the document and the placement field.
-
-- id: PLC-007
-  layer: language
-  level: must
-  when: >-
-    An Agent or a Resource would be instantiated with a placement, and the labels fixed for
-    that node under ENR-010 do not hold each label of the instance's label selector with the
-    value it gives. Where an item that is run is selected for the instance, that selector is
-    the union of the `nodeSelector` that the instance's type and each implementation item
-    selected for it state and, where the instance names no `runtime`, the label
-    `kubernetes.io/hostname` with the value that `local`'s status holds. Where no item that is
-    run is selected for it, the selector is empty, since nothing of the instance runs. Or,
-    where an item that is run and is selected for the instance states `platforms`, the fixed
-    `kubernetes.io/os` and `kubernetes.io/arch` of the node are not one of its pairs.
-  then: >-
-    The instance is not instantiated.
-  observable: >-
-    Resolving returns a diagnostic naming the label, the node and which of the type, the item
-    or the engine's own runner gives the label, before any effect. For `platforms`, the
-    diagnostic names the item, the node's pair and the listed pairs; a node that lacks either
-    label matches none. The pairs are no selector: `linux/amd64` and `darwin/arm64` admit
-    neither `linux/arm64` nor `darwin/amd64`. A label that is absent from the node's fixed labels
-    does not match. PLC-025 keeps the type and the
-    items from naming one label with two values; where the type or an item names
-    `kubernetes.io/hostname` with another value for an instance that runs on the engine's own
-    runner, no node matches. The label of the engine's own runner is added as Kubernetes
-    merges the `scheduling.nodeSelector` of a Pod's RuntimeClass into the Pod's own, because
-    that runner runs only on the machine that `local` represents, under PRV-003 and PRV-006. An
-    instance with no item that is run, such as one reached only by `remote`, gets no such label,
-    and its type's and items' `nodeSelector` are not checked, as round 5's V6 settled.
-    The selector is decided from the documents and the labels that the node's status holds
-    under PLC-026, without reaching the machine, when the instance is instantiated and not
-    again: a later report of other labels changes neither the node's labels nor an instance
-    placed on it (ENR-010). A
-    placement that the machine provider chose under PRV-015 is checked in the same way, and the
-    provider is given this selector.
 
 - id: PLC-008
   layer: language
@@ -121,56 +37,27 @@
   when: >-
     A node exists.
   then: >-
-    It is a Resource of the core type node.v1, owned by system, and is its own placement. Its
-    configuration is empty. The engine makes local at first start and every other node on
-    admission (ENR-007, PLC-026); no instance document makes one (FST-006, PLC-028).
+    It is a Resource of the core type node.v1, owned by core, and is its own placement. Its
+    configuration is empty. The controller makes local at first start and every other node on
+    admission (MCH-018, PLC-026); no object document makes one (FST-006, PLC-028).
   observable: >-
-    Inspecting a node shows kind Resource, type node.v1, system as owner, its own ID as
+    Inspecting a node shows kind Resource, type node.v1, core as owner, its own ID as
     placement and empty configuration. Status holds its labels fixed under ENR-010, and for an
     admitted node machine {provider, id, hostname} and enrollment, identifying the provider
-    Resource, its machine and the enrollment that admitted it. local represents the engine's
+    Resource, its machine and the enrollment that admitted it. local represents the controller's
     hostname alone. node.v1 offers no capability and lists no control; no operation changes
     its binding or labels after it is made.
-
-- id: PLC-009
-  layer: language
-  level: must not
-  when: >-
-    An instance exists.
-  then: >-
-    Its placement is changed.
-  observable: >-
-    No operation changes the placement of an existing instance. Running it elsewhere means
-    instantiating another instance.
-
-- id: PLC-011
-  layer: convention
-  level: must
-  when: >-
-    An actor asks to retire or to unregister a node that has other instances placed on it
-    that exist, retired or not.
-  then: >-
-    The request is not dispatched and reports conflict. Only the declare-lost operation, which
-    is reserved to the root Interface, and a report of the machine provider that the node's
-    machine is gone, under PLC-024, retire a node that still has instances.
-  observable: >-
-    The node and its instances still exist, in the states they had. Every instance that
-    exists and whose placement is the node counts, a retired one included, whatever its
-    shutdown reports: a retired instance keeps its placement until it is removed or
-    unregistered. So a node is retired by a request only once every other instance placed on
-    it has been removed or unregistered, and no instance whose shutdown is pending or unknown is
-    left on a node that a request retired.
 
 - id: PLC-012
   layer: convention
   level: must not
   when: >-
-    Two instances share a node or a machine.
+    Two objects share a node or a machine.
   then: >-
     Either gains access to the other because of it.
   observable: >-
     A request between them reports refused unless an open Conduit lists the operation, exactly
-    as for instances on different nodes.
+    as for objects on different nodes.
 
 - id: PLC-013
   layer: language
@@ -186,146 +73,23 @@
     Conduit one of whose ends has no placement, or is one for which no item that is run is
     selected, is rejected under CON-006. It is decided once: a
     node represents one machine, which its hostname names, and a placement never changes,
-    under PLC-009, so neither the opening of the Conduit nor a request through it is checked
-    again. The requirement is applied by the engine itself and is never sent to an
+    under MCH-005, so neither the opening of the Conduit nor a request through it is checked
+    again. The requirement is applied by the controller itself and is never sent to an
     implementation.
 
 - id: PLC-015
   layer: language
   level: must
   when: >-
-    An instance is placed on a node.
+    An object is placed on a node.
   then: >-
     It depends on the node through its placement alone. No Conduit to the node is
     needed or instantiated for that.
   observable: >-
-    Resolving the instance yields no Conduit whose target is its node. This is one of the
-    three ways a node differs from other Resources; the others are PLC-008 and PLC-011.
+    Resolving the object yields no Conduit whose target is its node. This is one of the
+    three ways a node differs from other Resources; the others are PLC-008 and MCH-006.
 
 
-
-- id: PLC-017
-  layer: convention
-  level: must
-  when: >-
-    The root Interface declares a node lost.
-  then: >-
-    The node and every instance placed on it are retired. The status of each reports its
-    shutdown as unknown, and states that it could not be confirmed because the node was
-    declared lost. The shutdown of an instance for which no setup was ever dispatched is
-    confirmed, as LIF-025 states, and the instance is removed, under LIF-035. A node's setup
-    under PLC-026 counts as dispatched even though its parts dispatch nothing: a node set up
-    before the declaration is retired with shutdown unknown and its fixed labels in status,
-    and may be unregistered as PLC-011 permits; a node whose setup was never dispatched,
-    and every instance on it whose setup PLC-019 held back, is under LIF-025. A node that a
-    request has already retired is declared lost in the same way. A request to declare lost a
-    node that was already declared lost changes nothing and has the outcome succeeded.
-  observable: >-
-    One of them whose shutdown is unknown is removed by a request to unregister it, under
-    LIF-017, with no reconciliation, and that request asks its runtime provider for the stop
-    once more, under LIF-036; one whose shutdown is confirmed is removed under LIF-035. The
-    Conduits of which any of them was an end are closed under CON-008. The declaration asks
-    for no stop: a run left on a machine that comes back is asked to stop only by a further
-    retirement, under PLC-027 and PRV-008, or by the request to unregister, under LIF-036. The
-    declaration takes effect at once and dispatches nothing, so REV-012 does not hold it back
-    where a setup, a retirement or a change of an instance placed there is in progress: the
-    parts already dispatched end as they end, and no later part begins, under TPL-012. LIF-015
-    lists the request among those that a retired instance takes: a node that a request
-    retired, and whose own shutdown is not confirmed, is declared lost and can then be
-    unregistered. A second request for one node succeeds because the effect that
-    `declare-lost.v1` describes has occurred. The engine declares a node lost in the same way
-    where the machine provider reports its machine gone, under PLC-024. If the provider still
-    reports its machine other than gone, ENR-012 raises a machine-removal question at root;
-    declaring lost removes nothing at the provider.
-
-- id: PLC-018
-  layer: language
-  level: must
-  when: >-
-    An Agent or a Resource would be instantiated with a placement that is a retired node.
-  then: >-
-    The instance is not instantiated.
-  observable: >-
-    Resolving returns a diagnostic naming the node and stating that it is retired. A
-    node that is registered and not yet ready is accepted as a placement, and PLC-019 says
-    what a request to set up the instance then reports.
-
-
-
-- id: PLC-019
-  layer: convention
-  level: must
-  when: >-
-    An actor asks to set up an instance, other than the node itself, whose node is in
-    the state registered and so is not ready.
-  then: >-
-    The request is not dispatched, and reports unavailable.
-  observable: >-
-    The instance is in the state it had, and no implementation receives a call for its setup.
-    Once the node is ready, a request to set up the instance is decided as any other.
-
-
-
-- id: PLC-020
-  layer: convention
-  level: must not
-  when: >-
-    An instance holds a value that is tied to a node: one that has its meaning only at that
-    node, such as an absolute path.
-  then: >-
-    The value is interpreted anywhere other than by the instance's implementation at the
-    instance's placement.
-  observable: >-
-    The engine stores the value and passes it on as it was written, and never opens it, expands
-    it or checks it against the machine the engine itself runs on or against any other node.
-    An absolute path in the configuration of a Resource means that path on the machine of the
-    Resource's node. That the engine joins no base to a relative path is INS-018.
-
-
-
-- id: PLC-023
-  layer: convention
-  level: must
-  when: >-
-    A machine other than the one that `local` represents is reported unreachable by the
-    machine provider, or, while a node represents it, is omitted from the provider's latest
-    report or no report has been received since the engine last started, and a request, or a
-    setup hook or retire hook, would be dispatched to the implementation of an instance placed
-    on the node that represents that machine, other than a read of a secret that PRV-026 makes
-    to run the machine provider again, or the engine would ask that instance's runtime provider
-    for its run or its stop, other than the stop that a request to unregister the instance asks
-    for under LIF-036.
-  then: >-
-    It is not dispatched, or not asked for, and reports unavailable, and no secret is read for a
-    run that is not asked for. Nothing is retired because a machine is unreachable or omitted.
-  observable: >-
-    In a setup or a retirement, the part that would ask for the run or the stop reports
-    unavailable, as PRV-007 and PRV-008 have it report where the runtime provider is not
-    ready. The instance keeps its lifecycle state, under LIF-010, and what cannot be observed
-    of it is reported as unknown, under OBS-003. Its Conduits stay open, under CON-007. Once
-    the provider reports the machine reachable again, a request to the instance is decided as
-    any other. A machine that sleeps, or whose network is cut, so loses no instance: only a
-    machine reported gone retires, under PLC-024. A machine that a report omits counts as
-    reported unreachable until a report gives it a state, as Kubernetes sets a Node's
-    condition `Ready` to `Unknown` once its kubelet stops reporting; where no report arrives
-    within the time that DL5 of the implementation-defined list gives, every machine but the
-    one that `local` represents counts as omitted. How often the engine asks the machine
-    provider is DL5 too; after the engine restarts, it runs the machine provider again to ask
-    for its next report, under PRV-026, rather than wait for an actor to set it up; a report
-    received before the engine last started counts for nothing, so until the first report
-    after it every machine but the one that `local` represents counts as omitted. A read of a
-    secret that the machine provider's run needs is dispatched all the same, wherever its
-    secret Resource is placed: that provider's report is what gives a machine a state again,
-    so holding the read back would keep every machine but that one omitted after every
-    restart. Where the read cannot reach its machine, it does not succeed, and the report
-    counts as not received, under PRV-026. A report that the machine that `local` represents
-    is unreachable, or that omits it, makes nothing unavailable: the engine runs on that
-    machine, and `management` and `access` are placed there at first start, and every provider
-    other than a secret Resource under PRV-002. Where the actor is not permitted, OPS-023
-    gives refused first. A report that gives a node's hostname under another machine id, its
-    id under another hostname, or comes from another provider Resource does not represent that
-    node: it counts as omitted and gets a condition naming the mismatch (PLC-026). Only a
-    matching triple can report that node reachable again.
 
 - id: PLC-024
   layer: convention
@@ -333,25 +97,25 @@
   when: >-
     The machine provider reports a machine gone, other than the one that `local` represents.
   then: >-
-    The engine declares the node that represents it lost, with the effect that PLC-017 states
-    where the root Interface declares a node lost: the node and every instance placed on it are
+    The controller declares the node that represents it lost, with the effect that MCH-007 states
+    where the root Interface declares a node lost: the node and every object placed on it are
     retired. The status of each, and the record of each retirement, state that the machine
     provider reported the machine gone.
   observable: >-
     No actor asks for it, and no request is made. It takes effect at once and dispatches
-    nothing, as the root Interface's declaration does under PLC-017, so REV-012 does not hold
+    nothing, as the root Interface's declaration does under MCH-007, so REV-012 does not hold
     it back. The Conduits of which any of them is an end are closed under CON-008, and an
-    instance whose shutdown is unknown is removed by a request to unregister it, under
+    object whose shutdown is unknown is removed by a request to unregister it, under
     LIF-017, as where the root Interface declares a node lost. Where no node represents the
     machine, nothing is retired. A machine that the provider later reports again needs a new
-    enrollment and admission under ENR-006 and ENR-007 before a new node represents it: a
-    retired node is never brought back (LIF-006). A node made by the engine gets no tombstone
+    enrollment and admission under MCH-017 and MCH-018 before a new node represents it: a
+    retired node is never brought back (LIF-006). A node made by the controller gets no tombstone
     (LIF-040), so the new node may take its hostname again. A report of gone raises no
     machine-removal question (ENR-012). A machine reported unreachable retires nothing, under
-    PLC-023. A report that the machine that `local` represents is gone retires nothing: the
-    engine runs on that machine, so no first-start object and no provider other than a secret
-    Resource is retired by a report. A further retirement of an instance left on the node
-    dispatches no retire hook and asks for no run, under PLC-027.
+    MCH-011. A report that the machine that `local` represents is gone retires nothing: the
+    controller runs on that machine, so no first-start object and no provider other than a secret
+    Resource is retired by a report. A further retirement of an object left on the node
+    dispatches no retire hook and asks for no run, under MCH-012.
 
 - id: PLC-025
   layer: language
@@ -365,7 +129,7 @@
     selects agree on every label that two of them name.
   observable: >-
     Resolving returns a diagnostic naming the item, the type or the other item, and the label.
-    Where they agree, the selectors apply together under PLC-007, as Kubernetes merges the
+    Where they agree, the selectors apply together under MCH-004, as Kubernetes merges the
     `scheduling.nodeSelector` of a RuntimeClass with a Pod's and rejects a Pod for which both
     name one label with different values.
 
@@ -373,58 +137,31 @@
   layer: convention
   level: must
   when: >-
-    The engine makes a node, local at first start or another node on admission under ENR-007.
+    The controller makes a node, local at first start or another node on admission under MCH-018.
   then: >-
-    It registers the node from core node, owned by system, and sets it up. An admitted node
+    It registers the node from core node, owned by core, and sets it up. An admitted node
     represents the triple of provider Resource, machine id and hostname until it is retired.
     Its status holds machine {provider, id, hostname}, enrollment and the labels fixed under
     ENR-010. It is named by the part of the hostname before the first dot if that is valid
     under OBJ-001 and unused by any existing Resource under OBJ-002, otherwise under OBJ-003.
     Hostnames are compared in canonical form, trimmed and lowercased. local represents only
-    the engine's hostname, the operating system's unless configured otherwise (DL5); no other
+    the controller's hostname, the operating system's unless configured otherwise (DL5); no other
     node represents it, and local is never pending.
   observable: >-
     A report alone never makes a node. A retired node represents no machine; a new admission
-    is required to make another, which may take the hostname again because engine-made nodes
+    is required to make another, which may take the hostname again because controller-made nodes
     get no tombstone (LIF-040). A report of a hostname under another id, an id under another
     hostname or by another provider Resource leaves the node omitted and adds a condition
-    (PLC-023). Retiring or replacing the provider retires no node, but closes open enrollments
+    (MCH-011). Retiring or replacing the provider retires no node, but closes open enrollments
     and leaves every non-local node omitted until its machine is enrolled again (PRV-013). The
-    engine makes the node itself, with no instance document; registration and lifecycle states
+    controller makes the node itself, with no object document; registration and lifecycle states
     are recorded (REC-001). Its setup dispatches nothing and succeeds at once. With no
-    registered provider the engine's own provider reports only local's machine (PRV-003). An
-    engine that restarts on another machine or runs as several parts runs only on machines
+    registered provider the controller's own provider reports only local's machine (MCH-020). A
+    controller that restarts on another machine or runs as several parts runs only on machines
     taking its hostname (DL17), so local and its node-tied values keep their meaning
-    (PLC-020).
+    (MCH-010).
 
 
-
-- id: PLC-027
-  layer: convention
-  level: must
-  when: >-
-    A retirement of an instance whose node was declared lost, under PLC-017 or PLC-024, would
-    dispatch the instance's retire hook or ask for its run to serve that hook, under TPL-018.
-  then: >-
-    Neither is done: the hook is not dispatched, no run is asked for and no secret is read for
-    one, and the part of the hook reports unavailable.
-  observable: >-
-    A node declared lost is retired, and a retired node represents no machine, under
-    PLC-026, so there is no machine on which to run the item, under PRV-019, or to give in
-    `machine`, under PRV-007; and the Conduits of which the instance is the consumer were
-    closed when the node was declared lost, under CON-008. As where the machine is reported
-    unreachable, under PLC-023, nothing is dispatched to it, and this holds for a hook whose
-    implementation is a `remote` item too, since the instance's node decides. The stop is
-    asked for all the same, under TPL-009 and PRV-008. A retirement in which this holds does not
-    succeed, under OPS-022: the instance's shutdown stays unknown, under LIF-024. A machine that
-    comes back is given a new node, under PLC-026, and the instance's placement never
-    changes, under PLC-009, so the hook is never dispatched. As an object with a finalizer stays
-    terminating, and removing the finalizer by hand asserts that its work is accomplished in
-    another way, a request to unregister the instance is that assertion: it asks the instance's
-    runtime provider for the stop once more, under LIF-036, and removes the instance, under
-    LIF-017. A retirement in which no hook is to be dispatched, because the template selects
-    none or the hook succeeded before, succeeds once the stop has succeeded, and the instance is
-    then removed, under LIF-035.
 
 - id: PLC-028
   layer: language
@@ -436,8 +173,8 @@
     The template is rejected.
   observable: >-
     Resolving returns a diagnostic naming the template and the type. Every node is made by the
-    engine from the core package's template `node`, under PLC-008 and PLC-026, and no instance
+    controller from the core package's template `node`, under PLC-008 and PLC-026, and no object
     document is made from that template, under FST-006, so no actor registers a node, through
     that template or through one of its own. A Pool's entry is made from a template too, so no
-    entry makes a node either. The engine makes local at first start and every other node only
-    on admission (ENR-007).
+    entry makes a node either. The controller makes local at first start and every other node only
+    on admission (MCH-018).

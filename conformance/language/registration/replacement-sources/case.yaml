@@ -5,9 +5,8 @@
     "convention"
   ],
   "promises": [
-    "LIF-009",
-    "INS-013",
-    "INS-017",
+    "TPL-113",
+    "TPL-117",
     "OBJ-010"
   ],
   "title": "Replacement preserves held sources after retirement and name reuse",
@@ -155,7 +154,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "management.register.v1",
@@ -168,7 +167,7 @@
                   "name": "acct"
                 },
                 "from": "github.com/shrav-k/conduit/core#value",
-                "owner": "system",
+                "owner": "core",
                 "arguments": {
                   "value": "synthetic-installation-label"
                 }
@@ -180,7 +179,7 @@
                   "name": "home"
                 },
                 "from": "github.com/shrav-k/conduit/core#value",
-                "owner": "system",
+                "owner": "core",
                 "arguments": {
                   "value": "/example/install-value-directory",
                   "node": "local"
@@ -381,10 +380,10 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
-          "tool": "system.inspect.v1",
+          "tool": "core.inspect.v1",
           "arguments": {
             "object": {
               "kind": "Resource",
@@ -478,10 +477,10 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
-          "tool": "system.inspect.v1",
+          "tool": "core.inspect.v1",
           "arguments": {
             "object": {
               "kind": "Resource",
@@ -575,7 +574,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "management.inspect.v1",
@@ -684,7 +683,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "team.inspect.v1",
@@ -728,12 +727,12 @@
         "kind": "invoke",
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
-          "tool": "system.retire.v1",
+          "tool": "core.retire.v1",
           "arguments": {
-            "instance": {
+            "object": {
               "kind": "Resource",
               "name": "acct"
             }
@@ -808,7 +807,7 @@
         "kind": "invoke",
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "management.list.v1",
@@ -879,7 +878,7 @@
         "kind": "invoke",
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "access.lift.v1",
@@ -949,7 +948,7 @@
         "kind": "invoke",
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "management.register.v1",
@@ -962,7 +961,7 @@
                   "name": "acct"
                 },
                 "from": "github.com/shrav-k/conduit/core#value",
-                "owner": "system",
+                "owner": "core",
                 "arguments": {
                   "value": "synthetic-new-installation-label"
                 }
@@ -1039,12 +1038,12 @@
         "kind": "invoke",
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "team.retire.v1",
           "arguments": {
-            "instance": {
+            "object": {
               "kind": "Resource",
               "name": "worker-t-00100"
             }
@@ -1119,7 +1118,7 @@
         "kind": "invoke",
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "management.list.v1",
@@ -1190,7 +1189,7 @@
         "kind": "invoke",
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "access.lift.v1",
@@ -1260,12 +1259,12 @@
         "kind": "invoke",
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "management.register-replacement.v1",
           "arguments": {
-            "instance": {
+            "object": {
               "kind": "Pool",
               "name": "team"
             },
@@ -1368,7 +1367,7 @@
         "kind": "invoke",
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "team.inspect.v1",
@@ -1476,7 +1475,7 @@
         "kind": "invoke",
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "management.inspect.v1",
@@ -1582,12 +1581,12 @@
         "kind": "invoke",
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "team.retire.v1",
           "arguments": {
-            "instance": {
+            "object": {
               "kind": "Resource",
               "name": "$first"
             }
@@ -1662,7 +1661,7 @@
         "kind": "invoke",
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "management.list.v1",
@@ -1733,7 +1732,7 @@
         "kind": "invoke",
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "access.lift.v1",
@@ -1803,12 +1802,12 @@
         "kind": "invoke",
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "management.register-replacement.v1",
           "arguments": {
-            "instance": {
+            "object": {
               "kind": "Pool",
               "name": "team"
             },
@@ -1911,7 +1910,7 @@
         "kind": "invoke",
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "team.inspect.v1",
@@ -2019,7 +2018,7 @@
         "kind": "invoke",
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "management.inspect.v1",

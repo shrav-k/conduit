@@ -264,7 +264,7 @@
       "id": "packages-from-needs-template",
       "case": "language/packages/from-needs-template/case.yaml",
       "promises": [
-        "INS-002"
+        "TPL-102"
       ],
       "safety_rows": [
         "snapshot-context"
@@ -608,8 +608,8 @@
       ]
     },
     {
-      "id": "packages-snapshot-instance",
-      "case": "language/packages/snapshot-instance/case.yaml",
+      "id": "packages-snapshot-object",
+      "case": "language/packages/snapshot-object/case.yaml",
       "promises": [
         "MAN-011"
       ],

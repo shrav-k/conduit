@@ -3,15 +3,15 @@
 # Promises encoded:
 #   shared-host.v1  ENR-010 (fixed labels), PLC-013 (the comparison)
 #   bound.v1        ACC-029 (a bound names Pools, individual targets and operations, and is a
-#                   restriction that the engine applies itself), ACC-006, ACC-012, ACC-030
+#                   restriction that the controller applies itself), ACC-006, ACC-012, ACC-030
 #                   (what a bound must cover), ACC-022 (the root Interface's Conduit to
 #                   `access` applies no bound), CTR-005, CON-028
 #   shared-host.v1  PLC-013, CON-006 (the two ends' nodes have one hostname, decided when
 #                   the Conduit is instantiated)
 #
-# A requirement of the core package is applied by the engine itself and is never sent to an
+# A requirement of the core package is applied by the controller itself and is never sent to an
 # implementation (CTR-005, CON-018), so no implementation states either in `supports`, and
-# `engine` states no `supports` (MAN-012).
+# `controller` states no `supports` (MAN-012).
 #
 # A bound is written in the `requirements` map of a Conduit template whose capability is
 # `access-control.v1`, like any requirement:
@@ -30,7 +30,7 @@
 # submitted project whose manifest states that address (ACC-029, SUB-008, MAN-015). It is data,
 # compared as a name and never resolved, so a project's own template may name the project's
 # operations there by its address (ACC-029, NAM-022), and an item covers the operation of that name
-# in every submission at that address and in a package installed there once no template or instance
+# in every submission at that address and in a package installed there once no template or object
 # holds a submission at it (PKG-029). A Conduit to `access` with no bound requirement has no bound
 # and, as a right to open, is unlimited, and only an actor whose own Conduit to `access` applies no
 # bound may open or close one (ACC-030); a Conduit whose bound names nothing covers nothing. A
@@ -50,7 +50,7 @@ metadata:
     The bound of a right to open: the Pools, the individual targets and the operations of the
     Conduits that the consumer of a Conduit to `access` may open and close. Naming a Pool in `pools`
     covers the Pool itself and every Resource it owns; a Pool named in `targets` covers that Pool
-    alone. The engine applies the bound itself, and never sends it. `operations` names operations by
+    alone. The controller applies the bound itself, and never sends it. `operations` names operations by
     qualified reference: of an installed package, or of a submitted project, as `address#name` with
     the address its manifest states, even in that project's own documents; each is compared as a
     name and never resolved, so it covers the operation of that name in every submission at that

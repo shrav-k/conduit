@@ -46,7 +46,7 @@
       "name": "target"
     },
     "from": "resource",
-    "owner": "system",
+    "owner": "core",
     "arguments": {
       "peer": {
         "kind": "Resource",

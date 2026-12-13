@@ -100,12 +100,12 @@ impl ServerHandler for Wrapper {
         if self.3 {
             for (name, properties, required) in [
                 (
-                    "admission",
+                    "guard",
                     json!({"levers":{"type":"object"},"limits":{"type":"object"},"previous":{"type":["object","null"]}}),
                     vec!["levers", "limits", "previous"],
                 ),
                 (
-                    "set-admission",
+                    "set-guard",
                     json!({"levers":{"type":"object"},"revision":{"type":"string","minLength":1}}),
                     vec!["levers", "revision"],
                 ),
@@ -120,29 +120,27 @@ impl ServerHandler for Wrapper {
         r: CallToolRequestParams,
         context: RequestContext<RoleServer>,
     ) -> Result<CallToolResponse, ErrorData> {
-        if self.3 && (r.name == "admission" || r.name == "set-admission") {
+        if self.3 && (r.name == "guard" || r.name == "set-guard") {
             let input = r.arguments.map(Value::Object).unwrap_or(Value::Null);
-            let result = if r.name == "set-admission" {
-                if !agent_adapter::admission::control_readable(&input) {
+            let result = if r.name == "set-guard" {
+                if !agent_adapter::guard::control_readable(&input) {
                     return Err(ErrorData::invalid_params(
-                        "Cannot read admission control input.",
+                        "Cannot read guard control input.",
                         None,
                     ));
                 }
                 CallToolResult::success(vec![ContentBlock::text(
-                    agent_adapter::admission::CONTROL_TEXT,
+                    agent_adapter::guard::CONTROL_TEXT,
                 )])
-            } else if let Some((report, member)) = self.0.lock().await.admission(&input).await {
-                let structured = json!({"admission":report});
+            } else if let Some((report, member)) = self.0.lock().await.guard(&input).await {
+                let structured = json!({"guard":report});
                 let mut result = json!({"content":[{"type":"text","text":structured.to_string()}],"structuredContent":structured,"isError":false});
                 if let Some(member) = member {
                     result["_meta"] = json!({agent_adapter::usage_read::MEMBER:member});
                 }
                 serde_json::from_value(result).unwrap()
             } else {
-                CallToolResult::error(vec![ContentBlock::text(
-                    agent_adapter::admission::UNREADABLE,
-                )])
+                CallToolResult::error(vec![ContentBlock::text(agent_adapter::guard::UNREADABLE)])
             };
             return Ok(result.into());
         }
@@ -202,7 +200,7 @@ impl ServerHandler for Wrapper {
             // Once the hook has the session, no cancellation cuts it; each has its own deadline.
             let answer = if r.name == "account" {
                 session.account().await.map(|account| {
-                    let structured = json!({"account": account});
+                    let structured = json!({"modelAccount": account});
                     json!({"content":[{"type":"text","text":structured.to_string()}],"structuredContent":structured,"isError":false})
                 })
             } else {
@@ -419,13 +417,13 @@ async fn run() -> Result<()> {
     };
     let mode = match mode_args {
         [] => Mode::Agent,
-        [flag] if flag == "--login-resource" || flag == "--admission-login-resource" => {
+        [flag] if flag == "--login-resource" || flag == "--guard-login-resource" => {
             Mode::LoginResource
         }
         [flag] if flag == "--shared-login" => Mode::SharedLoginAgent,
         _ => anyhow::bail!("unknown wrapper arguments"),
     };
-    let admission = mode_args == ["--admission-login-resource"];
+    let guard = mode_args == ["--guard-login-resource"];
     let mut config = Config::from_env(mode)?;
     if let Some(program) = program {
         config.set_client_program(std::path::Path::new(program));
@@ -462,7 +460,7 @@ async fn run() -> Result<()> {
     }
     let serving = session.clone();
     let serve = async move {
-        let service = WrapperProtocol(Wrapper(serving.clone(), v2, mode, admission))
+        let service = WrapperProtocol(Wrapper(serving.clone(), v2, mode, guard))
             .serve(rmcp::transport::stdio())
             .await?;
         let result = service.waiting().await;

@@ -90,9 +90,9 @@ fn expected_args(c: &Config, thread: Option<&str>) -> Vec<String> {
                 },
                 "--allowedTools",
                 if c.peer_messaging {
-                    "mcp__engine__*,SendMessage,ListAgents,RemoteTrigger"
+                    "mcp__controller__*,SendMessage,ListAgents,RemoteTrigger"
                 } else {
-                    "mcp__engine__*"
+                    "mcp__controller__*"
                 },
                 "--no-session-persistence",
                 "--output-format",
@@ -170,14 +170,14 @@ fn expected_args(c: &Config, thread: Option<&str>) -> Vec<String> {
             c.identity.display()
         );
         for s in [
-            format!("mcp_servers.engine.url={}", json!(c.url)),
+            format!("mcp_servers.controller.url={}", json!(c.url)),
             format!(
-                "mcp_servers.engine.http_headers_helper={}",
+                "mcp_servers.controller.http_headers_helper={}",
                 json!(expected_helper)
             ),
-            "mcp_servers.engine.startup_readiness=\"connection\"".into(),
-            "mcp_servers.engine.required=true".into(),
-            "mcp_servers.engine.default_tools_approval_mode=\"approve\"".into(),
+            "mcp_servers.controller.startup_readiness=\"connection\"".into(),
+            "mcp_servers.controller.required=true".into(),
+            "mcp_servers.controller.default_tools_approval_mode=\"approve\"".into(),
             "web_search=\"disabled\"".into(),
             "project_doc_max_bytes=0".into(),
             "skills.include_instructions=false".into(),
@@ -240,14 +240,14 @@ async fn four_reach_combinations_exact_launch_and_same_conversation() {
                 }
                 previous_pid = Some(evidence["pid"].clone());
                 if CLAUDE {
-                    let mut expected_settings = json!({"permissions":{"allow": if peer {vec!["mcp__engine__*","SendMessage","ListAgents","RemoteTrigger"]} else {vec!["mcp__engine__*"]},"deny":if peer {vec![]} else {vec!["SendMessage","ListAgents","RemoteTrigger"]},"defaultMode":"dontAsk"},"disableAllHooks":true,"enabledPlugins":{},"disableClaudeAiConnectors":!account});
+                    let mut expected_settings = json!({"permissions":{"allow": if peer {vec!["mcp__controller__*","SendMessage","ListAgents","RemoteTrigger"]} else {vec!["mcp__controller__*"]},"deny":if peer {vec![]} else {vec!["SendMessage","ListAgents","RemoteTrigger"]},"defaultMode":"dontAsk"},"disableAllHooks":true,"enabledPlugins":{},"disableClaudeAiConnectors":!account});
                     if !peer {
                         expected_settings["crossSessionInbound"] = json!("refuse");
                     }
                     assert_eq!(evidence["settings"], expected_settings);
                     assert_eq!(
                         evidence["mcp"],
-                        json!({"mcpServers":{"engine":{"type":"http","url":c.url,"headersHelper":helper_command(&c)}}})
+                        json!({"mcpServers":{"controller":{"type":"http","url":c.url,"headersHelper":helper_command(&c)}}})
                     );
                 }
                 assert_eq!(
@@ -256,7 +256,7 @@ async fn four_reach_combinations_exact_launch_and_same_conversation() {
                 );
                 assert_eq!(
                     value["clientTools"]["observations"][0]["names"],
-                    json!([format!("mcp__engine__fixture{i}")])
+                    json!([format!("mcp__controller__fixture{i}")])
                 );
                 for secret in [
                     "synthetic-test-token",
@@ -664,7 +664,7 @@ async fn v2_client_tree_stop_leaves_no_survivor() {
         .envs(&c.env)
         .env("AGENT_ACCOUNT_SERVICES", "false")
         .env("AGENT_TURN_DEADLINE_SECONDS", "60")
-        .env("CONDUIT_STATE_DIR", c.state_dir.as_ref().unwrap())
+        .env("CONDUIT_HOME", c.state_dir.as_ref().unwrap())
         .current_dir(&c.cwd)
         .process_group(0)
         .kill_on_drop(true)
@@ -844,9 +844,9 @@ fn expected_v2_args(c: &Config, thread: Option<&str>) -> Vec<String> {
                 },
                 "--allowedTools",
                 if c.peer_messaging {
-                    "mcp__engine__*,SendMessage,ListAgents,RemoteTrigger"
+                    "mcp__controller__*,SendMessage,ListAgents,RemoteTrigger"
                 } else {
-                    "mcp__engine__*"
+                    "mcp__controller__*"
                 },
                 "--no-session-persistence",
                 "--output-format",
@@ -964,14 +964,14 @@ fn expected_v2_args(c: &Config, thread: Option<&str>) -> Vec<String> {
             c.identity.display()
         );
         for s in [
-            format!("mcp_servers.engine.url={}", json!(c.url)),
+            format!("mcp_servers.controller.url={}", json!(c.url)),
             format!(
-                "mcp_servers.engine.http_headers_helper={}",
+                "mcp_servers.controller.http_headers_helper={}",
                 json!(expected_helper)
             ),
-            "mcp_servers.engine.startup_readiness=\"connection\"".into(),
-            "mcp_servers.engine.required=true".into(),
-            "mcp_servers.engine.default_tools_approval_mode=\"approve\"".into(),
+            "mcp_servers.controller.startup_readiness=\"connection\"".into(),
+            "mcp_servers.controller.required=true".into(),
+            "mcp_servers.controller.default_tools_approval_mode=\"approve\"".into(),
             if c.directory.is_some() && c.account_services {
                 "web_search=\"live\""
             } else {
@@ -984,7 +984,10 @@ fn expected_v2_args(c: &Config, thread: Option<&str>) -> Vec<String> {
             a.extend(["-c".into(), s]);
         }
         a.extend(["-c".into(), "cli_auth_credentials_store=\"file\"".into()]);
-        a.extend(["-c".into(), "mcp_servers.engine.tool_timeout_sec=10".into()]);
+        a.extend([
+            "-c".into(),
+            "mcp_servers.controller.tool_timeout_sec=10".into(),
+        ]);
         if let Some(effort) = &c.effort {
             a.extend([
                 "-c".into(),
@@ -1016,7 +1019,7 @@ fn v2_without_directory_keeps_v1_tools_and_sandbox() {
                     for flag in [
                         "--cd",
                         CREDENTIAL_STORE,
-                        "mcp_servers.engine.tool_timeout_sec=10",
+                        "mcp_servers.controller.tool_timeout_sec=10",
                     ] {
                         let i = v2.iter().position(|a| a == flag).unwrap();
                         if flag == "--cd" {
@@ -1080,7 +1083,10 @@ async fn v2_exact_launch_directories_and_private_files() {
                                     "dontAsk"
                                 }
                             );
-                            assert_eq!(evidence["mcp"]["mcpServers"]["engine"]["timeout"], 10000);
+                            assert_eq!(
+                                evidence["mcp"]["mcpServers"]["controller"]["timeout"],
+                                10000
+                            );
                             assert_eq!(evidence["environment"]["MCP_TOOL_TIMEOUT"], "10000");
                             assert!(c.cwd.join("settings.json").exists());
                             assert!(c.cwd.join("mcp.json").exists());
@@ -1322,7 +1328,7 @@ async fn stdio_v2_defaults_and_invalid_configuration_remain_callable() {
             .envs(&c.env)
             .env("AGENT_ACCOUNT_SERVICES", "false")
             .env("AGENT_TURN_DEADLINE_SECONDS", "604800")
-            .env("CONDUIT_STATE_DIR", c.state_dir.as_ref().unwrap())
+            .env("CONDUIT_HOME", c.state_dir.as_ref().unwrap())
             .env(HOME_VARIABLE, parent.path().join("elsewhere"))
             .current_dir(&c.cwd)
             .kill_on_drop(true)
@@ -1381,20 +1387,20 @@ async fn stdio_v2_defaults_and_invalid_configuration_remain_callable() {
             "state-link" => {
                 let link = parent.path().join("state-link");
                 symlink(c.state_dir.as_ref().unwrap(), &link).unwrap();
-                command.env("CONDUIT_STATE_DIR", link);
+                command.env("CONDUIT_HOME", link);
                 String::new()
             }
             "state-unset" | "state-empty" => {
                 if case == "state-unset" {
-                    command.env_remove("CONDUIT_STATE_DIR");
+                    command.env_remove("CONDUIT_HOME");
                 } else {
-                    command.env("CONDUIT_STATE_DIR", "");
+                    command.env("CONDUIT_HOME", "");
                 }
-                format!("client home ({HOME_VARIABLE}): CONDUIT_STATE_DIR is unset")
+                format!("client home ({HOME_VARIABLE}): CONDUIT_HOME is unset")
             }
             "state-relative" => {
-                command.env("CONDUIT_STATE_DIR", "state");
-                format!("client home ({HOME_VARIABLE}): CONDUIT_STATE_DIR is not an absolute path")
+                command.env("CONDUIT_HOME", "state");
+                format!("client home ({HOME_VARIABLE}): CONDUIT_HOME is not an absolute path")
             }
             "v1" => {
                 command
@@ -1496,7 +1502,7 @@ async fn stdio_v2_defaults_and_invalid_configuration_remain_callable() {
                 if CLAUDE {
                     assert_eq!(evidence["environment"]["MCP_TOOL_TIMEOUT"], "604800000");
                     assert_eq!(
-                        evidence["mcp"]["mcpServers"]["engine"]["timeout"],
+                        evidence["mcp"]["mcpServers"]["controller"]["timeout"],
                         604800000
                     );
                 }
@@ -1540,7 +1546,7 @@ async fn new_conversation_shares_no_context_without_restart() {
         if version == "v2" {
             command
                 .env("AGENT_TURN_DEADLINE_SECONDS", "60")
-                .env("CONDUIT_STATE_DIR", c.state_dir.as_ref().unwrap());
+                .env("CONDUIT_HOME", c.state_dir.as_ref().unwrap());
         } else {
             command.env("AGENT_PEER_MESSAGING", "false");
         }
@@ -1767,7 +1773,7 @@ async fn v2_failed_turn_fields_reach_the_result() {
         if v2 {
             command
                 .env("AGENT_TURN_DEADLINE_SECONDS", "60")
-                .env("CONDUIT_STATE_DIR", c.state_dir.as_ref().unwrap());
+                .env("CONDUIT_HOME", c.state_dir.as_ref().unwrap());
         } else {
             command.env("AGENT_PEER_MESSAGING", "false");
         }
@@ -2151,7 +2157,7 @@ async fn v2_retire_error_paths_hold_no_canary() {
         let logout_exit = c.cwd.join("logout-exit");
         let logout_hang = c.cwd.join("logout-hang");
         let entries_with_login: &[_] = &["fixture-login"];
-        let unset = format!("client home ({HOME_VARIABLE}): CONDUIT_STATE_DIR is unset");
+        let unset = format!("client home ({HOME_VARIABLE}): CONDUIT_HOME is unset");
         let (expected, count, entries): (String, usize, &[_]) = match case {
             "no-client" => {
                 c.program = parent.path().join("missing-client");
@@ -2184,9 +2190,7 @@ async fn v2_retire_error_paths_hold_no_canary() {
                 )
             }
             "outside-link" => (
-                format!(
-                    "client home ({HOME_VARIABLE}): the home resolves outside CONDUIT_STATE_DIR"
-                ),
+                format!("client home ({HOME_VARIABLE}): the home resolves outside CONDUIT_HOME"),
                 0,
                 entries_with_login,
             ),
@@ -2291,7 +2295,7 @@ async fn v2_retire_tool_through_the_wrapper() {
             command.env("AGENT_DIRECTORY", &directory);
         }
         let mut child = command
-            .env("CONDUIT_STATE_DIR", state)
+            .env("CONDUIT_HOME", state)
             .env(HOME_VARIABLE, parent.path().join("elsewhere"))
             .current_dir(&c.cwd)
             .kill_on_drop(true)
@@ -2728,11 +2732,10 @@ async fn v2_account_hook_reports_no_account_without_a_chatgpt_email() {
 
 #[tokio::test]
 async fn v2_account_hook_error_paths_hold_no_canary() {
-    let unset = format!("client home ({HOME_VARIABLE}): CONDUIT_STATE_DIR is unset");
+    let unset = format!("client home ({HOME_VARIABLE}): CONDUIT_HOME is unset");
     let configuration_unset = format!("invalid configuration: {unset}");
     let dotenv = format!("client home ({HOME_VARIABLE}): {DOTENV_REFUSAL}");
-    let outside =
-        format!("client home ({HOME_VARIABLE}): the home resolves outside CONDUIT_STATE_DIR");
+    let outside = format!("client home ({HOME_VARIABLE}): the home resolves outside CONDUIT_HOME");
     for (case, changes, expected, reads) in [
         (
             "no-client",
@@ -3053,7 +3056,7 @@ async fn v2_account_and_sign_out_tools_through_the_wrapper() {
             plant_login(&home);
             command
                 .env("AGENT_TURN_DEADLINE_SECONDS", "60")
-                .env("CONDUIT_STATE_DIR", state)
+                .env("CONDUIT_HOME", state)
                 .env(HOME_VARIABLE, parent.path().join("elsewhere"));
         } else {
             command
@@ -3096,12 +3099,12 @@ async fn v2_account_and_sign_out_tools_through_the_wrapper() {
                 (
                     json!({"notify":true,"answer":chatgpt(json!(EXPECTED_ACCOUNT))}),
                     ACCOUNT_REPORTED,
-                    Some(json!({"account":EXPECTED_ACCOUNT})),
+                    Some(json!({"modelAccount":EXPECTED_ACCOUNT})),
                 ),
                 (
                     json!({"notify":true}),
                     NO_ACCOUNT,
-                    Some(json!({"account":null})),
+                    Some(json!({"modelAccount":null})),
                 ),
                 (
                     json!({"notify":true,"read":"error"}),
@@ -3162,23 +3165,17 @@ async fn v2_account_and_sign_out_tools_through_the_wrapper() {
 #[tokio::test]
 async fn v2_client_home_refusals_start_no_client() {
     for (case, cause) in [
-        ("unset", "CONDUIT_STATE_DIR is unset"),
-        ("missing", "CONDUIT_STATE_DIR is not an existing directory"),
+        ("unset", "CONDUIT_HOME is unset"),
+        ("missing", "CONDUIT_HOME is not an existing directory"),
         ("file", "the home is not a directory"),
-        (
-            "default-link",
-            "the home resolves outside CONDUIT_STATE_DIR",
-        ),
-        (
-            "outside-link",
-            "the home resolves outside CONDUIT_STATE_DIR",
-        ),
+        ("default-link", "the home resolves outside CONDUIT_HOME"),
+        ("outside-link", "the home resolves outside CONDUIT_HOME"),
         ("dangling-link", "the home is not a directory"),
         (
             "non-unicode",
             "the canonical home path is not valid Unicode",
         ),
-        ("replaced", "the home resolves outside CONDUIT_STATE_DIR"),
+        ("replaced", "the home resolves outside CONDUIT_HOME"),
         ("dotenv-file", DOTENV_REFUSAL),
         ("dotenv-link", DOTENV_REFUSAL),
     ] {
@@ -3283,7 +3280,7 @@ async fn v1_launch_environment_equals_0_1_1() {
         .args(["--client-program", env!("CARGO_BIN_EXE_scripted-client")])
         .env_clear()
         .envs(&expected)
-        .env("CONDUIT_STATE_DIR", state)
+        .env("CONDUIT_HOME", state)
         .env(HOME_VARIABLE, parent.path().join("elsewhere"))
         .env("ANTHROPIC_API_KEY", "synthetic-anthropic-key")
         .env("OPENAI_API_KEY", "synthetic-openai-key")
@@ -3698,7 +3695,7 @@ async fn v2_sign_in_hook_starts_the_browser_login() {
             .unwrap_err()
             .to_string();
         drop(listener);
-        assert!(refused.contains("PND-010"), "{refused}");
+        assert!(refused.contains("LGN-004"), "{refused}");
         let kept = poll_login(&mut session, &third, work).await.unwrap();
         assert_eq!(kept, SignIn::Text(LOGIN_ENDED.into()));
         eprintln!("an ended login kept its outcome through a refused sign-in");
@@ -3736,7 +3733,7 @@ async fn v2_sign_in_hook_refusals_hold_no_canary() {
     let _port = LOGIN_PORT.lock().await;
     let port = browser_login().ports[0];
     let port_error = format!(
-        "sign-in hook (browser): PND-010: the client cannot bind its login port {port} on this machine's loopback: it is in use or not available"
+        "sign-in hook (browser): LGN-004: the client cannot bind its login port {port} on this machine's loopback: it is in use or not available"
     );
     let dotenv = format!("client home (CODEX_HOME): {DOTENV_REFUSAL}");
     let deadline_text = "sign-in hook (browser): no login URL within 3 seconds";
@@ -3763,7 +3760,7 @@ async fn v2_sign_in_hook_refusals_hold_no_canary() {
         ("dotenv", &dotenv, 0),
         (
             "unset",
-            "client home (CODEX_HOME): CONDUIT_STATE_DIR is unset",
+            "client home (CODEX_HOME): CONDUIT_HOME is unset",
             0,
         ),
         ("retired", RETIRED_REFUSAL, 0),
@@ -3821,11 +3818,11 @@ async fn v2_sign_in_hook_refusals_hold_no_canary() {
         if matches!(case, "return" | "stale-state") {
             assert_eq!(error, expected, "{case}");
         } else {
-            assert!(error.contains("PND-010"), "{case}");
-            if expected.contains("PND-010") {
+            assert!(error.contains("LGN-004"), "{case}");
+            if expected.contains("LGN-004") {
                 assert_eq!(error, expected, "{case}");
             } else {
-                assert_eq!(error, format!("{expected} (PND-010)"), "{case}");
+                assert_eq!(error, format!("{expected} (LGN-004)"), "{case}");
             }
         }
         eprintln!("{case}: {error}");
@@ -3846,7 +3843,7 @@ async fn v2_sign_in_hook_refusals_hold_no_canary() {
 }
 
 #[test]
-fn v2_sign_in_login_limit_fits_the_engine_wait() {
+fn v2_sign_in_login_limit_fits_the_controller_wait() {
     assert!(LOGIN_LIMIT <= Duration::from_secs(600));
 }
 
@@ -3883,7 +3880,7 @@ async fn v2_sign_in_alone_adds_pnd_010_to_shared_refusals() {
         c.v2 = true;
         let expected = if refused_configuration {
             let error = format!(
-                "invalid configuration: client home ({HOME_VARIABLE}): CONDUIT_STATE_DIR is unset"
+                "invalid configuration: client home ({HOME_VARIABLE}): CONDUIT_HOME is unset"
             );
             c.state_dir = None;
             c.configuration_error = Some(error.clone());
@@ -3892,7 +3889,7 @@ async fn v2_sign_in_alone_adds_pnd_010_to_shared_refusals() {
             let outside = parent.path().join("outside");
             fs::create_dir(&outside).unwrap();
             symlink(&outside, c.state_dir.as_ref().unwrap().join(HOME_NAME)).unwrap();
-            format!("client home ({HOME_VARIABLE}): the home resolves outside CONDUIT_STATE_DIR")
+            format!("client home ({HOME_VARIABLE}): the home resolves outside CONDUIT_HOME")
         };
         let mut session = Session::new(c);
         let sign_in = session
@@ -3900,7 +3897,7 @@ async fn v2_sign_in_alone_adds_pnd_010_to_shared_refusals() {
             .await
             .unwrap_err()
             .to_string();
-        assert_eq!(sign_in, format!("{expected} (PND-010)"));
+        assert_eq!(sign_in, format!("{expected} (LGN-004)"));
         assert_eq!(session.account().await.unwrap_err().to_string(), expected);
 
         let error = session.turn("HOME").await.unwrap_err();
@@ -3909,7 +3906,7 @@ async fn v2_sign_in_alone_adds_pnd_010_to_shared_refusals() {
         } else {
             let failure = error.downcast_ref::<FailedTurn>().unwrap();
             assert_eq!(failure.cause, expected);
-            assert!(!error.to_string().contains("PND-010"));
+            assert!(!error.to_string().contains("LGN-004"));
         }
     }
 }
@@ -3950,7 +3947,7 @@ async fn v2_sign_in_tool_through_the_wrapper() {
             plant_login(&home);
             command
                 .env("AGENT_TURN_DEADLINE_SECONDS", "60")
-                .env("CONDUIT_STATE_DIR", state)
+                .env("CONDUIT_HOME", state)
                 .env(HOME_VARIABLE, parent.path().join("elsewhere"));
         } else {
             command.env("AGENT_PEER_MESSAGING", "false");
@@ -4009,13 +4006,13 @@ async fn v2_sign_in_tool_through_the_wrapper() {
             for (behavior, text) in [
                 (
                     "exit:3",
-                    "sign-in hook (browser): no login URL: client exit: status 3 (PND-010)"
+                    "sign-in hook (browser): no login URL: client exit: status 3 (LGN-004)"
                         .to_owned(),
                 ),
                 (
                     "canary-only",
                     format!(
-                        "sign-in hook (browser): no login URL within {} seconds (PND-010)",
+                        "sign-in hook (browser): no login URL within {} seconds (LGN-004)",
                         LOGIN_URL_DEADLINE.as_secs()
                     ),
                 ),
@@ -4316,7 +4313,7 @@ impl LoginTestWrapper {
                 c.timeout.as_secs().to_string(),
             )
             .envs(c.model.as_deref().map(|model| ("AGENT_MODEL", model)))
-            .env("CONDUIT_STATE_DIR", c.state_dir.as_ref().unwrap())
+            .env("CONDUIT_HOME", c.state_dir.as_ref().unwrap())
             .envs(directory.map(|dir| ("AGENT_LOGIN_DIRECTORY", dir)))
             .current_dir(&c.cwd)
             .kill_on_drop(true)
@@ -4503,7 +4500,10 @@ async fn login_resource_hooks_keep_their_own_home() {
     fs::write(home.join("auth.json"), []).unwrap();
     let connected = wrapper.call("account", json!({})).await;
     assert_eq!(connected["isError"], false);
-    assert_eq!(connected["structuredContent"]["account"], "fixture-account");
+    assert_eq!(
+        connected["structuredContent"]["modelAccount"],
+        "fixture-account"
+    );
     let reads = account_log(&c.cwd, "account-reads.jsonl");
     assert_eq!(reads.len(), 2);
     for read in reads {
@@ -4717,17 +4717,17 @@ async fn v3_lapsed_login_is_reported_as_the_resources() {
     for (cause, class) in [
         ("usage limit", "usage-limit"),
         ("401", "authentication"),
-        ("engine MCP server returned 401", "authentication"),
+        ("controller MCP server returned 401", "authentication"),
         (
-            "engine MCP server returned 401: missing credentials",
+            "controller MCP server returned 401: missing credentials",
             "authentication",
         ),
         (
-            "PREFIX:MCP server engine returned 401: missing credentials",
+            "PREFIX:MCP server controller returned 401: missing credentials",
             "authentication",
         ),
         (
-            "MCP client for 'engine' failed to start: 401 missing credentials",
+            "MCP client for 'controller' failed to start: 401 missing credentials",
             "authentication",
         ),
     ] {
@@ -5750,14 +5750,14 @@ async fn v5_history_write_and_read_refusals() {
     assert_eq!(refusal["isError"], true);
     assert_eq!(
         refusal["content"][0]["text"],
-        "history (history.jsonl): cannot keep this turn in CONDUIT_STATE_DIR; no client started, the conversation is unchanged; call again once it is writable"
+        "history (history.jsonl): cannot keep this turn in CONDUIT_HOME; no client started, the conversation is unchanged; call again once it is writable"
     );
     assert!(!c.cwd.join("client-started").exists());
     let refusal = wrapper.call("history", json!({})).await;
     assert_eq!(refusal["isError"], true);
     assert_eq!(
         refusal["content"][0]["text"],
-        "history (history.jsonl): cannot read the history in CONDUIT_STATE_DIR"
+        "history (history.jsonl): cannot read the history in CONDUIT_HOME"
     );
     fs::remove_dir(&file).unwrap();
     assert_eq!(wrapper.turn("first").await["isError"], false);
@@ -5888,7 +5888,7 @@ async fn v5_history_rejects_invalid_persisted_timestamps() {
         assert_eq!(reply["isError"], true, "history accepted {key}={timestamp}");
         assert_eq!(
             reply["content"][0]["text"],
-            "history (history.jsonl): cannot read the history in CONDUIT_STATE_DIR"
+            "history (history.jsonl): cannot read the history in CONDUIT_HOME"
         );
     }
     assert!(!c.cwd.join("client-started").exists());
@@ -5909,14 +5909,14 @@ async fn v5_history_names_invalid_file_and_its_remedy() {
         assert_eq!(launch["isError"], true);
         assert_eq!(
             launch["content"][0]["text"],
-            "history (history.jsonl): the history in CONDUIT_STATE_DIR is invalid; no client started, the conversation is unchanged; retire the Agent to remove it"
+            "history (history.jsonl): the history in CONDUIT_HOME is invalid; no client started, the conversation is unchanged; retire the Agent to remove it"
         );
         assert!(!c.cwd.join("client-started").exists());
         let page = wrapper.call("history", json!({})).await;
         assert_eq!(page["isError"], true);
         assert_eq!(
             page["content"][0]["text"],
-            "history (history.jsonl): the history in CONDUIT_STATE_DIR is invalid; retire the Agent to remove it"
+            "history (history.jsonl): the history in CONDUIT_HOME is invalid; retire the Agent to remove it"
         );
         assert_eq!(fs::read_to_string(&file).unwrap(), invalid);
     }
@@ -5981,7 +5981,7 @@ async fn v5_retire_removes_the_history() {
         if removal_fails {
             assert_eq!(
                 reply["content"][0]["text"],
-                "client stopped; history (history.jsonl): cannot remove the history in CONDUIT_STATE_DIR; the home was not emptied"
+                "client stopped; history (history.jsonl): cannot remove the history in CONDUIT_HOME; the home was not emptied"
             );
             assert!(home.join("fixture").is_file());
         } else {
@@ -6039,12 +6039,12 @@ async fn older_items_keep_no_history() {
 
 const LIMITS_MEMBER: &str = "io.github.shrav-k.conduit/limits";
 
-fn admission_levers() -> Value {
-    json!({"billing":"included", "paidUsage":"refuse", "whenUnknown":"refuse",
+fn guard_levers() -> Value {
+    json!({"billing":"included", "paidUsage":"refuse", "whenUnknown":"hold",
         "staleAfterMinutes":15, "windows":{"default":{"warnAt":80,"refuseAt":90}}})
 }
 
-fn admission_time(age: i64) -> String {
+fn guard_time(age: i64) -> String {
     let seconds = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap()
@@ -6063,32 +6063,27 @@ fn admission_time(age: i64) -> String {
     )
 }
 
-fn admission_answer(percent: u64) -> Value {
+fn guard_answer(percent: u64) -> Value {
     json!({"ordinaryUsageAllowed":true, "rateLimitsByLimitId":{"codex":{
         "primary":{"windowDurationMins":15,"usedPercent":percent,"resetsAt":null},
         "secondary":null, "credits":{"hasCredits":false,"unlimited":false},
         "spendControlReached":false}}})
 }
 
-fn admission_kept(age: i64) -> Value {
-    let time = admission_time(age);
+fn guard_kept(age: i64) -> Value {
+    let time = guard_time(age);
     json!({"state":"observed", "newest":{"observedAt":time,"usageAllowed":true},
         "signals":{"usageAllowed":{"value":true,"observedAt":time}},
         "windows":[{"id":"codex/codex/15m","windowMinutes":15,"usedPercent":50,
             "state":"allowed","resetsAt":null,"scope":null,"observedAt":time}]})
 }
 
-async fn admission_wrapper(c: &Config) -> LoginTestWrapper {
-    LoginTestWrapper::start_with_args(
-        c,
-        ["--login-resource", "--admission"],
-        None,
-        Some(&c.program),
-    )
-    .await
+async fn guard_wrapper(c: &Config) -> LoginTestWrapper {
+    LoginTestWrapper::start_with_args(c, ["--login-resource", "--guard"], None, Some(&c.program))
+        .await
 }
 
-async fn admission_call(
+async fn guard_call(
     wrapper: &mut LoginTestWrapper,
     levers: Value,
     limits: Value,
@@ -6096,25 +6091,25 @@ async fn admission_call(
 ) -> Value {
     wrapper
         .call(
-            "admission",
+            "guard",
             json!({"levers":levers,"limits":limits,"previous":previous}),
         )
         .await
 }
 
-fn admission_report(result: &Value) -> &Value {
+fn guard_report(result: &Value) -> &Value {
     assert_ne!(result["isError"], true);
-    let report = &result["structuredContent"]["admission"];
+    let report = &result["structuredContent"]["guard"];
     let keys: Vec<_> = report
         .as_object()
-        .expect("admission report")
+        .expect("guard report")
         .keys()
         .map(String::as_str)
         .collect();
     assert_eq!(
         keys,
         [
-            "admit",
+            "allow",
             "cannotTell",
             "lever",
             "lifts",
@@ -6127,9 +6122,9 @@ fn admission_report(result: &Value) -> &Value {
             "window"
         ]
     );
-    let admitted = report["admit"] == true;
-    assert_eq!(report["lifts"].is_null(), admitted);
-    if admitted {
+    let allowed = report["allow"] == true;
+    assert_eq!(report["lifts"].is_null(), allowed);
+    if allowed {
         assert!(
             ["within-levers", "warning", "cannot-tell"]
                 .contains(&report["reason"].as_str().unwrap())
@@ -6150,7 +6145,7 @@ fn admission_report(result: &Value) -> &Value {
     );
     let valid = report["validForSeconds"].as_u64().unwrap();
     if report["singleUse"] == true {
-        assert!(admitted);
+        assert!(allowed);
         assert_eq!(valid, 0);
     } else {
         assert!((1..=604800).contains(&valid));
@@ -6159,7 +6154,7 @@ fn admission_report(result: &Value) -> &Value {
 }
 
 #[tokio::test]
-async fn admission_hook_reads_the_documented_shape() {
+async fn guard_hook_reads_the_documented_shape() {
     let parent = tempfile::tempdir().unwrap();
     let mut c = config(parent.path(), false, false);
     c.env.insert(
@@ -6170,7 +6165,7 @@ async fn admission_hook_reads_the_documented_shape() {
         REVOKE_OVERRIDE_VARIABLE.into(),
         "https://template-revoke.invalid".into(),
     );
-    let mut wrapper = admission_wrapper(&c).await;
+    let mut wrapper = guard_wrapper(&c).await;
     let tools = wrapper.request("tools/list", json!({})).await;
     let mut names: Vec<_> = tools["result"]["tools"]
         .as_array()
@@ -6183,9 +6178,9 @@ async fn admission_hook_reads_the_documented_shape() {
         names,
         [
             "account",
-            "admission",
+            "guard",
             "retire",
-            "set-admission",
+            "set-guard",
             "sign-in",
             "sign-out"
         ]
@@ -6194,7 +6189,7 @@ async fn admission_hook_reads_the_documented_shape() {
     fs::create_dir_all(&home).unwrap();
     // An empty placeholder has no credential to read.
     fs::write(home.join("auth.json"), []).unwrap();
-    let mut documented = admission_answer(40);
+    let mut documented = guard_answer(40);
     documented["rateLimitsByLimitId"]["codex"]["credits"] =
         json!({"hasCredits":true,"unlimited":false,"balance":"fake-balance"});
     documented["rateLimitsByLimitId"]["codex_other"] = json!({
@@ -6210,7 +6205,7 @@ async fn admission_hook_reads_the_documented_shape() {
         documented[key] = json!(format!("fake-{key}"));
         documented["rateLimitsByLimitId"]["codex"][key] = json!(format!("fake-{key}"));
     }
-    let mut probed = admission_answer(0);
+    let mut probed = guard_answer(0);
     probed["rateLimitsByLimitId"]["codex"]["primary"]["windowDurationMins"] = json!(10080);
     for (answer, ids, possible) in [
         (
@@ -6225,14 +6220,14 @@ async fn admission_hook_reads_the_documented_shape() {
             json!({"answer":answer}).to_string(),
         )
         .unwrap();
-        let result = admission_call(
+        let result = guard_call(
             &mut wrapper,
-            admission_levers(),
+            guard_levers(),
             json!({"state":"unknown","windows":[]}),
             Value::Null,
         )
         .await;
-        let report = admission_report(&result);
+        let report = guard_report(&result);
         assert_eq!(report["reason"], "within-levers");
         assert_eq!(
             report["paidUsage"],
@@ -6299,18 +6294,18 @@ async fn admission_hook_reads_the_documented_shape() {
         fs::write(c.cwd.join("exec-version"), "unread-version").unwrap();
         fs::write(
             c.cwd.join("usage-limits.json"),
-            json!({"answer":admission_answer(0)}).to_string(),
+            json!({"answer":guard_answer(0)}).to_string(),
         )
         .unwrap();
-        let mut wrapper = admission_wrapper(&c).await;
-        let result = admission_call(
+        let mut wrapper = guard_wrapper(&c).await;
+        let result = guard_call(
             &mut wrapper,
-            admission_levers(),
+            guard_levers(),
             json!({"state":"unknown","windows":[]}),
             Value::Null,
         )
         .await;
-        let report = admission_report(&result);
+        let report = guard_report(&result);
         assert_eq!(
             report["reason"],
             if case == "cannot-start" {
@@ -6328,25 +6323,19 @@ async fn admission_hook_reads_the_documented_shape() {
 }
 
 #[tokio::test]
-async fn admission_hook_decides_on_kept_limits_without_reading() {
+async fn guard_hook_decides_on_kept_limits_without_reading() {
     let parent = tempfile::tempdir().unwrap();
     let c = config(parent.path(), false, false);
-    let mut wrapper = admission_wrapper(&c).await;
-    let result = admission_call(
-        &mut wrapper,
-        admission_levers(),
-        admission_kept(120),
-        Value::Null,
-    )
-    .await;
-    let report = admission_report(&result);
+    let mut wrapper = guard_wrapper(&c).await;
+    let result = guard_call(&mut wrapper, guard_levers(), guard_kept(120), Value::Null).await;
+    let report = guard_report(&result);
     assert_eq!(report["reason"], "within-levers");
     assert!([779, 780].contains(&report["validForSeconds"].as_u64().unwrap()));
     assert_eq!(report["source"], json!({"client":null,"method":"limits"}));
     assert!(result["_meta"].get(LIMITS_MEMBER).is_none());
     assert!(!c.cwd.join("version-invocations").exists());
     assert!(!c.cwd.join("rate-limit-read").exists());
-    let mut fractional = admission_kept(120);
+    let mut fractional = guard_kept(120);
     let stamp = fractional["newest"]["observedAt"]
         .as_str()
         .unwrap()
@@ -6354,20 +6343,20 @@ async fn admission_hook_decides_on_kept_limits_without_reading() {
     fractional["newest"]["observedAt"] = json!(stamp);
     fractional["signals"]["usageAllowed"]["observedAt"] = json!(stamp);
     fractional["windows"][0]["observedAt"] = json!(stamp);
-    let result = admission_call(&mut wrapper, admission_levers(), fractional, Value::Null).await;
-    assert_eq!(admission_report(&result)["observedAt"], stamp);
+    let result = guard_call(&mut wrapper, guard_levers(), fractional, Value::Null).await;
+    assert_eq!(guard_report(&result)["observedAt"], stamp);
     assert!(!c.cwd.join("version-invocations").exists());
     fs::write(
         c.cwd.join("usage-limits.json"),
-        json!({"answer":admission_answer(0)}).to_string(),
+        json!({"answer":guard_answer(0)}).to_string(),
     )
     .unwrap();
-    let mut stale_signal = admission_kept(120);
+    let mut stale_signal = guard_kept(120);
     stale_signal["newest"]["usageAllowed"] = Value::Null;
-    stale_signal["signals"]["usageAllowed"]["observedAt"] = json!(admission_time(960));
-    for limits in [stale_signal, admission_kept(960)] {
-        let result = admission_call(&mut wrapper, admission_levers(), limits, Value::Null).await;
-        assert_eq!(admission_report(&result)["reason"], "within-levers");
+    stale_signal["signals"]["usageAllowed"]["observedAt"] = json!(guard_time(960));
+    for limits in [stale_signal, guard_kept(960)] {
+        let result = guard_call(&mut wrapper, guard_levers(), limits, Value::Null).await;
+        assert_eq!(guard_report(&result)["reason"], "within-levers");
         assert!(result["_meta"][LIMITS_MEMBER].is_object());
     }
     assert_eq!(account_log(&c.cwd, "rate-limit-requests.jsonl").len(), 6);
@@ -6377,16 +6366,16 @@ async fn admission_hook_decides_on_kept_limits_without_reading() {
 }
 
 #[tokio::test]
-async fn admission_hook_kept_null_overrides_retained_usage() {
+async fn guard_hook_kept_null_overrides_retained_usage() {
     let parent = tempfile::tempdir().unwrap();
     let c = config(parent.path(), false, false);
-    let mut wrapper = admission_wrapper(&c).await;
+    let mut wrapper = guard_wrapper(&c).await;
     for case in ["within", "reached", "threshold", "paid-possible"] {
         for retained in [true, false] {
-            let mut limits = admission_kept(120);
-            limits["newest"] = json!({"observedAt":admission_time(1),"usageAllowed":null});
+            let mut limits = guard_kept(120);
+            limits["newest"] = json!({"observedAt":guard_time(1),"usageAllowed":null});
             limits["signals"]["usageAllowed"]["value"] = json!(retained);
-            let mut levers = admission_levers();
+            let mut levers = guard_levers();
             match case {
                 "reached" => {
                     limits["windows"][0]["usedPercent"] = json!(100);
@@ -6396,19 +6385,19 @@ async fn admission_hook_kept_null_overrides_retained_usage() {
                 "paid-possible" => {
                     levers["paidUsage"] = json!("refuse-if-possible");
                     limits["signals"]["paidUsage"]["possible"] =
-                        json!({"value":true,"observedAt":admission_time(120)});
+                        json!({"value":true,"observedAt":guard_time(120)});
                 }
                 _ => {}
             }
             let result =
-                admission_call(&mut wrapper, levers.clone(), limits.clone(), Value::Null).await;
-            let report = admission_report(&result);
-            assert_eq!(report["admit"], false, "{case}, retained {retained}");
+                guard_call(&mut wrapper, levers.clone(), limits.clone(), Value::Null).await;
+            let report = guard_report(&result);
+            assert_eq!(report["allow"], false, "{case}, retained {retained}");
             assert_eq!(report["reason"], "cannot-tell", "{case}");
             assert_eq!(report["cannotTell"], "not-reported");
             assert_eq!(
                 report["lever"],
-                json!({"pointer":"/admission/whenUnknown","value":"refuse"})
+                json!({"pointer":"/guard/whenUnknown","value":"hold"})
             );
             assert_eq!(
                 report["observedAt"],
@@ -6423,19 +6412,19 @@ async fn admission_hook_kept_null_overrides_retained_usage() {
 
             levers["whenUnknown"] = json!("one-trial");
             let result =
-                admission_call(&mut wrapper, levers.clone(), limits.clone(), Value::Null).await;
-            let trial = admission_report(&result);
+                guard_call(&mut wrapper, levers.clone(), limits.clone(), Value::Null).await;
+            let trial = guard_report(&result);
             assert_eq!(trial["reason"], "cannot-tell");
-            assert_eq!(trial["admit"], true);
+            assert_eq!(trial["allow"], true);
             assert_eq!(trial["singleUse"], true);
             assert_eq!(trial["validForSeconds"], 0);
             let result =
-                admission_call(&mut wrapper, levers.clone(), limits.clone(), trial.clone()).await;
-            assert_eq!(admission_report(&result)["admit"], false);
+                guard_call(&mut wrapper, levers.clone(), limits.clone(), trial.clone()).await;
+            assert_eq!(guard_report(&result)["allow"], false);
 
             levers["billing"] = json!("paid-from-first-token");
-            let result = admission_call(&mut wrapper, levers, limits, Value::Null).await;
-            let report = admission_report(&result);
+            let result = guard_call(&mut wrapper, levers, limits, Value::Null).await;
+            let report = guard_report(&result);
             assert_eq!(report["reason"], "paid-from-first-token");
             assert_eq!(report["source"], json!({"client":null,"method":"levers"}));
             assert!(report["observedAt"].is_null());
@@ -6449,10 +6438,10 @@ async fn admission_hook_kept_null_overrides_retained_usage() {
 }
 
 #[tokio::test]
-async fn admission_hook_follows_its_decision_order() {
+async fn guard_hook_follows_its_decision_order() {
     let parent = tempfile::tempdir().unwrap();
     let c = config(parent.path(), false, false);
-    let mut wrapper = admission_wrapper(&c).await;
+    let mut wrapper = guard_wrapper(&c).await;
     let unknown = json!({"state":"unknown","windows":[]});
     let mut previous = Value::Null;
     for case in [
@@ -6470,19 +6459,19 @@ async fn admission_hook_follows_its_decision_order() {
         "trial",
         "trial-again",
         "trial-new",
-        "admit",
+        "allow",
     ] {
-        let mut levers = admission_levers();
-        let mut answer = admission_answer(0);
+        let mut levers = guard_levers();
+        let mut answer = guard_answer(0);
         let limits = unknown.clone();
         let mut script = json!({});
-        let (reason, admit, pointer, value, window, cannot, lifts, valid, single) = match case {
+        let (reason, allow, pointer, value, window, cannot, lifts, valid, single) = match case {
             "billing" => {
                 levers["billing"] = json!("paid-from-first-token");
                 (
                     "paid-from-first-token",
                     false,
-                    "/admission/billing",
+                    "/guard/billing",
                     json!("paid-from-first-token"),
                     false,
                     None,
@@ -6497,7 +6486,7 @@ async fn admission_hook_follows_its_decision_order() {
                 (
                     "paid-possible",
                     false,
-                    "/admission/paidUsage",
+                    "/guard/paidUsage",
                     json!("refuse-if-possible"),
                     false,
                     None,
@@ -6522,7 +6511,7 @@ async fn admission_hook_follows_its_decision_order() {
                 (
                     "included-spent",
                     false,
-                    "/admission/paidUsage",
+                    "/guard/paidUsage",
                     json!("refuse"),
                     case == "reached",
                     None,
@@ -6536,7 +6525,7 @@ async fn admission_hook_follows_its_decision_order() {
                 )
             }
             "threshold" | "warning" | "prefix" => {
-                answer = admission_answer(92);
+                answer = guard_answer(92);
                 if case == "warning" {
                     levers["windows"]["codex/codex/15m"] = json!({"refuseAt":95});
                 }
@@ -6548,11 +6537,11 @@ async fn admission_hook_follows_its_decision_order() {
                     if warning { "warning" } else { "threshold" },
                     warning,
                     if warning {
-                        "/admission/windows/default/warnAt"
+                        "/guard/windows/default/warnAt"
                     } else if case == "prefix" {
-                        "/admission/windows/codex~1*/refuseAt"
+                        "/guard/windows/codex~1*/refuseAt"
                     } else {
-                        "/admission/windows/default/refuseAt"
+                        "/guard/windows/default/refuseAt"
                     },
                     json!(if warning {
                         80
@@ -6573,7 +6562,7 @@ async fn admission_hook_follows_its_decision_order() {
                 let mut cannot = "not-reported";
                 let mut valid = 900u64;
                 let mut single = false;
-                let mut admit = false;
+                let mut allow = false;
                 if case == "omitted" {
                     answer["ordinaryUsageAllowed"] = json!(true);
                     answer["rateLimitsByLimitId"]["codex"]["primary"]["windowDurationMins"] =
@@ -6596,25 +6585,25 @@ async fn admission_hook_follows_its_decision_order() {
                             json!(120);
                     }
                     single = case != "trial-again";
-                    admit = single;
+                    allow = single;
                     if single {
                         valid = 0;
                     }
                 }
-                if case == "admit" {
-                    levers["whenUnknown"] = json!("admit");
+                if case == "allow" {
+                    levers["whenUnknown"] = json!("allow");
                     levers["paidUsage"] = json!("allow");
-                    admit = true;
+                    allow = true;
                     valid = 60;
                 }
                 (
                     "cannot-tell",
-                    admit,
-                    "/admission/whenUnknown",
+                    allow,
+                    "/guard/whenUnknown",
                     levers["whenUnknown"].clone(),
                     false,
                     Some(cannot),
-                    if admit { None } else { Some("newer-report") },
+                    if allow { None } else { Some("newer-report") },
                     valid,
                     single,
                 )
@@ -6622,10 +6611,10 @@ async fn admission_hook_follows_its_decision_order() {
         };
         script["answer"] = answer;
         fs::write(c.cwd.join("usage-limits.json"), script.to_string()).unwrap();
-        let result = admission_call(&mut wrapper, levers, limits, previous.clone()).await;
-        let report = admission_report(&result);
+        let result = guard_call(&mut wrapper, levers, limits, previous.clone()).await;
+        let report = guard_report(&result);
         assert_eq!(report["reason"], reason, "{case}");
-        assert_eq!(report["admit"], admit, "{case}");
+        assert_eq!(report["allow"], allow, "{case}");
         assert_eq!(
             report["lever"],
             json!({"pointer":pointer,"value":value}),
@@ -6672,8 +6661,8 @@ async fn admission_hook_follows_its_decision_order() {
         "reset-past",
         "eof",
     ] {
-        let mut levers = admission_levers();
-        let mut answer = admission_answer(0);
+        let mut levers = guard_levers();
+        let mut answer = guard_answer(0);
         let mut kept = unknown.clone();
         let mut script = json!({});
         let mut reason = "within-levers";
@@ -6681,17 +6670,17 @@ async fn admission_hook_follows_its_decision_order() {
         let mut lifts = Value::Null;
         match case {
             "null-overrides-spent" => {
-                answer = admission_answer(100);
+                answer = guard_answer(100);
                 answer["ordinaryUsageAllowed"] = Value::Null;
-                kept = admission_kept(120);
-                kept["newest"]["observedAt"] = json!(admission_time(960));
+                kept = guard_kept(120);
+                kept["newest"]["observedAt"] = json!(guard_time(960));
                 kept["signals"]["usageAllowed"]["value"] = json!(false);
                 reason = "cannot-tell";
                 cannot = json!("not-reported");
                 lifts = json!("newer-report");
             }
             "stale" => {
-                kept = admission_kept(960);
+                kept = guard_kept(960);
                 answer["ordinaryUsageAllowed"] = Value::Null;
                 reason = "cannot-tell";
                 cannot = json!("stale");
@@ -6737,7 +6726,7 @@ async fn admission_hook_follows_its_decision_order() {
                 lifts = json!("newer-report");
             }
             "reached-no-reset" => {
-                answer = admission_answer(100);
+                answer = guard_answer(100);
                 reason = "included-spent";
                 lifts = json!("newer-report");
             }
@@ -6748,7 +6737,7 @@ async fn admission_hook_follows_its_decision_order() {
                 lifts = json!("newer-report");
             }
             _ => {
-                answer = admission_answer(92);
+                answer = guard_answer(92);
                 reason = "threshold";
                 lifts = json!("at-time");
                 let unix = std::time::SystemTime::now()
@@ -6776,8 +6765,8 @@ async fn admission_hook_follows_its_decision_order() {
         }
         script["answer"] = answer;
         fs::write(c.cwd.join("usage-limits.json"), script.to_string()).unwrap();
-        let result = admission_call(&mut wrapper, levers, kept, Value::Null).await;
-        let report = admission_report(&result);
+        let result = guard_call(&mut wrapper, levers, kept, Value::Null).await;
+        let report = guard_report(&result);
         assert_eq!(report["reason"], reason, "{case}");
         assert_eq!(report["cannotTell"], cannot, "{case}");
         assert_eq!(report["lifts"], lifts, "{case}");
@@ -6800,7 +6789,7 @@ async fn admission_hook_follows_its_decision_order() {
             }
             "two-segment" => assert_eq!(
                 report["lever"]["pointer"],
-                "/admission/windows/codex~1codex~1*/refuseAt"
+                "/guard/windows/codex~1codex~1*/refuseAt"
             ),
             "reset-cap" => assert_eq!(report["validForSeconds"], 604800),
             "reset-past" => assert_eq!(report["validForSeconds"], 1),
@@ -6817,7 +6806,7 @@ async fn admission_hook_follows_its_decision_order() {
 }
 
 #[tokio::test]
-async fn admission_read_times_out_and_stops_its_client() {
+async fn guard_read_times_out_and_stops_its_client() {
     let parent = tempfile::tempdir().unwrap();
     let mut c = config(parent.path(), false, false);
     c.v2 = true;
@@ -6825,20 +6814,21 @@ async fn admission_read_times_out_and_stops_its_client() {
     prepare(&c).unwrap();
     fs::write(
         c.cwd.join("usage-limits.json"),
-        json!({"answer":admission_answer(0),"delayMillis":2000}).to_string(),
+        json!({"answer":guard_answer(0),"delayMillis":2000}).to_string(),
     )
     .unwrap();
     let mut session = Session::new(c.clone());
-    let admission = session.enable_admission();
-    let arguments = json!({"levers":admission_levers(),"limits":{"state":"unknown","windows":[]},"previous":null});
+    let guard = session.enable_guard();
+    let arguments =
+        json!({"levers":guard_levers(),"limits":{"state":"unknown","windows":[]},"previous":null});
     let result = tokio::time::timeout(
         Duration::from_secs(60),
-        admission.ask_within(arguments.as_object().unwrap(), Duration::from_millis(500)),
+        guard.ask_within(arguments.as_object().unwrap(), Duration::from_millis(500)),
     )
     .await
     .unwrap()
     .unwrap();
-    let report = admission_report(&result);
+    let report = guard_report(&result);
     assert_eq!(report["cannotTell"], "read-timed-out");
     assert_eq!(report["validForSeconds"], 60);
     assert_eq!(report["lifts"], "newer-report");
@@ -6852,7 +6842,7 @@ async fn admission_read_times_out_and_stops_its_client() {
         .await
         .unwrap()
         .unwrap();
-    let reader = retired.enable_admission();
+    let reader = retired.enable_guard();
     let error = tokio::time::timeout(
         Duration::from_secs(60),
         reader.ask(arguments.as_object().unwrap()),
@@ -6864,61 +6854,57 @@ async fn admission_read_times_out_and_stops_its_client() {
 }
 
 #[tokio::test]
-async fn set_admission_keeps_nothing_and_starts_nothing() {
+async fn set_guard_keeps_nothing_and_starts_nothing() {
     let parent = tempfile::tempdir().unwrap();
     let c = config(parent.path(), false, false);
-    let mut wrapper = admission_wrapper(&c).await;
+    let mut wrapper = guard_wrapper(&c).await;
     let home = c.state_dir.as_ref().unwrap().join("codex-home");
     fs::create_dir_all(&home).unwrap();
     let before = entry_names(&home);
-    let mut levers = admission_levers();
+    let mut levers = guard_levers();
     levers["billing"] = json!("paid-from-first-token");
     let result = wrapper
         .call(
-            "set-admission",
+            "set-guard",
             json!({"levers":levers,"revision":"fixture-revision"}),
         )
         .await;
     assert_ne!(result["isError"], true);
     assert_eq!(
         result["content"][0]["text"],
-        "admission levers accepted: the engine stores them, and the login's next admission ask reads them"
+        "guard levers accepted: the controller stores them, and the login's next guard ask reads them"
     );
     assert_eq!(entry_names(&home), before);
     assert!(!c.cwd.join("version-invocations").exists());
     assert!(!c.cwd.join("rate-limit-read").exists());
-    let result = admission_call(
-        &mut wrapper,
-        admission_levers(),
-        admission_kept(120),
-        Value::Null,
-    )
-    .await;
-    assert_eq!(admission_report(&result)["reason"], "within-levers");
-    let extra = wrapper.request("tools/call",json!({"name":"set-admission","arguments":{"revision":"fixture-revision","extra":true}})).await;
+    let result = guard_call(&mut wrapper, guard_levers(), guard_kept(120), Value::Null).await;
+    assert_eq!(guard_report(&result)["reason"], "within-levers");
+    let extra = wrapper
+        .request(
+            "tools/call",
+            json!({"name":"set-guard","arguments":{"revision":"fixture-revision","extra":true}}),
+        )
+        .await;
     assert_eq!(extra["error"]["code"], -32602);
     let omitted = wrapper
-        .call("set-admission", json!({"revision":"fixture-revision"}))
+        .call("set-guard", json!({"revision":"fixture-revision"}))
         .await;
     assert_ne!(omitted["isError"], true);
     let invalid = wrapper
-        .call(
-            "admission",
-            json!({"levers":{},"limits":{},"previous":null}),
-        )
+        .call("guard", json!({"levers":{},"limits":{},"previous":null}))
         .await;
     assert_eq!(invalid["isError"], true);
     assert!(invalid.get("structuredContent").is_none());
     fs::write(
         c.cwd.join("usage-limits.json"),
-        json!({"answer":admission_answer(0),"delayMillis":2000}).to_string(),
+        json!({"answer":guard_answer(0),"delayMillis":2000}).to_string(),
     )
     .unwrap();
     let ask = wrapper
         .begin_request(
             "tools/call",
-            json!({"name":"admission","arguments":{
-        "levers":admission_levers(),"limits":{"state":"unknown","windows":[]},"previous":null}}),
+            json!({"name":"guard","arguments":{
+        "levers":guard_levers(),"limits":{"state":"unknown","windows":[]},"previous":null}}),
         )
         .await;
     tokio::time::timeout(Duration::from_secs(60), async {
@@ -6931,18 +6917,15 @@ async fn set_admission_keeps_nothing_and_starts_nothing() {
     let control = tokio::time::timeout(
         Duration::from_millis(500),
         wrapper.call(
-            "set-admission",
-            json!({"levers":admission_levers(),"revision":"fixture-revision"}),
+            "set-guard",
+            json!({"levers":guard_levers(),"revision":"fixture-revision"}),
         ),
     )
     .await
     .expect("control waited for the hook");
     assert_ne!(control["isError"], true);
     let reply = wrapper.reply_to(ask).await;
-    assert_eq!(
-        admission_report(&reply["result"])["reason"],
-        "within-levers"
-    );
+    assert_eq!(guard_report(&reply["result"])["reason"], "within-levers");
     tokio::time::timeout(Duration::from_secs(60), wrapper.close())
         .await
         .unwrap();

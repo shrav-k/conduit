@@ -1,8 +1,0 @@
-name: provider-keychain
-kind: package
-owner: packages
-status: partial
-provides:
-- example.org/conduit/provider-keychain
-dependsOn:
-- core-package

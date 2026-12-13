@@ -5,7 +5,7 @@
     "language"
   ],
   "promises": [
-    "PLC-007",
+    "MCH-004",
     "PKG-019"
   ],
   "profile": "first-build",
@@ -195,7 +195,7 @@
           "reason": "invalid",
           "diagnostics": [
             {
-              "ruleId": "PLC-007",
+              "ruleId": "MCH-004",
               "level": "error",
               "message": {
                 "text": "service: server lists platforms darwin/arm64, linux/arm64; node local is linux/amd64"
@@ -205,7 +205,7 @@
         },
         "external_intents": [],
         "required_promises": [
-          "PLC-007",
+          "MCH-004",
           "SUB-003"
         ],
         "stateUnchanged": true,

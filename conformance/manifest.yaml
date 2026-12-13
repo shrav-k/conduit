@@ -89,7 +89,7 @@
       ]
     },
     {
-      "promise": "PRV-014",
+      "promise": "MCH-021",
       "vectors": [
         "first-start",
         "s1-whole"
@@ -188,7 +188,7 @@
     {
       "promise": "OBJ-011",
       "vectors": [],
-      "reason": "The continuous trace retains identities and instance definitions through close/replacement, but has no dedicated forbidden name/instance-edit case. Add one in the I2-09 coverage follow-up."
+      "reason": "The continuous trace retains identities and object definitions through close/replacement, but has no dedicated forbidden name/object-edit case. Add one in the I2-09 coverage follow-up."
     },
     {
       "promise": "OBJ-012",
@@ -274,12 +274,12 @@
       ]
     },
     {
-      "promise": "INS-001",
+      "promise": "TPL-101",
       "vectors": [],
       "reason": "Strict-loader document/reader acceptance and rejection are workspace tests, including spec/schemas/examples; not yet ported individually to a portable case for this promise. Coverage debt recorded in I2-09, not whole-promise conformance."
     },
     {
-      "promise": "INS-002",
+      "promise": "TPL-102",
       "vectors": [
         "packages-from-needs-template",
         "registration-template-missing",
@@ -289,14 +289,14 @@
       ]
     },
     {
-      "promise": "INS-003",
+      "promise": "TPL-103",
       "vectors": [
         "registration-arguments-unknown",
         "registration-requirement-unknown"
       ]
     },
     {
-      "promise": "INS-004",
+      "promise": "TPL-104",
       "vectors": [
         "registration-arguments-required",
         "registration-s1-atomic-rejection",
@@ -305,7 +305,7 @@
       ]
     },
     {
-      "promise": "INS-005",
+      "promise": "TPL-105",
       "vectors": [
         "registration-arguments-null",
         "registration-arguments-invalid",
@@ -313,7 +313,7 @@
       ]
     },
     {
-      "promise": "INS-006",
+      "promise": "TPL-106",
       "vectors": [
         "registration-arguments-relative",
         "registration-argument-overrides",
@@ -323,40 +323,40 @@
       ]
     },
     {
-      "promise": "INS-007",
+      "promise": "TPL-107",
       "vectors": [
         "registration-arguments-default",
         "registration-argument-map-default"
       ]
     },
     {
-      "promise": "INS-008",
+      "promise": "TPL-108",
       "vectors": [
         "registration-arguments-optional",
         "registration-type-default"
       ]
     },
     {
-      "promise": "INS-009",
+      "promise": "TPL-109",
       "vectors": [
         "registration-arguments-null",
         "registration-frozen-template"
       ]
     },
     {
-      "promise": "INS-010",
+      "promise": "TPL-110",
       "vectors": [
         "registration-destination-overlap"
       ]
     },
     {
-      "promise": "INS-011",
+      "promise": "TPL-111",
       "vectors": [
         "registration-destination-parent"
       ]
     },
     {
-      "promise": "INS-012",
+      "promise": "TPL-112",
       "vectors": [
         "registration-config-standard-defaults",
         "registration-operations-input-accepted",
@@ -364,7 +364,7 @@
       ]
     },
     {
-      "promise": "INS-013",
+      "promise": "TPL-113",
       "vectors": [
         "registration-s1",
         "registration-s1-reverse",
@@ -373,13 +373,13 @@
       ]
     },
     {
-      "promise": "INS-014",
+      "promise": "TPL-114",
       "vectors": [
         "registration-config-invalid"
       ]
     },
     {
-      "promise": "INS-016",
+      "promise": "TPL-116",
       "vectors": [
         "registration-s1",
         "registration-s1-reverse",
@@ -394,18 +394,18 @@
       ]
     },
     {
-      "promise": "INS-017",
+      "promise": "TPL-117",
       "vectors": [],
       "reason": "registration-s1-orders compares file/document permutations, not separate equal instantiations with generated identities projected out. That distinct comparison remains coverage debt."
     },
     {
-      "promise": "INS-018",
+      "promise": "TPL-118",
       "vectors": [
         "registration-arguments-relative"
       ]
     },
     {
-      "promise": "INS-019",
+      "promise": "TPL-119",
       "vectors": [
         "registration-arguments-default",
         "registration-arguments-optional",
@@ -415,7 +415,7 @@
       ]
     },
     {
-      "promise": "INS-020",
+      "promise": "TPL-120",
       "vectors": [
         "registration-frozen-template",
         "setup-restore-current-template",
@@ -426,25 +426,25 @@
       "reason": ""
     },
     {
-      "promise": "INS-021",
+      "promise": "TPL-121",
       "vectors": [],
       "reason": "Strict-loader document/reader acceptance and rejection are workspace tests, including spec/schemas/examples; not yet ported individually to a portable case for this promise. Coverage debt recorded in I2-09, not whole-promise conformance."
     },
     {
-      "promise": "INS-023",
+      "promise": "TPL-123",
       "vectors": [
         "registration-operations-input-accepted",
         "registration-operations-input-rejected"
       ]
     },
     {
-      "promise": "INS-024",
+      "promise": "TPL-124",
       "vectors": [
         "registration-arguments-default"
       ]
     },
     {
-      "promise": "INS-025",
+      "promise": "TPL-125",
       "vectors": [
         "registration-template-project-local",
         "registration-template-kind-name"
@@ -465,7 +465,7 @@
     {
       "promise": "TPL-003",
       "vectors": [
-        "registration-implementation-engine"
+        "registration-implementation-controller"
       ]
     },
     {
@@ -760,7 +760,7 @@
         "registration-config-invalid",
         "registration-implementation-missing",
         "registration-implementation-wrong-operation",
-        "registration-implementation-engine",
+        "registration-implementation-controller",
         "registration-implementation-two-runs",
         "registration-type-family",
         "registration-owner-retired",
@@ -1115,7 +1115,7 @@
     {
       "promise": "PKG-019",
       "vectors": [],
-      "reason": "S1 asserts the selected item and plain operation mapping, but not every malformed implements/binding combination. Add a dedicated complete admission pair in the coverage follow-up."
+      "reason": "S1 asserts the selected item and plain operation mapping, but not every malformed implements/binding combination. Add a dedicated complete guard pair in the coverage follow-up."
     },
     {
       "promise": "PKG-020",
@@ -1162,7 +1162,7 @@
       "vectors": [
         "archives-wrong-address",
         "archives-wrong-version",
-        "archives-instance",
+        "archives-object",
         "archives-traversal",
         "archives-absolute",
         "archives-link-escape",
@@ -1244,9 +1244,9 @@
       "promise": "PKG-029",
       "vectors": [
         "archives-template-contract-holder",
-        "archives-instance-contract-holder",
+        "archives-object-contract-holder",
         "archives-template-implementation-holder",
-        "archives-instance-implementation-holder",
+        "archives-object-implementation-holder",
         "archives-registered-project-holder"
       ]
     },
@@ -1307,13 +1307,13 @@
     {
       "promise": "MAN-011",
       "vectors": [
-        "packages-snapshot-instance",
+        "packages-snapshot-object",
         "archives-dot-entry",
         "archives-nested-document",
         "archives-symlink",
         "archives-hardlink",
         "archives-program",
-        "archives-instance",
+        "archives-object",
         "archives-s1",
         "archives-manifest-file-parent",
         "archives-manifest-missing-parent",
@@ -1326,7 +1326,7 @@
     {
       "promise": "MAN-012",
       "vectors": [],
-      "reason": "S1 selects the built-in engine item; no portable vector independently contrasts it with a user item trying to supply engine command/package/remote/supports fields. Add that boundary."
+      "reason": "S1 selects the built-in controller item; no portable vector independently contrasts it with a user item trying to supply controller command/package/remote/supports fields. Add that boundary."
     },
     {
       "promise": "MAN-013",
@@ -1364,9 +1364,9 @@
       "vectors": [
         "packages-project-installed-address",
         "archives-template-contract-holder",
-        "archives-instance-contract-holder",
+        "archives-object-contract-holder",
         "archives-template-implementation-holder",
-        "archives-instance-implementation-holder",
+        "archives-object-implementation-holder",
         "archives-registered-project-holder"
       ]
     },
@@ -1406,7 +1406,7 @@
       ]
     },
     {
-      "promise": "PLC-001",
+      "promise": "MCH-001",
       "vectors": [
         "registration-s1",
         "registration-s1-reverse",
@@ -1426,9 +1426,9 @@
       ]
     },
     {
-      "promise": "PLC-009",
+      "promise": "MCH-005",
       "vectors": [],
-      "reason": "No relocation operation or template variant attempts to move an existing instance in these vectors. Add a frozen-placement mutation case before claiming this negative boundary."
+      "reason": "No relocation operation or template variant attempts to move an existing object in these vectors. Add a frozen-placement mutation case before claiming this negative boundary."
     },
     {
       "promise": "PLC-012",
@@ -1441,7 +1441,7 @@
       "reason": "S1 has no placement-node Conduit, but no portable case isolates that absence as its subject. Add an explicit placement authority assertion."
     },
     {
-      "promise": "PLC-020",
+      "promise": "MCH-010",
       "vectors": [],
       "reason": "S1 retains absolute root strings; actual interpretation on the node is implementation work. Increment 3 must qualify the unchanged filesystem server and its MCP Roots behavior."
     },
@@ -1595,12 +1595,12 @@
       ]
     },
     {
-      "promise": "TPL-008",
+      "promise": "LIF-042",
       "vectors": [],
       "reason": "Setup parent/child invocation correlation is shown by setup-base; retirement is not supported through the general dispatcher. Full setup/retirement coverage awaits that implementation."
     },
     {
-      "promise": "TPL-009",
+      "promise": "LIF-043",
       "vectors": [
         "change-retirement-hook-failed",
         "change-retirement-hook-failed-remote"
@@ -1608,7 +1608,7 @@
       "reason": ""
     },
     {
-      "promise": "TPL-012",
+      "promise": "LIF-044",
       "vectors": [
         "setup-base",
         "setup-sender",
@@ -1624,27 +1624,27 @@
         "setup-pool-entry",
         "setup-cancel",
         "setup-run-partial",
-        "setup-run-connections",
+        "setup-run-channels",
         "setup-review-hook-refused",
         "setup-review-hook-refused-no-effect",
         "setup-review-hook-unavailable",
         "setup-review-hook-unavailable-no-effect",
         "setup-review-pool-cancel",
         "setup-review-retire-before-run",
-        "setup-review-retire-connection-succeeded",
-        "setup-review-retire-connection-unknown",
+        "setup-review-retire-channel-succeeded",
+        "setup-review-retire-channel-unknown",
         "setup-review-retire-run-succeeded",
         "setup-review-retire-run-unknown",
         "s1-whole"
       ]
     },
     {
-      "promise": "TPL-017",
+      "promise": "LIF-045",
       "vectors": [
         "setup-hook-succeeded",
         "setup-hook-failed",
         "setup-hook-unknown",
-        "setup-run-connections"
+        "setup-run-channels"
       ]
     },
     {
@@ -1688,8 +1688,8 @@
     {
       "promise": "LIF-006",
       "vectors": [
-        "setup-review-retire-connection-succeeded",
-        "setup-review-retire-connection-unknown",
+        "setup-review-retire-channel-succeeded",
+        "setup-review-retire-channel-unknown",
         "setup-review-retire-run-succeeded",
         "setup-review-retire-run-unknown"
       ]
@@ -1700,19 +1700,6 @@
         "setup-restore",
         "s1-whole"
       ]
-    },
-    {
-      "promise": "LIF-009",
-      "vectors": [
-        "setup-restore",
-        "setup-restore-current-template",
-        "setup-restore-missing-template",
-        "setup-restore-retired-target",
-        "setup-review-replacement-reference",
-        "s1-whole",
-        "change-t4"
-      ],
-      "reason": ""
     },
     {
       "promise": "LIF-012",
@@ -1765,12 +1752,6 @@
       ]
     },
     {
-      "promise": "LIF-029",
-      "vectors": [
-        "setup-restore"
-      ]
-    },
-    {
       "promise": "LIF-031",
       "vectors": [
         "records-expected-id"
@@ -1792,13 +1773,7 @@
       "reason": ""
     },
     {
-      "promise": "LIF-037",
-      "vectors": [
-        "records-expected-id"
-      ]
-    },
-    {
-      "promise": "PRV-003",
+      "promise": "MCH-020",
       "vectors": [
         "setup-run-unknown",
         "setup-run-failed",
@@ -1806,13 +1781,13 @@
       ]
     },
     {
-      "promise": "PRV-005",
+      "promise": "IFC-055",
       "vectors": [
         "setup-review-provider-records"
       ]
     },
     {
-      "promise": "PRV-007",
+      "promise": "INST-001",
       "vectors": [
         "setup-base",
         "setup-run-unknown",
@@ -1820,14 +1795,14 @@
         "setup-run-unknown-run",
         "setup-pool-entry",
         "setup-run-partial",
-        "setup-run-connections",
+        "setup-run-channels",
         "setup-review-relative-provider",
         "setup-review-retire-before-run",
         "s1-whole"
       ]
     },
     {
-      "promise": "PRV-008",
+      "promise": "INST-002",
       "vectors": [
         "change-retirement-hook-failed"
       ],
@@ -1844,13 +1819,13 @@
       ]
     },
     {
-      "promise": "PRV-022",
+      "promise": "IFC-057",
       "vectors": [
         "s1-whole"
       ]
     },
     {
-      "promise": "PRV-024",
+      "promise": "IFC-058",
       "vectors": [],
       "reason": "Identity intents carry only materialization requirements; no credential bytes enter this core. Increment 3 must show credential material never reaches diagnostics, records or public results."
     },
@@ -2007,9 +1982,9 @@
       ]
     },
     {
-      "promise": "ACC-027",
+      "promise": "INST-011",
       "vectors": [],
-      "reason": "Inspection reports mediated in the records implementation; real routes around the engine and runtime confinement have no core-only proof. Increment 3 must report mediated and inventory those routes."
+      "reason": "Inspection reports mediated in the records implementation; real routes around the controller and runtime confinement have no core-only proof. Increment 3 must report mediated and inventory those routes."
     },
     {
       "promise": "ACC-029",
@@ -2418,7 +2393,7 @@
         "setup-hook-unknown",
         "setup-pool-entry",
         "setup-run-partial",
-        "setup-run-connections",
+        "setup-run-channels",
         "setup-review-dependencies-failed",
         "setup-review-dependencies-succeeded",
         "setup-review-hook-refused",
@@ -2428,8 +2403,8 @@
         "setup-review-pool-cancel",
         "setup-review-relative-provider",
         "setup-review-retire-before-run",
-        "setup-review-retire-connection-succeeded",
-        "setup-review-retire-connection-unknown",
+        "setup-review-retire-channel-succeeded",
+        "setup-review-retire-channel-unknown",
         "setup-review-retire-run-succeeded",
         "setup-review-retire-run-unknown",
         "change-retirement-hook-failed",
@@ -2810,7 +2785,7 @@
       "vectors": [
         "sectioned-definition-forms",
         "sectioned-inline-equivalence",
-        "sectioned-instance-metadata",
+        "sectioned-object-metadata",
         "sectioned-pool-inline",
         "sectioned-reference-forms",
         "sectioned-resource-owner"

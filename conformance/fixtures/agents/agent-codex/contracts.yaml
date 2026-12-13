@@ -84,14 +84,14 @@ metadata:
     Runs an explicit native-client conversation in the directory that `directory` names, or in
     a private directory of the run's own when it is null. When the configuration names a directory,
     the client's own tools are on: shell, code execution, file edits and network, with the
-    client's sandbox and approval prompts off. On the engine's own runner, they run as the
-    engine's operating-system user and nothing confines them in v0. They reach every file,
+    client's sandbox and approval prompts off. On the controller's own runner, they run as the
+    controller's operating-system user and nothing confines them in v0. They reach every file,
     process, network address, credential and
-    signed-in account that user can reach: the engine's store, root's client token, this run's
+    signed-in account that user can reach: the controller's store, root's client token, this run's
     token, the user's git and cloud credentials, and the user's own client logins with their
     connectors and apps. That reach does not pass through Conduit: no Conduit grants, limits or
     records it (ruling 70). Under another runtime provider, these tools run on the machine of
-    the instance's node, as the operating-system user and with the limits that its contract
+    the object's node, as the operating-system user and with the limits that its contract
     states. The client's own browser, desktop-control, goal, image-generation,
     hook and plugin tools stay off, and so do its multi-agent features, although Codex
     still offers its collaboration tools. Apps follow accountServices, and so does hosted
@@ -100,7 +100,7 @@ metadata:
     directory null the client has codex.v1's tools and sandbox. Limits on this reach, such as
     allowed hosts or a read-only directory, will come from a confining runtime provider chosen
     with `runtime:` (ruling 75, B2). A turn longer than
-    turnDeadlineSeconds fails and ends the conversation, and the engine's call timeout
+    turnDeadlineSeconds fails and ends the conversation, and the controller's call timeout
     (`conduit serve --call-timeout-seconds`) must be longer. When the Agent is retired, its retire
     hook signs the client out of the login it keeps for this Agent's own home, wherever the client
     keeps that login for that directory, and then empties that home.
@@ -121,7 +121,7 @@ spec:
     additionalProperties: false
   toolsDirectory: {directory: /directory}
   signIn:
-    account: /account
+    modelAccount: /account
     logins:
     - name: browser
       return: redirect
@@ -137,14 +137,14 @@ spec:
   offers: ['#conversation.v1']
   requires:
   - 'github.com/shrav-k/conduit/core#sign-in-hook.v1'
-  - 'github.com/shrav-k/conduit/core#account-hook.v1'
+  - 'github.com/shrav-k/conduit/core#model-account-hook.v1'
   - 'github.com/shrav-k/conduit/core#sign-out-hook.v1'
   - 'github.com/shrav-k/conduit/core#retire-hook.v1'
   implementation:
     '#turn.v1': '#wrapper-v2'
     '#new-conversation.v1': '#wrapper-v2'
     'github.com/shrav-k/conduit/core#retire-hook.v1': '#wrapper-v2'
-    'github.com/shrav-k/conduit/core#account-hook.v1': '#wrapper-v2'
+    'github.com/shrav-k/conduit/core#model-account-hook.v1': '#wrapper-v2'
     'github.com/shrav-k/conduit/core#sign-out-hook.v1': '#wrapper-v2'
     'github.com/shrav-k/conduit/core#sign-in-hook.v1': '#wrapper-v2'
   records: {inputs: false, outputs: false}
@@ -215,7 +215,7 @@ spec:
     required: [account]
     additionalProperties: false
   signIn:
-    account: /account
+    modelAccount: /account
     logins:
     - name: browser
       return: redirect
@@ -230,12 +230,12 @@ spec:
       clientId: 'app_EMoamEEZ73f0CkXaXp7hrann'
   requires:
   - 'github.com/shrav-k/conduit/core#sign-in-hook.v1'
-  - 'github.com/shrav-k/conduit/core#account-hook.v1'
+  - 'github.com/shrav-k/conduit/core#model-account-hook.v1'
   - 'github.com/shrav-k/conduit/core#sign-out-hook.v1'
   - 'github.com/shrav-k/conduit/core#retire-hook.v1'
   implementation:
     'github.com/shrav-k/conduit/core#sign-in-hook.v1': '#login'
-    'github.com/shrav-k/conduit/core#account-hook.v1': '#login'
+    'github.com/shrav-k/conduit/core#model-account-hook.v1': '#login'
     'github.com/shrav-k/conduit/core#sign-out-hook.v1': '#login'
     'github.com/shrav-k/conduit/core#retire-hook.v1': '#login'
   records: {inputs: false, outputs: false}
@@ -248,21 +248,21 @@ metadata:
     Runs an explicit native-client conversation in the directory that `directory` names, or in
     a private directory of the run's own when it is null. When the configuration names a directory,
     the client's own tools are on: shell, code execution, file edits and network, with the
-    client's sandbox and approval prompts off. On the engine's own runner, they run as the
-    engine's operating-system user and nothing confines them in v0. They reach every file,
+    client's sandbox and approval prompts off. On the controller's own runner, they run as the
+    controller's operating-system user and nothing confines them in v0. They reach every file,
     process, network address, credential and
-    signed-in account that user can reach: the engine's store, root's client token, this run's
+    signed-in account that user can reach: the controller's store, root's client token, this run's
     token, the user's git and cloud credentials, and the user's own client logins with their
     connectors and apps. That reach does not pass through Conduit: no Conduit grants, limits or
-    records it (ruling 70). On the login Resource's node, the engine's own runner supplies
-    the Agent's state directory and the login Resource's directory (PRV-029).
+    records it (ruling 70). On the login Resource's node, the controller's own runner supplies
+    the Agent's state directory and the login Resource's directory (INST-009).
     The client's own browser, desktop-control, goal, image-generation,
     hook and plugin tools stay off, and so do its multi-agent features, although Codex
     still offers its collaboration tools. Apps follow accountServices, and so does hosted
     search when a directory is named. The shell can still reach the same services and the user's
     browser and desktop, so accountServices false shapes only the client's tool list. With
     directory null the client has codex.v1's tools and sandbox. A turn longer than
-    turnDeadlineSeconds fails and ends the conversation, and the engine's call timeout
+    turnDeadlineSeconds fails and ends the conversation, and the controller's call timeout
     (`conduit serve --call-timeout-seconds`) must be longer.
     Its login is its login Resource's, linked into the Agent's own state directory.
     The retire hook stops the client and empties the Agent's home without logging out.
@@ -300,21 +300,21 @@ metadata:
     Runs an explicit native-client conversation in the directory that `directory` names, or in
     a private directory of the run's own when it is null. When the configuration names a directory,
     the client's own tools are on: shell, code execution, file edits and network, with the
-    client's sandbox and approval prompts off. On the engine's own runner, they run as the
-    engine's operating-system user and nothing confines them in v0. They reach every file,
+    client's sandbox and approval prompts off. On the controller's own runner, they run as the
+    controller's operating-system user and nothing confines them in v0. They reach every file,
     process, network address, credential and
-    signed-in account that user can reach: the engine's store, root's client token, this run's
+    signed-in account that user can reach: the controller's store, root's client token, this run's
     token, the user's git and cloud credentials, and the user's own client logins with their
     connectors and apps. That reach does not pass through Conduit: no Conduit grants, limits or
-    records it (ruling 70). On the login Resource's node, the engine's own runner supplies
-    the Agent's state directory and the login Resource's directory (PRV-029).
+    records it (ruling 70). On the login Resource's node, the controller's own runner supplies
+    the Agent's state directory and the login Resource's directory (INST-009).
     The client's own browser, desktop-control, goal, image-generation,
     hook and plugin tools stay off, and so do its multi-agent features, although Codex
     still offers its collaboration tools. Apps follow accountServices, and so does hosted
     search when a directory is named. The shell can still reach the same services and the user's
     browser and desktop, so accountServices false shapes only the client's tool list. With
     directory null the client has codex.v1's tools and sandbox. A turn longer than
-    turnDeadlineSeconds fails and ends the conversation, and the engine's call timeout
+    turnDeadlineSeconds fails and ends the conversation, and the controller's call timeout
     (`conduit serve --call-timeout-seconds`) must be longer.
     Its login is its login Resource's, linked into the Agent's own state directory.
     The retire hook stops the client and empties the Agent's home without logging out.
@@ -357,21 +357,21 @@ metadata:
     Runs an explicit native-client conversation in the directory that `directory` names, or in
     a private directory of the run's own when it is null. When the configuration names a directory,
     the client's own tools are on: shell, code execution, file edits and network, with the
-    client's sandbox and approval prompts off. On the engine's own runner, they run as the
-    engine's operating-system user and nothing confines them in v0. They reach every file,
+    client's sandbox and approval prompts off. On the controller's own runner, they run as the
+    controller's operating-system user and nothing confines them in v0. They reach every file,
     process, network address, credential and
-    signed-in account that user can reach: the engine's store, root's client token, this run's
+    signed-in account that user can reach: the controller's store, root's client token, this run's
     token, the user's git and cloud credentials, and the user's own client logins with their
     connectors and apps. That reach does not pass through Conduit: no Conduit grants, limits or
-    records it (ruling 70). On the login Resource's node, the engine's own runner supplies
-    the Agent's state directory and the login Resource's directory (PRV-029).
+    records it (ruling 70). On the login Resource's node, the controller's own runner supplies
+    the Agent's state directory and the login Resource's directory (INST-009).
     The client's own browser, desktop-control, goal, image-generation,
     hook and plugin tools stay off, and so do its multi-agent features, although Codex
     still offers its collaboration tools. Apps follow accountServices, and so does hosted
     search when a directory is named. The shell can still reach the same services and the user's
     browser and desktop, so accountServices false shapes only the client's tool list. With
     directory null the client has codex.v1's tools and sandbox. A turn longer than
-    turnDeadlineSeconds fails and ends the conversation, and the engine's call timeout
+    turnDeadlineSeconds fails and ends the conversation, and the controller's call timeout
     (`conduit serve --call-timeout-seconds`) must be longer.
     Its login is its login Resource's, linked into the Agent's own state directory.
     The wrapper keeps each turn's message, final text, invocation, caller and times, with
@@ -482,23 +482,23 @@ metadata:
   description: >-
     Keeps one account's Codex login on one machine in the Resource's state directory, for
     its Agents on any plan. Only the Resource's own hooks sign it in and out.
-    Its admission hook answers from the login's kept limits, or reads the account's usage
+    Its guard hook answers from the login's kept limits, or reads the account's usage
     through the client with refresh blocked when they are older than staleAfterMinutes.
     No lever is an amount. Only an Interface's client tunes the levers, never an Agent
     (DEC-119). No Agent Type of this release lists this Type, so no Agent of it can name
-    such a login (CTR-015).
+    such a login (LGN-002).
 spec:
   family: Resource
   schema:
     type: object
     properties:
       account: {type: string}
-      admission:
+      guard:
         type: object
         properties:
           billing: {enum: [included, paid-from-first-token]}
           paidUsage: {enum: [allow, refuse, refuse-if-possible]}
-          whenUnknown: {enum: [refuse, one-trial, admit]}
+          whenUnknown: {enum: [hold, one-trial, allow]}
           staleAfterMinutes: {type: integer, minimum: 1, maximum: 1440}
           windows:
             type: object
@@ -515,18 +515,18 @@ spec:
         additionalProperties: false
         if:
           properties:
-            whenUnknown: {const: admit}
+            whenUnknown: {const: allow}
           required: [whenUnknown]
         then:
           properties:
             paidUsage: {enum: [allow]}
-    required: [account, admission]
+    required: [account, guard]
     additionalProperties: false
-  admission: {levers: /admission, control: '#set-admission.v1'}
-  controls: ['#set-admission.v1']
-  offers: ['#login-admission.v1']
+  guard: {levers: /guard, control: '#set-guard.v1'}
+  controls: ['#set-guard.v1']
+  offers: ['#login-guard.v1']
   signIn:
-    account: /account
+    modelAccount: /account
     logins:
     - name: browser
       return: redirect
@@ -541,28 +541,28 @@ spec:
       clientId: 'app_EMoamEEZ73f0CkXaXp7hrann'
   requires:
   - 'github.com/shrav-k/conduit/core#sign-in-hook.v1'
-  - 'github.com/shrav-k/conduit/core#account-hook.v1'
+  - 'github.com/shrav-k/conduit/core#model-account-hook.v1'
   - 'github.com/shrav-k/conduit/core#sign-out-hook.v1'
   - 'github.com/shrav-k/conduit/core#retire-hook.v1'
-  - 'github.com/shrav-k/conduit/core#admission-hook.v1'
+  - 'github.com/shrav-k/conduit/core#guard-hook.v1'
   implementation:
     'github.com/shrav-k/conduit/core#sign-in-hook.v1': '#login-v2'
-    'github.com/shrav-k/conduit/core#account-hook.v1': '#login-v2'
+    'github.com/shrav-k/conduit/core#model-account-hook.v1': '#login-v2'
     'github.com/shrav-k/conduit/core#sign-out-hook.v1': '#login-v2'
     'github.com/shrav-k/conduit/core#retire-hook.v1': '#login-v2'
-    'github.com/shrav-k/conduit/core#admission-hook.v1': '#login-v2'
-    '#set-admission.v1': '#login-v2'
+    'github.com/shrav-k/conduit/core#guard-hook.v1': '#login-v2'
+    '#set-guard.v1': '#login-v2'
   records: {inputs: false, outputs: false}
 ---
 apiVersion: github.com/shrav-k/conduit/v0
 kind: Operation
 metadata:
-  name: set-admission.v1
-  description: Accept the login's admission levers for the engine to store.
+  name: set-guard.v1
+  description: Accept the login's guard levers for the controller to store.
 spec:
-  changes: {levers: /admission}
+  changes: {levers: /guard}
   startsModelWork: false
-  effect: Sets the levers the login's next admission ask reads.
+  effect: Sets the levers the login's next guard ask reads.
   inputSchema:
     type: object
     properties:
@@ -574,14 +574,14 @@ spec:
 apiVersion: github.com/shrav-k/conduit/v0
 kind: Capability
 metadata:
-  name: login-admission.v1
+  name: login-guard.v1
 spec:
-  operations: ['#set-admission.v1']
+  operations: ['#set-guard.v1']
 ---
 apiVersion: github.com/shrav-k/conduit/v0
 kind: Conduit
 metadata:
-  name: admission
+  name: guard
 spec:
-  capability: '#login-admission.v1'
-  operations: ['#set-admission.v1']
+  capability: '#login-guard.v1'
+  operations: ['#set-guard.v1']

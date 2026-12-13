@@ -5,7 +5,7 @@
     "convention"
   ],
   "promises": [
-    "INS-025",
+    "TPL-125",
     "SUB-002"
   ],
   "title": "template project local",
@@ -92,7 +92,7 @@
       "expect": {
         "external_intents": [],
         "required_promises": [
-          "INS-025",
+          "TPL-125",
           "SUB-002"
         ],
         "reply": {

@@ -5,11 +5,11 @@
     "interface"
   ],
   "promises": [
-    "PND-011",
-    "PND-005",
-    "PND-010",
-    "TPL-012",
-    "TPL-017",
+    "LGN-005",
+    "LGN-003",
+    "LGN-004",
+    "LIF-044",
+    "LIF-045",
     "OPS-022"
   ],
   "title": "Count a setup account check that failed as no account and go on to the selected setup hook, then end sign-in.v1 after a failed check with no condition cleared",
@@ -529,12 +529,12 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "group.set-up.v1",
           "arguments": {
-            "instance": {
+            "object": {
               "kind": "Agent",
               "name": "signed"
             }
@@ -918,7 +918,7 @@
             "call": {
               "params": {
                 "_meta": {
-                  "io.github.shrav-k.conduit/operation": "@core#account-hook.v1",
+                  "io.github.shrav-k.conduit/operation": "@core#model-account-hook.v1",
                   "io.github.shrav-k.conduit/caller": "00000000-0000-4000-8000-000000000005",
                   "io.modelcontextprotocol/clientCapabilities": {
                     "extensions": {
@@ -1512,7 +1512,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "group.inspect.v1",
@@ -1703,12 +1703,12 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "group.set-up.v1",
           "arguments": {
-            "instance": {
+            "object": {
               "kind": "Agent",
               "name": "signed"
             }
@@ -1936,7 +1936,7 @@
             "call": {
               "params": {
                 "_meta": {
-                  "io.github.shrav-k.conduit/operation": "@core#account-hook.v1",
+                  "io.github.shrav-k.conduit/operation": "@core#model-account-hook.v1",
                   "io.github.shrav-k.conduit/caller": "00000000-0000-4000-8000-000000000005",
                   "io.modelcontextprotocol/clientCapabilities": {
                     "extensions": {
@@ -2120,7 +2120,7 @@
             },
             "content": [],
             "structuredContent": {
-              "account": "other-account"
+              "modelAccount": "other-account"
             }
           }
         }
@@ -2389,7 +2389,7 @@
                 "level": "error"
               },
               {
-                "ruleId": "PND-011",
+                "ruleId": "LGN-005",
                 "level": "error"
               }
             ]
@@ -2543,7 +2543,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "group.inspect.v1",
@@ -2593,12 +2593,12 @@
         "kind": "invoke",
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "group.sign-in.v1",
           "arguments": {
-            "instance": {
+            "object": {
               "kind": "Agent",
               "name": "signed"
             }
@@ -2814,7 +2814,7 @@
             "call": {
               "params": {
                 "_meta": {
-                  "io.github.shrav-k.conduit/operation": "@core#account-hook.v1",
+                  "io.github.shrav-k.conduit/operation": "@core#model-account-hook.v1",
                   "io.github.shrav-k.conduit/caller": "00000000-0000-4000-8000-000000000005",
                   "io.modelcontextprotocol/clientCapabilities": {
                     "extensions": {
@@ -3427,7 +3427,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "group.inspect.v1",

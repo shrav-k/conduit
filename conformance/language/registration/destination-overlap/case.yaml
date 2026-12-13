@@ -5,7 +5,7 @@
     "convention"
   ],
   "promises": [
-    "INS-010",
+    "TPL-110",
     "SUB-003"
   ],
   "title": "destination overlap",
@@ -87,7 +87,7 @@
       "expect": {
         "external_intents": [],
         "required_promises": [
-          "INS-010",
+          "TPL-110",
           "SUB-003"
         ],
         "stateUnchanged": true,
@@ -96,7 +96,7 @@
           "reason": "invalid",
           "diagnostics": [
             {
-              "ruleId": "INS-010"
+              "ruleId": "TPL-110"
             }
           ]
         },

@@ -5,7 +5,7 @@
     "convention"
   ],
   "promises": [
-    "INS-014",
+    "TPL-114",
     "SUB-003"
   ],
   "title": "config invalid",
@@ -88,7 +88,7 @@
       "expect": {
         "external_intents": [],
         "required_promises": [
-          "INS-014",
+          "TPL-114",
           "SUB-003"
         ],
         "reply": {
@@ -96,7 +96,7 @@
           "reason": "invalid",
           "diagnostics": [
             {
-              "ruleId": "INS-014"
+              "ruleId": "TPL-114"
             }
           ]
         },

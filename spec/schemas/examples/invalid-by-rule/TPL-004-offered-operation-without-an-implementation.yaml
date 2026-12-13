@@ -1,9 +1,9 @@
 # Example. One set of documents. Each is valid alone, and together they must be rejected:
-# a type's contract promises what its instances offer, so every operation of a capability
+# a type's contract promises what its objects offer, so every operation of a capability
 # that a template's type offers has an implementation when the template is registered
 # (TPL-004). Here the type `notebook.v1` offers `notebook-access.v1`, which includes
 # `notebook.read.v1`. The type does not list that operation under `requires` and states no
-# default for it, no Operation contract states one (CTR-002), the engine does not implement it,
+# default for it, no Operation contract states one (CTR-002), the controller does not implement it,
 # and the template `notes` selects none. A schema cannot tell: it needs the type's contract,
 # the capability's and the operation's.
 #

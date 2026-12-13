@@ -80,6 +80,6 @@
       "kind": "Resource",
       "name": "worker"
     },
-    "owner": "system"
+    "owner": "core"
   }
 ]

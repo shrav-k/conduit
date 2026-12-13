@@ -83,7 +83,7 @@
       "kind": "Resource",
       "name": "worker"
     },
-    "owner": "system"
+    "owner": "core"
   },
   {
     "apiVersion": "github.com/shrav-k/conduit/v0",
@@ -95,6 +95,6 @@
       "kind": "Resource",
       "name": "worker"
     },
-    "owner": "system"
+    "owner": "core"
   }
 ]

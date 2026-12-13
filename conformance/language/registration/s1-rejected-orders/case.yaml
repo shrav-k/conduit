@@ -7,7 +7,7 @@
   "promises": [
     "SUB-001",
     "SUB-003",
-    "INS-004"
+    "TPL-104"
   ],
   "title": "s1 rejected orders",
   "profile": "first-build",
@@ -28,9 +28,9 @@
     "agents-a": "../../../fixtures/s1/archives/agents.tar.gz",
     "conduit.yaml": "../../../fixtures/s1/project/conduit.yaml",
     "templates.yaml": "../../../fixtures/s1/project/templates.yaml",
-    "instances.yaml": "../../../fixtures/s1/project/instances.yaml",
+    "objects.yaml": "../../../fixtures/s1/project/objects.yaml",
     "initial": "../../../fixtures/root-system-state.json",
-    "bad-instances": "project/instances.json"
+    "bad-objects": "project/objects.json"
   },
   "steps": [
     {
@@ -128,7 +128,7 @@
         "required_promises": [
           "SUB-001",
           "SUB-003",
-          "INS-004"
+          "TPL-104"
         ],
         "stateUnchanged": true,
         "reply": {

@@ -83,7 +83,7 @@
       },
       "requires": [
         "github.com/shrav-k/conduit/core#sign-in-hook.v1",
-        "github.com/shrav-k/conduit/core#account-hook.v1",
+        "github.com/shrav-k/conduit/core#model-account-hook.v1",
         "github.com/shrav-k/conduit/core#sign-out-hook.v1",
         "github.com/shrav-k/conduit/core#retire-hook.v1"
       ],
@@ -138,7 +138,7 @@
         "type": "object"
       },
       "signIn": {
-        "account": "/account",
+        "modelAccount": "/account",
         "logins": [
           {
             "authorization": "https://claude.com/cai/oauth/authorize",
@@ -164,7 +164,7 @@
       },
       "implementation": {
         "#turn.v1": "#scripted-claude-code",
-        "github.com/shrav-k/conduit/core#account-hook.v1": "#scripted-claude-code",
+        "github.com/shrav-k/conduit/core#model-account-hook.v1": "#scripted-claude-code",
         "github.com/shrav-k/conduit/core#sign-in-hook.v1": "#scripted-claude-code",
         "github.com/shrav-k/conduit/core#sign-out-hook.v1": "#scripted-claude-code",
         "github.com/shrav-k/conduit/core#retire-hook.v1": "#scripted-claude-code"
@@ -189,7 +189,7 @@
       },
       "requires": [
         "github.com/shrav-k/conduit/core#sign-in-hook.v1",
-        "github.com/shrav-k/conduit/core#account-hook.v1",
+        "github.com/shrav-k/conduit/core#model-account-hook.v1",
         "github.com/shrav-k/conduit/core#sign-out-hook.v1",
         "github.com/shrav-k/conduit/core#retire-hook.v1"
       ],
@@ -239,7 +239,7 @@
         "type": "object"
       },
       "signIn": {
-        "account": "/account",
+        "modelAccount": "/account",
         "logins": [
           {
             "authorization": "https://auth.openai.com/oauth/authorize",
@@ -267,7 +267,7 @@
       },
       "implementation": {
         "#turn.v1": "#scripted-codex",
-        "github.com/shrav-k/conduit/core#account-hook.v1": "#scripted-codex",
+        "github.com/shrav-k/conduit/core#model-account-hook.v1": "#scripted-codex",
         "github.com/shrav-k/conduit/core#sign-in-hook.v1": "#scripted-codex",
         "github.com/shrav-k/conduit/core#sign-out-hook.v1": "#scripted-codex",
         "github.com/shrav-k/conduit/core#retire-hook.v1": "#scripted-codex"

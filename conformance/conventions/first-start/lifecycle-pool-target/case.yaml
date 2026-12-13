@@ -11,7 +11,7 @@
     "REC-002",
     "REC-003"
   ],
-  "title": "Retiring protected Resources through their owning Pool records system as target and the Resource as named object",
+  "title": "Retiring protected Resources through their owning Pool records core as target and the Resource as named object",
   "profile": "first-build",
   "initial": {
     "recipe": "snapshot",

@@ -137,12 +137,12 @@ impl<'a> Input<'a> {
         if meta[format!("{PREFIX}operation")] != format!("{ADDRESS}#{}", request.name) {
             return Err("unknown pull-request writer operation metadata".into());
         }
-        for key in ["instance", "invocation", "caller", "revision", "conduit"] {
+        for key in ["object", "invocation", "caller", "revision", "conduit"] {
             if meta[format!("{PREFIX}{key}")]
                 .as_str()
                 .is_none_or(str::is_empty)
             {
-                return Err("request metadata requires non-empty instance, operation, invocation, caller, revision and conduit".into());
+                return Err("request metadata requires non-empty object, operation, invocation, caller, revision and conduit".into());
             }
         }
         let config = &meta[format!("{PREFIX}config")];

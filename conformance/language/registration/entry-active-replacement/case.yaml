@@ -5,7 +5,6 @@
     "convention"
   ],
   "promises": [
-    "POOL-014",
     "OBJ-009"
   ],
   "title": "entry-active-replacement",

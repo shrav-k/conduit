@@ -1,16 +1,8 @@
 {
   "cases": [
     {
-      "id": "access-admission-control-open",
-      "case": "conventions/access/admission-control-open/case.yaml",
-      "promises": [
-        "CTR-015",
-        "ACC-056"
-      ]
-    },
-    {
-      "id": "access-ask-admission-refused",
-      "case": "conventions/access/ask-admission-refused/case.yaml",
+      "id": "access-ask-guard-refused",
+      "case": "conventions/access/ask-guard-refused/case.yaml",
       "promises": [
         "ACC-058",
         "ACC-056"
@@ -152,9 +144,7 @@
       "case": "conventions/access/entry-authority/case.yaml",
       "promises": [
         "ACC-033",
-        "POOL-001",
-        "POOL-002",
-        "POOL-014"
+        "POOL-001"
       ]
     },
     {
@@ -166,6 +156,14 @@
         "ACC-033",
         "LIF-034",
         "FLEET-001"
+      ]
+    },
+    {
+      "id": "access-guard-control-open",
+      "case": "conventions/access/guard-control-open/case.yaml",
+      "promises": [
+        "LGN-002",
+        "ACC-056"
       ]
     },
     {

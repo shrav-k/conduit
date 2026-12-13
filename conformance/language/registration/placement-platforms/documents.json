@@ -16,7 +16,7 @@
       "name": "service"
     },
     "from": "service-template",
-    "owner": "system",
+    "owner": "core",
     "placement": "local"
   }
 ]

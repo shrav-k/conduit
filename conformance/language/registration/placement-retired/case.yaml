@@ -5,7 +5,7 @@
     "convention"
   ],
   "promises": [
-    "PLC-018",
+    "MCH-008",
     "SUB-003"
   ],
   "title": "placement-retired",
@@ -88,7 +88,7 @@
         "external_intents": [],
         "stateUnchanged": true,
         "required_promises": [
-          "PLC-018",
+          "MCH-008",
           "SUB-003"
         ],
         "reply": {
@@ -96,7 +96,7 @@
           "reason": "invalid",
           "diagnostics": [
             {
-              "ruleId": "PLC-018"
+              "ruleId": "MCH-008"
             }
           ]
         },

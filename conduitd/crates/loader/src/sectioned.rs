@@ -417,13 +417,13 @@ impl Expansion<'_> {
                     let mut ends = copy(item, &["consumer", "target", "as"]);
                     self.conduit((&place, "SCT-016"), name, item, &mut ends);
                 } else {
-                    self.instance(&place, family, name, item, owners);
+                    self.object_definition(&place, family, name, item, owners);
                 }
             }
         }
     }
 
-    fn instance(
+    fn object_definition(
         &mut self,
         place: &str,
         family: &str,
@@ -432,7 +432,7 @@ impl Expansion<'_> {
         owners: &[FileOwner],
     ) {
         if !self.member_faults.blocks(place) {
-            self.base_instance(place, family, name, item, owners);
+            self.base_definition(place, family, name, item, owners);
         }
         for (label, consumed) in members(item.get("consumes")) {
             let at = member_pointer(&format!("{place}/consumes"), label);
@@ -489,7 +489,7 @@ impl Expansion<'_> {
         }
     }
 
-    fn base_instance(
+    fn base_definition(
         &mut self,
         place: &str,
         family: &str,
@@ -600,7 +600,7 @@ impl Expansion<'_> {
             ));
             return None;
         }
-        // A dependent instance would have the same invalid name in its from field.
+        // A dependent object would have the same invalid name in its from field.
         if fields.iter().any(|(key, value)| {
             key == "from"
                 && value

@@ -200,7 +200,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "access.open.v1",
@@ -261,12 +261,12 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "management.set-up.v1",
           "arguments": {
-            "instance": {
+            "object": {
               "kind": "Fleet",
               "name": "fleet"
             }
@@ -322,12 +322,12 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "fleet.set-up.v1",
           "arguments": {
-            "instance": {
+            "object": {
               "kind": "Agent",
               "name": "agent"
             }
@@ -433,7 +433,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "root-turn.turn.v1",
@@ -469,7 +469,7 @@
         ],
         "absent": [
           "/external_intents/0/call/params/_meta/io.github.shrav-k.conduit~1operation",
-          "/external_intents/0/call/params/_meta/io.github.shrav-k.conduit~1instance",
+          "/external_intents/0/call/params/_meta/io.github.shrav-k.conduit~1object",
           "/external_intents/0/call/params/_meta/io.github.shrav-k.conduit~1config",
           "/external_intents/0/call/params/_meta/io.github.shrav-k.conduit~1filters",
           "/external_intents/0/call/params/_meta/io.github.shrav-k.conduit~1revision",
@@ -568,7 +568,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "root-turn.turn.v1",
@@ -604,7 +604,7 @@
         ],
         "absent": [
           "/external_intents/0/call/params/_meta/io.github.shrav-k.conduit~1operation",
-          "/external_intents/0/call/params/_meta/io.github.shrav-k.conduit~1instance",
+          "/external_intents/0/call/params/_meta/io.github.shrav-k.conduit~1object",
           "/external_intents/0/call/params/_meta/io.github.shrav-k.conduit~1config",
           "/external_intents/0/call/params/_meta/io.github.shrav-k.conduit~1filters",
           "/external_intents/0/call/params/_meta/io.github.shrav-k.conduit~1revision",

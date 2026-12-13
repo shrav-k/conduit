@@ -525,12 +525,12 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "group.set-up.v1",
           "arguments": {
-            "instance": {
+            "object": {
               "kind": "Agent",
               "name": "signed"
             }
@@ -551,12 +551,12 @@
         "kind": "invoke",
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "group.sign-in.v1",
           "arguments": {
-            "instance": {
+            "object": {
               "kind": "Agent",
               "name": "signed"
             }
@@ -1122,7 +1122,7 @@
             "call": {
               "params": {
                 "_meta": {
-                  "io.github.shrav-k.conduit/operation": "@core#account-hook.v1",
+                  "io.github.shrav-k.conduit/operation": "@core#model-account-hook.v1",
                   "io.github.shrav-k.conduit/caller": "00000000-0000-4000-8000-000000000005",
                   "io.modelcontextprotocol/clientCapabilities": {
                     "extensions": {
@@ -1306,7 +1306,7 @@
             },
             "content": [],
             "structuredContent": {
-              "account": "primary-account"
+              "modelAccount": "primary-account"
             }
           }
         }
@@ -1466,7 +1466,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "access.open.v1",
@@ -1486,7 +1486,7 @@
         "kind": "invoke",
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "to-signed.ping.v1",
@@ -1684,7 +1684,7 @@
         "kind": "invoke",
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "to-signed.work.v1",
@@ -1934,7 +1934,7 @@
             "structuredContent": {
               "diagnostics": [
                 {
-                  "ruleId": "PND-005",
+                  "ruleId": "LGN-003",
                   "level": "error",
                   "message": {
                     "text": "Login lapsed."
@@ -2099,7 +2099,7 @@
           "structuredContent": {
             "diagnostics": [
               {
-                "ruleId": "PND-005",
+                "ruleId": "LGN-003",
                 "level": "error"
               }
             ]
@@ -2112,7 +2112,7 @@
         "kind": "invoke",
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "to-signed.work.v1",
@@ -2311,7 +2311,7 @@
         "kind": "invoke",
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "to-signed.work.v1",
@@ -2469,7 +2469,7 @@
           "structuredContent": {
             "diagnostics": [
               {
-                "ruleId": "PND-005",
+                "ruleId": "LGN-003",
                 "level": "error"
               }
             ]
@@ -2483,7 +2483,7 @@
         "kind": "invoke",
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "nope.list.v1",

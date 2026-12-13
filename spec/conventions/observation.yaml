@@ -4,20 +4,15 @@
 # beside an unknown status. Acting only on an explicit request follows Compose and Terraform.
 # Standing: draft specification; see spec/README.md for status and coverage.
 #
-# Removed IDs (not reused):
-# Removed: OBS-005 → PRV-010 (the runtime provider's restart policy) (ruling 41).
-# OBS-007: nothing replaces it (ruling 41).
-# Removed: PLC-010 → OBS-003 and LIF-010 (ruling 32).
-#
 # This file carries no change narrative; the reasons are in the records listed in spec/README.md, 'Where the reasons are'.
 
 - id: OBS-001
   layer: convention
   level: must not
   when: >-
-    Something is observed about an instance.
+    Something is observed about an object.
   then: >-
-    The instance's declared definition, configuration or revision changes because of it.
+    The object's declared definition, configuration or revision changes because of it.
   observable: >-
     The declared part of an inspection result is the same before and after any observation. It
     changes only by an operation that an actor requested and that changes it, as the convention
@@ -33,10 +28,10 @@
   observable: >-
     Every observation in an inspection result has both. An observation is reported as a
     condition of LIF-011, its time in `lastHeartbeatTime` and its source in `source`, a
-    URI-reference that the engine names, as it names the `source` of a record under
-    REC-005. `limits`, under IFC-053, is the one observation not reported as a
+    URI-reference that the controller names, as it names the `source` of a record under
+    REC-005. `limits`, under LGN-009, is the one observation not reported as a
     condition: each window, and its newest report, carries its time in `observedAt` and
-    its source in `source`, with the instance and invocation that reported it, and one
+    its source in `source`, with the object and invocation that reported it, and one
     no longer current reads `unknown` there, in place of OBS-003's condition. Each usage
     signal in `limits` carries its time and source in the same way and keeps its value,
     never reading `unknown` under OBS-003: it is shown with that time, not as current,
@@ -46,8 +41,8 @@
   layer: convention
   level: must
   when: >-
-    Something about an instance cannot be observed now, for example because the machine
-    provider reports its machine unreachable, under PLC-023.
+    Something about an object cannot be observed now, for example because the machine
+    provider reports its machine unreachable, under MCH-011.
   then: >-
     It is reported as unknown. Except for `limits` under OBS-002, it is reported as a condition
     whose `status` is `Unknown`, with the time of the last successful observation of it in
@@ -55,36 +50,36 @@
   observable: >-
     The earlier value is not shown as current. Where it was never observed, the inspection
     result says unknown with no time. When a machine is reported unreachable, this holds for
-    every instance placed on its node, and instances on other nodes report as before.
+    every object placed on its node, and objects on other nodes report as before.
     At or after its reset time, a window of `limits` reads `unknown` in the window itself,
-    with its last time in `observedAt`, and has no condition (IFC-053, OBS-002).
+    with its last time in `observedAt`, and has no condition (LGN-009, OBS-002).
 
 - id: OBS-004
   layer: convention
   level: must not
   when: >-
-    What is observed of an instance differs from what is declared for it.
+    What is observed of an object differs from what is declared for it.
   then: >-
     Anything acts to remove the difference without an explicit request.
   observable: >-
-    The difference appears in the instance's status and stays until an actor asks for an
+    The difference appears in the object's status and stays until an actor asks for an
     operation that removes it. No setup, control, open or retire is dispatched because of it. A
     runtime provider that restarts a run does so under its own restart policy, under
-    PRV-010, and the engine dispatches nothing because of it. Once the engine has restarted, or
+    PRV-010, and the controller dispatches nothing because of it. Once the controller has restarted, or
     a part of it that held runs of its own runner has stopped under DL17, it runs again each
-    Resource whose run there ended with it, or with that part, under PRV-026, because its own
+    Resource whose run there ended with it, or with that part, under INST-007, because its own
     stop ended that run, not because the run is seen to have stopped: a run that ends while the
-    engine, and the part of it that holds the run, go on is run again only under its runner's
+    controller, and the part of it that holds the run, go on is run again only under its runner's
     restart policy, under PRV-010, or by a further setup.
 
 - id: OBS-006
   layer: convention
   level: must not
   when: >-
-    An instance is inspected or observed.
+    An object is inspected or observed.
   then: >-
     An effect occurs, or the actor that inspects it gains access to anything.
   observable: >-
-    Inspecting leaves every instance's status and every Conduit as it was, and that actor's
+    Inspecting leaves every object's status and every Conduit as it was, and that actor's
     requests are permitted or refused exactly as before. That it starts no model work is
     IMP-002.

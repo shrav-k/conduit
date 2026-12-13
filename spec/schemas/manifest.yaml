@@ -30,9 +30,9 @@
 # The first form below is the manifest of a project or a package. A package's manifest states
 # both `address` and `version` (PKG-017), and a submitted project's states `address` where
 # MAN-015 requires it, and may state `version` beside it (MAN-004). The second form is the
-# core package's own manifest, whose implementations are the engine itself and so state none
+# core package's own manifest, whose implementations are the controller itself and so state none
 # of `command`, `package` and `remote` and no `supports`, the exception that MAN-012 states.
-# It is for that one manifest, which is built into the engine: a manifest that is handed
+# It is for that one manifest, which is built into the controller: a manifest that is handed
 # over for registration and states the core package's address as its own is rejected, and so
 # is a package installed at that address (NAM-021).
 #
@@ -42,7 +42,7 @@
 # be applied under SCH-009, which server.json does not intend, and some stand inside `allOf`,
 # where SCH-008 rejects one.
 #
-# Not expressed here, and checked by the engine: that a package holds no instance document
+# Not expressed here, and checked by the controller: that a package holds no object document
 # (MAN-011); that a relative `fetch` or program has a directory to be resolved against, which a
 # manifest handed over as a value has not (MAN-006, MAN-010); that the core package's address is
 # not listed, and is not stated as its own by a manifest that is handed over (NAM-021); that a
@@ -149,22 +149,22 @@ metadata:
     that the Package declares in its own `packageArguments`, named by its `name` where it is a
     named argument and by its `valueHint` where it is positional, and never one that states a
     fixed `value`, and `headers`, for a `remote` item, the name of a header the Remote declares,
-    each to a JSON Pointer into the instance's configuration that supplies the value; no key
+    each to a JSON Pointer into the object's configuration that supplies the value; no key
     binds the Package's `runtimeArguments`. An existing server that knows nothing of this
     specification is marked `plain: true`, gives `tools` and states no `supports`, and, where it
     is reached by `command` or `package`, may list in `keyed` the hooks whose calls carry
     Conduit's keys and in `attributed` the other operations whose calls carry only their
     invocation and caller. PKG-020 gives the rules for selections in both lists, which this
-    schema leaves to the engine. An item that is not plain gives no `tools`, no `keyed` and
+    schema leaves to the controller. An item that is not plain gives no `tools`, no `keyed` and
     no `attributed`. Such an item reached by `remote` stands at an `https` URL, since the
-    engine connects to no other, and names no `Authorization`, in any case of its letters, in
-    `headers`, since the engine presents its own proof in that header.
+    controller connects to no other, and names no `Authorization`, in any case of its letters, in
+    `headers`, since the controller presents its own proof in that header.
     `supports` and `nodeSelector`, a label selector, may each be left out. An item may list
     `platforms` beside `command`, whose program must be a relative path under MAN-010. A template
     is rejected where an item selected for it binds in `environment` a variable that `identity`
     carries in `run.v1`, or where a `remote` item selected for it carries a secret, in a header
-    or as the value of `get-secret.v1`, to an `http` URL that the engine does not accept for
-    one, or stands at a loopback host that the engine does not accept; none is in this schema,
+    or as the value of `get-secret.v1`, to an `http` URL that the controller does not accept for
+    one, or stands at a loopback host that the controller does not accept; none is in this schema,
     since each needs the template.
 spec:
   type: object
@@ -266,7 +266,7 @@ metadata:
     2025-12-11, gives it: the registry that holds the package, its identifier and version,
     the transport over which the server it starts is reached, the arguments it takes and the
     environment variables it reads. The transport is limited to `stdio` and `streamable-http`,
-    over which alone the engine reaches a run. `isSecret` marks a value that is a secret, and
+    over which alone the controller reaches a run. `isSecret` marks a value that is a secret, and
     the client supplies each value.
 spec:
   type: object

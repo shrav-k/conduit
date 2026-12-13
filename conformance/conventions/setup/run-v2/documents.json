@@ -38,7 +38,7 @@
       "name": "v1"
     },
     "from": "v1-template",
-    "owner": "system"
+    "owner": "core"
   },
   {
     "apiVersion": "github.com/shrav-k/conduit/v0",
@@ -82,7 +82,7 @@
       "name": "v2"
     },
     "from": "v2-template",
-    "owner": "system"
+    "owner": "core"
   },
   {
     "apiVersion": "github.com/shrav-k/conduit/v0",
@@ -101,7 +101,7 @@
       "name": "a"
     },
     "from": "service-template",
-    "owner": "system",
+    "owner": "core",
     "placement": "local",
     "runtime": "v2"
   },
@@ -112,7 +112,7 @@
       "name": "b"
     },
     "from": "service-template",
-    "owner": "system",
+    "owner": "core",
     "placement": "local",
     "runtime": "v1"
   }

@@ -5,8 +5,8 @@
     "convention"
   ],
   "promises": [
-    "PLC-007",
-    "INS-016"
+    "MCH-004",
+    "TPL-116"
   ],
   "title": "placement-label-darwin",
   "profile": "first-build",
@@ -92,8 +92,8 @@
       "expect": {
         "external_intents": [],
         "required_promises": [
-          "PLC-007",
-          "INS-016"
+          "MCH-004",
+          "TPL-116"
         ],
         "reply": {
           "accepted": true

@@ -58,7 +58,6 @@
       "id": "expected-id-access-order",
       "case": "language/registration/e1/expected-id-access-order/case.yaml",
       "promises": [
-        "LIF-037",
         "OPS-023",
         "ACC-054"
       ],
@@ -68,7 +67,6 @@
       "id": "expected-id-close",
       "case": "language/registration/e1/expected-id-close/case.yaml",
       "promises": [
-        "LIF-037",
         "OPS-023",
         "OPS-029"
       ],
@@ -78,7 +76,6 @@
       "id": "expected-id-open",
       "case": "language/registration/e1/expected-id-open/case.yaml",
       "promises": [
-        "LIF-037",
         "OPS-023",
         "OPS-029"
       ],
@@ -121,7 +118,7 @@
         "OPS-023",
         "OBJ-013",
         "SUB-004",
-        "INS-002"
+        "TPL-102"
       ],
       "safety_rows": []
     },

@@ -123,7 +123,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000109"
           },
           "tool": "manage.inspect.v1",
@@ -259,7 +259,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000109"
           },
           "tool": "pool.inspect.v1",
@@ -401,7 +401,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000109"
           },
           "tool": "manage.inspect.v1",
@@ -543,7 +543,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000109"
           },
           "tool": "pool.inspect.v1",
@@ -685,12 +685,12 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000109"
           },
           "tool": "pool.set-up.v1",
           "arguments": {
-            "instance": {
+            "object": {
               "kind": "Resource",
               "name": "shared"
             }
@@ -827,12 +827,12 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000109"
           },
           "tool": "manage.set-up.v1",
           "arguments": {
-            "instance": {
+            "object": {
               "kind": "Resource",
               "name": "shared"
             }
@@ -963,12 +963,12 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000109"
           },
           "tool": "manage.set-up.v1",
           "arguments": {
-            "instance": {
+            "object": {
               "kind": "Agent",
               "name": "agent-b"
             }
@@ -1099,7 +1099,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000109"
           },
           "tool": "manage.inspect.v1",
@@ -1235,7 +1235,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000109"
           },
           "tool": "manage.inspect.v1",
@@ -1371,14 +1371,14 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000109"
           },
           "tool": "manage.retire.v1",
           "arguments": {
-            "instance": {
+            "object": {
               "kind": "Pool",
-              "name": "system"
+              "name": "core"
             }
           }
         }
@@ -1507,7 +1507,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000109"
           },
           "tool": "manage.declare-lost.v1",
@@ -1640,7 +1640,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000109"
           },
           "tool": "pool.retire-with-resources.v1",

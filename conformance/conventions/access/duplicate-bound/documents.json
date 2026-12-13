@@ -15,7 +15,7 @@
           "requirement": "github.com/shrav-k/conduit/core#bound.v1",
           "arguments": {
             "pools": [
-              "system"
+              "core"
             ],
             "targets": [
               {
@@ -29,7 +29,7 @@
           "requirement": "github.com/shrav-k/conduit/core#bound.v1",
           "arguments": {
             "pools": [
-              "system"
+              "core"
             ],
             "targets": [
               {

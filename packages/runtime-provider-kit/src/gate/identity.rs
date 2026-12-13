@@ -8,8 +8,8 @@ use std::collections::HashMap;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 pub(super) struct Proof {
-    engine: String,
-    instance: String,
+    controller: String,
+    object: String,
     keys: HashMap<String, Vec<u8>>,
 }
 impl Proof {
@@ -21,10 +21,9 @@ impl Proof {
         let key =
             PrivateKeyDer::from_pem_slice(file("tls.key")?.as_bytes()).map_err(|_| Unavailable)?;
         let claims = jwt_parts(file("token")?).ok_or(Unavailable)?.1;
-        let instance = claims["sub"].as_str().ok_or(Unavailable)?.to_owned();
-        if !instance.starts_with("spiffe://")
-            || certificate_uri(certs.first().ok_or(Unavailable)?.as_ref())
-                != Some(instance.as_str())
+        let object = claims["sub"].as_str().ok_or(Unavailable)?.to_owned();
+        if !object.starts_with("spiffe://")
+            || certificate_uri(certs.first().ok_or(Unavailable)?.as_ref()) != Some(object.as_str())
         {
             return Err(Unavailable);
         }
@@ -55,8 +54,8 @@ impl Proof {
                 return Err(Unavailable);
             }
         }
-        let engine = file("engine-id")?.trim().to_owned();
-        if keys.is_empty() || engine.is_empty() {
+        let controller = file("controller-id")?.trim().to_owned();
+        if keys.is_empty() || controller.is_empty() {
             return Err(Unavailable);
         }
         let provider = Arc::new(rustls::crypto::ring::default_provider());
@@ -69,8 +68,8 @@ impl Proof {
         tls.alpn_protocols = vec![b"http/1.1".to_vec()];
         Ok((
             Self {
-                engine,
-                instance,
+                controller,
+                object,
                 keys,
             },
             tls,
@@ -99,7 +98,7 @@ impl Proof {
         UnparsedPublicKey::new(&ECDSA_P256_SHA256_FIXED, key)
             .verify(signed.as_bytes(), &signature)
             .ok()?;
-        if claims["sub"].as_str()? != self.engine {
+        if claims["sub"].as_str()? != self.controller {
             return None;
         }
         let audience = match &claims["aud"] {
@@ -107,7 +106,7 @@ impl Proof {
             Value::Array(a) if a.len() == 1 => a[0].as_str()?,
             _ => return None,
         };
-        if audience != self.instance
+        if audience != self.object
             || claims["exp"].as_u64()?
                 <= SystemTime::now().duration_since(UNIX_EPOCH).ok()?.as_secs()
         {

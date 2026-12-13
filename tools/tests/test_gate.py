@@ -377,7 +377,7 @@ class NextestConfigurationTests(unittest.TestCase):
                 self.skipTest(f'cargo-nextest {pinned} is unavailable')
 
             packages = {
-                'conduit-shell': {
+                'conduitd': {
                     'github': ['first'],
                     'secrets': ['second'],
                     'tracker': ['third'],
@@ -415,7 +415,7 @@ fn measure(name: &str) {
                                     for name in names)
                     (crate / 'tests' / f'{binary}.rs').write_text(include + tests)
 
-            library = root / 'conduit-shell/src/lib.rs'
+            library = root / 'conduitd/src/lib.rs'
             library.parent.mkdir()
             library.write_text('#[cfg(test)]\n' + include + '''
 #[cfg(test)]
@@ -1944,7 +1944,7 @@ class GateTests(unittest.TestCase):
 
     def test_reads_and_the_conduitd_rule(self):
         self.crates('packages/e', 'packages/f', 'packages/g', 'packages/h')
-        self.fake.dependencies['packages/h'] = [('conduitd/crates/core', None)]
+        self.fake.dependencies['packages/h'] = [('conduitd/crates/controller', None)]
         reads = (('packages/e', 'spec/', 'tests/read.rs', 'spec'),
                  ('packages/f', 'packages/g/contracts.yaml', 'tests/read.rs', 'contracts'))
         cases = [('spec/x.yaml', {'packages/e'}, True),
@@ -2869,14 +2869,14 @@ class GateTests(unittest.TestCase):
                     changed.unlink()
 
     def queue_fixture(self):
-        self.crates('conduitd', 'packages/provider-file', 'packages/provider-keychain')
-        self.write('conduitd/src/example.rs', 'fn reads() { let _ = "packages/provider-file"; }')
-        self.write('packages/provider-file/README.md', 'changed\n')
-        self.write('packages/provider-keychain/README.md', 'changed\n')
+        self.crates('conduitd', 'packages/secrets-file', 'packages/secrets-keychain')
+        self.write('conduitd/src/example.rs', 'fn reads() { let _ = "packages/secrets-file"; }')
+        self.write('packages/secrets-file/README.md', 'changed\n')
+        self.write('packages/secrets-keychain/README.md', 'changed\n')
         self.write('tools/check_roadmap.py', '# changed\n')
         return ['tool tests', *[f'{directory} {verb}'
-                               for directory in ('rust packages/provider-file',
-                                                 'rust packages/provider-keychain', 'conduitd')
+                               for directory in ('rust packages/secrets-file',
+                                                 'rust packages/secrets-keychain', 'conduitd')
                                for verb in ('fmt', 'clippy', 'test')], 'conduitd doctest']
 
     def queue_call(self, call):
@@ -2951,8 +2951,8 @@ class GateTests(unittest.TestCase):
         self.queue_fixture()
         self.write('packages/zzz/Cargo.toml', '[package]\nname="zzz"\nversion="0.1.0"\n')
         fake = self.fake
-        for failure in ('rust discovery', 'docs', 'rust packages/provider-file fmt',
-                        'rust packages/provider-file clippy', 'rust packages/provider-file test',
+        for failure in ('rust discovery', 'docs', 'rust packages/secrets-file fmt',
+                        'rust packages/secrets-file clippy', 'rust packages/secrets-file test',
                         'conduitd test', 'tool tests'):
             with self.subTest(failure=failure):
                 self.fake = fake
@@ -2989,8 +2989,8 @@ class GateTests(unittest.TestCase):
                 self.assertIn('required, not run: none;', output.splitlines()[-1])
                 if failure.endswith(' clippy'):
                     self.assertIn('ended after 180 minutes', self.row(failure)['why'])
-                if failure in ('rust discovery', 'docs', 'rust packages/provider-file fmt',
-                               'rust packages/provider-file clippy'):
+                if failure in ('rust discovery', 'docs', 'rust packages/secrets-file fmt',
+                               'rust packages/secrets-file clippy'):
                     self.assertFalse(any(name == 'tool tests' for name in seen))
 
     def queue_processes(self, directory, failing=None):
@@ -3017,7 +3017,7 @@ if name == failing:
     sys.exit(1)
 os.waitpid(child, 0)
 """)
-        names = {'tool tests': 'tools', 'rust packages/provider-file test': 'package'}
+        names = {'tool tests': 'tools', 'rust packages/secrets-file test': 'package'}
 
         def stand_in(name, args, kwargs, fallback):
             if name not in names:
@@ -3030,7 +3030,7 @@ os.waitpid(child, 0)
     def test_merge_queue_ends_the_rows_still_running(self):
         self.queue_fixture()
         fake = self.fake
-        for failing in ('rust packages/provider-file test', 'tool tests'):
+        for failing in ('rust packages/secrets-file test', 'tool tests'):
             with self.subTest(failing=failing):
                 directory = self.parent / ('stand-ins-' + failing.replace(' ', '-').replace('/', '-'))
                 directory.mkdir()
@@ -3152,7 +3152,7 @@ sys.exit(7)
                           '    time.sleep(0.01)\n'
                           'sys.exit(7 if Path(sys.argv[1]).exists() else 8)')
                 return gate.run_command([sys.executable, '-c', script, str(ready)], **kwargs)
-            if name == 'rust packages/provider-file test':
+            if name == 'rust packages/secrets-file test':
                 ready.touch()
                 self.assertTrue(kwargs['cancel'].event.wait(3))
                 script = 'from pathlib import Path; import sys; Path(sys.argv[1]).touch()'
@@ -3163,12 +3163,12 @@ sys.exit(7)
         self.assertEqual(self.invoke('--merge-queue')[0], 1)
         self.assertEqual(self.row('tool tests')['exit'], 7)
         self.assertFalse(marker.exists())
-        row = self.row('rust packages/provider-file test')
+        row = self.row('rust packages/secrets-file test')
         self.assertEqual((row['started'], row['seconds'], row['log']), (None, None, None))
         self.assertEqual(row['result'], 'NOT RUN')
         self.assertEqual(row['why'], "not run: the merge queue's gate stops at its first "
                          "required failure, tool tests")
-        self.assertEqual(list(self.record_path().parent.glob('logs/*/*rust-packages-provider-file-test.log')), [])
+        self.assertEqual(list(self.record_path().parent.glob('logs/*/*rust-packages-secrets-file-test.log')), [])
 
     def test_merge_queue_keeps_secrets_required_before_a_version_check(self):
         self.add_commit()
@@ -3184,7 +3184,7 @@ sys.exit(7)
     def test_merge_queue_before_pool_keeps_two_places_and_full_budget(self):
         self.queue_fixture()
         barrier = threading.Barrier(2, timeout=3)
-        pool = {'tool tests', 'rust packages/provider-file test'}
+        pool = {'tool tests', 'rust packages/secrets-file test'}
         seen = set()
 
         def overlap(name, args, kwargs, fallback):
@@ -3253,7 +3253,7 @@ sys.exit(7)
         self.assertNotIn('side_jobs', self.record()['settings'])
         self.fake.responses['fmt'] = gate.CommandResult(1, 'fmt failed\n')
         self.assertEqual(self.invoke('--merge-queue', '--one-at-a-time')[0], 1)
-        self.assertEqual(self.record()['stopped_at'], 'rust packages/provider-file fmt')
+        self.assertEqual(self.record()['stopped_at'], 'rust packages/secrets-file fmt')
         code, output, _ = self.invoke('--plan', '--merge-queue', '--one-at-a-time')
         self.assertEqual(code, 0)
         self.assertNotIn('; beside the conduitd test', output)
@@ -3294,7 +3294,7 @@ sys.exit(7)
     def test_no_directory_is_exempt_from_dependency_selection(self):
         self.assertEqual(gate.OWN_PATHS_ONLY, {})
         self.crates('packages/probe')
-        self.fake.dependencies['packages/probe'] = [('conduitd/crates/core', None)]
+        self.fake.dependencies['packages/probe'] = [('conduitd/crates/controller', None)]
         self.write('conduitd/README.md', 'changed\n')
         self.assertEqual(self.invoke()[0], 0)
         row = self.row('rust packages/probe test')

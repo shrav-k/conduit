@@ -1,62 +1,6 @@
 {
   "cases": [
     {
-      "id": "requests-admission-hold",
-      "case": "conventions/requests/admission-hold/case.yaml",
-      "promises": [
-        "PND-016",
-        "IFC-054"
-      ]
-    },
-    {
-      "id": "requests-admission-no-report",
-      "case": "conventions/requests/admission-no-report/case.yaml",
-      "promises": [
-        "PND-016",
-        "IFC-054"
-      ]
-    },
-    {
-      "id": "requests-admission-not-checked",
-      "case": "conventions/requests/admission-not-checked/case.yaml",
-      "promises": [
-        "IFC-054",
-        "PND-016"
-      ]
-    },
-    {
-      "id": "requests-admission-report-kept",
-      "case": "conventions/requests/admission-report-kept/case.yaml",
-      "promises": [
-        "IFC-054",
-        "PND-016"
-      ]
-    },
-    {
-      "id": "requests-admission-single-use",
-      "case": "conventions/requests/admission-single-use/case.yaml",
-      "promises": [
-        "PND-016",
-        "IFC-054"
-      ]
-    },
-    {
-      "id": "requests-admission-wait-ends",
-      "case": "conventions/requests/admission-wait-ends/case.yaml",
-      "promises": [
-        "PND-016",
-        "IFC-054"
-      ]
-    },
-    {
-      "id": "requests-admission-warning",
-      "case": "conventions/requests/admission-warning/case.yaml",
-      "promises": [
-        "IFC-054",
-        "PND-016"
-      ]
-    },
-    {
       "id": "requests-attributed-a-hook",
       "case": "conventions/requests/attributed-a-hook/case.yaml",
       "promises": [
@@ -236,6 +180,62 @@
       ]
     },
     {
+      "id": "requests-guard-hold",
+      "case": "conventions/requests/guard-hold/case.yaml",
+      "promises": [
+        "LGN-006",
+        "LGN-010"
+      ]
+    },
+    {
+      "id": "requests-guard-no-report",
+      "case": "conventions/requests/guard-no-report/case.yaml",
+      "promises": [
+        "LGN-006",
+        "LGN-010"
+      ]
+    },
+    {
+      "id": "requests-guard-not-checked",
+      "case": "conventions/requests/guard-not-checked/case.yaml",
+      "promises": [
+        "LGN-010",
+        "LGN-006"
+      ]
+    },
+    {
+      "id": "requests-guard-report-kept",
+      "case": "conventions/requests/guard-report-kept/case.yaml",
+      "promises": [
+        "LGN-010",
+        "LGN-006"
+      ]
+    },
+    {
+      "id": "requests-guard-single-use",
+      "case": "conventions/requests/guard-single-use/case.yaml",
+      "promises": [
+        "LGN-006",
+        "LGN-010"
+      ]
+    },
+    {
+      "id": "requests-guard-wait-ends",
+      "case": "conventions/requests/guard-wait-ends/case.yaml",
+      "promises": [
+        "LGN-006",
+        "LGN-010"
+      ]
+    },
+    {
+      "id": "requests-guard-warning",
+      "case": "conventions/requests/guard-warning/case.yaml",
+      "promises": [
+        "LGN-010",
+        "LGN-006"
+      ]
+    },
+    {
       "id": "requests-identity-scope",
       "case": "conventions/requests/identity-scope/case.yaml",
       "promises": [
@@ -286,8 +286,8 @@
         "IFC-007",
         "IFC-009",
         "IFC-010",
-        "PND-010",
-        "PND-011"
+        "LGN-004",
+        "LGN-005"
       ],
       "safety_rows": []
     },
@@ -296,7 +296,7 @@
       "case": "conventions/requests/keyed-hook-manifest/case.yaml",
       "promises": [
         "PKG-020",
-        "PND-010"
+        "LGN-004"
       ],
       "safety_rows": []
     },
@@ -320,7 +320,7 @@
       "id": "requests-limits-kept",
       "case": "conventions/requests/limits-kept/case.yaml",
       "promises": [
-        "IFC-052",
+        "LGN-008",
         "REC-002"
       ]
     },
@@ -328,7 +328,7 @@
       "id": "requests-limits-latest",
       "case": "conventions/requests/limits-latest/case.yaml",
       "promises": [
-        "IFC-053",
+        "LGN-009",
         "OBS-002"
       ]
     },
@@ -336,7 +336,7 @@
       "id": "requests-limits-paid-usage",
       "case": "conventions/requests/limits-paid-usage/case.yaml",
       "promises": [
-        "IFC-052",
+        "LGN-008",
         "REC-002"
       ]
     },
@@ -344,22 +344,22 @@
       "id": "requests-limits-signals",
       "case": "conventions/requests/limits-signals/case.yaml",
       "promises": [
-        "IFC-053"
+        "LGN-009"
       ]
     },
     {
       "id": "requests-login-resource-lapse",
       "case": "conventions/requests/login-resource-lapse/case.yaml",
       "promises": [
-        "PND-005",
-        "PND-010"
+        "LGN-003",
+        "LGN-004"
       ]
     },
     {
       "id": "requests-login-resource-one-at-a-time",
       "case": "conventions/requests/login-resource-one-at-a-time/case.yaml",
       "promises": [
-        "PND-005",
+        "LGN-003",
         "PND-009",
         "IFC-016"
       ]
@@ -852,9 +852,9 @@
       "id": "requests-sign-in-account-first",
       "case": "conventions/requests/sign-in-account-first/case.yaml",
       "promises": [
-        "PND-010",
-        "PND-011",
-        "PND-005",
+        "LGN-004",
+        "LGN-005",
+        "LGN-003",
         "PND-003"
       ],
       "safety_rows": []
@@ -863,7 +863,7 @@
       "id": "requests-sign-in-device-code",
       "case": "conventions/requests/sign-in-device-code/case.yaml",
       "promises": [
-        "PND-005",
+        "LGN-003",
         "PND-004",
         "PND-017",
         "IFC-049",
@@ -875,7 +875,7 @@
       "id": "requests-sign-in-fixed-port",
       "case": "conventions/requests/sign-in-fixed-port/case.yaml",
       "promises": [
-        "PND-010",
+        "LGN-004",
         "OPS-023"
       ],
       "safety_rows": []
@@ -884,7 +884,7 @@
       "id": "requests-sign-in-hold",
       "case": "conventions/requests/sign-in-hold/case.yaml",
       "promises": [
-        "PND-005",
+        "LGN-003",
         "PND-001"
       ],
       "safety_rows": []
@@ -893,7 +893,7 @@
       "id": "requests-sign-in-hook-part",
       "case": "conventions/requests/sign-in-hook-part/case.yaml",
       "promises": [
-        "PND-010",
+        "LGN-004",
         "IFC-006",
         "IFC-010",
         "IFC-049"
@@ -904,8 +904,8 @@
       "id": "requests-sign-in-lapse-and-conflict",
       "case": "conventions/requests/sign-in-lapse-and-conflict/case.yaml",
       "promises": [
-        "PND-005",
-        "PND-010",
+        "LGN-003",
+        "LGN-004",
         "IFC-016",
         "PND-001",
         "IFC-045"
@@ -916,8 +916,8 @@
       "id": "requests-sign-in-late-expected-account",
       "case": "conventions/requests/sign-in-late-expected-account/case.yaml",
       "promises": [
-        "PND-010",
-        "PND-005"
+        "LGN-004",
+        "LGN-003"
       ],
       "safety_rows": []
     },
@@ -925,8 +925,8 @@
       "id": "requests-sign-in-late-first-account",
       "case": "conventions/requests/sign-in-late-first-account/case.yaml",
       "promises": [
-        "PND-010",
-        "PND-011"
+        "LGN-004",
+        "LGN-005"
       ],
       "safety_rows": []
     },
@@ -934,7 +934,7 @@
       "id": "requests-sign-in-late-no-account",
       "case": "conventions/requests/sign-in-late-no-account/case.yaml",
       "promises": [
-        "PND-010"
+        "LGN-004"
       ],
       "safety_rows": []
     },
@@ -942,8 +942,8 @@
       "id": "requests-sign-in-late-other-account",
       "case": "conventions/requests/sign-in-late-other-account/case.yaml",
       "promises": [
-        "PND-011",
-        "PND-010"
+        "LGN-005",
+        "LGN-004"
       ],
       "safety_rows": []
     },
@@ -951,7 +951,7 @@
       "id": "requests-sign-in-login-plain-hook",
       "case": "conventions/requests/sign-in-login-plain-hook/case.yaml",
       "promises": [
-        "PND-010",
+        "LGN-004",
         "IFC-007"
       ],
       "safety_rows": []
@@ -960,8 +960,8 @@
       "id": "requests-sign-in-other-account-undone",
       "case": "conventions/requests/sign-in-other-account-undone/case.yaml",
       "promises": [
-        "PND-011",
-        "PND-005"
+        "LGN-005",
+        "LGN-003"
       ],
       "safety_rows": []
     },
@@ -969,7 +969,7 @@
       "id": "requests-sign-in-plain-hook-part",
       "case": "conventions/requests/sign-in-plain-hook-part/case.yaml",
       "promises": [
-        "PND-010",
+        "LGN-004",
         "IFC-007",
         "IFC-010",
         "IFC-049"
@@ -980,7 +980,7 @@
       "id": "requests-sign-in-plain-url-match",
       "case": "conventions/requests/sign-in-plain-url-match/case.yaml",
       "promises": [
-        "PND-010",
+        "LGN-004",
         "IFC-010",
         "IFC-049"
       ],
@@ -990,8 +990,8 @@
       "id": "requests-sign-in-polling",
       "case": "conventions/requests/sign-in-polling/case.yaml",
       "promises": [
-        "PND-010",
-        "PND-011",
+        "LGN-004",
+        "LGN-005",
         "PND-013",
         "IFC-049"
       ],
@@ -1003,7 +1003,7 @@
       "promises": [
         "IFC-049",
         "PND-013",
-        "PND-010"
+        "LGN-004"
       ],
       "safety_rows": []
     },
@@ -1029,9 +1029,9 @@
       "id": "requests-sign-in-setup-account",
       "case": "conventions/requests/sign-in-setup-account/case.yaml",
       "promises": [
-        "PND-011",
-        "PND-005",
-        "TPL-012",
+        "LGN-005",
+        "LGN-003",
+        "LIF-044",
         "PND-001"
       ],
       "safety_rows": []
@@ -1040,9 +1040,9 @@
       "id": "requests-sign-in-setup-check-failed",
       "case": "conventions/requests/sign-in-setup-check-failed/case.yaml",
       "promises": [
-        "PND-011",
-        "PND-005",
-        "TPL-012",
+        "LGN-005",
+        "LGN-003",
+        "LIF-044",
         "OPS-022"
       ],
       "safety_rows": []
@@ -1051,11 +1051,11 @@
       "id": "requests-sign-in-setup-check-failed-hook",
       "case": "conventions/requests/sign-in-setup-check-failed-hook/case.yaml",
       "promises": [
-        "PND-011",
-        "PND-005",
-        "PND-010",
-        "TPL-012",
-        "TPL-017",
+        "LGN-005",
+        "LGN-003",
+        "LGN-004",
+        "LIF-044",
+        "LIF-045",
         "OPS-022"
       ],
       "safety_rows": []
@@ -1064,7 +1064,7 @@
       "id": "requests-sign-in-url-match",
       "case": "conventions/requests/sign-in-url-match/case.yaml",
       "promises": [
-        "PND-010",
+        "LGN-004",
         "IFC-049"
       ],
       "safety_rows": []
@@ -1075,7 +1075,7 @@
       "promises": [
         "IFC-049",
         "IFC-010",
-        "PND-010"
+        "LGN-004"
       ],
       "safety_rows": []
     },
@@ -1125,7 +1125,7 @@
       "case": "conventions/requests/turn-names-fleet-and-login/case.yaml",
       "promises": [
         "REC-002",
-        "IFC-051",
+        "LGN-007",
         "LIF-013"
       ]
     },
@@ -1159,7 +1159,7 @@
       "id": "requests-usage-kept",
       "case": "conventions/requests/usage-kept/case.yaml",
       "promises": [
-        "IFC-051",
+        "LGN-007",
         "REC-002"
       ]
     },

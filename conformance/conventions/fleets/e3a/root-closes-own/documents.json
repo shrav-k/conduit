@@ -12,7 +12,7 @@
     },
     "target": {
       "kind": "Pool",
-      "name": "system"
+      "name": "core"
     },
     "as": "ordinary"
   }

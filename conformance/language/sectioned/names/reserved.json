@@ -1,7 +1,7 @@
 {
   "apiVersion": "github.com/shrav-k/conduit/v0",
   "pools": {
-    "system": {
+    "core": {
       "type": "github.com/shrav-k/conduit/core#pool.v1"
     }
   }

@@ -1,0 +1,1 @@
+- Changed: the package is renamed `secrets-file`, at the address `example.org/conduit/secrets-file`; its Type offers `secret.v1` (D-37, D-53, D-54).

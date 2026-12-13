@@ -1,0 +1,1 @@
+- Changed: the package uses controller and object, and names the secret stores `secrets-file` and `secrets-keychain` (D-14, D-37, D-54).

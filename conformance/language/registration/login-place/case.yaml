@@ -5,7 +5,7 @@
     "language"
   ],
   "promises": [
-    "CTR-013",
+    "LGN-001",
     "MAN-017"
   ],
   "profile": "first-build",
@@ -415,13 +415,13 @@
           "reason": "invalid",
           "diagnostics": [
             {
-              "ruleId": "CTR-013"
+              "ruleId": "LGN-001"
             }
           ]
         },
         "external_intents": [],
         "required_promises": [
-          "CTR-013"
+          "LGN-001"
         ],
         "stateUnchanged": true,
         "record_facts": []
@@ -566,13 +566,13 @@
           "reason": "invalid",
           "diagnostics": [
             {
-              "ruleId": "CTR-013"
+              "ruleId": "LGN-001"
             }
           ]
         },
         "external_intents": [],
         "required_promises": [
-          "CTR-013"
+          "LGN-001"
         ],
         "stateUnchanged": true,
         "record_facts": []
@@ -704,12 +704,12 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "logins.set-up.v1",
           "arguments": {
-            "instance": {
+            "object": {
               "kind": "Resource",
               "name": "gone"
             }
@@ -1279,7 +1279,7 @@
               "io.github.shrav-k.conduit/outcome": "succeeded"
             },
             "structuredContent": {
-              "account": "example-account"
+              "modelAccount": "example-account"
             }
           }
         }
@@ -1419,12 +1419,12 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "logins.retire.v1",
           "arguments": {
-            "instance": {
+            "object": {
               "kind": "Resource",
               "name": "gone"
             }
@@ -1718,13 +1718,13 @@
           "reason": "invalid",
           "diagnostics": [
             {
-              "ruleId": "CTR-013"
+              "ruleId": "LGN-001"
             }
           ]
         },
         "external_intents": [],
         "required_promises": [
-          "CTR-013"
+          "LGN-001"
         ],
         "stateUnchanged": true,
         "record_facts": []

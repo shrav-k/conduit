@@ -35,7 +35,7 @@
     "apiVersion": "github.com/shrav-k/conduit/v0",
     "kind": "Interface",
     "metadata": {
-      "name": "person-instance"
+      "name": "person-object"
     },
     "from": "person"
   },
@@ -48,7 +48,7 @@
     "from": "link",
     "consumer": {
       "kind": "Interface",
-      "name": "person-instance"
+      "name": "person-object"
     },
     "target": {
       "kind": "Resource",

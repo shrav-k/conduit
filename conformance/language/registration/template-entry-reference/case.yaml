@@ -6,7 +6,6 @@
   ],
   "promises": [
     "OBJ-008",
-    "POOL-005",
     "OBJ-009"
   ],
   "title": "template-entry-reference",

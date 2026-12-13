@@ -19,6 +19,6 @@
       "name": "one"
     },
     "from": "reader-one",
-    "owner": "system"
+    "owner": "core"
   }
 ]

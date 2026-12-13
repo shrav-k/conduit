@@ -1,0 +1,787 @@
+//! The controller's own runner reads from the installed file store through a Pool entry.
+mod package_target;
+mod wait_support;
+
+use conduitd::{
+    Config, Execution, Executor, MissingExecutor, RunIdentity, Shell, boundary,
+    runner::Runner,
+    server::{self, ServingExecutor},
+};
+use package_target::package_target_dir;
+use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
+use std::{
+    collections::BTreeMap,
+    fs,
+    io::{BufRead, Write},
+    net::{TcpListener, TcpStream},
+    os::unix::fs::{OpenOptionsExt, PermissionsExt},
+    path::{Path, PathBuf},
+    process::{Command, Output},
+    sync::{Arc, Mutex},
+    thread,
+    time::Duration,
+};
+use tokio_util::sync::CancellationToken;
+use uuid::Uuid;
+
+const PACKAGE: &str = "example.org/conduit/secrets-file";
+const META: &str = "io.github.shrav-k.conduit/";
+
+fn repository() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../..")
+        .canonicalize()
+        .unwrap()
+}
+
+fn pack(repository: &Path) -> (String, String) {
+    let package = repository.join("packages/secrets-file");
+    let output = Command::new("cargo")
+        .current_dir(&package)
+        .envs(package_target_dir(&package).map(|dir| ("CARGO_TARGET_DIR", dir)))
+        .env("CARGO_NET_OFFLINE", "true")
+        .args([
+            "run",
+            "--offline",
+            "--locked",
+            "--release",
+            "--bin",
+            "package",
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let output = String::from_utf8(output.stdout).unwrap();
+    let digest = output.trim().rsplit_once("sha256:").unwrap().1.to_owned();
+    (
+        format!(
+            "{}#{digest}",
+            package.join("dist/secrets-file.tar.gz").display()
+        ),
+        digest,
+    )
+}
+
+fn no_marker(bytes: &[u8], markers: &[&str]) {
+    assert!(
+        markers
+            .iter()
+            .all(|marker| !bytes.windows(marker.len()).any(|b| b == marker.as_bytes())),
+        "a file, command, or record contained a synthetic marker"
+    );
+}
+
+fn cli(store: &Path, markers: &[&str], args: &[&str], succeeded: bool) -> Output {
+    let output = Command::new(env!("CARGO_BIN_EXE_conduit"))
+        .arg(args[0])
+        .arg("--store")
+        .arg(store)
+        .args(&args[1..])
+        .output()
+        .unwrap();
+    no_marker(&output.stdout, markers);
+    no_marker(&output.stderr, markers);
+    assert_eq!(
+        output.status.success(),
+        succeeded,
+        "{args:?}: {} {}",
+        String::from_utf8_lossy(&output.stderr),
+        if args[0] == "call" {
+            String::from_utf8_lossy(&output.stdout)
+        } else {
+            "".into()
+        }
+    );
+    output
+}
+
+fn scan(dir: &Path, markers: &[&str]) {
+    for entry in fs::read_dir(dir).unwrap() {
+        let entry = entry.unwrap();
+        let ty = entry.file_type().unwrap();
+        if ty.is_dir() {
+            scan(&entry.path(), markers);
+        } else if ty.is_file() {
+            no_marker(&fs::read(entry.path()).unwrap(), markers);
+        } else {
+            panic!("unexpected store entry type");
+        }
+    }
+}
+
+fn until(what: &str, ready: impl FnMut() -> bool) {
+    wait_support::until(what, wait_support::HANG, Duration::from_millis(20), ready);
+}
+
+fn locate(shell: &Shell, kind: &str, entry: &str) -> Value {
+    shell
+        .state()
+        .unwrap()
+        .objects
+        .iter()
+        .find(|o| {
+            o["kind"] == kind
+                && o.get("spec").is_none()
+                && (o["name"] == entry || o["nested"]["name"] == entry)
+        })
+        .unwrap()
+        .clone()
+}
+
+struct Controller {
+    shell: Arc<Shell>,
+    runner: Runner,
+    stop: CancellationToken,
+    server: Option<thread::JoinHandle<conduitd::Result<()>>>,
+    executor: Arc<CountingExecutor>,
+}
+
+struct CountingExecutor {
+    inner: Arc<dyn Executor>,
+    runs: Mutex<BTreeMap<String, usize>>,
+}
+
+impl Executor for CountingExecutor {
+    fn builtin_runner(
+        &self,
+        intent: &Value,
+        identity: Option<&RunIdentity>,
+    ) -> conduitd::Result<Execution> {
+        if intent["operation"]
+            .as_str()
+            .is_some_and(|op| op.ends_with("#run.v1"))
+        {
+            let subject = intent["subject"].as_str().unwrap().to_owned();
+            *self.runs.lock().unwrap().entry(subject).or_default() += 1;
+        }
+        self.inner.builtin_runner(intent, identity)
+    }
+
+    fn dispatch(&self, intent: &Value) -> conduitd::Result<Execution> {
+        self.inner.dispatch(intent)
+    }
+
+    fn refresh_tools_and_call(&self, intent: &Value) -> conduitd::Result<Execution> {
+        self.inner.refresh_tools_and_call(intent)
+    }
+
+    fn cancel(&self, intent: &Value) -> conduitd::Result<Execution> {
+        self.inner.cancel(intent)
+    }
+
+    fn cancel_setup_parts(&self, intent: &Value) -> conduitd::Result<Execution> {
+        self.inner.cancel_setup_parts(intent)
+    }
+}
+
+impl Controller {
+    fn new(store: &Path, repository: &Path, port: u16) -> Self {
+        let shell = Arc::new(
+            Shell::open(
+                store,
+                boundary::context(repository).unwrap(),
+                Config {
+                    controller_url: format!("http://127.0.0.1:{port}/mcp"),
+                    stop_grace: Duration::from_millis(100),
+                    ..Config::default()
+                },
+            )
+            .unwrap(),
+        );
+        let runner = Runner::new(&shell, PathBuf::from(env!("CARGO_BIN_EXE_conduit"))).unwrap();
+        let executor = Arc::new(CountingExecutor {
+            inner: runner.executor(),
+            runs: Mutex::new(BTreeMap::new()),
+        });
+        Self {
+            shell,
+            runner,
+            stop: CancellationToken::new(),
+            server: None,
+            executor,
+        }
+    }
+
+    fn serve(&mut self, port: u16) {
+        let root = locate(&self.shell, "Interface", "root");
+        self.shell
+            .issue_client_token(root["id"].as_str().unwrap())
+            .unwrap();
+        let shell = self.shell.clone();
+        let executor = Arc::new(ServingExecutor::new(self.executor.clone()));
+        let completion: Arc<dyn Executor> = executor.clone();
+        self.runner
+            .set_completion_executor(Arc::downgrade(&completion));
+        let stop = self.stop.clone();
+        self.server = Some(thread::spawn(move || {
+            tokio::runtime::Runtime::new()
+                .unwrap()
+                .block_on(server::serve(shell, executor, stop))
+        }));
+        until("serve: controller port", || {
+            TcpStream::connect(("127.0.0.1", port)).is_ok()
+        });
+    }
+
+    fn run_intents(&self, subject: &Value) -> usize {
+        self.executor
+            .runs
+            .lock()
+            .unwrap()
+            .get(subject.as_str().unwrap())
+            .copied()
+            .unwrap_or(0)
+    }
+}
+
+impl Drop for Controller {
+    fn drop(&mut self) {
+        self.stop.cancel();
+        if let Some(server) = self.server.take() {
+            let result = server.join().unwrap();
+            assert!(result.is_ok(), "test server failed");
+        }
+        self.runner.shutdown();
+    }
+}
+
+fn setup(store: &Path, markers: &[&str], kind: &str, name: &str, succeeds: bool) -> Value {
+    let tool = if kind == "Pool" {
+        "management.set-up.v1"
+    } else {
+        "demo.set-up.v1"
+    };
+    let arguments = json!({"object":{"kind":kind,"name":name}}).to_string();
+    serde_json::from_slice(&cli(store, markers, &["call", tool, &arguments], succeeds).stdout)
+        .unwrap()
+}
+
+fn ended_read(shell: &Shell, status: &str, value: &str) -> Value {
+    let record = shell
+        .state()
+        .unwrap()
+        .records
+        .iter()
+        .rev()
+        .find(|r| is_read_ending(r))
+        .unwrap()
+        .clone();
+    assert_eq!(record["data"][status], value);
+    record
+}
+
+fn is_read_ending(record: &Value) -> bool {
+    record["type"] == "request-ended"
+        && record["data"]["operation"]
+            .as_str()
+            .is_some_and(|op| op.ends_with("#get-secret.v1"))
+}
+
+fn one_read_for_setup(shell: &Shell, since: usize, setup: &Value) -> Value {
+    let id = &setup["_meta"][format!("{META}invocation")];
+    assert!(id.is_string());
+    let state = shell.state().unwrap();
+    let mut reads = state.records[since..]
+        .iter()
+        .filter(|record| is_read_ending(record));
+    let record = reads.next().expect("setup has no new read ending");
+    assert!(
+        reads.next().is_none(),
+        "setup has multiple new read endings"
+    );
+    assert_eq!(record["data"]["serving"], *id);
+    record.clone()
+}
+
+fn test_endpoint(store: &Path, markers: &[&str]) -> u16 {
+    let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+    let port = listener.local_addr().unwrap().port();
+    drop(listener);
+    let url = format!("http://127.0.0.1:{port}/mcp");
+    cli(store, markers, &["init", "--url", &url], true);
+    port
+}
+
+fn project(repository: &Path) -> conduit_controller::packages::Project {
+    let spec = conduit_loader::Specification::read(&repository.join("spec")).unwrap();
+    boundary::project(
+        &repository.join("conformance/conventions/secret-reads/project"),
+        &spec,
+    )
+    .unwrap()
+}
+
+fn script_command(name: &str) -> Value {
+    json!([
+        std::env::current_exe().unwrap(),
+        "--exact",
+        name,
+        "--ignored",
+        "--nocapture"
+    ])
+}
+
+fn register(
+    shell: &Shell,
+    project: conduit_controller::packages::Project,
+    markers: &[&str],
+) -> Value {
+    let root = locate(shell, "Interface", "root");
+    let management = shell
+        .state()
+        .unwrap()
+        .objects
+        .iter()
+        .find(|o| {
+            o["kind"] == "Conduit" && o["consumer"] == root["id"] && o["local_name"] == "management"
+        })
+        .unwrap()
+        .clone();
+    let registration = shell.submit(json!({
+        "kind":"register-project","snapshots":[],"builtin":shell.context.builtin,"project":project,
+        "request":{"sender":root["id"],"caller":root["id"],"conduit":management["id"],
+          "target":management["target"],"operation":format!("{}#register.v1",shell.context.core_package)}
+    }), &MissingExecutor).unwrap();
+    no_marker(registration.to_string().as_bytes(), markers);
+    assert_eq!(registration["accepted"], true, "{registration}");
+    root
+}
+
+fn stopped(controller: &Controller, consumer: &Value, dir: &Path) {
+    fs::write(dir.join("end-run"), []).unwrap();
+    let inspect = json!({"subject":consumer["id"], "operation":format!("{}#inspect-run.v1", controller.shell.context.core_package)});
+    until("stopped: provider stopped report", || {
+        matches!(controller.runner.builtin_runner(&inspect, None).unwrap(),
+        Execution::SetupReport(report) if report["state"] == "stopped")
+    });
+    fs::remove_file(dir.join("digest")).unwrap();
+}
+
+fn digest(value: &str) -> String {
+    format!("{:x}", Sha256::digest(value.as_bytes()))
+}
+
+#[test]
+#[ignore = "controller-owned stdio server fixture"]
+fn scripted_server() {
+    let value = std::env::var("TEST_VALUE").expect("run variable missing");
+    assert!(std::env::var_os("TEST_UNUSED").is_none());
+    let dir = PathBuf::from(std::env::var_os("TEST_DIR").unwrap());
+    fs::write(dir.join("digest"), digest(&value)).unwrap();
+    drop(value);
+    thread::spawn(move || {
+        loop {
+            if fs::remove_file(dir.join("end-run")).is_ok() {
+                std::process::exit(0);
+            }
+            if fs::remove_file(dir.join("verify")).is_ok() {
+                let value = std::env::var("TEST_VALUE").expect("run variable missing");
+                fs::write(dir.join("confirmed"), digest(&value)).unwrap();
+            }
+            thread::sleep(Duration::from_millis(10));
+        }
+    });
+    for line in std::io::stdin().lock().lines() {
+        let message: Value = serde_json::from_str(&line.unwrap()).unwrap();
+        if message["method"] == "initialize" {
+            let reply = json!({"jsonrpc":"2.0","id":message["id"],"result":{
+                "protocolVersion":message["params"]["protocolVersion"],
+                "serverInfo":{"name":"secret-consumer","version":"1"},"capabilities":{"tools":{}}
+            }});
+            println!("{reply}");
+            std::io::stdout().flush().unwrap();
+        }
+    }
+}
+
+#[test]
+fn file_store_read_is_run_local_and_decided_again_after_restart() {
+    let repository = repository();
+    let (archive, package_digest) = pack(&repository);
+    let parent = tempfile::tempdir().unwrap();
+    let store = parent.path().join("store");
+    let marker_file = parent.path().join("marker");
+    let first = format!("synthetic-{}", Uuid::new_v4());
+    let second = format!("synthetic-{}", Uuid::new_v4());
+    let markers = [first.as_str(), second.as_str()];
+    fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .open(&marker_file)
+        .unwrap()
+        .write_all(first.as_bytes())
+        .unwrap();
+    let port = test_endpoint(&store, &markers);
+
+    let mut controller = Controller::new(&store, &repository, port);
+    let shell = &controller.shell;
+    boundary::install_package(shell, &repository, &archive).unwrap();
+    let mut project = project(&repository);
+    let manifest = project.manifest.as_mut().unwrap();
+    manifest["packages"][PACKAGE] =
+        json!({"version":"0.1.0","digest":format!("sha256:{package_digest}")});
+    manifest["implementations"]
+        .as_object_mut()
+        .unwrap()
+        .remove("store-exec");
+    manifest["implementations"]["consumer-exec"]["command"] = script_command("scripted_server");
+    project.documents.retain(|doc| {
+        !["scripted-secret.v1", "read-filter.v1"]
+            .contains(&doc["metadata"]["name"].as_str().unwrap())
+    });
+    for doc in &mut project.documents {
+        if doc["kind"] == "Resource" && doc["metadata"]["name"] == "store" {
+            doc["spec"] =
+                json!({"type":format!("{PACKAGE}#file-secret.v1"),"config":{"path":marker_file}});
+        } else if doc["kind"] == "Resource" && doc["metadata"]["name"] == "consumer" {
+            doc["spec"]["config"]["directory"] = json!(parent.path());
+        } else if doc["kind"] == "Conduit" {
+            doc["spec"].as_object_mut().unwrap().remove("requirements");
+        }
+    }
+    let root = register(shell, project, &markers);
+    controller.serve(port);
+    let pool_setup = setup(&store, &markers, "Pool", "demo", true);
+    assert_eq!(pool_setup["_meta"][format!("{META}outcome")], "succeeded");
+    let consumer = locate(&controller.shell, "Resource", "consumer");
+    let provider = locate(&controller.shell, "Resource", "store");
+    let conduit = locate(&controller.shell, "Conduit", "source");
+    let read1 = ended_read(&controller.shell, "outcome", "succeeded");
+    assert_eq!(read1["data"]["caller"], root["id"]);
+    assert_eq!(read1["data"]["consumer"], consumer["id"]);
+    assert_eq!(read1["data"]["target"], provider["id"]);
+    assert_eq!(read1["data"]["conduit"], conduit["id"]);
+    let path = parent.path().join("digest");
+    assert_eq!(fs::read_to_string(&path).unwrap(), digest(&first));
+    cli(&store, &markers, &["inspect"], true);
+    scan(&store, &markers);
+
+    drop(controller);
+    fs::remove_file(&path).unwrap();
+    fs::write(&marker_file, &second).unwrap();
+    let mut controller = Controller::new(&store, &repository, port);
+    controller.serve(port);
+    let name = consumer["name"].as_str().unwrap();
+    setup(&store, &markers, "Resource", name, true);
+    let read2 = ended_read(&controller.shell, "outcome", "succeeded");
+    assert_eq!(controller.run_intents(&provider["id"]), 1);
+    assert_ne!(read1["data"]["invocation"], read2["data"]["invocation"]);
+    assert_ne!(read1["data"]["serving"], read2["data"]["serving"]);
+    assert_eq!(
+        locate(&controller.shell, "Resource", "store")["revision"],
+        provider["revision"]
+    );
+    let rotated = fs::read_to_string(&path).unwrap();
+    assert_eq!(rotated, digest(&second));
+    assert_ne!(rotated, digest(&first));
+
+    for mode in [Some(0o644), None] {
+        stopped(&controller, &consumer, parent.path());
+        if let Some(mode) = mode {
+            fs::set_permissions(&marker_file, fs::Permissions::from_mode(mode)).unwrap();
+        } else {
+            fs::remove_file(&marker_file).unwrap();
+        }
+        let since = controller.shell.state().unwrap().records.len();
+        let starts = controller.run_intents(&consumer["id"]);
+        let failed = setup(&store, &markers, "Resource", name, false);
+        let record = one_read_for_setup(&controller.shell, since, &failed);
+        assert_eq!(record["data"]["outcome"], "failed");
+        assert_eq!(controller.run_intents(&consumer["id"]), starts);
+        no_marker(record.to_string().as_bytes(), &markers);
+        assert!(!path.exists());
+        if mode.is_some() {
+            fs::set_permissions(&marker_file, fs::Permissions::from_mode(0o600)).unwrap();
+            setup(&store, &markers, "Resource", name, true);
+        }
+    }
+
+    fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .open(&marker_file)
+        .unwrap()
+        .write_all(second.as_bytes())
+        .unwrap();
+    setup(&store, &markers, "Resource", name, true);
+    let before_close = ended_read(&controller.shell, "outcome", "succeeded");
+    let close = json!({"conduit":conduit["name"]}).to_string();
+    cli(&store, &markers, &["call", "access.close.v1", &close], true);
+    assert_eq!(
+        locate(&controller.shell, "Resource", "consumer")["state"],
+        "ready"
+    );
+    assert_eq!(
+        ended_read(&controller.shell, "outcome", "succeeded"),
+        before_close
+    );
+    fs::write(parent.path().join("verify"), []).unwrap();
+    let confirmed = parent.path().join("confirmed");
+    until(
+        "file_store_read_is_run_local_and_decided_again_after_restart: second secret read confirmation",
+        || fs::read_to_string(&confirmed).is_ok_and(|file| file == digest(&second)),
+    );
+    stopped(&controller, &consumer, parent.path());
+    let refused = setup(&store, &markers, "Resource", name, false);
+    let record = ended_read(&controller.shell, "reason", "refused");
+    assert_eq!(record["data"]["ruleId"], "ACC-001");
+    assert!(!path.exists());
+    let arguments = json!({"object":{"kind":"Resource","name":name}}).to_string();
+    let inspection = cli(
+        &store,
+        &markers,
+        &["call", "demo.inspect.v1", &arguments],
+        true,
+    );
+    let inspected: Value = serde_json::from_slice(&inspection.stdout).unwrap();
+    let status = &inspected["structuredContent"]["status"]["setup"];
+    assert_eq!(
+        status["invocation"],
+        refused["_meta"][format!("{META}invocation")]
+    );
+    let run = status["parts"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|part| part["name"] == "run")
+        .expect("consumer has a run part");
+    assert_eq!(run["outcome"], "unavailable");
+    scan(&store, &markers);
+    drop(controller);
+    cli(&store, &markers, &["records"], true);
+    scan(&store, &markers);
+}
+
+#[test]
+#[ignore = "stdio fixture that loses its transport while serving a secret read"]
+fn provider_closes_transport_on_read() {
+    for line in std::io::stdin().lock().lines() {
+        let request: Value = serde_json::from_str(&line.unwrap()).unwrap();
+        let capabilities = json!({"tools":{}, "extensions":{
+            format!("{META}implementation-interface"):{"revision":"v0"}
+        }});
+        let result = match request["method"].as_str() {
+            Some("initialize") => json!({"protocolVersion":request["params"]["protocolVersion"],
+                "serverInfo":{"name":"exiting-secret-provider","version":"1"},"capabilities":capabilities}),
+            Some("server/discover") => {
+                json!({"resultType":"complete","supportedVersions":["2026-07-28"],
+                "capabilities":capabilities,"ttlMs":0,"cacheScope":"private"})
+            }
+            Some("tools/call") => {
+                assert_eq!(request["params"]["name"], "get-secret.v1");
+                // Close transport before exiting so the runner's cleanup can win
+                // the race with the guard's exit observation.
+                unsafe { libc::close(libc::STDOUT_FILENO) };
+                loop {
+                    thread::park();
+                }
+            }
+            _ => continue,
+        };
+        println!(
+            "{}",
+            json!({"jsonrpc":"2.0","id":request["id"],"result":result})
+        );
+        std::io::stdout().flush().unwrap();
+    }
+}
+
+#[test]
+fn a_provider_that_ends_during_a_read_is_not_relaunched_after_shutdown() {
+    let repository = repository();
+    let parent = tempfile::tempdir().unwrap();
+    let store = parent.path().join("store");
+    let port = test_endpoint(&store, &[]);
+    let mut controller = Controller::new(&store, &repository, port);
+    let mut project = project(&repository);
+    project.manifest.as_mut().unwrap()["implementations"]["store-exec"]["command"] =
+        script_command("provider_closes_transport_on_read");
+    register(&controller.shell, project, &[]);
+    controller.serve(port);
+    let provider = locate(&controller.shell, "Resource", "store");
+    let consumer = locate(&controller.shell, "Resource", "consumer");
+    setup(&store, &[], "Pool", "demo", false);
+    assert_eq!(controller.run_intents(&provider["id"]), 1);
+    assert_eq!(controller.run_intents(&consumer["id"]), 0);
+    ended_read(&controller.shell, "outcome", "unknown");
+    assert!(
+        controller
+            .shell
+            .state()
+            .unwrap()
+            .invocations
+            .iter()
+            .any(|invocation| {
+                invocation["object"] == provider["id"]
+                    && invocation["secret_provider_end"]["launch"] == invocation["id"]
+                    && invocation["secret_provider_end"]["cause"] == "transport-failure"
+            })
+    );
+    drop(controller);
+
+    let mut controller = Controller::new(&store, &repository, port);
+    controller.serve(port);
+    let since = controller.shell.state().unwrap().records.len();
+    let failed = setup(
+        &store,
+        &[],
+        "Resource",
+        consumer["name"].as_str().unwrap(),
+        false,
+    );
+    let read = one_read_for_setup(&controller.shell, since, &failed);
+    assert_eq!(read["data"]["reason"], "unavailable");
+    assert_eq!(controller.run_intents(&provider["id"]), 0);
+    assert_eq!(controller.run_intents(&consumer["id"]), 0);
+}
+
+#[test]
+fn no_agent_run_is_given_a_client_token() {
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    let repository = repository();
+    let (archive, package_digest) = pack(&repository);
+    for (kind, newline) in [("Agent", false), ("Agent", true), ("Resource", false)] {
+        let parent = tempfile::tempdir().unwrap();
+        let store = parent.path().join("store");
+        let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let port = listener.local_addr().unwrap().port();
+        drop(listener);
+        let mut controller = Controller::new(&store, &repository, port);
+        let shell = controller.shell.clone();
+        shell.submit(json!({"kind":"first-start","machine":conduitd::local_machine(BTreeMap::new()).unwrap()}), &MissingExecutor).unwrap();
+        let root = locate(&shell, "Interface", "root");
+        let invoke = |tool: &str, arguments: Value| {
+            shell.submit(json!({"kind":"invoke","request":{"identity":{"kind":"object","id":root["id"]},"tool":tool,"arguments":arguments}}), &MissingExecutor).unwrap()
+        };
+        let admitted = invoke(
+            "management.admit-client.v1",
+            json!({"interface":"root","name":"app"}),
+        );
+        assert_eq!(admitted["isError"], false);
+        let token_file = store.join(admitted["structuredContent"]["file"].as_str().unwrap());
+        let token = fs::read_to_string(&token_file).unwrap();
+        if newline {
+            let mut file = fs::OpenOptions::new()
+                .append(true)
+                .open(&token_file)
+                .unwrap();
+            file.write_all(b"\n").unwrap();
+        }
+        boundary::install_package(&shell, &repository, &archive).unwrap();
+        let mut project = project(&repository);
+        let manifest = project.manifest.as_mut().unwrap();
+        manifest["packages"][PACKAGE] =
+            json!({"version":"0.1.0","digest":format!("sha256:{package_digest}")});
+        manifest["implementations"]
+            .as_object_mut()
+            .unwrap()
+            .remove("store-exec");
+        manifest["implementations"]["consumer-exec"]["command"] = script_command("scripted_server");
+        project.documents.retain(|doc| {
+            !["scripted-secret.v1", "read-filter.v1"]
+                .contains(&doc["metadata"]["name"].as_str().unwrap())
+        });
+        for doc in &mut project.documents {
+            match doc["metadata"]["name"].as_str().unwrap() {
+                "consumer.v1" => doc["spec"]["family"] = json!(kind),
+                "consumer" => {
+                    doc["kind"] = json!(kind);
+                    doc["spec"]["config"]["directory"] = json!(parent.path());
+                }
+                "store" => {
+                    doc["spec"] = json!({"type":format!("{PACKAGE}#file-secret.v1"),"config":{"path":token_file}})
+                }
+                "secret-pool" => {
+                    doc["spec"]["entries"]
+                        .as_object_mut()
+                        .unwrap()
+                        .remove("consumer");
+                }
+                _ => {}
+            }
+            if doc["kind"] == "Conduit" {
+                doc["spec"].as_object_mut().unwrap().remove("requirements");
+            }
+        }
+        register(&shell, project, &[]);
+        let provider = locate(&shell, "Resource", "store");
+        let api = shell.context.templates["root-management"]["apiVersion"].clone();
+        let core = &shell.context.core_package;
+        let mut docs = vec![
+            json!({"apiVersion":api,"kind":"Fleet","metadata":{"name":"client-test-fleet"},"from":format!("{core}#fleet")}),
+        ];
+        docs.push(json!({"apiVersion":api,"kind":kind,"metadata":{"name":"client-test-consumer"},"from":"consumer","owner":if kind=="Agent" {json!("client-test-fleet")} else {json!("demo")},"arguments":{"source":{"kind":"Resource","name":provider["name"]}}}));
+        let registered = invoke("management.register.v1", json!({"documents":docs}));
+        assert_eq!(registered["isError"], false, "consumer registration");
+        controller.serve(port);
+        let setup = shell
+            .submit(
+                json!({"kind":"invoke","request":{
+                    "identity":{"kind":"object","id":root["id"]},"tool":"demo.set-up.v1",
+                    "arguments":{"object":{"kind":"Resource","name":provider["name"]}}
+                }}),
+                controller.executor.as_ref(),
+            )
+            .unwrap();
+        assert_eq!(setup["isError"], false, "file provider setup");
+        // This request really presents the admitted file's token over loopback HTTP.
+        let reply = runtime.block_on(async {
+        let client = reqwest::Client::new();
+        let response = client.post(&shell.config.controller_url).bearer_auth(&token)
+            .header("accept", "application/json, text/event-stream")
+            .json(&json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"secret-client-test","version":"1"}}}))
+            .send().await.unwrap();
+        assert_eq!(response.status(), 200);
+        let session = response.headers()["mcp-session-id"]
+            .to_str()
+            .unwrap()
+            .to_owned();
+        no_marker(
+            &response.bytes().await.unwrap(),
+            &[&token, token.split('.').nth(2).unwrap()],
+        );
+        let response = client
+            .post(&shell.config.controller_url)
+            .bearer_auth(&token)
+            .header("accept", "application/json, text/event-stream")
+            .header("mcp-session-id", &session)
+            .header("mcp-protocol-version", "2025-06-18")
+            .json(&json!({"jsonrpc":"2.0","method":"notifications/initialized"}))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(response.status(), 202);
+        let response = client.post(&shell.config.controller_url).bearer_auth(&token).header("accept","application/json, text/event-stream").header("mcp-protocol-version","2025-06-18").header("mcp-session-id", &session).json(&json!({"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":if kind=="Agent" {"client-test-fleet.set-up.v1"} else {"demo.set-up.v1"},"arguments":{"object":{"kind":kind,"name":"client-test-consumer"}}}})).send().await.unwrap();
+        assert_eq!(response.status(), 200);
+        response.bytes().await.unwrap()
+        });
+        no_marker(&reply, &[&token, token.split('.').nth(2).unwrap()]);
+        let consumer = locate(&shell, kind, "client-test-consumer");
+        if kind == "Agent" {
+            let read = ended_read(&shell, "reason", "unavailable");
+            assert_eq!(read["data"]["ruleId"], "CLT-002");
+            assert_eq!(controller.run_intents(&consumer["id"]), 0);
+        } else {
+            ended_read(&shell, "outcome", "succeeded");
+            assert_eq!(controller.run_intents(&consumer["id"]), 1);
+        }
+        let bytes = serde_json::to_vec(&shell.state().unwrap().records).unwrap();
+        let count = [&token, token.split('.').nth(2).unwrap()]
+            .iter()
+            .filter(|part| {
+                bytes
+                    .windows(part.len())
+                    .any(|window| window == part.as_bytes())
+            })
+            .count();
+        assert_eq!(count, 0);
+        drop(controller);
+    }
+}

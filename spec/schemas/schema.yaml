@@ -25,7 +25,7 @@
 # `properties` are again places where a `default` is accepted. A schema is a map or a
 # boolean, as JSON Schema 2020-12 defines.
 #
-# Not expressed here, and checked by the engine: that a `$ref` resolves, and to a Schema
+# Not expressed here, and checked by the controller: that a `$ref` resolves, and to a Schema
 # contract (SCH-015); that a `pattern`, and a key of `patternProperties`, is a regular
 # expression of ECMA-262 (SCH-016); that a number is within the range of SCH-006; and where
 # `secret-reference.v1` may stand (SEC-001), which tools/check_schemas.py applies itself.

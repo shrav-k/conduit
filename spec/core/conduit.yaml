@@ -1,17 +1,17 @@
-# The core package is built into every engine (NAM-020) and is never installed, listed or
+# The core package is built into every controller (NAM-020) and is never installed, listed or
 # fetched (NAM-021), so it has no archive and no digest. Its documents are the files of this
-# directory and the Schema contracts under spec/schemas/. Its one implementation, `engine`,
-# is the engine itself: it states none of `command`, `package` and `remote` and no `supports`
+# directory and the Schema contracts under spec/schemas/. Its one implementation, `controller`,
+# is the controller itself: it states none of `command`, `package` and `remote` and no `supports`
 # (MAN-012). It implements the management verbs (OPS-019, CON-024), each with no selection in
 # any template or type and no default in its contract (TPL-004, CTR-002), and neither the
 # hooks, nor an operation of a provider capability, nor `get-secret.v1` (MAN-012, SEC-020): the
-# engine's own runner, machine provider and fetching serve where no provider does, without being
-# selected as an implementation (PRV-003).
+# controller's own runner, machine provider and fetching serve where no provider does, without being
+# selected as an implementation (MCH-020).
 #
 # The version is the version of the package, not of any contract: each contract carries its
-# own compatibility version in its name (NAM-015). A template or an instance that uses the
+# own compatibility version in its name (NAM-015). A template or an object that uses the
 # core package holds this address and this version, and no digest.
-# Enrollment Operation exports encode ENR-001, ENR-002, ENR-006 to ENR-008 and PND-008.
+# Enrollment Operation exports encode MCH-013, ENR-002, MCH-017 to ENR-008 and MCH-022.
 # Client Operation exports encode CLT-001 to CLT-003.
 # Standing: draft specification; see spec/README.md for status and coverage.
 #
@@ -33,14 +33,14 @@ exports:
   - answer.v1
   - sign-in.v1
   - sign-in-hook.v1
-  - account-hook.v1
+  - model-account-hook.v1
   - sign-out-hook.v1
-  - admission-hook.v1
+  - guard-hook.v1
   - pending-action.v1
   - evidence-item.v1
   - refusal.v1
   # Templates (templates.yaml).
-  - system
+  - core
   - node
   - value
   - management
@@ -62,7 +62,7 @@ exports:
   - runtime-provider.v1
   - machine-provider.v1
   - package-source.v1
-  - secret-provider.v1
+  - secret.v1
   # Operations (operations.yaml).
   - register.v1
   - replace.v1
@@ -112,9 +112,9 @@ exports:
   - usage.v1
   - limit-report.v1
   - limit-status.v1
-  - admission-report.v1
-  - admission-hold.v1
-  - admission-status.v1
+  - guard-report.v1
+  - guard-hold.v1
+  - guard-status.v1
   - turn-exclusion.v1
   # Schemas of documents (spec/schemas/).
   - name.v1
@@ -134,7 +134,7 @@ exports:
   - api-version.v1
   - envelope.v1
   - template-metadata.v1
-  - instance-metadata.v1
+  - object-metadata.v1
   - contract-metadata.v1
   - template.v1
   - template-spec.v1
@@ -143,7 +143,7 @@ exports:
   - template-input.v1
   - implementation-map.v1
   - template-controls.v1
-  - instance.v1
+  - object-document.v1
   - template-reference.v1
   - declared-conduit.v1
   - pool-entry.v1
@@ -195,7 +195,7 @@ exports:
   - fleet-reference.v1
 
 implementations:
-  engine:
+  controller:
     implements:
       - github.com/shrav-k/conduit/core#register.v1
       - github.com/shrav-k/conduit/core#replace.v1

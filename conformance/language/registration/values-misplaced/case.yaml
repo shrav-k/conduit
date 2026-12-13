@@ -6,9 +6,9 @@
   "promises": [
     "OBJ-009",
     "OBJ-021",
-    "INS-005"
+    "TPL-105"
   ],
-  "title": "Installation values stay out of reference places and fit node and input schemas",
+  "title": "System values stay out of reference places and fit node and input schemas",
   "profile": "first-build",
   "initial": {
     "recipe": "empty"
@@ -175,7 +175,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "management.register.v1",
@@ -312,7 +312,7 @@
                   "name": "local-only"
                 },
                 "from": "github.com/shrav-k/conduit/core#value",
-                "owner": "system",
+                "owner": "core",
                 "arguments": {
                   "value": "/example/local-value",
                   "node": "local"
@@ -325,7 +325,7 @@
                   "name": "looks-like-reference"
                 },
                 "from": "github.com/shrav-k/conduit/core#value",
-                "owner": "system",
+                "owner": "core",
                 "arguments": {
                   "value": "management"
                 }
@@ -337,7 +337,7 @@
                   "name": "bad-scalar"
                 },
                 "from": "github.com/shrav-k/conduit/core#value",
-                "owner": "system",
+                "owner": "core",
                 "arguments": {
                   "value": "synthetic-nonnumeric-value"
                 }
@@ -555,7 +555,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "management.register.v1",
@@ -674,7 +674,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "management.register.v1",
@@ -800,7 +800,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "management.register.v1",
@@ -926,7 +926,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "management.register.v1",
@@ -959,7 +959,7 @@
           "structuredContent": {
             "diagnostics": [
               {
-                "ruleId": "INS-005",
+                "ruleId": "TPL-105",
                 "level": "error",
                 "locations": [
                   {
@@ -1061,7 +1061,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "management.register.v1",
@@ -1187,7 +1187,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "management.register.v1",
@@ -1321,7 +1321,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "management.register.v1",

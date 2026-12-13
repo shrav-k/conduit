@@ -14,9 +14,9 @@ exports:
 - history-reading.v1
 - history.v1
 - codex-login.v2
-- set-admission.v1
-- login-admission.v1
-- admission
+- set-guard.v1
+- login-guard.v1
+- guard
 - turn
 - conversation
 - history
@@ -37,7 +37,7 @@ implementations:
     - '#turn.v1'
     - '#new-conversation.v1'
     - 'github.com/shrav-k/conduit/core#retire-hook.v1'
-    - 'github.com/shrav-k/conduit/core#account-hook.v1'
+    - 'github.com/shrav-k/conduit/core#model-account-hook.v1'
     - 'github.com/shrav-k/conduit/core#sign-out-hook.v1'
     - 'github.com/shrav-k/conduit/core#sign-in-hook.v1'
     command: [bin/agent-codex]
@@ -52,7 +52,7 @@ implementations:
       '#turn.v1': turn
       '#new-conversation.v1': new-conversation
       'github.com/shrav-k/conduit/core#retire-hook.v1': retire
-      'github.com/shrav-k/conduit/core#account-hook.v1': account
+      'github.com/shrav-k/conduit/core#model-account-hook.v1': account
       'github.com/shrav-k/conduit/core#sign-out-hook.v1': sign-out
       'github.com/shrav-k/conduit/core#sign-in-hook.v1': sign-in
   wrapper-v2-path:
@@ -60,7 +60,7 @@ implementations:
     - '#turn.v1'
     - '#new-conversation.v1'
     - 'github.com/shrav-k/conduit/core#retire-hook.v1'
-    - 'github.com/shrav-k/conduit/core#account-hook.v1'
+    - 'github.com/shrav-k/conduit/core#model-account-hook.v1'
     - 'github.com/shrav-k/conduit/core#sign-out-hook.v1'
     - 'github.com/shrav-k/conduit/core#sign-in-hook.v1'
     command: [agent-codex]
@@ -75,20 +75,20 @@ implementations:
       '#turn.v1': turn
       '#new-conversation.v1': new-conversation
       'github.com/shrav-k/conduit/core#retire-hook.v1': retire
-      'github.com/shrav-k/conduit/core#account-hook.v1': account
+      'github.com/shrav-k/conduit/core#model-account-hook.v1': account
       'github.com/shrav-k/conduit/core#sign-out-hook.v1': sign-out
       'github.com/shrav-k/conduit/core#sign-in-hook.v1': sign-in
   login:
     implements:
     - 'github.com/shrav-k/conduit/core#sign-in-hook.v1'
-    - 'github.com/shrav-k/conduit/core#account-hook.v1'
+    - 'github.com/shrav-k/conduit/core#model-account-hook.v1'
     - 'github.com/shrav-k/conduit/core#sign-out-hook.v1'
     - 'github.com/shrav-k/conduit/core#retire-hook.v1'
     command: [bin/agent-codex, --login-resource]
     plain: true
     tools:
       'github.com/shrav-k/conduit/core#sign-in-hook.v1': sign-in
-      'github.com/shrav-k/conduit/core#account-hook.v1': account
+      'github.com/shrav-k/conduit/core#model-account-hook.v1': account
       'github.com/shrav-k/conduit/core#sign-out-hook.v1': sign-out
       'github.com/shrav-k/conduit/core#retire-hook.v1': retire
   wrapper-v3:
@@ -161,17 +161,17 @@ implementations:
   login-v2:
     implements:
     - 'github.com/shrav-k/conduit/core#sign-in-hook.v1'
-    - 'github.com/shrav-k/conduit/core#account-hook.v1'
+    - 'github.com/shrav-k/conduit/core#model-account-hook.v1'
     - 'github.com/shrav-k/conduit/core#sign-out-hook.v1'
     - 'github.com/shrav-k/conduit/core#retire-hook.v1'
-    - 'github.com/shrav-k/conduit/core#admission-hook.v1'
-    - '#set-admission.v1'
-    command: [bin/agent-codex, --login-resource, --admission]
+    - 'github.com/shrav-k/conduit/core#guard-hook.v1'
+    - '#set-guard.v1'
+    command: [bin/agent-codex, --login-resource, --guard]
     plain: true
     tools:
       'github.com/shrav-k/conduit/core#sign-in-hook.v1': sign-in
-      'github.com/shrav-k/conduit/core#account-hook.v1': account
+      'github.com/shrav-k/conduit/core#model-account-hook.v1': account
       'github.com/shrav-k/conduit/core#sign-out-hook.v1': sign-out
       'github.com/shrav-k/conduit/core#retire-hook.v1': retire
-      'github.com/shrav-k/conduit/core#admission-hook.v1': admission
-      '#set-admission.v1': set-admission
+      'github.com/shrav-k/conduit/core#guard-hook.v1': guard
+      '#set-guard.v1': set-guard

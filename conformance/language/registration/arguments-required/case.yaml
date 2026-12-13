@@ -5,7 +5,7 @@
     "convention"
   ],
   "promises": [
-    "INS-004",
+    "TPL-104",
     "SUB-003"
   ],
   "title": "arguments required",
@@ -88,7 +88,7 @@
       "expect": {
         "external_intents": [],
         "required_promises": [
-          "INS-004",
+          "TPL-104",
           "SUB-003"
         ],
         "stateUnchanged": true,
@@ -97,7 +97,7 @@
           "reason": "invalid",
           "diagnostics": [
             {
-              "ruleId": "INS-004"
+              "ruleId": "TPL-104"
             }
           ]
         },

@@ -5,13 +5,13 @@
     "interface"
   ],
   "promises": [
-    "PND-005",
-    "PND-010",
+    "LGN-003",
+    "LGN-004",
     "IFC-016",
     "PND-001",
     "IFC-045"
   ],
-  "title": "Refuse a second sign-in of one instance as conflict, and raise its sign-in action when its implementation reports a lapsed login",
+  "title": "Refuse a second sign-in of one object as conflict, and raise its sign-in action when its implementation reports a lapsed login",
   "profile": "first-build",
   "initial": {
     "recipe": "empty"
@@ -528,12 +528,12 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "group.set-up.v1",
           "arguments": {
-            "instance": {
+            "object": {
               "kind": "Agent",
               "name": "signed"
             }
@@ -695,12 +695,12 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "group.sign-in.v1",
           "arguments": {
-            "instance": {
+            "object": {
               "kind": "Agent",
               "name": "signed"
             }
@@ -721,7 +721,7 @@
           "structuredContent": {
             "diagnostics": [
               {
-                "ruleId": "PND-010"
+                "ruleId": "LGN-004"
               }
             ]
           }
@@ -874,12 +874,12 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "group.set-up.v1",
           "arguments": {
-            "instance": {
+            "object": {
               "kind": "Agent",
               "name": "unset"
             }
@@ -1041,12 +1041,12 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "group.sign-in.v1",
           "arguments": {
-            "instance": {
+            "object": {
               "kind": "Agent",
               "name": "unset"
             }
@@ -1062,7 +1062,7 @@
           "structuredContent": {
             "diagnostics": [
               {
-                "ruleId": "PND-010"
+                "ruleId": "LGN-004"
               }
             ]
           }
@@ -1437,7 +1437,7 @@
             "call": {
               "params": {
                 "_meta": {
-                  "io.github.shrav-k.conduit/operation": "@core#account-hook.v1",
+                  "io.github.shrav-k.conduit/operation": "@core#model-account-hook.v1",
                   "io.github.shrav-k.conduit/caller": "00000000-0000-4000-8000-000000000005",
                   "io.modelcontextprotocol/clientCapabilities": {
                     "extensions": {
@@ -1621,7 +1621,7 @@
             },
             "content": [],
             "structuredContent": {
-              "account": "primary-account"
+              "modelAccount": "primary-account"
             }
           }
         }
@@ -2096,12 +2096,12 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "group.sign-in.v1",
           "arguments": {
-            "instance": {
+            "object": {
               "kind": "Agent",
               "name": "signed"
             }
@@ -2172,7 +2172,7 @@
             "call": {
               "params": {
                 "_meta": {
-                  "io.github.shrav-k.conduit/operation": "@core#account-hook.v1",
+                  "io.github.shrav-k.conduit/operation": "@core#model-account-hook.v1",
                   "io.github.shrav-k.conduit/caller": "00000000-0000-4000-8000-000000000005",
                   "io.modelcontextprotocol/clientCapabilities": {
                     "extensions": {
@@ -2348,7 +2348,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "access.open.v1",
@@ -2509,7 +2509,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "access.open.v1",
@@ -2670,7 +2670,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "to-signed.ping.v1",
@@ -2923,7 +2923,7 @@
             "structuredContent": {
               "diagnostics": [
                 {
-                  "ruleId": "PND-005",
+                  "ruleId": "LGN-003",
                   "level": "error",
                   "message": {
                     "text": "Login lapsed."
@@ -2947,7 +2947,7 @@
           "structuredContent": {
             "diagnostics": [
               {
-                "ruleId": "PND-005",
+                "ruleId": "LGN-003",
                 "level": "error"
               }
             ]
@@ -3101,7 +3101,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "group.inspect.v1",
@@ -3288,7 +3288,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "to-signed.ping.v1",
@@ -3705,7 +3705,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "to-unset.ping.v1",
@@ -3958,7 +3958,7 @@
             "structuredContent": {
               "diagnostics": [
                 {
-                  "ruleId": "PND-005",
+                  "ruleId": "LGN-003",
                   "level": "error",
                   "message": {
                     "text": "Login lapsed."
@@ -3982,7 +3982,7 @@
           "structuredContent": {
             "diagnostics": [
               {
-                "ruleId": "PND-005",
+                "ruleId": "LGN-003",
                 "level": "error"
               }
             ]
@@ -4136,7 +4136,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "to-unset.ping.v1",
@@ -4553,7 +4553,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "group.answer.v1",
@@ -4725,7 +4725,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "group.inspect.v1",
@@ -4893,7 +4893,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "to-signed.ping.v1",
@@ -5143,7 +5143,7 @@
             "structuredContent": {
               "diagnostics": [
                 {
-                  "ruleId": "PND-005",
+                  "ruleId": "LGN-003",
                   "level": "error",
                   "message": {
                     "text": "Login lapsed."
@@ -5167,7 +5167,7 @@
           "structuredContent": {
             "diagnostics": [
               {
-                "ruleId": "PND-005",
+                "ruleId": "LGN-003",
                 "level": "error"
               }
             ]
@@ -5321,7 +5321,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "group.inspect.v1",
@@ -5504,12 +5504,12 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "group.sign-in.v1",
           "arguments": {
-            "instance": {
+            "object": {
               "kind": "Agent",
               "name": "signed"
             },
@@ -5688,7 +5688,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "to-signed.ping.v1",
@@ -5954,7 +5954,7 @@
               {
                 "ruleId": "IFC-016",
                 "message": {
-                  "text": "example.org/sign-in-lapse#ping.v1 for tool to-signed.ping.v1 ended unknown under IFC-016: The implementation asked for a URL elicitation outside sign-in.v1, and the instance awaits sign-in to its expected account under PND-005."
+                  "text": "example.org/sign-in-lapse#ping.v1 for tool to-signed.ping.v1 ended unknown under IFC-016: The implementation asked for a URL elicitation outside sign-in.v1, and the object awaits sign-in to its expected account under LGN-003."
                 }
               }
             ]
@@ -5962,7 +5962,7 @@
           "content": [
             {
               "type": "text",
-              "text": "unknown: example.org/sign-in-lapse#ping.v1 for tool to-signed.ping.v1 ended unknown under IFC-016: The implementation asked for a URL elicitation outside sign-in.v1, and the instance awaits sign-in to its expected account under PND-005."
+              "text": "unknown: example.org/sign-in-lapse#ping.v1 for tool to-signed.ping.v1 ended unknown under IFC-016: The implementation asked for a URL elicitation outside sign-in.v1, and the object awaits sign-in to its expected account under LGN-003."
             }
           ]
         },
@@ -6129,7 +6129,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "group.inspect.v1",

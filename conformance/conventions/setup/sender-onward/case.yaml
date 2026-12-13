@@ -1,6 +1,6 @@
 {
   "id": "setup-sender-onward",
-  "title": "S1-setup-sender: each open uses the sending instance authority; no rollback",
+  "title": "S1-setup-sender: each open uses the sending object authority; no rollback",
   "layers": [
     "convention",
     "interface"
@@ -8,7 +8,7 @@
   "promises": [
     "ACC-005",
     "CON-004",
-    "TPL-012",
+    "LIF-044",
     "OPS-022",
     "LIF-004",
     "LIF-027",
@@ -32,7 +32,7 @@
     "agents-a": "../../../fixtures/s1/archives/agents.tar.gz",
     "conduit.yaml": "../../../fixtures/s1/project/conduit.yaml",
     "templates.yaml": "../../../fixtures/s1/project/templates.yaml",
-    "instances.yaml": "../../../fixtures/s1/project/instances.yaml",
+    "objects.yaml": "../../../fixtures/s1/project/objects.yaml",
     "initial": "../../../fixtures/root-system-state.json",
     "requests": "requests.json"
   },
@@ -508,7 +508,7 @@
         },
         "object_count": 30,
         "required_promises": [
-          "INS-016"
+          "TPL-116"
         ],
         "external_intents": []
       }

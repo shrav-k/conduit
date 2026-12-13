@@ -5,7 +5,7 @@
     "convention"
   ],
   "promises": [
-    "NAM-019",
+    "CON-033",
     "OBJ-009",
     "OBJ-021"
   ],
@@ -95,7 +95,7 @@
       "expect": {
         "external_intents": [],
         "required_promises": [
-          "NAM-019",
+          "CON-033",
           "OBJ-009",
           "OBJ-021"
         ],

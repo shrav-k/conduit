@@ -1,6 +1,6 @@
 use agent_adapter::{
     Config, FailedTurn, LOGIN_MESSAGE, LoginLapsed, Mode, Session, SignIn, SignInCall, WRAPPER,
-    admission, header, history, prepare,
+    guard, header, history, prepare,
 };
 use anyhow::Result;
 use rmcp::{
@@ -26,7 +26,7 @@ struct Wrapper(
     bool,
     Mode,
     Option<Arc<history::History>>,
-    Option<Arc<admission::Admission>>,
+    Option<Arc<guard::Guard>>,
 );
 
 impl Wrapper {
@@ -83,19 +83,19 @@ impl ServerHandler for Wrapper {
             ));
             tools.push(empty_tool(
                 "sign-in",
-                &format!("Start the client's login in {home} and give its URL to the engine."),
+                &format!("Start the client's login in {home} and give its URL to the controller."),
             ));
         }
         if self.4.is_some() {
             tools.push(serde_json::from_value(json!({
-                "name":"admission", "description":"Decide whether model work may start on this login.",
+                "name":"guard", "description":"Decide whether model work may start on this login.",
                 "inputSchema":{"type":"object","properties":{
                     "levers":{"type":"object"}, "limits":{"type":"object"},
                     "previous":{"type":["object","null"]}
                 },"required":["levers","limits","previous"],"additionalProperties":false}
             })).unwrap());
             tools.push(serde_json::from_value(json!({
-                "name":"set-admission", "description":"Accept the levers the engine stores for the next admission ask.",
+                "name":"set-guard", "description":"Accept the levers the controller stores for the next guard ask.",
                 "inputSchema":{"type":"object","properties":{
                     "levers":{"type":"object"},"revision":{"type":"string"}
                 },"required":["revision"],"additionalProperties":false}
@@ -134,18 +134,18 @@ impl ServerHandler for Wrapper {
         r: CallToolRequestParams,
         context: RequestContext<RoleServer>,
     ) -> Result<CallToolResponse, ErrorData> {
-        if let Some(admission) = &self.4 {
-            if r.name == "set-admission" {
+        if let Some(guard) = &self.4 {
+            if r.name == "set-guard" {
                 let arguments = r.arguments.unwrap_or_default();
-                let text = admission::control(&arguments)
+                let text = guard::control(&arguments)
                     .map_err(|error| ErrorData::invalid_params(error.to_string(), None))?;
                 return Ok(CallToolResult::success(vec![ContentBlock::text(text)]).into());
             }
-            if r.name == "admission" {
+            if r.name == "guard" {
                 let arguments = r.arguments.unwrap_or_default();
-                let result = match admission.ask(&arguments).await {
+                let result = match guard.ask(&arguments).await {
                     Ok(value) => serde_json::from_value::<CallToolResult>(value).map_err(|_| {
-                        ErrorData::internal_error("admission hook (result): invalid report", None)
+                        ErrorData::internal_error("guard hook (result): invalid report", None)
                     })?,
                     Err(error) => {
                         CallToolResult::error(vec![ContentBlock::text(error.to_string())])
@@ -216,7 +216,7 @@ impl ServerHandler for Wrapper {
             // Once the hook has the session, it finishes the operation and its cleanup.
             let result = if r.name == "account" {
                 session.account().await.map(|report| {
-                    json!({"content":[{"type":"text","text":report.text}],"structuredContent":{"account":report.account},"isError":false})
+                    json!({"content":[{"type":"text","text":report.text}],"structuredContent":{"modelAccount":report.account},"isError":false})
                 })
             } else {
                 session
@@ -443,8 +443,8 @@ async fn run() -> Result<()> {
         }
         _ => (mode_args, false),
     };
-    let (mode_args, admission_enabled) = match mode_args {
-        [login, admission] if login == "--login-resource" && admission == "--admission" => {
+    let (mode_args, guard_enabled) = match mode_args {
+        [login, guard] if login == "--login-resource" && guard == "--guard" => {
             (&mode_args[..1], true)
         }
         _ => (mode_args, false),
@@ -469,7 +469,7 @@ async fn run() -> Result<()> {
     let v2 = config.v2;
     let mut session = Session::new(config);
     let history = history_enabled.then(|| session.enable_history());
-    let admission = admission_enabled.then(|| session.enable_admission());
+    let guard = guard_enabled.then(|| session.enable_guard());
     let tree = session.tree();
     // Held until the process exits, so a TERM stop never drops the client before its tree read.
     let session = Arc::new(Mutex::new(session));
@@ -490,7 +490,7 @@ async fn run() -> Result<()> {
     }
     let serving = session.clone();
     let serve = async move {
-        let service = WrapperProtocol(Wrapper(serving.clone(), v2, mode, history, admission))
+        let service = WrapperProtocol(Wrapper(serving.clone(), v2, mode, history, guard))
             .serve(rmcp::transport::stdio())
             .await?;
         let result = service.waiting().await;

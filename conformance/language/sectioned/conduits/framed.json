@@ -42,7 +42,7 @@
     },
     "target": {
       "kind": "Pool",
-      "name": "system"
+      "name": "core"
     },
     "arguments": {},
     "from": "github.com/shrav-k/conduit/core#pool-view"

@@ -1,21 +1,13 @@
 # Objects: names, IDs, references and the shape of a document.
 # Standing: draft specification; see spec/README.md for status and coverage.
 #
-# Removed IDs (not reused):
-# Removed: FST-004 → OBJ-002 (ruling 32).
-# Removed: INS-015 → OBJ-013 (ruling 32).
-# Removed: OBJ-005 → OBJ-011 (fixed names); no rename replacement (ruling 41).
-# Removed: OBJ-026 → OBJ-011 (fixed names); no rename replacement (ruling 41).
-# Removed: OBJ-027 → OBJ-011 (fixed names); no rename replacement (ruling 41).
-# Removed: OBJ-028 → OBJ-011 (fixed names); no rename replacement (ruling 41).
-#
 # This file carries no change narrative; the reasons are in the records listed in spec/README.md, 'Where the reasons are'.
 
 - id: OBJ-001
   layer: language
   level: must
   when: >-
-    A template or an instance of one of the six families gives a name that is not made only of
+    A template or an object of one of the six families gives a name that is not made only of
     lowercase letters, digits and hyphens, or does not start with a letter, or is longer than 63
     characters.
   then: >-
@@ -28,44 +20,44 @@
   layer: language
   level: must
   when: >-
-    A document would make an object whose kind and name match an object that already exists,
-    whether that object is a template or an instance.
+    A document would make a template or object whose kind and name match a template or object
+    that already exists.
   then: >-
-    The document is rejected. A submission only adds objects and never changes one.
+    The document is rejected. A submission only adds templates or objects and never changes one.
   observable: >-
-    Resolving returns a diagnostic naming both objects. The existing object, its definition and
+    Resolving returns a diagnostic naming both templates or objects. The existing template or object, its definition and
     its revision are unchanged. The names of the first-start objects are taken in this way from
     first start. Which reason the registration reports is OBJ-025. A name held by no existing
-    object may still be held by a tombstone; LIF-041 then gives conflict. FLEET-006 also forbids
+    template or object may still be held by a tombstone; LIF-041 then gives conflict. FLEET-006 also forbids
     a Pool and a Fleet from sharing a name.
 
 - id: OBJ-003
   layer: language
   level: must
   when: >-
-    An instance is made without a name: its document gives no `metadata.name`, or it is the
-    nested instance of a declared Conduit or of a Pool's entry, which has no `metadata`.
+    An object is made without a name: its document gives no `metadata.name`, or it is the
+    nested object of a declared Conduit or of a Pool's entry, which has no `metadata`.
   then: >-
     It is named with its template's name, followed by a hyphen and a generated suffix. The
     template's part is shortened where the whole name would otherwise be longer than 63
-    characters, and the name is one no existing object of that kind has.
+    characters, and the name is one no existing template or object of that kind has.
   observable: >-
-    The resolved instance has a name of that shape, valid under OBJ-001 and unique under
+    The resolved object has a name of that shape, valid under OBJ-001 and unique under
     OBJ-002. A template's name follows OBJ-001 and so holds no dot, whether or not a package
     exports the template; the dots NAM-004 allows occur only in the names of exports that are
     not templates, such as a contract's. How long the generated suffix is, which characters it
     uses and how far the template's part is shortened are DL15 of the implementation-defined
     list. From outside its Pool, the Resource of an entry is reached by the reference to a
     Pool's entry that POOL-014 gives, whatever name was generated for it. The result of
-    `register.v1` lists each instance the request made, with its name and its ID, and says of a
-    nested instance which nested instantiation made it, so a generated name is learned there.
+    `register.v1` lists each object the request made, with its name and its ID, and says of a
+    nested object which nested instantiation made it, so a generated name is learned there.
 
 - id: OBJ-004
   layer: language
   level: must
   when: >-
-    A submitted document carries, as a top-level key, a field the engine owns: `id`, `revision`,
-    `status`, or `packages`, the list of packages the engine keeps for a template or an instance
+    A submitted document carries, as a top-level key, a field the controller owns: `id`, `revision`,
+    `status`, or `packages`, the list of packages the controller keeps for a template or an object
     under NAM-009 and PKG-005.
   then: >-
     The document is rejected, even if the value given is correct.
@@ -78,33 +70,33 @@
   layer: language
   level: must
   when: >-
-    A reference to an object is written.
+    A reference to a template or object is written.
   then: >-
     It is a map that states the kind and the name, `{kind: <Kind>, name: <name>}`. Where the
     schema of the field fixes the kind, the name alone may be written and means that kind.
   observable: >-
     `{kind: Pool, name: shared}` refers to the Pool `shared`. A reference that gives only a name
     in a field that accepts more than one kind is rejected with a diagnostic naming the field.
-    Where a bare name is the argument of an input whose schema fixes the kind, INS-006 says
+    Where a bare name is the argument of an input whose schema fixes the kind, TPL-106 says
     what the input's destination receives.
 
 - id: OBJ-007
   layer: language
   level: must
   when: >-
-    A reference resolves to a template where the field expects an instance, or to an instance
+    A reference resolves to a template where the field expects an object, or to an object
     where the field expects a template.
   then: >-
     The document that holds the reference is rejected.
   observable: >-
-    Resolving returns a diagnostic naming the field, the object found and which of the two was
+    Resolving returns a diagnostic naming the field, the template or object found and which of the two was
     expected.
 
 - id: OBJ-008
   layer: language
   level: must
   when: >-
-    A template is registered and one of its references names an object that does not exist.
+    A template is registered and one of its references names a template or object that does not exist.
   then: >-
     The template is registered, and the unresolved name is reported.
   observable: >-
@@ -117,37 +109,37 @@
   when: >-
     A template is instantiated.
   then: >-
-    Every reference the instance holds, including those that came from its template, is resolved
-    at that moment, and the instance stores the resolved form in its place:
-    `{kind: <Kind>, id: <ID>}`, the kind and the ID of the object the reference resolved to.
-    A `values` entry is a reference too: it is resolved at that moment, and the instance stores
-    the value that its value Resource holds at each destination of its input, as INS-006
-    assigns an argument, and the entry's resolved form only in its source map (INS-013).
+    Every reference the object holds, including those that came from its template, is resolved
+    at that moment, and the object stores the resolved form in its place:
+    `{kind: <Kind>, id: <ID>}`, the kind and the ID of the template or object the reference resolved to.
+    A `values` entry is a reference too: it is resolved at that moment, and the object stores
+    the value that its value Resource holds at each destination of its input, as TPL-106
+    assigns an argument, and the entry's resolved form only in its source map (TPL-113).
   observable: >-
-    The resolved instance holds the resolved form for each reference, however the reference was
+    The resolved object holds the resolved form for each reference, however the reference was
     written: as a bare name, with its kind, as a reference to a Pool's entry or as an entry
-    reference. If any reference names no existing object, the instance document is rejected and
-    the diagnostic names the reference. Only the engine writes the resolved form. Every
+    reference. If any reference names no existing template or object, the object document is rejected and
+    the diagnostic names the reference. Only the controller writes the resolved form. Every
     reference schema accepts it, so the stored configuration still satisfies the schema of the
-    instance's type, and a submitted document that writes it is rejected with a diagnostic
+    object's type, and a submitted document that writes it is rejected with a diagnostic
     naming where it is written. What a request that writes it reports is LIF-031.
-    A `values` entry must name a Resource of the core Type `value.v1` that `system` owns and
+    A `values` entry must name a Resource of the core Type `value.v1` that `core` owns and
     that is not retired. Where that Resource states a `node`, its resolved node must be the
-    placement of each instance whose input the value supplies. An instance with no placement
-    takes no value tied to a node. The value must satisfy the input's schema (INS-005).
+    placement of each object whose input the value supplies. An object with no placement
+    takes no value tied to a node. The value must satisfy the input's schema (TPL-105).
     No reference schema may govern any input or place the value fills (OBJ-021), so a value
-    never stands for an object or a secret, whose place takes a reference to a secret Resource
+    never stands for a template or object or a secret, whose place takes a reference to a secret Resource
     alone (SEC-001). This check follows the value through every destination, including all
-    forwarding through nested arguments and into applied requirement arguments (INS-012,
-    NAM-019). It applies before a scalar could be resolved as a reference at any such place.
+    forwarding through nested arguments and into applied requirement arguments (TPL-112,
+    CON-033). It applies before a scalar could be resolved as a reference at any such place.
     A nested instantiation's `values` entries are checked when its holder is instantiated, as
-    part of making the nested instance (CON-002, POOL-002). Holding a nested definition does
+    part of making the nested object (CON-002, POOL-002). Holding a nested definition does
     not itself supply the value to an input of the holder.
 
     If a check fails, the document is rejected and the registration reports invalid under
     OBJ-023. There is no second attempt that uses another source, and nothing falls back to the
     input's `default` or takes an optional input as left out. The diagnostic names the
-    original document, the entry's place (`/values/<input>` in a framed instance document, or
+    original document, the entry's place (`/values/<input>` in a framed object document, or
     the JSON Pointer to the entry in the document that contains the nested instantiation), the
     value Resource as written and the check that fails. If the check fails at a receiving
     input or destination, the diagnostic also gives that place's JSON Pointer in the receiving
@@ -156,43 +148,43 @@
     no record of the registration, holds the value. Each names the value Resource.
 
     From then on the value is configuration, shown and recorded where configuration is
-    (`inspect.v1`, REC-002). The instance keeps the value it was made with except where a
+    (`inspect.v1`, REC-002). The object keeps the value it was made with except where a
     control changes its configuration under REV-007. Retiring the value Resource or registering
-    another under its name changes no instance, under OBJ-010. A replacement made from a new
+    another under its name changes no object, under OBJ-010. A replacement made from a new
     document resolves that document's `values` entries. A replacement under LIF-009 takes the
-    held values and sources under INS-013.
+    held values and sources under TPL-113.
 
 - id: OBJ-010
   layer: language
   level: must not
   when: >-
-    An instance exists that holds the resolved form of a reference, and the name by which that
-    reference was written now belongs to another object, or to none, because the object it
+    An object exists that holds the resolved form of a reference, and the name by which that
+    reference was written now belongs to another template or object, or to none, because the template or object it
     resolved to no longer exists.
   then: >-
-    The instance's reference comes to point at a different object.
+    The object's reference comes to point at a different template or object.
   observable: >-
-    A stored resolved form is not resolved again. Resolving a later document against the objects
-    that exist reads the instance with the same resolved form, and the same ID, that it held
-    when it was made: where another object has taken the name, a reference in the later document
-    to the name resolves to that object, and the instance's own reference is not redirected to
-    it. A nested instantiation that the instance holds, and from which a replacement is made
+    A stored resolved form is not resolved again. Resolving a later document against the templates or objects
+    that exist reads the object with the same resolved form, and the same ID, that it held
+    when it was made: where another template or object has taken the name, a reference in the later document
+    to the name resolves to that template or object, and the object's own reference is not redirected to
+    it. A nested instantiation that the object holds, and from which a replacement is made
     under LIF-009, holds its references in the resolved form in the same way.
 
 - id: OBJ-011
   layer: language
   level: must
   when: >-
-    An object exists.
+    A template or object exists.
   then: >-
-    No document and no operation changes its name, which is fixed once the object is made, and
-    no document rewrites the definition of an instance.
+    No document and no operation changes its name, which is fixed once the template or object is made, and
+    no document rewrites the definition of an object.
   observable: >-
-    A document submitted under the kind and name of an existing instance is rejected under
-    OBJ-002, and that instance keeps its name, its ID and its definition. No operation of the
-    core package gives an object another name, as the Kubernetes API never updates
-    `metadata.name`: an object is known by another name only where another object is made under
-    it. A name becomes free once its object no longer exists, which is why an instance holds the
+    A document submitted under the kind and name of an existing object is rejected under
+    OBJ-002, and that object keeps its name, its ID and its definition. No operation of the
+    core package gives a template or object another name, as the Kubernetes API never updates
+    `metadata.name`: a template or object is known by another name only where another template or object is made under
+    it. A name becomes free once its template or object no longer exists, which is why an object holds the
     resolved form of each reference, under OBJ-009 and OBJ-010.
 
 # --- The shape of a document. The JSON Schemas of these shapes are the
@@ -215,7 +207,7 @@
   layer: language
   level: must
   when: >-
-    A framed instance document is read.
+    A framed object document is read.
   then: >-
     It has `apiVersion`, `kind` and `from` as top-level keys and, beside them, the standard
     arguments of its family: `owner` for a Resource or an Agent, `placement` and `runtime` for
@@ -230,13 +222,13 @@
     name, a name under OBJ-022.
   observable: >-
     Leaving out `arguments` supplies no arguments, as an empty map does. Leaving out `metadata`
-    gives no name and OBJ-003 names the instance. A standard argument is accepted whatever
+    gives no name and OBJ-003 names the object. A standard argument is accepted whatever
     inputs the template declares. A standard argument under `arguments`, a standard argument of
     another family, such as `as` on a Resource or `runtime` on a Fleet, a template input at top
     level, or values under `inputs`, are each rejected with a diagnostic naming the key.
     `consumer` and `target` each state their kind under OBJ-006. A declared Conduit's local name
     stays its key; `as` is for a Conduit instantiated on its own. Without `as` its local name is
-    its own name (IFC-012). What `from` may be is INS-025.
+    its own name (IFC-012). What `from` may be is TPL-125.
 
 - id: OBJ-014
   layer: language
@@ -249,9 +241,9 @@
     hold `arguments`, `values` and `optional: true`.
   observable: >-
     A nested instantiation that carries `kind`, `metadata` or `spec` is rejected with a
-    diagnostic naming it, and so is one with no `from`. What `from` may be is INS-025. One that
+    diagnostic naming it, and so is one with no `from`. What `from` may be is TPL-125. One that
     leaves out `arguments` supplies no arguments, exactly as one that writes an empty map: the
-    map is present and empty, so an input may have a destination inside it under INS-011. A
+    map is present and empty, so an input may have a destination inside it under TPL-111. A
     declared Conduit that carries `consumer`, and an entry that carries `owner`, `placement` or
     `runtime`, are each rejected. How an entry is placed, and what runs its Resource, is
     POOL-009 and POOL-016.
@@ -275,7 +267,7 @@
     `outputSchema` are schemas: `optional: true` written as a keyword inside them is outside
     the profile, and rejected by `schema.v1`, under SUB-005, as SCH-002 requires. An input
     that states `default: []` and no mark may be left out, and the default is then used:
-    INS-007 says so for a template's input and NAM-019 for a Requirement's. A property of an
+    TPL-107 says so for a template's input and CON-033 for a Requirement's. A property of an
     Operation contract's `inputSchema` that states a `default` takes it under OPS-026 when a
     request leaves it out, before the request is checked against `inputSchema`, so it may be
     left out even where `required` lists it. An output that `outputSchema` does not list under
@@ -290,7 +282,7 @@
     `headers`.
   then: >-
     The pointer is a JSON Pointer in its string form, with a fixed root. The root is the
-    template's `spec` for a destination, and the instance's configuration for a control and for
+    template's `spec` for a destination, and the object's configuration for a control and for
     an implementation item.
   observable: >-
     A pointer in any other notation, such as a dotted path or the URI fragment form, is rejected
@@ -310,7 +302,7 @@
     A framed document carries `apiVersion`, whose value names the version of this
     specification it is written for. A sectioned document takes its version under SCT-002.
   observable: >-
-    A framed document with no `apiVersion`, or with one the engine does not know, is rejected
+    A framed document with no `apiVersion`, or with one the controller does not know, is rejected
     with a diagnostic naming it. For this version the value is
     `github.com/shrav-k/conduit/v0`.
 
@@ -321,13 +313,13 @@
     A document's `metadata` is read.
   then: >-
     It may hold `name`, `description`, a string, and `annotations`, a map of strings. `name` is
-    required in a template and in a contract, and may be left out of an instance, which is then
+    required in a template and in a contract, and may be left out of an object, which is then
     named under OBJ-003. Neither `description` nor `annotations` has any meaning to the
     language.
   observable: >-
     A template or a contract with no `name` is rejected. Two documents that differ only in
     `description` or `annotations` resolve to the same object. Any other key in `metadata` is
-    rejected. An instance document may leave out `metadata` altogether, as OBJ-013 states.
+    rejected. An object document may leave out `metadata` altogether, as OBJ-013 states.
 
 - id: OBJ-019
   layer: language
@@ -338,7 +330,7 @@
     author gives a member of `properties`, `dependentRequired`, `dependentSchemas` or `$defs`, a
     pattern that keys a member of `patternProperties`, and a key inside a value the schema
     states under `const`, `enum`, `default` or `examples`; a key inside the `arguments` of an
-    instance, a nested instantiation or an applied requirement; a name that keys a member of a
+    object, a nested instantiation or an applied requirement; a name that keys a member of a
     map this specification says is keyed by name, such as `inputs` or `conduits`; a label that
     keys a member of a label selector under `nodeSelector`; a selection, which is a qualified
     reference or `#name` under NAM-018, that keys an `implementation`, `controls` or `tools`
@@ -365,7 +357,7 @@
   layer: language
   level: must
   when: >-
-    A framed template, instance or contract document is read.
+    A framed template, object or contract document is read.
   then: >-
     It carries `kind`, one of eleven: the six families `Interface`, `Agent`, `Resource`, `Pool`,
     `Fleet` and `Conduit`, and the five contract kinds `Type`, `Capability`, `Operation`,
@@ -388,7 +380,7 @@
     satisfies, a `$ref` in each of these standing for the schema it leads to, through any number
     of `$ref`s. Any other value is data.
   observable: >-
-    A value governed by a reference schema is resolved under OBJ-009, and the instance stores
+    A value governed by a reference schema is resolved under OBJ-009, and the object stores
     the resolved form, `{kind: <Kind>, id: <ID>}`, in its place. That stored form is the one an
     implementation receives, as in the `arguments` of a filter under IFC-018 and in the
     `config` of Conduit's keys under IFC-006, and the one inspecting shows. Each item of a list
@@ -413,14 +405,14 @@
   then: >-
     Each is a map keyed by a name the document chooses. Such a name is made only of lowercase
     letters, digits and hyphens, starts with a letter and is no longer than 63 characters, the
-    rule OBJ-001 gives for an object's name.
+    rule OBJ-001 gives for a template's or object's name.
   observable: >-
     Any of them written as a list, and a member whose name breaks the rule, is rejected with a
     diagnostic naming it. The schemas of documents state the rule with `propertyNames`. The
     names of an Operation contract's inputs and outputs, the properties of its `inputSchema`
     and `outputSchema`, are outside this rule: CTR-002 lets each be any non-empty string, and
     the keys of a control's `changes` and of the `inputs` a template gives a control are those
-    names. The keys of a label selector under PLC-007 are labels and not names, and the schema
+    names. The keys of a label selector under MCH-004 are labels and not names, and the schema
     `labels.v1` gives their form. SCT-013 further restricts sectioned names and local names;
     their generated names must fit OBJ-001 too.
 
@@ -451,10 +443,10 @@
   then: >-
     It states its names in `names.yaml`: the address of the core package, the value of
     `apiVersion`, the prefix of the keys Conduit adds to `_meta`, and the names of what
-    `identity` carries, under PRV-022. Only a new version may change them, and the effective
+    `identity` carries, under IFC-057. Only a new version may change them, and the effective
     version of each document (OBJ-017, SCT-002) says which version's names apply to it.
   observable: >-
-    An engine that supports two versions loads a document written for either, and resolves the
+    A controller that supports two versions loads a document written for either, and resolves the
     core package at the address the document's own version states. A document that uses one
     version (OBJ-017, SCT-002) with another version's core address is rejected.
 
@@ -464,12 +456,12 @@
   layer: convention
   level: must
   when: >-
-    A document submitted for registration is rejected under OBJ-002, because it would make an
-    object whose kind and name an existing object has.
+    A document submitted for registration is rejected under OBJ-002, because it would make a
+    template or object whose kind and name an existing template or object has.
   then: >-
     The registration is not dispatched, and reports conflict.
   observable: >-
-    The result carries the diagnostic that names both objects, in the `diagnostics` of its
+    The result carries the diagnostic that names both templates or objects, in the `diagnostics` of its
     `structuredContent` as IFC-025 states, and nothing is registered, as SUB-003 states. Every
     other cause of rejection reports invalid under OBJ-023. Where both causes are present, or
     the actor is not permitted, OPS-023 says which reason is reported.

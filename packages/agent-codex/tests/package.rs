@@ -132,11 +132,11 @@ fn codex_login_types_keep_their_shape() {
     assert!(login.contains("kind: Type\n"));
     assert!(login.contains("  family: Resource\n"));
     assert!(login.contains("      account: {type: string}\n    required: [account]\n"));
-    assert!(login.contains("    account: /account\n"));
+    assert!(login.contains("    modelAccount: /account\n"));
     assert!(logins(login) == logins(type_document("codex.v2")));
     assert!(!login.contains("  offers:"));
     assert!(login.contains("  records: {inputs: false, outputs: false}"));
-    for hook in ["sign-in", "account", "sign-out", "retire"] {
+    for hook in ["sign-in", "model-account", "sign-out", "retire"] {
         let operation = format!("'github.com/shrav-k/conduit/core#{hook}-hook.v1'");
         assert!(login.contains(&format!("  - {operation}\n")));
         assert!(login.contains(&format!("    {operation}: '#login'\n")));
@@ -308,10 +308,10 @@ fn codex_login_v2_keeps_its_shape() {
     let login = document("codex-login.v2");
     assert!(login.contains("  family: Resource\n"));
     assert!(login.contains("      account: {type: string}\n"));
-    assert!(login.contains("    required: [account, admission]\n"));
-    assert!(login.contains("  admission: {levers: /admission, control: '#set-admission.v1'}\n"));
-    assert!(login.contains("  controls: ['#set-admission.v1']\n"));
-    assert!(login.contains("  offers: ['#login-admission.v1']\n"));
+    assert!(login.contains("    required: [account, guard]\n"));
+    assert!(login.contains("  guard: {levers: /guard, control: '#set-guard.v1'}\n"));
+    assert!(login.contains("  controls: ['#set-guard.v1']\n"));
+    assert!(login.contains("  offers: ['#login-guard.v1']\n"));
     let schema = login
         .split_once("  schema:\n")
         .unwrap()
@@ -323,7 +323,7 @@ fn codex_login_v2_keeps_its_shape() {
     for text in [
         "billing: {enum: [included, paid-from-first-token]}",
         "paidUsage: {enum: [allow, refuse, refuse-if-possible]}",
-        "whenUnknown: {enum: [refuse, one-trial, admit]}",
+        "whenUnknown: {enum: [hold, one-trial, allow]}",
         "staleAfterMinutes: {type: integer, minimum: 1, maximum: 1440}",
         "required: [billing, paidUsage, whenUnknown, staleAfterMinutes, windows]",
         "if:",
@@ -345,7 +345,7 @@ fn codex_login_v2_keeps_its_shape() {
             .0
     };
     assert_eq!(sign_in(login), sign_in(document("codex-login.v1")));
-    for hook in ["sign-in", "account", "sign-out", "retire", "admission"] {
+    for hook in ["sign-in", "model-account", "sign-out", "retire", "guard"] {
         assert!(login.contains(&format!(
             "  - 'github.com/shrav-k/conduit/core#{hook}-hook.v1'\n"
         )));
@@ -353,10 +353,10 @@ fn codex_login_v2_keeps_its_shape() {
             "    'github.com/shrav-k/conduit/core#{hook}-hook.v1': '#login-v2'\n"
         )));
     }
-    assert!(login.contains("    '#set-admission.v1': '#login-v2'\n"));
-    let control = document("set-admission.v1");
+    assert!(login.contains("    '#set-guard.v1': '#login-v2'\n"));
+    let control = document("set-guard.v1");
     for text in [
-        "changes: {levers: /admission}",
+        "changes: {levers: /guard}",
         "startsModelWork: false",
         "levers: {type: object}",
         "revision: {$ref: github.com/shrav-k/conduit/core#revision.v1}",
@@ -366,17 +366,17 @@ fn codex_login_v2_keeps_its_shape() {
         assert!(control.contains(text), "missing control member {text}");
     }
     assert!(!control.contains("settings"));
-    for name in ["login-admission.v1", "admission"] {
-        assert!(document(name).contains("  operations: ['#set-admission.v1']"));
+    for name in ["login-guard.v1", "guard"] {
+        assert!(document(name).contains("  operations: ['#set-guard.v1']"));
     }
-    assert!(document("admission").contains("  capability: '#login-admission.v1'\n"));
+    assert!(document("guard").contains("  capability: '#login-guard.v1'\n"));
     let manifest = include_str!("../conduit.yaml");
-    assert!(manifest.contains("- history.v1\n- codex-login.v2\n- set-admission.v1\n- login-admission.v1\n- admission\n- turn\n- conversation\n- history\n"));
+    assert!(manifest.contains("- history.v1\n- codex-login.v2\n- set-guard.v1\n- login-guard.v1\n- guard\n- turn\n- conversation\n- history\n"));
     let item = manifest
         .split_once("\n  login-v2:\n")
         .expect("missing login-v2")
         .1;
-    assert!(item.contains("command: [bin/agent-codex, --login-resource, --admission]"));
+    assert!(item.contains("command: [bin/agent-codex, --login-resource, --guard]"));
     assert!(item.contains("    plain: true\n"));
     assert!(!item.contains("keyed:"));
     let tools = item.split_once("    tools:\n").unwrap().1;
@@ -386,9 +386,9 @@ fn codex_login_v2_keeps_its_shape() {
     );
     for name in [
         "account",
-        "admission",
+        "guard",
         "retire",
-        "set-admission",
+        "set-guard",
         "sign-in",
         "sign-out",
     ] {

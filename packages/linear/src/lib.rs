@@ -145,7 +145,7 @@ impl LinearServer {
         })
     }
     fn validate_meta<'a>(&self, name: &str, meta: &'a Value) -> Result<&'a Vec<Value>, Value> {
-        for key in ["instance", "operation", "invocation", "caller", "revision"] {
+        for key in ["object", "operation", "invocation", "caller", "revision"] {
             if !nonempty(mark(meta, key)) {
                 return Err(failed("missing or malformed required Conduit metadata"));
             }
@@ -171,7 +171,7 @@ impl LinearServer {
                 .keys()
                 .any(|k| !["baseUrl", "team", "apiKey", "testClock"].contains(&k.as_str()))
         {
-            return Err(failed("missing or malformed instance configuration"));
+            return Err(failed("missing or malformed object configuration"));
         }
         mark(meta, "filters")
             .as_array()

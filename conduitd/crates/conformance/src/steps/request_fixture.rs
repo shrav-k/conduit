@@ -2,7 +2,7 @@ use super::*;
 
 pub(super) fn run(step: &Step<'_>) -> Result<(Value, State)> {
     let (state, input) = prepare(step)?;
-    let transition = conduit_core::step(&state, input, step.context)?;
+    let transition = conduit_controller::step(&state, input, step.context)?;
     if step.kind == "request-fixture"
         && (transition.state.objects != state.objects
             || transition.state.installed_packages != state.installed_packages)

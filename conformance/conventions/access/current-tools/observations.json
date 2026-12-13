@@ -71,7 +71,7 @@
       "call": {
         "kind": "list-tools",
         "identity": {
-          "kind": "instance",
+          "kind": "object",
           "id": "00000000-0000-4000-8000-000000000109"
         }
       },
@@ -161,7 +161,7 @@
       "call": {
         "kind": "list-tools",
         "identity": {
-          "kind": "instance",
+          "kind": "object",
           "id": "00000000-0000-4000-8000-000000000109"
         }
       },
@@ -252,7 +252,7 @@
         "kind": "access",
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000109"
           },
           "tool": "project.file.read.v1",
@@ -347,7 +347,7 @@
         "kind": "access",
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000109"
           },
           "tool": "project.file.read.v1",
@@ -436,7 +436,7 @@
         "kind": "access",
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000109"
           },
           "tool": "project.file.read.v1",

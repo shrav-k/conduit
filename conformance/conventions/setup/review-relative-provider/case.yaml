@@ -6,7 +6,7 @@
     "interface"
   ],
   "promises": [
-    "PRV-007",
+    "INST-001",
     "SUB-010",
     "MAN-010",
     "OPS-022"
@@ -128,7 +128,7 @@
         },
         "external_intents": [],
         "required_promises": [
-          "INS-016"
+          "TPL-116"
         ],
         "records": [
           {
@@ -512,7 +512,7 @@
         },
         "external_intents": [],
         "required_promises": [
-          "PRV-007"
+          "INST-001"
         ],
         "state": {
           "started": true

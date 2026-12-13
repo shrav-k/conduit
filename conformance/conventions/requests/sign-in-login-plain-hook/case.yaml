@@ -5,7 +5,7 @@
     "interface"
   ],
   "promises": [
-    "PND-010",
+    "LGN-004",
     "IFC-007"
   ],
   "title": "Refuse a login name aimed at a plain sign-in hook, one its item does not list under keyed, as invalid before any part, beside an unknown name, so that no login the person did not ask for starts",
@@ -384,12 +384,12 @@
         "kind": "invoke",
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "group.sign-in.v1",
           "arguments": {
-            "instance": {
+            "object": {
               "kind": "Agent",
               "name": "signed"
             }
@@ -554,7 +554,7 @@
           "structuredContent": {
             "diagnostics": [
               {
-                "ruleId": "PND-010",
+                "ruleId": "LGN-004",
                 "level": "error"
               }
             ]
@@ -569,7 +569,7 @@
             "type": "request-ended",
             "data": {
               "reason": "invalid",
-              "ruleId": "PND-010"
+              "ruleId": "LGN-004"
             }
           }
         ]
@@ -580,12 +580,12 @@
         "kind": "invoke",
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "group.sign-in.v1",
           "arguments": {
-            "instance": {
+            "object": {
               "kind": "Agent",
               "name": "signed"
             }
@@ -750,7 +750,7 @@
           "structuredContent": {
             "diagnostics": [
               {
-                "ruleId": "PND-010",
+                "ruleId": "LGN-004",
                 "level": "error"
               }
             ]
@@ -765,7 +765,7 @@
             "type": "request-ended",
             "data": {
               "reason": "invalid",
-              "ruleId": "PND-010"
+              "ruleId": "LGN-004"
             }
           }
         ]
@@ -776,12 +776,12 @@
         "kind": "invoke",
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "group.sign-in.v1",
           "arguments": {
-            "instance": {
+            "object": {
               "kind": "Agent",
               "name": "signed"
             }
@@ -946,7 +946,7 @@
           "structuredContent": {
             "diagnostics": [
               {
-                "ruleId": "PND-010",
+                "ruleId": "LGN-004",
                 "level": "error"
               }
             ]
@@ -961,7 +961,7 @@
             "type": "request-ended",
             "data": {
               "reason": "invalid",
-              "ruleId": "PND-010"
+              "ruleId": "LGN-004"
             }
           }
         ]

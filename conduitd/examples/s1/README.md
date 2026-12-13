@@ -16,31 +16,31 @@ can run on any host. Those archives contain no executable. Before a live run:
 1. In each package directory, run `cargo run --release --bin package`.
 2. Copy this project to a fresh local directory. In its `conduit.yaml`, replace each Agent
    digest with `sha256:` followed by its host archive's printed hash. Keep the address and
-   version unchanged. The engine never silently replaces a submitted digest.
-3. In `instances.yaml`, set the shared/history roots to two existing directories, separate
-   from the engine store and every Agent working directory.
+   version unchanged. The controller never silently replaces a submitted digest.
+3. In `objects.yaml`, set the shared/history roots to two existing directories, separate
+   from the controller store and every Agent working directory.
 4. Initialize a fresh store and start serving. In another terminal, install the filesystem and
    history fixture archives, then both host Agent archives, and submit the copy:
 
 ```sh
-engine/target/release/conduit init --store /tmp/conduit-live-store
-engine/target/release/conduit serve --store /tmp/conduit-live-store
+conduitd/target/release/conduit init --store /tmp/conduit-live-store
+conduitd/target/release/conduit serve --store /tmp/conduit-live-store
 # In another terminal; use the SHA-256 pins of the matching archives:
-engine/target/release/conduit install --store /tmp/conduit-live-store conformance/fixtures/s1/archives/filesystem.tar.gz#SHA256
-engine/target/release/conduit install --store /tmp/conduit-live-store conformance/fixtures/s1/archives/history.tar.gz#SHA256
-engine/target/release/conduit install --store /tmp/conduit-live-store /absolute/agent-claude-code.tar.gz#HOST_SHA256
-engine/target/release/conduit install --store /tmp/conduit-live-store /absolute/agent-codex.tar.gz#HOST_SHA256
-engine/target/release/conduit submit --store /tmp/conduit-live-store /absolute/live-project
+conduitd/target/release/conduit install --store /tmp/conduit-live-store conformance/fixtures/s1/archives/filesystem.tar.gz#SHA256
+conduitd/target/release/conduit install --store /tmp/conduit-live-store conformance/fixtures/s1/archives/history.tar.gz#SHA256
+conduitd/target/release/conduit install --store /tmp/conduit-live-store /absolute/agent-claude-code.tar.gz#HOST_SHA256
+conduitd/target/release/conduit install --store /tmp/conduit-live-store /absolute/agent-codex.tar.gz#HOST_SHA256
+conduitd/target/release/conduit submit --store /tmp/conduit-live-store /absolute/live-project
 ```
 
 In another terminal, request turns explicitly:
 
 ```sh
-engine/target/release/conduit tools --store /tmp/conduit-live-store --as agent-a
-engine/target/release/conduit call --store /tmp/conduit-live-store \
-  turn-a.turn.v1 '{"message":"List the project directory using its engine tool and report the result."}'
-engine/target/release/conduit call --store /tmp/conduit-live-store \
-  turn-b.turn.v1 '{"message":"List the project directory using its engine tool and report the result."}'
+conduitd/target/release/conduit tools --store /tmp/conduit-live-store --as agent-a
+conduitd/target/release/conduit call --store /tmp/conduit-live-store \
+  turn-a.turn.v1 '{"message":"List the project directory using its controller tool and report the result."}'
+conduitd/target/release/conduit call --store /tmp/conduit-live-store \
+  turn-b.turn.v1 '{"message":"List the project directory using its controller tool and report the result."}'
 ```
 
 The executable `claude` or `codex` must be on the runner's permitted PATH. Both clients use

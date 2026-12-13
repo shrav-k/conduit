@@ -25,7 +25,7 @@ packages:
 
 implementations:
   # A runtime provider's server, which runs implementation items in Docker containers. The
-  # engine's own runner runs it (PRV-002).
+  # controller's own runner runs it (MCH-019).
   docker-runner:
     implements:
       - github.com/shrav-k/conduit/core#run.v1
@@ -33,7 +33,7 @@ implementations:
       - github.com/shrav-k/conduit/core#inspect-run.v1
     command: [bin/docker-runner]
   # An implementation of `get-secret.v1`, which reads the macOS keychain item that its
-  # instance's configuration locates (SEC-006).
+  # object's configuration locates (SEC-006).
   keychain-store:
     implements:
       - github.com/shrav-k/conduit/core#get-secret.v1
@@ -41,9 +41,9 @@ implementations:
   # An existing server, found by name, that mirrors a Git repository. It was not written for
   # this specification, so it is marked `plain` and `tools` names the tool that serves
   # `mirror.sync.v1` (PKG-020). Its variables take the remote and the token from the
-  # configuration: `/token` is a place that `secret-reference.v1` governs, so the engine reads
+  # configuration: `/token` is a place that `secret-reference.v1` governs, so the controller reads
   # the secret before each run and the runtime provider sets `GIT_TOKEN` to its value
-  # (SEC-010, PRV-011).
+  # (SEC-010, SEC-025).
   git-mirror-server:
     implements:
       - '#mirror.sync.v1'

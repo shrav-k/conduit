@@ -599,7 +599,7 @@
     "inspect-run.v1": {
       "inputSchema": {
         "properties": {
-          "instance": {
+          "object": {
             "$ref": "#/$defs/id.v1"
           },
           "machine": {
@@ -620,7 +620,7 @@
           }
         },
         "required": [
-          "instance",
+          "object",
           "machine"
         ],
         "type": "object"
@@ -682,7 +682,7 @@
                     "minLength": 1,
                     "type": "string"
                   },
-                  "engine-id": {
+                  "controller-id": {
                     "minLength": 1,
                     "type": "string"
                   },
@@ -706,7 +706,7 @@
                 "required": [
                   "ca.crt",
                   "jwks.json",
-                  "engine-id",
+                  "controller-id",
                   "token"
                 ],
                 "type": "object"
@@ -718,7 +718,7 @@
             ],
             "type": "object"
           },
-          "instance": {
+          "object": {
             "$ref": "#/$defs/id.v1"
           },
           "item": {
@@ -765,7 +765,7 @@
           }
         },
         "required": [
-          "instance",
+          "object",
           "item",
           "identity",
           "machine"
@@ -848,7 +848,7 @@
                     "minLength": 1,
                     "type": "string"
                   },
-                  "engine-id": {
+                  "controller-id": {
                     "minLength": 1,
                     "type": "string"
                   },
@@ -872,7 +872,7 @@
                 "required": [
                   "ca.crt",
                   "jwks.json",
-                  "engine-id",
+                  "controller-id",
                   "token"
                 ],
                 "type": "object"
@@ -884,7 +884,7 @@
             ],
             "type": "object"
           },
-          "instance": {
+          "object": {
             "$ref": "#/$defs/id.v1"
           },
           "item": {
@@ -935,7 +935,7 @@
           }
         },
         "required": [
-          "instance",
+          "object",
           "item",
           "identity",
           "machine",
@@ -960,7 +960,7 @@
     "stop.v1": {
       "inputSchema": {
         "properties": {
-          "instance": {
+          "object": {
             "$ref": "#/$defs/id.v1"
           },
           "machine": {
@@ -981,7 +981,7 @@
           }
         },
         "required": [
-          "instance",
+          "object",
           "machine"
         ],
         "type": "object"

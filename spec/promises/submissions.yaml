@@ -1,4 +1,4 @@
-# Submissions: handing the engine several documents at once.
+# Submissions: handing the controller several documents at once.
 # Standing: draft specification; see spec/README.md for status and coverage.
 #
 # This file carries no change narrative; the reasons are in the records listed in spec/README.md, 'Where the reasons are'.
@@ -12,21 +12,21 @@
     They are treated as a set. The order in which they appear, within a file or across files,
     has no meaning.
   observable: >-
-    Submitting the same documents in any order gives the same result: the same objects, or the
+    Submitting the same documents in any order gives the same result: the same templates or objects, or the
     same diagnostics.
 
 - id: SUB-002
   layer: language
   level: must
   when: >-
-    A document in a submission refers to an object that another document in the same
+    A document in a submission refers to a template or object that another document in the same
     submission makes.
   then: >-
-    The reference resolves to that object, exactly as it would to an object that already
+    The reference resolves to that template or object, exactly as it would to a template or object that already
     exists.
   observable: >-
-    An instance and the template it comes from can be submitted together, and so can a Conduit
-    and the instances it names. The result is the same as submitting them one after another in
+    An object and the template it comes from can be submitted together, and so can a Conduit
+    and the objects it names. The result is the same as submitting them one after another in
     a workable order.
 
 - id: SUB-003
@@ -37,14 +37,14 @@
   then: >-
     Nothing in the submission is registered.
   observable: >-
-    After a rejected submission the objects that exist are exactly those that existed before
+    After a rejected submission the templates or objects that exist are exactly those that existed before
     it. The diagnostics name each rejected document.
 
 - id: SUB-004
   layer: language
   level: must
   when: >-
-    Two documents in a submission would make objects with the same kind and name.
+    Two documents in a submission would make templates or objects with the same kind and name.
   then: >-
     The submission is rejected.
   observable: >-
@@ -55,7 +55,7 @@
   layer: language
   level: must
   when: >-
-    A submission contains something other than framed templates, instances, contracts,
+    A submission contains something other than framed templates, objects, contracts,
     sectioned documents in its files (SCT-001), or the project's one manifest.
   then: >-
     The submission is rejected.
@@ -75,11 +75,11 @@
     submitted, what is read is the files in the directory itself whose names end in `.yaml`,
     `.yml` or `.json` and do not begin with a dot, the manifest among them, as MAN-001 and
     MAN-011 state. Nothing below the directory is read, and no other file is, so neither is
-    part of the submission. Every engine takes a directory, under SUB-010. An engine that is
+    part of the submission. Every controller takes a directory, under SUB-010. A controller that is
     handed files applies the rules on a file when it reads them: which files are read, under
     MAN-001, MAN-002 and MAN-011, and their syntax, under SCH-012, SCH-017 and SCH-018. Where
     a registration hands the documents over as values, as the input `documents` of
-    `register.v1` does, no file is in front of the engine and those rules have nothing to
+    `register.v1` does, no file is in front of the controller and those rules have nothing to
     check; every other rule applies to the values. A submission's files may hold sectioned
     documents, checked against `sectioned.v1`, then translated under SCT-003. Schema pointers
     and translation diagnostics point into the authored text under SCT-014. The wire input
@@ -91,12 +91,12 @@
   when: >-
     A submission is accepted.
   then: >-
-    Its templates and instances are registered, and its contracts are made available under
-    SUB-008. The engine also makes and opens root's default Conduits under FLEET-005. Nothing
+    Its templates and objects are registered, and its contracts are made available under
+    SUB-008. The controller also makes and opens root's default Conduits under FLEET-005. Nothing
     else happens.
   observable: >-
-    After an accepted submission the new objects are those its documents make and the default
-    Conduits of FLEET-005, which the result lists. Each new instance is as INS-016 leaves it,
+    After an accepted submission the new templates or objects are those its documents make and the default
+    Conduits of FLEET-005, which the result lists. Each new object is as TPL-116 leaves it,
     with those default Conduits open.
 
 - id: SUB-007
@@ -122,7 +122,7 @@
     The contracts and the implementations are made available to the documents of that project,
     which are the documents handed over in the same registration, as `#name`, and are not
     registered. Elsewhere, on the wire and in a bound, each is named `address#name`, with the
-    address that the project's manifest states under MAN-015. The engine identifies the
+    address that the project's manifest states under MAN-015. The controller identifies the
     contracts and implementations of each submission by a digest. The digest is the SHA-256,
     written as PKG-004 writes a digest, of the JSON Canonicalization Scheme form, RFC 8785, of
     one map with two members: `documents`, a list of the project's contract documents ordered by
@@ -131,25 +131,25 @@
     any program given as a relative path is resolved.
   observable: >-
     A document of the same submitted project can refer to such a contract as `#name` under
-    NAM-022. No object exists for the contract after the submission, and no document outside the
+    NAM-022. No template or object exists for the contract after the submission, and no document outside the
     project selects it: no package can be installed at its address while a template or an
-    instance holds a submission at it, under PKG-029, and no project can be submitted at the
+    object holds a submission at it, under PKG-029, and no project can be submitted at the
     address of an installed package, under MAN-016, so no manifest can list that address under
     NAM-007 and PKG-006 for the project's contracts. Two submissions may state one address,
     whether one project is submitted again or two projects state it: each is told apart by its
     digest, which every template that resolved against it keeps under NAM-009, so a template and
-    its instances reach only their own submission; where two submissions share a digest, read
+    its objects reach only their own submission; where two submissions share a digest, read
     from two directories, each template also keeps the items it selects as its own registration
     resolved them, under NAM-009. On the wire, in records and in the
     `operations` of a bound, an operation is `address#name` whichever submission holds it, as in
     every version of one package, so a record does not tell the submissions apart, an
-    implementation tells requests apart by the instance that IFC-006 names, and a bound covers
+    implementation tells requests apart by the object that IFC-006 names, and a bound covers
     the operation in every submission at that address, under ACC-029. Outside the project's
     documents it is named `address#name`: in Conduit's keys under IFC-006 and IFC-018, in the
     `operations` of a bound under ACC-029, and where inspecting names an implementation under
     ACC-038. A template registered by the submission keeps the address and that digest under
     NAM-009, as it keeps the version and digest of any package, so the contracts it resolved
-    against stay available to it and to its instances. Two submissions whose contract documents
+    against stay available to it and to its objects. Two submissions whose contract documents
     and manifest are equal under SCH-007 give the same digest, however their files are written
     and from whatever directory they are read: a relative `fetch` or program is hashed as the
     manifest writes it, and not as SUB-010 resolves it against the directory. The manifest is
@@ -174,7 +174,7 @@
     It is done by the operation `replace.v1`, which names the template's current revision and
     gives the document that takes its place, a template of the same kind and name, with the
     project that the document belongs to, handed over with it: the contract documents of that
-    project, as the input `contracts`, and its manifest, as the input `manifest`. The engine
+    project, as the input `contracts`, and its manifest, as the input `manifest`. The controller
     resolves the document against that project as a registration resolves a template against its
     own: the project's contracts and implementations are made available to the document and to
     each other as SUB-008 states, identified by the digest that SUB-008 takes of them, the rules
@@ -201,10 +201,10 @@
     never those of the project that the template held before: a document whose `#name` names
     nothing handed over is rejected under NAM-028, and one that refers to a package other than
     the core package where no manifest is handed over is rejected under NAM-007. So a contract,
-    an implementation item and a template edited together reach the instances made after the
-    replace, which come from the template as replaced, and the instances made before it keep
+    an implementation item and a template edited together reach the objects made after the
+    replace, which come from the template as replaced, and the objects made before it keep
     what they resolved, the contracts and the implementations of the project their template held
-    among them, as INS-020 and PKG-005 state. The manifest is held to the rules of a
+    among them, as TPL-120 and PKG-005 state. The manifest is held to the rules of a
     registration's: one that lists a package that is not installed at the version and digest it
     gives is rejected under PKG-006, one whose project holds a contract or lists an
     implementation and that states no `address` under MAN-015, and one whose `address` is that
@@ -214,7 +214,7 @@
     relative, and an implementation item whose program is a relative path, are rejected under
     MAN-006 and MAN-010. The request replaces one template and registers nothing, and never
     replaces several together: `contracts` holds contract documents alone, so another template
-    is replaced by a request of its own and an instance is registered by `register.v1`. A
+    is replaced by a request of its own and an object is registered by `register.v1`. A
     request that names a revision that is not current reports conflict under REV-002, and one
     that names none reports invalid under REV-011. The request is authorized against
     `management`, under ACC-033. What `#name` written as `from` reaches in a nested
@@ -227,18 +227,18 @@
   layer: language
   level: must
   when: >-
-    An engine is handed a directory to register.
+    A controller is handed a directory to register.
   then: >-
     It takes the directory. It reads the directory as MAN-001 and MAN-011 state, and registers
     the framed documents read and the translation of the sectioned documents read as one
     submission, with the same result as a request for `register.v1` that is given the
     canonical values after translation, once each relative `fetch` and each program given as a
     relative path is resolved against the directory, save that a program so resolved is still,
-    under PRV-007, one given as a relative path. It installs no package. The digest that
+    under INST-001, one given as a relative path. It installs no package. The digest that
     identifies the project's contracts is taken as SUB-008 states, from the manifest as it was
     read.
   observable: >-
-    The objects that exist afterwards are those that `register.v1` gives for the canonical
+    The templates or objects that exist afterwards are those that `register.v1` gives for the canonical
     documents as its input `documents` and the same manifest as its input
     `manifest`. The manifest is the file named `conduit.yaml`, `conduit.yml` or
     `conduit.json`, under MAN-001. An entry of the directory that MAN-011 reads and that
@@ -249,18 +249,18 @@
     registration that hands over values has no directory, and rejects a relative one. Two
     things do not follow the resolved values. One is the digest that identifies the project's
     contracts: SUB-008 hashes the manifest as the file writes it, so one directory gives one
-    digest wherever it lies, and a conformance vector can state it. The other is PRV-007's
-    guard: a program given as a relative path names a file on the machine the engine runs on,
-    so once resolved it is still run by the engine's own runner alone. Every engine can be
+    digest wherever it lies, and a conformance vector can state it. The other is INST-001's
+    guard: a program given as a relative path names a file on the machine the controller runs on,
+    so once resolved it is still run by the controller's own runner alone. Every controller can be
     handed a directory, and not only values through `register.v1`, because the rules on files
     are promises of the language and a conformance vector is made of files. How a directory is
-    handed to an engine, such as by a command or a call, is DL7 of the implementation-defined
+    handed to a controller, such as by a command or a call, is DL7 of the implementation-defined
     list. Being handed a directory installs nothing, whatever the manifest lists: a
     registration whose manifest lists a package that is not installed is rejected under
     PKG-006, and a package is installed only by a request for `install.v1`, which is always a
-    request of its own, under NAM-012. In an engine that keeps the conventions the
-    registration is a request like any other, made for an actor that DL7 has the engine name,
-    and is authorized under ACC-033. For sectioned files the objects and records equal those
+    request of its own, under NAM-012. In a controller that keeps the conventions the
+    registration is a request like any other, made for an actor that DL7 has the controller name,
+    and is authorized under ACC-033. For sectioned files the templates or objects and records equal those
     of the rendered translation, and diagnostics are located in the authored text under
     SCT-014. SCT-011 and SCT-017 supply owners per file before its boundaries are discarded.
 
@@ -270,20 +270,20 @@
   layer: language
   level: must
   when: >-
-    A document, file, submission or package archive exceeds a limit that the engine states
+    A document, file, submission or package archive exceeds a limit that the controller states
     under DL10 of the implementation-defined list, such as how deeply values may nest, a
     file's size, the number of documents or files in a submission, or the size of a package's
     archive.
   then: >-
     The document, file, submission or package is rejected, with an error diagnostic that names
-    the limit. Every engine accepts values nested at least 64 levels deep.
+    the limit. Every controller accepts values nested at least 64 levels deep.
   observable: >-
     The diagnostic's `ruleId` is SUB-011, and its message names the limit and the value that
-    the engine's conformance document states for it, such as values nested more than 128
+    the controller's conformance document states for it, such as values nested more than 128
     levels deep. Nothing in the submission is registered, under SUB-003. At installation the
     request reports invalid under PKG-023, with that diagnostic. A document, file, submission
     or archive within every stated size, count and nesting limit is not rejected for exceeding
     such a limit: an unstated limit on these is not applied. This does not govern exhaustion
-    of storage, whose behavior DL10 leaves to the engine. What exceeds an engine's limit is
-    not thereby malformed; another engine that states larger limits accepts it, so the
-    diagnostic names the engine's limit and not a fault of the documents.
+    of storage, whose behavior DL10 leaves to the controller. What exceeds a controller's limit is
+    not thereby malformed; another controller that states larger limits accepts it, so the
+    diagnostic names the controller's limit and not a fault of the documents.

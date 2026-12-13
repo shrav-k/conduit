@@ -8,7 +8,7 @@
 # It also shows: Operation contracts written as the Model Context Protocol writes a tool,
 # with `inputSchema` and `outputSchema` (CTR-002, CTR-012), one of them with a hint and one
 # with `oneOf` at the root of its `inputSchema`, saying which of two inputs is given; an
-# input with a `default`, which the engine fills in where the input is not supplied
+# input with a `default`, which the controller fills in where the input is not supplied
 # (OPS-026); a watch ID that the implementation returns and accepts as a string; a control, whose `changes` maps its input to the setting that input
 # sets and whose `inputSchema` requires `revision` alone (CTR-006); a Type with a label
 # selector as its `nodeSelector`, a default implementation and `records` (CTR-004); and a
@@ -35,7 +35,7 @@ metadata:
   description: >-
     Make sure the directory exists, and return its full path and when it was made. The
     template `project-directory` of the example project selects the setup hook of
-    `files-server`, which does this once its instance is set up.
+    `files-server`, which does this once its object is set up.
 spec:
   inputSchema:
     type: object
@@ -62,7 +62,7 @@ spec:
     type: object
     properties:
       path: {type: string, minLength: 1}
-      # An input with a `default` may be left out: the engine fills in 50 before it
+      # An input with a `default` may be left out: the controller fills in 50 before it
       # dispatches the request (OPS-026).
       maxEntries: {$ref: '#read-limit.v1', default: 50}
     required: [path]
@@ -160,7 +160,7 @@ metadata:
   name: set-read-limit.v1
   description: >-
     A control. Change how many entries one read may return. It applies exactly the value it
-    is sent, or fails, and the engine then stores that value at `/readLimit` (REV-007).
+    is sent, or fails, and the controller then stores that value at `/readLimit` (REV-007).
 spec:
   inputSchema:
     type: object
@@ -224,7 +224,7 @@ spec:
     - '#set-read-limit.v1'
   # An Operation contract states no default implementation (CTR-002), so the type states one
   # for each operation it requires, offers or lists as a control (TPL-004). Each is
-  # `files-server`, so an instance has it alone as its item that is run (TPL-019).
+  # `files-server`, so an object has it alone as its item that is run (TPL-019).
   implementation:
     '#directory.establish.v1': '#files-server'
     '#directory.read.v1': '#files-server'
@@ -232,7 +232,7 @@ spec:
     '#set-read-limit.v1': '#files-server'
   controls:
     - '#set-read-limit.v1'
-  # A label selector (PLC-007): an instance is placed only on a node whose machine is
+  # A label selector (MCH-004): an object is placed only on a node whose machine is
   # reported with this label and value, and `files-server` asks for the same (PLC-025).
   nodeSelector:
     kubernetes.io/os: linux

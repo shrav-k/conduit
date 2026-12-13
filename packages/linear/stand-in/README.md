@@ -124,7 +124,7 @@ Conduit's scope. Visibility is checked at resolver execution, after a barrier. K
 rotation requires a generated synthetic token different from control, retains the
 visible set, and does not cancel already admitted calls. The count includes every
 GraphQL POST before authentication/validation, including failures and held requests;
-controls do not count. Start another instance for a fresh count.
+controls do not count. Start another object for a fresh count.
 
 Barriers match issue, issues, team, issueUpdate, issueCreate, commentCreate or any.
 The team matcher pauses team-state lookup before reading team data. Optional
@@ -148,7 +148,7 @@ verify that and every real schema shape before claiming live qualification. Only
 API key and one viewer are modeled. Controls, barriers and request counts have no
 real-service equivalent. Custom authors come from fixtures only. Linear may have
 richer or nullable data; these tests establish compatibility with this stand-in
-alone. The stand-in neither implements nor proves engine repeat or access semantics.
+alone. The stand-in neither implements nor proves controller repeat or access semantics.
 
 Run commands one at a time, offline: `CARGO_NET_OFFLINE=true cargo fmt -- --check`,
 `CARGO_NET_OFFLINE=true cargo clippy --offline --all-targets -- -D warnings`, and

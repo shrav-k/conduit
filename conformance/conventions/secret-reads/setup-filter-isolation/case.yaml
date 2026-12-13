@@ -14,7 +14,7 @@ files:
   manifest: ../project/conduit.yaml
   contracts: ../project/contracts.yaml
   templates: ../project/templates.yaml
-  instances: ../project/instances.yaml
+  objects: ../project/objects.yaml
   observation: observation.yaml
 steps:
 - input:
@@ -113,11 +113,11 @@ steps:
     kind: invoke
     request:
       identity:
-        kind: instance
+        kind: object
         id: 00000000-0000-4000-8000-000000000005
       tool: demo.set-up.v1
       arguments:
-        instance:
+        object:
           kind: Resource
           name: $providerName
     evidence:

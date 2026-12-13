@@ -5,7 +5,7 @@
     "convention"
   ],
   "promises": [
-    "NAM-019",
+    "CON-033",
     "OBJ-009"
   ],
   "title": "requirement-authored-id",

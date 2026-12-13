@@ -2,7 +2,7 @@
 """Check or change the names the specification assigns.
 
 The names (the core package's address, a document's `apiVersion`, the prefix of Conduit's
-`_meta` keys, the names of what the input `identity` of `run.v1` carries, and the instance state directory variable)
+`_meta` keys, the names of what the input `identity` of `run.v1` carries, and the home folder variable)
 are defined once, in spec/names.yaml, and written out in full wherever the specification uses
 them. This tool keeps the two in step.
 
@@ -10,7 +10,8 @@ them. This tool keeps the two in step.
         Verify that spec/ agrees with spec/names.yaml. Exit 1 if not. It reports:
           - a retired name, anywhere;
           - one of Conduit's `_meta` keys written with another prefix. The keys are read from
-            spec/interface/implementation.yaml, so a key added there is checked everywhere;
+            spec/interface/implementation.yaml and spec/promises/logins.yaml, so a key
+            added there is checked everywhere;
           - a value that looks like one of the three names and is not it: an `apiVersion`
             with another value; an address that ends as the core package's or the
             `apiVersion`'s does, or that begins with the repository, and is neither; and a
@@ -43,17 +44,18 @@ import argparse
 import difflib
 import pathlib
 import re
+import subprocess
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 NAMES = ROOT / "spec" / "names.yaml"
 KEYS = ("repository", "corePackage", "apiVersion", "metaPrefix")
-# The run variables: identity's two (ruling 43, Q1) and the instance state directory
-# (PRV-029). FILE_KEYS below are the files in identity's directory.
-VARIABLE_KEYS = ("engineUrlVariable", "identityDirVariable", "stateDirVariable")
+# The run variables: identity's two (ruling 43, Q1) and the home folder
+# (INST-009). FILE_KEYS below are the files in identity's directory.
+VARIABLE_KEYS = ("controllerUrlVariable", "identityDirVariable", "homeDirVariable")
 # Round 5 of the re-audit (M86) renamed trustBundleFile to x509BundleFile: the trust bundle is
 # that file and jwtBundleFile's.
-FILE_KEYS = ("x509BundleFile", "jwtBundleFile", "engineIdFile", "tokenFile",
+FILE_KEYS = ("x509BundleFile", "jwtBundleFile", "controllerIdFile", "tokenFile",
              "certificateFile", "keyFile")
 IDENTITY_KEYS = VARIABLE_KEYS + FILE_KEYS
 VARIABLE = re.compile(r"[A-Z][A-Z0-9]*_[A-Z0-9_]*[A-Z0-9]")
@@ -64,7 +66,7 @@ FILE_NAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9._-]*")
 EXAMPLES = ROOT / "spec" / "schemas" / "examples"
 DEFAULT_ROOTS = ("spec", "conformance", "conduitd", "packages")
 TEXT_SUFFIXES = {".yaml", ".yml", ".md", ".json", ".rs", ".toml", ".txt"}
-# The file that defines Conduit's `_meta` keys. The list of keys is read from it.
+# The interface defines Conduit's `_meta` keys; the login promises define usage and guard keys.
 INTERFACE = ROOT / "spec" / "interface" / "implementation.yaml"
 # Prefixes of `_meta` keys that are not Conduit's: the Model Context Protocol's own.
 FOREIGN_META_PREFIXES = ("io.modelcontextprotocol/",)
@@ -178,11 +180,18 @@ def files(roots: list[str]) -> list[pathlib.Path]:
     return out
 
 
+def meta_sources() -> list[pathlib.Path]:
+    """The interface and the login promises moved out of it by V-02."""
+    logins = ROOT / "spec" / "promises" / "logins.yaml"
+    return [INTERFACE] + ([logins] if logins.exists() else [])
+
+
 def meta_keys(prefix: str) -> list[str]:
-    """The names of Conduit's `_meta` keys: every word the interface file writes after the prefix."""
+    """The names of Conduit's `_meta` keys in the interface and login promises."""
     if not INTERFACE.exists():
         sys.exit(f"{INTERFACE}: missing; the `_meta` keys are read from it")
-    found = re.findall(re.escape(prefix) + "(" + WORD.pattern + ")", INTERFACE.read_text())
+    found = [key for source in meta_sources()
+             for key in re.findall(re.escape(prefix) + "(" + WORD.pattern + ")", source.read_text())]
     keys = sorted(set(found))
     if not keys:
         sys.exit(f"{INTERFACE}: no `_meta` key with the prefix {prefix!r}")
@@ -205,7 +214,8 @@ def look_alikes(token: str, names: dict[str, str], keys: list[str], in_interface
     if "/" not in rest:
         if first + "/" == prefix:
             if rest not in keys:
-                return [f"{head!r} is not a `_meta` key that {INTERFACE.relative_to(ROOT)} defines"]
+                sources = ", ".join(str(source.relative_to(ROOT)) for source in meta_sources())
+                return [f"{head!r} is not a `_meta` key that {sources} defines"]
             return []
         if first + "/" in FOREIGN_META_PREFIXES:
             return []
@@ -233,6 +243,7 @@ def look_alikes(token: str, names: dict[str, str], keys: list[str], in_interface
 def check(roots: list[str]) -> int:
     names, retired = read_names()
     keys = meta_keys(names["metaPrefix"])
+    definition_sources = meta_sources()
     retired_patterns = [(name, paths, re.compile(
         r"(?<![A-Za-z0-9_])" + re.escape(name) + r"(?![A-Za-z0-9_])"))
         for name, paths in retired]
@@ -269,7 +280,7 @@ def check(roots: list[str]) -> int:
                 if value != names["apiVersion"] and not value.startswith(("{", "<", "$")):
                     found.append(f"`apiVersion` is {value!r}, not {names['apiVersion']!r}")
             for m in TOKEN.finditer(line):
-                found.extend(look_alikes(m.group(0), names, keys, p == INTERFACE))
+                found.extend(look_alikes(m.group(0), names, keys, p in definition_sources))
             for message in dict.fromkeys(found):
                 errors.append(f"{rel}:{n}: {message}")
     for k, count in list(seen.items()) + list(identity.items()):
@@ -343,9 +354,86 @@ def change(new: dict[str, str], roots: list[str], write: bool) -> int:
     return 0
 
 
+PROMISE_DEFINITION = re.compile(r"^[ \t]*-[ \t]+id:[ \t]+([A-Z]+-[0-9]{3})[ \t]*(?:#.*)?$", re.M)
+PROMISE_TAG = "pre-v0-reset"
+
+
+def check_promise_ids(base: str = "origin/main") -> int:
+    """Refuse reuse of retired promise IDs, using definitions rather than citations."""
+    def git(*args):
+        return subprocess.run(["git", *args], cwd=ROOT, stdout=subprocess.PIPE,
+                              stderr=subprocess.DEVNULL, check=False)
+
+    try:
+        tag = git("rev-parse", "--verify", f"{PROMISE_TAG}^{{commit}}")
+        if tag.returncode:
+            print(f"Promise IDs: cannot read tag {PROMISE_TAG}")
+            return 1
+        merge = git("merge-base", "HEAD", base)
+        if merge.returncode:
+            print(f"Promise IDs: cannot read merge base of HEAD with {base}")
+            return 1
+        tag_ref = tag.stdout.decode("ascii").strip()
+        base_ref = merge.stdout.decode("ascii").strip()
+
+        def definitions_at(ref):
+            result = git("grep", "-a", "-h", "-E",
+                         r"^[[:blank:]]*-[[:blank:]]+id:[[:blank:]]+[A-Z]+-[0-9]{3}([[:blank:]]*(#.*)?)?$",
+                         ref, "--", "spec")
+            if result.returncode not in (0, 1):
+                raise ValueError(f"cannot read promise definitions at {ref}")
+            return set(PROMISE_DEFINITION.findall(result.stdout.decode("utf-8")))
+
+        tag_defined = definitions_at(tag_ref)
+        base_defined = definitions_at(base_ref)
+        mentions = git("grep", "-a", "-h", "-o", "-w", "-E",
+                       r"[A-Z]+-[0-9]{3}", tag_ref, "--")
+        if mentions.returncode not in (0, 1):
+            raise ValueError(f"cannot read IDs at tag {PROMISE_TAG}")
+        tag_seen = set(mentions.stdout.decode("ascii").splitlines())
+    except (OSError, UnicodeError, ValueError) as error:
+        print(f"Promise IDs: tag {PROMISE_TAG}, merge base HEAD/{base}: {error}")
+        return 1
+
+    found = {}
+    errors = 0
+    kept = 0
+    reserved = any(re.fullmatch(r"TPL-1[0-9]{2}", key) for key in base_defined)
+    for path in sorted((ROOT / "spec").rglob("*")):
+        if not path.is_file():
+            continue
+        try:
+            text = path.read_text(encoding="utf-8")
+        except UnicodeError:
+            continue
+        except OSError:
+            print(f"{path.relative_to(ROOT)}: cannot read promise definitions")
+            errors += 1
+            continue
+        for match in PROMISE_DEFINITION.finditer(text):
+            key = match[1]
+            location = f"{path.relative_to(ROOT)}:{text.count(chr(10), 0, match.start()) + 1}"
+            reason = None
+            if key in found:
+                reason = f"defined twice; first definition at {found[key]}"
+            elif reserved and re.fullmatch(r"TPL-1[0-9]{2}", key) and key not in base_defined:
+                reason = f"TPL-1NN is reserved; ID is not defined at the merge base with {base}"
+            elif key in tag_seen and not (key in tag_defined and key in base_defined):
+                reason = f"ID occurs at {PROMISE_TAG} but is not defined there and at the merge base with {base}; retired IDs cannot be reused"
+            found.setdefault(key, location)
+            if reason:
+                print(f"{location}: {key}: {reason}")
+                errors += 1
+            elif key in tag_defined and key in base_defined:
+                kept += 1
+    print(f"Promise IDs: {len(found)} definitions, {kept} kept, {len(found) - kept} new; Errors: {errors}")
+    return int(errors != 0)
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--check", action="store_true")
+    ap.add_argument("--base", default="origin/main", help="base reference for promise-ID reuse checks")
     ap.add_argument("--domain", help="a domain the project controls, such as example.org")
     ap.add_argument("--github", help="owner/repo on GitHub")
     ap.add_argument("--core-package")
@@ -357,7 +445,9 @@ def main() -> int:
     ap.add_argument("--roots", nargs="*", default=list(DEFAULT_ROOTS))
     args = ap.parse_args()
     if args.check:
-        return check(args.roots)
+        names_result = check(args.roots)
+        ids_result = check_promise_ids(args.base)
+        return int(names_result != 0 or ids_result != 0)
     old, _ = read_names()
     new = derive(args, old)
     for item in args.identity:

@@ -4,7 +4,7 @@
     "language"
   ],
   "promises": [
-    "CTR-013",
+    "LGN-001",
     "SUB-005"
   ],
   "title": "Literal Type logins, four return kinds and their closed schema",

@@ -13,7 +13,7 @@
           "requirement": "example.org/requirements#limit.v1",
           "arguments": {
             "pools": [
-              "system"
+              "core"
             ]
           }
         }

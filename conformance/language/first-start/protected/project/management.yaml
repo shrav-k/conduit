@@ -5,5 +5,5 @@
     "name": "submitted-management"
   },
   "from": "github.com/shrav-k/conduit/core#management",
-  "owner": "system"
+  "owner": "core"
 }

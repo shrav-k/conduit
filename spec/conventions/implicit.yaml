@@ -5,15 +5,6 @@
 # conventions/operations.yaml. IMP-003 is a rule on documents and has the layer `language`.
 # Standing: draft specification; see spec/README.md for status and coverage.
 #
-# Removed IDs (not reused):
-# Removed: IMP-004 → IMP-002 and IMP-008 (the hooks) (ruling 41).
-# Removed: IMP-005 → IMP-002 and IMP-008 (the hooks) (ruling 41).
-# IMP-006: nothing replaces it (ruling 38).
-# Removed: IMP-009 → IMP-002 and IMP-008 (the hooks) (ruling 41).
-# IMP-010: nothing replaces it (ruling 38).
-# IMP-011: nothing replaces it (ruling 38).
-# IMP-012: nothing replaces it (ruling 38).
-#
 # This file carries no change narrative; the reasons are in the records listed in spec/README.md, 'Where the reasons are'.
 
 - id: IMP-001
@@ -31,10 +22,10 @@
   layer: convention
   level: must not
   when: >-
-    An object is registered, instantiated, set up, retired, inspected or observed; a Conduit is
+    A template or object is registered, instantiated, set up, retired, inspected or observed; a Conduit is
     opened or closed; an operation not marked as starting model work is invoked on an Agent,
     whatever it delivers to the Agent; a setup hook or a retire hook is dispatched; a runtime
-    provider restarts a run; a machine is reported reachable again; or the engine restarts.
+    provider restarts a run; a machine is reported reachable again; or the controller restarts.
   then: >-
     Model work starts because of it.
   observable: >-
@@ -57,7 +48,7 @@
   layer: convention
   level: must not
   when: >-
-    An invocation has ended, whatever its outcome, or was in progress when the engine restarted.
+    An invocation has ended, whatever its outcome, or was in progress when the controller restarted.
   then: >-
     It is dispatched again without a repeat of the request from its caller.
   observable: >-
@@ -65,7 +56,7 @@
     repeat that OPS-012 or OPS-024 dispatches: of an invocation whose outcome is unknown or
     failed, or, where a filter applies to the repeat, of one that succeeded, whose operation's
     contract states no `effect`, that is not a control and whose contract is not marked
-    `startsModelWork: true`. A call that the engine sends once more under IFC-046, which it does
+    `startsModelWork: true`. A call that the controller sends once more under IFC-046, which it does
     only for an operation whose contract states no `effect`, that is not a control and starts no
     model work, is part of the same dispatch, not a second.
     For a setup hook or a retire hook, the further setup or retirement that dispatches a new
@@ -74,7 +65,7 @@
     end of the grace period of a stop cut ended then with the outcome OPS-037 gives it:
     unknown, or, for a setup or a retirement, the outcome that OPS-027 gives it, under OPS-022
     or LIF-021. It is likewise not dispatched again without a repeat; a request that a
-    stopping engine did not take ends unavailable under OPS-037, not unknown.
+    stopping controller did not take ends unavailable under OPS-037, not unknown.
     A request found at a restart decided and not dispatched ends unavailable under REC-007,
     not unknown.
 
@@ -93,4 +84,4 @@
     of a marked operation, or when it serves none and an actor makes it on its own behalf. Code
     that implements an unmarked operation, or a setup or retire hook, whose operations carry no
     mark, cannot start model work by an onward request. Nor can it start model work later: once
-    an invocation has ended the engine dispatches no request on its behalf, under ACC-019.
+    an invocation has ended the controller dispatches no request on its behalf, under ACC-019.

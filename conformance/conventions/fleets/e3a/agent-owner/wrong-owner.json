@@ -6,6 +6,6 @@
       "name": "wrong-owner"
     },
     "from": "worker",
-    "owner": "system"
+    "owner": "core"
   }
 ]

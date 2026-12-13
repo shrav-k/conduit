@@ -194,7 +194,7 @@ steps:
     kind: invoke
     request:
       identity:
-        kind: instance
+        kind: object
         id: 00000000-0000-4000-8000-000000000005
       tool: management.inspect.v1
       arguments:
@@ -232,7 +232,7 @@ steps:
     kind: invoke
     request:
       identity:
-        kind: instance
+        kind: object
         id: 00000000-0000-4000-8000-000000000005
       tool: management.inspect.v1
       arguments:
@@ -270,9 +270,9 @@ steps:
     kind: invoke
     request:
       identity:
-        kind: instance
+        kind: object
         id: 00000000-0000-4000-8000-000000000005
-      tool: system.inspect.v1
+      tool: core.inspect.v1
       arguments:
         object:
           kind: Resource
@@ -308,7 +308,7 @@ steps:
     kind: invoke
     request:
       identity:
-        kind: instance
+        kind: object
         id: 00000000-0000-4000-8000-000000000005
       tool: management.inspect.v1
       arguments:
@@ -332,7 +332,7 @@ steps:
           version: 0.1.0
         implementations:
           '@core#inspect.v1':
-            selection: '@core#engine'
+            selection: '@core#controller'
             package:
               address: github.com/shrav-k/conduit/core
               version: 0.1.0
@@ -343,7 +343,7 @@ steps:
     kind: invoke
     request:
       identity:
-        kind: instance
+        kind: object
         id: 00000000-0000-4000-8000-000000000005
       tool: management.inspect.v1
       arguments:
@@ -371,13 +371,13 @@ steps:
     kind: invoke
     request:
       identity:
-        kind: instance
+        kind: object
         id: 00000000-0000-4000-8000-000000000005
       tool: management.inspect.v1
       arguments:
         object:
           kind: Pool
-          name: system
+          name: core
     evidence:
       time: '2026-11-21T12:08:00Z'
       ids:

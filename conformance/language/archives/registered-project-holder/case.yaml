@@ -97,7 +97,7 @@
       "expect": {
         "external_intents": [],
         "required_promises": [
-          "INS-007"
+          "TPL-107"
         ],
         "reply": {
           "accepted": true

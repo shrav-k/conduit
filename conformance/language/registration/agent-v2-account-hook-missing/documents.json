@@ -22,7 +22,7 @@
       "implementation": {
         "example.org/conformance/codex-no-account-hook#turn.v1": "example.org/conformance/codex-no-account-hook#wrapper-v2",
         "github.com/shrav-k/conduit/core#sign-in-hook.v1": "example.org/conformance/codex-no-account-hook#wrapper-v2",
-        "github.com/shrav-k/conduit/core#account-hook.v1": "example.org/conformance/codex-no-account-hook#wrapper-v2",
+        "github.com/shrav-k/conduit/core#model-account-hook.v1": "example.org/conformance/codex-no-account-hook#wrapper-v2",
         "github.com/shrav-k/conduit/core#sign-out-hook.v1": "example.org/conformance/codex-no-account-hook#wrapper-v2",
         "github.com/shrav-k/conduit/core#retire-hook.v1": "example.org/conformance/codex-no-account-hook#wrapper-v2"
       }

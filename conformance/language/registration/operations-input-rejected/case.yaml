@@ -5,8 +5,8 @@
     "convention"
   ],
   "promises": [
-    "INS-023",
-    "INS-012"
+    "TPL-123",
+    "TPL-112"
   ],
   "title": "operations-input-rejected",
   "profile": "first-build",
@@ -87,7 +87,7 @@
       "expect": {
         "external_intents": [],
         "required_promises": [
-          "INS-023"
+          "TPL-123"
         ],
         "reply": {
           "accepted": false,

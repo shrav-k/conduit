@@ -4,7 +4,7 @@ version: 0.1.1
 packages:
   example.org/conduit/tracker:
     version: 0.2.0
-    digest: sha256:ee28630c625f4d1f97d7454ca15c4eef4477358b4436e574d59709b29c68ed7f
+    digest: sha256:41e00172df0eb68e30273d1c5cffe688b65cc78fa25f0f19b749b0afff0f60f4
 exports:
 - team.v1
 implementations:

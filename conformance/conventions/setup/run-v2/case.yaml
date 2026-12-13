@@ -6,9 +6,9 @@
     "language"
   ],
   "promises": [
-    "PRV-007",
-    "PLC-007",
-    "PRV-005",
+    "INST-001",
+    "MCH-004",
+    "IFC-055",
     "REC-002"
   ],
   "profile": "first-build",
@@ -198,7 +198,7 @@
         },
         "external_intents": [],
         "required_promises": [
-          "INS-016"
+          "TPL-116"
         ],
         "state": {
           "started": true
@@ -248,12 +248,12 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
-          "tool": "system.set-up.v1",
+          "tool": "core.set-up.v1",
           "arguments": {
-            "instance": {
+            "object": {
               "kind": "Resource",
               "name": "v2"
             }
@@ -373,12 +373,12 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
-          "tool": "system.set-up.v1",
+          "tool": "core.set-up.v1",
           "arguments": {
-            "instance": {
+            "object": {
               "kind": "Resource",
               "name": "v1"
             }
@@ -498,12 +498,12 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
-          "tool": "system.set-up.v1",
+          "tool": "core.set-up.v1",
           "arguments": {
-            "instance": {
+            "object": {
               "kind": "Resource",
               "name": "a"
             }
@@ -646,7 +646,7 @@
             "operation": "@core#run.v2",
             "subject": "$a",
             "inputs": {
-              "instance": "$a",
+              "object": "$a",
               "program": "platforms/linux/arm64/bin/server",
               "item": {
                 "command": [
@@ -848,12 +848,12 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
-          "tool": "system.set-up.v1",
+          "tool": "core.set-up.v1",
           "arguments": {
-            "instance": {
+            "object": {
               "kind": "Resource",
               "name": "b"
             }
@@ -1017,10 +1017,10 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
-          "tool": "system.inspect.v1",
+          "tool": "core.inspect.v1",
           "arguments": {
             "object": {
               "kind": "Resource",
@@ -1043,7 +1043,7 @@
                     "outcome": "failed",
                     "diagnostics": [
                       {
-                        "ruleId": "PRV-007",
+                        "ruleId": "INST-001",
                         "level": "error",
                         "message": {
                           "text": "server on provider v1: the provider does not implement run.v2; its type does not list it under requires"

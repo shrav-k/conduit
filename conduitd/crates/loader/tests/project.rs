@@ -437,7 +437,7 @@ fn an_unreadable_directory_is_a_value_not_a_panic() {
     assert_eq!(faults.rules(), vec![rules::SUB_010]);
 }
 
-/// SUB-005: the instance pointer and the failing keyword's location are separate places.
+/// SUB-005: the object pointer and the failing keyword's location are separate places.
 #[test]
 fn a_schema_rejection_carries_the_keyword_location() {
     let faults = submit(&[("bad.yaml", &interface("Not-a-name"))]).expect_err("schema rejection");
@@ -506,13 +506,13 @@ fn file_pool_and_fleet_supply_only_their_own_families_and_locations() {
     );
     let project = submit(&[("owners.yaml", &authored)]).unwrap();
     for (name, owner) in [("shared", "team"), ("worker", "maintainers")] {
-        let instance = project
+        let object = project
             .documents
             .iter()
             .map(|document| document.root.to_json())
             .find(|document| document["metadata"]["name"] == name)
             .unwrap();
-        assert_eq!(instance["owner"], owner);
+        assert_eq!(object["owner"], owner);
     }
     let mut diagnostic = serde_json::json!({
         "ruleId": "POOL-001",

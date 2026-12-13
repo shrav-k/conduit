@@ -1,4 +1,4 @@
-name: engine-loader
+name: conduit-loader
 kind: crate
 owner: core
 status: built

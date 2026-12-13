@@ -4,9 +4,9 @@
     "language"
   ],
   "promises": [
-    "CTR-013"
+    "LGN-001"
   ],
-  "title": "Reject a signIn Type whose account place, controls or logins break CTR-013, and register the signIn fixture Type",
+  "title": "Reject a signIn Type whose account place, controls or logins break LGN-001, and register the signIn fixture Type",
   "profile": "first-build",
   "initial": {
     "recipe": "empty"
@@ -167,7 +167,7 @@
       "expect": {
         "external_intents": [],
         "required_promises": [
-          "CTR-013"
+          "LGN-001"
         ],
         "stateUnchanged": true,
         "reply": {
@@ -175,7 +175,7 @@
           "reason": "invalid",
           "diagnostics": [
             {
-              "ruleId": "CTR-013"
+              "ruleId": "LGN-001"
             }
           ]
         },
@@ -274,7 +274,7 @@
       "expect": {
         "external_intents": [],
         "required_promises": [
-          "CTR-013"
+          "LGN-001"
         ],
         "stateUnchanged": true,
         "reply": {
@@ -282,7 +282,7 @@
           "reason": "invalid",
           "diagnostics": [
             {
-              "ruleId": "CTR-013"
+              "ruleId": "LGN-001"
             }
           ]
         },
@@ -381,7 +381,7 @@
       "expect": {
         "external_intents": [],
         "required_promises": [
-          "CTR-013"
+          "LGN-001"
         ],
         "stateUnchanged": true,
         "reply": {
@@ -389,7 +389,7 @@
           "reason": "invalid",
           "diagnostics": [
             {
-              "ruleId": "CTR-013"
+              "ruleId": "LGN-001"
             }
           ]
         },
@@ -488,7 +488,7 @@
       "expect": {
         "external_intents": [],
         "required_promises": [
-          "CTR-013"
+          "LGN-001"
         ],
         "stateUnchanged": true,
         "reply": {
@@ -496,7 +496,7 @@
           "reason": "invalid",
           "diagnostics": [
             {
-              "ruleId": "CTR-013"
+              "ruleId": "LGN-001"
             }
           ]
         },
@@ -595,7 +595,7 @@
       "expect": {
         "external_intents": [],
         "required_promises": [
-          "CTR-013"
+          "LGN-001"
         ],
         "stateUnchanged": true,
         "reply": {
@@ -603,7 +603,7 @@
           "reason": "invalid",
           "diagnostics": [
             {
-              "ruleId": "CTR-013"
+              "ruleId": "LGN-001"
             }
           ]
         },

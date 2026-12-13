@@ -5,8 +5,8 @@
     "convention"
   ],
   "promises": [
-    "PND-005",
-    "PND-010"
+    "LGN-003",
+    "LGN-004"
   ],
   "profile": "first-build",
   "initial": {
@@ -362,12 +362,12 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "workers.set-up.v1",
           "arguments": {
-            "instance": {
+            "object": {
               "kind": "Agent",
               "name": "a"
             }
@@ -784,7 +784,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "access.open.v1",
@@ -928,12 +928,12 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "workers.set-up.v1",
           "arguments": {
-            "instance": {
+            "object": {
               "kind": "Agent",
               "name": "b"
             }
@@ -1350,7 +1350,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "access.open.v1",
@@ -1494,12 +1494,12 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "logins.set-up.v1",
           "arguments": {
-            "instance": {
+            "object": {
               "kind": "Resource",
               "name": "login"
             }
@@ -2069,7 +2069,7 @@
               "io.github.shrav-k.conduit/outcome": "succeeded"
             },
             "structuredContent": {
-              "account": null
+              "modelAccount": null
             }
           }
         }
@@ -2206,7 +2206,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "call-a.turn.v1",
@@ -2223,7 +2223,7 @@
           "structuredContent": {
             "diagnostics": [
               {
-                "ruleId": "PND-005"
+                "ruleId": "LGN-003"
               }
             ]
           }
@@ -2359,7 +2359,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "call-b.turn.v1",
@@ -2379,7 +2379,7 @@
           "structuredContent": {
             "diagnostics": [
               {
-                "ruleId": "PND-005"
+                "ruleId": "LGN-003"
               }
             ]
           }
@@ -2512,12 +2512,12 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "workers.sign-in.v1",
           "arguments": {
-            "instance": {
+            "object": {
               "kind": "Agent",
               "name": "a"
             }
@@ -2539,7 +2539,7 @@
           "structuredContent": {
             "diagnostics": [
               {
-                "ruleId": "PND-010"
+                "ruleId": "LGN-004"
               }
             ]
           }
@@ -2672,12 +2672,12 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "logins.sign-in.v1",
           "arguments": {
-            "instance": {
+            "object": {
               "kind": "Resource",
               "name": "login"
             }
@@ -2978,7 +2978,7 @@
               "io.github.shrav-k.conduit/outcome": "succeeded"
             },
             "structuredContent": {
-              "account": "example-account"
+              "modelAccount": "example-account"
             }
           }
         }
@@ -3118,7 +3118,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "call-a.turn.v1",
@@ -3415,7 +3415,7 @@
             "structuredContent": {
               "diagnostics": [
                 {
-                  "ruleId": "PND-005",
+                  "ruleId": "LGN-003",
                   "level": "error",
                   "message": {
                     "text": "Scripted login lapse."
@@ -3435,7 +3435,7 @@
           "structuredContent": {
             "diagnostics": [
               {
-                "ruleId": "PND-005"
+                "ruleId": "LGN-003"
               }
             ]
           }
@@ -3572,7 +3572,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "call-b.turn.v1",
@@ -4004,7 +4004,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "call-a.turn.v1",
@@ -4301,7 +4301,7 @@
             "structuredContent": {
               "diagnostics": [
                 {
-                  "ruleId": "PND-005",
+                  "ruleId": "LGN-003",
                   "level": "error",
                   "message": {
                     "text": "Scripted login lapse."
@@ -4325,7 +4325,7 @@
           "structuredContent": {
             "diagnostics": [
               {
-                "ruleId": "PND-005"
+                "ruleId": "LGN-003"
               }
             ]
           }

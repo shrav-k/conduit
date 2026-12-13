@@ -7,7 +7,7 @@
     "ACC-057",
     "ACC-056"
   ],
-  "title": "Even both registration Conduits authorize only root to register installation values",
+  "title": "Even both registration Conduits authorize only root to register system values",
   "profile": "first-build",
   "initial": {
     "recipe": "empty"
@@ -152,7 +152,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "management.register.v1",
@@ -257,7 +257,7 @@
                 },
                 "target": {
                   "kind": "Pool",
-                  "name": "system"
+                  "name": "core"
                 }
               }
             ],
@@ -340,7 +340,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "management.inspect.v1",
@@ -432,7 +432,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "access.open.v1",
@@ -516,7 +516,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "access.open.v1",
@@ -600,7 +600,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "$actor"
           },
           "tool": "actor-management.register.v1",
@@ -613,7 +613,7 @@
                   "name": "ordinary"
                 },
                 "from": "plain-resource",
-                "owner": "system"
+                "owner": "core"
               }
             ]
           }
@@ -691,7 +691,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "$actor"
           },
           "tool": "actor-management.register.v1",
@@ -704,7 +704,7 @@
                   "name": "core-value"
                 },
                 "from": "github.com/shrav-k/conduit/core#value",
-                "owner": "system",
+                "owner": "core",
                 "arguments": {
                   "value": "synthetic-root-only"
                 }
@@ -805,7 +805,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "$actor"
           },
           "tool": "actor-management.register.v1",
@@ -831,7 +831,7 @@
                   "name": "project-value"
                 },
                 "from": "#custom-value",
-                "owner": "system"
+                "owner": "core"
               }
             ]
           }
@@ -929,7 +929,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "management.register.v1",
@@ -942,7 +942,7 @@
                   "name": "core-value"
                 },
                 "from": "github.com/shrav-k/conduit/core#value",
-                "owner": "system",
+                "owner": "core",
                 "arguments": {
                   "value": "synthetic-root-only"
                 }

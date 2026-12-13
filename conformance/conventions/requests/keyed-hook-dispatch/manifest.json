@@ -11,7 +11,7 @@
         "#work.v1",
         "#set-limit.v1",
         "github.com/shrav-k/conduit/core#sign-in-hook.v1",
-        "github.com/shrav-k/conduit/core#account-hook.v1",
+        "github.com/shrav-k/conduit/core#model-account-hook.v1",
         "github.com/shrav-k/conduit/core#sign-out-hook.v1"
       ],
       "plain": true,
@@ -20,11 +20,11 @@
         "#work.v1": "work",
         "#set-limit.v1": "set_limit",
         "github.com/shrav-k/conduit/core#sign-in-hook.v1": "sign_in_hook",
-        "github.com/shrav-k/conduit/core#account-hook.v1": "account_hook",
+        "github.com/shrav-k/conduit/core#model-account-hook.v1": "account_hook",
         "github.com/shrav-k/conduit/core#sign-out-hook.v1": "sign_out_hook"
       },
       "keyed": [
-        "github.com/shrav-k/conduit/core#account-hook.v1"
+        "github.com/shrav-k/conduit/core#model-account-hook.v1"
       ]
     }
   }

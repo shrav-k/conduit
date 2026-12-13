@@ -10,7 +10,7 @@ kind: Conduit
 metadata:
   name: secret-read
 spec:
-  capability: github.com/shrav-k/conduit/core#secret-provider.v1
+  capability: github.com/shrav-k/conduit/core#secret.v1
   operations: [github.com/shrav-k/conduit/core#get-secret.v1]
   requirements:
     read:

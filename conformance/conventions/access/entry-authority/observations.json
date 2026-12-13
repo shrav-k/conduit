@@ -26,7 +26,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000904"
           },
           "tool": "management.inspect.v1",
@@ -66,7 +66,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000904"
           },
           "tool": "pool.inspect.v1",
@@ -106,12 +106,12 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000904"
           },
           "tool": "management.set-up.v1",
           "arguments": {
-            "instance": {
+            "object": {
               "kind": "Pool",
               "name": "workspace",
               "entry": "data"
@@ -146,12 +146,12 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000904"
           },
           "tool": "pool.set-up.v1",
           "arguments": {
-            "instance": {
+            "object": {
               "kind": "Pool",
               "name": "workspace",
               "entry": "data"
@@ -186,12 +186,12 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000904"
           },
           "tool": "management.retire.v1",
           "arguments": {
-            "instance": {
+            "object": {
               "kind": "Pool",
               "name": "workspace",
               "entry": "data"
@@ -226,12 +226,12 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000904"
           },
           "tool": "pool.retire.v1",
           "arguments": {
-            "instance": {
+            "object": {
               "kind": "Pool",
               "name": "workspace",
               "entry": "data"
@@ -266,7 +266,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000904"
           },
           "tool": "management.inspect.v1",
@@ -305,7 +305,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000904"
           },
           "tool": "pool.inspect.v1",
@@ -344,12 +344,12 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000904"
           },
           "tool": "management.set-up.v1",
           "arguments": {
-            "instance": {
+            "object": {
               "kind": "Resource",
               "name": "data-current"
             }
@@ -383,12 +383,12 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000904"
           },
           "tool": "pool.set-up.v1",
           "arguments": {
-            "instance": {
+            "object": {
               "kind": "Resource",
               "name": "data-current"
             }
@@ -422,12 +422,12 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000904"
           },
           "tool": "management.retire.v1",
           "arguments": {
-            "instance": {
+            "object": {
               "kind": "Resource",
               "name": "data-current"
             }
@@ -461,12 +461,12 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000904"
           },
           "tool": "pool.retire.v1",
           "arguments": {
-            "instance": {
+            "object": {
               "kind": "Resource",
               "name": "data-current"
             }
@@ -500,7 +500,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000904"
           },
           "tool": "management.inspect.v1",
@@ -546,7 +546,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000904"
           },
           "tool": "management.inspect.v1",

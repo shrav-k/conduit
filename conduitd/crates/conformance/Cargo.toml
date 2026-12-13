@@ -8,7 +8,7 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
-conduit-core = { path = "../core" }
+conduit-controller = { path = "../controller" }
 conduit-loader = { path = "../loader" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
@@ -19,7 +19,7 @@ flate2 = { version = "1", default-features = false, features = ["rust_backend"] 
 tar = { version = "0.4", default-features = false }
 
 [features]
-differential = ["conduit-core/differential"]
+differential = ["conduit-controller/differential"]
 
 [package.metadata.conduit]
 # Paths from the repository root, outside this crate, that its build or tests read. The merge

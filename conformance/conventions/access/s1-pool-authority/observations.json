@@ -87,7 +87,7 @@
         "kind": "access",
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000109"
           },
           "tool": "c600.register.v1",
@@ -216,7 +216,7 @@
         "kind": "access",
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000109"
           },
           "tool": "c600.register.v1",
@@ -330,7 +330,7 @@
         "kind": "access",
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000109"
           },
           "tool": "c600.register.v1",
@@ -462,7 +462,7 @@
         "kind": "access",
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000109"
           },
           "tool": "c600.register.v1",

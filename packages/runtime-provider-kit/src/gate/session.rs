@@ -353,7 +353,7 @@ impl State {
     ) -> Response<GateBody> {
         let message = if method == Method::POST {
             // The stdio transport admits exactly one JSON object per line. Refusals never
-            // carry JSON-RPC, which the engine bridge would forward regardless of status.
+            // carry JSON-RPC, which the controller bridge would forward regardless of status.
             if data.contains(&b'\n') || data.contains(&b'\r') {
                 return empty(StatusCode::BAD_REQUEST);
             }

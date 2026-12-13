@@ -157,7 +157,7 @@ impl Harness {
     fn call(&self, name: &str, args: Value, filters: Value) -> Value {
         json!({"name":name,"arguments":args,"_meta":{
             "io.modelcontextprotocol/clientCapabilities":{"extensions":{EXTENSION:{"revision":"v0"}}},
-            format!("{PREFIX}instance"):"SYN-instance",
+            format!("{PREFIX}object"):"SYN-object",
             format!("{PREFIX}operation"):format!("{CONTRACTS}#{name}"),
             format!("{PREFIX}invocation"):"SYN-invocation",
             format!("{PREFIX}caller"):"SYN-caller",
@@ -489,7 +489,7 @@ async fn fail_closed_metadata_inputs_and_unsupported_requirements_send_nothing()
         filters(&["SYN-1"]),
     );
     for key in [
-        "instance",
+        "object",
         "operation",
         "invocation",
         "caller",

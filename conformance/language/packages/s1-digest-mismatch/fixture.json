@@ -44,7 +44,7 @@
     "files": {
       "conduit.yaml": "conduit.yaml",
       "templates.yaml": "templates.yaml",
-      "instances.yaml": "instances.yaml"
+      "objects.yaml": "objects.yaml"
     }
   },
   "artifacts": [

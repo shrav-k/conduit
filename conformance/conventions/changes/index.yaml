@@ -26,10 +26,10 @@
       "id": "change-retirement-hook-failed",
       "case": "conventions/changes/retirement-hook-failed/case.yaml",
       "promises": [
-        "TPL-009",
+        "LIF-043",
         "OPS-022",
         "LIF-024",
-        "PRV-008"
+        "INST-002"
       ],
       "safety_rows": []
     },
@@ -37,7 +37,7 @@
       "id": "change-retirement-hook-failed-remote",
       "case": "conventions/changes/retirement-hook-failed-remote/case.yaml",
       "promises": [
-        "TPL-009",
+        "LIF-043",
         "OPS-022",
         "LIF-024"
       ],
@@ -49,7 +49,6 @@
       "promises": [
         "REV-001",
         "FLEET-005",
-        "LIF-009",
         "OPS-009"
       ],
       "safety_rows": []
@@ -59,8 +58,7 @@
       "case": "conventions/changes/t4/case.yaml",
       "promises": [
         "SUB-009",
-        "LIF-009",
-        "INS-020",
+        "TPL-120",
         "IFC-012",
         "IFC-038",
         "LIF-040",

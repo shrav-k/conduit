@@ -1,4 +1,4 @@
-name: engine
+name: conduitd-workspace
 kind: group
 owner: core
 status: partial

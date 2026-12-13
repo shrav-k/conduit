@@ -4,7 +4,7 @@
     "convention"
   ],
   "promises": [
-    "PND-010"
+    "LGN-004"
   ],
   "title": "A late poll with no account ends the wait without raising an action or holding model work",
   "profile": "first-build",
@@ -307,12 +307,12 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "group.set-up.v1",
           "arguments": {
-            "instance": {
+            "object": {
               "kind": "Agent",
               "name": "signed"
             }
@@ -462,7 +462,7 @@
             "call": {
               "params": {
                 "_meta": {
-                  "io.github.shrav-k.conduit/operation": "@core#account-hook.v1",
+                  "io.github.shrav-k.conduit/operation": "@core#model-account-hook.v1",
                   "io.modelcontextprotocol/clientCapabilities": {
                     "extensions": {
                       "io.github.shrav-k.conduit/implementation-interface": {
@@ -525,7 +525,7 @@
             },
             "content": [],
             "structuredContent": {
-              "account": "primary-account"
+              "modelAccount": "primary-account"
             }
           }
         }
@@ -569,7 +569,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "access.open.v1",
@@ -614,12 +614,12 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "group.sign-in.v1",
           "arguments": {
-            "instance": {
+            "object": {
               "kind": "Agent",
               "name": "signed"
             }
@@ -692,7 +692,7 @@
             "call": {
               "params": {
                 "_meta": {
-                  "io.github.shrav-k.conduit/operation": "@core#account-hook.v1",
+                  "io.github.shrav-k.conduit/operation": "@core#model-account-hook.v1",
                   "io.modelcontextprotocol/clientCapabilities": {
                     "extensions": {
                       "io.github.shrav-k.conduit/implementation-interface": {
@@ -755,7 +755,7 @@
             },
             "content": [],
             "structuredContent": {
-              "account": null
+              "modelAccount": null
             }
           }
         }
@@ -953,7 +953,7 @@
         "invocation": "$signIn",
         "attempt": 1,
         "identity": {
-          "kind": "instance",
+          "kind": "object",
           "id": "00000000-0000-4000-8000-000000000005"
         },
         "responses": {
@@ -1024,7 +1024,7 @@
             "call": {
               "params": {
                 "_meta": {
-                  "io.github.shrav-k.conduit/operation": "@core#account-hook.v1",
+                  "io.github.shrav-k.conduit/operation": "@core#model-account-hook.v1",
                   "io.modelcontextprotocol/clientCapabilities": {
                     "extensions": {
                       "io.github.shrav-k.conduit/implementation-interface": {
@@ -1087,7 +1087,7 @@
             },
             "content": [],
             "structuredContent": {
-              "account": null
+              "modelAccount": null
             }
           }
         }
@@ -1102,10 +1102,10 @@
           "structuredContent": {
             "diagnostics": [
               {
-                "ruleId": "PND-010",
+                "ruleId": "LGN-004",
                 "level": "error",
                 "message": {
-                  "text": "github.com/shrav-k/conduit/core#sign-in.v1 for Agent/signed via tool group.sign-in.v1 ended unknown under PND-010: The account check answered after the sign-in's URL action's wait had ended (DL18) without the expected account, raising and answering no sign-in action, and no hook runs for it later; send sign-in.v1 again to sign in."
+                  "text": "github.com/shrav-k/conduit/core#sign-in.v1 for Agent/signed via tool group.sign-in.v1 ended unknown under LGN-004: The account check answered after the sign-in's URL action's wait had ended (DL18) without the expected account, raising and answering no sign-in action, and no hook runs for it later; send sign-in.v1 again to sign in."
                 }
               }
             ]
@@ -1145,7 +1145,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "group.inspect.v1",
@@ -1206,7 +1206,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "to-signed.work.v1",

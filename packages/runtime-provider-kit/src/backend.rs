@@ -59,14 +59,14 @@ pub enum RunState {
 /// Durable recovery data only: never add input items, environment, secrets or identity.
 #[derive(Clone, Serialize, Deserialize)]
 pub struct RunRecord {
-    pub instance: String,
+    pub object: String,
     pub context: CallContext,
     pub state: RunState,
     pub owed_stop: bool,
 }
 impl RunRecord {
     pub fn same_run(&self, other: &Self) -> bool {
-        self.instance == other.instance
+        self.object == other.object
             && self.context.machine.hostname == other.context.machine.hostname
     }
 }
@@ -87,7 +87,7 @@ pub struct Secrets {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RunInput {
-    pub instance: String,
+    pub object: String,
     pub item: Value,
     #[serde(default)]
     pub package_arguments: BTreeMap<String, String>,
@@ -221,20 +221,20 @@ pub trait RuntimeBackend: Send + Sync + 'static {
     async fn start(
         &self,
         context: &CallContext,
-        instance: &str,
+        object: &str,
         staged: Self::Staged,
         cancel: &CancellationToken,
         lifetime: std::time::Duration,
     ) -> Result<Channel>;
     /// Ok proves that the whole tree is gone and that no backend restart can follow.
-    async fn stop(&self, context: &CallContext, instance: &str) -> Result<()>;
+    async fn stop(&self, context: &CallContext, object: &str) -> Result<()>;
     /// Stopped proves that no run this provider started for this ID on this machine can run.
-    async fn state(&self, context: &CallContext, instance: &str) -> Result<RunState>;
+    async fn state(&self, context: &CallContext, object: &str) -> Result<RunState>;
 }
 #[async_trait]
 pub trait StateStore: Send + Sync + 'static {
     async fn load(&self) -> Result<Vec<RunRecord>>;
-    /// Atomic durable upsert by (instance, machine hostname), acknowledged only after commit.
+    /// Atomic durable upsert by (object, machine hostname), acknowledged only after commit.
     /// Storage must survive provider retirement and be usable by the external stop drainer.
     async fn save(&self, record: &RunRecord) -> Result<()>;
 }

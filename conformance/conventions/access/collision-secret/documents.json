@@ -8,7 +8,7 @@
     "spec": {
       "family": "Resource",
       "offers": [
-        "github.com/shrav-k/conduit/core#secret-provider.v1"
+        "github.com/shrav-k/conduit/core#secret.v1"
       ],
       "implementation": {
         "github.com/shrav-k/conduit/core#get-secret.v1": "#server"
@@ -32,7 +32,7 @@
       "name": "link"
     },
     "spec": {
-      "capability": "github.com/shrav-k/conduit/core#secret-provider.v1",
+      "capability": "github.com/shrav-k/conduit/core#secret.v1",
       "operations": [
         "github.com/shrav-k/conduit/core#get-secret.v1"
       ]
@@ -64,7 +64,7 @@
       "name": "target"
     },
     "from": "target-template",
-    "owner": "system"
+    "owner": "core"
   },
   {
     "apiVersion": "github.com/shrav-k/conduit/v0",

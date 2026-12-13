@@ -7,7 +7,7 @@
   "promises": [
     "IFC-049",
     "IFC-010",
-    "PND-010"
+    "LGN-004"
   ],
   "title": "Relay a sign-in's URL action: the input request holds only mode, message and the URL, signInLogin names the login, its node and whether a return is taken, the wait ends ten minutes later, the waiting sign-in conflicts until it ends, and a retry of the sign-in a restart ended is refused",
   "profile": "first-build",
@@ -526,12 +526,12 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "group.set-up.v1",
           "arguments": {
-            "instance": {
+            "object": {
               "kind": "Agent",
               "name": "signed"
             }
@@ -915,7 +915,7 @@
             "call": {
               "params": {
                 "_meta": {
-                  "io.github.shrav-k.conduit/operation": "@core#account-hook.v1",
+                  "io.github.shrav-k.conduit/operation": "@core#model-account-hook.v1",
                   "io.github.shrav-k.conduit/caller": "00000000-0000-4000-8000-000000000005",
                   "io.modelcontextprotocol/clientCapabilities": {
                     "extensions": {
@@ -1099,7 +1099,7 @@
             },
             "content": [],
             "structuredContent": {
-              "account": "primary-account"
+              "modelAccount": "primary-account"
             }
           }
         }
@@ -1259,12 +1259,12 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "group.sign-in.v1",
           "arguments": {
-            "instance": {
+            "object": {
               "kind": "Agent",
               "name": "signed"
             }
@@ -1518,7 +1518,7 @@
             },
             "content": [],
             "structuredContent": {
-              "account": null
+              "modelAccount": null
             }
           }
         }
@@ -1968,12 +1968,12 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "group.sign-in.v1",
           "arguments": {
-            "instance": {
+            "object": {
               "kind": "Agent",
               "name": "signed"
             }
@@ -1997,7 +1997,7 @@
           "structuredContent": {
             "diagnostics": [
               {
-                "ruleId": "PND-010"
+                "ruleId": "LGN-004"
               }
             ]
           }
@@ -2319,12 +2319,12 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "group.sign-in.v1",
           "arguments": {
-            "instance": {
+            "object": {
               "kind": "Agent",
               "name": "signed"
             }
@@ -2571,7 +2571,7 @@
         "invocation": "$signin1",
         "attempt": 1,
         "identity": {
-          "kind": "instance",
+          "kind": "object",
           "id": "00000000-0000-4000-8000-000000000005"
         },
         "responses": {

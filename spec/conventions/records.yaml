@@ -1,12 +1,8 @@
 # Records: what is always recorded, what a record holds and how long it is kept.
 # The list of events and the fields follow Kubernetes audit events and AWS CloudTrail, which
 # record who, what, when and how it ended, and cannot be deleted through the interface they record.
-# The engine adds a record and never alters it.
+# The controller adds a record and never alters it.
 # Standing: draft specification; see spec/README.md for status and coverage.
-#
-# Removed IDs (not reused):
-# Removed: ACC-020 → REC-001 and OPS-005 (ruling 32).
-# Removed: ACC-021 → REC-001 and OPS-005 (ruling 32).
 #
 # This file carries no change narrative; the reasons are in the records listed in spec/README.md, 'Where the reasons are'.
 
@@ -16,28 +12,28 @@
   when: >-
     Any of these happens: an access decision; a request ends without being dispatched; an
     invocation is dispatched; an invocation ends; a provider call is made, or ends; an
-    instance's lifecycle state changes; an object is registered, unregistered or removed; an
-    object's revision changes; a read of the records export of DL8 presents an admitted
+    object's lifecycle state changes; a template or object is registered, unregistered or removed; a
+    template's or object's revision changes; a read of the records export of DL8 presents an admitted
     client's token; an evidence read gives evidence or reports refused (PND-017); an
-    enrollment opens, closes or expires (ENR-001, ENR-007 to ENR-009, PRV-013); the engine
+    enrollment opens, closes or expires (MCH-013, MCH-018 to ENR-009, PRV-013); the controller
     is asked to stop, or stops (OPS-037).
   then: >-
     A record of it is kept.
   observable: >-
-    Each such occurrence can be found by inspecting the objects it names. Every request can
+    Each such occurrence can be found by inspecting the templates or objects it names. Every request can
     be found with how it ended: its outcome, or its reason where it has no outcome under
     OPS-005. A record of a request that cannot be kept when it occurs is kept late, under
     REC-007. The record of an access decision states that the request was permitted, or that
-    it was not dispatched and the reason. A provider call is not a request, under PRV-005,
+    it was not dispatched and the reason. A provider call is not a request, under IFC-055,
     and is recorded all the same, with how it ended. A read of a secret is a request, under
     SEC-010, and is recorded as one, without its value, under SEC-015. One request is not
-    recorded: one that cannot be read and from which no instance can be established, under
+    recorded: one that cannot be read and from which no object can be established, under
     IFC-036. Nothing else is required to be recorded. A request ending with a reason records
     the deciding promise's ID and, for a refusal, its tier (ACC-056). Raising and answering
     actions are recorded as PND-012 states. An enrollment record names its provider,
     enrollment ID and transition; its answer holds the evidence shown and weaker-check flag
-    (PND-008, PND-012). Neither a join action nor the typed fingerprint is recorded
-    (ENR-003, ENR-007). The record of a read of the records export that presents an admitted
+    (MCH-022, PND-012). Neither a join action nor the typed fingerprint is recorded
+    (MCH-014, MCH-018). The record of a read of the records export that presents an admitted
     client's token holds the client's Interface as caller, the client and none of the
     records read; a read with no client's token need not be recorded.
 
@@ -49,27 +45,27 @@
   then: >-
     It holds the caller, the admitted client whose token the request presented where it
     presented one (CLT-001), the Conduit used and its consumer if a Conduit was used, the
-    target, the operation, the engine's ID for the invocation, the engine's ID for the
+    target, the operation, the controller's ID for the invocation, the controller's ID for the
     invocation that it serves where it serves one, the idempotency key if the caller
-    supplied one or the engine gave one under OPS-028, the time, and how it ended. The
+    supplied one or the controller gave one under OPS-028, the time, and how it ended. The
     record of an invocation's end, where the operation's contract is marked
     `startsModelWork: true` and the target is an Agent, also holds the Agent's owning Fleet
     and, where the Agent's Type states `loginResource`, the login Resource that its login
-    place referred to when the call was made (CTR-013).
+    place referred to when the call was made (LGN-001).
   observable: >-
     Each of those is present in every record to which it applies. The operation applies to
     each record of a request that was not dispatched wherever the request's tool resolves to
-    one: where the tool's local name is that of a Conduit whose consumer is the instance that
+    one: where the tool's local name is that of a Conduit whose consumer is the object that
     sent the request and which has not closed, and the rest of the tool is the name of an
     Operation that the Conduit lists, that its Capability includes, that the package holding
     its Capability declares, or that the core package declares, taken in that order. The
     record names that Operation by its qualified reference. A record of a request whose tool
-    resolves to none holds no operation; an engine may keep the tool as the request spelled it.
+    resolves to none holds no operation; a controller may keep the tool as the request spelled it.
     The inputs and outputs of the operation need not be; what content is kept is stated by
     each type's contract, under `records` as CTR-004 gives it: the inputs where `inputs` is
     true, and the outputs where `outputs` is true. Except for a read of a secret, the
     record of an invocation's end also holds the usage member and the limits member that
-    its result carried, or the warning that dropped each, under IFC-051 and IFC-052,
+    its result carried, or the warning that dropped each, under LGN-007 and LGN-008,
     whatever `records` states. The Agent's Fleet and login Resource are `fleet` and
     `loginResource` in `record.v1`, each an ID, as the record names the caller and the
     target. Both are held whatever `records` states and however the invocation
@@ -80,51 +76,51 @@
     nor the end record of a call whose target is not an Agent; so a turn still running appears
     under neither until its end is recorded. The record names that Fleet and that login Resource,
     so inspecting either finds it, under LIF-013, by the authority ACC-033 gives for inspecting
-    it. The engine sums or compares no usage of the records that name a Fleet or a login Resource:
-    each record shows only its own `usage` member, as its turn reported it, under IFC-051. The end
-    record of a login's `admission-hook.v1` call that succeeded also holds its report in
-    `admission`, under IFC-054, whatever `records` states. The record of each dispatch that
-    PND-016 decided on a report that warns, of a request or of a new attempt of one, holds the
-    warning in `admissionWarning`, under IFC-054, whatever `records` states. A record has the form
+    it. The controller sums or compares no usage of the records that name a Fleet or a login Resource:
+    each record shows only its own `usage` member, as its turn reported it, under LGN-007. The end
+    record of a login's `guard-hook.v1` call that succeeded also holds its report in
+    `guard`, under LGN-010, whatever `records` states. The record of each dispatch that
+    LGN-006 decided on a report that warns, of a request or of a new attempt of one, holds the
+    warning in `guardWarning`, under LGN-010, whatever `records` states. A record has the form
     of the core schema `record.v1`: a CloudEvent whose `data` holds these fields, the consumer of
     the Conduit used in `consumer` and the invocation served in `serving`. `inspect.v1` returns
-    records in that form, under LIF-013, and an engine may also export them in it, as DL8 of the
+    records in that form, under LIF-013, and a controller may also export them in it, as DL8 of the
     implementation-defined list says. The invocation is the one whose ID the recorded call carried
     in `io.github.shrav-k.conduit/invocation`: the request's, the hook's or the read's own, and
-    for a provider call the invocation it was made within, under PRV-005. The invocation served is
+    for a provider call the invocation it was made within, under IFC-055. The invocation served is
     the one that an onward request names in `io.github.shrav-k.conduit/serving`, under IFC-020;
     for a hook, a read of a secret or a part that is an invocation of its own, such as an
     `open.v1` under CON-004, an entry's setup under POOL-013 or a Resource's retirement under
     LIF-021, it is the invocation that the part belongs to: the setup, the retirement or
-    sign-in.v1 (PND-011); for a read made again under SEC-023 it is the setup that made the
-    connection; and for a read for a Resource's run that PRV-026 asks for again, it is the setup
+    sign-in.v1 (LGN-005); for a read made again under SEC-023 it is the setup that made the
+    channel; and for a read for a Resource's run that INST-007 asks for again, it is the setup
     that last asked for that run. A provider call's record names none. The records of an
     invocation's parts are those whose invocation or invocation served is that invocation,
     whatever their source, under REC-005. A record of `run.v1`, `run.v2`, `stop.v1` or
-    `inspect-run.v1` names in the CloudEvent's `subject` the instance whose run it is, so
-    inspecting that instance finds it, under LIF-013. The record of a change that no request asked
-    for itself, such as a Conduit closed under CON-008 or an instance removed under LIF-035, holds
+    `inspect-run.v1` names in the CloudEvent's `subject` the object whose run it is, so
+    inspecting that object finds it, under LIF-013. The record of a change that no request asked
+    for itself, such as a Conduit closed under CON-008 or an object removed under LIF-035, holds
     as its invocation the invocation within which the change happened, and that invocation's
     caller; where it happened within none, as under PLC-024, it states the cause, as PLC-024 has
-    it. The record of a request from which the engine could establish no instance, under IFC-032,
+    it. The record of a request from which the controller could establish no object, under IFC-032,
     holds no caller, and says that none could be established. The record of a request that ACC-037
-    decides because whether the instance that its credential names still exists cannot be read,
+    decides because whether the object that its credential names still exists cannot be read,
     under IFC-022 and IFC-032, holds no caller either, and says that this could not be read. Every
     other request has a caller: a read of a secret has the caller of the setup or the retirement
     it belongs to, under SEC-011, a read made again under SEC-023 that of the setup that made the
-    connection, and a read for a run under PRV-026 that of the setup that last asked for the run.
+    channel, and a read for a run under INST-007 that of the setup that last asked for the run.
     A provider call is not a request, and its record holds a caller only where the call is made
-    for a request, the caller of that request, under PRV-005. The record of a read holds no part
+    for a request, the caller of that request, under IFC-055. The record of a read holds no part
     of the value it read, under SEC-015; the record of a call of `run.v1` holds no value of its
-    `secrets`, as `run.v1` states, and no part of its `identity`, under PRV-024; and a record
+    `secrets`, as `run.v1` states, and no part of its `identity`, under IFC-058; and a record
     holds a value at a place that `secret-reference.v1` governs only in the resolved form, under
     SEC-004. Records naming pending actions follow PND-012: request records hold action IDs and no
     prompt, code or fingerprint; the answer records its evidence separately (PND-004). Exception
     to management's keeping no inputs: an install.v1 request confirming shared client IDs
-    (CTR-013) keeps data.inputs.confirmClientIds, the client IDs confirmed, and no other input. A
+    (LGN-001) keeps data.inputs.confirmClientIds, the client IDs confirmed, and no other input. A
     return under PND-013 is none of the _meta values this rule keeps. Each record of a request
     that presents an admitted client's token (CLT-001) names that client in `client`, its ID and
-    name, not `usage.client` (IFC-051); a token naming no client, as root's own (DL13), gives
+    name, not `usage.client` (LGN-007); a token naming no client, as root's own (DL13), gives
     none. Exception to management's keeping no outputs: the record of admit-client.v1 or
     remove-client.v1 keeps data.outputs.client alone.
 
@@ -134,19 +130,19 @@
   when: >-
     A record exists.
   then: >-
-    The engine removes or alters it other than by a purge under REC-004.
+    The controller removes or alters it other than by a purge under REC-004.
   observable: >-
-    The record can still be read after the engine has restarted and after the objects it names
-    are unregistered or removed. The engine's own crash and restart are its acts, as are every
+    The record can still be read after the controller has restarted and after the templates or objects it names
+    are unregistered or removed. The controller's own crash and restart are its acts, as are every
     write it makes to the storage of its records, including one interrupted by its crash, and
     every compaction, copy or rollback to an earlier copy that it makes itself. A record that
-    any of these removes or alters is removed or altered by the engine. A record removed or
-    altered by a fault outside the engine is not removed or altered under this promise: the
-    medium failing, someone other than the engine restoring an older copy of the store, or
+    any of these removes or alters is removed or altered by the controller. A record removed or
+    altered by a fault outside the controller is not removed or altered under this promise: the
+    medium failing, someone other than the controller restoring an older copy of the store, or
     another process removing or changing its file. REC-006 says what a read then reports.
-    A reconciliation adds a record and alters none. Inspecting an object lists the records
-    that name it, under LIF-013, and an object that has been unregistered or removed is no
-    longer inspected. How the records that name no object that
+    A reconciliation adds a record and alters none. Inspecting a template or object lists the records
+    that name it, under LIF-013, and a template or object that has been unregistered or removed is no
+    longer inspected. How the records that name no template or object that
     still exists are read is DL8 of the implementation-defined list.
 
 - id: REC-004
@@ -163,18 +159,18 @@
     after the time the request names are not removed. The record of the purge can be read, and
     no later purge removes it. The operation is `purge.v1`, and the time is its input `before`.
     A purge removes records and nothing else. What repeats and reconciliations need is the
-    engine's own state under OPS-008, which no purge touches: after a purge, a request that
+    controller's own state under OPS-008, which no purge touches: after a purge, a request that
     repeats the idempotency key of an invocation whose records were purged is still answered
     under OPS-009 to OPS-012, OPS-024, OPS-032 and OPS-034, no effect is applied a second time,
-    and an invocation whose outcome is unknown can still be found in the status of the instance
-    that it was dispatched to or names, under LIF-013, while that instance exists, and
+    and an invocation whose outcome is unknown can still be found in the status of the object
+    that it was dispatched to or names, under LIF-013, while that object exists, and
     reconciled under OPS-014. Two requests with the same contents, as OPS-009 defines them, give
     the same digest, so a request with that idempotency key and different contents still reports
     conflict under OPS-010. How the digest is computed is DL2 of the implementation-defined
-    list. The outputs that the engine keeps for repeats under OPS-009 are not records either,
-    and a purge does not touch them. Tombstones and Conduit provenance are also engine state
+    list. The outputs that the controller keeps for repeats under OPS-009 are not records either,
+    and a purge does not touch them. Tombstones and Conduit provenance are also controller state
     apart from records (LIF-040, ACC-044); a purge removes neither.
-    Pending actions and the answered state that prevents answering twice are engine state
+    Pending actions and the answered state that prevents answering twice are controller state
     and are not removed by a purge (PND-012).
 
 - id: REC-005
@@ -189,16 +185,16 @@
     Reading one source's records twice gives the same order. An actor that reads records from
     several sources is not told which of two records from different sources came first, unless
     one names the other. A record's source is its CloudEvent's `source`, a URI-reference that
-    the engine names for the context in which the record was made, such as one node; the
-    sequence extension of CloudEvents orders events within one `source` in the same way. An
-    engine that names one `source` for every record keeps all its records in one order.
+    the controller names for the context in which the record was made, such as one node; the
+    sequence extension of CloudEvents orders events within one `source` in the same way. A
+    controller that names one `source` for every record keeps all its records in one order.
 
 - id: REC-006
   layer: convention
   level: must
   when: >-
-    Records that should exist cannot be read, or were lost and the engine can tell that they
-    were, including records lost by a fault outside the engine under REC-003.
+    Records that should exist cannot be read, or were lost and the controller can tell that they
+    were, including records lost by a fault outside the controller under REC-003.
   then: >-
     The result of reading them says that there is a gap, and where.
   observable: >-
@@ -207,14 +203,14 @@
     never returned as the record. A record that could not be read and can be read again is
     returned, and no gap remains for it. A loss of records is not presented as a purge under
     REC-004, and no record of a purge is kept for it. Which losses of records outside the
-    engine it can tell is DL8 of the implementation-defined list.
+    controller it can tell is DL8 of the implementation-defined list.
 
 - id: REC-007
   layer: convention
   level: must
   when: >-
     The record of a request's access decision, under ACC-002, or of the dispatch of its
-    invocation or of that invocation's end, under REC-001, cannot be kept, or the engine
+    invocation or of that invocation's end, under REC-001, cannot be kept, or the controller
     finds at a restart a request decided and not dispatched.
   then: >-
     A request not yet dispatched is not dispatched, and reports unavailable. An invocation
@@ -227,11 +223,11 @@
     that would be dispatched, which says that the record could not be kept, under IFC-050.
     OPS-023 puts this case after ACC-037's and before refused: the request reports unavailable
     even where it would be refused, and its result carries no other diagnostic, but a request
-    that ACC-037 decides carries ACC-037's diagnostic alone. A request that the engine finds at
+    that ACC-037 decides carries ACC-037's diagnostic alone. A request that the controller finds at
     a restart decided and not dispatched was never dispatched: it ends unavailable, not
     unknown. A request whose dispatch is recorded but whose invocation was not passed to its
     implementation, as when a write fails after it can be read back, was not dispatched: it
-    ends unavailable while the engine runs; at a restart, where the engine cannot tell, it
+    ends unavailable while the controller runs; at a restart, where the controller cannot tell, it
     ends unknown under IMP-007. The result of an invocation already dispatched whose
     implementation answered with a reason and no outcome carries that reason and no outcome,
     as IFC-027 and OPS-005 have it, and its end is recorded with that reason: nothing was
@@ -240,12 +236,12 @@
     says that its end could not be recorded, under IFC-050; its end is recorded as unknown,
     as IMP-007 has an invocation in progress across a restart end.
     The records of each, of its access decision and of how it ended among them, are kept when a
-    record can next be kept: REC-001 is met late, and not excepted while the engine runs.
-    Records held to be kept late are kept before the engine stops under OPS-037, where a
+    record can next be kept: REC-001 is met late, and not excepted while the controller runs.
+    Records held to be kept late are kept before the controller stops under OPS-037, where a
     record can then be kept, and are lost if it stops before a record can be kept;
     recovery then ends what the store holds as IMP-007 does, so an invocation whose dispatch
     was kept and whose end was not ends unknown, and a request of which no record was kept was
     never dispatched. A request that only reads, such as `inspect.v1`, and a read of a secret,
     under SEC-010, are recorded and decided as any other request. SEC-016 is this promise for
-    a read of a secret. How the engine behaves when its storage is exhausted, beyond this
+    a read of a secret. How the controller behaves when its storage is exhausted, beyond this
     promise, is DL10 of the implementation-defined list.

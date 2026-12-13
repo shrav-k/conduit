@@ -14,7 +14,7 @@ metadata:
 spec:
   enum: [standard, careful]
 ---
-# A runtime provider's type (PRV-001): a Resource that offers the core package's capability
+# A runtime provider's type (CTR-016): a Resource that offers the core package's capability
 # `runtime-provider.v1`, configured with the Docker context it uses. Its type gives the
 # default implementation of each of the capability's three operations, since an Operation
 # contract states none (CTR-002).
@@ -38,7 +38,7 @@ spec:
     github.com/shrav-k/conduit/core#stop.v1: '#docker-runner'
     github.com/shrav-k/conduit/core#inspect-run.v1: '#docker-runner'
 ---
-# The type of a secret Resource (SEC-005): it offers `secret-provider.v1`, its schema is the
+# The type of a secret Resource (SEC-005): it offers `secret.v1`, its schema is the
 # form of its locator, and it lists no control, so a secret Resource's locator is fixed once it
 # is made.
 apiVersion: github.com/shrav-k/conduit/v0
@@ -56,7 +56,7 @@ spec:
     required: [service, account]
     additionalProperties: false
   offers:
-    - github.com/shrav-k/conduit/core#secret-provider.v1
+    - github.com/shrav-k/conduit/core#secret.v1
   implementation:
     github.com/shrav-k/conduit/core#get-secret.v1: '#keychain-store'
 ---

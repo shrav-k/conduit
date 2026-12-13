@@ -83,7 +83,7 @@ pub(super) fn run(step: &Step<'_>) -> Result<(Value, State)> {
 }
 
 fn comparable_registration(
-    transition: &conduit_core::Transition,
+    transition: &conduit_controller::Transition,
     operation: &str,
 ) -> Result<[Value; 3]> {
     let mut reply = transition.reply.clone();

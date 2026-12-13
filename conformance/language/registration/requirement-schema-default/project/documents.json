@@ -13,7 +13,7 @@
             "properties": {
               "pool": {
                 "$ref": "github.com/shrav-k/conduit/core#pool-reference.v1",
-                "default": "system"
+                "default": "core"
               }
             }
           },

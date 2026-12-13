@@ -317,7 +317,7 @@
           "NAM-020",
           "PLC-008",
           "PLC-026",
-          "PRV-014",
+          "MCH-021",
           "REC-001",
           "REC-002",
           "REC-003",
@@ -404,7 +404,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "management.admit-client.v1",
@@ -813,7 +813,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "management.inspect.v1",
@@ -934,7 +934,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "management.admit-client.v1",

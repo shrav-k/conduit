@@ -35,7 +35,7 @@
     },
     "purge": "strictly before the RFC 3339 instant; permanent purge certificates; invocation state and retained outputs unchanged",
     "gaps": "export: gaps/complete; inspection: recordGaps/recordsComplete; all known source gaps shown conservatively",
-    "provider_calls": "made and ended; CloudEvent subject is the run instance; no request route or serving",
+    "provider_calls": "made and ended; CloudEvent subject is the run object; no request route or serving",
     "inspection": "required id/revision/packages/declared/status/records; exact ordered records and unreconciled IDs; requirement implementation references and mediated mode"
   },
   "DL10": {
@@ -57,7 +57,7 @@
     "provider-call",
     "object-change",
     "pending-action-answered",
-    "engine-stop"
+    "controller-stop"
   ],
   "implemented_here": [
     "DL6",

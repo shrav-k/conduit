@@ -10,7 +10,7 @@
     "PND-002",
     "PND-003"
   ],
-  "title": "Raise a failed setup's action at root's inspection of its instance, until it expires",
+  "title": "Raise a failed setup's action at root's inspection of its object, until it expires",
   "profile": "first-build",
   "initial": {
     "recipe": "empty"
@@ -28,7 +28,7 @@
     "agents-a": "../../../fixtures/s1/archives/agents.tar.gz",
     "conduit.yaml": "../../../fixtures/s1/project/conduit.yaml",
     "templates.yaml": "../../../fixtures/s1/project/templates.yaml",
-    "instances.yaml": "../../../fixtures/s1/project/instances.yaml"
+    "objects.yaml": "../../../fixtures/s1/project/objects.yaml"
   },
   "steps": [
     {
@@ -103,7 +103,7 @@
           "NAM-020",
           "PLC-008",
           "PLC-026",
-          "PRV-014",
+          "MCH-021",
           "REC-001",
           "REC-002",
           "REC-003",
@@ -247,7 +247,7 @@
         },
         "external_intents": [],
         "required_promises": [
-          "INS-016"
+          "TPL-116"
         ],
         "state": {
           "started": true
@@ -318,7 +318,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "access.open.v1",
@@ -398,12 +398,12 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "management.set-up.v1",
           "arguments": {
-            "instance": {
+            "object": {
               "kind": "Pool",
               "name": "workspace"
             }
@@ -481,12 +481,12 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "root-workspace.set-up.v1",
           "arguments": {
-            "instance": {
+            "object": {
               "kind": "Resource",
               "name": "shared"
             }
@@ -691,7 +691,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "root-workspace.inspect.v1",
@@ -766,7 +766,7 @@
         },
         "request": {
           "identity": {
-            "kind": "instance",
+            "kind": "object",
             "id": "00000000-0000-4000-8000-000000000005"
           },
           "tool": "root-workspace.inspect.v1",

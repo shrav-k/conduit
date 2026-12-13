@@ -12,11 +12,11 @@ use std::{
 
 const FILE: &str = "history.jsonl";
 const TEMPORARY: &str = ".history.jsonl.tmp";
-const START_REFUSAL: &str = "history (history.jsonl): cannot keep this turn in CONDUIT_STATE_DIR; no client started, the conversation is unchanged; call again once it is writable";
-const READ_REFUSAL: &str = "history (history.jsonl): cannot read the history in CONDUIT_STATE_DIR";
-const INVALID_START: &str = "history (history.jsonl): the history in CONDUIT_STATE_DIR is invalid; no client started, the conversation is unchanged; retire the Agent to remove it";
-const INVALID_READ: &str = "history (history.jsonl): the history in CONDUIT_STATE_DIR is invalid; retire the Agent to remove it";
-const REMOVE_REFUSAL: &str = "client stopped; history (history.jsonl): cannot remove the history in CONDUIT_STATE_DIR; the home was not emptied";
+const START_REFUSAL: &str = "history (history.jsonl): cannot keep this turn in CONDUIT_HOME; no client started, the conversation is unchanged; call again once it is writable";
+const READ_REFUSAL: &str = "history (history.jsonl): cannot read the history in CONDUIT_HOME";
+const INVALID_START: &str = "history (history.jsonl): the history in CONDUIT_HOME is invalid; no client started, the conversation is unchanged; retire the Agent to remove it";
+const INVALID_READ: &str = "history (history.jsonl): the history in CONDUIT_HOME is invalid; retire the Agent to remove it";
+const REMOVE_REFUSAL: &str = "client stopped; history (history.jsonl): cannot remove the history in CONDUIT_HOME; the home was not emptied";
 
 #[derive(Default)]
 struct State {
@@ -32,9 +32,10 @@ pub struct History {
 impl History {
     pub(crate) fn new(config: &Config) -> Self {
         let directory = config.state_dir.clone().ok_or_else(|| {
-            config.configuration_error.clone().unwrap_or_else(|| {
-                format!("{}: CONDUIT_STATE_DIR is unset", home_label(config.mode))
-            })
+            config
+                .configuration_error
+                .clone()
+                .unwrap_or_else(|| format!("{}: CONDUIT_HOME is unset", home_label(config.mode)))
         });
         Self {
             directory,

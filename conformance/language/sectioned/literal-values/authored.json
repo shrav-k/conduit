@@ -21,7 +21,7 @@
       "arguments": {
         "literal": {
           "kind": "Pool",
-          "name": "system"
+          "name": "core"
         },
         "number": 1.0
       }

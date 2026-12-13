@@ -27,7 +27,7 @@
     "agents-a": "../../../../fixtures/s1/archives/agents.tar.gz",
     "conduit.yaml": "../../../../fixtures/s1/project/conduit.yaml",
     "templates.yaml": "../../../../fixtures/s1/project/templates.yaml",
-    "instances.yaml": "../../../../fixtures/s1/project/instances.yaml",
+    "objects.yaml": "../../../../fixtures/s1/project/objects.yaml",
     "initial": "../../../../fixtures/root-system-state.json",
     "requests": "requests.json"
   },
@@ -503,7 +503,7 @@
         ],
         "external_intents": [],
         "required_promises": [
-          "INS-016"
+          "TPL-116"
         ]
       }
     },

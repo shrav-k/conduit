@@ -1,0 +1,27 @@
+# Example. Valid: the guard shape of a login-bound Agent Type (LGN-002).
+#
+# This file carries no change narrative; the reasons are in the records listed in spec/README.md, 'Where the reasons are'.
+
+apiVersion: github.com/shrav-k/conduit/v0
+kind: Type
+metadata:
+  name: shared-agent.v1
+spec:
+  family: Agent
+  schema:
+    type: object
+    properties:
+      login:
+        $ref: github.com/shrav-k/conduit/core#resource-reference.v1
+    required:
+    - login
+  loginResource:
+    place: /login
+  offers:
+  - example.org/acme/guard#turns.v1
+  implementation:
+    example.org/acme/guard#turn.v1: example.org/acme/guard#plain-agent
+    example.org/acme/guard#status.v1: example.org/acme/guard#plain-agent
+  guard:
+    loginTypes:
+    - example.org/acme/guard#login-holder.v1

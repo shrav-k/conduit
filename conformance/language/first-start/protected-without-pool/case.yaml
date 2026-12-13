@@ -17,7 +17,7 @@
   },
   "files": {
     "state": "state.json",
-    "system.yaml": "../protected/project/system.yaml",
+    "core.yaml": "../protected/project/core.yaml",
     "node.yaml": "../protected/project/node.yaml",
     "management.yaml": "../protected/project/management.yaml",
     "access.yaml": "../protected/project/access.yaml",

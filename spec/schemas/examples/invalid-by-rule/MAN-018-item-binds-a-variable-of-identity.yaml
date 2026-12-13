@@ -1,8 +1,8 @@
 # Example. One set of documents, with the manifest of their project. Each is valid alone, and
 # together they must be rejected: a template whose selected item binds, in its `environment`, a
 # variable that `identity` carries is rejected (MAN-018). The item `notes-server` binds
-# `CONDUIT_URL`, the variable that holds the engine's address (PRV-022), to `/engine` in the
-# configuration, and the template `notes` selects it, so whoever writes an instance's
+# `CONDUIT_URL`, the variable that holds the controller's address (IFC-057), to `/controller` in the
+# configuration, and the template `notes` selects it, so whoever writes an object's
 # configuration could send the run's credential to an address of their choosing. A schema
 # cannot tell: the item is valid alone, and the rule is on the template that selects it.
 #
@@ -16,7 +16,7 @@ implementations:
       - '#notes.read.v1'
     command: [notes-mcp]
     environment:
-      CONDUIT_URL: /engine
+      CONDUIT_URL: /controller
       NOTES_ROOT: /path
 ---
 apiVersion: github.com/shrav-k/conduit/v0
@@ -45,9 +45,9 @@ spec:
   schema:
     type: object
     properties:
-      engine: {type: string, format: uri}
+      controller: {type: string, format: uri}
       path: {type: string, minLength: 1}
-    required: [engine, path]
+    required: [controller, path]
   requires:
     - '#notes.read.v1'
 ---

@@ -1,4 +1,4 @@
-//! Claude Code's status, logout and login hooks run in the home of the instance that owns it.
+//! Claude Code's status, logout and login hooks run in the home of the object that owns it.
 use super::{
     ClientTree, Config, LOGOUT_DEADLINE, Mode, POLL, Session, client_command, client_home,
     exit_cause, logout, process, signal_group,
@@ -155,12 +155,12 @@ pub const LOGIN_LIMIT: Duration = Duration::from_secs(600);
 pub const LOGIN_URL_LIMIT: u64 = 8_192;
 /// Set on the login alone: the wrapper's own program, run as the login's browser, keeps the URL.
 pub const CAPTURE_VARIABLE: &str = "AGENT_SIGN_IN_CAPTURE";
-/// The capture directory's name inside the instance's state directory, beside the home.
+/// The capture directory's name inside the object's state directory, beside the home.
 pub const CAPTURE_NAME: &str = "sign-in-capture";
-pub const LOGIN_URL_UNUSABLE: &str = "client login gave no usable URL (PND-010)";
+pub const LOGIN_URL_UNUSABLE: &str = "client login gave no usable URL (LGN-004)";
 /// The sign-in hook's answer to a call carrying a return: its login carries none.
 pub const SIGN_IN_RETURN_REFUSED: &str = "sign-in hook: this login carries no return (PND-013)";
-/// The fixed message of the hook's URL request; the engine writes its own (IFC-049).
+/// The fixed message of the hook's URL request; the controller writes its own (IFC-049).
 pub const SIGN_IN_MESSAGE: &str = "Sign the client in to this Agent's own home.";
 
 /// The client's own browser login, the one that claude-code.v2 states as `browser`.
@@ -245,7 +245,7 @@ fn spawn_login(
     let mut state = tree.0.lock().unwrap();
     ensure!(
         !state.closed,
-        "client login did not start: client process tree is closed (PND-010)"
+        "client login did not start: client process tree is closed (LGN-004)"
     );
     let child = client_command(c, Some(home), &login_arguments())
         .env("BROWSER", &c.helper)
@@ -254,9 +254,9 @@ fn spawn_login(
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .spawn()
-        .map_err(|_| anyhow!("client login did not start: could not spawn client (PND-010)"))?;
+        .map_err(|_| anyhow!("client login did not start: could not spawn client (LGN-004)"))?;
     let pid = child.id().ok_or_else(|| {
-        anyhow!("client login did not start: client process ID unavailable (PND-010)")
+        anyhow!("client login did not start: client process ID unavailable (LGN-004)")
     })? as i32;
     let start = process(pid).ok().flatten().map(|p| p.start);
     state.groups.insert(pid, start);
@@ -310,12 +310,12 @@ async fn start_login(
         .as_ref()
         .and_then(|dir| dir.canonicalize().ok())
         .ok_or_else(|| {
-            anyhow!("client login did not start: could not resolve state directory (PND-010)")
+            anyhow!("client login did not start: could not resolve state directory (LGN-004)")
         })?
         .join(CAPTURE_NAME);
     ensure!(
         !home.starts_with(&capture) && !capture.starts_with(home),
-        "client login did not start: capture directory overlaps client home (PND-010)"
+        "client login did not start: capture directory overlaps client home (LGN-004)"
     );
     // A directory an interrupted call left holds no home: the check above rules that out.
     let _ = fs::remove_dir_all(&capture);
@@ -323,7 +323,7 @@ async fn start_login(
         .mode(0o700)
         .create(&capture)
         .map_err(|_| {
-            anyhow!("client login did not start: could not create capture directory (PND-010)")
+            anyhow!("client login did not start: could not create capture directory (LGN-004)")
         })?;
     let file = capture.join("url");
     let (mut child, group, start) = match spawn_login(c, home, tree, &file) {
@@ -341,12 +341,12 @@ async fn start_login(
                 let cause = stop_starting_login(&mut child, group)
                     .await
                     .map_or_else(|_| "client exit: status unknown".into(), exit_cause);
-                break Err(anyhow!("client login failed: {cause} (PND-010)"));
+                break Err(anyhow!("client login failed: {cause} (LGN-004)"));
             }
             Ok(false) => {}
             Err(_) => {
                 break Err(anyhow!(
-                    "client login failed: client exit: status unknown (PND-010)"
+                    "client login failed: client exit: status unknown (LGN-004)"
                 ));
             }
         }
@@ -355,7 +355,7 @@ async fn start_login(
         }
         if Instant::now() >= until {
             break Err(anyhow!(
-                "client login failed: no URL within {} seconds (PND-010)",
+                "client login failed: no URL within {} seconds (LGN-004)",
                 deadline.as_secs()
             ));
         }
@@ -396,10 +396,10 @@ impl Session {
     /// The sign-in hook, with the URL's deadline given; `sign_in` gives LOGIN_URL_DEADLINE.
     pub async fn sign_in_within(&mut self, deadline: Duration) -> Result<String> {
         self.start_sign_in(deadline).await.map_err(|error| {
-            if error.to_string().contains("PND-010") {
+            if error.to_string().contains("LGN-004") {
                 error
             } else {
-                anyhow!("{error} (PND-010)")
+                anyhow!("{error} (LGN-004)")
             }
         })
     }

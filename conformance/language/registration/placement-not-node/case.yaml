@@ -5,7 +5,7 @@
     "convention"
   ],
   "promises": [
-    "PLC-001",
+    "MCH-001",
     "SUB-003"
   ],
   "title": "placement not node",
@@ -87,7 +87,7 @@
       "expect": {
         "external_intents": [],
         "required_promises": [
-          "PLC-001",
+          "MCH-001",
           "SUB-003"
         ],
         "stateUnchanged": true,
@@ -96,7 +96,7 @@
           "reason": "invalid",
           "diagnostics": [
             {
-              "ruleId": "PLC-001"
+              "ruleId": "MCH-001"
             }
           ]
         },

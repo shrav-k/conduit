@@ -1,8 +1,5 @@
 # Sectioned documents: translation into canonical framed documents.
 # Standing: draft specification; see spec/README.md for status and coverage.
-# Reserved, unused: SCT-010.
-# Removed IDs (not reused):
-# SCT-012: nothing replaces it (ruling 78).
 # Canonical documents remain the kernel, wire and stored form.
 # These numbered rules define the short form by translation.
 # Plan and apply remain tooling made of existing requests.
@@ -55,7 +52,7 @@
   observable: >-
     SUB-001 to SUB-007, OBJ-002, NAM-027, instantiation, CON-021, IFC-014 and every other
     check apply unchanged to that set. No translation provenance is stored. Inspection,
-    records and the wire show framed objects only; generated names remain visible.
+    records and the wire show framed templates or objects only; generated names remain visible.
     Registration starts no work, and installation registers nothing. SCT-014 locates
     diagnostics in the authored text.
 
@@ -66,7 +63,7 @@
     The translation of a project or package is computed.
   then: >-
     It depends only on the authored documents and their SCT-002 versions. It reads no package,
-    contract, stored object, caller, file name, directory or environment. File boundaries
+    contract, stored template or object, caller, file name, directory or environment. File boundaries
     determine only the per-file rules SCT-011 and SCT-017; renaming a file changes nothing.
   observable: >-
     The same text translates to equal documents under SCH-007, regardless of key or file order
@@ -98,18 +95,18 @@
     A sectioned document defines member N in `interfaces`, `agents`, `resources` or `pools`.
   then: >-
     The section fixes the family. An inline definition states `type` and makes template `N--t`
-    and instance N whose `from` is `N--t`. Its `type`, `config`, `implementation`, `controls`
+    and object N whose `from` is `N--t`. Its `type`, `config`, `implementation`, `controls`
     and canonical `conduits` (or, for a Pool, `entries`) go unchanged to the template's
-    `spec`. A referenced definition instead states `from`, in any INS-025 form, and makes
-    instance N with that `from` and any `arguments`. Standard arguments go to the instance.
-    `description` and `annotations` go only to the instance's `metadata`.
+    `spec`. A referenced definition instead states `from`, in any TPL-125 form, and makes
+    object N with that `from` and any `arguments`. Standard arguments go to the object.
+    `description` and `annotations` go only to the object's `metadata`.
   observable: >-
     Exactly one of `type` and `from` is required. Inline definitions accept neither `inputs`
     nor `arguments`. Referenced definitions accept none of the inline template fields. OBJ-013
     governs standard arguments: a Resource requires its Pool `owner` unless SCT-017 supplies
     it; an Agent requires its Fleet `owner` unless SCT-011 supplies it; each may state
     `placement` and `runtime`. An Interface or Pool accepts none of these. `consumes` and
-    `operator` make only what SCT-007 and SCT-009 state. Every instance still comes from a
+    `operator` make only what SCT-007 and SCT-009 state. Every object still comes from a
     template, including one made in the same submission.
 
 - id: SCT-007
@@ -121,9 +118,9 @@
     Each item makes standalone Conduit `N--L` with `consumer: {kind: F, name: N}`, where F is
     the definition's family, `target` equal to `to`, and `as: L`. An inline item states
     `capability`, `operations` and optional `requirements`, which make Conduit template
-    `N--L--t`; its instance uses that template. A referenced item states `from` and optional
+    `N--L--t`; its object uses that template. A referenced item states `from` and optional
     `arguments` and uses the named template instead. `description`, where present, goes only
-    to the Conduit instance's `metadata`.
+    to the Conduit object's `metadata`.
   observable: >-
     Every item requires `to`, written with its kind, as `target-reference.v1` permits; a bare
     target name is rejected. The two forms cannot be mixed. Inline capability and operations
@@ -148,7 +145,7 @@
     `access` and explicitly applying the core `bound.v1` is permitted, subject to all
     canonical checks. A referenced item cannot establish the bound by reading its template
     during translation (SCT-004), so a Conduit to `access` made from a template is written in
-    `conduits`. There is no lookup of a package or a stored object to decide this syntax rule.
+    `conduits`. There is no lookup of a package or a stored template or object to decide this syntax rule.
 
 - id: SCT-009
   layer: language
@@ -161,12 +158,12 @@
     `capability` and `operations` as selections under NAM-018 and NAM-022, and optional
     `requirements`, and makes template `N--operator--t`. Its referenced form states `from`
     and optional `arguments`.
-    `description`, where present, goes only to the Conduit instance's `metadata`.
+    `description`, where present, goes only to the Conduit object's `metadata`.
   observable: >-
     Inline selections are qualified references, or `#name` for the project's own contracts,
     never aliases or bare names. The forms cannot be mixed. Root's tools are `N.<export>`.
     An `as` clash is rejected under IFC-014 at the authored `operator`. A Pool accepts no
-    `operator`, including null; its default Conduit is the engine's under FLEET-005. Removing
+    `operator`, including null; its default Conduit is the controller's under FLEET-005. Removing
     `operator` changes only the translated documents; closing its Conduit takes an explicit
     request and follows ACC-024.
 
@@ -178,7 +175,7 @@
   then: >-
     At most one `fleet` key occurs in the whole file, across all its documents. X is a bare
     name. The translation makes Fleet X from the core template `fleet`, and supplies X as the
-    owner of every Agent instance defined anywhere in that file, whether sectioned or framed.
+    owner of every Agent object defined anywhere in that file, whether sectioned or framed.
     An explicitly written owner equal to X is accepted; one naming another Fleet is rejected.
   observable: >-
     The diagnostic names the file's `fleet` and the Agent's other owner. Agents in another
@@ -195,7 +192,7 @@
     A sectioned document gives names or would generate names.
   then: >-
     Definition names, template names, `conduits` members and `fleet` and `pool` values follow
-    OBJ-001, contain no `--`, and are none of `system`, `local`, `management`, `access` and
+    OBJ-001, contain no `--`, and are none of `core`, `local`, `management`, `access` and
     `root`. The keys of `consumes` follow OBJ-022, contain no `--`, and are neither `t` nor
     `operator`. Every generated name is at most 63 characters.
   observable: >-
@@ -219,7 +216,7 @@
     emitted document.
   observable: >-
     A generated template's `spec.X` maps to the inline definition's X; a template-section body
-    maps to `templates.<family>.N`; an instance's standard arguments and `arguments` map to
+    maps to `templates.<family>.N`; an object's standard arguments and `arguments` map to
     those authored keys. `N--L--t` maps under `/F/N/consumes/L` (F is the authored section
     key), and `N--L`'s target maps there to `to`. Operator and the standalone Conduit section
     map analogously. A supplied Fleet owner maps to `/fleet`, and a supplied Pool owner to
@@ -233,9 +230,9 @@
   layer: language
   level: must
   when: >-
-    An engine implements sectioned documents, by any method of translation.
+    A controller implements sectioned documents, by any method of translation.
   then: >-
-    The objects, records and reason equal those of registering the translated documents in an
+    The templates or objects, records and reason equal those of registering the translated documents in an
     equal initial state. The diagnostics have the same `ruleId` and `level`, with authored
     locations under SCT-014.
   observable: >-
@@ -254,8 +251,8 @@
     It makes standalone Conduit N with the written `consumer` and `target`, both with kinds,
     and optional `as`. An inline member states `capability` and `operations` as selections
     under NAM-018 and NAM-022, and optional `requirements`, makes template `N--t`, and uses
-    it as the instance's `from`. A referenced member states `from` and optional `arguments`
-    instead. `description` and `annotations` go only to the instance's `metadata`.
+    it as the object's `from`. A referenced member states `from` and optional `arguments`
+    instead. `description` and `annotations` go only to the object's `metadata`.
   observable: >-
     Inline selections are qualified references, or `#name` for the project's own contracts,
     never aliases or bare names. The two forms cannot be mixed, and inline operations may be
@@ -272,12 +269,12 @@
   then: >-
     At most one `pool` key occurs in the whole file, across all its documents. X is a bare
     name. The translation makes Pool X from the core template `pool`, and supplies X as the
-    owner of every Resource instance defined anywhere in that file, whether sectioned or framed,
+    owner of every Resource object defined anywhere in that file, whether sectioned or framed,
     that states no owner. A Resource that states an owner keeps it, whichever Pool it names.
   observable: >-
     A second `pool` key in the file is rejected, the diagnostic naming both. Resources in
     another file receive no owner from this key and must state `owner` unless their own file
-    supplies one. A Pool's entries are no Resource instance of the file and keep their Pool
+    supplies one. A Pool's entries are no Resource object of the file and keep their Pool
     (POOL-002). Where several files state the same X, the project's translation makes that
     Pool once. A separately authored document named X still clashes under NAM-027. No root
     Conduit is translated: FLEET-005 makes the default. A package accepts no `pool` (MAN-011).

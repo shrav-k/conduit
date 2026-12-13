@@ -1,6 +1,6 @@
 //! File boundary for snapshots and supplied archive inputs. No fetching occurs here.
 use super::*;
-use conduit_core::packages::{Project, Snapshot, SnapshotSource};
+use conduit_controller::packages::{Project, Snapshot, SnapshotSource};
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -98,7 +98,7 @@ pub(super) fn run(
     spec: &Specification,
     context: &Context,
     registration: Option<Registration<'_>>,
-) -> Result<conduit_core::Transition> {
+) -> Result<conduit_controller::Transition> {
     let path = files.get(file).ok_or("undeclared context fixture")?;
     let fixture: Fixture =
         serde_json::from_value(read_value(&base.join(path))?).map_err(|e| e.to_string())?;
@@ -110,7 +110,7 @@ pub(super) fn run(
         if let Some(alias) = recipe.archive {
             let path = files.get(&alias).ok_or("undeclared snapshot archive")?;
             let bytes = std::fs::read(base.join(path)).map_err(|e| e.to_string())?;
-            if conduit_core::packages::bytes_digest(&bytes) != recipe.digest {
+            if conduit_controller::packages::bytes_digest(&bytes) != recipe.digest {
                 return Err("snapshot archive evidence digest differs".into());
             }
         }
@@ -171,7 +171,7 @@ pub(super) fn run(
             project,
         }
     };
-    let mut transition = conduit_core::step(state, input, context)?;
+    let mut transition = conduit_controller::step(state, input, context)?;
     if let Some(diagnostics) = transition.reply["diagnostics"].as_array_mut() {
         for diagnostic in diagnostics {
             loaded.locate_diagnostic(diagnostic);
@@ -218,7 +218,7 @@ pub(super) fn install(
     state: &State,
     spec: &Specification,
     context: &Context,
-) -> Result<conduit_core::Transition> {
+) -> Result<conduit_controller::Transition> {
     let path = files
         .get(input["file"].as_str().ok_or("missing archive fixture")?)
         .ok_or("undeclared archive fixture")?;
@@ -236,7 +236,7 @@ pub(super) fn install(
             .remove("file");
         completion["bytes"] = json!(bytes);
     }
-    conduit_core::step(
+    conduit_controller::step(
         state,
         Input::InstallArchive {
             archive: serde_json::from_value(recipe).map_err(|e| e.to_string())?,

@@ -5,7 +5,7 @@
     "convention"
   ],
   "promises": [
-    "INS-002",
+    "TPL-102",
     "SUB-003"
   ],
   "title": "template family",
@@ -88,7 +88,7 @@
       "expect": {
         "external_intents": [],
         "required_promises": [
-          "INS-002",
+          "TPL-102",
           "SUB-003"
         ],
         "stateUnchanged": true,
@@ -97,7 +97,7 @@
           "reason": "invalid",
           "diagnostics": [
             {
-              "ruleId": "INS-002"
+              "ruleId": "TPL-102"
             }
           ]
         },

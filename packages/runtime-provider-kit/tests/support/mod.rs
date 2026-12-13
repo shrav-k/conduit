@@ -34,7 +34,7 @@ pub fn context() -> CallContext {
 }
 pub fn record(id: &str) -> RunRecord {
     RunRecord {
-        instance: id.into(),
+        object: id.into(),
         context: context(),
         state: RunState::Running,
         owed_stop: false,
@@ -59,10 +59,10 @@ pub fn run_args() -> Value {
         .enumerate()
         .map(|(i, name)| (name.into(), json!(marks[i])))
         .collect();
-    json!({"instance":ID,"machine":machine(),"item":{"implements":[format!("{}#example.v1",names::CORE_PACKAGE)],"command":["fake-server"]},"environment":{"ORDINARY":"public"},"packageArguments":{"ordinary":"public"},"secrets":{"environment":{"PRIVATE":marks[6]},"packageArguments":{"private":marks[7]}},"identity":{"environment":{names::ENGINE_URL_VARIABLE:format!("https://{}.invalid/mcp",marks[8]),names::IDENTITY_DIR_VARIABLE:format!("/identity/{}",marks[8])},"files":files}})
+    json!({"object":ID,"machine":machine(),"item":{"implements":[format!("{}#example.v1",names::CORE_PACKAGE)],"command":["fake-server"]},"environment":{"ORDINARY":"public"},"packageArguments":{"ordinary":"public"},"secrets":{"environment":{"PRIVATE":marks[6]},"packageArguments":{"private":marks[7]}},"identity":{"environment":{names::CONTROLLER_URL_VARIABLE:format!("https://{}.invalid/mcp",marks[8]),names::IDENTITY_DIR_VARIABLE:format!("/identity/{}",marks[8])},"files":files}})
 }
 pub fn args() -> Value {
-    json!({"instance":ID,"machine":machine()})
+    json!({"object":ID,"machine":machine()})
 }
 pub fn call(name: &str, args: Value) -> rmcp::model::CallToolRequestParams {
     serde_json::from_value(json!({"name":name,"arguments":args,"_meta":{names::key("config"):context().config,names::key("revision"):context().revision,"io.modelcontextprotocol/clientCapabilities":{"extensions":{names::extension():{"revision":"v0"}}}}})).unwrap()
@@ -312,7 +312,7 @@ impl RuntimeBackend for FakeBackend {
     async fn start(
         &self,
         context: &CallContext,
-        instance: &str,
+        object: &str,
         _staged: Staged,
         cancel: &CancellationToken,
         _: Duration,
@@ -321,7 +321,7 @@ impl RuntimeBackend for FakeBackend {
         self.call_order
             .lock()
             .unwrap()
-            .push(("start", instance.into()));
+            .push(("start", object.into()));
         self.starts.fetch_add(1, Ordering::SeqCst);
         self.entered.notify_one();
         if self.pause_next_start.swap(false, Ordering::SeqCst) {
@@ -339,11 +339,11 @@ impl RuntimeBackend for FakeBackend {
         }
         let (channel, peer) = tokio::io::duplex(1024);
         self.runs.lock().unwrap().insert(
-            instance.into(),
+            object.into(),
             (
                 RunRecord {
                     context: context.clone(),
-                    ..record(instance)
+                    ..record(object)
                 },
                 Some(peer),
             ),
@@ -358,12 +358,12 @@ impl RuntimeBackend for FakeBackend {
             Ok(Box::new(channel))
         }
     }
-    async fn stop(&self, context: &CallContext, instance: &str) -> Result<()> {
+    async fn stop(&self, context: &CallContext, object: &str) -> Result<()> {
         self.note(context);
         self.call_order
             .lock()
             .unwrap()
-            .push(("stop", instance.into()));
+            .push(("stop", object.into()));
         self.stops.fetch_add(1, Ordering::SeqCst);
         if self.pause_next_stop.swap(false, Ordering::SeqCst) {
             self.stop_entered.notify_one();
@@ -372,10 +372,10 @@ impl RuntimeBackend for FakeBackend {
         if self.unavailable.load(Ordering::SeqCst) {
             return Err(fake_error(&self.failure_reason));
         }
-        self.runs.lock().unwrap().remove(instance);
+        self.runs.lock().unwrap().remove(object);
         Ok(())
     }
-    async fn state(&self, context: &CallContext, instance: &str) -> Result<RunState> {
+    async fn state(&self, context: &CallContext, object: &str) -> Result<RunState> {
         self.note(context);
         if self.fail_state.load(Ordering::SeqCst) {
             return Err(fake_error(&self.failure_reason));
@@ -387,7 +387,7 @@ impl RuntimeBackend for FakeBackend {
         if self.unknown.load(Ordering::SeqCst) {
             return Ok(RunState::Unknown);
         }
-        Ok(if self.runs.lock().unwrap().contains_key(instance) {
+        Ok(if self.runs.lock().unwrap().contains_key(object) {
             RunState::Running
         } else {
             RunState::Stopped

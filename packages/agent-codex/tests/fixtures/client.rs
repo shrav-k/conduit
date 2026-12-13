@@ -187,11 +187,11 @@ async fn turn(args: &[String], message: &str, number: usize) {
         let i = args.iter().position(|s| s == "--mcp-config").unwrap();
         let config: Value = serde_json::from_slice(&std::fs::read(&args[i + 1]).unwrap()).unwrap();
         (
-            config["mcpServers"]["engine"]["url"]
+            config["mcpServers"]["controller"]["url"]
                 .as_str()
                 .unwrap()
                 .to_owned(),
-            config["mcpServers"]["engine"]["headersHelper"]
+            config["mcpServers"]["controller"]["headersHelper"]
                 .as_str()
                 .unwrap()
                 .to_owned(),
@@ -201,8 +201,8 @@ async fn turn(args: &[String], message: &str, number: usize) {
             serde_json::from_str(args.iter().find_map(|a| a.strip_prefix(key)).unwrap()).unwrap()
         };
         (
-            get("mcp_servers.engine.url="),
-            get("mcp_servers.engine.http_headers_helper="),
+            get("mcp_servers.controller.url="),
+            get("mcp_servers.controller.http_headers_helper="),
         )
     };
     let mut command = Command::new("sh");
@@ -216,7 +216,7 @@ async fn turn(args: &[String], message: &str, number: usize) {
     // The header stays in memory only; it is never returned in diagnostics or evidence.
     let mut tools = Vec::<String>::new();
     let mut reply = format!("fixture turn {number}");
-    if message == "ENGINE" {
+    if message == "CONTROLLER" {
         use rmcp::{
             ServiceExt,
             model::CallToolRequestParams,
@@ -242,7 +242,7 @@ async fn turn(args: &[String], message: &str, number: usize) {
             .await
             .unwrap()
             .into_iter()
-            .map(|t| format!("mcp__engine__{}", t.name))
+            .map(|t| format!("mcp__controller__{}", t.name))
             .collect();
         let call: CallToolRequestParams = serde_json::from_value(
             json!({"name":"project.directory.list.v1","arguments":{"path":"."}}),
@@ -250,11 +250,11 @@ async fn turn(args: &[String], message: &str, number: usize) {
         .unwrap();
         let result = service.call_tool(call).await.unwrap();
         assert_ne!(result.is_error, Some(true));
-        reply = "engine reached".into();
+        reply = "controller reached".into();
         service.cancel().await.unwrap();
     } else {
         // Synthetic startup evidence for wrapper tests, clearly fixture supplied.
-        tools.push(format!("mcp__engine__fixture{number}"));
+        tools.push(format!("mcp__controller__fixture{number}"));
         let env: std::collections::BTreeMap<_, _> = std::env::vars().collect();
         let settings = if claude {
             let i = args.iter().position(|s| s == "--settings").unwrap();

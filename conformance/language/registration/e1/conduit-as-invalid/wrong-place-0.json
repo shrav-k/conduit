@@ -5,6 +5,6 @@
     "name": "bad"
   },
   "from": "x",
-  "owner": "system",
+  "owner": "core",
   "as": "local"
 }

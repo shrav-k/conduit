@@ -40,7 +40,7 @@
     },
     "from": "agent",
     "arguments": {
-      "placement": "system"
+      "placement": "core"
     },
     "owner": "s1"
   },

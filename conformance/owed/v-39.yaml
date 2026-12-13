@@ -21,6 +21,11 @@
       "reason": "Its cases were retired by V-03a: fleet-names, fleet-register-name-clash."
     },
     {
+      "id": "FST-007",
+      "kind": "uncased",
+      "reason": "Built by V-11: `conduitd controller init` generates the trust domain; its case is owed."
+    },
+    {
       "id": "IMP-002",
       "kind": "uncased",
       "reason": "Its cases were retired by V-03a: s1-whole, setup-base, setup-hook-failed, setup-hook-succeeded, setup-hook-unknown."

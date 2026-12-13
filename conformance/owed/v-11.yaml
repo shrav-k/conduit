@@ -1,9 +1,0 @@
-{
-  "promises": [
-    {
-      "id": "FST-007",
-      "kind": "uncased",
-      "reason": "Its cases were retired by V-03a: first-start, first-start-lifecycle-protected, first-start-protected, first-start-repeat, first-start-trust-domain, list-from-first-start, s1-whole."
-    }
-  ]
-}

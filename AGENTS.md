@@ -45,7 +45,10 @@ not as a file in the tree (D-08).
    `spec/`, `conduitd/` and each package it touches, in the form of HOW-WE-WORK.md rule 42, and
    stores no count. A case the build does not pass yet goes in your order's expected-failures
    fragment; a case you make pass comes out of its fragment (D-61). The folders and the form are
-   the coordinator's default, which the owner may strike.
+   the coordinator's default, which the owner may strike. Until the switch, a promise you add
+   without a case takes a row in the owing order's fragment under `conformance/owed/`, and your
+   own order's fragment there is deleted before your order merges
+   ([its README](conformance/owed/README.md)).
 5. If the order adapts code from the tag `pre-v0-reset`, account for every item its source list
    names: carried, changed or dropped.
 6. Do not commit, push, open a pull request or switch branches unless the order says so; the

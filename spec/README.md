@@ -228,11 +228,11 @@ none.
 | [promises/pools.yaml](promises/pools.yaml) | Ownership and entries | Draft |
 | [promises/fleets.yaml](promises/fleets.yaml) | The Fleet family, fixed Agent ownership, names and root defaults | Draft |
 | [promises/placement.yaml](promises/placement.yaml) | Where an Agent or Resource runs: nodes, machines and placement by the provider; shared placement grants no access; shared-host requirements and agreeing placement selectors | Draft |
-| [promises/machines.yaml](promises/machines.yaml) | Machines: placement, enrollment, admission, labels, the machine provider and the controller's own runner | Draft |
+| [promises/machines.yaml](promises/machines.yaml) | Machines: what a Machine is, how one is declared and admitted, the tree of hosts and guests, what a Machine's provider reports, what is placed on a Machine, what happens when a Machine cannot be reached or is declared lost, the lease and the epoch | Draft |
 | [promises/conduits.yaml](promises/conduits.yaml) | What a Conduit is, what its template holds, when it exists and when it is open | Draft |
 | [promises/first-start.yaml](promises/first-start.yaml) | The objects that exist before anything is submitted | Draft |
 | [promises/providers.yaml](promises/providers.yaml) | Providers: naming a runtime provider, inspecting its run and a run that stops unasked; the machine provider Resource and how it chooses placement; package-source providers and fetching packages | Draft |
-| [promises/instances.yaml](promises/instances.yaml) | Instances: running an object's implementation and managing its run | Draft |
+| [promises/instances.yaml](promises/instances.yaml) | Instances: the running copy of an Agent or Resource on its Machine; how one is started and stopped through its Machine's provider, its ID and label, its states and end causes, its home, what follows a controller restart, and what each Instance shows of its isolation | Draft |
 | [promises/enrollment.yaml](promises/enrollment.yaml) | Managed machine enrollment: join actions, refusal, expiry, fixed labels and removal questions; joining a provider network does not establish request identity or permission | Draft |
 | [promises/pending.yaml](promises/pending.yaml) | Pending actions, scope delivery, evidence, answers, sign-in, setup and notices | Draft |
 | [promises/logins.yaml](promises/logins.yaml) | Logins: sign-in hooks, model account checks and the usage guard | Draft |

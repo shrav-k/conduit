@@ -22,7 +22,7 @@
     the machine the controller runs on, which a report names by the controller's own hostname, in
     canonical form, under PLC-026, and its labels are those reported for that machine under
     MCH-021, fixed at first start with any other labels configured under DL6 (ENR-010).
-    The trust domain is chosen and recorded under FST-007.
+    The trust domain is generated and recorded under FST-007.
 
 - id: FST-002
   layer: convention
@@ -89,17 +89,19 @@
   layer: convention
   level: must
   when: >-
-    The controller starts for the first time.
+    The controller starts for the first time on a new store.
   then: >-
-    It names a unique SPIFFE trust domain and records it in `core`'s status as `trustDomain`.
-    It is a nonempty string of at most 255 lowercase letters, digits, dots, hyphens and
-    underscores, configured by the user as a unique namespace or generated from at least 128
-    random bits. It never changes.
+    It generates a SPIFFE trust domain from at least 128 random bits and records it in `core`'s
+    status as `trustDomain`: a nonempty string of at most 255 lowercase letters, digits, dots,
+    hyphens and underscores. The store's epoch is 1. The trust domain never changes for the
+    store's life.
   observable: >-
-    A malformed domain is rejected. A generated domain is never a shared fixed name such as
+    The domain is never configured; the system's name, such as `home`, is a separate label. A
+    malformed domain is rejected. A generated domain is never a shared fixed name such as
     `conduit.local`. Every credential of DL13 names its holder by a SPIFFE ID in that domain:
     `spiffe://<trust-domain>/conduit/controller` for the controller and
-    `spiffe://<trust-domain>/conduit/object/<id>` for an object. `/conduit/node/<id>` is
-    reserved. The file `controller-id` holds the controller's SPIFFE ID (IFC-057). Restarts, moves under
-    DL17, and repeated first starts keep the same domain. Inspection of `core` shows it,
-    without showing credentials.
+    `spiffe://<trust-domain>/conduit/object/<id>` for an object. `/conduit/machine/<id>` is
+    reserved. The file `controller-id` holds the controller's SPIFFE ID (IFC-057). Restarts, a
+    move of the store to another Machine, and repeated first starts keep the same domain; the
+    epoch rises only as MCH-029 says. Inspecting `core` shows the domain and the epoch, never a
+    credential.

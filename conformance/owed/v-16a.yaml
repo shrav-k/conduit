@@ -31,11 +31,6 @@
       "reason": "No case cited it before V-03a, and no reason in the retired S1 inventory or code `ruleId` shows it built; build it or show it built, and write a case of its `then`."
     },
     {
-      "id": "INST-007",
-      "kind": "uncased",
-      "reason": "Its cases were retired by V-03a: secret-reads-provider-restart."
-    },
-    {
       "id": "INST-008",
       "kind": "unbuilt",
       "reason": "No case cited it before V-03a, and no reason in the retired S1 inventory or code `ruleId` shows it built; build it or show it built, and write a case of its `then`."
@@ -53,7 +48,7 @@
     {
       "id": "INST-011",
       "kind": "unbuilt",
-      "reason": "Inspection reports mediated in the records implementation; real routes around the controller and runtime confinement have no core-only proof. The owing order must report mediated and inventory those routes."
+      "reason": "Inspection reports `mediated` in the records implementation; real routes around the controller and runtime confinement have no core-only proof. The owing order must report native, isolated or shared, and inventory those routes."
     },
     {
       "id": "LIF-005",

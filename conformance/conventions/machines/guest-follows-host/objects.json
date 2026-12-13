@@ -1,0 +1,21 @@
+{
+  "apiVersion": "github.com/shrav-k/conduit/v0",
+  "pool": "library",
+  "machines": {
+    "lab-host": {
+      "type": "#lab-computer.v1",
+      "platform": "linux/arm64"
+    },
+    "lab-containers": {
+      "type": "#lab-containers.v1",
+      "platform": "linux/arm64",
+      "host": "lab-host"
+    }
+  },
+  "resources": {
+    "ledger": {
+      "type": "#ledger-store.v1",
+      "machine": "lab-containers"
+    }
+  }
+}

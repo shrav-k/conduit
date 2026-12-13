@@ -209,6 +209,16 @@
       "id": "IFC-060",
       "kind": "uncased",
       "reason": "No case cited it before V-03a, though code cites it as a `ruleId`; a case of its `then` is owed."
+    },
+    {
+      "id": "MCH-031",
+      "kind": "unbuilt",
+      "reason": "The lease handed to a machine role, renewed by heartbeats and measured on a clock that counts sleep, is unbuilt; V-16b builds the lease fields in the machine role, and its case comes with them."
+    },
+    {
+      "id": "MCH-033",
+      "kind": "unbuilt",
+      "reason": "A lease that ends unrenewed, closing Conduits, wiping credentials and ending Instances as `lease-ended`, is unbuilt; V-16b builds the Instance's end when its lease lapses, and its case comes with it."
     }
   ]
 }

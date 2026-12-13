@@ -1,0 +1,11 @@
+{
+  "cases": [
+    {
+      "id": "machines-host-tree",
+      "case": "language/machines/host-tree/case.yaml",
+      "promises": [
+        "MCH-024"
+      ]
+    }
+  ]
+}

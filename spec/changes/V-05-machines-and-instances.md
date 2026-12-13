@@ -1,0 +1,5 @@
+- Changed: the Machine and Instance promises moved in the glossary pass are rewritten for Machines, guests, admission, providers, Instances and their homes; each Instance shows native, isolated or shared (D-04, D-16, D-17, D-20).
+- Added: the Machine family and host tree; an Instance's ID, label, states, provider ID and end, with its cause, message and facts; root's stop; a controller restart never makes an Instance lost (D-15, D-17, D-19, D-68).
+- Added: a guest admitted by root's confirmation; neighbors and socket holders, and the notice on a Machine marked as Conduit's alone; an Instance stopped when its egress proxy ends or at its maximum lifetime (D-16, D-20, D-68).
+- Added: the epoch, 1 at first start, raised at the first start on an imported store, carried on every instruction, lease and record; the lease, `disconnected` and a machine role's return; a moved or foreign store not opened (D-35).
+- Changed: the trust domain is generated at first start, never configured; the system's name is a separate label (D-33).

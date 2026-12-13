@@ -1,0 +1,15 @@
+{
+  "apiVersion": "github.com/shrav-k/conduit/v0",
+  "machines": {
+    "lab-a": {
+      "type": "#lab-vm.v1",
+      "platform": "linux/arm64",
+      "host": "lab-b"
+    },
+    "lab-b": {
+      "type": "#lab-vm.v1",
+      "platform": "linux/arm64",
+      "host": "lab-a"
+    }
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "promises": [
+    {
+      "id": "MCH-026",
+      "kind": "unbuilt",
+      "reason": "A guest's admission by root's confirmation, with its runtime's identity pinned, is unbuilt; no case input supplies a provider's report of a runtime's identity until V-13b builds admission as a pending action, and its case comes with it."
+    },
+    {
+      "id": "MCH-028",
+      "kind": "unbuilt",
+      "reason": "The `exclusive` mark, its confirmation at admission and its notice are unbuilt; V-13b builds the mark, and its case comes with it."
+    }
+  ]
+}

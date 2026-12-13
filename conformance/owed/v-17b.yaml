@@ -44,6 +44,11 @@
       "id": "LGN-011",
       "kind": "uncased",
       "reason": "Its cases were retired by V-03a: fleets-retire-login-resource, fleets-retire-with-resources."
+    },
+    {
+      "id": "LGN-014",
+      "kind": "unbuilt",
+      "reason": "No permitted case input can sign in a login on an isolated Machine or a Machine other than the controller's, and the build has no device-code sign-in into a login volume; V-17b builds it and gives it a case."
     }
   ]
 }

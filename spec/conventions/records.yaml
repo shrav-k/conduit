@@ -90,11 +90,10 @@
     for a provider call the invocation it was made within, under IFC-055. The invocation served is
     the one that an onward request names in `io.github.shrav-k.conduit/serving`, under IFC-020;
     for a hook, a read of a secret or a part that is an invocation of its own, such as an
-    `open.v1` under CON-004, an entry's setup under POOL-013 or a Resource's retirement under
-    LIF-021, it is the invocation that the part belongs to: the setup, the retirement or
-    sign-in.v1 (LGN-005); for a read made again under SEC-023 it is the setup that made the
-    channel; and for a read for a Resource's run that INST-007 asks for again, it is the setup
-    that last asked for that run. A provider call's record names none. The records of an
+    `open.v1` under CON-004, it is the invocation that the part belongs to: the setup, the
+    retirement or sign-in.v1 (LGN-005); and for a read for a Resource's run that INST-007 asks
+    for again, it is the setup that last asked for that run. A provider call's record names
+    none. The records of an
     invocation's parts are those whose invocation or invocation served is that invocation,
     whatever their source, under REC-005. A record of `run.v1`, `run.v2`, `stop.v1` or
     `inspect-run.v1` names in the CloudEvent's `subject` the object whose run it is, so
@@ -107,8 +106,8 @@
     decides because whether the object that its credential names still exists cannot be read,
     under IFC-022 and IFC-032, holds no caller either, and says that this could not be read. Every
     other request has a caller: a read of a secret has the caller of the setup or the retirement
-    it belongs to, under SEC-011, a read made again under SEC-023 that of the setup that made the
-    channel, and a read for a run under INST-007 that of the setup that last asked for the run.
+    it belongs to, under SEC-011, and a read for a run under INST-007 that of the setup that
+    last asked for the run.
     A provider call is not a request, and its record holds a caller only where the call is made
     for a request, the caller of that request, under IFC-055. The record of a read holds no part
     of the value it read, under SEC-015; the record of a call of `run.v1` holds no value of its
@@ -117,7 +116,7 @@
     SEC-004. Records naming pending actions follow PND-012: request records hold action IDs and no
     prompt, code or fingerprint; the answer records its evidence separately (PND-004). Exception
     to management's keeping no inputs: an install.v1 request confirming shared client IDs
-    (LGN-001) keeps data.inputs.confirmClientIds, the client IDs confirmed, and no other input. A
+    (LGN-012) keeps data.inputs.confirmClientIds, the client IDs confirmed, and no other input. A
     return under PND-013 is none of the _meta values this rule keeps. Each record of a request
     that presents an admitted client's token (CLT-001) names that client in `client`, its ID and
     name, not `usage.client` (LGN-007); a token naming no client, as root's own (DL13), gives

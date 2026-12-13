@@ -14,6 +14,16 @@
       "id": "CLT-003",
       "kind": "uncased",
       "reason": "Its cases were retired by V-03a: access-client-removed."
+    },
+    {
+      "id": "SEC-007",
+      "kind": "ahead-of-build",
+      "reason": "SEC-007 now lets a person have a value read only through root's client route; e05-secret-omitted checks only that no tool is presented for `get-secret.v1`; V-18a builds the client route and rechecks it."
+    },
+    {
+      "id": "SEC-026",
+      "kind": "unbuilt",
+      "reason": "The build has no client route outside MCP for `conduit secret set`, no `set-secret.v1` and no confirmer key, and no permitted case input drives a person-only write; V-18a builds the route and gives it a case."
     }
   ]
 }

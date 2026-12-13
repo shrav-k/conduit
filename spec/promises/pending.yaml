@@ -13,9 +13,9 @@
     there is one, invocation where there is one and time. Its form is pending-action.v1.
     Raising one permits nothing.
   observable: >-
-    The documented kinds are sign-in, setup, notice, enrollment, machine and machine-removal
-    (MCH-022). kind and answer values are strings, so
-    adding values needs no new schema version. An answer is never a request's outcome. An
+    The documented kinds are sign-in, setup, notice, admission (MCH-022), enrollment, machine
+    and machine-removal. kind and answer values are strings, so adding values needs no new
+    schema version. An answer is never a request's outcome. An
     object has at most one unanswered sign-in and one unanswered setup action. A setup
     action uses its setup invocation's ID; stored kinds receive a controller ID when raised,
     whether or not that happens within an invocation. Where there is a raising invocation,
@@ -287,9 +287,9 @@
     anyone else redeeming a code. The stated login stops a look-alike page and, where the
     URL carries a client ID, a Type claiming another Type's client. A device URL names no
     client: only its stated verification page is checked, where the person types the code
-    (RFC 8628 section 5.4). The account check stops a code minted for another account by
-    someone who saw the URL (RFC 9700 section 4.5). It alone stops that attack, so no login
-    returning anything is without it (LGN-001).
+    (RFC 8628 section 5.4). The model account check stops a code minted for another
+    model account by someone who saw the URL (RFC 9700 section 4.5). It alone stops that
+    attack, so no login returning anything is without it (LGN-001).
     An Interface carries a return only from a loopback listener it opened for that one login,
     or what the person typed, never model output. It opens a listener only where it knows it
     does not run on the machine of the node signInLogin names: on that machine the program's

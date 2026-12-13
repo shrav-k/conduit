@@ -7,6 +7,7 @@ layers:
 - interface
 promises:
 - LGN-001
+- LGN-012
 initial:
   recipe: empty
 files: {}

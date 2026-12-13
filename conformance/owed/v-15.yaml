@@ -16,6 +16,11 @@
       "reason": "No case cited it before V-03a, and no reason in the retired S1 inventory or code `ruleId` shows it built; build it or show it built, and write a case of its `then`."
     },
     {
+      "id": "OPS-029",
+      "kind": "ahead-of-build",
+      "reason": "OPS-029 lost its sentence on `register-replacement.v1`'s `nested` input, which rested on a deleted rule of plan and apply; explain-reason-diagnostic checks the rest, and the build still refuses that input under the old rule until V-15 deletes that code and rechecks the case."
+    },
+    {
       "id": "REV-007",
       "kind": "unbuilt",
       "reason": "No case cited it before V-03a, and no reason in the retired S1 inventory or code `ruleId` shows it built; build it or show it built, and write a case of its `then`."

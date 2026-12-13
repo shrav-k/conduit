@@ -413,8 +413,8 @@
     (OPS-014).
     A hook that succeeded is not dispatched again, and one that failed is dispatched as a new
     attempt under OPS-024, as OPS-028 states. The other parts of a further setup leave what is
-    done already as it is: an open Conduit, a ready Resource and a running run are left as they
-    are, under CON-004, POOL-013 and INST-001.
+    done already as it is: an open Conduit and a running run are left as they are, under
+    CON-004 and INST-001.
 
 - id: OPS-022
   layer: convention
@@ -422,29 +422,27 @@
   when: >-
     An invocation of `set-up.v1` or of `retire.v1` has ended.
   then: >-
-    Its outcome is succeeded only if every part not marked optional succeeded, an account check
-    that failed or ended unknown counting as succeeded under LIF-044, failed only if no part had
-    an effect, and otherwise unknown. In a further setup or retirement, a part that is
+    Its outcome is succeeded only if every part not marked optional succeeded, a model account
+    check that failed or ended unknown counting as succeeded under LIF-044, failed only if no
+    part had an effect, and otherwise unknown. In a further setup or retirement, a part that is
     not dispatched counts with the outcome it has from before or from its reconciliation.
   observable: >-
     The parts of a setup are those of LIF-044, and those of a retirement those of LIF-043 and
-    LIF-046. Only a declared Conduit or an entry can be marked optional, and the stop of a run
+    LIF-046. Only a declared Conduit can be marked optional, and the stop of a run
     is a part that is not. Where a part not marked optional did not succeed, the outcome is
     failed if every part that was dispatched either failed, was answered with a reason in place
     of an outcome under IFC-026, or is of an operation whose contract states no `effect`, and is
     unknown if any part succeeded with an effect or ended unknown on an operation that has one.
-    The channel to a `remote` item counts as a part of an operation whose contract states no
-    `effect`: it is the controller's own holding of the values of the item's `headers`, under
-    IFC-041, and changes nothing outside the controller. A further retirement under LIF-026, or a
+    A further retirement under LIF-026, or a
     further setup, in which a hook is left with the outcome unknown under OPS-021 has the
     outcome unknown, even where it dispatched nothing: for a retirement the shutdown then
     reports unknown under LIF-024, until the hook is reconciled under OPS-014. A part that
-    succeeded before, that CON-004 or POOL-013 counts as succeeded because what it does is done
+    succeeded before, that CON-004 counts as succeeded because what it does is done
     already, or that was reconciled as having occurred counts as succeeded, so a further setup
     or retirement can succeed without dispatching it again, and one that failed and is not
-    dispatched again counts as failed. An account check that failed or ended unknown counts as
-    succeeded only in the setup that dispatched it; a further setup checks the account again
-    under LIF-044.
+    dispatched again counts as failed. A model account check that failed or ended unknown counts
+    as succeeded only in the setup that dispatched it; a further setup checks the model account
+    again under LIF-044.
 
 - id: OPS-023
   layer: convention
@@ -510,7 +508,7 @@
     invocation's outcome, and the outputs that the controller keeps for it, are as they were before
     that attempt. A repeat may arrive through another Conduit than the earlier request did:
     through the replacement of a closed declared Conduit, which keeps its local name and so its
-    tool names under LIF-009, or through another Conduit of the same consumer to the same target
+    tool names, or through another Conduit of the same consumer to the same target
     that lists the operation. OPS-008 does not put the Conduit in the scope of an idempotency
     key, so the request is a repeat all the same. From the new attempt on, the Conduit of that
     attempt is the one the invocation was dispatched through, and a close of it while the
@@ -593,15 +591,14 @@
     invocation in parts, as it does `set-up.v1`, `retire.v1` and `retire-with-resources.v1`, it
     passes the cancellation on to each part in progress: by the protocol's means for a call that
     it sent, such as a hook, a read of a secret or a provider call other than a stop, and, for a
-    part whose implementation is `controller`, such as an `open.v1` under CON-004, an entry's setup
-    under POOL-013 or a Resource's retirement under LIF-021, by cancelling that invocation as
-    this promise cancels one. A cancelled part has not succeeded, so no later part begins, under
-    LIF-044, and `retire-with-resources.v1` dispatches no further retirement, under LIF-021.
-    Every retirement still asks for its stop, under LIF-043, and a stop in progress is not
+    part whose implementation is `controller`, such as an `open.v1` under CON-004, by cancelling
+    that invocation as this promise cancels one. A cancelled part has not succeeded, so no later
+    part begins, under LIF-044. Every retirement still asks for its stop, under LIF-043, and a
+    stop in progress is not
     cancelled: the object is retired from the moment its retirement was dispatched, under
     LIF-005, so leaving out the stop gains nothing, and the protocol lets a receiver ignore what
     it cannot cancel. Parts that have ended are not undone. The outcome of a setup or a
-    retirement is then OPS-022's, and that of `retire-with-resources.v1` LIF-021's. A cancelled
+    retirement is then OPS-022's. A cancelled
     part's invocation ends when the cancellation is sent, with the outcome that this promise
     gives it, so a new onward request that names it is refused from then on, under ACC-019. How
     long the controller waits for a result is DL3 and DL10 of the implementation-defined list.
@@ -660,7 +657,7 @@
     This holds for every operation of the core package that names something: `inspect.v1`,
     `set-up.v1`, `retire.v1`, `unregister.v1`, `declare-lost.v1`, `open.v1` and `close.v1`
     for a template or object; `register-replacement.v1` for the object that it names in `object`,
-    which holds the nested instantiation; `replace.v1` for the template that its document
+    which holds the declared Conduit; `replace.v1` for the template that its document
     names; and `reconcile.v1` for an invocation. A template or object that has been unregistered or
     removed no longer exists. Refused means that no open Conduit permits the request. For a
     thing that exists, ACC-033 fixes the target whose Conduit permits it; a thing that does
@@ -679,9 +676,8 @@
     carries a bound. A request from an actor with no open Conduit that lists the
     operation reports refused under ACC-001, and discloses only what ACC-056 permits. A
     request for `set-up.v1` or for `retire.v1` that names a template or a Conduit reports
-    invalid too, under LIF-032: the thing exists, and is not one the operation addresses. So
-    does a request for `register-replacement.v1` whose `nested` names no nested
-    instantiation that the object holds, under LIF-033. A request that an actor makes on
+    invalid too, under LIF-032: the thing exists, and is not one the operation addresses. A
+    request that an actor makes on
     its own behalf names a template or object by a reference, and one that holds the resolved form
     `{kind, id}` in its place reports invalid under LIF-031, whether or not a template or object has
     that ID. What the result says of the thing that was named, it says in a diagnostic, as
@@ -835,7 +831,7 @@
     was asked for, whichever is first, the controller stops. An invocation still in progress at
     the end of the grace period is cancelled, as OPS-027 cancels one, and ends then with the
     outcome unknown, or, for a setup or a retirement, with the outcome that OPS-027 gives it:
-    OPS-022's, or LIF-021's for `retire-with-resources.v1`. The controller keeps a record when it
+    OPS-022's. The controller keeps a record when it
     is asked to stop and another when it stops.
   observable: >-
     A stopping controller takes, and decides as any other, each request that is part of the work

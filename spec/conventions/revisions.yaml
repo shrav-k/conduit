@@ -181,11 +181,10 @@
     were. The caller asks again once the other has ended. A control is a change. A reconciliation of a
     setup or a retirement of the object, an open or a close among them, under LIF-028, counts
     as a setup or a retirement of it. The setups and retirements that the controller dispatches
-    within an actor's invocation, such as the parts of a Pool's setup under POOL-013 and the
-    retirements of LIF-021, count as those that actors ask for. A request for
+    within an actor's invocation count as those that actors ask for. A request for
     `retire-with-resources.v1` is a request to retire the Pool it is requested of, and holds
     back every other setup, retirement or change of the Pool until it has ended; the invocation
-    of `retire.v1` that it dispatches for the Pool, under LIF-021, is part of it, and is not
+    of `retire.v1` that it dispatches for the Pool is part of it, and is not
     held back by it. A retirement under MCH-007 or PLC-024 dispatches nothing and is never in
     progress, and a node's setup under PLC-026 dispatches nothing and ends at once, so neither
     holds a request back. A repeat that dispatches nothing is answered by its own promise and
@@ -196,7 +195,7 @@
     OPS-023 gives refused first, and a request that is also invalid reports invalid. This is how
     setups, retirements and changes of one object are kept one at a time, under REV-012.
     `retire-with-agents.v1` similarly retires its Fleet and holds back other setups, retirements
-    and changes of the Fleet until it ends; the Fleet retirement it dispatches under LIF-021 is
+    and changes of the Fleet until it ends; the Fleet retirement it dispatches is
     part of it and is not held back by it.
 
 - id: REV-015

@@ -1,10 +1,18 @@
 {
   "cases": [
     {
+      "id": "contracts-agent-login",
+      "case": "language/contracts/agent-login/case.yaml",
+      "promises": [
+        "LGN-013"
+      ]
+    },
+    {
       "id": "contracts-client-ids-shared",
       "case": "language/contracts/client-ids-shared/case.yaml",
       "promises": [
-        "LGN-001"
+        "LGN-001",
+        "LGN-012"
       ]
     },
     {

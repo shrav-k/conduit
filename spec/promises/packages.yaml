@@ -49,7 +49,7 @@
   layer: language
   level: must
   when: >-
-    A template is instantiated.
+    An object is made from a template.
   then: >-
     The object holds, for each package its template uses, the version and digest that the
     template holds under NAM-009.
@@ -78,7 +78,7 @@
     package that a manifest lists is installed first, as Terraform's `init` and Helm's build of
     a chart's dependencies come first; the reference controller's command line may offer one command
     that installs them, which is no promise. So every check that needs a package is made when
-    the document is resolved, and none is deferred to instantiation. An installed package can
+    the document is resolved, and none is deferred to making an object. An installed package can
     still be removed later, and an object document whose template uses one that is not
     installed is then rejected under PKG-007.
 
@@ -179,57 +179,51 @@
   then: >-
     Its implementation item in the manifest is marked `plain: true` and gives `tools`, a map
     from the selection of each operation it implements to the name of the tool that serves it.
-    It states no `supports`. A plain implementation is reached by `command`, `package` or
-    `remote`, and implements no operation of `runtime-provider.v1`, `machine-provider.v1` or
-    `package-source.v1`. One reached by `command` or `package` may state `keyed`, a list of
-    hooks, each a selection in its `implements` and a key of its `tools` that names
-    `setup-hook.v1`, `retire-hook.v1`, `sign-in-hook.v1`, `model-account-hook.v1` or
-    `sign-out-hook.v1`: the controller's calls for a hook that `keyed` lists carry Conduit's keys,
-    and its other calls carry none of them, except as `attributed` gives.
-    It may also state `attributed`, a list of operations, each a selection in its `implements`
-    and a key of its `tools` that names none of those five hooks: the controller's calls for an
-    operation that `attributed` lists carry `io.github.shrav-k.conduit/invocation` and
-    `io.github.shrav-k.conduit/caller`, as IFC-006 gives them, and no other key of Conduit's,
-    and are plain in every other way.
+    It states no `supports`. A plain implementation is reached by `command` or `package`, and
+    implements no operation of `runtime-provider.v1`, `machine-provider.v1` or
+    `package-source.v1`; PKG-030 rejects an item reached by neither that implements one. A plain
+    implementation may state `keyed`, a list of hooks, each a selection in its `implements` and
+    a key of its `tools` that names `setup-hook.v1`, `retire-hook.v1`, `sign-in-hook.v1`,
+    `model-account-hook.v1` or `sign-out-hook.v1`: the controller's calls for a hook that
+    `keyed` lists carry Conduit's keys, and its other calls carry none of them, except as
+    `attributed` gives. It may also state `attributed`, a list of operations, each a selection
+    in its `implements` and a key of its `tools` that names none of those five hooks: the
+    controller's calls for an operation that `attributed` lists carry
+    `io.github.shrav-k.conduit/invocation` and `io.github.shrav-k.conduit/caller`, as IFC-006
+    gives them, and no other key of Conduit's, and are plain in every other way.
   observable: >-
     An operation in `implements` that is not a key of `tools`, a plain implementation that
     states `supports` or implements an operation of one of those three capabilities, and an item
     that is not marked `plain` and states `tools`, are each rejected when the package is
     installed or the project is submitted, and so are an item that states `keyed` and is not
-    marked `plain` or is reached by `remote`, and a selection in `keyed` that is absent from
-    `implements`, absent from the keys of `tools` or names an operation other than those five
-    hooks. So are an item that states `attributed` and is not marked `plain` or is reached by
-    `remote`, and a selection in `attributed` that is absent from `implements` or from the keys
-    of `tools`, or that names one of those hooks. The operations of those capabilities are
-    reached only by provider calls, which carry Conduit's keys and declare Conduit's
-    extension, under IFC-055 and IFC-037, as a container runtime implements the CRI for the
-    kubelet. A plain implementation of `get-secret.v1` is allowed, under SEC-006: a read is a
-    request, and not a provider call. A plain implementation supports no requirement, and
-    never counts as deduplicating under OPS-012, whatever the contracts of its operations
-    declare. The `tools` map gives each tool's name and nothing else: the arguments of a call
-    are the operation's inputs under their own names, as IFC-001 states. A plain server is
-    sent none of Conduit's keys except on a call for a hook that `keyed` lists, and its
-    invocation and caller alone on a call that `attributed` lists, so it learns its object's
-    configuration only through the values that its item's `environment`, `packageArguments`
-    or `headers` take from it, under MAN-010, and on a keyed call through IFC-006's keys.
-    For the same reason a plain server reached by `remote` stands behind no gate and is reached
-    as before, under IFC-059, and a `remote` server that cannot check an enforcement point's
-    proof is used as plain, under IFC-041. For a call for a hook that `keyed` lists, the
-    implementation is one that carries Conduit's keys: the controller reads its result of
-    `server/discover` before the first such call to each run and declares Conduit's
-    extension on the call, under IFC-037, the call holds the keys of IFC-006, and the
-    implementation keeps IFC-008, IFC-009, IFC-019, IFC-026 and IFC-047, and OPS-006 and
-    OPS-007, for it, and a keyed setup or retire hook is given its idempotency key and new
-    attempts under OPS-028. Every other call to it is plain, under IFC-007 and IFC-010.
-    A call that `attributed` lists declares no extension and needs no `server/discover`.
-    Its result, `content` and repeat are a plain call's (IFC-010, IFC-025, OPS-012), and each
-    attempt of one invocation carries the same ID (IFC-006), so a wrapper that lists its turn
-    can tell its turns apart and say who asked (DEC-067). `keyed` lists hooks alone, so a request
-    for an operation of a plain implementation, its result and its repeat stay plain, under
-    IFC-025 and OPS-012. An item reached by `remote` states neither list, so a gate stands
-    before it, under IFC-041, for all its calls or for none. So one item that is run
-    serves an Agent's plain turns beside a sign-in-hook.v1 that carries Conduit's keys, under
-    TPL-019.
+    marked `plain`, and a selection in `keyed` that is absent from `implements`, absent from the
+    keys of `tools` or names an operation other than those five hooks. So are an item that
+    states `attributed` and is not marked `plain`, and a selection in `attributed` that is
+    absent from `implements` or from the keys of `tools`, or that names one of those hooks. The
+    operations of those capabilities are reached only by provider calls, which carry Conduit's
+    keys and declare Conduit's extension, under IFC-055 and IFC-037, as a container runtime
+    implements the CRI for the kubelet. A plain implementation of `get-secret.v1` is allowed,
+    under SEC-006: a read is a request, and not a provider call. A plain implementation supports
+    no requirement, and never counts as deduplicating under OPS-012, whatever the contracts of
+    its operations declare. The `tools` map gives each tool's name and nothing else: the
+    arguments of a call are the operation's inputs under their own names, as IFC-001 states. A
+    plain server is sent none of Conduit's keys except on a call for a hook that `keyed` lists,
+    and its invocation and caller alone on a call that `attributed` lists, so it learns its
+    object's configuration only through the values that its item's `environment` or
+    `packageArguments` take from it, under MAN-010, and on a keyed call through IFC-006's keys.
+    For a call for a hook that `keyed` lists, the implementation is one that carries Conduit's
+    keys: the controller reads its result of `server/discover` before the first such call to
+    each run and declares Conduit's extension on the call, under IFC-037, the call holds the
+    keys of IFC-006, and the implementation keeps IFC-008, IFC-009, IFC-019, IFC-026 and
+    IFC-047, and OPS-006 and OPS-007, for it, and a keyed setup or retire hook is given its
+    idempotency key and new attempts under OPS-028. Every other call to it is plain, under
+    IFC-007 and IFC-010. A call that `attributed` lists declares no extension and needs no
+    `server/discover`. Its result, `content` and repeat are a plain call's (IFC-010, IFC-025,
+    OPS-012), and each attempt of one invocation carries the same ID (IFC-006), so a wrapper
+    that lists its turn can tell its turns apart and say who asked (DEC-067). `keyed` lists
+    hooks alone, so a request for an operation of a plain implementation, its result and its
+    repeat stay plain, under IFC-025 and OPS-012. So one program serves an Agent's plain turns
+    beside a sign-in-hook.v1 that carries Conduit's keys, under TPL-019.
 
 
 
@@ -408,19 +402,19 @@
   layer: language
   level: must
   when: >-
-    An implementation item reached by `remote` implements an operation of `runtime-provider.v1`,
-    `machine-provider.v1` or `package-source.v1`.
+    An implementation item reached by neither `command` nor `package` implements an operation of
+    `runtime-provider.v1`, `machine-provider.v1` or `package-source.v1`.
   then: >-
     The item is rejected when its package is installed or its project is submitted.
   observable: >-
     Installation or resolving returns a diagnostic naming the item and the operation, as for a
     plain item under PKG-020. The operations of those capabilities are reached only by provider
-    calls, under IFC-055, to a provider whose server the controller's own runner runs on `local` and
-    reaches over stdio, under MCH-019 and INST-007, and an item reached by `remote` is connected
-    to and never run, under INST-001, so no such provider could be run. A provider that works
-    through a service elsewhere, such as a cloud's API, is a `command` or `package` item whose
-    server reaches that service by its own means, as a container runtime that the kubelet
-    reaches at a local socket pulls images from registries itself.
+    calls, under IFC-055, to a provider whose program a machine role starts as a child process
+    and reaches over its standard streams, under MCH-019, and an item with neither `command` nor
+    `package` gives it no program to start. A provider that works through a service elsewhere,
+    such as a cloud's API, is a `command` or `package` item whose server reaches that service by
+    its own means, as a container runtime that the kubelet reaches at a local socket pulls
+    images from registries itself.
 
 - id: PKG-031
   layer: language

@@ -217,9 +217,9 @@
     is replaced by a request of its own and an object is registered by `register.v1`. A
     request that names a revision that is not current reports conflict under REV-002, and one
     that names none reports invalid under REV-011. The request is authorized against
-    `management`, under ACC-033. What `#name` written as `from` reaches in a nested
-    instantiation is NAM-022. The result of a request that reports invalid carries the
-    diagnostics, as IFC-025 states.
+    `management`, under ACC-033. What `#name` written as `from` reaches in a declared Conduit is
+    NAM-022. The result of a request that reports invalid carries the diagnostics, as IFC-025
+    states.
 
 
 

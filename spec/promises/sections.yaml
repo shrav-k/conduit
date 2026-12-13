@@ -2,7 +2,6 @@
 # Standing: draft specification; see spec/README.md for status and coverage.
 # Canonical documents remain the kernel, wire and stored form.
 # These numbered rules define the short form by translation.
-# Plan and apply remain tooling made of existing requests.
 # The reasons are in the records listed in spec/README.md, Where the reasons are.
 
 - id: SCT-001
@@ -70,8 +69,7 @@
     (SUB-001). An unchanged definition keeps its generated names across a replacement or pin
     change. The fixed joining of names under SCT-013 is no interpolation of values. Nothing
     inside `config`, `arguments`, `implementation`, `controls`, canonical declared `conduits`,
-    canonical `entries`, or requirement arguments is rewritten; OBJ-021 and SEC-001 still
-    govern their values.
+    or requirement arguments is rewritten; OBJ-021 and SEC-001 still govern their values.
 
 - id: SCT-005
   layer: language
@@ -274,8 +272,7 @@
   observable: >-
     A second `pool` key in the file is rejected, the diagnostic naming both. Resources in
     another file receive no owner from this key and must state `owner` unless their own file
-    supplies one. A Pool's entries are no Resource object of the file and keep their Pool
-    (POOL-002). Where several files state the same X, the project's translation makes that
+    supplies one. Where several files state the same X, the project's translation makes that
     Pool once. A separately authored document named X still clashes under NAM-027. No root
     Conduit is translated: FLEET-005 makes the default. A package accepts no `pool` (MAN-011).
 

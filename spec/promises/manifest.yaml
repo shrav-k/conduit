@@ -4,8 +4,8 @@
 # kustomize read it; a format version inside the file, as a Helm chart's `Chart.yaml` carries
 # `apiVersion`; the files of one directory and not of those below it, as Terraform reads a
 # module; a program and its arguments as a list, as Kubernetes and Docker write `command`; a
-# published server and a remote server as the Model Context Protocol Registry's server.json
-# describes them; and an archive with the project file at its root, rejecting members that
+# published server as the Model Context Protocol Registry's server.json describes one; and an
+# archive with the project file at its root, rejecting members that
 # would be written outside it, as npm and Cargo do. What naming.yaml and packages.yaml
 # promise is cited and not restated: what an item of `packages` must state is NAM-006 and
 # NAM-012; a package's own address and version PKG-017; which documents are exports PKG-018;
@@ -207,8 +207,8 @@
     A project keeps the programs of its implementations, and any other file, in directories
     below its own. A file in the directory itself that has one of the three endings and holds
     something other than framed templates, objects, contracts or sectioned documents is
-    rejected under SUB-005. A submitted project may hold object documents, which the
-    registration instantiates. A package may not: installing registers nothing, under NAM-013,
+    rejected under SUB-005. A submitted project may hold object documents, from which the
+    registration makes objects. A package may not: installing registers nothing, under NAM-013,
     so an object document in an archive could never be used, and installation returns a
     diagnostic naming it. The request to install reports invalid under PKG-023. A file with
     any other ending is not a document and is not read. Nor is a file whose name begins with a
@@ -321,14 +321,13 @@
   level: must
   when: >-
     A template selects an implementation item, by its `implementation` map or by default, whose
-    `environment`, `packageArguments` or `headers` gives a JSON Pointer to a place in the
-    configuration that the schema of the template's type does not require, with every member on
-    the way to it required, or that this schema does not confine, by `type`, `enum` or `const`,
-    to a string, a number, a boolean or null, in itself or in each branch of its `anyOf` or
-    `oneOf`, a `$ref` standing for the schema it leads to, unless `secret-reference.v1` governs
-    the place under SEC-001, or the pointer, given by `environment`, leads to the login
-    place of that type under LGN-001, whose variable INST-009 fills; or the item binds an
-    input that the Package or the Remote marks
+    `environment` or `packageArguments` gives a JSON Pointer to a place in the configuration
+    that the schema of the template's type does not require, with every member on the way to it
+    required, or that this schema does not confine, by `type`, `enum` or `const`, to a string, a
+    number, a boolean or null, in itself or in each branch of its `anyOf` or `oneOf`, a `$ref`
+    standing for the schema it leads to, unless `secret-reference.v1` governs the place under
+    SEC-001, or the pointer, given by `environment`, leads to the login place of that type under
+    LGN-001, whose variable INST-009 fills; or the item binds an input that the Package marks
     `isRequired: true` to a place whose schema admits null.
   then: >-
     The template is rejected.
@@ -341,15 +340,14 @@
     template of it that selects an item with a pointer is rejected. A pointer to `/tags` where
     the schema gives `{type: array}` is rejected too, and so is one to a place whose schema is
     `{}`, or that `required` names and neither `properties` nor `additionalProperties`
-    describes, since either admits a map or a list: a variable, an argument or a header holds
-    a string, and the formats that server.json gives an input are string, number, boolean and
-    filepath. How a number, a boolean or null is given is INST-001. A place may hold null where
-    its schema admits it, and the variable, the argument or the header is then left out, under
-    INST-001 and IFC-041, which is why an input marked `isRequired: true` is bound only to a
-    place that cannot hold null. The value at the place is given to the run under INST-001, or
-    sent as a header under IFC-041, and a value at a place that `secret-reference.v1` governs is
-    read under SEC-010 or SEC-013. The check is made when the template is registered, against
-    the type's schema and the item as the template holds them under NAM-009.
+    describes, since either admits a map or a list: a variable or an argument holds a string,
+    and the formats that server.json gives an input are string, number, boolean and filepath.
+    How a number, a boolean or null is given is INST-001. A place may hold null where its schema
+    admits it, and the variable or the argument is then left out, under INST-001, which is why
+    an input marked `isRequired: true` is bound only to a place that cannot hold null. The value
+    at the place is given to the run under INST-001, and a value at a place that
+    `secret-reference.v1` governs is read under SEC-010. The check is made when the template is
+    registered, against the type's schema and the item as the template holds them under NAM-009.
 
 
 
@@ -375,9 +373,9 @@
     registered, against the item as the template holds it under NAM-009, as MAN-017's is. Names
     are compared without regard to case, since on an operating system such as Windows a
     variable's name is, and `conduit_url` there is the same variable. A name that the item does
-    not bind is not covered, and neither is an argument or a header, which `identity` does not
-    carry; a default that the item's Package declares for such a name is not given, since the
-    runtime provider gives the value of `identity` in its place, under IFC-057. The controller's own
+    not bind is not covered, and neither is an argument, which `identity` does not carry; a
+    default that the item's Package declares for such a name is not given, since the runtime
+    provider gives the value of `identity` in its place, under IFC-057. The controller's own
     runner passes no variable of the controller's environment by such a name either, under INST-006.
     The state directory variable is reserved for the same reason: an item cannot redirect a
     run into another object's login directory. It is compared without regard to case,

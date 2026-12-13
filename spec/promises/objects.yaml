@@ -36,7 +36,7 @@
   level: must
   when: >-
     An object is made without a name: its document gives no `metadata.name`, or it is the
-    nested object of a declared Conduit or of a Pool's entry, which has no `metadata`.
+    nested object of a declared Conduit, which has no `metadata`.
   then: >-
     It is named with its template's name, followed by a hyphen and a generated suffix. The
     template's part is shortened where the whole name would otherwise be longer than 63
@@ -47,10 +47,9 @@
     exports the template; the dots NAM-004 allows occur only in the names of exports that are
     not templates, such as a contract's. How long the generated suffix is, which characters it
     uses and how far the template's part is shortened are DL15 of the implementation-defined
-    list. From outside its Pool, the Resource of an entry is reached by the reference to a
-    Pool's entry that POOL-014 gives, whatever name was generated for it. The result of
-    `register.v1` lists each object the request made, with its name and its ID, and says of a
-    nested object which nested instantiation made it, so a generated name is learned there.
+    list. The result of `register.v1` lists each object the request made, with its name and its
+    ID, and says of a nested object which declared Conduit made it, so a generated name is
+    learned there.
 
 - id: OBJ-004
   layer: language
@@ -107,7 +106,7 @@
   layer: language
   level: must
   when: >-
-    A template is instantiated.
+    An object is made from a template.
   then: >-
     Every reference the object holds, including those that came from its template, is resolved
     at that moment, and the object stores the resolved form in its place:
@@ -117,30 +116,29 @@
     assigns an argument, and the entry's resolved form only in its source map (TPL-113).
   observable: >-
     The resolved object holds the resolved form for each reference, however the reference was
-    written: as a bare name, with its kind, as a reference to a Pool's entry or as an entry
-    reference. If any reference names no existing template or object, the object document is rejected and
-    the diagnostic names the reference. Only the controller writes the resolved form. Every
-    reference schema accepts it, so the stored configuration still satisfies the schema of the
-    object's type, and a submitted document that writes it is rejected with a diagnostic
-    naming where it is written. What a request that writes it reports is LIF-031.
-    A `values` entry must name a Resource of the core Type `value.v1` that `core` owns and
-    that is not retired. Where that Resource states a `node`, its resolved node must be the
-    placement of each object whose input the value supplies. An object with no placement
-    takes no value tied to a node. The value must satisfy the input's schema (TPL-105).
-    No reference schema may govern any input or place the value fills (OBJ-021), so a value
-    never stands for a template or object or a secret, whose place takes a reference to a secret Resource
-    alone (SEC-001). This check follows the value through every destination, including all
-    forwarding through nested arguments and into applied requirement arguments (TPL-112,
-    CON-033). It applies before a scalar could be resolved as a reference at any such place.
-    A nested instantiation's `values` entries are checked when its holder is instantiated, as
-    part of making the nested object (CON-002, POOL-002). Holding a nested definition does
-    not itself supply the value to an input of the holder.
+    written: as a bare name or with its kind. If any reference names no existing template or
+    object, the object document is rejected and the diagnostic names the reference. Only the
+    controller writes the resolved form. Every reference schema accepts it, so the stored
+    configuration still satisfies the schema of the object's type, and a submitted document that
+    writes it is rejected with a diagnostic naming where it is written. What a request that
+    writes it reports is LIF-031. A `values` entry must name a Resource of the core Type
+    `value.v1` that `core` owns and that is not retired. Where that Resource states a `node`,
+    its resolved node must be the placement of each object whose input the value supplies. An
+    object with no placement takes no value tied to a node. The value must satisfy the input's
+    schema (TPL-105). No reference schema may govern any input or place the value fills
+    (OBJ-021), so a value never stands for a template or object or a secret, whose place takes a
+    reference to a secret Resource alone (SEC-001). This check follows the value through every
+    destination, including all forwarding through nested arguments and into applied requirement
+    arguments (TPL-112, CON-033). It applies before a scalar could be resolved as a reference at
+    any such place. A declared Conduit's `values` entries are checked when its holder is made,
+    as part of making the nested object (CON-002). Holding a nested definition does not itself
+    supply the value to an input of the holder.
 
     If a check fails, the document is rejected and the registration reports invalid under
     OBJ-023. There is no second attempt that uses another source, and nothing falls back to the
     input's `default` or takes an optional input as left out. The diagnostic names the
     original document, the entry's place (`/values/<input>` in a framed object document, or
-    the JSON Pointer to the entry in the document that contains the nested instantiation), the
+    the JSON Pointer to the entry in the document that contains the declared Conduit), the
     value Resource as written and the check that fails. If the check fails at a receiving
     input or destination, the diagnostic also gives that place's JSON Pointer in the receiving
     definition. If no value Resource has the authored name on initial resolution, the diagnostic
@@ -150,9 +148,8 @@
     From then on the value is configuration, shown and recorded where configuration is
     (`inspect.v1`, REC-002). The object keeps the value it was made with except where a
     control changes its configuration under REV-007. Retiring the value Resource or registering
-    another under its name changes no object, under OBJ-010. A replacement made from a new
-    document resolves that document's `values` entries. A replacement under LIF-009 takes the
-    held values and sources under TPL-113.
+    another under its name changes no object, under OBJ-010. An object made from a new document
+    resolves that document's `values` entries.
 
 - id: OBJ-010
   layer: language
@@ -168,8 +165,7 @@
     that exist reads the object with the same resolved form, and the same ID, that it held
     when it was made: where another template or object has taken the name, a reference in the later document
     to the name resolves to that template or object, and the object's own reference is not redirected to
-    it. A nested instantiation that the object holds, and from which a replacement is made
-    under LIF-009, holds its references in the resolved form in the same way.
+    it.
 
 - id: OBJ-011
   layer: language
@@ -235,26 +231,22 @@
   layer: language
   level: must
   when: >-
-    A document holds a nested instantiation: a declared Conduit or a Pool's entry.
+    A document holds a declared Conduit.
   then: >-
     It has no `kind`, no `metadata` and no `spec`. A declared Conduit holds `from`, and may hold
-    `arguments`, `values`, `target` and `optional: true`. A Pool's entry holds `from`, and may
-    hold `arguments`, `values` and `optional: true`.
+    `arguments`, `values`, `target` and `optional: true`.
   observable: >-
-    A nested instantiation that carries `kind`, `metadata` or `spec` is rejected with a
+    A declared Conduit that carries `kind`, `metadata` or `spec` is rejected with a
     diagnostic naming it, and so is one with no `from`. What `from` may be is TPL-125. One that
     leaves out `arguments` supplies no arguments, exactly as one that writes an empty map: the
     map is present and empty, so an input may have a destination inside it under TPL-111. A
-    declared Conduit that carries `consumer`, and an entry that carries `owner`, `placement` or
-    `runtime`, are each rejected. How an entry is placed, and what runs its Resource, is
-    POOL-009 and POOL-016.
+    declared Conduit that carries `consumer` is rejected.
 
 - id: OBJ-015
   layer: language
   level: must
   when: >-
-    A template's input, a Requirement contract's input, a declared Conduit or a Pool's entry is
-    to be optional.
+    A template's input, a Requirement contract's input or a declared Conduit is to be optional.
   then: >-
     It is marked `optional: true`. Without that mark it is required, except that an input that
     states a `default` may be left out whether or not it is marked. That holds for an input of a
@@ -263,7 +255,7 @@
     under `required`. An input of a control other than `revision` may also be left out, under
     REV-006.
   observable: >-
-    A `required` key on any of the four is rejected with a diagnostic naming it. `required`
+    A `required` key on any of the three is rejected with a diagnostic naming it. `required`
     keeps its meaning inside a schema, and an Operation contract's `inputSchema` and
     `outputSchema` are schemas: `optional: true` written as a keyword inside them is outside
     the profile, and rejected by `schema.v1`, under SUB-005, as SCH-002 requires. An input
@@ -279,8 +271,7 @@
   level: must
   when: >-
     A document points at a place inside a value: an input's destination, a value of a control's
-    `changes`, or a value of an implementation item's `environment`, `packageArguments` or
-    `headers`.
+    `changes`, or a value of an implementation item's `environment` or `packageArguments`.
   then: >-
     The pointer is a JSON Pointer in its string form, with a fixed root. The root is the
     template's `spec` for a destination, and the object's configuration for a control and for

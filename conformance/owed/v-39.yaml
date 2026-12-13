@@ -51,6 +51,11 @@
       "reason": "Its cases were retired by V-03a: access-fixed-kind-references, fleet-object."
     },
     {
+      "id": "FLEET-002",
+      "kind": "ahead-of-build",
+      "reason": "V-04b reworded its when, \"is instantiated\" becoming \"is made\", wording only; its citing cases check the same rule; recheck them."
+    },
+    {
       "id": "FLEET-003",
       "kind": "uncased",
       "reason": "Its cases were retired by V-03a: agent-owner, agent-owner-retired."
@@ -59,6 +64,11 @@
       "id": "FLEET-004",
       "kind": "uncased",
       "reason": "Its cases were retired by V-03a: fleet-consumer, fleets-manages-agent-own-fleet."
+    },
+    {
+      "id": "FLEET-005",
+      "kind": "ahead-of-build",
+      "reason": "V-04b reworded its then, \"instantiates\" becoming \"makes\", wording only; its citing case checks the same rule; recheck it."
     },
     {
       "id": "FLEET-006",
@@ -236,9 +246,24 @@
       "reason": "Strict-loader document/reader acceptance and rejection are workspace tests, including spec/schemas/examples; not yet ported individually to a portable case for this promise. Re-pointed by V-12, which wrote no case for it; owed after the switch (item 105)."
     },
     {
+      "id": "MAN-011",
+      "kind": "ahead-of-build",
+      "reason": "V-04b reworded its observable, \"which the registration instantiates\" becoming \"from which the registration makes objects\", wording only; its citing cases check the same rule; recheck them."
+    },
+    {
       "id": "MAN-012",
       "kind": "uncased",
       "reason": "S1 selects the built-in controller item; no portable vector independently contrasts it with a user item trying to supply controller command/package/remote/supports fields. Add that boundary. Re-pointed by V-12, which wrote no case for it; owed after the switch (item 105)."
+    },
+    {
+      "id": "MAN-017",
+      "kind": "ahead-of-build",
+      "reason": "V-04b cut the `headers` and Remote clauses that the removal of `remote` items left (D-49); its citing cases bind `environment` and `packageArguments` only and check the same rule; recheck them."
+    },
+    {
+      "id": "MAN-018",
+      "kind": "ahead-of-build",
+      "reason": "V-04b cut \"or a header\", which the removal of `remote` items left (D-49); its citing case checks the same rule; recheck it."
     },
     {
       "id": "NAM-001",
@@ -296,9 +321,29 @@
       "reason": "S1 uses one package release. A different-release consumer/target open pair has no vector; add it before claiming release-skew conformance. Re-pointed by V-12, which wrote no case for it; owed after the switch (item 105)."
     },
     {
+      "id": "NAM-018",
+      "kind": "ahead-of-build",
+      "reason": "V-04b reworded \"nested instantiation\" as \"declared Conduit\", wording only; its citing cases check the same rule; recheck them."
+    },
+    {
+      "id": "NAM-021",
+      "kind": "ahead-of-build",
+      "reason": "V-04b cut `remote` from what the core manifest's items state (D-49), as MAN-012 reads; its citing cases check the same rule; recheck them."
+    },
+    {
+      "id": "NAM-022",
+      "kind": "ahead-of-build",
+      "reason": "V-04b reworded \"nested instantiation\" as \"declared Conduit\" and \"the template that holds it is instantiated\" as \"an object is made from the template that holds it\", wording only; its citing cases check the same rule; recheck them."
+    },
+    {
       "id": "NAM-026",
       "kind": "uncased",
       "reason": "Its cases were retired by V-03a: access-capability-skew. Re-pointed by V-12, which wrote no case for it; owed after the switch (item 105)."
+    },
+    {
+      "id": "NAM-028",
+      "kind": "ahead-of-build",
+      "reason": "V-04b reworded \"nested instantiation\" as \"declared Conduit\", wording only; its citing cases check the same rule; recheck them."
     },
     {
       "id": "OBJ-001",
@@ -329,6 +374,11 @@
       "id": "OBJ-008",
       "kind": "uncased",
       "reason": "Its cases were retired by V-03a: registration-template-entry-missing, registration-template-entry-reference, registration-template-nested-from-note, registration-template-nested-notes, registration-template-unresolved."
+    },
+    {
+      "id": "OBJ-009",
+      "kind": "ahead-of-build",
+      "reason": "V-04b cut the references to a Pool's entry and the sentence on plan and apply's replacement (D-49) and reworded \"instantiate\"; its citing case checks the same rule; recheck it."
     },
     {
       "id": "OBJ-010",
@@ -561,6 +611,16 @@
       "reason": "Its cases were retired by V-03a: requests-stop-grace-period-ends, requests-stop-takes-no-new-request."
     },
     {
+      "id": "PKG-005",
+      "kind": "ahead-of-build",
+      "reason": "V-04b reworded its when, \"A template is instantiated\" becoming \"An object is made from a template\", wording only. Its citing case, archives-registered-project-holder, checks the registration and an installation conflict, and asserts none of the object's package versions or digests, so it does not check this rule; V-39 extends it with assertions comparing the object's package pins with its template's."
+    },
+    {
+      "id": "PKG-006",
+      "kind": "ahead-of-build",
+      "reason": "V-04b reworded \"deferred to instantiation\" as \"deferred to making an object\", wording only; its citing cases check the same rule; recheck them."
+    },
+    {
       "id": "PKG-007",
       "kind": "uncased",
       "reason": "Its cases were retired by V-03a: registration-reached-package-inspected, registration-retained-package-build-metadata, registration-retained-package-missing. Re-pointed by V-12, which wrote no case for it; owed after the switch (item 105)."
@@ -574,6 +634,11 @@
       "id": "PKG-019",
       "kind": "uncased",
       "reason": "Its cases were retired by V-03a: registration-placement-platforms. The S1 trace V-03a retired asserted the selected item and plain operation mapping, but not every malformed implements/binding combination. Add a dedicated complete guard pair. Re-pointed by V-12, which wrote no case for it; owed after the switch (item 105)."
+    },
+    {
+      "id": "PKG-020",
+      "kind": "ahead-of-build",
+      "reason": "V-04b cut the `remote` and `headers` clauses (D-49) and named PKG-030 for an item reached by neither `command` nor `package`, and wrote \"program\" for \"item that is run\"; its citing case checks the same rule for a plain item; recheck it."
     },
     {
       "id": "PKG-030",
@@ -644,6 +709,11 @@
       "id": "PND-018",
       "kind": "uncased",
       "reason": "Its cases were retired by V-03a: requests-turn-exclusion-ends, requests-turn-exclusion-held, requests-turn-exclusion-refused."
+    },
+    {
+      "id": "POOL-001",
+      "kind": "ahead-of-build",
+      "reason": "V-04b reworded its when, \"is instantiated\" becoming \"is made\", wording only; its citing case checks the same rule; recheck it."
     },
     {
       "id": "REC-001",
@@ -761,6 +831,11 @@
       "reason": "Strict-loader document/reader acceptance and rejection are workspace tests, including spec/schemas/examples; not yet ported individually to a portable case for this promise."
     },
     {
+      "id": "SCH-009",
+      "kind": "ahead-of-build",
+      "reason": "V-04b reworded \"a template that is instantiated\" as \"a template from which an object is made\", wording only; its citing cases check the same rule; recheck them."
+    },
+    {
       "id": "SCH-011",
       "kind": "uncased",
       "reason": "Related input/default/reference cases exist, but no case declares an isolated assertion of this complete rule. Port its positive and negative boundary checks."
@@ -784,6 +859,16 @@
       "id": "SCH-021",
       "kind": "uncased",
       "reason": "Strict-loader document/reader acceptance and rejection are workspace tests, including spec/schemas/examples; not yet ported individually to a portable case for this promise."
+    },
+    {
+      "id": "SCT-004",
+      "kind": "ahead-of-build",
+      "reason": "V-04b cut canonical `entries` from the list, which the removal of Pool entries left (D-49); its citing cases check the same rule; recheck them."
+    },
+    {
+      "id": "SCT-017",
+      "kind": "ahead-of-build",
+      "reason": "V-04b cut the sentence on a Pool's entries, which the removal of Pool entries left (D-49); its citing cases check the same rule; recheck them."
     },
     {
       "id": "SUB-002",
@@ -924,6 +1009,11 @@
       "id": "TPL-124",
       "kind": "uncased",
       "reason": "Its cases were retired by V-03a: registration-arguments-default."
+    },
+    {
+      "id": "TPL-125",
+      "kind": "ahead-of-build",
+      "reason": "V-04b reworded \"nested instantiation\" as \"declared Conduit\", wording only; its citing case checks the same rule; recheck it."
     }
   ]
 }

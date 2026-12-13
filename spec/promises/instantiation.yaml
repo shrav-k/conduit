@@ -1,4 +1,4 @@
-# Instantiation: how a template and its arguments become an object.
+# Making objects: how a template and its arguments become an object.
 # Standing: draft specification; see spec/README.md for status and coverage.
 #
 # This file carries no change narrative; the reasons are in the records listed in spec/README.md, 'Where the reasons are'.
@@ -145,7 +145,7 @@
   observable: >-
     Resolving returns a diagnostic naming the input and the destination. The `config` of a
     template that writes none is present and empty, under TPL-124, so `/config/model` is
-    accepted there and `/config/limits/read` is not. The `arguments` of a nested instantiation,
+    accepted there and `/config/limits/read` is not. The `arguments` of a declared Conduit,
     or of an applied requirement, that writes none is present and empty in the same way, as
     OBJ-014 and CON-033 state: `/conduits/checkout/arguments/limit` is accepted beside a
     declared Conduit `checkout` that writes no `arguments`, and
@@ -157,42 +157,36 @@
   when: >-
     A template is registered in which an input's destination is none of these: `config` as a
     whole, or a place inside it; a declared Conduit's `target`; the `arguments` of a declared
-    Conduit as a whole, or a place inside them; an entry's `placement` or `runtime`; the
-    `arguments` of an entry as a whole, or a place inside them; and, in a Conduit template,
-    `operations` as a whole, and the `arguments` of an applied requirement as a whole or a place
-    inside them.
+    Conduit as a whole, or a place inside them; and, in a Conduit template, `operations` as a
+    whole, and the `arguments` of an applied requirement as a whole or a place inside them.
   then: >-
     The template is rejected. The list is closed: a destination that reaches any other place is
     not accepted.
   observable: >-
     Resolving returns a diagnostic naming the input and the key its destination reaches.
     Accepted, for example, are `/config`, `/config/model`, `/conduits/checkout/target`,
-    `/conduits/checkout/arguments`, `/entries/cache/placement`, `/entries/cache/runtime`,
-    `/operations` and `/requirements/rate/arguments/limit`. Rejected, with every other place the
-    list does not name, are: `type`, `implementation`, `controls` and a Conduit template's
-    `capability`, and any place inside one of them; the `from` or the `optional` of a nested
-    instantiation; a whole nested instantiation, such as `/conduits/checkout`; an item of
-    `operations`, such as `/operations/0`; the `requirement` of an applied requirement, such as
-    `/requirements/rate/requirement`; and anything under `/inputs`. What is required of an
-    `operations` that an input fills is TPL-123, and what an entry's `placement` and `runtime`
-    give its Resource is POOL-009.
+    `/conduits/checkout/arguments`, `/operations` and `/requirements/rate/arguments/limit`.
+    Rejected, with every other place the list does not name, are: `type`, `implementation`,
+    `controls` and a Conduit template's `capability`, and any place inside one of them; the
+    `from` or the `optional` of a declared Conduit; a whole declared Conduit, such as
+    `/conduits/checkout`; an item of `operations`, such as `/operations/0`; the `requirement` of
+    an applied requirement, such as `/requirements/rate/requirement`; and anything under
+    `/inputs`. What is required of an `operations` that an input fills is TPL-123.
 
 - id: TPL-113
   layer: language
   level: must
   when: >-
-    A template is instantiated.
+    An object is made from a template.
   then: >-
-    The object holds the complete resolved definition and configuration, including the nested
-    instantiations its template declared. The arguments are not kept as a separate layer.
-    Nor are its `values` entries kept as a separate layer. Its source map keys each place a
-    value filled by its JSON Pointer into `declared` and gives the resolved form of its value
-    Resource (OBJ-009). A nested instantiation in the held definition has the scalar supplied
-    by `values` at its input under `arguments`, as a supplied argument would be held. It holds
-    no `values` map there. The holder's source map gives each such argument's source at the
-    pointer to that argument, including when an outer input forwarded the value to it. The
-    controller keeps that value's original resolved node constraint, if any, and the original
-    document, entry pointer and Resource reference as written for replacement diagnostics.
+    The object holds the complete resolved definition and configuration, including the Conduits
+    its template declares. The arguments are not kept as a separate layer. Nor are its `values`
+    entries kept as a separate layer. Its source map keys each place a value filled by its JSON
+    Pointer into `declared` and gives the resolved form of its value Resource (OBJ-009). A
+    declared Conduit in the held definition has the scalar supplied by `values` at its input
+    under `arguments`, as a supplied argument would be held. It holds no `values` map there. The
+    holder's source map gives each such argument's source at the pointer to that argument,
+    including when an outer input forwarded the value to it.
   observable: >-
     Inspecting the object returns its definition and configuration with every destination
     filled, and nothing that says which values came from arguments other than the template it
@@ -200,16 +194,6 @@
     `values` while the source map has entries. A control that changes or removes the value at
     a mapped place under REV-007 removes its source map entry, including where the control
     writes an enclosing setting. A place whose value stays the same keeps its source.
-
-    A replacement for one of its nested objects, made under LIF-009, is made from the nested
-    instantiation as the object holds it, and from the template that its `from` names as that
-    template then stands. It takes the held scalar and carries the same source Resource ID to
-    each place it fills. It resolves no source name and reads no source Resource. It checks
-    the original node constraint against the replacement's placement and checks that the
-    current template declares each held input. It applies the input and destination schema
-    checks, including forwarded destinations, to that template and Type under OBJ-009,
-    TPL-103, TPL-105 and TPL-114. If a check fails, LIF-009 and OBJ-023 govern
-    the result, with the original entry and the failing place named under OBJ-009.
 
     Every value that a schema governed is held as SCH-009 filled it, so the declared part of
     an inspection result shows `{depth: 1}` where an argument gave `{}` for an input whose
@@ -219,7 +203,7 @@
   layer: language
   level: must
   when: >-
-    The configuration that instantiation would produce does not satisfy the `schema` of the
+    The configuration that making an object would produce does not satisfy the `schema` of the
     object's type.
   then: >-
     No object is made, and the object document is rejected.
@@ -234,24 +218,22 @@
   layer: language
   level: must
   when: >-
-    A template is instantiated.
+    An object is made from a template.
   then: >-
     The only objects made are the object and its nested objects, which are the Conduits its
-    template declares and, for a Pool, the Resources of its entries, together with root's
-    default Conduits under FLEET-005. Nothing is set up, and only those default Conduits are
-    opened.
+    template declares, together with root's default Conduits under FLEET-005. Nothing is set up,
+    and only those default Conduits are opened.
   observable: >-
-    After instantiation no setup has run, no Conduit other than a default made under FLEET-005
-    has been opened, and no implementation has received a call. The registration result lists
-    those defaults.
+    After the object is made, no setup has run, no Conduit other than a default made under
+    FLEET-005 has been opened, and no implementation has received a call. The registration
+    result lists those defaults.
 
 - id: TPL-117
   layer: language
   level: must
   when: >-
-    The same template is instantiated twice with the same arguments and `values` entries while
-    the same objects exist. Where the instantiations use held nested inputs, their held value
-    sources and node constraints are the same too.
+    Two objects are made from the same template, with the same arguments and `values` entries,
+    while the same other objects exist.
   then: >-
     The two results are the same, apart from generated names and IDs.
   observable: >-
@@ -266,7 +248,7 @@
     It is joined to a working directory or to any other base.
   observable: >-
     The value reaches its destination exactly as supplied. Whether a relative path is then valid
-    is decided by the schema of the type that receives it. Where a value is tied to a node,
+    is decided by the schema of the type that receives it. Where a value is tied to a Machine,
     as an absolute path is, MCH-010 says who interprets it.
 
 - id: TPL-119
@@ -298,10 +280,6 @@
     A request to unregister a template that has objects does not report conflict on their
     account. Afterwards each object inspects as it did before, and an object document whose
     `from` names the unregistered template is rejected under TPL-102.
-    A replacement that is made afterwards under LIF-009 for one of an object's nested
-    objects is a new object: it is made from the nested instantiation as the object holds
-    it, and from the template that the nested instantiation's `from` names as that template then
-    stands.
 
 - id: TPL-121
   layer: language
@@ -322,14 +300,14 @@
   layer: language
   level: must
   when: >-
-    A Conduit is instantiated, and the `operations` that an input's argument or default gives
+    A Conduit is made, and the `operations` that an input's argument or default gives
     it holds an operation that its capability does not include.
   then: >-
     The object document is rejected.
   observable: >-
     Resolving returns a diagnostic naming the operation. An input may have a Conduit template's
     `operations` as its destination under TPL-112, and the check that CON-017 makes on a list
-    the template writes is then made on the resolved list, when the Conduit is instantiated.
+    the template writes is then made on the resolved list, when the Conduit is made.
 
 
 
@@ -354,7 +332,7 @@
   layer: language
   level: must
   when: >-
-    The `from` of an object document, or of a nested instantiation, is written.
+    The `from` of an object document, or of a declared Conduit, is written.
   then: >-
     It is one of four: a bare name, or `{kind: <Kind>, name: <name>}`, for a template that
     exists; a qualified reference, for a template that a package exports; or `#` followed by a

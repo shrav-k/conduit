@@ -21,9 +21,9 @@
     "install": "install.json",
     "archive": "../../../fixtures/install-archives/program.tar.gz",
     "initial": "../../../fixtures/root-system-state.json",
-    "fixture": "../../registration/frozen-template/fixture.json",
+    "fixture": "fixture.json",
     "manifest": "conduit.json",
-    "documents": "../../registration/frozen-template/project/documents.json"
+    "documents": "documents.json"
   },
   "steps": [
     {

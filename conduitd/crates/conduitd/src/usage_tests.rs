@@ -216,7 +216,7 @@ fn a_secret_read_ignores_its_usage_in_its_invocation_end() {
         let root = actor(&shell, "root");
         let spec = conduit_loader::Specification::read(&repository().join("spec")).unwrap();
         let project = boundary::project(
-            &repository().join("conformance/conventions/secret-reads/project"),
+            &fixtures::cases().join("conventions/secret-reads/project"),
             &spec,
         )
         .unwrap();

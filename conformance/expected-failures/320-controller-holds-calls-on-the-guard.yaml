@@ -1,8 +1,0 @@
-{
-  "cases": [
-    {
-      "id": "requests-guard-single-use",
-      "reason": "LGN-006, order 316: the first build stores no control's levers (REV-007), so the fresh ask after a lever change sends the levers as registered; REV-007's storing at the levers place makes it pass"
-    }
-  ]
-}

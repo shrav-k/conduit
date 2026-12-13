@@ -384,7 +384,7 @@ fn private_state_directory_is_empty_distinct_and_stable_after_restart() {
     assert!(shell.state_directory(&ids[0]).is_err());
 }
 fn case() -> Value {
-    boundary::value(&repository().join("conformance/conventions/s1/whole/case.yaml")).unwrap()
+    boundary::value(&fixtures::cases().join("conventions/s1/whole/case.yaml")).unwrap()
 }
 
 fn expand(v: &Value, symbols: &BTreeMap<String, Value>, core: &str) -> Value {
@@ -2593,7 +2593,7 @@ fn secret_read_record_fault(fault: SecretReadFault) {
     let root = actor(&shell, "root");
     let spec = conduit_loader::Specification::read(&repository().join("spec")).unwrap();
     let project = boundary::project(
-        &repository().join("conformance/conventions/secret-reads/project"),
+        &fixtures::cases().join("conventions/secret-reads/project"),
         &spec,
     )
     .unwrap();

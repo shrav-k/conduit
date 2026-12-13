@@ -15,8 +15,10 @@ fn fixture() -> (Context, Value) {
             value,
         );
     }
-    let case =
-        read_file(&root.join("conformance/conventions/first-start/initial/case.yaml")).unwrap();
+    let case = read_file(
+        &conduit_conformance::case_fixtures().join("conventions/first-start/initial/case.yaml"),
+    )
+    .unwrap();
     let input = case[0].root.to_json()["steps"][0]["input"].clone();
     (
         Context {
@@ -136,13 +138,14 @@ fn registration_requires_both_open_conduits_listing_the_operation() {
         target: management,
         operation,
     };
-    let repository = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
-    let documents =
-        read_file(&repository.join("conformance/language/first-start/protected/project/node.yaml"))
-            .unwrap()
-            .into_iter()
-            .map(|d| d.root.to_json())
-            .collect::<Vec<_>>();
+    let documents = read_file(
+        &conduit_conformance::case_fixtures()
+            .join("language/first-start/protected/project/node.yaml"),
+    )
+    .unwrap()
+    .into_iter()
+    .map(|d| d.root.to_json())
+    .collect::<Vec<_>>();
     for fault in [
         "none",
         "missing",

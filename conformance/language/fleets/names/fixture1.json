@@ -1,9 +1,0 @@
-{
-  "snapshots": [],
-  "project": {
-    "files": {
-      "conduit.json": "manifest1",
-      "documents.json": "documents1"
-    }
-  }
-}

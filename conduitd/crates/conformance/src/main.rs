@@ -1,5 +1,22 @@
 use std::path::PathBuf;
 fn main() {
+    if std::env::args_os()
+        .nth(1)
+        .is_some_and(|arg| arg == "--standing")
+    {
+        let repository = std::env::args_os()
+            .nth(2)
+            .map(PathBuf::from)
+            .unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../.."));
+        match conduit_conformance::standing(&repository) {
+            Ok(report) => println!("{report}"),
+            Err(error) => {
+                eprintln!("FAIL {error}");
+                std::process::exit(1);
+            }
+        }
+        return;
+    }
     let repository = std::env::args_os()
         .nth(1)
         .map(PathBuf::from)

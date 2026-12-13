@@ -1,8 +1,0 @@
-{
-  "cases": [
-    {
-      "id": "access-ask-guard-refused",
-      "reason": "ACC-058, order 318: the first build does not offer request-access.v1; DEC-064's controller orders make it pass, with ACC-058's rows for the guard hook and a login's guard control"
-    }
-  ]
-}

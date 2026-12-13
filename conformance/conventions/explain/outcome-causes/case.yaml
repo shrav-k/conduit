@@ -15,7 +15,7 @@
     "recipe": "empty"
   },
   "files": {
-    "fixture": "../../../language/registration/s1/fixture.json",
+    "fixture": "../../../fixtures/s1/fixture.json",
     "filesystem-m": "../../../fixtures/s1/packages/filesystem/conduit.yaml",
     "filesystem-d": "../../../fixtures/s1/packages/filesystem/contracts.yaml",
     "filesystem-a": "../../../fixtures/s1/archives/filesystem.tar.gz",

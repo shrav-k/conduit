@@ -3,6 +3,7 @@ mod access;
 mod checks;
 mod expect;
 mod expected;
+mod owed;
 mod packages;
 pub mod pieces;
 mod portable;
@@ -76,7 +77,7 @@ fn read_value(path: &Path) -> Result<Value> {
 fn paths(directory: &Path, expected_failures: &Path, found: &mut Vec<PathBuf>) -> Result<()> {
     for entry in std::fs::read_dir(directory).map_err(|e| e.to_string())? {
         let path = entry.map_err(|e| e.to_string())?.path();
-        if path == expected_failures {
+        if path == expected_failures || path == expected_failures.with_file_name("owed") {
             continue;
         }
         if path.is_dir() {
@@ -126,7 +127,7 @@ pub fn run_suite(repository: &Path) -> Result<RunReport> {
     run_matching(repository, "")
 }
 
-/// Run a development subset by stable ID prefix; inventory validation still covers all cases.
+/// Run a development subset by stable ID prefix; the register check still covers all cases.
 pub fn run_matching(repository: &Path, prefix: &str) -> Result<RunReport> {
     let threads = vector_threads(std::env::var("CONDUIT_VECTOR_THREADS"))?;
     run_matching_with_threads(repository, prefix, threads)
@@ -205,8 +206,6 @@ pub fn run_matching_with_threads(
     }
     let (context, known_promises) = case_context(repository, &spec, &profile)?;
     let mut ids = BTreeSet::new();
-    let s1_promises = read_value(&directory.join("s1-promises.yaml"))?;
-    validate_s1_coverage(&manifest, &inventory, &s1_promises, &known_promises)?;
     let mut prepared = vec![];
     for path in cases {
         let value = read_value(&path)?;
@@ -264,6 +263,7 @@ pub fn run_matching_with_threads(
         }
     }
     let expected = expected::read(&directory, &ids)?;
+    owed::read(&directory, &manifest, &inventory, &known_promises)?;
     let portable_value = read_value(&directory.join("internal-cases.yaml")).map_err(|e|
         format!("conformance/internal-cases.yaml: {e}; restore a readable control document. See conformance/README.md, \"Portable cases\"."))?;
     let case_map = prepared
@@ -404,6 +404,10 @@ fn case_context(
             .ok_or("built-in template has no name")?;
         context.templates.insert(name.into(), value);
     }
+    Ok((context, defined_promises(repository)?))
+}
+
+fn defined_promises(repository: &Path) -> Result<BTreeSet<String>> {
     let mut known_promises = BTreeSet::new();
     for directory in ["promises", "conventions", "interface"] {
         for entry in
@@ -424,7 +428,7 @@ fn case_context(
             }
         }
     }
-    Ok((context, known_promises))
+    Ok(known_promises)
 }
 
 /// Prepare the core input for a one-based request-fixture or lifecycle-fixture step.
@@ -450,71 +454,6 @@ pub fn request_fixture_at(
     )?;
     let (state, input) = run.prepared.ok_or("request fixture step out of range")?;
     Ok((context, state, input))
-}
-
-/// Keep the frozen S1 inventory visible, including unvectorized boundaries.
-/// A case tag is evidence for the stated slice, not proof of the whole promise.
-fn validate_s1_coverage(
-    manifest: &Value,
-    entries: &[Value],
-    inventory: &Value,
-    known: &BTreeSet<String>,
-) -> Result<()> {
-    let mut expected = BTreeSet::new();
-    for value in inventory.as_array().ok_or("S1 inventory must be a list")? {
-        let id = value.as_str().ok_or("S1 inventory ID must be a string")?;
-        if !known.contains(id) {
-            return Err(format!("S1 inventory has unknown promise {id}"));
-        }
-        if !expected.insert(id.to_string()) {
-            return Err(format!("duplicate S1 inventory promise {id}"));
-        }
-    }
-    if expected.is_empty() {
-        return Err("S1 inventory is empty".into());
-    }
-    let rows = manifest["s1_coverage"]
-        .as_array()
-        .ok_or("coverage index has no s1_coverage")?;
-    let mut found = BTreeSet::new();
-    for row in rows {
-        let promise = row["promise"].as_str().ok_or("S1 row has no promise")?;
-        if !found.insert(promise.to_string()) {
-            return Err(format!("duplicate S1 coverage row {promise}"));
-        }
-        let cases = row["vectors"].as_array().ok_or("S1 row needs vectors")?;
-        let reason = row["reason"].as_str().unwrap_or("").trim();
-        if cases.is_empty() == reason.is_empty() {
-            return Err(format!(
-                "{promise}: supply vectors or a reason, exclusively"
-            ));
-        }
-        let mut seen = BTreeSet::new();
-        for id in cases {
-            let id = id.as_str().ok_or("S1 vector ID is not a string")?;
-            if !seen.insert(id) {
-                return Err(format!("{promise}: duplicate S1 vector {id}"));
-            }
-            let case = entries
-                .iter()
-                .find(|case| case["id"] == id)
-                .ok_or_else(|| format!("{promise}: unknown S1 vector {id}"))?;
-            if !case["promises"]
-                .as_array()
-                .is_some_and(|ids| ids.contains(&json!(promise)))
-            {
-                return Err(format!("{promise}: vector {id} does not claim it"));
-            }
-        }
-    }
-    if found != expected {
-        return Err(format!(
-            "S1 coverage differs from frozen inventory: missing {:?}; extra {:?}",
-            expected.difference(&found).collect::<Vec<_>>(),
-            found.difference(&expected).collect::<Vec<_>>()
-        ));
-    }
-    Ok(())
 }
 
 fn expand(value: &Value, symbols: &BTreeMap<String, Value>, spec: &Specification) -> Result<Value> {
@@ -748,34 +687,6 @@ mod coverage_tests {
             .contains("CONDUIT_VECTOR_THREADS")
         );
     }
-
-    #[test]
-    fn unexplained_missing_and_false_coverage_fail() {
-        let known = BTreeSet::from(["ACC-001".into(), "IFC-045".into()]);
-        let inventory = json!(["ACC-001", "IFC-045"]);
-        let entries = vec![json!({"id":"access","promises":["ACC-001"]})];
-        let valid = json!({"s1_coverage":[{"promise":"ACC-001","vectors":["access"]},
-            {"promise":"IFC-045","vectors":[],"reason":"Protocol negotiation is shell work."}]});
-        assert!(validate_s1_coverage(&valid, &entries, &inventory, &known).is_ok());
-        for invalid in [
-            json!([]),
-            json!(["ACC-001", "ACC-001"]),
-            json!(["BAD-001"]),
-            json!([1]),
-            json!({}),
-        ] {
-            assert!(validate_s1_coverage(&valid, &entries, &invalid, &known).is_err());
-        }
-        let mut missing = valid.clone();
-        missing["s1_coverage"].as_array_mut().unwrap().pop();
-        assert!(validate_s1_coverage(&missing, &entries, &inventory, &known).is_err());
-        let mut unexplained = valid.clone();
-        unexplained["s1_coverage"][1]["reason"] = json!(" ");
-        assert!(validate_s1_coverage(&unexplained, &entries, &inventory, &known).is_err());
-        let mut false_claim = valid;
-        false_claim["s1_coverage"][1] = json!({"promise":"IFC-045","vectors":["access"]});
-        assert!(validate_s1_coverage(&false_claim, &entries, &inventory, &known).is_err());
-    }
 }
 
 #[cfg(test)]
@@ -796,7 +707,7 @@ mod explanation_regressions {
         let state: State =
             serde_json::from_value(expand(&snapshot, &BTreeMap::new(), &spec).unwrap()).unwrap();
         let established =
-            read_value(&root.join("conformance/language/registration/type-default/case.yaml"))
+            read_value(&case_fixtures().join("language/registration/type-default/case.yaml"))
                 .unwrap();
         let mut input = established["steps"][0]["input"].clone();
         input["request"]["operation"] = json!(format!("{}#register.v1", context.core_package));
@@ -871,9 +782,8 @@ mod explanation_regressions {
                 .templates
                 .insert(doc["metadata"]["name"].as_str().unwrap().into(), doc);
         }
-        let case =
-            read_value(&root.join("conformance/conventions/list/from-first-start/case.yaml"))
-                .unwrap();
+        let case = read_value(&case_fixtures().join("conventions/list/from-first-start/case.yaml"))
+            .unwrap();
         let input = serde_json::from_value(case["steps"][0]["input"].clone()).unwrap();
         let state = conduit_controller::step(&State::default(), input, &context)
             .unwrap()
@@ -1781,4 +1691,42 @@ mod explanation_regressions {
         assert_eq!(ended["data"]["ruleId"], "MCH-008");
         assert!(result.external_intents.is_empty());
     }
+}
+
+/// The crate fixture root shared by its regression tests.
+#[doc(hidden)]
+pub fn case_fixtures() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/cases")
+}
+
+/// Check the complete register and report promise standing without executing a case.
+pub fn standing(repository: &Path) -> Result<String> {
+    let directory = repository.join("conformance");
+    let mut found = vec![];
+    paths(&directory, &directory.join("expected-failures"), &mut found)?;
+    found.sort();
+    let mut metadata = pieces::Files::new();
+    for path in found
+        .into_iter()
+        .filter(|path| path.file_name().is_some_and(|name| name == "index.yaml"))
+    {
+        let relative = path.strip_prefix(&directory).map_err(|e| e.to_string())?;
+        metadata.insert(
+            relative.to_string_lossy().into_owned(),
+            std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?,
+        );
+    }
+    let entries: Vec<_> = pieces::entries(&metadata)?
+        .into_iter()
+        .map(|(_, entry)| entry)
+        .collect();
+    let ids = entries
+        .iter()
+        .filter_map(|entry| entry["id"].as_str().map(str::to_owned))
+        .collect();
+    let expected = expected::read(&directory, &ids)?;
+    let known = defined_promises(repository)?;
+    let manifest = read_value(&directory.join("manifest.yaml"))?;
+    let register = owed::read(&directory, &manifest, &entries, &known)?;
+    Ok(register.standing(&known, &expected.into_keys().collect()))
 }

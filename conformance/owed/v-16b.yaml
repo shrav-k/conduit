@@ -1,0 +1,214 @@
+{
+  "promises": [
+    {
+      "id": "IFC-001",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: requests-keyed-hook-dispatch, s1-whole."
+    },
+    {
+      "id": "IFC-002",
+      "kind": "unbuilt",
+      "reason": "No case cited it before V-03a, and no recorded reason or code `ruleId` shows it built; build it or show it built, and write a case of its `then`."
+    },
+    {
+      "id": "IFC-003",
+      "kind": "unbuilt",
+      "reason": "No case cited it before V-03a, and no recorded reason or code `ruleId` shows it built; build it or show it built, and write a case of its `then`."
+    },
+    {
+      "id": "IFC-004",
+      "kind": "unbuilt",
+      "reason": "No case cited it before V-03a, and no recorded reason or code `ruleId` shows it built; build it or show it built, and write a case of its `then`."
+    },
+    {
+      "id": "IFC-005",
+      "kind": "unbuilt",
+      "reason": "No case cited it before V-03a, and no recorded reason or code `ruleId` shows it built; build it or show it built, and write a case of its `then`."
+    },
+    {
+      "id": "IFC-006",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: requests-keyed-hook-dispatch, requests-repeat-failed-earlier-answered, requests-repeat-failed-earlier-unanswered, requests-sign-in-hook-part."
+    },
+    {
+      "id": "IFC-007",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: requests-attributed-plain-call, requests-keyed-hook-dispatch, requests-sign-in-login-plain-hook, requests-sign-in-plain-hook-part, s1-whole."
+    },
+    {
+      "id": "IFC-008",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: requests-aware-capability-extension, requests-aware-capability-undeclared."
+    },
+    {
+      "id": "IFC-009",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: requests-keyed-hook-dispatch, requests-metadata-failed-reason-array, requests-metadata-failed-reason-null, requests-metadata-failed-reason-number, requests-metadata-failed-reason-object, requests-metadata-outcome-null, requests-metadata-outcome-number, requests-metadata-succeeded-reason-array, requests-metadata-succeeded-reason-null, requests-metadata-succeeded-reason-number, requests-metadata-succeeded-reason-object."
+    },
+    {
+      "id": "IFC-013",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: access-current-tools, s1-whole, setup-close."
+    },
+    {
+      "id": "IFC-015",
+      "kind": "unbuilt",
+      "reason": "No case cited it before V-03a, and no recorded reason or code `ruleId` shows it built; build it or show it built, and write a case of its `then`."
+    },
+    {
+      "id": "IFC-016",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: requests-login-resource-one-at-a-time, requests-sign-in-lapse-and-conflict."
+    },
+    {
+      "id": "IFC-017",
+      "kind": "uncased",
+      "reason": "No case cited it before V-03a, though code cites it as a `ruleId`; a case of its `then` is owed."
+    },
+    {
+      "id": "IFC-018",
+      "kind": "unbuilt",
+      "reason": "No case cited it before V-03a, and no recorded reason or code `ruleId` shows it built; build it or show it built, and write a case of its `then`."
+    },
+    {
+      "id": "IFC-019",
+      "kind": "unbuilt",
+      "reason": "No case cited it before V-03a, and no recorded reason or code `ruleId` shows it built; build it or show it built, and write a case of its `then`."
+    },
+    {
+      "id": "IFC-020",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: access-s1-plain-filter, fleets-list-fleet, fleets-list-pool, fleets-partial-authority-no-count, list-onward-caller, records-broker, records-broker-filtered, requests-identity-scope."
+    },
+    {
+      "id": "IFC-021",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: access-s1-plain-filter, list-onward-caller."
+    },
+    {
+      "id": "IFC-022",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: access-identity, fleet-consumer, records-expected-id."
+    },
+    {
+      "id": "IFC-023",
+      "kind": "unbuilt",
+      "reason": "Core vectors supply semantic key inputs, not protocol metadata parsing. The owing order must extract/validate optional nonempty idempotency metadata at the wire edge."
+    },
+    {
+      "id": "IFC-026",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: setup-review-hook-refused, setup-review-hook-refused-no-effect, setup-review-hook-unavailable, setup-review-hook-unavailable-no-effect."
+    },
+    {
+      "id": "IFC-027",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: setup-review-hook-refused, setup-review-hook-refused-no-effect, setup-review-hook-unavailable, setup-review-hook-unavailable-no-effect."
+    },
+    {
+      "id": "IFC-028",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: access-s1-plain-filter, requests-identity-scope, root-consumer-onward, root-consumer-register-onward-invalid."
+    },
+    {
+      "id": "IFC-029",
+      "kind": "unbuilt",
+      "reason": "No case cited it before V-03a, and no recorded reason or code `ruleId` shows it built; build it or show it built, and write a case of its `then`."
+    },
+    {
+      "id": "IFC-030",
+      "kind": "unbuilt",
+      "reason": "No case cited it before V-03a, and no recorded reason or code `ruleId` shows it built; build it or show it built, and write a case of its `then`."
+    },
+    {
+      "id": "IFC-031",
+      "kind": "unbuilt",
+      "reason": "No case cited it before V-03a, and no recorded reason or code `ruleId` shows it built; build it or show it built, and write a case of its `then`."
+    },
+    {
+      "id": "IFC-032",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: access-identity."
+    },
+    {
+      "id": "IFC-036",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: records-authority."
+    },
+    {
+      "id": "IFC-037",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: requests-keyed-hook-dispatch."
+    },
+    {
+      "id": "IFC-038",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: access-current-tools, change-t4."
+    },
+    {
+      "id": "IFC-039",
+      "kind": "unbuilt",
+      "reason": "No case cited it before V-03a, and no recorded reason or code `ruleId` shows it built; build it or show it built, and write a case of its `then`."
+    },
+    {
+      "id": "IFC-040",
+      "kind": "unbuilt",
+      "reason": "No case cited it before V-03a, and no recorded reason or code `ruleId` shows it built; build it or show it built, and write a case of its `then`."
+    },
+    {
+      "id": "IFC-042",
+      "kind": "unbuilt",
+      "reason": "No case cited it before V-03a, and no recorded reason or code `ruleId` shows it built; build it or show it built, and write a case of its `then`."
+    },
+    {
+      "id": "IFC-045",
+      "kind": "unbuilt",
+      "reason": "Its cases were retired by V-03a: requests-sign-in-lapse-and-conflict. No protocol server negotiates capabilities yet. The owing order must advertise only the permitted capabilities and show its initialization exchange."
+    },
+    {
+      "id": "IFC-046",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: requests-aware-headers-no-repair, requests-effectful-plain-headers, requests-plain-model-work, requests-read-capability-error, requests-read-input-required, requests-read-invalid-parameters, requests-read-is-error, requests-read-missing, requests-read-parameter-headers, requests-read-success, requests-read-unknown-result-type, requests-repair-read-success, requests-unsafe-write-headers, requests-write-capability-error, requests-write-input-required, requests-write-invalid-parameters, requests-write-is-error, requests-write-missing, requests-write-parameter-headers, requests-write-success, requests-write-unknown-result-type."
+    },
+    {
+      "id": "IFC-047",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: requests-aware-capability-extension, requests-aware-capability-undeclared."
+    },
+    {
+      "id": "IFC-049",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: requests-sign-in-device-code, requests-sign-in-hook-part, requests-sign-in-plain-hook-part, requests-sign-in-plain-url-match, requests-sign-in-polling, requests-sign-in-refusals-before-parts, requests-sign-in-url-match, requests-sign-in-url-relayed."
+    },
+    {
+      "id": "IFC-055",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: setup-review-provider-records, setup-run-v2."
+    },
+    {
+      "id": "IFC-056",
+      "kind": "unbuilt",
+      "reason": "No case cited it before V-03a, and no recorded reason or code `ruleId` shows it built; build it or show it built, and write a case of its `then`."
+    },
+    {
+      "id": "IFC-057",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: s1-whole."
+    },
+    {
+      "id": "IFC-058",
+      "kind": "unbuilt",
+      "reason": "Identity intents carry only materialization requirements; no credential bytes enter this core. The owing order must show credential material never reaches diagnostics, records or public results."
+    },
+    {
+      "id": "IFC-059",
+      "kind": "unbuilt",
+      "reason": "No case cited it before V-03a, and no recorded reason or code `ruleId` shows it built; build it or show it built, and write a case of its `then`."
+    },
+    {
+      "id": "IFC-060",
+      "kind": "uncased",
+      "reason": "No case cited it before V-03a, though code cites it as a `ruleId`; a case of its `then` is owed."
+    }
+  ]
+}

@@ -14,9 +14,9 @@
     "recipe": "empty"
   },
   "files": {
-    "fixture": "../../inventory/e4/fixture.json",
-    "manifest": "../../inventory/e4/manifest.json",
-    "documents": "../../inventory/e4/documents.json"
+    "fixture": "fixture.json",
+    "manifest": "manifest.json",
+    "documents": "documents.json"
   },
   "steps": [
     {

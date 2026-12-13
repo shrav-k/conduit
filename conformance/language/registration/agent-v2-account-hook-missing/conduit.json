@@ -1,9 +1,0 @@
-{
-  "apiVersion": "github.com/shrav-k/conduit/v0",
-  "packages": {
-    "example.org/conformance/codex-no-account-hook": {
-      "version": "0.2.0",
-      "digest": "sha256:296dfbbbdaf6ea8bf5a9137d80b9cdb76d3cdbbac7b062f10dc4afdc1c9991ce"
-    }
-  }
-}

@@ -1,0 +1,29 @@
+{
+  "promises": [
+    {
+      "id": "IMP-008",
+      "kind": "unbuilt",
+      "reason": "No case cited it before V-03a, and no recorded reason or code `ruleId` shows it built; build it or show it built, and write a case of its `then`."
+    },
+    {
+      "id": "OPS-004",
+      "kind": "no-input",
+      "reason": "Unknown endings appear in request/setup cases, but no case claims a complete partial-effect evidence taxonomy. Scripted results cannot establish actual partial effects; qualify them at conduitd's edge."
+    },
+    {
+      "id": "OPS-020",
+      "kind": "unbuilt",
+      "reason": "No case cited it before V-03a, and no recorded reason or code `ruleId` shows it built; build it or show it built, and write a case of its `then`."
+    },
+    {
+      "id": "REV-007",
+      "kind": "unbuilt",
+      "reason": "No case cited it before V-03a, and no recorded reason or code `ruleId` shows it built; build it or show it built, and write a case of its `then`."
+    },
+    {
+      "id": "REV-011",
+      "kind": "unbuilt",
+      "reason": "Public control dispatch remains unfinished and reconciliation no longer checks a revision."
+    }
+  ]
+}

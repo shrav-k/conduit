@@ -1,0 +1,89 @@
+{
+  "promises": [
+    {
+      "id": "SEC-001",
+      "kind": "uncased",
+      "reason": "No case cited it before V-03a, though code cites it as a `ruleId`; a case of its `then` is owed."
+    },
+    {
+      "id": "SEC-002",
+      "kind": "unbuilt",
+      "reason": "No case cited it before V-03a, and no recorded reason or code `ruleId` shows it built; build it or show it built, and write a case of its `then`."
+    },
+    {
+      "id": "SEC-006",
+      "kind": "unbuilt",
+      "reason": "No case cited it before V-03a, and no recorded reason or code `ruleId` shows it built; build it or show it built, and write a case of its `then`."
+    },
+    {
+      "id": "SEC-008",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: root-consumer-onward, root-consumer-open, root-consumer-register, root-consumer-register-onward-invalid, secret-reads-nonroot-optional, secret-reads-nonroot-required."
+    },
+    {
+      "id": "SEC-009",
+      "kind": "unbuilt",
+      "reason": "No case cited it before V-03a, and no recorded reason or code `ruleId` shows it built; build it or show it built, and write a case of its `then`."
+    },
+    {
+      "id": "SEC-010",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: secret-reads-nonroot-optional, secret-reads-pool-run, secret-reads-retire-run, secret-reads-retire-unavailable, secret-reads-rotate-close, secret-reads-setup-filter-isolation, secret-reads-two-conduits."
+    },
+    {
+      "id": "SEC-011",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: secret-reads-pool-run, secret-reads-provider-restart, secret-reads-retire-run, secret-reads-retire-unavailable, secret-reads-setup-filter-isolation."
+    },
+    {
+      "id": "SEC-012",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: secret-reads-nonroot-optional, secret-reads-read-failed, secret-reads-retire-unavailable, secret-reads-rotate-close, secret-reads-two-conduits."
+    },
+    {
+      "id": "SEC-014",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: secret-reads-provider-restart, secret-reads-rotate-close."
+    },
+    {
+      "id": "SEC-015",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: secret-reads-pool-run, secret-reads-read-failed, secret-reads-retire-run."
+    },
+    {
+      "id": "SEC-016",
+      "kind": "uncased",
+      "reason": "No case cited it before V-03a, though code cites it as a `ruleId`; a case of its `then` is owed."
+    },
+    {
+      "id": "SEC-017",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: secret-reads-provider-restart, secret-reads-rotate-close."
+    },
+    {
+      "id": "SEC-018",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: secret-reads-pool-run, secret-reads-read-failed."
+    },
+    {
+      "id": "SEC-019",
+      "kind": "unbuilt",
+      "reason": "No case cited it before V-03a, and no recorded reason or code `ruleId` shows it built; build it or show it built, and write a case of its `then`."
+    },
+    {
+      "id": "SEC-020",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: secret-reads-pool-run."
+    },
+    {
+      "id": "SEC-021",
+      "kind": "unbuilt",
+      "reason": "No case cited it before V-03a, and no recorded reason or code `ruleId` shows it built; build it or show it built, and write a case of its `then`."
+    },
+    {
+      "id": "SEC-025",
+      "kind": "unbuilt",
+      "reason": "No case cited it before V-03a, and no recorded reason or code `ruleId` shows it built; build it or show it built, and write a case of its `then`."
+    }
+  ]
+}

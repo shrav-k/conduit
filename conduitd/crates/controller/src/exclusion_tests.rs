@@ -2,17 +2,17 @@ use super::*;
 use crate::login_resource_tests::{complete, context, invoke, project, run_case, subject};
 
 const CASE: &str =
-    include_str!("../../../../conformance/conventions/requests/turn-exclusion-refused/case.yaml");
+    include_str!("../tests/fixtures/cases/conventions/requests/turn-exclusion-refused/case.yaml");
 const META: &str = "io.github.shrav-k.conduit/";
 const PROJECT: &str = "example.org/conformance/turn-exclusion";
 
 fn exclusion_project() -> packages::Project {
     project(
         include_str!(
-            "../../../../conformance/conventions/requests/turn-exclusion-refused/conduit.json"
+            "../tests/fixtures/cases/conventions/requests/turn-exclusion-refused/conduit.json"
         ),
         include_str!(
-            "../../../../conformance/conventions/requests/turn-exclusion-refused/documents.json"
+            "../tests/fixtures/cases/conventions/requests/turn-exclusion-refused/documents.json"
         ),
     )
 }

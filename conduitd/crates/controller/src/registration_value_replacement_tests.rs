@@ -1,7 +1,7 @@
 use super::*;
 
 const RESOLVED: &str =
-    include_str!("../../../../conformance/language/registration/values-resolved/case.yaml");
+    include_str!("../tests/fixtures/cases/language/registration/values-resolved/case.yaml");
 
 fn fixture(change: impl FnOnce(&mut Vec<Value>, &Context)) -> (State, Context) {
     let c = crate::login_resource_tests::context();
@@ -279,7 +279,7 @@ fn value_replacement_current_template_checks() {
         }
     }
     let case: Value = serde_json::from_str(include_str!(
-        "../../../../conformance/language/registration/replacement-checks/case.yaml"
+        "../tests/fixtures/cases/language/registration/replacement-checks/case.yaml"
     ))
     .unwrap();
     let c = crate::login_resource_tests::context();

@@ -1,3 +1,6 @@
+#[allow(dead_code)]
+#[path = "../src/fixtures.rs"]
+mod fixtures;
 mod run_v2;
 mod runtime_support;
 mod wait_support;
@@ -91,7 +94,7 @@ impl Fixture {
         shell.submit(json!({"kind":"first-start","machine":conduitd::local_machine(BTreeMap::new()).unwrap()}), &MissingExecutor).unwrap();
         let shell = Arc::new(prepare(temp.path(), shell));
         let run_v2_operation = format!("{}#run.v2", shell.context.core_package);
-        let base = repository().join("conformance/conventions/setup/review-relative-provider");
+        let base = fixtures::cases().join("conventions/setup/review-relative-provider");
         let mut documents: Value =
             serde_json::from_slice(&fs::read(base.join("documents.json")).unwrap()).unwrap();
         for doc in documents.as_array_mut().unwrap() {

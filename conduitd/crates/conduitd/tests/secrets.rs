@@ -1,5 +1,8 @@
 //! The controller's own runner reads from the installed file store through a Pool entry.
 mod conduitd_support;
+#[allow(dead_code)]
+#[path = "../src/fixtures.rs"]
+mod fixtures;
 mod package_target;
 mod wait_support;
 
@@ -307,7 +310,7 @@ fn test_endpoint(store: &Path, markers: &[&str]) -> u16 {
 fn project(repository: &Path) -> conduit_controller::packages::Project {
     let spec = conduit_loader::Specification::read(&repository.join("spec")).unwrap();
     boundary::project(
-        &repository.join("conformance/conventions/secret-reads/project"),
+        &fixtures::cases().join("conventions/secret-reads/project"),
         &spec,
     )
     .unwrap()

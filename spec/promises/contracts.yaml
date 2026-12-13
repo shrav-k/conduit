@@ -93,14 +93,17 @@
   when: >-
     A Type contract is read.
   then: >-
-    Its `spec` holds `family`. It may also hold `schema`, the schema of an object's `config`;
-    `offers`, the capabilities its objects offer; `requires`, the operations its objects
-    must have implemented; `implementation`, its default implementations, a map in the form
-    TPL-003 gives for a template; `controls`, a list of selections of its controls;
-    `conditions`, the names of the further conditions it reports; `records`, which holds
-    `inputs` and `outputs`, each true or false, and says whether the records about its objects
-    keep the inputs and the outputs of their operations; and `nodeSelector`, a label selector
-    that the labels of an object's node must match, under MCH-004.
+    Its `spec` holds `family`: `Interface`, `Agent`, `Resource`, `Pool`, `Fleet` or `Machine`.
+    An Agent or Resource Type also states `machine` (CTR-017), a Resource Type `protocols` as
+    CTR-018 says, and a Machine Type `kind` and, where its kind runs Instances, `platforms` and
+    `isolation` (CTR-019). It may also hold `schema`, the schema of an object's `config`;
+    `offers`, the capabilities its objects offer over `mcp`, apart from the provider
+    capabilities (CTR-016); `requires`, the operations its objects must have implemented;
+    `implementation`, its default implementations, a map in the form TPL-003 gives for a
+    template; `controls`, a list of selections of its controls; `conditions`, the names of the
+    further conditions it reports; and `records`, which holds `inputs` and `outputs`, each true
+    or false, and says whether the records about its objects keep the inputs and the outputs of
+    their operations.
   observable: >-
     A Type contract with no `family` is rejected when its package is installed or its project is
     submitted. A type whose default implementation cannot be resolved through its own package's
@@ -113,13 +116,12 @@
     default that `implementation` states for `setup-hook.v1` or `retire-hook.v1`, where
     `requires` does not list that hook, is used by no template, under TPL-004: the type is not
     rejected, and installation or resolving returns a diagnostic, which does not reject, naming
-    the type and the hook. One that states no `nodeSelector`, or an empty one, puts no rule on
-    where its objects are placed. `records` and each of its two members may be left out, and
-    one that is left out is false. What a record holds is REC-002, and what a Type that offers a
+    the type and the hook. `records` and each of its two members may be left out, and one that
+    is left out is false. What a record holds is REC-002, and what a Type that offers a
     provider capability must be is CTR-016. The only Type of family Fleet is the core
     `fleet.v1`, which offers `fleet-management.v1` (FLEET-001); a Type of that family outside
     the core package is rejected.
-    A Type may also state `signIn`, its account pointer, logins and three required hooks
+    A Type may also state `signIn`, its `modelAccount` pointer, logins and three required hooks
     under LGN-001, `toolsDirectory`, the own tools declaration of CTR-014, and
     `guard`, a login's levers and control or an Agent's login Types, under LGN-002.
     Records follow
@@ -342,3 +344,60 @@
     PKG-020 and PKG-030 do, `run.v2` is among them; and wherever a promise or an Operation's
     description names `run.v1` as the call that asks for, starts or gives the inputs of a run,
     as SEC-025, INST-004, INST-010, SEC-018 and `stop.v1` do, a call of `run.v2` is meant too.
+
+- id: CTR-017
+  layer: language
+  level: must
+  when: >-
+    An Agent or Resource Type contract is read.
+  then: >-
+    Its `spec` states `machine`: `none`, or a map of `kinds`, a non-empty list of Machine kinds
+    (CTR-019), none twice, and, where a listed kind runs Instances, optionally `platforms`, a
+    non-empty list of `os/arch` pairs, none twice. A pair is written with the `os` and
+    `architecture` values of the OCI image specification's platform, such as `linux/arm64`.
+    Where it states `platforms`, its package's archive holds the program's executable for each
+    pair (MAN-013); where it states none, one executable serves every platform, such as a script
+    that an interpreter on the Machine runs (MAN-010). A Type that states no `machine`,
+    `machine: {}`, an empty list, a kind or pair twice, or `platforms` where no listed kind runs
+    Instances is rejected when its package is installed or its project is submitted.
+  observable: >-
+    The diagnostic names the Type and the key. With `none`, an object of the Type is placed on
+    no Machine and never runs. With a map, each object names one Machine of a listed kind and,
+    where its Type lists platforms, of a listed platform (MCH-001, MCH-004), and is placed
+    there; it runs there only while it has an Instance, which only an object whose template
+    selects a program (TPL-019) can have, so a folder or a device's API is placed and does not
+    run. Interface, Pool, Fleet and Conduit documents write no `machine` (MCH-003).
+
+- id: CTR-018
+  layer: language
+  level: must
+  when: >-
+    An Agent or Resource Type contract is read.
+  then: >-
+    A Resource Type that offers a capability other than a provider capability (CTR-016) states
+    `protocols`, a non-empty map from each protocol its objects offer to that protocol's facts,
+    `mcp` among them. A protocol is `mcp`, `filesystem`, `git` or `http`. A Resource Type whose
+    `offers` lists only a provider capability, such as `secret.v1`, states no `protocols`; one
+    that offers nothing may state them, and core's `value.v1` states none. An Agent Type states
+    no `protocols`.
+  observable: >-
+    A Type that breaks this, or states an empty map or another protocol, is rejected at install
+    or submission, naming the Type and the key. What a protocol's facts hold is that protocol's
+    own promise.
+
+- id: CTR-019
+  layer: language
+  level: must
+  when: >-
+    A Type contract of the family Machine is read.
+  then: >-
+    Its `spec` states `kind`: `computer`, `container-host`, `vm`, `sandbox`, `printer` or
+    `cloud`. The first four run Instances: a Type of one of them also states `platforms`, the
+    `os/arch` pairs its Machines may have, written as CTR-017 writes them, and `isolation`:
+    `none`, `container` or `vm`. A `printer` or `cloud` Type states neither. A Machine Type
+    states no `machine` and no `protocols`.
+  observable: >-
+    Another kind or `isolation`, or `isolation` or `platforms` missing where required or
+    present where not, is rejected at install or submission, naming the Type and the key. A
+    Machine whose Type states `isolation: none`, and each Instance on it, is native; what each
+    Instance shows is INST-011. What the Machine's provider serves is CTR-016.

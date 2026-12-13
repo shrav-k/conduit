@@ -1,0 +1,72 @@
+{
+  "id": "sectioned-machines-section",
+  "layers": [
+    "language"
+  ],
+  "promises": [
+    "SCT-018",
+    "OBJ-029"
+  ],
+  "title": "A machines member makes a Machine and its template, and a framed Machine takes no arguments",
+  "profile": "first-build",
+  "initial": {
+    "recipe": "empty"
+  },
+  "files": {
+    "authored.json": "authored.json",
+    "framed.json": "framed.json",
+    "framed-arguments.json": "framed-arguments.json"
+  },
+  "steps": [
+    {
+      "input": {
+        "kind": "translate",
+        "files": [
+          "authored.json"
+        ]
+      },
+      "expect": {
+        "accepted": true,
+        "diagnostics": [],
+        "framed": "framed.json",
+        "translations": [
+          {
+            "kind": "Machine",
+            "name": "lab-host",
+            "rule": "SCT-018"
+          },
+          {
+            "kind": "Machine",
+            "name": "lab-host--t",
+            "rule": "SCT-018"
+          }
+        ]
+      }
+    },
+    {
+      "input": {
+        "kind": "load",
+        "files": [
+          "framed-arguments.json"
+        ]
+      },
+      "expect": {
+        "accepted": false,
+        "diagnostics": [
+          {
+            "ruleId": "SUB-005",
+            "locations": [
+              {
+                "logicalLocations": [
+                  {
+                    "fullyQualifiedName": "/arguments"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,114 @@
+{
+  "id": "contracts-machine-keys",
+  "layers": [
+    "language"
+  ],
+  "promises": [
+    "CTR-017",
+    "CTR-018",
+    "CTR-019"
+  ],
+  "title": "Agent and Resource Types state machine, Resource Types protocols, Machine Types kind and isolation",
+  "profile": "first-build",
+  "initial": {
+    "recipe": "empty"
+  },
+  "files": {
+    "manifest": "conduit.json",
+    "accepted-fixture": "accepted-fixture.json",
+    "accepted-documents": "accepted-documents.json",
+    "no-machine-fixture": "no-machine-fixture.json",
+    "no-machine-documents": "no-machine-documents.json",
+    "no-protocols-fixture": "no-protocols-fixture.json",
+    "no-protocols-documents": "no-protocols-documents.json",
+    "printer-isolation-fixture": "printer-isolation-fixture.json",
+    "printer-isolation-documents": "printer-isolation-documents.json"
+  },
+  "steps": [
+    {
+      "input": {
+        "kind": "resolve-project",
+        "file": "accepted-fixture"
+      },
+      "expect": {
+        "reply": {
+          "accepted": true,
+          "diagnostics": []
+        },
+        "records": [],
+        "external_intents": [],
+        "required_promises": [],
+        "stateUnchanged": true
+      }
+    },
+    {
+      "input": {
+        "kind": "resolve-project",
+        "file": "no-machine-fixture"
+      },
+      "expect": {
+        "reply": {
+          "accepted": false,
+          "reason": "invalid",
+          "diagnostics": [
+            {
+              "ruleId": "CTR-017"
+            }
+          ]
+        },
+        "records": [],
+        "external_intents": [],
+        "required_promises": [
+          "CTR-017"
+        ],
+        "stateUnchanged": true
+      }
+    },
+    {
+      "input": {
+        "kind": "resolve-project",
+        "file": "no-protocols-fixture"
+      },
+      "expect": {
+        "reply": {
+          "accepted": false,
+          "reason": "invalid",
+          "diagnostics": [
+            {
+              "ruleId": "CTR-018"
+            }
+          ]
+        },
+        "records": [],
+        "external_intents": [],
+        "required_promises": [
+          "CTR-018"
+        ],
+        "stateUnchanged": true
+      }
+    },
+    {
+      "input": {
+        "kind": "resolve-project",
+        "file": "printer-isolation-fixture"
+      },
+      "expect": {
+        "reply": {
+          "accepted": false,
+          "reason": "invalid",
+          "diagnostics": [
+            {
+              "ruleId": "CTR-019"
+            }
+          ]
+        },
+        "records": [],
+        "external_intents": [],
+        "required_promises": [
+          "CTR-019"
+        ],
+        "stateUnchanged": true
+      }
+    }
+  ]
+}

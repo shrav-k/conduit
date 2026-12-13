@@ -30,6 +30,15 @@
       ]
     },
     {
+      "id": "contracts-machine-keys",
+      "case": "language/contracts/machine-keys/case.yaml",
+      "promises": [
+        "CTR-017",
+        "CTR-018",
+        "CTR-019"
+      ]
+    },
+    {
       "id": "contracts-secret-store-control",
       "case": "language/contracts/secret-store-control/case.yaml",
       "promises": [

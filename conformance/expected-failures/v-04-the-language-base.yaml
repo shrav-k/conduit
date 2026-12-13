@@ -1,0 +1,12 @@
+{
+  "cases": [
+    {
+      "id": "contracts-machine-keys",
+      "reason": "CTR-017, CTR-018, CTR-019: the build reads no machine or protocols key on a Type and has no Machine Type; V-12 makes it pass and removes this entry"
+    },
+    {
+      "id": "sectioned-machines-section",
+      "reason": "OBJ-029, SCT-018: the build has no Machine document or machines section; V-13 makes it pass and removes this entry"
+    }
+  ]
+}

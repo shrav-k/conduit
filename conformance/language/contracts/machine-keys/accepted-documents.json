@@ -1,0 +1,79 @@
+[
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Type",
+    "metadata": {
+      "name": "worker.v1"
+    },
+    "spec": {
+      "family": "Agent",
+      "machine": {
+        "kinds": [
+          "container-host",
+          "computer"
+        ],
+        "platforms": [
+          "linux/arm64"
+        ]
+      }
+    }
+  },
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Type",
+    "metadata": {
+      "name": "note.v1"
+    },
+    "spec": {
+      "family": "Resource",
+      "machine": "none"
+    }
+  },
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Type",
+    "metadata": {
+      "name": "folder.v1"
+    },
+    "spec": {
+      "family": "Resource",
+      "machine": {
+        "kinds": [
+          "computer"
+        ],
+        "platforms": [
+          "linux/arm64"
+        ]
+      },
+      "protocols": {
+        "filesystem": {}
+      }
+    }
+  },
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Type",
+    "metadata": {
+      "name": "lab-containers.v1"
+    },
+    "spec": {
+      "family": "Machine",
+      "kind": "container-host",
+      "platforms": [
+        "linux/arm64"
+      ],
+      "isolation": "container"
+    }
+  },
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Type",
+    "metadata": {
+      "name": "lab-printer.v1"
+    },
+    "spec": {
+      "family": "Machine",
+      "kind": "printer"
+    }
+  }
+]

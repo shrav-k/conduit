@@ -131,11 +131,6 @@
       "reason": "S1 uses one package release. A different-release consumer/target open pair has no vector; add it before claiming release-skew conformance."
     },
     {
-      "id": "NAM-025",
-      "kind": "not-observable",
-      "reason": "This is a should recommendation for package authors, not a core acceptance verdict. NAM-024 has separate install vectors."
-    },
-    {
       "id": "NAM-026",
       "kind": "uncased",
       "reason": "Its cases were retired by V-03a: access-capability-skew."

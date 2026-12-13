@@ -2,6 +2,7 @@
 """Run the local merge gates for what the branch changes, without fetching anything."""
 
 import argparse
+import copy
 import errno
 from contextlib import ExitStack, nullcontext
 from dataclasses import dataclass
@@ -308,6 +309,7 @@ def decode_rust_string(text, match, source):
 
 
 def rust_string_literals(text, source):
+    """Yield decoded literals and their source spans, excluding comments and characters."""
     offset = 0
     while match := RUST_SOURCE_TOKEN.search(text, offset):
         offset = match.end()
@@ -321,9 +323,9 @@ def rust_string_literals(text, source):
             else:
                 return
         elif match['raw'] is not None:
-            yield match['raw']
+            yield match['raw'], match.start(), match.end()
         elif match['string'] is not None:
-            yield decode_rust_string(text, match, source)
+            yield decode_rust_string(text, match, source), match.start(), match.end()
 
 
 def expanded_reads(member, dependencies):
@@ -357,12 +359,15 @@ def source_reads(root, member, sources):
             if isinstance(error, FileNotFoundError) and not os.path.lexists(source_path):
                 continue  # The coordinator has not staged this source's deletion yet.
             raise DiscoveryError(f'could not read conduitd source: {source}') from None
-        literals = set(rust_string_literals(text, source))
+        spanned_literals = list(rust_string_literals(text, source))
+        literals = {literal for literal, _, _ in spanned_literals}
         if 'packages' in literals:
             reads.update('packages/' + name + '/' for name in package_names & literals)
-        for area in ('spec', 'conformance', 'docs'):
-            if area in literals and re.search(r'\.join\(\s*"' + area + r'"\s*\)', text):
-                reads.add(area + '/')
+        for literal, start, end in spanned_literals:
+            if (literal in ('spec', 'conformance', 'docs')
+                    and re.search(r'\.join\s*\(\s*$', text[:start])
+                    and re.match(r'\s*,?\s*\)', text[end:])):
+                reads.add(literal + '/')
         for literal in literals:
             parts = literal.split('/')
             for index, area in enumerate(parts[:-1]):
@@ -1119,10 +1124,10 @@ def memory_sample(machine=None):
     sample = dict(total_bytes=None, available_bytes=None, swap_used_bytes=None)
     if sys.platform == 'darwin':
         machine = machine or Machine({'PATH': os.defpath})
-        status, output = machine.query(['sysctl', '-n', 'hw.memsize'])
+        status, output = machine.query(['/usr/sbin/sysctl', '-n', 'hw.memsize'])
         if status == 0 and output.strip().isdigit():
             sample['total_bytes'] = int(output.strip())
-        status, output = machine.query(['vm_stat'])
+        status, output = machine.query(['/usr/bin/vm_stat'])
         if status == 0:
             text = output.decode('utf-8', errors='replace')
             page = re.search(r'page size of ([0-9]+) bytes', text)
@@ -1130,7 +1135,7 @@ def memory_sample(machine=None):
                       for name in ('free', 'inactive', 'speculative')]
             if page and all(counts):
                 sample['available_bytes'] = int(page[1]) * sum(int(count[1]) for count in counts)
-        status, output = machine.query(['sysctl', '-n', 'vm.swapusage'])
+        status, output = machine.query(['/usr/sbin/sysctl', '-n', 'vm.swapusage'])
         if status == 0:
             used = re.search(rb'used\s*=\s*([0-9.]+)([KMGT]?)', output)
             if used:
@@ -1154,14 +1159,21 @@ def show_memory(sample, when):
           f'swap used {sample["swap_used_bytes"]} bytes; None means unavailable.')
 
 
-def keep_nextest_report(root, row, target, log):
+def keep_nextest_report(root, row, target, log, redact=redact_output):
     source = target / 'nextest' / 'gate' / 'junit.xml'
     destination = log.with_suffix('.junit.xml')
     try:
-        shutil.copyfile(source, destination)
+        report = ET.parse(source).getroot()
+        persisted = copy.deepcopy(report)
+        for element in persisted.iter():
+            element.attrib.update((key, redact(value)) for key, value in element.attrib.items())
+            if element.text is not None:
+                element.text = redact(element.text)
+            if element.tail is not None:
+                element.tail = redact(element.tail)
+        ET.ElementTree(persisted).write(destination, encoding='utf-8', xml_declaration=True)
         row['junit'] = destination.relative_to(root).as_posix()
-        report = ET.parse(destination).getroot()
-        cases = [(suite.get('name', '') + '::' + case.attrib['name'], case)
+        cases = [(redact(suite.get('name', '') + '::' + case.attrib['name']), case)
                  for suite in report.iter('testsuite') for case in suite.findall('testcase')]
         failed = sum(case.find('failure') is not None or case.find('error') is not None
                      for _, case in cases)
@@ -1501,14 +1513,17 @@ def run_gate(root, argv, run, machine, cleanup):
                 output = check(position, None)
         finish(row, output, suffix=suffix)
 
+    def redact_row_output(text):
+        if target_cache is not None:
+            text = text.replace(str(target_cache), '<target-cache>')
+        return redact_output(text, private_names)
+
     def execute(args, log, minutes, env=None, display=None, directory='.', raw_output=None,
                 name=None, cancel=None, on_launch=None, silence=None):
         def redact(text):
             if raw_output is not None:
                 raw_output.append(text)
-            if target_cache is not None:
-                text = text.replace(str(target_cache), '<target-cache>')
-            return redact_output(text, private_names)
+            return redact_row_output(text)
 
         with output_lock:
             print(redact_output(f'running {name or current}: {display or command_text(args)}',
@@ -2065,7 +2080,7 @@ def run_gate(root, argv, run, machine, cleanup):
                     output = result_row(row, result, log, clock, ROW_LIMIT_MINUTES,
                                         silence_minutes=silence_minutes)
                     if nextest:
-                        keep_nextest_report(root, row, report_target, log)
+                        keep_nextest_report(root, row, report_target, log, redact_row_output)
                     return output
 
                 dispatch(row, check, is_test=cargo_test or nextest)

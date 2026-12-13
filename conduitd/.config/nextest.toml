@@ -6,8 +6,8 @@ nextest-version = "0.9.140"
 max-threads = 1
 
 # Programs that pack package archives into each package's dist folder in the source tree. Each
-# test is its own process, so two packers of one package could read half an archive. V-37f
-# builds the archives once per run, outside the tree, and these groups go.
+# test is its own process, so one test can read an archive that another test's packer is still
+# rewriting. These groups go once the archives are built outside the tree.
 [test-groups.archives-agents]
 max-threads = 1
 

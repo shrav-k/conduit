@@ -155,10 +155,17 @@ rustup installs on first use. Run the commands from this directory, so that the 
 
 ```sh
 cargo test --release
-CONDUIT_VECTOR_THREADS=4 cargo nextest run --release
 cargo clippy --all-targets -- -D warnings
 cargo fmt --check
 cargo run --release -p conduit-conformance
+```
+
+As an alternative to `cargo test --release`, the following command runs the same tests with
+cargo-nextest at the version [.config/nextest.toml](.config/nextest.toml) pins. Rustup does not
+install cargo-nextest:
+
+```sh
+CONDUIT_VECTOR_THREADS=4 cargo nextest run --release
 ```
 
 nextest counts the vector tests as four slots; without `CONDUIT_VECTOR_THREADS=4`, the

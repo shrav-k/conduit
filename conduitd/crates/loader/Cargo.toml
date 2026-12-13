@@ -19,6 +19,6 @@ serde_json = { version = "1", features = ["raw_value"] }
 tempfile = "3"
 
 [package.metadata.conduit]
-# Paths outside this crate that its build or tests read. The merge gate runs this crate's
-# tests, and its dependents', when one of them changes.
+# Paths from the repository root, outside this crate, that its build or tests read. The merge
+# gate runs this crate's tests, and its dependents', when one of them changes.
 reads = ["spec/", "conduitd/examples/"]

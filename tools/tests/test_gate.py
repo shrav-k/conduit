@@ -77,7 +77,7 @@ class FakeRunner:
                 0, json.dumps(dict(packages=packages, workspace_members=[member.name for member in self.members]))))
         elif args[1:] == ['nextest', '--version']:
             result = self.responses.get('nextest-version', gate.CommandResult(
-                0, 'cargo-nextest 0.9.140 (fixture)\n'))
+                0, f'cargo-nextest {gate.read_nextest_profile(REPOSITORY)[0]} (fixture)\n'))
         elif args[-1] == 'version':
             result = self.responses.get('version', gate.CommandResult(0, self.version))
         elif args[-1] == '-vV':
@@ -282,17 +282,19 @@ class ConduitdPathTests(unittest.TestCase):
         cls.directories, cls.dependencies, cls.members = gate.discover_rust(
             REPOSITORY, gate.rust_manifests(REPOSITORY), query)
     def test_declared_reads_agree_with_the_sources(self):
+        def check(root, member, sources, dependencies):
+            reads = gate.source_reads(root, member, sources)
+            expanded = gate.expanded_reads(member, dependencies)
+            for path in reads:
+                self.assertTrue(any(gate.selects_path(path, read) for read in expanded),
+                                f'{member.name}: undeclared read {path}')
+            for declared in member.reads:
+                self.assertTrue(any(gate.selects_path(path, declared) for path in reads),
+                                f'{member.name}: unused reads entry {declared}')
+
         for member in self.members:
-            reads = gate.source_reads(REPOSITORY, member, self.sources)
-            expanded = gate.expanded_reads(member, self.dependencies)
             with self.subTest(member=member.name):
-                self.assertTrue(reads, 'the member must have observable external reads')
-                for path in reads:
-                    self.assertTrue(any(gate.selects_path(path, read) for read in expanded),
-                                    f'{member.name}: undeclared read {path}')
-                for declared in member.reads:
-                    self.assertTrue(any(gate.selects_path(path, declared) for path in reads),
-                                    f'{member.name}: unused reads entry {declared}')
+                check(REPOSITORY, member, self.sources, self.dependencies)
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             source = 'conduitd/member/tests/path_literals.rs'
@@ -324,6 +326,27 @@ fn read(root: &std::path::Path) {
                 'conformance/', 'conformance/fixtures/s1/packages/filesystem/', 'docs/',
                 'packages/concat-read/', 'packages/format-read/data.txt', 'packages/joined-read/',
                 'packages/relative-read/', 'spec/'))
+            for expression, expected in (
+                ('root.join("docs")', 'docs/'),
+                ('root.join(r"docs")', 'docs/'),
+                ('root.join(r#"spec"#)', 'spec/'),
+                (r'root.join("do\u{63}s")', 'docs/'),
+                (r'root.join("do\x63s")', 'docs/'),
+                ('root.join ("docs")', 'docs/'),
+                ('root.join (r##"conformance"##,)', 'conformance/'),
+            ):
+                with self.subTest(expression=expression):
+                    (root / source).write_text('fn read(root: &std::path::Path) { let _ = '
+                                               + expression + '; }')
+                    self.assertEqual(gate.source_reads(root, member, [source]), (expected,))
+                    check(root, replace(member, reads=(expected,)), [source], {})
+                    with self.assertRaisesRegex(AssertionError, 'undeclared read'):
+                        check(root, member, [source], {})
+            (root / source).write_text('pub fn answer() -> u32 { 42 }\n')
+            self.assertEqual(gate.source_reads(root, member, [source]), ())
+            check(root, member, [source], {})  # A self-contained member may declare reads = [].
+            with self.assertRaisesRegex(AssertionError, 'unused reads entry'):
+                check(root, replace(member, reads=('docs/',)), [source], {})
             (root / source).unlink()
             self.assertEqual(gate.source_reads(root, member, [source]), ())
             (root / source).symlink_to('missing.rs')
@@ -338,6 +361,7 @@ fn read(root: &std::path::Path) {
 
 class NextestConfigurationTests(unittest.TestCase):
     def test_gate_profile_serializes_tests_in_a_std_only_workspace(self):
+        pinned, _ = gate.read_nextest_profile(REPOSITORY)
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             environment, _, _ = gate.scrub_environment()
@@ -348,9 +372,9 @@ class NextestConfigurationTests(unittest.TestCase):
                 version = subprocess.run(['cargo', 'nextest', '--version'], cwd=root,
                                          env=environment, text=True, capture_output=True, timeout=20)
             except FileNotFoundError:
-                self.skipTest('cargo-nextest 0.9.140 is unavailable')
-            if version.returncode or version.stdout.split()[:2] != ['cargo-nextest', '0.9.140']:
-                self.skipTest('cargo-nextest 0.9.140 is unavailable')
+                self.skipTest(f'cargo-nextest {pinned} is unavailable')
+            if version.returncode or version.stdout.split()[:2] != ['cargo-nextest', pinned]:
+                self.skipTest(f'cargo-nextest {pinned} is unavailable')
 
             packages = {
                 'conduit-shell': {
@@ -434,9 +458,25 @@ class MemoryTests(unittest.TestCase):
         with mock.patch.object(gate.sys, 'platform', 'darwin'):
             self.assertEqual(gate.memory_sample(machine), dict(
                 total_bytes=34359738368, available_bytes=33 * 16384, swap_used_bytes=13107200))
+            self.assertEqual(machine.query.call_args_list, [
+                mock.call(['/usr/sbin/sysctl', '-n', 'hw.memsize']),
+                mock.call(['/usr/bin/vm_stat']),
+                mock.call(['/usr/sbin/sysctl', '-n', 'vm.swapusage']),
+            ])
             machine.query.side_effect = [(1, b''), (1, b''), (1, b'')]
             self.assertEqual(gate.memory_sample(machine), dict(
                 total_bytes=None, available_bytes=None, swap_used_bytes=None))
+
+    @unittest.skipUnless(sys.platform == 'darwin', 'macOS command lookup')
+    def test_macos_memory_finds_installed_tools_with_the_default_path(self):
+        machine = mock.Mock()
+        machine.query.return_value = (1, b'')
+        gate.memory_sample(machine)
+        for call in machine.query.call_args_list:
+            command = call.args[0][0]
+            with self.subTest(command=command):
+                self.assertTrue(Path(command).is_absolute())
+                self.assertEqual(shutil.which(command, path=os.defpath), command)
 
     def test_linux_memory_and_missing_sources(self):
         with mock.patch.object(gate.sys, 'platform', 'linux'), \
@@ -2129,10 +2169,12 @@ class GateTests(unittest.TestCase):
 
     def test_conduitd_runner_fails_closed_on_wrong_or_failed_version(self):
         options = self.nextest_fixture()
+        pinned, _ = gate.read_nextest_profile(REPOSITORY)
+        wrong = '0.0.0' if pinned != '0.0.0' else '0.0.1'
         for probe, detail in (
             (gate.CommandResult(18, 'version command failed\n'), 'exit 18'),
             (gate.CommandResult(0, 'not a version\n'), 'unreadable version'),
-            (gate.CommandResult(0, 'cargo-nextest 0.9.141 (fixture)\n'), 'found 0.9.141'),
+            (gate.CommandResult(0, f'cargo-nextest {wrong} (fixture)\n'), f'found {wrong}'),
         ):
             with self.subTest(detail=detail):
                 self.fake.calls.clear()
@@ -2140,13 +2182,13 @@ class GateTests(unittest.TestCase):
                 self.assertEqual(self.invoke(*options)[0], 1)
                 self.assertEqual(self.row('conduitd test')['result'], 'FAIL')
                 self.assertEqual(self.row('conduitd test')['why'],
-                                 f'cargo nextest --version: {detail}, pinned 0.9.140')
+                                 f'cargo nextest --version: {detail}, pinned {pinned}')
                 attempts = [call['args'][2:] for call in self.fake.calls if call['args'][1] == 'nextest']
                 self.assertEqual(attempts, [['--version']])
 
     def test_conduitd_runner_checks_the_version_before_private_name_redaction(self):
         options = self.nextest_fixture()
-        overlap = 'est 0.9'
+        overlap = 'est ' + gate.read_nextest_profile(REPOSITORY)[0]
         names = self.names_file(overlap)
         probe_logs = []
 
@@ -2159,7 +2201,7 @@ class GateTests(unittest.TestCase):
         row = self.row('conduitd test')
         self.assertEqual(code, 0, row['why'])
         self.assertEqual(row['result'], 'PASS')
-        self.assertEqual(probe_logs, ['cargo-next[redacted].140 (fixture)\n'])
+        self.assertEqual(probe_logs, ['cargo-next[redacted] (fixture)\n'])
         self.assert_private(output + error + self.record_path().read_text() + self.logs(), overlap)
 
     def test_conduitd_runner_scrubs_nextest_variables(self):
@@ -2240,8 +2282,57 @@ class GateTests(unittest.TestCase):
                 self.assertEqual(row['slowest'][0], dict(test='fixture::binary::test-25', seconds=0.25))
                 self.assertEqual(row['slowest'][-1]['test'], 'fixture::binary::test-06')
                 self.assertEqual(row['junit'], row['log'].removesuffix('.log') + '.junit.xml')
-                self.assertEqual((self.root / row['junit']).read_text(), fixture)
+                self.assertEqual(gate.ET.tostring(gate.ET.parse(self.root / row['junit']).getroot()),
+                                 gate.ET.tostring(gate.ET.fromstring(fixture)))
                 self.assertIsNone(row['partial'])
+
+    def test_nextest_report_redacts_xml_and_record_strings_like_row_logs(self):
+        private = 'planted-person&place'
+        names = self.names_file(private)
+        cache = self.parent / 'planted-cache'
+        message = f'failure at {cache}/conduitd for {private.upper()}'
+        self.fake.responses['nextest'] = gate.CommandResult(100,
+            message + '\nSummary [1s] 1 test run: 0 passed, 1 failed\n')
+
+        def report(call):
+            if call['args'][1:3] == ['nextest', 'run']:
+                document = gate.ET.Element('testsuites', time='1')
+                suite = gate.ET.SubElement(document, 'testsuite', name=private)
+                case = gate.ET.SubElement(suite, 'testcase', name=private.upper(),
+                                          classname=private, file=str(cache / 'fixture.rs'), time='1')
+                failure = gate.ET.SubElement(case, 'failure', message=message)
+                failure.text = message
+                failure.tail = message
+                gate.ET.SubElement(case, 'system-out').text = message
+                destination = cache / 'conduitd/nextest/gate/junit.xml'
+                destination.parent.mkdir(parents=True, exist_ok=True)
+                gate.ET.ElementTree(document).write(destination, encoding='utf-8')
+
+        self.fake.inspect = report
+        code, output, error = self.invoke('--all', '--target-cache', str(cache),
+                                          '--private-names-file', str(names))
+        self.assertEqual(code, 1)
+        row = self.row('conduitd test')
+        persisted = self.root / row['junit']
+        self.assert_private(output + error + self.record_path().read_text() + self.logs()
+                            + persisted.read_text(), private, private.upper())
+        self.assertNotIn(str(cache), json.dumps(row) + (self.root / row['log']).read_text()
+                         + persisted.read_text())
+        document = gate.ET.parse(persisted).getroot()
+        case = document.find('testsuite/testcase')
+        redacted = 'failure at <target-cache>/conduitd for [redacted]'
+        self.assertEqual(document.find('testsuite').get('name'), '[redacted]')
+        self.assertEqual(case.get('name'), '[redacted]')
+        self.assertEqual(case.get('classname'), '[redacted]')
+        self.assertEqual(case.get('file'), '<target-cache>/fixture.rs')
+        self.assertEqual(case.find('failure').get('message'), redacted)
+        self.assertEqual(case.find('failure').text, redacted)
+        self.assertEqual(case.find('failure').tail, redacted)
+        self.assertEqual(case.find('system-out').text, redacted)
+        self.assertIn(redacted, (self.root / row['log']).read_text())
+        self.assertEqual(row['slowest'], [dict(test='[redacted]::[redacted]', seconds=1)])
+        self.assertEqual(row['tests'], dict(run=1, passed=0, failed=1, skipped=0))
+        self.assertIsNone(row['partial'])
 
     def test_missing_nextest_report_keeps_result_and_cannot_use_stale_times(self):
         stale = self.write('conduitd/target/nextest/gate/junit.xml', '<testsuites time="999"/>')

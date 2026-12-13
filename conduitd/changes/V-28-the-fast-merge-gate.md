@@ -1,4 +1,4 @@
 - Removed: the `plan` and `apply` commands, the `plan` module, its test programs and the fixtures only they read; plan and apply return as an Interface package after the switch (D-32), and the tag `pre-v0-reset` keeps them (D-49).
-- Changed: an unknown command is refused as unknown before its arguments are read, so `conduit plan ./project` names the command rather than the argument (D-06).
-- Changed: the merge gate runs these tests under cargo-nextest with `.config/nextest.toml`'s `gate` profile, choosing them by the crates a change reaches (D-60).
-- Added: each crate's manifest declares the paths outside it that it reads, under `[package.metadata.conduit] reads` (D-60).
+- Changed: an unknown command is refused as unknown before its arguments are read, so `conduit frobnicate ./x` names the command rather than `./x` (D-06).
+- Changed: the merge gate runs `conduitd`'s tests under cargo-nextest with `.config/nextest.toml`'s `gate` profile, choosing them by the crates a change reaches (D-11, D-60; choosing by crate narrows D-58, default).
+- Added: each crate's manifest declares the paths outside it that it reads, under `[package.metadata.conduit] reads` (D-60; default).

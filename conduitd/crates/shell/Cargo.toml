@@ -49,6 +49,6 @@ tempfile = "3"
 differential = ["conduit-core/differential"]
 
 [package.metadata.conduit]
-# Paths outside this crate that its build or tests read. The merge gate runs this crate's
-# tests, and its dependents', when one of them changes.
+# Paths from the repository root, outside this crate, that its build or tests read. The merge
+# gate runs this crate's tests, and its dependents', when one of them changes.
 reads = ["spec/", "conformance/", "conduitd/examples/", "packages/agent-claude-code/", "packages/agent-codex/", "packages/github/", "packages/linear/", "packages/provider-file/", "packages/tracker/"]

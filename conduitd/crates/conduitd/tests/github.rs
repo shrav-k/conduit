@@ -220,7 +220,7 @@ fn project(directory: &Path, marker_file: &Path, file: &str, github: &str) {
     fs::create_dir(directory).unwrap();
     fs::write(directory.join("conduit.yaml"),json!({
         "apiVersion":API,"address":"example.org/tests/github",
-        "packages":{FILE:{"version":"0.1.0","digest":file},GITHUB:{"version":"0.2.0","digest":github}}
+        "packages":{FILE:{"version":"0.1.0","digest":file},GITHUB:{"version":"0.1.0","digest":github}}
     }).to_string()).unwrap();
     let reader = |name, template, target: Value| {
         doc(

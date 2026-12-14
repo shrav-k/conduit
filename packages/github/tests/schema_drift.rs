@@ -109,6 +109,7 @@ fn package_documents_validate_against_spec() {
 #[test]
 fn repository_exports_and_tools_match_the_contracts() {
     use conduit_github::{ADDRESS, BINARY, OPERATIONS, TOKEN_VARIABLE, output_schema};
+    use std::collections::BTreeSet;
     let here = Path::new(env!("CARGO_MANIFEST_DIR"));
     let manifest = documents(&here.join("conduit.yaml")).remove(0);
     let contracts = documents(&here.join("contracts.yaml"));
@@ -125,12 +126,29 @@ fn repository_exports_and_tools_match_the_contracts() {
         .collect();
     assert_eq!(manifest["address"], ADDRESS);
     assert_eq!(manifest["exports"], json!(exports));
-    let front = &manifest["implementations"]["front"];
-    assert_eq!(front["command"], json!([format!("bin/{BINARY}")]));
-    assert_eq!(front["implements"], json!(operations));
-    assert_eq!(front["environment"], json!({TOKEN_VARIABLE:"/token"}));
-    assert!(front.get("plain").is_none() && front.get("supports").is_none());
+    let items = manifest["implementations"].as_object().unwrap();
+    assert_eq!(
+        items.keys().map(String::as_str).collect::<BTreeSet<_>>(),
+        BTreeSet::from(["reader", "writer"])
+    );
+    assert_eq!(
+        items["reader"],
+        json!({
+            "implements": operations,
+            "command": [format!("bin/{BINARY}")],
+            "environment": {TOKEN_VARIABLE: "/token"}
+        })
+    );
     let repository = &named("repository.v1")["spec"];
+    assert_eq!(
+        repository["implementation"],
+        json!({
+            "#issue.read.v1": "#reader",
+            "#issue.list.v1": "#reader",
+            "#pull-request.read.v1": "#reader",
+            "#pull-request.list.v1": "#reader"
+        })
+    );
     assert_eq!(repository["family"], "Resource");
     assert_eq!(repository["offers"], json!(["#repository-reading.v1"]));
     assert_eq!(
@@ -157,10 +175,6 @@ fn repository_exports_and_tools_match_the_contracts() {
     );
     for op in OPERATIONS {
         let contract = &named(op.name)["spec"];
-        assert_eq!(
-            repository["implementation"][format!("#{}", op.name)],
-            "#front"
-        );
         assert_eq!(contract["inputSchema"], op.input_schema());
         assert_eq!(contract["outputSchema"], output_schema());
         assert_eq!(contract["idempotentHint"], true);
@@ -184,7 +198,8 @@ async fn pull_request_exports_and_tools_match_the_contracts() {
             .find(|d| d["metadata"]["name"] == name)
             .unwrap_or_else(|| panic!("missing export {name}"))
     };
-    assert_eq!(manifest["version"], "0.2.0");
+    assert_eq!(manifest["version"], "0.1.0");
+    assert_eq!(manifest["version"], env!("CARGO_PKG_VERSION"));
     assert_eq!(manifest["address"], ADDRESS);
     let names = json!(["#pull-request.create.v1", "#pull-request.merge.v1"]);
     assert_eq!(

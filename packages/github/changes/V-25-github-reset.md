@@ -1,0 +1,1 @@
+- Changed: the github package starts again at 0.1.0 and names its read implementation `reader` beside `writer` (D-09, D-07).

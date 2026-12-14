@@ -1,6 +1,6 @@
 apiVersion: github.com/shrav-k/conduit/v0
 address: example.org/conduit/github
-version: 0.2.0
+version: 0.1.0
 exports:
   - repository.v1
   - repository-reading.v1
@@ -15,7 +15,7 @@ exports:
   - pull-request.merge.v1
   - write
 implementations:
-  front:
+  reader:
     implements: ['#issue.read.v1', '#issue.list.v1', '#pull-request.read.v1', '#pull-request.list.v1']
     command: [bin/conduit-github]
     environment:

@@ -234,10 +234,6 @@ fn inspected_item(item: &Value) -> Value {
             mask_input_list(transport, "headers");
         }
     }
-    if let Some(remote) = item.get_mut("remote") {
-        mask_input_list(remote, "headers");
-        mask_variables(remote);
-    }
     item
 }
 
@@ -291,22 +287,11 @@ fn inspection_masks_only_marked_input_literals() {
             "environmentVariables":[header,{"name":"WITHOUT_LITERAL","isSecret":true}]
         }})
     };
-    let remote = |value: &str, default: &str| {
-        let mut header = marked(value, default);
-        header["name"] = json!("X-Example");
-        header["variables"]["nested"] = marked(value, default);
-        json!({"implements":["#other.v1"],"remote":{
-            "type":"streamable-http","url":"https://example.org/mcp",
-            "headers":[header], "variables":{"nested":marked(value, default)}
-        }})
-    };
     let command = json!({"implements":["#command.v1"],"command":["example","public argument"]});
     let object = json!({"kind":"Resource","held":{"contexts":{"project":{"address":"example.org/demo"}}},
     "resolved_implementations":{
         "example.org/demo#read.v1":{"selection":"example.org/demo#reader","scope":"project",
             "item":package("sample value", "sample default")},
-        "example.org/demo#other.v1":{"selection":"example.org/demo#other","scope":"project",
-            "item":remote("sample value", "sample default")},
         "example.org/demo#command.v1":{"selection":"example.org/demo#command","scope":"project",
             "item":command}
     }});
@@ -316,10 +301,6 @@ fn inspection_masks_only_marked_input_literals() {
     assert!(
         inspection["example.org/demo#read.v1"]["item"] == package(marker, marker),
         "inspection must mask marked Package input literals and preserve the rest of the item"
-    );
-    assert!(
-        inspection["example.org/demo#other.v1"]["item"] == remote(marker, marker),
-        "inspection must mask marked Remote input literals and preserve the rest of the item"
     );
     assert_eq!(inspection["example.org/demo#command.v1"]["item"], command);
 }
@@ -2125,7 +2106,7 @@ fn resolve_object(
         }
         o["config"] = refs.schema(&th, schema, schema, &config, entry_pool, !trusted, 0)?;
         if kind == "Agent"
-            && let Some(place) = ty["spec"]["loginResource"].get("place")
+            && let Some(place) = ty["spec"]["login"].get("place")
         {
             o["login_resource_place"] = place.clone();
         }
@@ -3399,7 +3380,8 @@ pub(crate) fn prepare(
     if diagnostics.iter().any(|d| d["ruleId"] == "SUB-004") {
         return reject(t, diagnostics, evidence, request, context);
     }
-    let catalog = Catalog::new(builtin.clone(), snapshots.clone(), &context.core_package)?;
+    let catalog = Catalog::new(builtin.clone(), snapshots.clone(), &context.core_package)?
+        .with_installed_packages(&t.state.installed_packages);
     let resolution = catalog.resolve(&project)?;
     t.decisions.extend(resolution.decisions);
     if resolution.reply["accepted"] != true {
@@ -3951,7 +3933,7 @@ fn reject_with_client_conflicts(
         .map(|d| d.rule.as_str())
         .collect::<BTreeSet<_>>();
     if !client_conflicts.is_empty() {
-        promises.insert("LGN-001");
+        promises.insert("LGN-012");
     }
     promises.extend([
         "SUB-001",
@@ -3970,7 +3952,7 @@ fn reject_with_client_conflicts(
         .iter()
         .find(|d| d["level"] == "error" && (!invalid || invalid_registration_fault(d)))
         .map(|d| d.rule.as_str())
-        .or_else(|| (!client_conflicts.is_empty()).then_some("LGN-001"))
+        .or_else(|| (!client_conflicts.is_empty()).then_some("LGN-012"))
         .ok_or("registration rejection lacks a deciding rule")?;
     end_request(
         t,

@@ -8,7 +8,7 @@
     "IFC-012",
     "SEC-007"
   ],
-  "title": "e05-secret-omitted; established snapshots",
+  "title": "Secret reads remain controller-only; no consumer tool is presented",
   "profile": "first-build",
   "initial": {
     "recipe": "empty"

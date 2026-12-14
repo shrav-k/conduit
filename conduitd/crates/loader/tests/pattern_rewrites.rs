@@ -43,11 +43,6 @@ fn every_rewritten_pattern_keeps_its_verdict() {
             "/properties/transport/anyOf/1/properties/url",
             r###"^https?://[^\s]+$"###,
         ),
-        (
-            "server-remote.v1",
-            "/properties/url",
-            r###"^https?://[^\s]+$"###,
-        ),
     ];
 
     fn strings(node: &Node, out: &mut Vec<String>) {

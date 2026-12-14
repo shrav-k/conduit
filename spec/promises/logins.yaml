@@ -5,10 +5,10 @@
 # Standing: draft specification; see spec/README.md for status and coverage.
 # Standards: OAuth 2.0 device authorization (RFC 8628) and redirect URIs; the Model Context
 # Protocol's URL-mode elicitation.
-# Open issues: LGN-001 and LGN-013 describe v0's keys. Until the build changes, it reads
-# `loginResource`, not the login Conduit, and names LGN-001 for the client-ID check. PND-013,
-# PND-014 and PND-018 describe the build until their code is deleted. LGN-004's and LGN-014's
-# sign-in hook runs in an Instance of the login, which neither INST-001 nor INST-012 starts yet.
+# Open issues: LGN-001 and LGN-013 describe v0's keys. Until V-17b the build reads `login`
+# as `{place}` instead of the name of a login Conduit. PND-013, PND-014 and PND-018 describe
+# the build until their code is deleted. LGN-004's and LGN-014's sign-in hook runs in an
+# Instance of the login, which neither INST-001 nor INST-012 starts yet.
 # LGN-011 no longer holds back a runtime provider's retirement while an object names it;
 # PRV-006 still cites it for that, and the build keeps that rule until runtime providers go.
 # ACC-033's row (16), ACC-056's row for LGN-004 and ACC-058's row for `sign-in` in

@@ -319,6 +319,7 @@ in steps of a twelfth of a day [estimate]:
 (#676, `fdfa9bb4`); V-03a merged (#677, `844714f7`); V-04 merged (#675, `ec4ce76f`);
 V-03t merged (#678, `26ac7344`); V-05 merged (#679, `4a18131c`); V-12 merged (#680, `1696f1b6`);
 V-04b merged (#682); V-07 merged (#683). V-08a merged (#685). V-11s-b merged (#686).
+V-12r merged (#687).
 The briefs for V-20a and V-22a are written. Every other order is not started.
 
 ### Before the switch
@@ -352,7 +353,7 @@ Rows marked **beside** are not switch inputs. Rows marked **may slip** may land 
 | V-11s-b | SQLite wired in; one suite on both stores; the default at the switch only if merged by its cut-off (section 1). **Beside** | Claude | M | V-11, V-11s-a | merged (#686) |
 | V-12 | Types and packages: `machine:` required; `protocols:`. The `login` key and the `remote` grammar's removal are V-12r's | Codex | L (2.0 with V-12p) | V-02, V-03a, V-04 | merged (#680) |
 | V-12p | The kept packages' Types restated; merged with V-12 | Codex | M | V-04 | merged (#680) |
-| V-12r | V-12's Part B: the executed `remote` grammar removed; `toolsDirectory` removed; the Agent's `login` key (`loginResource` becomes `login`) | Codex | M | V-12 | not started |
+| V-12r | V-12's Part B: the executed `remote` grammar removed; `toolsDirectory` removed; the Agent's `login` key (`loginResource` becomes `login`) | Codex | M | V-12 | merged (#687) |
 | V-13 | Machines I, Part A: registration, `host:`, placement naming a Machine, root's default Conduit to each Machine, first start from `conduitd.yaml` | Codex | XL (about 2.6) | V-12, V-05, V-11 | not started |
 | V-13b | Machines II: admission as a pending action; the "Conduit's alone" mark; Machines in `list` and `inspect` | Codex | M (1.5 with a rebase) | V-13 | not started |
 | V-13r | Machines I, Part B: the Pool-entry code and schemas deleted; PLC-013 with `shared-host.v1`, PLC-024, ENR-010 and PRV-015 with `place.v1` deleted; the creating commit moved into first start. Beside the path; may slip past the switch, not past v0 | Codex | M | V-13 | not started |

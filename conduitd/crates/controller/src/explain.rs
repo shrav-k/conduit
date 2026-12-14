@@ -74,7 +74,7 @@ pub const REFUSAL_CAUSES: &[(&str, &str)] = &[
         "Only root on its own behalf registers a submission containing an Agent or a value Resource.",
     ),
     (
-        "LGN-001",
+        "LGN-012",
         "Only root may confirm a shared client ID in install.v1's confirmClientIds.",
     ),
     (

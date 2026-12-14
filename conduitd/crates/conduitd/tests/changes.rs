@@ -638,12 +638,6 @@ impl Executor for HookBoundary {
             json!({"kind":"stop","outcome":"failed"})
         }))
     }
-    fn connect(&self, intent: &Value) -> Result<Execution> {
-        self.intents.lock().unwrap().push(intent.clone());
-        Ok(Execution::SetupReport(
-            json!({"kind":"connected","part":intent["part"],"outcome":"succeeded"}),
-        ))
-    }
     fn dispatch(&self, intent: &Value) -> Result<Execution> {
         if intent["call"]["method"] == "server/discover" {
             return Ok(Execution::Complete(
@@ -659,7 +653,7 @@ impl Executor for HookBoundary {
         ))
     }
 }
-fn hook_resource(shell: &Shell, remote: bool) {
+fn hook_resource(shell: &Shell) {
     fixture(shell, false);
     let spec = conduit_loader::Specification::read(&repo().join("spec")).unwrap();
     let project =
@@ -672,13 +666,10 @@ fn hook_resource(shell: &Shell, remote: bool) {
     let implements: Vec<_> = operations
         .iter()
         .cloned()
-        .chain((!remote).then_some(hook.clone()))
+        .chain(std::iter::once(hook.clone()))
         .collect();
     manifest["implementations"] =
         json!({"run":{"command":["/test/program"],"implements":implements}});
-    if remote {
-        manifest["implementations"]["hook"] = json!({"remote":{"type":"streamable-http","url":"https://example.invalid/hook","headers":[]},"implements":[hook.clone()]});
-    }
     let mut template = project
         .documents
         .iter()
@@ -686,7 +677,7 @@ fn hook_resource(shell: &Shell, remote: bool) {
         .unwrap()
         .clone();
     template["metadata"]["name"] = json!("hook-directory");
-    template["spec"]["implementation"] = json!({hook:if remote {"#hook"} else {"#run"}});
+    template["spec"]["implementation"] = json!({hook:"#run"});
     for op in operations {
         template["spec"]["implementation"][op] = json!("#run");
     }
@@ -724,38 +715,6 @@ fn retirement_parts(shell: &Shell) -> Value {
         .clone()
 }
 #[test]
-fn remote_retire_hook_connects_without_preparing_unrelated_run() {
-    let temp = tempfile::tempdir().unwrap();
-    let shell = Shell::open(
-        &temp.path().join("store"),
-        boundary::context(&repo()).unwrap(),
-        Config::default(),
-    )
-    .unwrap();
-    hook_resource(&shell, true);
-    let boundary = HookBoundary {
-        intents: Mutex::new(vec![]),
-        run_state: "unknown",
-    };
-    retire_hook_resource(&shell, &boundary);
-    let intents = boundary.intents.lock().unwrap();
-    assert_eq!(
-        intents
-            .iter()
-            .map(|v| v["kind"].as_str().unwrap())
-            .collect::<Vec<_>>(),
-        ["connect", "dispatch", "builtin-runner"]
-    );
-    assert_eq!(
-        intents[0]["implementation"]["item"]["remote"]["url"],
-        "https://example.invalid/hook"
-    );
-    assert_eq!(
-        intents[2]["operation"],
-        format!("{}#stop.v1", shell.context.core_package)
-    );
-}
-#[test]
 fn successful_run_for_retire_hook_counts_as_an_effectful_part() {
     let temp = tempfile::tempdir().unwrap();
     let shell = Shell::open(
@@ -764,7 +723,7 @@ fn successful_run_for_retire_hook_counts_as_an_effectful_part() {
         Config::default(),
     )
     .unwrap();
-    hook_resource(&shell, false);
+    hook_resource(&shell);
     let boundary = HookBoundary {
         intents: Mutex::new(vec![]),
         run_state: "stopped",
@@ -790,7 +749,7 @@ fn unknown_run_makes_retire_hook_unavailable_without_an_effect() {
         Config::default(),
     )
     .unwrap();
-    hook_resource(&shell, false);
+    hook_resource(&shell);
     let boundary = HookBoundary {
         intents: Mutex::new(vec![]),
         run_state: "unknown",

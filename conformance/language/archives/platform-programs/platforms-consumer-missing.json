@@ -1,0 +1,11 @@
+{
+  "name": "platforms-consumer-missing.tar.gz",
+  "address": "example.org/conformance/platform-consumer",
+  "version": "1.0.0",
+  "digest": "sha256:64e02f81475b277bf71b24287de14407e7fe02114abe83c96a51a0f506c61094",
+  "directory": "file:///archive/platforms-consumer-missing/",
+  "completion": {
+    "status": "complete",
+    "file": "platforms-consumer-missing.tar.gz"
+  }
+}

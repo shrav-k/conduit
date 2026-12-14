@@ -64,17 +64,17 @@ kind: Capability
 metadata:
   name: object-management.v1
   description: >-
-    What the `management` Resource offers: registering, replacing and unregistering objects; asking
-    for a new object for a nested instantiation whose object is retired or has been removed; inspecting
-    what is not a Resource, or is a Resource whose Pool is retired; setting up and retiring what is
-    not a Resource; reconciling an invocation that it authorized, an invocation of an operation of
-    an Agent, an Interface or a Pool, an invocation of a Resource whose Pool is retired, or an invocation
-    whose object no longer exists; installing packages; and the core package's operations
-    reserved to the root Interface.
+    What the `management` Resource offers: registering, replacing and unregistering objects;
+    asking for a new object for a declared Conduit or Pool entry whose object is retired or has
+    been removed; inspecting what is not a Resource, or is a Resource whose Pool is retired;
+    setting up and retiring what is not a Resource; reconciling an invocation that it
+    authorized, an invocation of an operation of an Agent, an Interface or a Pool, an invocation
+    of a Resource whose Pool is retired, or an invocation whose object no longer exists;
+    installing packages; and the core package's operations reserved to the root Interface.
 
-    Authority follows ACC-033: live Agents use their Fleet for inspection, setup, retirement and reconciliation;
-    retired owners fall back to management for inspection and reconciliation only. list.v1 lists inspectable
-    objects, installed packages and tombstones (OPS-036).
+    Authority follows ACC-033: live Agents use their Fleet for inspection, setup, retirement and
+    reconciliation; retired owners fall back to management for inspection and reconciliation
+    only. list.v1 lists inspectable objects, installed packages and tombstones (OPS-036).
 spec:
   operations:
   - github.com/shrav-k/conduit/core#register.v1
@@ -202,18 +202,14 @@ metadata:
   description: >-
     The shared contract of every secret Resource: giving the value of the secret that the
     locator in the secret Resource's configuration names. A Resource whose type offers it is a
-    secret Resource, and each kind of store is its own Type, whose schema states the form of
-    its locator, which lists no control and which offers no other capability: one that offers
+    secret Resource, and each kind of store is its own Type, whose schema states the form of its
+    locator, which lists no control and which offers no other capability: one that offers
     another is rejected when its package is installed or its project is submitted. A store
     package that lists or writes secrets does so through another Type, whose Resources are not
-    secret Resources. The controller reads a secret for an object through that object's own
-    open Conduit that lists `get-secret.v1`, and no actor's request for it is dispatched. A
-    secret Resource's server, where a runtime provider other than the controller's own runner runs
-    it, or where it is reached by `remote` and is not `plain`, is reached only with the controller's
-    proof, as any such server is. An implementation of `get-secret.v1` reached by `remote` that
-    cannot check that proof is marked `plain`: it then stands behind no gate, is reached as
-    before, with no proof, takes none of Conduit's keys, and learns its locator only through a
-    header that its item binds.
+    secret Resources. The controller reads a secret for an object through that object's own open
+    Conduit that lists `get-secret.v1`, and no actor's request for it is dispatched. A secret
+    Resource's server, where a runtime provider other than the controller's own runner runs it,
+    is reached only with the controller's proof, as any such server is.
 spec:
   operations:
     - github.com/shrav-k/conduit/core#get-secret.v1

@@ -6,6 +6,7 @@ layers:
 - convention
 - interface
 promises:
+- ACC-056
 - LGN-001
 - LGN-012
 initial:
@@ -279,7 +280,7 @@ steps:
         io.github.shrav-k.conduit/reason: conflict
       structuredContent:
         diagnostics:
-        - ruleId: LGN-001
+        - ruleId: LGN-012
           level: error
           message:
             text: Client ID placeholder-shared is stated by Type example.org/conformance/client-id-package#signed.v1
@@ -375,7 +376,7 @@ steps:
         io.github.shrav-k.conduit/reason: invalid
       structuredContent:
         diagnostics:
-        - ruleId: LGN-001
+        - ruleId: LGN-012
           level: error
           message:
             text: confirmClientIds lists placeholder-unshared, which no Type of this package shares with a Type
@@ -592,7 +593,7 @@ steps:
         io.github.shrav-k.conduit/reason: conflict
       structuredContent:
         diagnostics:
-        - ruleId: LGN-001
+        - ruleId: LGN-012
           level: error
           message:
             text: 'Client ID placeholder-shared is stated by Type example.org/conformance/client-ids-other#signed.v1
@@ -600,7 +601,7 @@ steps:
               example.org/conformance/client-id-package 0.1.0, at another address; a submission accepts no confirmation:
               give the Type another client ID, or have root install the project as a package with confirmClientIds
               listing placeholder-shared.'
-        - ruleId: LGN-001
+        - ruleId: LGN-012
           level: error
           message:
             text: 'Client ID placeholder-shared is stated by Type example.org/conformance/client-ids-other#signed.v1
@@ -855,6 +856,9 @@ steps:
         io.github.shrav-k.conduit/reason: refused
       structuredContent:
         diagnostics:
-        - ruleId: LGN-001
+        - ruleId: LGN-012
           level: error
+          properties:
+            refusal:
+              cause: Only root may confirm a shared client ID in install.v1's confirmClientIds.
     external_intents: []

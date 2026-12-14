@@ -257,9 +257,6 @@ impl Executor for ServingExecutor {
     fn provider_call(&self, v: &Value, i: Option<&RunIdentity>) -> Result<Execution> {
         self.inner.provider_call(v, i)
     }
-    fn connect(&self, v: &Value) -> Result<Execution> {
-        self.inner.connect(v)
-    }
     fn cancel(&self, v: &Value) -> Result<Execution> {
         self.inner.cancel(v)
     }

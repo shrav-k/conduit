@@ -67,7 +67,7 @@
     Resolving returns a diagnostic naming the Conduit, the requirement and the end that has no
     placement or runs nothing, and produces no objects. The requirement says that the two ends
     run on one machine, and an end for which no item that is run is selected, such as an Agent
-    that a client drives under IFC-042 or an object reached only by `remote`, runs on none,
+    that a client drives under IFC-042 runs on none,
     whatever its placement: PLC-002 places it on `local` because it runs nothing, so comparing
     its node's hostname under PLC-013 would say nothing of where it runs.
 
@@ -113,8 +113,8 @@
     From the moment the consumer is retired until then, the Conduit's state is as it was, and
     the Conduit permits only the requests of the consumer's retirement, as ACC-039 states: the
     consumer's retire hook can make an onward request through the consumer's own Conduit, and
-    the controller can read a secret through it for a run that the retirement asks for, or a
-    channel that it makes, in a further retirement under LIF-026 as in the first. Where the
+    the controller can read a secret through it for a run that the retirement asks for, in a
+    further retirement under LIF-026 as in the first. Where the
     consumer's shutdown stays pending or unknown, the Conduit stays so until the shutdown is
     confirmed, the consumer is declared lost or unregistered, or an actor closes the Conduit
     under ACC-012. Each closing leaves a tombstone under LIF-040 except where the controller made
@@ -255,8 +255,8 @@
     selected for an operation the Conduit lists does not state the filter's requirement in
     `supports`.
   then: >-
-    The Conduit is not instantiated. An implementation that is reached by `command`, `package`
-    or `remote` supports a requirement where it states the requirement in `supports`, which
+    The Conduit is not instantiated. An implementation that is reached by `command` or `package`
+    supports a requirement where it states the requirement in `supports`, which
     matches the requirement by its address and its export name.
   observable: >-
     Resolving returns a diagnostic naming the filter, the operation and the implementation. It

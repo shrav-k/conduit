@@ -90,37 +90,41 @@
     recorded evidence (PND-017). A return is neither evidence nor a prompt. PND-013 and
     PND-014 alone govern it, and only signInReturn carries it.
 
-- id: PND-017
-  layer: interface
+- id: PND-006
+  layer: convention
   level: must
   when: >-
-    A request asks the controller for a pending action's evidence by the evidence read (DL22).
+    An object is not retired and its latest set-up.v1 invocation ended failed or unknown,
+    including one whose outcome a reconciliation has since set under LIF-028.
   then: >-
-    The controller answers it only where the request presents the client token of an admitted
-    client of root and names a pending action. It gives, while the action is unanswered,
-    its evidence in full, each item with its value; for an open enrollment, its join
-    action while MCH-014 lets it be given; for a pending machine, its hostname, id, labels
-    and each admission check that does not hold (MCH-015); for an expired or void action,
-    the evidence it held when it expired or became void; and for any other answered action,
-    the evidence its answer recorded (PND-012). Any other request, such as one
-    presenting the root Interface's own token (DL13), a run's token or another Interface's
-    client token, reports refused under this promise and gives nothing of the action, not
-    even whether it exists; one from which no object is established is answered under
-    IFC-032.
+    One setup action is computed, with that invocation's ID, the object as subject, and
+    evidence naming the invocation, outcome, reason and diagnostics where present, parts
+    that did not succeed and unreconciled IDs. It has an expiry under DL19.
   observable: >-
-    The evidence read is no tool, resource or prompt of the protocol, so no host places
-    what it gives into a model's context, and no operation gives it. It is the one way a
-    code, a fingerprint, an enrollment command or a join action that carries a secret
-    leaves the controller, which renders nothing itself (PND-004); a secret-free join URL may
-    also be relayed as URL elicitation under IFC-049 (MCH-014). The controller gives no Agent
-    a client token (CLT-002), and no code, fingerprint, enrollment command or
-    secret-bearing join action is given to an Agent or placed in the inputs or _meta of
-    any call, a call that starts model work among them; until Agents are confined, a
-    program under the controller's operating-system user that reads a client token's file can
-    make the evidence read, as that client's Interface (IFC-021, INST-009, DL16). Each read
-    that gives evidence or reports refused is recorded in one record that names the
-    caller, the client where the token was one (REC-002), the action in pendingAction and
-    how the read ended, and holds no part of the evidence (REC-001).
+    Dispatch of a further set-up.v1 answers retried; retirement answers retired; answer.v1 may
+    answer dismissed. A reconciliation that records the setup as having occurred answers nothing
+    and leaves the action open, since it makes nothing ready under LIF-028. A dismissal
+    or expiry for that invocation stays answered and is not recomputed as unanswered. A
+    later unsuccessful setup makes a new action. Computation adds no record and dispatches
+    nothing.
+
+- id: PND-007
+  layer: convention
+  level: must
+  when: >-
+    A Resource's retirement sent by an object other than root closes under CON-008 a
+    Conduit consumed by an Agent of a Fleet other than the sender's.
+  then: >-
+    One notice is raised per such Fleet. If the sender is not an Agent, every Fleet counts
+    as other. Its subjects are the Resource and that Fleet's closed Conduits, retained by
+    their resolved identities. Its evidence gives the Resource, owning Pool, sender, caller,
+    invocation and closed Conduits. It is stored with a controller ID allocated within
+    retirement and an expiry under DL19.
+  observable: >-
+    It is raised at root and Interfaces whose scope contains that Fleet. answer.v1 answers
+    acknowledged. The retirement result names each notice in
+    io.github.shrav-k.conduit/pendingAction. Raising a notice closes nothing beyond CON-008
+    and confers no permission. Evidence is disclosed under PND-002 and PND-004.
 
 - id: PND-009
   layer: convention
@@ -164,72 +168,6 @@
     Raising adds no record type of its own. Computed setup actions add none. Pending state
     and answered state used to prevent repeated answers survive a purge of records under
     REC-004; expiry changes no request outcome.
-
-- id: PND-018
-  layer: convention
-  level: must
-  when: >-
-    An operation whose contract is marked `excludesTurns: true` (CTR-002) would be
-    dispatched to its target, or the controller would dispatch a request for an operation
-    whose contract is marked `startsModelWork: true` to an Agent, either as a request or
-    a new attempt of one (OPS-012, OPS-024): OPS-023's reasons and the holds of LGN-003
-    and LGN-005 have been decided, and none applies.
-  then: >-
-    An Agent works on an object where the object is that Agent, where the Agent is
-    the consumer of an open Conduit whose target is the object, or where the
-    Agent's configuration holds a reference to the object (OBJ-021). A turn is an
-    invocation in progress (IFC-028) of an operation marked `startsModelWork: true` whose
-    target is an Agent, whatever that Agent's conditions report (LIF-011). A request for
-    an operation marked `excludesTurns: true` is not dispatched while a turn is in
-    progress on an Agent that works on its target, and a request that would start a turn
-    is not dispatched while an invocation of an operation so marked is in progress whose
-    target that Agent works on. Either reports unavailable, with an error diagnostic
-    whose `ruleId` is PND-018 and whose `properties.exclusion` has the form of the core
-    schema `turn-exclusion.v1`. Every such request ends finally: nothing of it is queued,
-    resumed or dispatched after it ends.
-  observable: >-
-    The controller reads which Agents work on an object and which invocations are in
-    progress when it decides the request, from the Conduits, configurations and
-    invocations as they then stand. A closed Conduit no longer makes its consumer work
-    on its target, even while a turn dispatched before the close is in progress; the
-    Agent still works on itself and on objects its configuration refers to.
-    An invocation that has ended excludes nothing more, whatever its outcome, including
-    unknown under OPS-007, at DL10's end or at a restart under IMP-007. The controller excludes
-    only turns it dispatched and reads nothing of an Agent's own tools (CTR-014).
-    A dispatched turn runs to its end: under this promise the controller never stops, cancels
-    or delays a turn or an invocation of a marked operation. Each is sent exactly as
-    without this promise, and nothing of it reaches an Agent's implementation.
-    Only these requests are held. Two invocations of marked operations do not exclude
-    each other. A request that neither excludes turns nor would start a turn, on the
-    target or elsewhere, is decided as without this promise. An onward request a turn
-    sends for a marked operation, or one that would start a turn, is held as any other
-    request is. A turn holds its own onward request for a marked operation whose target
-    its Agent works on.
-    A request that LGN-006 made wait is decided under this promise when its wait ends: an
-    invocation of a marked operation that began meanwhile holds it under PND-018. A
-    repeat of a marked request in progress reports conflict under OPS-032, which OPS-023
-    puts before unavailable. A held request's record names PND-018, under REC-001's rule
-    for a request that ends without being dispatched.
-    For a marked operation held, the diagnostic's text names its operation and target and
-    each turn in progress that holds it: the turn's operation, its Agent by kind, name
-    and ID, and its invocation, all three only where the caller may inspect that Agent.
-    Otherwise it names only a turn of an Agent that works on the target, and how many
-    such turns there are. It says that the operation was not dispatched and nothing of it
-    is queued, that the controller stops no turn for it, and that the caller waits for those
-    turns to end and sends the request again, which is decided afresh. Where a holding
-    turn is the one the request serves, the text instead says so and says that the
-    request cannot be dispatched within that turn.
-    For a turn held, the text names the Agent and the turn's operation and each
-    invocation of a marked operation in progress that holds it: its operation, its target
-    by kind, name and ID, and its invocation, all three only where the caller may inspect
-    that target. Otherwise it names only an operation that excludes turns on an object
-    this Agent works on. It says that the turn was not dispatched, started no model work
-    and is not queued, and that it may be sent again once that invocation ends.
-    In either case the text says that each holding invocation ends at the latest when
-    the time DL10 allows a call has passed. Where the caller may not inspect a holder,
-    it says that the caller can learn whether that holder has ended only by sending the
-    request again. The fields of `turn-exclusion.v1` give the same facts, named by the
-    same inspection rule.
 
 - id: PND-013
   layer: convention
@@ -320,38 +258,100 @@
     takes no return reports invalid, with a diagnostic naming PND-013 and the key, and holds
     no value.
 
-- id: PND-006
-  layer: convention
+- id: PND-017
+  layer: interface
   level: must
   when: >-
-    An object is not retired and its latest set-up.v1 invocation ended failed or unknown,
-    including one whose outcome a reconciliation has since set under LIF-028.
+    A request asks the controller for a pending action's evidence by the evidence read (DL22).
   then: >-
-    One setup action is computed, with that invocation's ID, the object as subject, and
-    evidence naming the invocation, outcome, reason and diagnostics where present, parts
-    that did not succeed and unreconciled IDs. It has an expiry under DL19.
+    The controller answers it only where the request presents the client token of an admitted
+    client of root and names a pending action. It gives, while the action is unanswered,
+    its evidence in full, each item with its value; for an open enrollment, its join
+    action while MCH-014 lets it be given; for a pending machine, its hostname, id, labels
+    and each admission check that does not hold (MCH-015); for an expired or void action,
+    the evidence it held when it expired or became void; and for any other answered action,
+    the evidence its answer recorded (PND-012). Any other request, such as one
+    presenting the root Interface's own token (DL13), a run's token or another Interface's
+    client token, reports refused under this promise and gives nothing of the action, not
+    even whether it exists; one from which no object is established is answered under
+    IFC-032.
   observable: >-
-    Dispatch of a further set-up.v1 answers retried; retirement answers retired; answer.v1 may
-    answer dismissed. A reconciliation that records the setup as having occurred answers nothing
-    and leaves the action open, since it makes nothing ready under LIF-028. A dismissal
-    or expiry for that invocation stays answered and is not recomputed as unanswered. A
-    later unsuccessful setup makes a new action. Computation adds no record and dispatches
-    nothing.
+    The evidence read is no tool, resource or prompt of the protocol, so no host places
+    what it gives into a model's context, and no operation gives it. It is the one way a
+    code, a fingerprint, an enrollment command or a join action that carries a secret
+    leaves the controller, which renders nothing itself (PND-004); a secret-free join URL may
+    also be relayed as URL elicitation under IFC-049 (MCH-014). The controller gives no Agent
+    a client token (CLT-002), and no code, fingerprint, enrollment command or
+    secret-bearing join action is given to an Agent or placed in the inputs or _meta of
+    any call, a call that starts model work among them; until Agents are confined, a
+    program under the controller's operating-system user that reads a client token's file can
+    make the evidence read, as that client's Interface (IFC-021, INST-009, DL16). Each read
+    that gives evidence or reports refused is recorded in one record that names the
+    caller, the client where the token was one (REC-002), the action in pendingAction and
+    how the read ended, and holds no part of the evidence (REC-001).
 
-- id: PND-007
+- id: PND-018
   layer: convention
   level: must
   when: >-
-    A Resource's retirement sent by an object other than root closes under CON-008 a
-    Conduit consumed by an Agent of a Fleet other than the sender's.
+    An operation whose contract is marked `excludesTurns: true` (CTR-002) would be
+    dispatched to its target, or the controller would dispatch a request for an operation
+    whose contract is marked `startsModelWork: true` to an Agent, either as a request or
+    a new attempt of one (OPS-012, OPS-024): OPS-023's reasons and the holds of LGN-003
+    and LGN-005 have been decided, and none applies.
   then: >-
-    One notice is raised per such Fleet. If the sender is not an Agent, every Fleet counts
-    as other. Its subjects are the Resource and that Fleet's closed Conduits, retained by
-    their resolved identities. Its evidence gives the Resource, owning Pool, sender, caller,
-    invocation and closed Conduits. It is stored with a controller ID allocated within
-    retirement and an expiry under DL19.
+    An Agent works on an object where the object is that Agent, where the Agent is
+    the consumer of an open Conduit whose target is the object, or where the
+    Agent's configuration holds a reference to the object (OBJ-021). A turn is an
+    invocation in progress (IFC-028) of an operation marked `startsModelWork: true` whose
+    target is an Agent, whatever that Agent's conditions report (LIF-011). A request for
+    an operation marked `excludesTurns: true` is not dispatched while a turn is in
+    progress on an Agent that works on its target, and a request that would start a turn
+    is not dispatched while an invocation of an operation so marked is in progress whose
+    target that Agent works on. Either reports unavailable, with an error diagnostic
+    whose `ruleId` is PND-018 and whose `properties.exclusion` has the form of the core
+    schema `turn-exclusion.v1`. Every such request ends finally: nothing of it is queued,
+    resumed or dispatched after it ends.
   observable: >-
-    It is raised at root and Interfaces whose scope contains that Fleet. answer.v1 answers
-    acknowledged. The retirement result names each notice in
-    io.github.shrav-k.conduit/pendingAction. Raising a notice closes nothing beyond CON-008
-    and confers no permission. Evidence is disclosed under PND-002 and PND-004.
+    The controller reads which Agents work on an object and which invocations are in
+    progress when it decides the request, from the Conduits, configurations and
+    invocations as they then stand. A closed Conduit no longer makes its consumer work
+    on its target, even while a turn dispatched before the close is in progress; the
+    Agent still works on itself and on objects its configuration refers to.
+    An invocation that has ended excludes nothing more, whatever its outcome, including
+    unknown under OPS-007, at DL10's end or at a restart under IMP-007. The controller excludes
+    only turns it dispatched.
+    A dispatched turn runs to its end: under this promise the controller never stops, cancels
+    or delays a turn or an invocation of a marked operation. Each is sent exactly as
+    without this promise, and nothing of it reaches an Agent's implementation.
+    Only these requests are held. Two invocations of marked operations do not exclude
+    each other. A request that neither excludes turns nor would start a turn, on the
+    target or elsewhere, is decided as without this promise. An onward request a turn
+    sends for a marked operation, or one that would start a turn, is held as any other
+    request is. A turn holds its own onward request for a marked operation whose target
+    its Agent works on.
+    A request that LGN-006 made wait is decided under this promise when its wait ends: an
+    invocation of a marked operation that began meanwhile holds it under PND-018. A
+    repeat of a marked request in progress reports conflict under OPS-032, which OPS-023
+    puts before unavailable. A held request's record names PND-018, under REC-001's rule
+    for a request that ends without being dispatched.
+    For a marked operation held, the diagnostic's text names its operation and target and
+    each turn in progress that holds it: the turn's operation, its Agent by kind, name
+    and ID, and its invocation, all three only where the caller may inspect that Agent.
+    Otherwise it names only a turn of an Agent that works on the target, and how many
+    such turns there are. It says that the operation was not dispatched and nothing of it
+    is queued, that the controller stops no turn for it, and that the caller waits for those
+    turns to end and sends the request again, which is decided afresh. Where a holding
+    turn is the one the request serves, the text instead says so and says that the
+    request cannot be dispatched within that turn.
+    For a turn held, the text names the Agent and the turn's operation and each
+    invocation of a marked operation in progress that holds it: its operation, its target
+    by kind, name and ID, and its invocation, all three only where the caller may inspect
+    that target. Otherwise it names only an operation that excludes turns on an object
+    this Agent works on. It says that the turn was not dispatched, started no model work
+    and is not queued, and that it may be sent again once that invocation ends.
+    In either case the text says that each holding invocation ends at the latest when
+    the time DL10 allows a call has passed. Where the caller may not inspect a holder,
+    it says that the caller can learn whether that holder has ended only by sending the
+    request again. The fields of `turn-exclusion.v1` give the same facts, named by the
+    same inspection rule.

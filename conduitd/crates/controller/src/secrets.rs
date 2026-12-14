@@ -306,9 +306,7 @@ fn decide(t: &mut Transition, a: &mut Allocation<'_>, c: &Context, i: usize) -> 
     } else if multiple {
         Some(("refused", "SEC-010"))
     } else if target.is_none_or(|o| o["state"] != "ready")
-        || implementation
-            .as_ref()
-            .is_none_or(|imp| imp["item"].get("remote").is_some())
+        || implementation.as_ref().is_none()
         || target.is_some_and(|o| o.get("runtime").is_some())
     {
         Some(("unavailable", "CON-024"))

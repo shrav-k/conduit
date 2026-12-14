@@ -1,6 +1,6 @@
 # Example. It must be rejected:
 # a Type of the family Pool offers the core package's capability `pool-management.v1`, and
-# this one does not (CTR-004). No Conduit that carries that capability could be instantiated
+# this one does not (CTR-004). No Conduit that carries that capability could be made
 # to a Pool of this type, so nothing could be registered into it, set up, retired or
 # inspected. The schema `type-spec.v1` states the rule with `if`, `then` and `contains`.
 #

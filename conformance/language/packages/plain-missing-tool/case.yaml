@@ -31,7 +31,10 @@
           "reason": "invalid",
           "diagnostics": [
             {
-              "ruleId": "PKG-020"
+              "ruleId": "PKG-020",
+              "message": {
+                "text": "example.org/test/p#server: plain implementation has no tool mapping for #op.v1, or implements a provider operation"
+              }
             }
           ]
         },

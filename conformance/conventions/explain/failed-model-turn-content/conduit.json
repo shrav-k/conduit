@@ -10,10 +10,9 @@
       "tools": {
         "#turn.v1": "turn"
       },
-      "remote": {
-        "type": "streamable-http",
-        "url": "https://scripted.invalid/mcp"
-      }
+      "command": [
+        "scripted-turn"
+      ]
     }
   }
 }

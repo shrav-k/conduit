@@ -1,0 +1,11 @@
+{
+  "name": "platforms-absent.tar.gz",
+  "address": "example.org/conformance/platforms",
+  "version": "1.0.0",
+  "digest": "sha256:25a0e7506fe1a2b3548921c989d1c4c2d1ab855d9291b6bd365dd5afc6ce9333",
+  "directory": "file:///archive/platforms-absent/",
+  "completion": {
+    "status": "complete",
+    "file": "platforms-absent.tar.gz"
+  }
+}

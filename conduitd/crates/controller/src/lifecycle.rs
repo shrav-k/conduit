@@ -24,10 +24,6 @@ pub enum Report {
     Stop {
         outcome: String,
     },
-    Connected {
-        part: String,
-        outcome: String,
-    },
     ProviderCallReady {
         operation: String,
     },
@@ -647,11 +643,7 @@ fn advance(t: &mut Transition, a: &mut Allocation<'_>, c: &Context, i: usize) ->
             .as_object()
             .into_iter()
             .flat_map(|m| m.values())
-            .any(|x| {
-                x["item"].get("command").is_some()
-                    || x["item"].get("package").is_some()
-                    || x["item"]["remote"].get("headers").is_some()
-            });
+            .any(|x| x["item"].get("command").is_some() || x["item"].get("package").is_some());
         let slot = if o["kind"] == "Pool" {
             "entries"
         } else {
@@ -851,18 +843,7 @@ fn advance(t: &mut Transition, a: &mut Allocation<'_>, c: &Context, i: usize) ->
             .flat_map(|m| m.values())
             .find(|x| x["item"].get("command").is_some() || x["item"].get("package").is_some())
             .cloned();
-        let mut remotes: Vec<Value> = vec![];
-        for x in items
-            .into_iter()
-            .flat_map(|m| m.values())
-            .filter(|x| x["item"]["remote"].get("headers").is_some())
-        {
-            if !remotes.contains(x) {
-                remotes.push(x.clone());
-            }
-        }
         t.state.invocations[i]["setup"]["phase"] = json!("work");
-        t.state.invocations[i]["setup"]["channels"] = json!({});
         t.state.invocations[i]["setup"]["run_phase"] = json!("ended");
         if let Some(diagnostic) = crate::login_resource::run_diagnostic(&t.state, &o) {
             part(t, i, "run", "failed", true, false, Value::Null);
@@ -894,28 +875,9 @@ fn advance(t: &mut Transition, a: &mut Allocation<'_>, c: &Context, i: usize) ->
                 }
             }
         }
-        for remote in remotes {
-            let selection = remote["selection"]
-                .as_str()
-                .ok_or("remote has no selection")?;
-            t.state.invocations[i]["setup"]["channels"][selection] = json!("pending");
-            t.external_intents.push(json!({"kind":"connect","part":selection,"invocation":v["id"],"subject":o["id"],"implementation":remote}));
-            cite(
-                t,
-                "connect-setup-item",
-                &["LIF-044", "IFC-041", "IMP-002"],
-                &o["id"],
-            );
-        }
     }
     if t.state.invocations[i]["setup"]["phase"] == "work" {
-        if t.state.invocations[i]["setup"]["run_phase"] != "ended"
-            || t.state.invocations[i]["setup"]["channels"]
-                .as_object()
-                .into_iter()
-                .flat_map(|m| m.values())
-                .any(|v| v == "pending")
-        {
+        if t.state.invocations[i]["setup"]["run_phase"] != "ended" {
             t.reply = json!({"pending":true,"invocation":v["id"]});
             return Ok(());
         }
@@ -1467,7 +1429,6 @@ pub(crate) fn report(
         }
         Report::Run { outcome, .. } => json!({"operation":run_operation,"outcome":outcome}),
         Report::Stop { .. } => return Err("stop report for setup".into()),
-        Report::Connected { part, outcome } => json!({"part":part,"outcome":outcome}),
         _ => unreachable!("provider discovery is handled before setup parts"),
     };
     let mut change_facts = report_facts;
@@ -1560,16 +1521,6 @@ pub(crate) fn report(
             }
             part(t, i, "run", outcome, true, false, Value::Null);
             t.state.invocations[i]["setup"]["run_phase"] = json!("ended");
-        }
-        Report::Connected {
-            part: selection,
-            outcome,
-        } if v["setup"]["channels"][&selection] == "pending" => {
-            if !["succeeded", "failed", "unknown"].contains(&outcome.as_str()) {
-                return Err("invalid channel outcome".into());
-            }
-            part(t, i, &selection, &outcome, false, false, Value::Null);
-            t.state.invocations[i]["setup"]["channels"][&selection] = json!(outcome);
         }
         _ => return Err("report does not match outstanding setup part".into()),
     }

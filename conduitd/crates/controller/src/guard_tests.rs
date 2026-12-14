@@ -1053,7 +1053,7 @@ fn guard_status_shows_the_login_or_not_checked() {
         .as_object_mut()
         .unwrap();
     spec.remove("guard");
-    spec.remove("loginResource");
+    spec.remove("login");
     let (state, c, _) = run_case(REPORT, no_login, 2);
     let mut no_login = GuardScenario {
         state,

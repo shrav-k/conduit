@@ -14,7 +14,10 @@
   "files": {
     "manifest": "conduit.json",
     "valid-documents": "valid-documents.json",
-    "valid-fixture": "valid-fixture.json"
+    "valid-fixture": "valid-fixture.json",
+    "invalid-documents": "invalid-documents.json",
+    "invalid-manifest": "invalid-manifest.json",
+    "invalid-fixture": "invalid-fixture.json"
   },
   "steps": [
     {
@@ -29,6 +32,33 @@
         "records": [],
         "external_intents": [],
         "required_promises": [],
+        "stateUnchanged": true
+      }
+    },
+    {
+      "input": {
+        "kind": "resolve-project",
+        "file": "invalid-fixture"
+      },
+      "expect": {
+        "reply": {
+          "accepted": false,
+          "reason": "invalid",
+          "diagnostics": [
+            {
+              "ruleId": "LGN-002",
+              "level": "error",
+              "message": {
+                "text": "example.org/conformance/shared-login: Type \"shared-agent.v1\": loginTypes Type #unguarded.v1 must state signIn and guard"
+              }
+            }
+          ]
+        },
+        "records": [],
+        "external_intents": [],
+        "required_promises": [
+          "LGN-002"
+        ],
         "stateUnchanged": true
       }
     }

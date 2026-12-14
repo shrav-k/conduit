@@ -333,19 +333,6 @@ pub(crate) fn object_type_and_package(o: &Value, c: &Context) -> Result<(Value, 
     Ok((ty, name))
 }
 
-pub fn own_tools(o: &Value, c: &Context) -> Result<Value> {
-    let ty = object_type(o, c)?;
-    let Some(pointer) = ty["spec"]["toolsDirectory"]["directory"].as_str() else {
-        return Ok(json!({"stated":false}));
-    };
-    let directory = o["config"].pointer(pointer).and_then(Value::as_str);
-    let mut own = json!({"stated":true,"pointer":pointer,"directoryNamed":directory.is_some()});
-    if let Some(directory) = directory {
-        own["directory"] = json!(directory);
-        own["enforcement"] = json!("neither");
-    }
-    Ok(own)
-}
 pub(crate) fn is_scope_conduit(
     holder: &Value,
     conduit: &Value,
@@ -384,25 +371,6 @@ pub(crate) fn read(s: &State, o: &Value, c: &Context) -> Result<Value> {
         let consumed = access::id(&p["consumer"]) == &o["id"];
         let targeted = access::id(&p["target"]) == &o["id"];
         if consumed {
-            if access::open(p)
-                && let Some(target) =
-                    access::object(s, &p["target"]).filter(|target| target["kind"] == "Agent")
-            {
-                let published = crate::registration::publication_object(target, c)?;
-                for op in p["operations"]
-                    .as_array()
-                    .into_iter()
-                    .flatten()
-                    .filter_map(Value::as_str)
-                {
-                    if crate::schemas::operation(&published, op, &c.core_package)?.2["spec"]["startsModelWork"]
-                        == true
-                    {
-                        entry["targetOwnTools"] = own_tools(target, c)?;
-                        break;
-                    }
-                }
-            }
             consumes.push(entry.clone());
         }
         if targeted {
@@ -461,9 +429,6 @@ pub(crate) fn read(s: &State, o: &Value, c: &Context) -> Result<Value> {
     }
     if o["kind"] == "Pool" {
         inventory["administrators"] = json!(admins.into_values().collect::<Vec<_>>());
-    }
-    if o["kind"] == "Agent" {
-        inventory["ownTools"] = own_tools(o, c)?;
     }
     Ok(inventory)
 }

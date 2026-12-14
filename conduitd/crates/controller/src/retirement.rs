@@ -327,12 +327,6 @@ pub(crate) fn execute(
             t.state.invocations[i]["retirement"]["phase"] = json!("inspect-run");
             return lifecycle::emit(t, a, c, i, "inspect-run.v1", json!({}), None);
         }
-        if implementation["item"].get("remote").is_some() {
-            t.state.invocations[i]["retirement"]["phase"] = json!("connect");
-            t.external_intents.push(json!({"kind":"connect","part":"retire-hook","invocation":v["id"],"subject":o["id"],"implementation":implementation}));
-            t.reply = json!({"pending":true,"invocation":v["id"]});
-            return Ok(());
-        }
         return hook(t, a, c, i, o);
     }
     stop(t, a, c, i, o)
@@ -359,7 +353,7 @@ fn add(t: &mut Transition, i: usize, name: &str, outcome: &str) {
     t.state.invocations[i]["retirement"]["parts"]
         .as_array_mut()
         .unwrap()
-        .push(json!({"name":name,"outcome":outcome,"effect":name != "hook-connect" && outcome != "unavailable"}));
+        .push(json!({"name":name,"outcome":outcome,"effect":outcome != "unavailable"}));
 }
 fn stop(
     t: &mut Transition,
@@ -462,7 +456,6 @@ pub(crate) fn report(
             (operation, outcome.as_str())
         }
         lifecycle::Report::Stop { outcome } => (c.qualified("stop.v1"), outcome.as_str()),
-        lifecycle::Report::Connected { outcome, .. } => (c.qualified("connect"), outcome.as_str()),
         _ => unreachable!("provider discovery is handled before retirement parts"),
     };
     if !["succeeded", "failed", "unknown"].contains(&outcome) {
@@ -492,13 +485,6 @@ pub(crate) fn report(
         }
         lifecycle::Report::Run { outcome, .. } if phase == "run" => {
             add(t, i, "hook-run", &outcome);
-            if outcome == "succeeded" && v["cancelled"] != true {
-                return hook(t, a, c, i, &o);
-            }
-            add(t, i, "hook", "unavailable");
-        }
-        lifecycle::Report::Connected { outcome, .. } if phase == "connect" => {
-            add(t, i, "hook-connect", &outcome);
             if outcome == "succeeded" && v["cancelled"] != true {
                 return hook(t, a, c, i, &o);
             }

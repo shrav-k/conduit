@@ -1,6 +1,6 @@
 # Example. It must be rejected:
 # a plain implementation gives `tools` and states no `supports` (PKG-020), whether it is
-# reached by `command`, `package` or `remote`.
+# reached by `command` or `package`.
 #
 # This file carries no change narrative; the reasons are in the records listed in spec/README.md, 'Where the reasons are'.
 
@@ -10,9 +10,7 @@ version: 0.3.0
 implementations:
   legacy-reader:
     implements: ['#directory.read.v1']
-    remote:
-      type: streamable-http
-      url: https://files.example.org/mcp
+    command: [legacy-reader]
     plain: true
     tools:
       '#directory.read.v1': read_directory

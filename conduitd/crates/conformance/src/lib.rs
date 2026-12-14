@@ -998,7 +998,7 @@ mod explanation_regressions {
         );
         assert_eq!(
             result.reply["structuredContent"]["diagnostics"][0]["ruleId"],
-            "LGN-001"
+            "LGN-012"
         );
         assert!(result.state.objects == state.objects);
         assert!(result.state.installed_packages == state.installed_packages);
@@ -1052,7 +1052,7 @@ mod explanation_regressions {
             assert_eq!(
                 result.reply["structuredContent"]["diagnostics"],
                 json!([{
-                    "ruleId":"LGN-001","level":"error","message":{"text":format!(
+                    "ruleId":"LGN-012","level":"error","message":{"text":format!(
                         "Client ID {SHARED_ID} is stated by Type {OTHER_CLIENT_ADDRESS}#signed.v1 in this package and by Type {address}#signed.v1 in {place}, at another address; root may confirm the sharing by sending install.v1 for this package with confirmClientIds listing {SHARED_ID}.")}
                 }])
             );
@@ -1155,7 +1155,7 @@ mod explanation_regressions {
             .iter()
             .map(|diagnostic| diagnostic["ruleId"].as_str().unwrap())
             .collect();
-        assert_eq!(rules, ["OBJ-025", "LGN-001"]);
+        assert_eq!(rules, ["OBJ-025", "LGN-012"]);
         assert_eq!(result.state.objects, held.state.objects);
         assert_eq!(result.state.invocations, held.state.invocations);
 
@@ -1176,7 +1176,7 @@ mod explanation_regressions {
                 .as_array()
                 .unwrap()
                 .iter()
-                .all(|diagnostic| diagnostic["ruleId"] != "LGN-001")
+                .all(|diagnostic| diagnostic["ruleId"] != "LGN-012")
         );
     }
 
@@ -1313,7 +1313,7 @@ mod explanation_regressions {
         )
         .unwrap();
         assert_eq!(direct.reply["reason"], "conflict");
-        assert_eq!(direct.reply["diagnostics"][0]["ruleId"], "LGN-001");
+        assert_eq!(direct.reply["diagnostics"][0]["ruleId"], "LGN-012");
         let invalid = install_client_archive(
             held,
             &context,
@@ -1324,7 +1324,7 @@ mod explanation_regressions {
         assert_eq!(
             invalid.reply["structuredContent"]["diagnostics"],
             json!([{
-                "ruleId":"LGN-001","level":"error","message":{"text":"confirmClientIds lists placeholder-unused, which no Type of this package shares with a Type at another address; list only shared client IDs."}
+                "ruleId":"LGN-012","level":"error","message":{"text":"confirmClientIds lists placeholder-unused, which no Type of this package shares with a Type at another address; list only shared client IDs."}
             }])
         );
         let keyed_install = |state: &State| {
@@ -1477,7 +1477,7 @@ mod explanation_regressions {
                 assert_eq!(
                     result.reply["structuredContent"]["diagnostics"],
                     json!([{
-                        "ruleId":"LGN-001","level":"error","message":{"text":format!(
+                        "ruleId":"LGN-012","level":"error","message":{"text":format!(
                             "Client ID {SHARED_ID} is stated by Type {OTHER_CLIENT_ADDRESS}#signed.v1 in this project and by Type {address}#signed.v1 in {place}, at another address; a submission accepts no confirmation: give the Type another client ID, or have root install the project as a package with confirmClientIds listing {SHARED_ID}.")}
                     }])
                 );

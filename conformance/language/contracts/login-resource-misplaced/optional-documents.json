@@ -16,7 +16,7 @@
           }
         }
       },
-      "loginResource": {
+      "login": {
         "place": "/login"
       }
     }

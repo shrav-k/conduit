@@ -114,7 +114,7 @@ pub(crate) fn preflight(
                     .cloned()
                     .unwrap_or_default();
                 diagnostics.extend(conflicts);
-                let mut rejection = PreflightRejection::new("conflict", "LGN-001");
+                let mut rejection = PreflightRejection::new("conflict", "LGN-012");
                 rejection.diagnostics = Some(json!(diagnostics));
                 return Ok(Some(rejection));
             }

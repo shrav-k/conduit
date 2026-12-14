@@ -180,7 +180,6 @@ pub fn check_packaged_program(
     let original = item["command"][0].as_str();
     if !original.is_some_and(|path| path.contains('/') && !path.starts_with('/'))
         || item.get("package").is_some()
-        || item.get("remote").is_some()
     {
         return Err("run.v2 item must be a command item with a relative program (INST-001)");
     }

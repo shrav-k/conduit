@@ -258,17 +258,12 @@
     {
       "id": "MAN-012",
       "kind": "uncased",
-      "reason": "S1 selects the built-in controller item; no portable vector independently contrasts it with a user item trying to supply controller command/package/remote/supports fields. Add that boundary. Re-pointed by V-12, which wrote no case for it; owed after the switch (item 105)."
+      "reason": "S1 selects the built-in controller item; no portable vector independently contrasts it with a user item trying to supply controller command/package/supports fields. Add that boundary. Re-pointed by V-12, which wrote no case for it; owed after the switch (item 105)."
     },
     {
       "id": "MAN-013",
       "kind": "ahead-of-build",
       "reason": "Reworded by V-08a, wording only; its citing cases check the same rule; recheck them."
-    },
-    {
-      "id": "MAN-017",
-      "kind": "ahead-of-build",
-      "reason": "V-04b cut the `headers` and Remote clauses that the removal of `remote` items left (D-49); its citing cases bind `environment` and `packageArguments` only and check the same rule; recheck them."
     },
     {
       "id": "MAN-018",
@@ -334,11 +329,6 @@
       "id": "NAM-018",
       "kind": "ahead-of-build",
       "reason": "V-04b reworded \"nested instantiation\" as \"declared Conduit\", wording only; its citing cases check the same rule; recheck them."
-    },
-    {
-      "id": "NAM-021",
-      "kind": "ahead-of-build",
-      "reason": "V-04b cut `remote` from what the core manifest's items state (D-49), as MAN-012 reads; its citing cases check the same rule; recheck them."
     },
     {
       "id": "NAM-022",
@@ -644,16 +634,6 @@
       "id": "PKG-019",
       "kind": "uncased",
       "reason": "Its cases were retired by V-03a: registration-placement-platforms. The S1 trace V-03a retired asserted the selected item and plain operation mapping, but not every malformed implements/binding combination. Add a dedicated complete guard pair. Re-pointed by V-12, which wrote no case for it; owed after the switch (item 105)."
-    },
-    {
-      "id": "PKG-020",
-      "kind": "ahead-of-build",
-      "reason": "V-04b cut the `remote` and `headers` clauses (D-49) and named PKG-030 for an item reached by neither `command` nor `package`, and wrote \"program\" for \"item that is run\". V-08a wrote \"each Instance\" for \"each run\" in the discovery rule. Its citing case checks the same rule for a plain item. Recheck it."
-    },
-    {
-      "id": "PKG-030",
-      "kind": "uncased",
-      "reason": "No case cited it before V-03a, though code cites it as a `ruleId`; a case of its `then` is owed. Re-pointed by V-12, which wrote no case for it; owed after the switch (item 105)."
     },
     {
       "id": "PKG-032",

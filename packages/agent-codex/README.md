@@ -185,7 +185,6 @@ The package's 0.2.0 is subscription-only: the Type states no `apiKey` and takes 
 Nothing falls back from a sign-in to a key (ruling 82, point 1).
 No item of this package binds `account`, so it reaches neither the wrapper nor the client.
 
-When `directory` is a string, the controller reads it through the Type's `toolsDirectory: {directory: /directory}` declaration (CTR-014) only to report the reach of the client's own tools on inspection.
 The item's `AGENT_DIRECTORY` binding passes the string value to the wrapper.
 The Type's description names no client version (ruling 82, point 5); this README records the version read.
 

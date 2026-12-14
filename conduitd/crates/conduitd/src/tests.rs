@@ -512,9 +512,6 @@ impl Executor for Scripted {
     fn provider_call(&self, intent: &Value, _: Option<&RunIdentity>) -> Result<Execution> {
         self.answer(intent)
     }
-    fn connect(&self, intent: &Value) -> Result<Execution> {
-        self.answer(intent)
-    }
 }
 
 /// Establish S1 through setup using the same fixture evidence, then use OS evidence.

@@ -1,0 +1,26 @@
+[
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Type",
+    "metadata": {
+      "name": "consumer.v1"
+    },
+    "spec": {
+      "family": "Resource",
+      "machine": {
+        "kinds": [
+          "computer"
+        ],
+        "platforms": [
+          "linux/arm64"
+        ]
+      },
+      "requires": [
+        "example.org/conformance/platform-resource#probe.v1"
+      ],
+      "implementation": {
+        "example.org/conformance/platform-resource#probe.v1": "example.org/conformance/platform-resource#server"
+      }
+    }
+  }
+]

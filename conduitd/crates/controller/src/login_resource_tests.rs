@@ -148,7 +148,7 @@ fn registration_request(c: &Context) -> Request {
     }
 }
 
-fn start(c: &Context) -> State {
+pub(super) fn start(c: &Context) -> State {
     let case = from_json(include_str!(
         "../tests/fixtures/cases/conventions/requests/login-resource-lapse/case.yaml"
     ));

@@ -429,10 +429,6 @@ async fn invalid_schemas_fail_without_backend_calls() {
         *value.pointer_mut(pointer).unwrap() = json!(17);
         invalid.push(value);
     }
-    let mut relative = run_args();
-    relative["item"]["remote"] =
-        json!({"type":"streamable-http","url":"https://example.invalid/mcp"});
-    invalid.push(relative);
     let mut missing_file = run_args();
     missing_file["identity"]["files"]
         .as_object_mut()

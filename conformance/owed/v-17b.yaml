@@ -1,6 +1,11 @@
 {
   "promises": [
     {
+      "id": "LGN-001",
+      "kind": "ahead-of-build",
+      "reason": "LGN-001 now covers only Resource `signIn`. The build still accepts Agent `signIn` and requires `carried` for page and redirect logins in contracts-sign-in-logins. V-17b builds the login Conduit and sign-in flow, replaces the interim `login.place` checks in contracts-login-resource-misplaced and aligns those sign-in cases. Cross-address client IDs are already checked under LGN-012."
+    },
+    {
       "id": "LGN-003",
       "kind": "uncased",
       "reason": "Its cases were retired by V-03a: requests-login-resource-lapse, requests-login-resource-one-at-a-time, requests-sign-in-account-first, requests-sign-in-device-code, requests-sign-in-hold, requests-sign-in-lapse-and-conflict, requests-sign-in-late-expected-account, requests-sign-in-other-account-undone, requests-sign-in-setup-account, requests-sign-in-setup-check-failed, requests-sign-in-setup-check-failed-hook."

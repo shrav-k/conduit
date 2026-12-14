@@ -12,10 +12,9 @@
         "#commit.v1": "commit.v1",
         "#status.v1": "status.v1"
       },
-      "remote": {
-        "type": "streamable-http",
-        "url": "https://scripted.invalid/mcp"
-      }
+      "command": [
+        "scripted-repo"
+      ]
     }
   }
 }

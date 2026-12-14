@@ -1869,20 +1869,11 @@ fn invoke_inner(
         {
             return Err("installation evidence does not match the request".into());
         }
-        // DL6: the trial reads objects, allocator IDs and catalog metadata only.
+        // DL6: borrow the installed archives during validation. The trial owns
+        // only a newly admitted package, so no existing file contents are copied.
         let mut trial = Transition {
             state: State {
                 objects: t.state.objects.clone(),
-                installed_packages: t
-                    .state
-                    .installed_packages
-                    .iter()
-                    .map(|p| crate::archives::InstalledPackage {
-                        package: p.package.clone(),
-                        files: Default::default(),
-                        programs: p.programs.clone(),
-                    })
-                    .collect(),
                 ..State::default()
             },
             decisions: t.decisions.clone(),
@@ -1893,15 +1884,17 @@ fn invoke_inner(
             input_required: vec![],
             validated_reason: None,
         };
-        let rejection = crate::archives::install_with_confirmation(
+        let rejection = crate::archives::install(
             &mut trial,
             input,
-            t.state.preinstalled_snapshots.clone(),
+            crate::archives::InstallSource::Trial {
+                state: &t.state,
+                confirmed: args["confirmClientIds"]
+                    .as_array()
+                    .map_or(&[], Vec::as_slice),
+            },
             c.builtin.clone().ok_or("missing built-in project")?,
             c,
-            args["confirmClientIds"]
-                .as_array()
-                .map_or(&[], Vec::as_slice),
         )?;
         if let Some(rejection) = rejection {
             t.decisions
@@ -2177,7 +2170,7 @@ fn invoke_inner(
         }
         compact_ended_invocation(&mut t.state.invocations[reconciled], c);
         finish(t, a, c, i, "succeeded", json!({}), json!([]), None)?;
-    } else if let Some(mut trial) = installation {
+    } else if let Some(trial) = installation {
         if let Some(inputs) = crate::client_ids::confirmation_inputs(&route["arguments"])
             && let Some(access) = t.records.iter_mut().rev().find(|record| {
                 record["type"] == "access-decision" && record["data"]["invocation"] == id
@@ -2193,16 +2186,9 @@ fn invoke_inner(
                 *stored = access.clone();
             }
         }
-        // DL2: restore untouched existing file contents by move, preserving format version 1.
-        for (existing, checked) in t
-            .state
+        t.state
             .installed_packages
-            .iter_mut()
-            .zip(&mut trial.state.installed_packages)
-        {
-            checked.files = std::mem::take(&mut existing.files);
-        }
-        t.state.installed_packages = trial.state.installed_packages;
+            .extend(trial.state.installed_packages);
         t.decisions.extend(trial.decisions);
         if trial.reply["changed"] != false {
             record(
@@ -5436,7 +5422,7 @@ mod tests {
         target["schema_environment"]["scopes"]["files"]["manifest"][&c.core_package] =
             json!("core");
         target["resolved_implementations"][operation] =
-            json!({"source":"project","item":{"remote":"http://localhost","plain":true}});
+            json!({"source":"project","item":{"command":["fixture"],"plain":true}});
         let path = state
             .objects
             .iter_mut()

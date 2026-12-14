@@ -1,0 +1,11 @@
+{
+  "name": "platforms-resource.tar.gz",
+  "address": "example.org/conformance/platform-resource",
+  "version": "1.0.0",
+  "digest": "sha256:7b30c865adb93afbd7ae91d8bbf506f5ded1be8c028a73cb751e2a4e1bdee6bb",
+  "directory": "file:///archive/platforms-resource/",
+  "completion": {
+    "status": "complete",
+    "file": "platforms-resource.tar.gz"
+  }
+}

@@ -108,6 +108,18 @@ async fn run_v2_is_refused_unless_declared_and_well_formed() {
         input["program"] = json!(path);
         failed(&h.call("run.v2", input).await, PROGRAM_REASON);
     }
+    for path in [
+        "bin/other",
+        "platforms/linux/arm64/bin/other",
+        "platforms/linux/bin/server",
+    ] {
+        let mut input = packaged_input();
+        input["program"] = json!(path);
+        failed(
+            &h.call("run.v2", input).await,
+            "run.v2 program must equal the item's path or its platforms/os/arch path (MAN-013)",
+        );
+    }
     let mut input = packaged_input();
     input["item"]["command"][0] = json!("/bin/server");
     failed(&h.call("run.v2", input).await, ITEM_REASON);

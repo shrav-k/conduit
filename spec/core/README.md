@@ -105,8 +105,7 @@ An object is set up by one invocation of `set-up.v1` and retired by one of `reti
 requested of the target ACC-033 names, with the object as an input. The controller implements
 both, and neither is selected in an `implementation` map (LIF-042). What a setup does is
 LIF-044: it opens the object's declared Conduits, or for a Pool sets up the Resources of its
-entries (CON-004, POOL-013); then it asks for the object's run (INST-001) and connects to
-each `remote` item (IFC-041); then it dispatches the setup hook (LIF-045). A setup that succeeds
+entries (CON-004); then it asks for the object's run (INST-001); then it dispatches the setup hook (LIF-045). A setup that succeeds
 names in `objects` each nested object of its first part, each entry Resource's declared
 Conduits among them, with its lifecycle state and revision. Where the request's target holds
 a core release from before this change, its contract declares no outputs and the result gives
@@ -118,11 +117,11 @@ Conduit is set up by `open.v1` and retired by `close.v1`.
 
 | Operation | Included in | `revision` input | `deduplicates` | Reserved to `root` | Promise |
 | --- | --- | --- | --- | --- | --- |
-| `register.v1` | `object-management.v1`, `pool-management.v1`, `fleet-management.v1` | — | yes | — | SUB-006, ACC-033, PKG-006, MAN-015, MAN-018, SEC-024 |
+| `register.v1` | `object-management.v1`, `pool-management.v1`, `fleet-management.v1` | — | yes | — | SUB-006, ACC-033, PKG-006, MAN-015, MAN-018 |
 | `replace.v1` | `object-management.v1` | required | yes | — | SUB-009, SUB-008, PKG-006, MAN-015, MAN-016 |
 | `unregister.v1` | `object-management.v1` | required | yes | — | LIF-012, LIF-017, LIF-036, LIF-037 |
 | `inspect.v1` | `object-management.v1`, `pool-management.v1`, `fleet-management.v1` | — | — | — | LIF-013, LIF-037 |
-| `set-up.v1` | `object-management.v1`, `pool-management.v1`, `fleet-management.v1` | — | no | — | LIF-003, LIF-044, LIF-037 |
+| `set-up.v1` | `object-management.v1`, `pool-management.v1`, `fleet-management.v1` | — | no | — | LIF-003, LIF-044 |
 | `retire.v1` | `object-management.v1`, `pool-management.v1`, `fleet-management.v1` | — | no | — | LIF-005, LIF-043, LIF-037 |
 | `reconcile.v1` | `object-management.v1`, `pool-management.v1`, `fleet-management.v1`, `access-control.v1` | — | yes | — | OPS-014, ACC-033, LIF-028, REV-010 |
 | `register-replacement.v1` | `object-management.v1`, `pool-management.v1` | — | yes | — | LIF-009, POOL-003 |
@@ -165,7 +164,7 @@ Conduit is set up by `open.v1` and retired by `close.v1`.
 | `accept-machine.v1` | No active capability; binding staged for 049b | The controller, by provider call within root's admission | MCH-018, IFC-055 |
 | `remove-machine.v1` | No active capability; binding staged for 049b | The controller, by provider call within root's refusal | ENR-008, ENR-012, IFC-055 |
 | `fetch-package.v1` | `package-source.v1` | The controller, by a provider call | PRV-017 |
-| `get-secret.v1` | `secret.v1` | The controller's reads alone, which are requests through the object's own Conduit | SEC-005 to SEC-007, SEC-010, SEC-023, INST-007 |
+| `get-secret.v1` | `secret.v1` | The controller's reads alone, which are requests through the object's own Conduit | SEC-005 to SEC-007, SEC-010, INST-007 |
 
 No Operation contract states a default implementation (CTR-002), and `controller` implements none
 of these sixteen (MAN-012, SEC-020): a template selects an implementation for each that it needs,
@@ -249,7 +248,7 @@ ENR-008).
   `preconditions.uid`: it names nothing and grants nothing, and where the reference resolves to
   an object with another ID, as after a name is given to another object (LIF-035), the request
   reports conflict and changes nothing (LIF-037).
-  `register-replacement.v1` names the object that holds a nested instantiation in
+  `register-replacement.v1` names the object that holds a declared Conduit or Pool entry in
   `object`, and the name of the declared Conduit or the entry in `nested` (LIF-009, LIF-033).
 - **The resolved form of a reference.** Where a value is a reference, the object stores
   `{kind: <Kind>, id: <ID>}` in its place (OBJ-009, OBJ-021). Every reference schema accepts
@@ -362,12 +361,8 @@ the controller does not send it on. A contract of a package, or of a submitted p
 the wire by its qualified reference, and a submitted project's is `address#name` with the
 address its manifest states (SUB-008). A provider call carries the keys that IFC-055 names.
 
-To a run's `url`, and to an item reached by `remote` that is not `plain`, the controller sends
-nothing, `server/discover` among it, until the server's side has proved who it is, and it
-presents on every HTTP request the proof of an enforcement point: to such a `remote` item, only
-at an `https` URL, by mutual TLS or by the protocol's own authorization, which no such item may
-also name among its `headers` (IFC-017, IFC-041, IFC-043, IFC-059, IFC-060); such an item
-stands at an `https` URL, which `implementation-item.v1` states (IFC-044). The controller's own
+To a run's `url`, the controller sends nothing until the server proves who it is, and
+presents the proof of an enforcement point on every HTTP request (IFC-017, IFC-059, IFC-060). The controller's own
 address at an `https` URL always accepts a token as the protocol's authorization, whichever
 machine the request comes from (IFC-042).
 
@@ -375,13 +370,7 @@ machine the request comes from (IFC-042).
 `inventory` for objects other than Conduits, opening `provenance` for Conduits,
 `inventory.scope` for Interfaces and Agents, `inventory.administrators` for Pools (LIF-013,
 ACC-044), and `values` for an object that a `values` entry filled and whose source map
-still has entries (TPL-113). `inventory.ownTools` is present for every Agent: whether its
-Type states `toolsDirectory`, its pointer and whether a directory is named, with the
-directory and `enforcement: neither` when it is. The reach is neither enforced nor mediated
-in this version, whatever the runtime provider. A `consumes` entry for an open Conduit
-targeting an Agent and listing an operation marked `startsModelWork: true` carries the
-target's `ownTools` as `targetOwnTools`, for every consumer including root: one hop of own
-tools reach, disclosing only that configuration value and pointer (CTR-014, LIF-013). The
+still has entries (TPL-113). The
 `core` status also holds `trustDomain` (FST-007). An Interface's status holds `clients`
 (CLT-001). `packages` is a list of each package the object refers to, directly or through a
 contract of its submitted project that it reaches (NAM-022). A package's item has `address`,
@@ -485,15 +474,9 @@ implements an operation of `runtime-provider.v1`, `machine-provider.v1` or `pack
 A secret Resource's type is its store's own Type, whose schema is the form of the locator, which
 lists no control (SEC-005) and which offers no other capability (SEC-022). A place that
 `secret-reference.v1` governs holds a reference to a secret Resource and never the secret itself
-(SEC-001, SEC-002). The controller reads a secret for an object before each run it asks for, and
-before each channel to a `remote` item whose headers carry one, through that object's own
-open Conduit to the secret Resource, and passes the value in the run's `secrets` or
-sends it as the header (SEC-010, SEC-011, SEC-013); it keeps no copy and puts the value nowhere
-else (SEC-017, SEC-018). Where the controller has lost a channel's values, as when it restarts,
-it reads again each secret Resource that the setup which made the channel read, for that
-setup's caller, decided by the object's own Conduit and its filters as they stand then
-(SEC-023). Where a header that carries a secret, and the value that an implementation of
-`get-secret.v1` reached by `remote` returns, may go is SEC-024, with SEC-013, IFC-041 and DL17.
+(SEC-001, SEC-002). The controller reads a secret for an object before each run it asks for, through that object's
+own open Conduit to the secret Resource, and passes the value in the run's `secrets`
+(SEC-010, SEC-011); it keeps no copy and puts the value nowhere else (SEC-017, SEC-018).
 
 ## Pending actions and account hooks
 
@@ -514,8 +497,8 @@ completion notification drives a hook.
 A Type states literal logins in signIn.logins under LGN-001, exported as sign-in-login.v1.
 Their package or submission digest pins them. Client IDs shared with Types held at another
 address require root's confirmation at install; registration and replacement report conflict
-without confirmation. Installation shows each Type's logins, and inspection shows its object's
-Type's logins. REC-002 records the confirmed client IDs and no other install input.
+without confirmation (LGN-012). Installation shows each Type's logins, and inspection shows
+its object's Type's logins. REC-002 records the confirmed client IDs and no other install input.
 The person may ask for a login with signInLogin, except where the object's sign-in-hook is
 a plain hook, one whose implementation is marked `plain` and whose item does not list it under
 `keyed`: it gets no name, and the request reports invalid before any part. Fixed-port logins are
@@ -527,7 +510,7 @@ account check still decide completion. A plain hook and carried: false accept no
 
 ## First start
 
-At first start (FST-001, FST-002) the controller instantiates five documents, which are written out
+At first start (FST-001, FST-002) the controller makes five documents, which are written out
 as an example in
 [spec/schemas/examples/valid/first-start](../schemas/examples/valid/first-start/first-start.yaml).
 The example shows what first start makes. The controller is handed no such documents, and a
@@ -539,7 +522,7 @@ submission that held them would be rejected (FST-006, OBJ-002):
 | `local` | Resource | `github.com/shrav-k/conduit/core#node` | Owned by `core`; its own placement; the node that represents the machine the controller runs on, with an empty configuration and labels fixed at first start (PLC-008, ENR-010, PLC-026) |
 | `management` | Resource | `github.com/shrav-k/conduit/core#management` | Owned by `core`, placed on `local` |
 | `access` | Resource | `github.com/shrav-k/conduit/core#access` | Owned by `core`, placed on `local` |
-| `root` | Interface | `github.com/shrav-k/conduit/core#root` | Declares three Conduits, which are instantiated with it |
+| `root` | Interface | `github.com/shrav-k/conduit/core#root` | Declares three Conduits, which are made with it |
 
 The three Conduits of FST-002 are the declared Conduits of the template `root`. Their local names
 are `management`, `access` and `core`, so the root Interface's tools are `management.register.v1`,
@@ -549,7 +532,7 @@ gets a generated name (OBJ-003), and FST-001 fixes these two names.
 
 The first-start objects are identified by their IDs, and a name is fixed once its object is
 made (OBJ-011). No object document is made from the templates `core`, `node`,
-`management`, `access` and `root` (FST-006). The controller alone instantiates `node`: for
+`management`, `access` and `root` (FST-006). The controller alone makes `node`: for
 local at first start, and every other node only on admission, naming it from the
 machine's hostname (MCH-018, PLC-026). A node offers no capability and lists no control;
 its binding and labels are fixed when made (PLC-008, ENR-010).
@@ -584,8 +567,8 @@ its binding and labels are fixed when made (PLC-008, ENR-010).
 | `register.v1` | Operation | OPS-019, ACC-033, SUB-006 |
 | `replace.v1` | Operation | SUB-009, SUB-007 |
 | `unregister.v1` | Operation | LIF-012, LIF-017, LIF-036, LIF-037 |
-| `inspect.v1` | Operation | LIF-013, ACC-033, LIF-037; Agent own tools and one-hop target reach, CTR-014 |
-| `set-up.v1` | Operation | OPS-019, ACC-033, LIF-003, LIF-044, LIF-037 |
+| `inspect.v1` | Operation | LIF-013, ACC-033 |
+| `set-up.v1` | Operation | OPS-019, ACC-033, LIF-003, LIF-044 |
 | `retire.v1` | Operation | OPS-019, ACC-033, LIF-005, LIF-043, LIF-037 |
 | `reconcile.v1` | Operation | OPS-014, REV-010 |
 | `register-replacement.v1` | Operation | LIF-009, POOL-003 |
@@ -604,7 +587,7 @@ its binding and labels are fixed when made (PLC-008, ENR-010).
 | `list-machines.v1` | Operation | MCH-021 |
 | `place.v1` | Operation | PRV-015 |
 | `fetch-package.v1` | Operation | PRV-017 |
-| `get-secret.v1` | Operation | SEC-005, SEC-006, SEC-010, SEC-023, INST-007 |
+| `get-secret.v1` | Operation | SEC-005, SEC-006, SEC-010, INST-007 |
 | `bound.v1` | Requirement | ACC-029, ACC-030, CON-028 |
 | `shared-host.v1` | Requirement | PLC-013, CON-006 |
 | `reference.v1` | Schema, a reference schema | OBJ-021, OBJ-006 |
@@ -619,7 +602,7 @@ its binding and labels are fixed when made (PLC-008, ENR-010).
 | `entry-reference.v1` | Schema, a reference schema | OBJ-021, POOL-005 |
 | `pool-entry-reference.v1` | Schema, a reference schema | OBJ-021, POOL-014 |
 | `secret-reference.v1` | Schema, a reference schema | OBJ-021, SEC-001, SEC-002 |
-| `object.v1` | Schema | OBJ-003, LIF-009: a result names each object made, and says which nested instantiation made a nested one. Its shape is a choice |
+| `object.v1` | Schema | OBJ-003: a result names each object made, and says which declared Conduit or Pool entry made a nested one. Its shape is a choice |
 | `answer.v1` | Operation | PND-009, MCH-022, ACC-033: dismiss setup, acknowledge notice or keep a machine, as an Interface |
 | `sign-in.v1` | Operation | LGN-004, LGN-005, IFC-049: sign in and check the expected account |
 | `sign-in-hook.v1` | Operation | LGN-001: begin login, as a part only |
@@ -671,16 +654,15 @@ its binding and labels are fixed when made (PLC-008, ENR-010).
 | `pool-entry.v1` | Schema of a document's part | OBJ-014, POOL-009 |
 | `value-entries.v1` | Schema of a document's part | TPL-103, OBJ-009 |
 | `contract.v1` | Schema of a document | CTR-001 |
-| `type-spec.v1` | Schema of a document's part | CTR-004; `signIn`, its logins and its three hooks, LGN-001; Agent `toolsDirectory`, CTR-014; Agent `loginResource` with exactly one required `place` pointer, never beside `signIn`, LGN-001; `guard`, a login's levers and control or an Agent's login Types, LGN-002 |
+| `type-spec.v1` | Schema of a document's part | CTR-004; `signIn`, its logins and its three hooks, LGN-001; Agent `login` with exactly one required `place` pointer, never beside `signIn`, LGN-001; `guard`, a login's levers and control or an Agent's login Types, LGN-002 |
 | `sign-in-login.v1` | Schema of one literal login a Type states | LGN-001 |
 | `capability-spec.v1` | Schema of a document's part | CTR-003 |
 | `operation-spec.v1` | Schema of a document's part | CTR-002, CTR-006, CTR-009, CTR-012 |
 | `requirement-spec.v1` | Schema of a document's part | CTR-005 |
 | `applied-requirement.v1` | Schema of a document's part | CON-033, CON-018 |
 | `manifest.v1` | Schema of the manifest | NAM-006, NAM-021, PKG-017 to PKG-020, MAN-003 to MAN-012 |
-| `implementation-item.v1` | Schema of the manifest's part | PKG-019, PKG-020, MAN-009, MAN-010, IFC-043, IFC-044 |
+| `implementation-item.v1` | Schema of the manifest's part | PKG-019, PKG-020, MAN-009, MAN-010 |
 | `server-package.v1` | Schema of the manifest's part | MAN-010, PKG-019 |
-| `server-remote.v1` | Schema of the manifest's part | MAN-010, IFC-041 |
 | `document.v1` | Schema of a document | OBJ-020, SUB-005 |
 | `sectioned.v1` | Schema, sectioned documents | SCT-001, SCT-003 |
 | `sectioned-templates.v1` | Schema, sectioned documents | SCT-001, SCT-003 |
@@ -694,7 +676,7 @@ its binding and labels are fixed when made (PLC-008, ENR-010).
 | `fleet-management.v1` | Capability | FLEET-001, FLEET-004, ACC-033, OPS-019 |
 | `provenance.v1` | Schema | ACC-044, REC-004 |
 | `tombstone.v1` | Schema | LIF-040, LIF-041, ACC-053, PLC-024 |
-| `inventory.v1` | Schema | LIF-013, ACC-044, LIF-040; `ownTools` and `targetOwnTools`, CTR-014 |
+| `inventory.v1` | Schema | LIF-013, ACC-044, LIF-040 |
 | `trust-domain.v1` | Schema | FST-007 |
 | `list.v1` | Operation | OPS-036, ACC-033, LIF-040 |
 | `lift.v1` | Operation | ACC-053, LIF-040 |
@@ -723,7 +705,7 @@ its binding and labels are fixed when made (PLC-008, ENR-010).
 | `remove-machine.v1` | Operation | ENR-008: remove the machine at its provider |
 | `admit-client.v1` | Operation | CLT-001, CLT-002: admit a client and write its token file |
 | `remove-client.v1` | Operation | CLT-003: remove a client and delete its token file |
-| `controller` | Implementation | TPL-004 (the controller implements every operation it lists, with no selection), TPL-003 (no template or type selects one of them), MAN-012 (it states none of `command`, `package` and `remote` and no `supports`) |
+| `controller` | Implementation | TPL-004 (the controller implements every operation it lists, with no selection), TPL-003 (no template or type selects one of them), MAN-012 (it states none of `command` and `package` and no `supports`) |
 
 ## What this package does not settle
 

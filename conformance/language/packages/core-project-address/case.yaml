@@ -31,7 +31,10 @@
           "reason": "invalid",
           "diagnostics": [
             {
-              "ruleId": "NAM-021"
+              "ruleId": "NAM-021",
+              "message": {
+                "text": "submitted project cannot claim github.com/shrav-k/conduit/core"
+              }
             }
           ]
         },

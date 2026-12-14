@@ -28,35 +28,11 @@
       },
       "additionalProperties": false,
       "dependentRequired": {
-        "headers": [
-          "remote"
-        ],
         "packageArguments": [
           "package"
         ]
       },
       "dependentSchemas": {
-        "attributed": {
-          "not": {
-            "required": [
-              "remote"
-            ]
-          }
-        },
-        "environment": {
-          "not": {
-            "required": [
-              "remote"
-            ]
-          }
-        },
-        "keyed": {
-          "not": {
-            "required": [
-              "remote"
-            ]
-          }
-        },
         "package": {
           "properties": {
             "package": {
@@ -94,21 +70,7 @@
         },
         "properties": {
           "attributed": false,
-          "headers": {
-            "propertyNames": {
-              "not": {
-                "pattern": "^[Aa][Uu][Tt][Hh][Oo][Rr][Ii][Zz][Aa][Tt][Ii][Oo][Nn]$"
-              }
-            }
-          },
-          "keyed": false,
-          "remote": {
-            "properties": {
-              "url": {
-                "pattern": "^https://"
-              }
-            }
-          }
+          "keyed": false
         }
       },
       "if": {
@@ -130,11 +92,6 @@
         {
           "required": [
             "package"
-          ]
-        },
-        {
-          "required": [
-            "remote"
           ]
         }
       ],
@@ -158,9 +115,6 @@
         "environment": {
           "$ref": "#/$defs/implementation-item.v1/$defs/bindings"
         },
-        "headers": {
-          "$ref": "#/$defs/implementation-item.v1/$defs/bindings"
-        },
         "implements": {
           "$ref": "#/$defs/implementation-item.v1/$defs/references"
         },
@@ -180,9 +134,6 @@
         },
         "plain": {
           "type": "boolean"
-        },
-        "remote": {
-          "$ref": "#/$defs/server-remote.v1"
         },
         "supports": {
           "$ref": "#/$defs/implementation-item.v1/$defs/references"
@@ -460,7 +411,7 @@
                   "const": "streamable-http"
                 },
                 "url": {
-                  "pattern": "^https?://[^\t\n\u000b\f\r \u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]+$",
+                  "pattern": "^https?://[^\t\n\u000b\f\r    -     　﻿]+$",
                   "type": "string"
                 }
               },
@@ -484,98 +435,6 @@
         "registryType",
         "identifier",
         "transport"
-      ],
-      "type": "object"
-    },
-    "server-remote.v1": {
-      "$defs": {
-        "input": {
-          "properties": {
-            "choices": {
-              "items": {
-                "type": "string"
-              },
-              "type": "array"
-            },
-            "default": {
-              "type": "string"
-            },
-            "description": {
-              "type": "string"
-            },
-            "format": {
-              "enum": [
-                "string",
-                "number",
-                "boolean",
-                "filepath"
-              ]
-            },
-            "isRequired": {
-              "type": "boolean"
-            },
-            "isSecret": {
-              "type": "boolean"
-            },
-            "placeholder": {
-              "type": "string"
-            },
-            "value": {
-              "type": "string"
-            }
-          },
-          "type": "object"
-        },
-        "keyValueInput": {
-          "allOf": [
-            {
-              "$ref": "#/$defs/server-remote.v1/$defs/input"
-            },
-            {
-              "properties": {
-                "name": {
-                  "type": "string"
-                },
-                "variables": {
-                  "additionalProperties": {
-                    "$ref": "#/$defs/server-remote.v1/$defs/input"
-                  },
-                  "type": "object"
-                }
-              },
-              "required": [
-                "name"
-              ],
-              "type": "object"
-            }
-          ]
-        }
-      },
-      "properties": {
-        "headers": {
-          "items": {
-            "$ref": "#/$defs/server-remote.v1/$defs/keyValueInput"
-          },
-          "type": "array"
-        },
-        "type": {
-          "const": "streamable-http"
-        },
-        "url": {
-          "format": "uri",
-          "pattern": "^https?://[^\t\n\u000b\f\r \u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]+$",
-          "type": "string"
-        },
-        "variables": {
-          "additionalProperties": {
-            "$ref": "#/$defs/server-remote.v1/$defs/input"
-          },
-          "type": "object"
-        }
-      },
-      "required": [
-        "type",
-        "url"
       ],
       "type": "object"
     }

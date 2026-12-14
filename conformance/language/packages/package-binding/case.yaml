@@ -31,7 +31,18 @@
           "accepted": true,
           "digest": "sha256:b99476c6d1f189b9656d1ccb28ccaa9d420a93b36fd350cf6dd2d5fc7e078871",
           "diagnostics": [],
-          "source": "preinstalled-snapshot"
+          "source": "preinstalled-snapshot",
+          "contexts": {
+            "snapshot-0": {
+              "implementations": {
+                "server": {
+                  "packageArguments": {
+                    "root": "/root"
+                  }
+                }
+              }
+            }
+          }
         },
         "records": [],
         "external_intents": [],

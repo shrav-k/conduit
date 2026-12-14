@@ -1,4 +1,4 @@
-//! LGN-001: compare a proposed Type's login client IDs with held Types.
+//! LGN-012: compare a proposed Type's login client IDs with held Types.
 use crate::explain::Rejection;
 use crate::packages::Snapshot;
 use crate::{State, Transition, decision};
@@ -124,7 +124,7 @@ fn diagnostics(messages: impl IntoIterator<Item = String>) -> Vec<Value> {
     messages.sort_unstable();
     messages
         .into_iter()
-        .map(|message| json!({"ruleId":"LGN-001","level":"error","message":{"text":message}}))
+        .map(|message| json!({"ruleId":"LGN-012","level":"error","message":{"text":message}}))
         .collect()
 }
 
@@ -171,13 +171,13 @@ pub(crate) fn install_rejection(
     }
     t.decisions.push(decision(
         "reject-install-client-ids",
-        &["LGN-001", "OPS-023"],
+        &["LGN-012", "OPS-023"],
         &[],
         json!({}),
         vec![],
     ));
     t.reply = json!({"accepted":false,"reason":reason,"diagnostics":rejected});
-    Some(Rejection::new(reason, "LGN-001"))
+    Some(Rejection::new(reason, "LGN-012"))
 }
 
 pub(crate) fn confirmation_inputs(args: &Value) -> Option<Value> {

@@ -253,7 +253,7 @@
   layer: language
   level: must
   when: >-
-    A package's archive is read.
+    A package is installed or a project is submitted.
   then: >-
     The manifest lies at the archive root and the package's documents beside it (MAN-011). A
     relative command has the single form where a regular file stands at its path; otherwise it
@@ -262,11 +262,16 @@
     regular file whose owner may execute it there. An item in the per-platform form selected by
     a Type that lists no platforms is rejected, naming the item and the Type. Installation
     records the executable's form and rejects an archive missing its root manifest or any
-    required per-platform executable.
+    required per-platform executable. A Type listing platforms cannot select a relative
+    command with neither form. The form and platform checks apply at installation and on
+    later selection by a Type in another package or a submitted project using a qualified
+    reference (NAM-018). A violation rejects the installation or submission.
   observable: >-
-    The diagnostic names the archive and, for an executable, the item, pair and path. Unpacking
-    the archive into an empty directory gives the project's directory as it was published. The
-    distributed archive digest covers all its executables (PKG-004, PKG-022).
+    The diagnostic names the package address and, at installation, the archive. For an
+    executable it names the item and path and, as applicable, the pair with a missing or
+    non-executable file or the Type missing its platform list. Unpacking the archive into an
+    empty directory gives the project's directory as it was published. The distributed archive
+    digest covers all its executables (PKG-004, PKG-022).
 
 - id: MAN-014
   layer: language

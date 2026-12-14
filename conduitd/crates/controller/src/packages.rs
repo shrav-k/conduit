@@ -1,6 +1,8 @@
 //! Resolving an immutable catalog of snapshots and packages installed from archive inputs.
 use crate::{
-    Decision, Result, decision,
+    Decision, Result,
+    archives::{ProgramFiles, program_files},
+    decision,
     schemas::{Environment, Scope},
 };
 use fluent_uri::UriRef;
@@ -51,6 +53,7 @@ pub struct Catalog {
     builtin: Project,
     snapshots: Vec<Snapshot>,
     core_address: String,
+    installed_programs: InstalledPrograms,
 }
 
 pub struct Resolution {
@@ -98,6 +101,24 @@ pub(crate) fn version_equal(a: &str, b: &str) -> bool {
 }
 fn diag(rule: &str, text: impl Into<String>) -> Value {
     json!({"ruleId":rule,"level":"error","message":{"text":text.into()}})
+}
+
+fn display_address(address: &str) -> &str {
+    if address.is_empty() {
+        "submitted project"
+    } else {
+        address
+    }
+}
+
+pub(crate) fn type_label(env: &Environment, ty: &str, show_version: bool) -> String {
+    let (scope, name) = ty.split_once('#').expect("a scoped Type name");
+    let owner = &env.scopes[scope];
+    let address = display_address(&owner.address);
+    if show_version && let Some(version) = &owner.version {
+        return format!("{address}#{name} ({version})");
+    }
+    format!("{address}#{name}")
 }
 
 const UNUSED_PACKAGE_NOTE: &str = "unused satisfied package ";
@@ -449,6 +470,7 @@ impl Catalog {
             builtin,
             snapshots,
             core_address: core.into(),
+            installed_programs: InstalledPrograms::new(),
         })
     }
     fn pin(
@@ -484,6 +506,33 @@ impl Catalog {
         }
         Ok(i)
     }
+    /// Include missing programs, even in older state where they were recorded as single.
+    pub(crate) fn with_installed_packages(
+        mut self,
+        installed: &[crate::archives::InstalledPackage],
+    ) -> Self {
+        for (i, snapshot) in self.snapshots.iter().enumerate() {
+            let Some(package) = installed.iter().find(|p| p.package == *snapshot) else {
+                continue;
+            };
+            let Some(manifest) = &snapshot.project.manifest else {
+                continue;
+            };
+            for (item, implementation) in items(manifest, "implementations") {
+                if let Some(path) = implementation["command"][0]
+                    .as_str()
+                    .filter(|path| relative_program(path))
+                {
+                    self.installed_programs.insert(
+                        (format!("snapshot-{i}"), item.clone()),
+                        program_files(&package.files, path),
+                    );
+                }
+            }
+        }
+        self
+    }
+
     pub fn resolve(&self, project: &Project) -> Result<Resolution> {
         self.resolve_at(project, "project")
     }
@@ -556,6 +605,7 @@ impl Catalog {
         let mut indexes = BTreeMap::new();
         for (scope, p) in &projects {
             let m = manifest(p);
+            let scope_label = display_address(m["address"].as_str().unwrap_or_default());
             let own = index(p);
             let mut seen = BTreeSet::new();
             for d in &p.documents {
@@ -564,7 +614,7 @@ impl Catalog {
                 {
                     let mut diagnostic = diag(
                         "NAM-027",
-                        format!("{scope}: duplicate document/implementation name {n}"),
+                        format!("{scope_label}: duplicate document/implementation name {n}"),
                     );
                     if scope == location_scope {
                         object_location(&mut diagnostic, n, "");
@@ -575,12 +625,15 @@ impl Catalog {
             let mut exports = BTreeSet::new();
             for name in strings(&m, "exports") {
                 if !exports.insert(name) {
-                    diagnostics.push(diag("PKG-012", format!("{scope}: repeated export {name}")));
+                    diagnostics.push(diag(
+                        "PKG-012",
+                        format!("{scope_label}: repeated export {name}"),
+                    ));
                 }
                 if !p.documents.iter().any(|d| d["metadata"]["name"] == name) {
                     diagnostics.push(diag(
                         "MAN-007",
-                        format!("{scope}: export {name} names no document"),
+                        format!("{scope_label}: export {name} names no document"),
                     ));
                 }
             }
@@ -589,7 +642,7 @@ impl Catalog {
                 if address == core {
                     diagnostics.push(diag(
                         "NAM-021",
-                        format!("{scope}: manifest lists built-in {core}"),
+                        format!("{scope_label}: manifest lists built-in {core}"),
                     ));
                     continue;
                 }
@@ -598,7 +651,7 @@ impl Catalog {
                         pins.insert(address.clone(), format!("snapshot-{i}"));
                     }
                     Err((rule, why)) => {
-                        diagnostics.push(diag(rule, format!("{scope}: {why}")));
+                        diagnostics.push(diag(rule, format!("{scope_label}: {why}")));
                         if rule != "PKG-006" {
                             diagnostics.push(diag(
                                 if scope == "project" {
@@ -606,7 +659,7 @@ impl Catalog {
                                 } else {
                                     "PKG-028"
                                 },
-                                format!("{scope}: unsatisfied package {address}"),
+                                format!("{scope_label}: unsatisfied package {address}"),
                             ));
                         }
                     }
@@ -644,6 +697,7 @@ impl Catalog {
         let mut references = vec![];
         let mut used = BTreeMap::<String, BTreeSet<String>>::new();
         for (scope, p) in &projects {
+            let scope_label = display_address(&env.scopes[scope].address);
             // The built-in package is trusted, supplied separately, and keeps its own provenance.
             if scope == "core" {
                 continue;
@@ -680,11 +734,11 @@ impl Catalog {
                     }
                     Err((rule, why)) => {
                         let before = diagnostics.len();
-                        diagnostics.push(diag(rule, format!("{scope}: {why}")));
+                        diagnostics.push(diag(rule, format!("{scope_label}: {why}")));
                         if rule == "PKG-018" {
                             diagnostics.push(diag(
                                 "NAM-028",
-                                format!("{scope}: unresolved export {reference}"),
+                                format!("{scope_label}: unresolved export {reference}"),
                             ));
                         }
                         if scope == location_scope
@@ -719,6 +773,7 @@ impl Catalog {
             &mut diagnostics,
         );
         for (scope, p) in &projects {
+            let scope_label = display_address(&env.scopes[scope].address);
             if scope == "core" {
                 continue;
             }
@@ -731,13 +786,13 @@ impl Catalog {
                     diagnostics.push(diag(
                         "FLEET-001",
                         format!(
-                            "{scope}: {} is a non-core Fleet template or Type",
+                            "{scope_label}: {} is a non-core Fleet template or Type",
                             d["metadata"]["name"]
                         ),
                     ));
                 }
                 if d["kind"] == "Operation" {
-                    diagnostics.extend(overlapping_changes(scope, d));
+                    diagnostics.extend(overlapping_changes(scope_label, d));
                 }
                 if d["kind"] == "Type" {
                     let offers = strings(&d["spec"], "offers")
@@ -747,36 +802,14 @@ impl Catalog {
                                 .map_err(|(_, why)| why)
                         })
                         .collect::<Result<Vec<_>>>()?;
-                    diagnostics.extend(secret_type_faults(scope, d, &offers));
+                    diagnostics.extend(secret_type_faults(scope_label, d, &offers));
                     diagnostics.extend(guard_type_faults(&env, &indexes, scope, d, core));
                     let package_source = offers
                         .iter()
                         .any(|(_, (scope, name))| scope == "core" && name == "package-source.v1");
                     let name = &d["metadata"]["name"];
-                    let pointer = d["spec"]["toolsDirectory"]["directory"].as_str();
                     let sign_in = &d["spec"]["signIn"];
                     let account = sign_in["modelAccount"].as_str();
-                    if let Some(pointer) = pointer
-                        && let Err(cause) = binding_parts(
-                            &env,
-                            vec![BindingPart {
-                                scope: scope.clone(),
-                                root: d["spec"]["schema"].clone(),
-                                schema: d["spec"]["schema"].clone(),
-                                secret: false,
-                                resource: false,
-                                schema_path: String::new(),
-                            }],
-                            &pointer_tokens(pointer),
-                            core,
-                            true,
-                        )
-                    {
-                        diagnostics.push(diag(
-                            "CTR-014",
-                            format!("{scope}: Type {name} toolsDirectory {pointer}: {cause}"),
-                        ));
-                    }
                     if let Some(account) = account
                         && let Err(cause) = binding_parts(
                             &env,
@@ -795,16 +828,16 @@ impl Catalog {
                     {
                         diagnostics.push(diag(
                             "LGN-001",
-                            format!("{scope}: Type {name} signIn account {account}: {cause}"),
+                            format!("{scope_label}: Type {name} signIn account {account}: {cause}"),
                         ));
                     }
                     for text in sign_in_login_faults(&sign_in["logins"]) {
                         diagnostics.push(diag(
                             "LGN-001",
-                            format!("{scope}: Type {name} signIn: {text}"),
+                            format!("{scope_label}: Type {name} signIn: {text}"),
                         ));
                     }
-                    let login = d["spec"]["loginResource"]["place"].as_str();
+                    let login = d["spec"]["login"]["place"].as_str();
                     if let Some(place) = login
                         && let Err(cause) = binding_parts_at(
                             &env,
@@ -824,7 +857,7 @@ impl Catalog {
                     {
                         diagnostics.push(diag(
                             "LGN-001",
-                            format!("{scope}: Type {name} loginResource place {place}: {cause}"),
+                            format!("{scope_label}: Type {name} login place {place}: {cause}"),
                         ));
                     }
                     for control in strings(&d["spec"], "controls") {
@@ -835,39 +868,33 @@ impl Catalog {
                         if let Some(cause) = listed_control_faults(spec) {
                             diagnostics.push(diag(
                                 "CTR-006",
-                                format!("{scope}: Type {name} lists control {control}: {cause}"),
+                                format!(
+                                    "{scope_label}: Type {name} lists control {control}: {cause}"
+                                ),
                             ));
                         }
                         if package_source && changes_schemes(spec) {
                             diagnostics.push(diag(
                                 "PRV-016",
-                                format!("{scope}: package-source Type {name} lists control {control} that changes /schemes"),
-                            ));
-                        }
-                        if let Some(pointer) = pointer
-                            && let Some(cause) = own_tools_control_fault(control, spec, pointer)
-                        {
-                            diagnostics.push(diag(
-                                "CTR-014",
-                                format!("{scope}: Type {name} toolsDirectory {pointer}: {cause}"),
+                                format!("{scope_label}: package-source Type {name} lists control {control} that changes /schemes"),
                             ));
                         }
                         if let Some(account) = account
-                            && let Some(cause) = own_tools_control_fault(control, spec, account)
-                        {
-                            diagnostics.push(diag(
-                                "LGN-001",
-                                format!("{scope}: Type {name} signIn account {account}: {cause}"),
-                            ));
-                        }
-                        if let Some(place) = login
-                            && let Some(cause) = own_tools_control_fault(control, spec, place)
+                            && let Some(cause) = login_place_control_fault(control, spec, account)
                         {
                             diagnostics.push(diag(
                                 "LGN-001",
                                 format!(
-                                    "{scope}: Type {name} loginResource place {place}: {cause}"
+                                    "{scope_label}: Type {name} signIn account {account}: {cause}"
                                 ),
+                            ));
+                        }
+                        if let Some(place) = login
+                            && let Some(cause) = login_place_control_fault(control, spec, place)
+                        {
+                            diagnostics.push(diag(
+                                "LGN-001",
+                                format!("{scope_label}: Type {name} login place {place}: {cause}"),
                             ));
                         }
                     }
@@ -891,8 +918,14 @@ impl Catalog {
         if diagnostics.iter().any(|d| d["level"] == "error") {
             return Ok(rejected(diagnostics));
         }
-        let program_platforms =
-            check_type_machines(&env, &indexes, &projects, core, &mut diagnostics);
+        let program_platforms = check_type_machines(
+            &env,
+            &indexes,
+            &projects,
+            &self.installed_programs,
+            core,
+            &mut diagnostics,
+        );
         if diagnostics.iter().any(|d| d["level"] == "error") {
             return Ok(rejected(diagnostics));
         }
@@ -950,7 +983,7 @@ impl Catalog {
         decisions.push(decision(
             "check-implementation-context",
             &[
-                "PKG-019", "PKG-020", "PKG-030", "MAN-010", "MAN-017", "MAN-018", "NAM-022",
+                "PKG-019", "PKG-020", "MAN-010", "MAN-013", "MAN-017", "MAN-018", "NAM-022",
                 "TPL-004", "CTR-016", "CTR-017", "CTR-018", "CTR-019", "PKG-033",
             ],
             &[],
@@ -1120,11 +1153,13 @@ fn machine_shape_fault(spec: &Value) -> Option<(&'static str, &str, &'static str
 
 // Retain absence separately from the listed pairs, and keep the selecting Type's name.
 type ProgramPlatforms = BTreeMap<(String, String), BTreeMap<String, Option<BTreeSet<String>>>>;
+type InstalledPrograms = BTreeMap<(String, String), ProgramFiles>;
 
 fn check_type_machines(
     env: &Environment,
     indexes: &BTreeMap<String, BTreeMap<String, Value>>,
     projects: &BTreeMap<String, Project>,
+    installed_programs: &InstalledPrograms,
     core: &str,
     diagnostics: &mut Vec<Value>,
 ) -> ProgramPlatforms {
@@ -1133,8 +1168,12 @@ fn check_type_machines(
         for ty in project.documents.iter().filter(|d| d["kind"] == "Type") {
             let spec = &ty["spec"];
             let name = ty["metadata"]["name"].as_str().unwrap_or("unknown");
+            let address = display_address(&env.scopes[scope].address);
             let mut refuse = |rule, key: &str, why: String| {
-                let mut d = diag(rule, format!("{scope}: Type {name} {key}: {why} ({rule})"));
+                let mut d = diag(
+                    rule,
+                    format!("{address}: Type {name} {key}: {why} ({rule})"),
+                );
                 let pointer = if let Some(member) = key.strip_prefix("machine.") {
                     format!("machine/{}", member.replace('.', "/"))
                 } else {
@@ -1229,7 +1268,7 @@ fn check_type_machines(
                 }
                 let selected = programs
                     .keys()
-                    .map(|(s, n)| format!("{s}#{n}"))
+                    .map(|(s, n)| format!("{}#{n}", display_address(&env.scopes[s].address)))
                     .collect::<Vec<_>>()
                     .join(", ");
                 if spec["machine"] == "none" {
@@ -1254,19 +1293,67 @@ fn check_type_machines(
                         }
                     });
                     if !served {
+                        let remedy = match kind {
+                            "computer" => {
+                                "select a `command` item or a non-`oci` `package` item, or drop the kind"
+                            }
+                            "container-host" | "vm" => {
+                                "list a `linux` pair, select an `oci` item, or drop the kind"
+                            }
+                            _ => "no item serves this kind in this version; drop the kind",
+                        };
                         refuse(
                             "PKG-033",
                             "machine.kinds",
-                            format!(
-                                "kind {kind} is served by none of items {selected}; list a `linux` pair, select an `oci` item, or drop the kind"
-                            ),
+                            format!("kind {kind} is served by none of items {selected}; {remedy}"),
                         );
                     }
                 }
-                for (key, _) in programs {
+                for (key, implementation) in programs {
+                    let platforms = spec["machine"].get("platforms");
+                    if let Some(form) = installed_programs.get(&key) {
+                        let item =
+                            format!("{}#{}", display_address(&env.scopes[&key.0].address), key.1);
+                        let path = implementation["command"][0]
+                            .as_str()
+                            .expect("relative command");
+                        match form {
+                            ProgramFiles::Missing if platforms.is_some() => refuse(
+                                "MAN-013",
+                                "machine.platforms",
+                                format!(
+                                    "item {item} has no regular file at {path} and no per-platform program; select another item, or install a release of its package that supplies one program or a program for each Type platform"
+                                ),
+                            ),
+                            ProgramFiles::PerPlatform { .. } if platforms.is_none() => {
+                                refuse(
+                                    "MAN-013",
+                                    "machine.platforms",
+                                    format!(
+                                        "per-platform item {item} requires listed platforms; list machine.platforms or select an item with one program at {path}"
+                                    ),
+                                );
+                            }
+                            ProgramFiles::PerPlatform { executable } => {
+                                for pair in strings(&spec["machine"], "platforms") {
+                                    if !executable.contains(pair) {
+                                        refuse(
+                                            "MAN-013",
+                                            "machine.platforms",
+                                            format!(
+                                                "item {item}, Type platform {pair}: platforms/{pair}/{path} is missing or not executable by its owner; select a supported pair or supply a regular file at that path that its owner can execute"
+                                            ),
+                                        );
+                                    }
+                                }
+                            }
+                            ProgramFiles::Missing | ProgramFiles::Single => {}
+                        }
+                    }
+                    // Scope identifies the release. Different releases may declare the same Type.
                     program_platforms.entry(key).or_default().insert(
                         format!("{scope}#{name}"),
-                        spec["machine"].get("platforms").map(|_| {
+                        platforms.map(|_| {
                             strings(&spec["machine"], "platforms")
                                 .map(str::to_owned)
                                 .collect()
@@ -1279,8 +1366,8 @@ fn check_type_machines(
     for ((scope, item), types) in &program_platforms {
         if types.values().any(Option::is_some) && types.values().any(Option::is_none) {
             diagnostics.push(diag("MAN-010", format!(
-                "{scope}: item {item} is selected by Types {} that differ in whether they list machine.platforms; make their platform declarations consistent (MAN-010)",
-                types.keys().cloned().collect::<Vec<_>>().join(", ")
+                "{}: item {item} is selected by Types {} that differ in whether they list machine.platforms; make their platform declarations consistent (MAN-010)",
+                display_address(&env.scopes[scope].address), types.keys().map(|ty| type_label(env, ty, true)).collect::<Vec<_>>().join(", ")
             )));
         }
     }
@@ -1550,6 +1637,7 @@ fn check_items(
     .map(str::to_owned)
     .collect();
     for (scope, p) in projects {
+        let scope_label = display_address(&env.scopes[scope].address);
         if scope == "core" {
             continue;
         }
@@ -1557,14 +1645,14 @@ fn check_items(
             if item["plain"] == true {
                 for op in strings(item, "implements") {
                     if item["tools"].get(op).is_none() || provider_ops.contains(op) {
-                        diagnostics.push(diag("PKG-020",format!("{scope}#{name}: plain implementation has no tool mapping for {op}, or implements a provider operation")));
+                        diagnostics.push(diag("PKG-020",format!("{scope_label}#{name}: plain implementation has no tool mapping for {op}, or implements a provider operation")));
                     }
                 }
                 for selection in strings(item, "keyed") {
                     if !strings(item, "implements").any(|op| op == selection)
                         || item["tools"].get(selection).is_none()
                     {
-                        diagnostics.push(diag("PKG-020", format!("{scope}#{name}: keyed lists {selection}, which is not a selection in implements and a key of tools")));
+                        diagnostics.push(diag("PKG-020", format!("{scope_label}#{name}: keyed lists {selection}, which is not a selection in implements and a key of tools")));
                     } else if ![
                         "setup-hook.v1",
                         "retire-hook.v1",
@@ -1575,22 +1663,13 @@ fn check_items(
                     .iter()
                     .any(|hook| selection == format!("{core}#{hook}"))
                     {
-                        diagnostics.push(diag("PKG-020", format!("{scope}#{name}: keyed lists {selection}, which is not one of the core hooks setup-hook.v1, retire-hook.v1, sign-in-hook.v1, model-account-hook.v1 and sign-out-hook.v1; keyed lists only hooks whose calls carry Conduit's keys")));
+                        diagnostics.push(diag("PKG-020", format!("{scope_label}#{name}: keyed lists {selection}, which is not one of the core hooks setup-hook.v1, retire-hook.v1, sign-in-hook.v1, model-account-hook.v1 and sign-out-hook.v1; keyed lists only hooks whose calls carry Conduit's keys")));
                     }
                 }
-            }
-            if item.get("remote").is_some()
-                && strings(item, "implements").any(|op| provider_ops.contains(op))
-            {
-                diagnostics.push(diag(
-                    "PKG-030",
-                    format!("{scope}#{name}: remote item implements provider operation"),
-                ));
             }
             for (bindings, source, declared) in [
                 ("packageArguments", "package", "packageArguments"),
                 ("environment", "package", "environmentVariables"),
-                ("headers", "remote", "headers"),
             ] {
                 if item.get(source).is_none() {
                     continue;
@@ -1613,7 +1692,7 @@ fn check_items(
                     if count.len() != 1
                         || (bindings == "packageArguments" && count[0].get("value").is_some())
                     {
-                        diagnostics.push(diag("MAN-010",format!("{scope}#{name}: binding {binding} is not one configurable declared {declared} input")));
+                        diagnostics.push(diag("MAN-010",format!("{scope_label}#{name}: binding {binding} is not one configurable declared {declared} input")));
                     }
                 }
             }
@@ -1706,19 +1785,9 @@ fn check_items(
                         }
                     }
                 }
-                let secret_remote = implementation["remote"]["url"]
-                    .as_str()
-                    .filter(|url| effective && !secret_transport(url));
-                if let Some(url) = secret_remote
-                    && operation.0 == "core"
-                    && operation.1 == "get-secret.v1"
-                {
-                    diagnostics.push(diag("SEC-024", format!("template {} selects {r} for get-secret.v1 at {url}, which cannot carry a secret", d["metadata"]["name"])));
-                }
                 for (bindings, source, declared) in [
                     ("packageArguments", "package", "packageArguments"),
                     ("environment", "package", "environmentVariables"),
-                    ("headers", "remote", "headers"),
                 ] {
                     for (name, pointer) in items(implementation, bindings) {
                         let Some(pointer) = pointer.as_str() else {
@@ -1733,7 +1802,7 @@ fn check_items(
                                 a["isRequired"] == true
                                     && (a["name"] == *name || a["valueHint"] == *name)
                             });
-                        let login = t["spec"]["loginResource"]["place"] == pointer;
+                        let login = t["spec"]["login"]["place"] == pointer;
                         let place = if login {
                             (bindings == "environment").then(Binding::default)
                         } else {
@@ -1744,12 +1813,6 @@ fn check_items(
                             .is_some_and(|place| !required_input || !place.nullable);
                         if !ok {
                             diagnostics.push(diag("MAN-017",format!("template {} selects {r}: {name} -> {pointer} is not a required scalar place, or required input admits null",d["metadata"]["name"])));
-                        }
-                        if bindings == "headers"
-                            && let Some(url) = secret_remote
-                            && place.is_some_and(|place| place.secret)
-                        {
-                            diagnostics.push(diag("SEC-024", format!("template {} selects {r} at {url}, which cannot carry secret header {name}", d["metadata"]["name"])));
                         }
                     }
                 }
@@ -1816,40 +1879,7 @@ fn changes_schemes(control: &Value) -> bool {
         .any(|pointer| pointers_reach(pointer, "/schemes"))
 }
 
-// SEC-024: "The URL is compared as the Remote writes it".
-// Url::host() would read 127.1 as 127.0.0.1.
-fn secret_transport(url: &str) -> bool {
-    let Some((scheme, rest)) = url.split_once("://") else {
-        return false;
-    };
-    if url::Url::parse(url).is_err() {
-        return false;
-    }
-    if scheme.eq_ignore_ascii_case("https") {
-        return true;
-    }
-    if !scheme.eq_ignore_ascii_case("http") {
-        return false;
-    }
-    let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
-    if authority.contains('\\') {
-        return false;
-    }
-    let host = authority.rsplit('@').next().unwrap_or("");
-    if let Some(ip) = host.strip_prefix('[').and_then(|host| host.split_once(']')) {
-        return ip
-            .0
-            .parse::<std::net::Ipv6Addr>()
-            .is_ok_and(|ip| ip.is_loopback());
-    }
-    let host = host.split(':').next().unwrap_or("");
-    host.eq_ignore_ascii_case("localhost")
-        || host
-            .parse::<std::net::Ipv4Addr>()
-            .is_ok_and(|ip| ip.is_loopback())
-}
-
-fn own_tools_control_fault(control: &str, spec: &Value, pointer: &str) -> Option<String> {
+fn login_place_control_fault(control: &str, spec: &Value, pointer: &str) -> Option<String> {
     let place = pointer_tokens(pointer);
     let clauses: Vec<_> = items(spec, "changes")
         .filter_map(|(input, p)| {
@@ -2107,7 +2137,15 @@ fn guard_type_faults(
     }
     causes
         .into_iter()
-        .map(|cause| diag("LGN-002", format!("{scope}: Type {name}: {cause}")))
+        .map(|cause| {
+            diag(
+                "LGN-002",
+                format!(
+                    "{}: Type {name}: {cause}",
+                    display_address(&env.scopes[scope].address)
+                ),
+            )
+        })
         .collect()
 }
 
@@ -2275,7 +2313,7 @@ struct Binding {
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum BindingMode {
     Scalar,
-    OwnTools,
+    LoginPlace,
     Login,
     Levers,
     Lever(&'static [&'static str]),
@@ -2310,10 +2348,10 @@ fn binding_parts(
     parts: Vec<BindingPart>,
     tokens: &[String],
     core: &str,
-    own_tools: bool,
+    login_place: bool,
 ) -> std::result::Result<bool, String> {
-    let mode = if own_tools {
-        BindingMode::OwnTools
+    let mode = if login_place {
+        BindingMode::LoginPlace
     } else {
         BindingMode::Scalar
     };
@@ -2490,14 +2528,14 @@ fn binding_parts_at(
                 }
                 continue;
             }
-            let own_tools = mode == BindingMode::OwnTools;
-            if !own_tools && parts.iter().any(|p| p.secret) {
+            let login_place = mode == BindingMode::LoginPlace;
+            if !login_place && parts.iter().any(|p| p.secret) {
                 place.secret = true;
                 continue;
             }
             let mask = binding_mask(&parts);
-            if mask & if own_tools { !9 } else { 48 } != 0 {
-                return Err(if own_tools {
+            if mask & if login_place { !9 } else { 48 } != 0 {
+                return Err(if login_place {
                     let types: Vec<_> =
                         [(2, "boolean"), (4, "number"), (16, "array"), (32, "object")]
                             .into_iter()
@@ -2826,50 +2864,6 @@ mod tests {
         }
     }
 
-    #[test]
-    fn sec_024_allows_https_and_explicit_loopback_only() {
-        for allowed in [
-            "https://example.test/mcp",
-            "HTTP://LOCALHOST:80/mcp",
-            "http://127.2.3.4/mcp",
-            "http://[::1]/mcp",
-        ] {
-            assert!(super::secret_transport(allowed));
-        }
-        for refused in [
-            "http://example.test/mcp",
-            "http://localhost.example.test/mcp",
-            "http://127.1/mcp",
-            "http://localhost./mcp",
-            "http://example.test\\@localhost/mcp",
-        ] {
-            assert!(!super::secret_transport(refused));
-        }
-    }
-
-    #[test]
-    fn sec_024_reads_the_host_as_written() {
-        for url in [
-            "http://127.1:8080/mcp",
-            "http://0x7f000001/mcp",
-            "http://2130706433/mcp",
-            "http://0177.0.0.1/mcp",
-            "http://127.000.000.001/mcp",
-        ] {
-            assert!(!super::secret_transport(url), "unexpectedly accepted {url}");
-        }
-        for url in [
-            "http://127.0.0.1:8080/mcp",
-            "http://127.255.255.254/mcp",
-            "http://localhost:8080/mcp",
-            "http://[::1]:8080/mcp",
-            "http://[0:0:0:0:0:0:0:1]/mcp",
-            "http://[::0:1]/mcp",
-        ] {
-            assert!(super::secret_transport(url), "unexpectedly refused {url}");
-        }
-    }
-
     use super::*;
     #[test]
     fn secret_type_faults_name_every_control_and_capability() {
@@ -2987,7 +2981,7 @@ mod tests {
     }
 
     #[test]
-    fn own_tools_control_pointers_compare_decoded_reference_tokens() {
+    fn login_place_control_pointers_compare_decoded_reference_tokens() {
         for (a, b) in [
             ("/tools/directory", "/tools/directory"),
             ("/tools/directory/child", "/tools/directory"),
@@ -3011,7 +3005,10 @@ mod tests {
         assert!(pointer_tokens("").is_empty());
         assert_eq!(pointer_tokens("/"), [""]);
     }
-    fn own_tools_binding_result(schema: Value, pointer: &str) -> std::result::Result<bool, String> {
+    fn login_place_binding_result(
+        schema: Value,
+        pointer: &str,
+    ) -> std::result::Result<bool, String> {
         let scope = |address: &str, contracts| Scope {
             address: address.into(),
             version: None,
@@ -3049,7 +3046,7 @@ mod tests {
         )
     }
     #[test]
-    fn own_tools_rule_a_names_the_member_and_the_cause() {
+    fn login_place_rule_a_names_the_member_and_the_cause() {
         for (pointer, schema, expected) in [
             (
                 "/directory",
@@ -3078,13 +3075,13 @@ mod tests {
             ),
         ] {
             assert_eq!(
-                own_tools_binding_result(schema, pointer),
+                login_place_binding_result(schema, pointer),
                 Err(expected.into())
             );
         }
     }
     #[test]
-    fn own_tools_rule_b_names_the_admitted_types() {
+    fn login_place_rule_b_names_the_admitted_types() {
         for (leaf, expected) in [
             (json!({"type":["string","null"]}), Ok(true)),
             (json!({"anyOf":[{"type":"string"},{"type":"null"}]}), Ok(true)),
@@ -3096,11 +3093,11 @@ mod tests {
             (json!({"$ref":"core#secret-reference.v1"}), Err("rule (b): in a branch of the schema, the place admits boolean, number, array and object, where only string and null are allowed".into())),
         ] {
             let schema = json!({"type":"object","properties":{"directory":leaf},"required":["directory"]});
-            assert_eq!(own_tools_binding_result(schema, "/directory"), expected);
+            assert_eq!(login_place_binding_result(schema, "/directory"), expected);
         }
     }
     #[test]
-    fn own_tools_rule_c_names_each_input_pointer_and_relation() {
+    fn login_place_rule_c_names_each_input_pointer_and_relation() {
         for (changes, expected) in [
             (
                 json!({"tools":"/tools"}),
@@ -3135,7 +3132,7 @@ mod tests {
             (json!({"x":"/tools/dir","y":"/toolsdirectory"}), None),
         ] {
             assert_eq!(
-                own_tools_control_fault(
+                login_place_control_fault(
                     "#set-tools.v1",
                     &json!({"changes":changes}),
                     "/tools/directory"

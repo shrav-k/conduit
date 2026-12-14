@@ -2075,9 +2075,6 @@ fn graceful_stop_delivers_cut_retirement_to_runtime_provider() {
                 self.0.provider_call(intent, identity)
             }
         }
-        fn connect(&self, _: &Value) -> conduitd::Result<Execution> {
-            Ok(Execution::Deferred)
-        }
         fn dispatch(&self, _: &Value) -> conduitd::Result<Execution> {
             Ok(Execution::Deferred)
         }

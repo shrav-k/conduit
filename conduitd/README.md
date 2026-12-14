@@ -210,6 +210,8 @@ mode 0700, owned by the running user.
 
 ```yaml
 role: controller
+machine:
+  name: local
 store: file
 storeDirectory: /tmp/conduit-store
 secretsDirectory: /tmp/conduit-secrets
@@ -231,7 +233,14 @@ stop:
 Paths are absolute or begin `~/`, and the store and secrets directories differ. Unknown or
 missing keys, wrong types and multiple YAML documents are refused before opening a store.
 This build accepts `role: controller`, and `store: file` or `store: sqlite`; it refuses
-`machine`. `controller init` makes a store of the kind named; `run` opens only that kind.
+`role: machine`. `controller init` makes a store of the kind named; `run` opens only that kind.
+The required `machine.name` declares the controller's Machine (D-33).
+Optional `type` accepts only the core `computer.v1`; `platform` defaults to the report
+and must match it, and `lease` defaults to `5m`. Names `management`, `access` and `core`
+are refused because they would collide with root's local Conduit names (IFC-014).
+Before recovery, `run` compares the Machine's name and any supplied `type`, `platform` or
+`lease` with the stored Machine. It refuses a difference under D-33. Omitted fields keep
+their stored values.
 
 ```sh
 cargo run --release -p conduitd --bin conduitd -- controller init --config conduitd.yaml
@@ -341,14 +350,15 @@ audience therefore fails without that audience.
 The store's `StateBackend` interface reads and commits the encoded State document and its
 output retention times together. Its file backend uses atomic, fsynced writes, skipping
 commits that change nothing. The shared store retains the lease, cache, kept archives and
-files beside the state. The wrapper contains `format: conduit-store-file/1`, `epoch: 1`,
+files beside the state. The wrapper contains `format: conduit-store-file/2`, `epoch: 1`,
 `state` and `output_times`; an old or foreign wrapper is refused, never converted (D-07).
 
 With `store: sqlite`, the [SQLite store](crates/store-sqlite/README.md) keeps the same
 document and times in `state.db`, mode 0600, created whole by its first commit; a commit
 writes only the rows that changed. Its format is `conduit-store-sqlite/1`, and its marker
-pairs say `epoch: 1`; another marker or format is refused by name, and the refusal says
-`state.db` is unchanged. A commit that drops a value no rule lets the store keep (a sign-in
+pairs say `epoch: 1` and `controllerDocumentVersion: 2`. Both the controller and the CLI
+refuse a different marker or format by name before recovery, including a store made before
+Machines. The refusal says `state.db` is unchanged. A commit that drops a value no rule lets the store keep (a sign-in
 hook's request state, PND-013, PND-014) is an erasing commit. Removed values can survive in free
 page space until an erasing commit succeeds. SQLite records the erasure obligation in the data
 transaction so the next writer finishes any interrupted erasure before serving. On the file store,
@@ -381,9 +391,9 @@ nothing at the loopback HTTP address. The supported choices and remaining bounda
 
 ## What increment 2 covers
 
-I2-01 implements deterministic first start: exactly five ready objects and root's two open
-declared Conduits, retaining their built-in template provenance, ownership, placement and
-machine labels. `conduit-controller::step` takes immutable state, an input and a supplied context,
+I2-01 implements deterministic first start: exactly five ready objects and four open
+Conduits for root. The controller's Machine keeps its reported labels and platform.
+The fourth Conduit is root's default to that Machine. `conduit-controller::step` takes immutable state, an input and a supplied context,
 and returns state, promise-citing decisions, records, external intents, a semantic reply and
 correlated final replies for dispatched request attempts.
 Time, UUID allocations, revisions, generated suffixes and the local machine report enter as
@@ -614,13 +624,13 @@ Missing object references reject; missing template references are reported as no
 An omitted Type schema is unconstrained (CTR-004). Applied requirement arguments are checked,
 default-filled and resolved through the Requirement's own context (CON-033, OBJ-009/021).
 Instantiation checks retained package identities against the supplied installed catalog without
-changing the frozen context (PKG-007). Supplied entry placement/runtime references are retained
+changing the frozen context (PKG-007). Supplied entry `machine` and `runtime` references are retained
 by ID; entry lookup excludes retired Resources (POOL-014/016). Standard argument names are
 rejected under `arguments` even if the template declares an input of that name (OBJ-013).
 
 S1 registers nine templates, six named objects and four nested Conduits. Objects are
 registered, Conduits unopened, and no setup, run, call or external intent is made (TPL-116,
-SUB-006). Placement vectors use the established local node and the controller's own runner;
+SUB-006). Placement vectors use the controller's Machine and the controller's own runner;
 later sections describe the access, invocation and setup transitions. The earlier
 `submit` input remains the protected-first-start compatibility path.
 

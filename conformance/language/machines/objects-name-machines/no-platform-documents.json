@@ -1,0 +1,75 @@
+[
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Type",
+    "metadata": {
+      "name": "resource.v1"
+    },
+    "spec": {
+      "family": "Resource",
+      "machine": {
+        "kinds": [
+          "computer",
+          "printer"
+        ],
+        "platforms": [
+          "linux/arm64"
+        ]
+      },
+      "schema": {
+        "type": "object"
+      },
+      "offers": [],
+      "requires": []
+    }
+  },
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Resource",
+    "metadata": {
+      "name": "resource"
+    },
+    "spec": {
+      "type": "#resource.v1"
+    }
+  },
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Type",
+    "metadata": {
+      "name": "no-platform.v1"
+    },
+    "spec": {
+      "family": "Machine",
+      "kind": "printer"
+    }
+  },
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Machine",
+    "metadata": {
+      "name": "no-platform"
+    },
+    "spec": {
+      "type": "#no-platform.v1"
+    }
+  },
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Machine",
+    "metadata": {
+      "name": "lab"
+    },
+    "from": "#no-platform"
+  },
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Resource",
+    "metadata": {
+      "name": "worker"
+    },
+    "from": "#resource",
+    "owner": "core",
+    "machine": "lab"
+  }
+]

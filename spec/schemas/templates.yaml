@@ -32,7 +32,7 @@
 #                                              declared Conduit's `arguments` or a place
 #                                              inside it
 #   a Pool template                            the whole of `config` or a place inside it; an
-#                                              entry's `placement` or `runtime`; the whole of
+#                                              entry's `machine` or `runtime`; the whole of
 #                                              an entry's `arguments` or a place inside it
 #   a Conduit template                         `operations`; the whole of the `arguments` of
 #                                              an applied requirement or a place inside it
@@ -65,7 +65,7 @@
 # (CON-028); that no Conduit lists an operation of a provider capability other than
 # `secret.v1` (CON-034); cycles among entries (POOL-011); that a template gives no
 # placement and no `runtime`, which leaves only the `default` of an input whose destination is
-# an entry's `placement` or `runtime` (MCH-002); and that `config`, once filled, satisfies the
+# an entry's `machine` or `runtime` (MCH-002); and that `config`, once filled, satisfies the
 # type's schema (TPL-114).
 # Standing: draft specification; see spec/README.md for status and coverage.
 #
@@ -75,7 +75,7 @@ apiVersion: github.com/shrav-k/conduit/v0
 kind: Schema
 metadata:
   name: template.v1
-  description: A template document of any of the six families. Only the core package supplies a Fleet
+  description: A template document of any of the seven families. Only the core package supplies a Fleet
     template (FLEET-001).
 spec:
   anyOf:
@@ -83,6 +83,7 @@ spec:
   - $ref: '#/$defs/pool'
   - $ref: '#/$defs/conduit'
   - $ref: '#/$defs/fleet'
+  - $ref: '#/$defs/machine'
   $defs:
     consumer:
       type: object
@@ -161,6 +162,31 @@ spec:
       - metadata
       - spec
       additionalProperties: false
+    machine:
+      type: object
+      properties:
+        apiVersion:
+          $ref: github.com/shrav-k/conduit/core#api-version.v1
+        kind:
+          const: Machine
+        metadata:
+          $ref: github.com/shrav-k/conduit/core#template-metadata.v1
+        spec:
+          type: object
+          properties:
+            type:
+              $ref: github.com/shrav-k/conduit/core#selection.v1
+            config:
+              type: object
+          required:
+          - type
+          additionalProperties: false
+      required:
+      - apiVersion
+      - kind
+      - metadata
+      - spec
+      additionalProperties: false
 ---
 apiVersion: github.com/shrav-k/conduit/v0
 kind: Schema
@@ -170,6 +196,7 @@ metadata:
 spec:
   type: object
   properties:
+    machine: false
     type: {$ref: github.com/shrav-k/conduit/core#selection.v1}
     inputs:
       type: object
@@ -235,7 +262,7 @@ spec:
           items:
             type: string
             allOf:
-              - pattern: "^/(entries/[a-z][a-z0-9-]{0,62}/(placement|runtime)|\
+              - pattern: "^/(entries/[a-z][a-z0-9-]{0,62}/(machine|runtime)|\
                   (config|entries/[a-z][a-z0-9-]{0,62}/arguments)\
                   (/([^/~]|~[01])*)*)$"
               - not: {pattern: '/-(/|$)'}

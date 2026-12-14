@@ -436,3 +436,27 @@ fn every_example_means_the_same_in_json() {
     }
     assert!(compared > 100, "only {compared} documents were compared");
 }
+
+#[test]
+fn machine_documents_are_closed() {
+    for (key, value) in [
+        ("owner", r#""pool""#),
+        ("machine", r#""local""#),
+        ("arguments", "{}"),
+        ("values", "{}"),
+    ] {
+        let text = format!(
+            r##"{{"apiVersion":"github.com/shrav-k/conduit/v0","kind":"Machine","metadata":{{"name":"lab"}},"from":"#computer","platform":"darwin/arm64","{key}":{value}}}"##
+        );
+        let root = read_text(Syntax::Json, &text).unwrap().remove(0);
+        let document = Document {
+            file: "machine.json".into(),
+            index: 1,
+            root,
+        };
+        let fault = specification()
+            .validate(&document, Role::Document)
+            .expect_err(key);
+        assert_eq!(fault.rule, rules::SUB_005, "{key}: {fault}");
+    }
+}

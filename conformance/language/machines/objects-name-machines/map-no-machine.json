@@ -1,0 +1,10 @@
+{
+  "snapshots": [],
+  "project": {
+    "files": {
+      "conduit.json": "map-no-machine-manifest.json",
+      "documents.json": "map-no-machine-documents.json"
+    },
+    "directory": null
+  }
+}

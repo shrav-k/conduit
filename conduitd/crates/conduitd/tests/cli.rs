@@ -211,7 +211,7 @@ fn init_inspect_and_export() {
     assert_eq!(exported, after["records"].as_array().unwrap().clone());
     assert_eq!(
         ids,
-        after["objects"].as_array().unwrap()[..8]
+        after["objects"].as_array().unwrap()[..9]
             .iter()
             .map(|v| v["id"].clone())
             .collect::<Vec<_>>()
@@ -751,7 +751,11 @@ fn root_defaults_allow_startup_setup_and_inspection_while_serving() {
         .as_array()
         .unwrap()
         .iter()
-        .find(|o| o["kind"] == "Conduit" && o["provenance"]["cause"] == "default")
+        .find(|o| {
+            o["kind"] == "Conduit"
+                && o["local_name"] == "workspace"
+                && o["provenance"]["cause"] == "default"
+        })
         .unwrap()["name"]
         .as_str()
         .unwrap()
@@ -796,14 +800,18 @@ fn root_defaults_allow_startup_setup_and_inspection_while_serving() {
         );
         let root = rows.iter().find(|r| r["object"]["name"] == "root").unwrap();
         let paths = root["consumedConduits"].as_array().unwrap();
-        assert_eq!(paths.len(), 5);
-        for target in ["management", "access"] {
+        assert_eq!(paths.len(), 6);
+        for (target, template) in [
+            ("management", "management"),
+            ("access", "access"),
+            ("local", "machine"),
+        ] {
             assert!(paths.iter().any(|p| {
                 p["target"]["name"] == target
                     && p["open"] == true
                     && p["name"]
                         .as_str()
-                        .is_some_and(|n| n.starts_with(&format!("root-{target}-")))
+                        .is_some_and(|n| n.starts_with(&format!("root-{template}-")))
             }));
         }
         for (name, open) in [(default_name.as_str(), true), ("closed-route", false)] {

@@ -1,20 +1,17 @@
 # The core templates include those of the five first-start objects (FST-005) and of the
-# three Conduits of `root`, which are not first-start objects (FST-002). At first start
-# the controller makes them under the names FST-001 gives: the Pool `core` from
-# `core`; the node `local` from `node`; the Resources `management` and `access`,
-# owned by `core`, from the templates of those names; and the Interface `root` from `root`,
-# whose three declared Conduits are made from `root-management` `root-access` and `root-pool`. The object
-# documents are written out, as an example, in spec/schemas/examples/valid/first-start/: they
-# show what first start makes, and a submission that held them would be rejected (FST-006,
-# OBJ-002).
+# four Conduits of `root`, which are not first-start objects (FST-002). At first start
+# the controller makes the Pool `core` from `core`, its configured Machine from `computer`,
+# the Resources `management` and `access`, owned by `core`, from the templates of those
+# names, and the Interface `root` from `root`. Its three declared Conduits are made from
+# `root-management`, `root-access` and `root-pool`. The default Conduit to the Machine is
+# made from `root-machine`. The example in spec/schemas/examples/valid/first-start/
+# shows the object documents. A submission holding them would be rejected (FST-006, OBJ-002).
 #
 # Promises encoded:
-#   core           FST-001, FST-005 (the Pool that owns the nodes, `management` and
-#                    `access`, and every machine provider and package-source provider,
-#                    PRV-013)
-#   node             FST-001, FST-005, PLC-008, PLC-026. The controller makes it
-#                    for local at first start and on admission (MCH-018), never by a report
-#                    alone; labels are fixed under ENR-010, and nothing else makes one (FST-006)
+#   core             FST-001, FST-005 (the Pool that owns `management` and `access`,
+#                    and every machine provider and package-source provider, PRV-013)
+#   computer         FST-001, FST-005, MCH-023 (any project may use this template)
+#   root-machine     FST-002, CON-036 (root's default Conduit to each Machine)
 #   value            the template for a system value (OBJ-009, ACC-057)
 #   management       FST-001, FST-005
 #   access           FST-001, FST-005
@@ -26,7 +23,7 @@
 #   access-request   ACC-058 (an Agent asks and withdraws; no bound and no right to open)
 #   pool             SCT-017 (a documents file's `pool` key makes a Pool from it)
 #
-# No object document is made from any of these five templates: `core`, `node`,
+# No object document is made from any of these four templates: `core`,
 # `management`, `access` and `root` (FST-006). The first-start objects are identified by their
 # IDs, and a name is fixed once its object is made (OBJ-011).
 #
@@ -43,23 +40,19 @@ kind: Pool
 metadata:
   name: core
   description: >-
-    The template of the `core` Pool, which owns nodes, the `management` and `access`
+    The template of the `core` Pool, which owns the `management` and `access`
     Resources, and the machine provider and the package-source providers (PRV-013).
-    Its nodes are made at first start or on enrollment admission (MCH-018, PLC-026).
 spec:
   type: github.com/shrav-k/conduit/core#pool.v1
   config: {}
 ---
 apiVersion: github.com/shrav-k/conduit/v0
-kind: Resource
+kind: Machine
 metadata:
-  name: node
-  description: >-
-    The template of a node. The controller makes local at first start and every other node only
-    on admission (MCH-018, PLC-026). It has no input and no configuration; labels are fixed when
-    it is made (ENR-010). An admitted node binds provider, machine id and hostname.
+  name: computer
+  description: The computer Machine template (FST-005, MCH-023).
 spec:
-  type: github.com/shrav-k/conduit/core#node.v1
+  type: github.com/shrav-k/conduit/core#computer.v1
 ---
 apiVersion: github.com/shrav-k/conduit/v0
 kind: Resource
@@ -73,10 +66,10 @@ spec:
       schema:
         type: [string, number, boolean]
       to: [/config/value]
-    node:
+    on-machine:
       schema:
-        $ref: github.com/shrav-k/conduit/core#resource-reference.v1
-      to: [/config/node]
+        $ref: github.com/shrav-k/conduit/core#machine-reference.v1
+      to: [/config/machine]
       optional: true
 ---
 apiVersion: github.com/shrav-k/conduit/v0
@@ -332,3 +325,16 @@ spec:
   capability: github.com/shrav-k/conduit/core#fleet-management.v1
   operations:
   - github.com/shrav-k/conduit/core#retire-with-agents.v1
+---
+apiVersion: github.com/shrav-k/conduit/v0
+kind: Conduit
+metadata:
+  name: root-machine
+  description: Root's default Conduit to a Machine (CON-036).
+spec:
+  capability: github.com/shrav-k/conduit/core#machine-placement.v1
+  operations:
+  - github.com/shrav-k/conduit/core#register.v1
+  - github.com/shrav-k/conduit/core#set-up.v1
+  - github.com/shrav-k/conduit/core#inspect.v1
+  - github.com/shrav-k/conduit/core#list.v1

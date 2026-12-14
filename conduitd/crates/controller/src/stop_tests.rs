@@ -444,7 +444,8 @@ fn stop_grace_end_cuts_calls_as_cancel_ends_them() {
 fn stop_grace_end_settles_retirements_without_a_report() {
     for phase in ["stop", "hook", "container", "waiting"] {
         let (mut state, c) = case_state(13);
-        let object = subject(&state, "Agent", "agent-a")["id"].clone();
+        // The scripted run needs the Agent whose Type names a Machine.
+        let object = subject(&state, "Agent", "agent-b")["id"].clone();
         let root = subject(&state, "Interface", "root")["id"].clone();
         let target = subject(&state, "Fleet", "s1")["id"].clone();
         let subject = state

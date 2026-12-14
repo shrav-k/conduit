@@ -186,8 +186,8 @@
     back every other setup, retirement or change of the Pool until it has ended; the invocation
     of `retire.v1` that it dispatches for the Pool is part of it, and is not
     held back by it. A retirement under MCH-007 or PLC-024 dispatches nothing and is never in
-    progress, and a node's setup under PLC-026 dispatches nothing and ends at once, so neither
-    holds a request back. A repeat that dispatches nothing is answered by its own promise and
+    progress, so it never holds a request back.
+    A repeat that dispatches nothing is answered by its own promise and
     not by this one: OPS-009 gives the outputs, OPS-012 the state unknown, and OPS-032 or
     OPS-034 conflict with the controller's ID for the invocation. A repeat that OPS-012 or OPS-024
     would dispatch as a new attempt reports conflict under this promise while another setup,

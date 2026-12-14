@@ -105,12 +105,12 @@ pub(crate) fn program_files(files: &BTreeMap<String, Member>, program: &str) -> 
 }
 
 impl Program {
-    pub fn path(&self, item: &str, node: &str, pair: Option<&str>) -> Result<String> {
+    pub fn path(&self, item: &str, machine: &str, pair: Option<&str>) -> Result<String> {
         match self {
             Self::Single { path } => Ok(path.clone()),
             Self::PerPlatform { path } => pair
                 .map(|pair| format!("platforms/{pair}/{path}"))
-                .ok_or_else(|| format!("MAN-013: item {item} is refused on node {node}: its platform pair is missing; supply the node's os and arch labels to select a per-platform program")),
+                .ok_or_else(|| format!("MAN-013: item {item} is refused on Machine {machine}: its platform pair is missing; declare the Machine's platform to select a per-platform program")),
         }
     }
 }

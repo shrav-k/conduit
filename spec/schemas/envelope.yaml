@@ -49,6 +49,7 @@ spec:
       - Pool
       - Fleet
       - Conduit
+      - Machine
       - Type
       - Capability
       - Operation

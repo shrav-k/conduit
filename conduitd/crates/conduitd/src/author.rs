@@ -130,12 +130,21 @@ pub(crate) fn named(argument: &str) -> Result<Value> {
             "object {argument:?}: expected KIND/NAME; use conduit inspect to find its kind and name"
         )
     })?;
-    if !["Agent", "Interface", "Resource", "Pool", "Fleet", "Conduit"].contains(&kind)
+    if ![
+        "Agent",
+        "Interface",
+        "Resource",
+        "Pool",
+        "Fleet",
+        "Conduit",
+        "Machine",
+    ]
+    .contains(&kind)
         || name.is_empty()
         || name.contains('/')
     {
         return Err(format!(
-            "object {argument:?}: expected KIND/NAME with kind Agent, Interface, Resource, Pool, Fleet or Conduit"
+            "object {argument:?}: expected KIND/NAME with kind Agent, Interface, Resource, Pool, Fleet, Conduit or Machine"
         ));
     }
     Ok(json!({"kind":kind,"name":name}))

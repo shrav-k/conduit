@@ -321,6 +321,7 @@ V-03t merged (#678, `26ac7344`); V-05 merged (#679, `4a18131c`); V-12 merged (#6
 V-04b merged (#682); V-07 merged (#683). V-08a merged (#685). V-11s-b merged (#686).
 V-12r merged (#687). V-28c merged (#689). V-06 merged (#690).
 V-20a merged (#691) with support for the tested stable Codex 0.177.x range.
+V-13 merged (#692).
 The brief for V-22a is written. Every other order is not started.
 
 ### Before the switch
@@ -355,7 +356,7 @@ Rows marked **beside** are not switch inputs. Rows marked **may slip** may land 
 | V-12 | Types and packages: `machine:` required; `protocols:`. The `login` key and the `remote` grammar's removal are V-12r's | Codex | L (2.0 with V-12p) | V-02, V-03a, V-04 | merged (#680) |
 | V-12p | The kept packages' Types restated; merged with V-12 | Codex | M | V-04 | merged (#680) |
 | V-12r | V-12's Part B: the executed `remote` grammar removed; `toolsDirectory` removed; the Agent's `login` key (`loginResource` becomes `login`) | Codex | M | V-12 | merged (#687) |
-| V-13 | Machines I, Part A: registration, `host:`, placement naming a Machine, root's default Conduit to each Machine, first start from `conduitd.yaml` | Codex | XL (about 2.6) | V-12, V-05, V-11 | not started |
+| V-13 | Machines I, Part A: registration, `host:`, placement naming a Machine, root's default Conduit to each Machine, first start from `conduitd.yaml` | Codex | XL (about 2.6) | V-12, V-05, V-11 | merged (#692) |
 | V-13b | Machines II: admission as a pending action; the "Conduit's alone" mark; Machines in `list` and `inspect` | Codex | M (1.5 with a rebase) | V-13 | not started |
 | V-13r | Machines I, Part B: the Pool-entry code and schemas deleted; PLC-013 with `shared-host.v1`, PLC-024, ENR-010 and PRV-015 with `place.v1` deleted; the creating commit moved into first start. Beside the path; may slip past the switch, not past v0 | Codex | M | V-13 | not started |
 | V-13s | The Resource `store` of the Pool `core`, made at first start: inspectable, reachable by Conduits like any Resource, its size reported | Codex | S to M | V-13 | not started |

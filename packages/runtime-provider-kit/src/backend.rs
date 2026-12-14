@@ -181,7 +181,7 @@ pub fn check_packaged_program(
     if !original.is_some_and(|path| path.contains('/') && !path.starts_with('/'))
         || item.get("package").is_some()
     {
-        return Err("run.v2 item must be a command item with a relative program (INST-001)");
+        return Err("run.v2 item must be a command item with a relative program (CTR-016)");
     }
     if program.is_empty()
         || program.starts_with('/')

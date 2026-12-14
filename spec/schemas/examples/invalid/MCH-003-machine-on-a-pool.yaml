@@ -1,5 +1,5 @@
 # Example. It must be rejected:
-# a Pool has no placement.
+# a Pool has no Machine.
 #
 # This file carries no change narrative; the reasons are in the records listed in spec/README.md, 'Where the reasons are'.
 
@@ -8,4 +8,4 @@ kind: Pool
 metadata:
   name: team
 from: workspace
-placement: local
+machine: local

@@ -1,0 +1,11 @@
+{
+  "cases": [
+    {
+      "id": "first-start-protected-templates",
+      "case": "language/first-start/protected-templates/case.yaml",
+      "promises": [
+        "FST-006"
+      ]
+    }
+  ]
+}

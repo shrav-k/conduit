@@ -133,7 +133,7 @@ impl Archive {
                 let name = format!("{}{suffix}", conduitd::store_checks::SQLITE_STORE);
                 let _ = fs::remove_file(directory.join(name));
             }
-            json!({"format":"conduit-store-file/1","epoch":1,"state":document,"output_times":{}})
+            json!({"format":"conduit-store-file/2","epoch":1,"state":document,"output_times":{}})
         };
         stored["state"]["installed_packages"] = json!(transition.state.installed_packages);
         fs::write(&state_file, serde_json::to_vec(&stored).unwrap()).unwrap();
@@ -160,7 +160,7 @@ impl Archive {
         fs::create_dir(&directory).unwrap();
         fs::write(directory.join("mode"), "success").unwrap();
         let mut resource = json!({"apiVersion":API,"kind":"Resource","metadata":{"name":"service"},
-            "from":"platform-template","owner":"core"});
+            "from":"platform-template","machine":"local","owner":"core"});
         if let Some(runtime) = runtime {
             resource["runtime"] = json!(runtime);
         }
@@ -232,7 +232,10 @@ fn placement_rejects_platform_labels_from_different_pairs() {
     assert_eq!(diagnostics[0]["ruleId"], "MCH-004");
     assert_eq!(
         diagnostics[0]["message"]["text"],
-        format!("service: service.v1 lists platforms {first}, {second}; node local is {pair}")
+        format!(
+            r#"service: object "service": Machine "local" declares platform "{pair}"; Type "{}#service.v1" lists platforms ["{first}","{second}"]. Choose a Machine with a listed platform."#,
+            ADDRESS
+        )
     );
     assert!(
         !fixture
@@ -448,7 +451,7 @@ fn run_v2_is_never_sent_to_a_run_v1_provider_or_without_a_kept_archive() {
 }
 
 #[test]
-fn own_runner_runs_the_program_for_the_nodes_pair() {
+fn own_runner_runs_the_program_for_the_machines_pair() {
     let archive = Archive::new();
     let fixture = fixture(false, None);
     archive.install(&fixture);

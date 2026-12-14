@@ -722,7 +722,7 @@ fn no_agent_run_is_given_a_client_token() {
         let mut docs = vec![
             json!({"apiVersion":api,"kind":"Fleet","metadata":{"name":"client-test-fleet"},"from":format!("{core}#fleet")}),
         ];
-        docs.push(json!({"apiVersion":api,"kind":kind,"metadata":{"name":"client-test-consumer"},"from":"consumer","owner":if kind=="Agent" {json!("client-test-fleet")} else {json!("demo")},"arguments":{"source":{"kind":"Resource","name":provider["name"]}}}));
+        docs.push(json!({"apiVersion":api,"kind":kind,"metadata":{"name":"client-test-consumer"},"from":"consumer","machine":"local","owner":if kind=="Agent" {json!("client-test-fleet")} else {json!("demo")},"arguments":{"source":{"kind":"Resource","name":provider["name"]}}}));
         let registered = invoke("management.register.v1", json!({"documents":docs}));
         assert_eq!(registered["isError"], false, "consumer registration");
         controller.serve(port);

@@ -6,7 +6,6 @@ use crate::{
 };
 use serde_json::{Value, json};
 use std::{
-    collections::BTreeMap,
     fs,
     io::{self, Write},
     os::unix::fs::{DirBuilderExt, MetadataExt, PermissionsExt},
@@ -28,11 +27,12 @@ conduitd --version
   Show the crate version and build commit. Uncommitted changes are omitted.
 
 On macOS the default file is ~/Library/Application Support/Conduit/conduitd.yaml.
-Elsewhere --config FILE is required. Required keys: role, store, storeDirectory,
+Elsewhere --config FILE is required. Required keys: role, machine.name, store, storeDirectory,
 secretsDirectory. This build accepts role: controller, and store: file or store: sqlite;
 run refuses a store of the other kind, or a folder holding both (D-36).
-Optional keys: identity, listen.local, runner.callTimeoutSeconds (120),
-runner.initializeTimeoutSeconds (30), runner.guardAskTimeoutSeconds (30),
+Optional keys: machine.type, machine.platform, machine.lease, identity, listen.local,
+runner.callTimeoutSeconds (120), runner.initializeTimeoutSeconds (30),
+runner.guardAskTimeoutSeconds (30),
 runner.outputCapBytes (67108864), runner.outputAgeSeconds (604800),
 runner.passEnvironment ([]), stop.gracePeriodSeconds (30).";
 
@@ -108,7 +108,6 @@ pub fn main_entry(arguments: &[String]) -> Result<()> {
     }
     let file = file.map(Ok).unwrap_or_else(daemon_config::default_file)?;
     let config = Configuration::read(&file)?;
-    config.supported()?;
     if initialize {
         init(config)
     } else {
@@ -217,20 +216,18 @@ fn init(mut config: Configuration) -> Result<()> {
     if config.identity.is_some() {
         return Err("the trust domain is generated at first start (D-33); remove `identity:`, run `conduitd controller init`, then add the identity it prints; nothing changed".into());
     }
+    let repository = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
+    let context = boundary::context(&repository)?;
+    let machine = config.machine_report(&context)?;
     new_store(&config.store_directory)?;
     secrets(&config.secrets_directory, true)?;
     if let Some(local) = config.listen {
         config.runtime.controller_url = local;
     }
     let result = (|| {
-        let repository = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
-        let controller = Shell::open(
-            &config.store_directory,
-            boundary::context(&repository)?,
-            config.runtime,
-        )?;
+        let controller = Shell::open(&config.store_directory, context, config.runtime)?;
         let reply = controller.submit(
-            json!({"kind":"first-start","machine":crate::local_machine(BTreeMap::new())?}),
+            json!({"kind":"first-start","machine":machine}),
             &MissingExecutor,
         )?;
         println!("{reply}");
@@ -289,6 +286,8 @@ fn run(mut config: Configuration, file: &Path) -> Result<()> {
     let stored = Config::for_store(directory)?;
     config.runtime.controller_https_url = stored.controller_https_url;
     config.runtime.validate_serve()?;
+    let stored = store::read_committed(directory)?;
+    config.check_stored_machine(&stored.state.objects)?;
     let repository = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
     let controller = Arc::new(Shell::open(
         directory,

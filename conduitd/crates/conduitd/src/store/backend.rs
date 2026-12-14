@@ -8,6 +8,23 @@ pub(crate) struct Committed {
     pub output_times: BTreeMap<String, String>,
 }
 
+/// A serving snapshot can stand in for an unreadable disk, but an incompatible
+/// store must be refused even when another writer holds the lease.
+pub(super) enum ReadError {
+    Incompatible(String),
+    Unreadable(String),
+}
+
+impl From<ReadError> for String {
+    fn from(error: ReadError) -> Self {
+        match error {
+            ReadError::Incompatible(message) | ReadError::Unreadable(message) => message,
+        }
+    }
+}
+
+pub(super) type ReadResult<T> = std::result::Result<T, ReadError>;
+
 pub(crate) struct Written {
     pub state_bytes: usize,
     pub written_bytes: usize,
@@ -201,11 +218,15 @@ pub(crate) fn other_kind(dir: &Path, found: Backend, said_by: &str) -> String {
 }
 
 /// Validate without creating a backend handle or changing the store directory.
-pub(crate) fn preflight(dir: &Path, backend: Backend, marker: &Marker) -> Result<()> {
-    if let Some(found) = held(dir)?
+pub(super) fn preflight(dir: &Path, backend: Backend, marker: &Marker) -> ReadResult<()> {
+    if let Some(found) = held(dir).map_err(ReadError::Incompatible)?
         && found != backend
     {
-        return Err(other_kind(dir, found, "the controller's configuration"));
+        return Err(ReadError::Incompatible(other_kind(
+            dir,
+            found,
+            "the controller's configuration",
+        )));
     }
     match backend {
         Backend::File => file::read_committed(dir, marker).map(|_| ()),

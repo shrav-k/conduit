@@ -797,20 +797,22 @@
   layer: convention
   level: must
   when: >-
-    An actor asks for `list.v1` through an open Conduit to `management`, a Pool or a Fleet that
-    lists it.
+    An actor asks for `list.v1` through an open Conduit to `management`, a Pool, a Fleet
+    or a Machine that lists it.
   then: >-
     The controller lists only items that the actor may inspect through any open Conduit it holds,
     under ACC-033 for templates or objects and the authority below for installed packages and tombstones.
     Through `management`, candidates are templates or objects of every kind, installed
-    packages and tombstones. Through a Pool they are its Resources; through a Fleet they are its
-    Agents. Optional input `kind` narrows the list. No result contains a count, total, cursor,
-    position or anything from which a hidden count could be read.
+    packages and tombstones. A Pool lists its Resources and a Fleet its Agents. A Machine
+    lists only the Agents and Resources placed on it that the actor may independently inspect.
+    Optional input `kind` narrows the list. No result contains a count, total, cursor, position
+    or anything from which a hidden count could be read.
   observable: >-
     The container authorizes listing (ACC-033 row 15), and listing adds no inspection authority.
-    Template or object items have kind, name, ID, whether they are templates, and state for objects, and for
-    objects their owner, placement, revision and Running status where they have them (DEC-114);
-    templates have no lifecycle state (LIF-012). A holder of an open Conduit to `management`
+    Items give kind, name, ID and whether they are templates. Objects also give state and,
+    where applicable, owner, Machine, revision and Running status (DEC-114). Only a placed
+    object has `machine`, the stored `{kind: Machine, id}`. Templates have no lifecycle
+    state (LIF-012). A holder of an open Conduit to `management`
     that lists `inspect.v1` may list installed packages. Tombstones are visible under LIF-040
     and shown in full. An Agent of a live Fleet appears through `management` only to a holder
     that may inspect it through that Fleet. A retired owner's Conduits are closed; its remaining

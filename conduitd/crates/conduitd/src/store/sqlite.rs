@@ -1,6 +1,9 @@
 //! The SQLite store: `conduit-store-sqlite` behind the store's one interface (D-36). The crate
 //! keeps the document and `output_times`; the marker pairs are this module's.
-use super::backend::{CommitError, Committed, Marker, Outcome, StateBackend, Written, state_bytes};
+use super::backend::{
+    CommitError, Committed, Marker, Outcome, ReadError, ReadResult, StateBackend, Written,
+    state_bytes,
+};
 use crate::Result;
 use conduit_store_sqlite as sqlite;
 use std::{
@@ -16,8 +19,14 @@ pub(super) fn exists(directory: &Path) -> bool {
     std::fs::symlink_metadata(directory.join(NAME)).is_ok()
 }
 
+// The controller document gained Machines in version 2. SQLite's layout is unchanged.
+const DOCUMENT_VERSION: &str = "2";
+
 fn pairs(marker: &Marker) -> sqlite::Marker {
-    vec![("epoch".into(), marker.epoch.to_string())]
+    vec![
+        ("epoch".into(), marker.epoch.to_string()),
+        ("controllerDocumentVersion".into(), DOCUMENT_VERSION.into()),
+    ]
 }
 
 const LEFT: &str = "state.db is unchanged; a read of a stopped store may leave state.db-wal and state.db-shm beside it, which the next writer's open and close remove";
@@ -33,7 +42,7 @@ fn foreign(path: &Path, found: &sqlite::Marker, marker: &Marker) -> String {
             .join(", ")
     };
     format!(
-        "{} is not a store this conduitd reads (found {found}; expected format `{}` and epoch {}). Nothing was opened; {LEFT}. No older store is converted (D-07); make a new one with conduitd controller init.",
+        "{} is not a store this conduitd reads (found {found}; expected format `{}` with epoch {} and controllerDocumentVersion: {DOCUMENT_VERSION}). Nothing was opened; {LEFT}. No older store is converted (D-07); make a new one with conduitd controller init.",
         path.display(),
         marker.format,
         marker.epoch
@@ -58,14 +67,19 @@ fn unreadable(path: &Path, error: &sqlite::Error) -> String {
 }
 
 /// Read without the lease, for the refusal check and the readers; never writes `state.db`.
-pub(super) fn read_committed(directory: &Path, marker: &Marker) -> Result<Option<Committed>> {
+pub(super) fn read_committed(directory: &Path, marker: &Marker) -> ReadResult<Option<Committed>> {
     let path = directory.join(NAME);
-    let Some(read) = sqlite::read_only(directory).map_err(|error| unreadable(&path, &error))?
+    let Some(read) = sqlite::read_only(directory)
+        .map_err(|error| ReadError::Unreadable(unreadable(&path, &error)))?
     else {
         return Ok(None);
     };
     if read.marker != pairs(marker) {
-        return Err(foreign(&path, &read.marker, marker));
+        return Err(ReadError::Incompatible(foreign(
+            &path,
+            &read.marker,
+            marker,
+        )));
     }
     Ok(Some(Committed {
         document: read.committed.document,
@@ -92,7 +106,8 @@ impl SqliteBackend {
             }
         })?;
         let found = store.marker().map_err(|e| unreadable(&path, &e))?;
-        if !found.is_empty() && found != pairs(&marker) {
+        // An empty marker is valid only before the first commit creates the database.
+        if found != pairs(&marker) && (!found.is_empty() || exists(directory)) {
             return Err(foreign(&path, &found, &marker));
         }
         Ok(Self {

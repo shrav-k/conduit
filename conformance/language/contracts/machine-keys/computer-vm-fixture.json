@@ -1,0 +1,10 @@
+{
+  "snapshots": [],
+  "project": {
+    "files": {
+      "conduit.json": "manifest",
+      "documents.json": "computer-vm-documents"
+    },
+    "directory": null
+  }
+}

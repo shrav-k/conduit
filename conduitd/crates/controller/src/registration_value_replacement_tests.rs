@@ -148,31 +148,31 @@ fn assert_refusal(before: &State, t: &Transition, rule: &str) {
 }
 
 #[test]
-fn value_replacement_node_constraint() {
+fn value_replacement_machine_constraint() {
     let (mut state, c) = fixture(|_, _| {});
     retire_nested(&mut state, "team", "worker");
     // Core fixture: public controls do not store a new held placement on this base.
-    let mut other_node = object(&state, "local").clone();
-    other_node["id"] = json!("00000000-0000-4000-a297-999999999999");
-    other_node["name"] = json!("other-node");
-    other_node["metadata"]["name"] = json!("other-node");
-    state.objects.push(other_node.clone());
+    let mut other_machine = object(&state, "local").clone();
+    other_machine["id"] = json!("00000000-0000-4000-a297-999999999999");
+    other_machine["name"] = json!("other-machine");
+    other_machine["metadata"]["name"] = json!("other-machine");
+    state.objects.push(other_machine.clone());
     let parent = state
         .objects
         .iter_mut()
         .find(|o| o["name"] == "team")
         .unwrap();
-    parent["entries"]["worker"]["placement"] = json!({"kind":"Resource","id":other_node["id"]});
+    parent["entries"]["worker"]["machine"] = json!({"kind":"Machine","id":other_machine["id"]});
     let t = replace(&state, &c, 1, "team", "worker");
     assert_refusal(&state, &t, "OBJ-009");
     assert_eq!(
         t.reply["structuredContent"]["diagnostics"],
         json!([{
             "ruleId":"OBJ-009","level":"error",
-            "message":{"text":"team-t: /spec/entries/worker/values/home names {kind: Resource, name: home}: the value Resource is tied to node local; the object is placed on node other-node; the replacement takes the value held at registration: replace worker-t so it accepts it, or register team again to resolve its values anew"},
+            "message":{"text":"team-t: /spec/entries/worker/values/home names {kind: Resource, name: home}: the value Resource is tied to Machine local; the object is placed on Machine other-machine; the replacement takes the value held at registration: replace worker-t so it accepts it, or register team again to resolve its values anew"},
             "locations":[
                 {"logicalLocations":[{"fullyQualifiedName":"/objects/team-t/spec/entries/worker/values/home"}]},
-                {"logicalLocations":[{"fullyQualifiedName":"/objects/team/entries/worker/placement"}]}
+                {"logicalLocations":[{"fullyQualifiedName":"/objects/team/entries/worker/machine"}]}
             ]
         }])
     );

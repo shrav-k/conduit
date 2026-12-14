@@ -7,11 +7,11 @@ use std::{
 };
 
 pub(crate) struct Configuration {
-    pub role: String,
     pub store: StoreKind,
     pub store_directory: PathBuf,
     pub secrets_directory: PathBuf,
     pub identity: Option<String>,
+    pub machine: Map<String, Value>,
     pub listen: Option<String>,
     pub runtime: Config,
 }
@@ -53,6 +53,7 @@ impl Configuration {
                 "storeDirectory",
                 "secretsDirectory",
                 "identity",
+                "machine",
                 "listen",
                 "runner",
                 "stop",
@@ -61,6 +62,53 @@ impl Configuration {
         let role = reader.string("role", reader.required(top, "role")?)?;
         if !["controller", "machine"].contains(&role.as_str()) {
             return Err(reader.error("role", &role, "controller or machine"));
+        }
+        if role == "machine" {
+            return Err("role: machine: the machine role is built into the controller in v0 (D-32); it comes with the network stage; set `role: controller`; nothing changed".into());
+        }
+        let machine = reader.object(
+            "machine",
+            reader.required(top, "machine")?,
+            &["name", "type", "platform", "lease"],
+        )?;
+        let name = reader.string(
+            "machine.name",
+            machine
+                .get("name")
+                .ok_or_else(|| reader.error("machine.name", "a missing key", "a required name"))?,
+        )?;
+        if !conduit_controller::valid_machine_name(&name) {
+            return Err(reader.error("machine.name", &name, "an OBJ-001 name"));
+        }
+        if ["management", "access", "core"].contains(&name.as_str()) {
+            return Err(reader.error(
+                "machine.name",
+                &name,
+                "a name other than management, access and core (IFC-014)",
+            ));
+        }
+        for key in ["type", "platform", "lease"] {
+            if let Some(value) = machine.get(key) {
+                reader.string(&format!("machine.{key}"), value)?;
+            }
+        }
+        let computer = "github.com/shrav-k/conduit/core#computer.v1";
+        if let Some(ty) = machine.get("type")
+            && ty != computer
+        {
+            return Err(format!(
+                "{}: machine.type: found {ty}. Only {computer} is supported (D-33). Set machine.type to {computer} or omit it. Startup stopped and nothing changed.",
+                path.display()
+            ));
+        }
+        if let Some(lease) = machine.get("lease").and_then(Value::as_str)
+            && !conduit_controller::valid_machine_lease(lease)
+        {
+            return Err(reader.error(
+                "machine.lease",
+                lease,
+                "a positive whole number followed by s, m or h (OBJ-029)",
+            ));
         }
         let store = reader.string("store", reader.required(top, "store")?)?;
         let store = match store.as_str() {
@@ -185,19 +233,58 @@ impl Configuration {
             }
         }
         Ok(Self {
-            role,
             store,
             store_directory,
             secrets_directory,
             identity,
+            machine: machine.clone(),
             listen,
             runtime,
         })
     }
 
-    pub fn supported(&self) -> Result<()> {
-        if self.role == "machine" {
-            return Err("role: machine: the machine role is built into the controller in v0 (D-32); it comes with the network stage; set `role: controller`; nothing changed".into());
+    pub fn machine_report(&self, context: &conduit_controller::Context) -> Result<Value> {
+        let mut report = crate::local_machine(std::collections::BTreeMap::new())?;
+        report.as_object_mut().unwrap().extend(self.machine.clone());
+        let machine = serde_json::from_value(report.clone())
+            .map_err(|e| format!("machine: {e} (D-33); nothing changed"))?;
+        conduit_controller::first_start_machine_declaration(&machine, context)?;
+        Ok(report)
+    }
+
+    pub fn check_stored_machine(&self, objects: &[Value]) -> Result<()> {
+        let stopped = match self.store {
+            StoreKind::File => "Startup stopped and nothing changed.",
+            StoreKind::Sqlite => {
+                "Startup stopped. The committed store is unchanged; a read may leave state.db-wal and state.db-shm beside it."
+            }
+        };
+        let stored = objects
+            .iter()
+            .find(|o| o["kind"] == "Machine" && o["first_start"] == true)
+            .ok_or_else(|| format!("store has no controller Machine (D-33). Select a compatible store or restore a compatible backup. {stopped}"))?;
+        // Defaults apply at init. A run compares only the fields the author supplied.
+        for key in ["name", "lease", "platform", "type"] {
+            let Some(configured) = self.machine.get(key).and_then(Value::as_str) else {
+                continue;
+            };
+            let value = stored[key].as_str().ok_or_else(|| format!(
+                "store's controller Machine has no machine.{key} (D-33). Select a compatible store or restore a compatible backup. {stopped}"
+            ))?;
+            if configured != value {
+                let repair = if key == "name" {
+                    format!(
+                        "Set machine.name to {value} or select the store matching {configured}."
+                    )
+                } else {
+                    format!(
+                        "Set machine.{key} to {value}, or make a new store with conduitd controller init."
+                    )
+                };
+                return Err(format!(
+                    "machine.{key} {configured} differs from the store's controller Machine {key} {value} (D-33). {repair} {stopped}"
+                ));
+            }
         }
         Ok(())
     }
@@ -235,6 +322,7 @@ impl Reader<'_> {
         let rule = match key {
             "role" => "D-32",
             "identity" => "D-33, FST-007",
+            key if key == "machine" || key.starts_with("machine.") => "D-33",
             _ => "D-36",
         };
         format!(
@@ -303,7 +391,7 @@ mod tests {
     use super::*;
     use serde_json::json;
     fn base() -> Value {
-        json!({"role":"controller", "store":"file", "storeDirectory":"/tmp/conduit-config-store", "secretsDirectory":"/tmp/conduit-config-secrets"})
+        json!({"role":"controller", "machine":{"name":"local"}, "store":"file", "storeDirectory":"/tmp/conduit-config-store", "secretsDirectory":"/tmp/conduit-config-secrets"})
     }
     fn parse(value: &Value) -> Result<Configuration> {
         Configuration::parse(
@@ -311,6 +399,79 @@ mod tests {
             value.to_string().as_bytes(),
             Some(Path::new("/tmp/conduit-home")),
         )
+    }
+    #[test]
+    fn configuration_requires_machine_name_and_checks_its_declaration() {
+        let mut missing = base();
+        missing.as_object_mut().unwrap().remove("machine");
+        assert!(parse(&missing).err().unwrap().contains("machine"));
+        missing["role"] = json!("machine");
+        let error = parse(&missing).err().unwrap();
+        assert!(
+            error.contains("D-32") && error.contains("set `role: controller`"),
+            "{error}"
+        );
+        for machine in [
+            json!({}),
+            json!({"name":"management"}),
+            json!({"name":"access"}),
+            json!({"name":"core"}),
+            json!({"name":"Bad"}),
+            json!({"name":"local","unknown":1}),
+            json!({"name":"local","type":"example.org/types#other.v1"}),
+            json!({"name":"local","lease":"0m"}),
+            json!({"name":"local","lease":"01m"}),
+        ] {
+            let mut config = base();
+            config["machine"] = machine;
+            let error = parse(&config).err().unwrap();
+            assert!(
+                error.contains("D-33") && error.contains("nothing changed"),
+                "{error}"
+            );
+        }
+        let context =
+            crate::boundary::context(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.."))
+                .unwrap();
+        let mut mismatch = base();
+        mismatch["machine"]["platform"] = json!("unsupported/other");
+        assert!(
+            parse(&mismatch)
+                .unwrap()
+                .machine_report(&context)
+                .unwrap_err()
+                .contains("differs")
+        );
+        let mut config = base();
+        config["machine"]["name"] = json!("workbench");
+        config["machine"]["lease"] = json!("12m");
+        let report = parse(&config).unwrap().machine_report(&context).unwrap();
+        assert_eq!(report["name"], "workbench");
+        assert_eq!(report["lease"], "12m");
+    }
+    #[test]
+    fn run_checks_only_the_machine_fields_supplied() {
+        let mut config = base();
+        let stored = [json!({"kind":"Machine","first_start":true,"name":"local",
+            "type":"example.org/old#other.v1","lease":"1h","platform":"linux/arm64"})];
+        parse(&config)
+            .unwrap()
+            .check_stored_machine(&stored)
+            .unwrap();
+        config["machine"]["type"] = json!("github.com/shrav-k/conduit/core#computer.v1");
+        let error = parse(&config)
+            .unwrap()
+            .check_stored_machine(&stored)
+            .unwrap_err();
+        for detail in [
+            "machine.type",
+            "computer.v1",
+            "example.org/old#other.v1",
+            "D-33",
+            "conduitd controller init",
+        ] {
+            assert!(error.contains(detail), "{error}");
+        }
     }
     #[test]
     fn configuration_requires_one_strict_document() {

@@ -1,0 +1,17 @@
+[
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Type",
+    "metadata": {
+      "name": "computer-container.v1"
+    },
+    "spec": {
+      "family": "Machine",
+      "kind": "computer",
+      "platforms": [
+        "linux/arm64"
+      ],
+      "isolation": "container"
+    }
+  }
+]

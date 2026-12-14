@@ -309,8 +309,8 @@
   level: must not
   when: >-
     An actor asks to retire or to unregister a first-start object, which is the Pool `core`,
-    the node `local`, the Resource `management`, the Resource `access` or the Interface
-    `root`, or asks to declare the node `local` lost.
+    the controller's Machine, the Resource `management`, the Resource `access` or the Interface
+    `root`, or asks to declare the controller's Machine lost.
   then: >-
     The object is retired or unregistered.
   observable: >-
@@ -382,11 +382,9 @@
   observable: >-
     No implementation receives a call because of the retirement, and no runtime provider is
     asked to stop a run. The status reports the state retired and the shutdown confirmed, and
-    the object is then removed, under LIF-035.
-    The condition is that no invocation of `set-up.v1` for the object was ever dispatched,
-    whatever its parts dispatched. A node's setup under PLC-026 counts even though it dispatches
-    nothing, so this exception does not cover a node that was set up. A setup that ended unknown
-    was dispatched too.
+    the object is then removed, under LIF-035. The condition is that no invocation of
+    `set-up.v1` for the object was ever dispatched, whatever its parts dispatched. A setup that
+    ended unknown was dispatched too.
 
 - id: LIF-026
   layer: convention
@@ -503,8 +501,8 @@
   layer: convention
   level: must
   when: >-
-    An actor asks to retire or to unregister a first-start object, or to declare the node
-    `local` lost.
+    An actor asks to retire or to unregister a first-start object, or to declare the
+    controller's Machine lost.
   then: >-
     The request is not dispatched, and reports refused.
   observable: >-
@@ -552,11 +550,8 @@
     retirement.
   observable: >-
     The stop is asked for whether or not the run is reported running, so a run left on a machine
-    that was cut off, and that has come back or may come back, is asked to stop. MCH-011 does
-    not hold this stop back, whatever the machine provider reports: a node declared lost is
-    retired and represents no machine, under PLC-026, and for an object on any other node the
-    request is the last time the stop is asked for, so it is asked for even while the machine is
-    reported unreachable or omitted. The stop is a provider call, under IFC-055, made within the
+    that was cut off, and that has come back or may come back, is asked to stop.
+    The stop is a provider call, under IFC-055, made within the
     invocation of `unregister.v1` and for its caller, and its record names the object in its
     `subject`, under REC-002. Where the node was declared lost, it is retired, but its status
     still holds the labels last reported for its machine, so the stop names the machine as

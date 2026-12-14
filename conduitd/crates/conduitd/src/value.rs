@@ -33,7 +33,7 @@ impl Request<'_> {
 
 fn options(args: &[String]) -> Result<(Option<&Path>, Request<'_>)> {
     let mut store = None;
-    let mut node = None;
+    let mut machine = None;
     let mut show = false;
     let mut words = Vec::new();
     let mut args = args.iter().map(String::as_str);
@@ -46,11 +46,11 @@ fn options(args: &[String]) -> Result<(Option<&Path>, Request<'_>)> {
                         .ok_or("--store needs DIR")?,
                 ));
             }
-            "--node" if node.is_none() => {
-                node = Some(
+            "--machine" if machine.is_none() => {
+                machine = Some(
                     args.next()
                         .filter(|arg| !arg.starts_with('-'))
-                        .ok_or("--node needs NODE")?,
+                        .ok_or("--machine needs MACHINE")?,
                 );
             }
             "--show" if !show => show = true,
@@ -59,10 +59,14 @@ fn options(args: &[String]) -> Result<(Option<&Path>, Request<'_>)> {
         }
     }
     let request = match words.as_slice() {
-        ["set", name] if !show => Request::Set(name, node),
-        ["list"] if node.is_none() => Request::List(show),
-        ["unset", name] if node.is_none() && !show => Request::Unset(name),
-        _ => return Err("expected set NAME [--node NODE], list [--show], or unset NAME".into()),
+        ["set", name] if !show => Request::Set(name, machine),
+        ["list"] if machine.is_none() => Request::List(show),
+        ["unset", name] if machine.is_none() && !show => Request::Unset(name),
+        _ => {
+            return Err(
+                "expected set NAME [--machine MACHINE], list [--show], or unset NAME".into(),
+            );
+        }
     };
     Ok((store, request))
 }
@@ -151,8 +155,10 @@ pub async fn run(
         };
         let inventory = controller.inventory().await?;
         match request {
-            Request::Set(name, node) => {
-                controller.set(&inventory, name, node, person, output).await
+            Request::Set(name, machine) => {
+                controller
+                    .set(&inventory, name, machine, person, output)
+                    .await
             }
             Request::List(show) => controller.list(&inventory, show, person, output).await,
             Request::Unset(name) => controller.unset(&inventory, name, person, output).await,
@@ -211,11 +217,11 @@ impl Inventory {
             .find(|row| row["kind"] == "Resource" && row["name"] == name)
     }
 
-    fn node_name(&self, config: &Value) -> Value {
-        let node = &config["node"]["id"];
+    fn machine_name(&self, config: &Value) -> Value {
+        let machine = &config["machine"]["id"];
         self.objects
             .iter()
-            .find(|row| row["id"] == *node)
+            .find(|row| row["id"] == *machine)
             .map_or(Value::Null, |row| row["name"].clone())
     }
 }
@@ -274,10 +280,10 @@ fn fill_names(uses: &[Value]) -> String {
         .join(",")
 }
 
-fn where_node(node: &Value) -> String {
-    match node.as_str() {
-        Some(name) => format!("tied to node {name}"),
-        None => "not tied to a node".into(),
+fn where_machine(machine: &Value) -> String {
+    match machine.as_str() {
+        Some(name) => format!("tied to Machine {name}"),
+        None => "not tied to a Machine".into(),
     }
 }
 
@@ -310,7 +316,14 @@ impl Controller<'_> {
 
     async fn inspect(&self, inventory: &Inventory, row: &Value) -> Result<Value> {
         let tool = author::setup_inspection_tool(entries(&inventory.routes["objects"]), row);
-        self.call(&tool, json!({"object":reference(row)})).await
+        // LIF-031: inspect a Machine by name. Pin the listed ID separately so a
+        // replacement between listing and inspection cannot change the subject.
+        let arguments = if row["kind"] == "Machine" {
+            json!({"object":{"kind":"Machine","name":row["name"]},"expectedId":row["id"]})
+        } else {
+            json!({"object":reference(row)})
+        };
+        self.call(&tool, arguments).await
     }
 
     async fn scan<'a>(&self, inventory: &'a Inventory) -> Result<Scan<'a>> {
@@ -337,41 +350,32 @@ impl Controller<'_> {
         &self,
         inventory: &Inventory,
         name: &str,
-        node: Option<&str>,
+        machine: Option<&str>,
         person: &mut dyn Person,
         output: &mut dyn Write,
     ) -> Result<i32> {
-        let mut node_ref = Value::Null;
-        let mut named_node = Value::Null;
-        if let Some(node) = node {
-            let mut nodes = Vec::new();
+        let mut machine_ref = Value::Null;
+        let mut named_machine = Value::Null;
+        if let Some(machine) = machine {
+            let mut machines = Vec::new();
             for row in inventory
                 .objects
                 .iter()
-                .filter(|row| live(row) && row["kind"] == "Resource")
+                .filter(|row| live(row) && row["kind"] == "Machine")
             {
-                let reply = self.inspect(inventory, row).await?;
-                author::ensure_success(
-                    &reply,
-                    &format!("inspect.v1 of Resource/{}", text(&row["name"])),
-                )?;
-                if outputs(&reply)["declared"]["type"]
-                    == format!("{}#node.v1", self.names.core_package)
-                {
-                    nodes.push(text(&row["name"]));
-                    if row["name"] == node {
-                        node_ref = reference(row);
-                        named_node = json!(node);
-                    }
+                machines.push(text(&row["name"]));
+                if row["name"] == machine {
+                    machine_ref = reference(row);
+                    named_machine = json!(machine);
                 }
             }
-            if node_ref.is_null() {
-                nodes.sort_unstable();
+            if machine_ref.is_null() {
+                machines.sort_unstable();
                 return refused(
                     person,
                     format!(
-                        "conduit value set: root sees no node named {node:?}; its nodes are [{}]; nothing was read or sent",
-                        nodes.join(",")
+                        "conduit value set: root sees no Machine named {machine:?}; its Machines are [{}]; nothing was read or sent",
+                        machines.join(",")
                     ),
                 );
             }
@@ -424,12 +428,12 @@ impl Controller<'_> {
             None
         };
         let held_id = held.map(|row| text(&row["id"]));
-        let mut held_node = Value::Null;
+        let mut held_machine = Value::Null;
         let mut held_value = Value::Null;
         let mut fills = Vec::new();
         if let Some(view) = &held_view {
             let config = &view["declared"]["config"];
-            held_node = inventory.node_name(config);
+            held_machine = inventory.machine_name(config);
             held_value = config["value"].clone();
             let scan = self.scan(inventory).await?;
             if let Some((object, _)) = scan.failed.first() {
@@ -443,7 +447,7 @@ impl Controller<'_> {
         }
         person.tell(WARNING);
         if let Some(id) = held_id {
-            person.tell(&format!("{name} holds {held_value} ({}) as Resource/{name} id={id} and fills [{}]; each keeps {held_value} until it is replaced (OBJ-010)",where_node(&held_node),fill_names(&fills)));
+            person.tell(&format!("{name} holds {held_value} ({}) as Resource/{name} id={id} and fills [{}]; each keeps {held_value} until it is replaced (OBJ-010)",where_machine(&held_machine),fill_names(&fills)));
         }
         let answer = match person.ask(&format!("Type the value of {name}, then Enter: ")) {
             Ok(answer) => answer,
@@ -477,28 +481,31 @@ impl Controller<'_> {
         }
         let value = json!(value);
         let same = held_view.as_ref().is_some_and(|view| {
-            value == held_value && view["declared"]["config"]["node"] == node_ref
+            value == held_value && view["declared"]["config"]["machine"] == machine_ref
         });
         let replacing = match held_id {
-            Some(_) if !same => format!(", replacing {held_value} ({})", where_node(&held_node)),
+            Some(_) if !same => format!(
+                ", replacing {held_value} ({})",
+                where_machine(&held_machine)
+            ),
             _ => String::new(),
         };
         person.tell(&format!(
             "{name} = {value} ({}){replacing}",
-            where_node(&named_node)
+            where_machine(&named_machine)
         ));
         let question = match (held_id, same) {
             (Some(id), true) if held.is_some_and(|row| row["state"] == "ready") => {
                 write_line(
                     output,
                     format!(
-                        "unchanged Resource/{name} id={id}: the controller holds this value and node; nothing was sent"
+                        "unchanged Resource/{name} id={id}: the controller holds this value and Machine; nothing was sent"
                     ),
                 )?;
                 return Ok(0);
             }
             (Some(id), true) => format!(
-                "Resource/{name} id={id} holds this value and node but is not set up; set it up as root in the controller at {}? [y/N] ",
+                "Resource/{name} id={id} holds this value and Machine but is not set up; set it up as root in the controller at {}? [y/N] ",
                 self.url
             ),
             (Some(id), false) => format!(
@@ -523,13 +530,13 @@ impl Controller<'_> {
             );
         }
         let mut arguments = json!({"value":value});
-        if !node_ref.is_null() {
-            arguments["node"] = node_ref;
+        if !machine_ref.is_null() {
+            arguments["on-machine"] = json!({"kind":"Machine","name":named_machine});
         }
         self.save(
             Save {
                 name,
-                node: named_node,
+                machine: named_machine,
                 arguments,
                 old: held_id,
                 setup_only: same,
@@ -556,7 +563,7 @@ impl Controller<'_> {
         {
             let row = observation.object;
             let config = observation.config();
-            let mut data = json!({"fills":scan.fills(&row["id"]),"id":row["id"],"live":true,"name":row["name"],"node":inventory.node_name(config)});
+            let mut data = json!({"fills":scan.fills(&row["id"]),"id":row["id"],"live":true,"name":row["name"],"machine":inventory.machine_name(config)});
             if show {
                 data["value"] = config["value"].clone();
             }
@@ -580,10 +587,10 @@ impl Controller<'_> {
                 .call(INSPECT, json!({"object":{"kind":"Resource","id":id}}))
                 .await?;
             let old = author::succeeded(&reply).then_some(outputs(&reply));
-            let mut row = json!({"fills":scan.fills(&json!(id)),"id":id,"live":false,"name":null,"node":null});
+            let mut row = json!({"fills":scan.fills(&json!(id)),"id":id,"live":false,"name":null,"machine":null});
             if let Some(old) = old {
                 row["name"] = old["declared"]["name"].clone();
-                row["node"] = inventory.node_name(&old["declared"]["config"]);
+                row["machine"] = inventory.machine_name(&old["declared"]["config"]);
             }
             if show {
                 row["value"] = old.map_or(Value::Null, |old| {
@@ -675,7 +682,7 @@ fn shell_quote(text: &str) -> String {
 
 struct Save<'a> {
     name: &'a str,
-    node: Value,
+    machine: Value,
     arguments: Value,
     old: Option<&'a str>,
     setup_only: bool,
@@ -846,8 +853,8 @@ impl Controller<'_> {
         write_line(
             output,
             format!(
-                "saved Resource/{name} id={id} node={}",
-                save.node.as_str().unwrap_or("-")
+                "saved Resource/{name} id={id} machine={}",
+                save.machine.as_str().unwrap_or("-")
             ),
         )?;
         Ok(0)

@@ -44,6 +44,7 @@ spec:
   entries:
     consumer:
       from: consumer
+      machine: local
       arguments:
         source: {entry: store}
-    store: {from: store}
+    store: {from: store, machine: local}

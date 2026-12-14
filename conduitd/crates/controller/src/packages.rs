@@ -1067,15 +1067,17 @@ fn machine_shape_fault(spec: &Value) -> Option<(&'static str, &str, &'static str
                     "a running Machine kind needs a non-empty list of distinct recognized os/arch pairs; supply platforms in that form",
                 ));
             }
-            if !matches!(
-                spec["isolation"].as_str(),
-                Some("none" | "container" | "vm")
-            ) {
-                return Some((
-                    "CTR-019",
-                    "isolation",
-                    "a running Machine kind needs isolation; state none, container or vm",
-                ));
+            let isolation = spec["isolation"].as_str();
+            if kind == "computer" {
+                if isolation != Some("none") {
+                    return Some((
+                        "CTR-019",
+                        "isolation",
+                        "a computer requires isolation: none",
+                    ));
+                }
+            } else if !matches!(isolation, Some("container" | "vm")) {
+                return Some(("CTR-019", "isolation", "set isolation to container or vm"));
             }
         } else if spec.get("platforms").is_some() || spec.get("isolation").is_some() {
             return Some((
@@ -1187,7 +1189,16 @@ fn check_type_machines(
                     "machine.platforms" => spec["machine"]["platforms"].clone(),
                     _ => spec.get(key).cloned().unwrap_or(Value::Null),
                 };
-                refuse(rule, key, format!("{value}: {why}"));
+                let detail = if spec["family"] == "Machine" {
+                    let kind = spec["kind"].as_str().unwrap_or("unspecified");
+                    let supplied = spec
+                        .get(key)
+                        .map_or_else(|| "missing".into(), Value::to_string);
+                    format!("{supplied} for kind {kind}: {why}")
+                } else {
+                    format!("{value}: {why}")
+                };
+                refuse(rule, key, detail);
                 continue;
             }
             let offers: Vec<_> = strings(spec, "offers")
@@ -2754,6 +2765,40 @@ mod tests {
             json!({"family":"Machine","kind":"vm","platforms":["linux/arm64"],"isolation":"vm"}),
         ] {
             assert!(machine_shape_fault(&spec).is_none(), "{spec}");
+        }
+    }
+
+    #[test]
+    fn only_computers_are_native_and_every_computer_is_native() {
+        for kind in RUNNING_KINDS {
+            for isolation in [None, Some("none"), Some("container"), Some("vm")] {
+                let mut spec = json!({"family":"Machine","kind":kind,"platforms":["linux/arm64"]});
+                if let Some(value) = isolation {
+                    spec["isolation"] = json!(value);
+                }
+                let allowed = if kind == "computer" {
+                    isolation == Some("none")
+                } else {
+                    matches!(isolation, Some("container" | "vm"))
+                };
+                let fault = machine_shape_fault(&spec);
+                if allowed {
+                    assert!(fault.is_none(), "{spec}");
+                } else {
+                    assert_eq!(
+                        fault.map(|(r, k, _)| (r, k)),
+                        Some(("CTR-019", "isolation")),
+                        "{spec}"
+                    );
+                }
+            }
+        }
+        for kind in ["cloud", "printer"] {
+            let spec = json!({"family":"Machine","kind":kind,"isolation":"none"});
+            assert_eq!(
+                machine_shape_fault(&spec).map(|(r, k, _)| (r, k)),
+                Some(("CTR-019", "isolation"))
+            );
         }
     }
 

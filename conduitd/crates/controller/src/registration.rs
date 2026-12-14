@@ -13,7 +13,13 @@ use std::collections::{BTreeMap, BTreeSet};
 #[path = "registration_values.rs"]
 mod installation_values;
 use installation_values::{ValueOrigins, ValueTrace};
-pub(crate) use installation_values::{restricted_replacement, restricted_submission};
+pub(crate) use installation_values::{
+    placement_references, restricted_replacement, restricted_submission,
+};
+
+#[path = "registration_machines.rs"]
+mod machines;
+pub(crate) use machines::check_documents as check_machine_documents;
 
 type Indexes = BTreeMap<String, BTreeMap<String, Value>>;
 #[derive(Clone, Serialize, Deserialize)]
@@ -32,6 +38,7 @@ struct Fault {
     rule: &'static str,
     text: String,
     pointer: Option<FaultPointer>,
+    properties: Option<Box<Value>>,
 }
 
 #[derive(Debug)]
@@ -39,7 +46,7 @@ enum FaultPointer {
     Object(String),
     Configuration(String),
     Authored(DocumentPlace, Vec<String>),
-    ValueNode,
+    ValueMachine,
 }
 
 impl Fault {
@@ -62,6 +69,7 @@ fn fault(rule: &'static str, text: impl Into<String>) -> Fault {
         rule,
         text: text.into(),
         pointer: None,
+        properties: None,
     }
 }
 fn items(v: &Value, key: &str) -> Vec<(String, Value)> {
@@ -462,7 +470,7 @@ fn destination(kind: &str, t: &[String]) -> bool {
         [a] if a == "operations" => kind == "Conduit",
         [a, _, b, ..] if a == "conduits" => b == "arguments" || (b == "target" && t.len() == 3),
         [a, _, b, ..] if a == "entries" => {
-            b == "arguments" || (["placement", "runtime"].contains(&b.as_str()) && t.len() == 3)
+            b == "arguments" || (["machine", "runtime"].contains(&b.as_str()) && t.len() == 3)
         }
         [a, _, b, ..] if a == "requirements" => kind == "Conduit" && b == "arguments",
         _ => false,
@@ -494,12 +502,17 @@ fn check_destinations(spec: &Value, kind: &str) -> Checked<()> {
             }
             if t.len() == 3
                 && t[0] == "entries"
-                && ["placement", "runtime"].contains(&t[2].as_str())
+                && ["machine", "runtime"].contains(&t[2].as_str())
                 && value.get("default").is_some()
             {
+                let repair = if t[2] == "machine" {
+                    "Remove the default; name the Machine in the entry or supply it through the Pool's argument."
+                } else {
+                    "Remove the default and supply the entry’s runtime explicitly."
+                };
                 return Err(fault(
                     "MCH-002",
-                    format!("{input}: placement/runtime default"),
+                    format!("Input {input} sets a default for {p}. {repair}"),
                 ));
             }
             for (other, previous) in &seen {
@@ -606,7 +619,7 @@ fn authored_fault(
                 if let Some(input) = pointer.strip_prefix("/inputs/") {
                     Some(format!("input {input}"))
                 } else if pointer != "/inputs"
-                    && pointer != "/placement"
+                    && pointer != "/machine"
                     && !pointer.starts_with("/objects/")
                 {
                     Some(format!("destination {pointer}"))
@@ -636,7 +649,7 @@ fn authored_fault(
             pointers.into_iter().map(|pointer| {
                 if pointer.starts_with("/objects/") {
                     pointer
-                } else if pointer == "/placement"
+                } else if pointer == "/machine"
                     || installation_values::below(&pointer, "/arguments").is_some()
                 {
                     declaration.map_or_else(
@@ -660,7 +673,7 @@ struct ObjectSource {
     authored_arguments: BTreeSet<String>,
     input_values: ValueOrigins,
     destinations: ValueOrigins,
-    value_node_written: Option<installation_values::WrittenNode>,
+    value_machine_written: Option<installation_values::WrittenMachine>,
 }
 
 impl Builder<'_> {
@@ -718,15 +731,17 @@ impl Builder<'_> {
                 self.replacement_declaration.as_ref(),
             );
         }
-        if matches!(fault.pointer, Some(FaultPointer::ValueNode)) {
-            let mut diagnostic =
-                if let Some(node) = source.and_then(|source| source.value_node_written.as_ref()) {
-                    node.place
-                        .locate(diagnostic(fault.rule, name, &fault.text, "error"), "")
-                } else {
-                    self.object_diagnostic(object, fault.at_configuration("/node"))
-                };
-            related_locations(&mut diagnostic, ["/config/node".to_owned()]);
+        if matches!(fault.pointer, Some(FaultPointer::ValueMachine)) {
+            let mut diagnostic = if let Some(machine) =
+                source.and_then(|source| source.value_machine_written.as_ref())
+            {
+                machine
+                    .place
+                    .locate(diagnostic(fault.rule, name, &fault.text, "error"), "")
+            } else {
+                self.object_diagnostic(object, fault.at_configuration("/machine"))
+            };
+            related_locations(&mut diagnostic, ["/config/machine".to_owned()]);
             return diagnostic;
         }
         let label = if fault.rule == "LGN-002" {
@@ -756,7 +771,10 @@ impl Builder<'_> {
         } else {
             name
         };
-        let diagnostic = diagnostic(fault.rule, label, &fault.text, "error");
+        let mut diagnostic = diagnostic(fault.rule, label, &fault.text, "error");
+        if let Some(properties) = fault.properties {
+            diagnostic.diagnostic["properties"] = *properties;
+        }
         let Some(source) = source else {
             return diagnostic;
         };
@@ -1030,7 +1048,7 @@ impl Builder<'_> {
         };
         let mut spec = template["spec"].clone();
         implicit(&mut spec, kind);
-        let protected = ["core", "node", "management", "access", "root"];
+        let protected = ["core", "management", "access", "root"];
         if from.as_str().is_some_and(|s| {
             protected
                 .iter()
@@ -1118,7 +1136,7 @@ impl Builder<'_> {
                     .collect(),
                 input_values: applied.values,
                 destinations: applied.destinations,
-                value_node_written: applied.node_written,
+                value_machine_written: applied.machine_written,
             },
         );
         let inputs = spec.get("inputs").cloned().unwrap_or(json!({}));
@@ -1144,7 +1162,17 @@ impl Builder<'_> {
         object["held"] = serde_json::to_value(&object_held).map_err(|e| e.to_string())?;
         object["_inputs"] = inputs;
         object["_argument_values"] = argument_values;
-        for key in ["owner", "placement", "runtime", "consumer", "target"] {
+        for key in [
+            "owner",
+            "machine",
+            "runtime",
+            "consumer",
+            "target",
+            "host",
+            "platform",
+            "lease",
+            "exclusive",
+        ] {
             if let Some(v) = document.get(key) {
                 object[key] = v.clone();
             }
@@ -1204,6 +1232,7 @@ impl Builder<'_> {
 
 fn fixed_kind(name: &str) -> Option<&'static str> {
     match name {
+        "machine-reference.v1" => Some("Machine"),
         "pool-reference.v1" => Some("Pool"),
         "fleet-reference.v1" => Some("Fleet"),
         "resource-reference.v1" | "secret-reference.v1" => Some("Resource"),
@@ -1916,6 +1945,7 @@ pub(crate) fn guard_control_pair(
 }
 
 fn resolve_object(
+    state: &State,
     object: &Value,
     all: &[Value],
     context: &Context,
@@ -1938,31 +1968,18 @@ fn resolve_object(
     let slot = o["nested"]["slot"].as_str().unwrap_or("").to_owned();
     let pool_value = o.get("entry_pool").cloned();
     let entry_pool = pool_value.as_ref();
-    let supplied_placement = o.get("placement").cloned();
     let supplied_runtime = o.get("runtime").cloned();
     let empty = ValueOrigins::new();
     let destinations = source.map_or(&empty, |source| &source.destinations);
     let input_values = source.map_or(&empty, |source| &source.input_values);
-    let placement = || {
-        refs.resolve(
-            supplied_placement.as_ref().unwrap_or(&json!("local")),
-            Some("Resource"),
-            entry_pool,
-            !trusted,
-        )
-        .map_err(|failure| fault("MCH-001", failure.text).at_argument("placement"))
-    };
-    let placed_for_values = if input_values.is_empty() {
-        None
-    } else {
-        let placed = matches!(kind.as_str(), "Agent" | "Resource")
-            .then(placement)
-            .transpose()?;
-        for source in input_values.values() {
-            source.check_placement(placed.as_ref(), all)?;
-        }
-        placed
-    };
+    let placed = machines::placed(state, &o, &h, &refs, entry_pool, trusted)?;
+    for source in input_values.values() {
+        source.check_placement(placed.as_ref(), all)?;
+    }
+    if let Some(placed) = placed {
+        o["machine"] = placed;
+    }
+    machines::declared(&mut o, &h, &refs, trusted)?;
     let mut standards = vec![];
     if kind == "Resource" {
         standards.push(("owner", Some("Pool")));
@@ -2045,13 +2062,13 @@ fn resolve_object(
             )
         })?;
         refs.guard_schema(&th, schema, &config, destinations, "/config")?;
-        installation_values::validate_node(
+        installation_values::validate_machine(
             &o,
             &config,
             &refs,
             entry_pool,
             !trusted,
-            source.and_then(|source| source.value_node_written.as_ref()),
+            source.and_then(|source| source.value_machine_written.as_ref()),
         )?;
         let pair = (kind == "Resource")
             .then(|| guard_pair(&ty, &config))
@@ -2280,86 +2297,29 @@ fn resolve_object(
         }
         o["conduits"][&local] = declaration;
     }
-    if ["Agent", "Resource"].contains(&kind.as_str()) {
-        let placement = placed_for_values.map_or_else(placement, Ok)?;
-        let node = all
+    if ["Agent", "Resource"].contains(&kind.as_str())
+        && let Some(runtime) = &supplied_runtime
+    {
+        let runtime = refs
+            .resolve(runtime, Some("Resource"), entry_pool, !trusted)
+            .map_err(|fault| fault.at_argument("runtime"))?;
+        let provider = all
             .iter()
-            .find(|n| n["id"] == placement["id"])
-            .ok_or_else(|| fault("MCH-001", "unknown node").at_argument("placement"))?;
-        if node["type"] != format!("{core}#node.v1") {
-            return Err(fault("MCH-001", "placement is not a node").at_argument("placement"));
+            .find(|n| n["id"] == runtime["id"])
+            .ok_or_else(|| fault("PRV-006", "unknown runtime provider").at_argument("runtime"))?;
+        if provider["kind"] != "Resource"
+            || provider["state"] == "retired"
+            || !offered(provider, core)
+                .map_err(|fault| fault.at_argument("runtime"))?
+                .contains(&format!("{core}#runtime-provider.v1"))
+        {
+            return Err(fault(
+                "PRV-006",
+                format!("runtime {runtime} is not a live runtime provider"),
+            )
+            .at_argument("runtime"));
         }
-        if node["state"] == "retired" {
-            return Err(fault("MCH-008", "placement is retired").at_argument("placement"));
-        }
-        o["placement"] = placement;
-        if let Some(runtime) = &supplied_runtime {
-            let runtime = refs
-                .resolve(runtime, Some("Resource"), entry_pool, !trusted)
-                .map_err(|fault| fault.at_argument("runtime"))?;
-            let provider = all
-                .iter()
-                .find(|n| n["id"] == runtime["id"])
-                .ok_or_else(|| {
-                    fault("PRV-006", "unknown runtime provider").at_argument("runtime")
-                })?;
-            if provider["kind"] != "Resource"
-                || provider["state"] == "retired"
-                || !offered(provider, core)
-                    .map_err(|fault| fault.at_argument("runtime"))?
-                    .contains(&format!("{core}#runtime-provider.v1"))
-            {
-                return Err(fault(
-                    "PRV-006",
-                    format!("runtime {runtime} is not a live runtime provider"),
-                )
-                .at_argument("runtime"));
-            }
-            o["runtime"] = runtime;
-        }
-        let implementations = items(&o, "resolved_implementations");
-        let running = implementations
-            .iter()
-            .any(|(_, i)| i["item"].get("command").is_some() || i["item"].get("package").is_some());
-        if running {
-            let (_, ty, _) = h.select(o["type"].as_str().unwrap(), "Type", core)?;
-            if o.get("runtime").is_none() {
-                let local = all
-                    .iter()
-                    .find(|n| n["kind"] == "Resource" && n["name"] == "local")
-                    .ok_or_else(|| fault("MCH-001", "local missing"))?;
-                if node["status"]["labels"]["kubernetes.io/hostname"]
-                    != local["status"]["labels"]["kubernetes.io/hostname"]
-                {
-                    return Err(fault(
-                        "MCH-004",
-                        format!(
-                            "node {} has hostname {}, but local has hostname {}; name a `runtime` or place it on `local`",
-                            node["name"].as_str().unwrap_or("unknown"),
-                            node["status"]["labels"]["kubernetes.io/hostname"],
-                            local["status"]["labels"]["kubernetes.io/hostname"]
-                        ),
-                    ));
-                }
-            }
-            let platforms = ty["spec"]["machine"]["platforms"].as_array();
-            let pair = crate::platform_pair(&node["status"]["labels"]);
-            if let Some(platforms) = platforms
-                && !pair
-                    .as_ref()
-                    .is_some_and(|pair| platforms.iter().any(|p| p == pair))
-            {
-                return Err(fault(
-                    "MCH-004",
-                    crate::platform_mismatch_message(
-                        ty["metadata"]["name"].as_str().unwrap_or("Type"),
-                        node["name"].as_str().unwrap_or("unknown"),
-                        pair.as_deref(),
-                        platforms,
-                    ),
-                ));
-            }
-        }
+        o["runtime"] = runtime;
     }
     if kind == "Conduit" {
         let (ch, cap, q) = h.select(o["capability"].as_str().unwrap_or(""), "Capability", core)?;
@@ -2408,6 +2368,9 @@ fn resolve_object(
     Ok(o)
 }
 fn offered(object: &Value, core: &str) -> Checked<BTreeSet<String>> {
+    if object["kind"] == "Machine" {
+        return Ok(BTreeSet::from([format!("{core}#machine-placement.v1")]));
+    }
     if let Some(held) = object.get("held") {
         let h: Held =
             serde_json::from_value(held.clone()).map_err(|e| fault("NAM-009", e.to_string()))?;
@@ -2526,9 +2489,9 @@ fn template_diagnostics(
     }
     for (slot, family) in [("conduits", "Conduit"), ("entries", "Resource")] {
         for (local, declaration) in items(spec, slot) {
-            for key in ["target", "placement", "runtime"] {
+            for key in ["target", "machine", "runtime"] {
                 if let Some(value) = declaration.get(key) {
-                    let schema = json!({"$ref": format!("{core}#{}-reference.v1", if key == "target" { "target" } else { "resource" })});
+                    let schema = json!({"$ref": format!("{core}#{}-reference.v1", if key == "target" { "target" } else if key == "machine" { "machine" } else { "resource" })});
                     inspect(
                         h,
                         &schema,
@@ -2638,12 +2601,27 @@ pub(crate) fn register(
             )
         })
         .flatten();
+    let denied_machine = if permitted && restricted.is_none() && pool_authority {
+        placement_references(
+            &t.state,
+            &project.documents,
+            project.manifest.as_ref(),
+            &snapshots,
+            context,
+        )
+        .into_iter()
+        .find_map(|reference| denied_machine(&t.state, reference, request).cloned())
+    } else {
+        None
+    };
     let rule = if !permitted {
         Some("ACC-001")
     } else if restricted.is_some() {
         Some("ACC-057")
     } else if !pool_authority {
         Some("ACC-033")
+    } else if denied_machine.is_some() {
+        Some("CON-036")
     } else {
         None
     };
@@ -2655,7 +2633,10 @@ pub(crate) fn register(
             json!({}),
             vec![],
         ));
-        let route = crate::explain::ids(request, json!({"documents":project.documents}));
+        let mut route = crate::explain::ids(request, json!({"documents":project.documents}));
+        if let Some(machine) = denied_machine {
+            route["deniedMachine"] = machine["name"].clone();
+        }
         end_request(t, evidence, &route, None, "refused", rule, context)?;
         let mut diagnostic =
             crate::explain::diagnostic(&t.state, &route, context, "refused", rule)?;
@@ -2666,6 +2647,22 @@ pub(crate) fn register(
         return Ok(());
     }
     prepare(t, snapshots, builtin, project, evidence, request, context).map(|_| ())
+}
+
+fn denied_machine<'a>(state: &'a State, reference: &Value, request: &Request) -> Option<&'a Value> {
+    let reference = reference
+        .as_str()
+        .map(|name| json!({"kind":"Machine","name":name}))
+        .unwrap_or_else(|| reference.clone());
+    let machine = crate::access::object(state, &reference)?;
+    (machine["kind"] == "Machine"
+        && machine.get("spec").is_none()
+        && machine["state"] != "retired"
+        && !state
+            .objects
+            .iter()
+            .any(|path| permits(path, &request.sender, &machine["id"], &request.operation)))
+    .then_some(machine)
 }
 
 /// ACC-054 / OPS-023: inspect the consumer independently of template or target validity.
@@ -3508,9 +3505,22 @@ pub(crate) fn prepare(
     }
     let mut resolved = vec![];
     for object in &b.objects {
-        let source = object["id"].as_str().and_then(|id| b.sources.get(id));
+        let mut source = object["id"].as_str().and_then(|id| b.sources.get_mut(id));
+        if let Some(source) = &mut source {
+            for origin in source.input_values.values_mut() {
+                origin.bind_submitted_machine(&resolved);
+            }
+        }
         let mut guard_faults = vec![];
-        match resolve_object(object, &all, context, false, source, &mut guard_faults) {
+        match resolve_object(
+            &b.state,
+            object,
+            &all,
+            context,
+            false,
+            source.as_deref(),
+            &mut guard_faults,
+        ) {
             Ok(o) => resolved.push(o),
             Err(f) => b.diagnostics.push(b.object_diagnostic(object, f)),
         }
@@ -3624,12 +3634,41 @@ pub(crate) fn prepare(
     if b.diagnostics.iter().any(invalid_registration_fault) {
         return reject(t, b.diagnostics, evidence, request, context);
     }
-    // FLEET-005 / IFC-014: defaults are open within registration, so a local-name
+    for object in &resolved {
+        if let Some(machine) = object
+            .get("machine")
+            .and_then(|m| denied_machine(&t.state, m, request))
+            .cloned()
+        {
+            let route = crate::explain::ids(
+                request,
+                json!({"documents":project.documents,"deniedMachine":machine["name"]}),
+            );
+            end_request(t, evidence, &route, None, "refused", "CON-036", context)?;
+            let diagnostic =
+                crate::explain::diagnostic(&t.state, &route, context, "refused", "CON-036")?;
+            t.reply = json!({"accepted":false,"reason":"refused","diagnostics":[diagnostic]});
+            return Ok(Some(crate::explain::Rejection::new("refused", "CON-036")));
+        }
+    }
+    // FLEET-005 / CON-036 / IFC-014: defaults are open within registration, so a local-name
     // collision rejects the entire submission before publishing anything.
     for target in resolved
         .iter()
-        .filter(|o| ["Pool", "Fleet"].iter().any(|k| o["kind"] == *k))
+        .filter(|o| ["Pool", "Fleet", "Machine"].iter().any(|k| o["kind"] == *k))
     {
+        if resolved.iter().any(|other| {
+            other["id"] != target["id"]
+                && other["name"] == target["name"]
+                && matches!(other["kind"].as_str(), Some("Pool" | "Fleet" | "Machine"))
+        }) {
+            b.diagnostics.push(diagnostic(
+                "IFC-014",
+                target["name"].as_str().unwrap(),
+                "root's default Conduits would share this local name",
+                "error",
+            ));
+        }
         let clashing_container = clashing_containers
             .get(&(
                 target["kind"].as_str().unwrap_or_default(),
@@ -3749,7 +3788,7 @@ pub(crate) fn prepare(
         let record=b.allocation.record(&mut b.state,context,"object-change",json!({"target":object["id"],"caller":request.caller,"consumer":request.sender,"conduit":request.conduit,"operation":request.operation,"action":"registered","state":"registered"}))?;
         t.records.push(record);
     }
-    // FLEET-005: allocate every default object and its records AFTER all authored
+    // FLEET-005 / CON-036: allocate every default object and its records AFTER all authored
     // objects and records. Generated names use OBJ-003 and DL15, as other objects do.
     let targets = b
         .state
@@ -3757,7 +3796,7 @@ pub(crate) fn prepare(
         .iter()
         .filter(|o| {
             registered.iter().any(|r| r["id"] == o["id"])
-                && ["Pool", "Fleet"].iter().any(|k| o["kind"] == *k)
+                && ["Pool", "Fleet", "Machine"].iter().any(|k| o["kind"] == *k)
                 && o.get("spec").is_none()
         })
         .cloned()
@@ -3766,8 +3805,10 @@ pub(crate) fn prepare(
     for (i, target) in targets.iter().enumerate() {
         let template_name = if target["kind"] == "Pool" {
             "root-pool"
-        } else {
+        } else if target["kind"] == "Fleet" {
             "root-fleet"
+        } else {
+            "root-machine"
         };
         let template = context.template(template_name)?;
         let name = b.name("Conduit", template_name)?;
@@ -3795,7 +3836,11 @@ pub(crate) fn prepare(
         t.decisions.push(decision(
             "open-root-default",
             &[
-                "FLEET-005",
+                if target["kind"] == "Machine" {
+                    "CON-036"
+                } else {
+                    "FLEET-005"
+                },
                 "OBJ-003",
                 "ACC-044",
                 "CON-002",
@@ -3853,8 +3898,10 @@ pub(crate) fn prepare(
             "NAM-009",
             "NAM-010",
             "MCH-001",
-            "PLC-002",
             "MCH-004",
+            "MCH-023",
+            "MCH-024",
+            "OBJ-029",
             "POOL-001",
             "POOL-002",
             "CON-002",
@@ -4058,7 +4105,7 @@ pub(crate) fn object_references(
     }
     // These standard fields and nested targets are reference positions by definition,
     // independently of any author-defined configuration schema (OBJ-013, CON-001).
-    for value in [object.get("placement"), object.get("runtime")]
+    for value in [object.get("machine"), object.get("runtime")]
         .into_iter()
         .flatten()
         .chain(items(object, "conduits").iter().map(|(_, c)| &c["target"]))
@@ -4125,6 +4172,14 @@ pub(crate) fn publication_object(object: &Value, context: &Context) -> Result<Va
             if view["resolved_implementations"].get(&op).is_none() {
                 view["resolved_implementations"][&op] = json!({"source":"controller"});
             }
+        }
+    }
+    // MCH-023 / ACC-033. Machine reads are served by the controller, including
+    // on the first-start Machine. Registration and setup use their usual targets.
+    if object["kind"] == "Machine" && object.get("spec").is_none() {
+        for name in ["inspect.v1", "list.v1"] {
+            view["resolved_implementations"][context.qualified(name)] =
+                json!({"source":"controller"});
         }
     }
     Ok(view)
@@ -4335,7 +4390,7 @@ fn keep_nested_inputs(
         if slot == "entries"
             && let Some(child) = resolved_child
         {
-            for key in ["placement", "runtime"] {
+            for key in ["machine", "runtime"] {
                 if parent[slot][local].get(key).is_some()
                     && let Some(value) = child.get(key)
                 {
@@ -4424,7 +4479,15 @@ pub(crate) fn replacement(
     for object in &b.objects {
         let source = object["id"].as_str().and_then(|id| b.sources.get(id));
         let mut guard_faults = vec![];
-        let result = resolve_object(object, &all, context, true, source, &mut guard_faults);
+        let result = resolve_object(
+            &b.state,
+            object,
+            &all,
+            context,
+            true,
+            source,
+            &mut guard_faults,
+        );
         for failure in guard_faults {
             b.diagnostics.push(b.object_diagnostic(object, failure));
         }
@@ -4542,3 +4605,16 @@ mod explanation_record_tests {
 #[cfg(test)]
 #[path = "registration_value_replacement_tests.rs"]
 mod value_replacement_tests;
+
+#[test]
+fn machine_entry_inputs_may_write_placement_without_a_default() {
+    let mut spec = json!({"entries":{"one":{}},"inputs":{"where":{"to":["/entries/one/machine"]}}});
+    assert!(check_destinations(&spec, "Pool").is_ok());
+    spec["inputs"]["where"]["default"] = json!("local");
+    let error = check_destinations(&spec, "Pool").unwrap_err();
+    assert_eq!(error.rule, "MCH-002");
+    assert_eq!(
+        error.text,
+        "Input where sets a default for /entries/one/machine. Remove the default; name the Machine in the entry or supply it through the Pool's argument."
+    );
+}

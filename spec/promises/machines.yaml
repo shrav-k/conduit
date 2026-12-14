@@ -6,12 +6,12 @@
 # the core schema `evidence-item.v1`.
 # Reading note: in v0 the machine role of the controller's Machine runs inside the controller's
 # process (INST-007).
-# Open issue: PLC-008, PLC-024 and PLC-026 in `placement.yaml`, the rest of `placement.yaml`,
-# `enrollment.yaml` and `providers.yaml`, and FST-001, FST-005 and FST-006 in `first-start.yaml`
-# still state nodes, enrollment or runs. Where one disagrees with an MCH or INST promise
-# (MCH-006, MCH-007, MCH-011, MCH-018 and MCH-023 among them), it describes the build until its
-# code order deletes it.
-# This file carries no change narrative; the reasons are in the records listed in spec/README.md, 'Where the reasons are'.
+# Open issue: admission and a Machine's facts are V-13b's; loss and retirement beyond MCH-006,
+# V-13c's; Instances, V-16a's; the machine role, V-16b's; joins, the network stage's. PLC-012
+# is V-14's; PLC-013 and PLC-024 are V-13r's. V-13r removes MCH-002's entry exception when
+# it removes Pool entries.
+# This file carries no change narrative; the reasons are in the records listed in
+# spec/README.md, 'Where the reasons are'.
 
 - id: MCH-001
   layer: language
@@ -36,9 +36,11 @@
     A template is registered that writes `machine:`, or that declares an input whose `default`
     would supply an object's `machine:`.
   then: >-
-    The template is rejected. Only an object names its Machine.
+    The template is rejected. Only an object names its Machine, except that, until Pool entries
+    are removed, a Pool template's entry may name the Machine of the Resource it makes.
   observable: >-
     Resolving returns a diagnostic naming the template and the place.
+    An input `default` for an entry's `machine` is still rejected.
 
 - id: MCH-003
   layer: language
@@ -346,7 +348,9 @@
     or Fleet. It names its host with `host:`, or names none. It starts registered and not ready,
     and becomes ready only when it is admitted (MCH-018); first start admits the controller's
     own Machine. Only root registers a Machine (ACC-057). A Machine has no Instance of its own;
-    it holds the Instances of the objects that run on it.
+    it holds the Instances of the objects that run on it. Every Machine offers the core
+    package's capability `machine-placement.v1`, which the controller implements; a Machine Type
+    states no `offers`.
   observable: >-
     Inspecting it shows the kind Machine, its Type, its host or none, and its lifecycle state.
     Its own arguments are OBJ-029's.

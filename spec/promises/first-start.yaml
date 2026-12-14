@@ -12,17 +12,15 @@
   when: >-
     The controller has been started for the first time.
   then: >-
-    These objects exist, with these names: the Pool `core`; the node `local`; the
-    Resources `management` and `access`, owned by `core`; and the Interface `root`.
+    These objects exist: the Pool `core`; the controller's own Machine, named by
+    `conduitd.yaml`; the Resources `management` and `access`, owned by `core` and naming no
+    Machine; and the Interface `root`.
   observable: >-
-    Inspection lists exactly those five objects, apart from Conduits, and each has the name
-    given. Each is identified by its ID: where a promise names `core`, `local`, `management`,
-    `access` or `root`, or speaks of the `access` Resource or of the root Interface, it means
-    the object made at first start. A name is fixed, under OBJ-011. `local` is the node of
-    the machine the controller runs on, which a report names by the controller's own hostname, in
-    canonical form, under PLC-026, and its labels are those reported for that machine under
-    MCH-021, fixed at first start with any other labels configured under DL6 (ENR-010).
-    The trust domain is generated and recorded under FST-007.
+    Inspection lists exactly those five objects, apart from Conduits. Each is identified by its
+    ID: a promise naming a first-start object means the object made at first start. A name is
+    fixed under OBJ-011. The controller's Machine is ready, from `computer`, with its configured
+    name, platform and lease (OBJ-029, MCH-023). Its status holds its reported hostname and
+    labels (MCH-021). The trust domain is generated and recorded under FST-007.
 
 - id: FST-002
   layer: convention
@@ -30,15 +28,17 @@
   when: >-
     The controller has been started for the first time.
   then: >-
-    The Interface `root` has three declared open Conduits, to `management`, `access` and
-    `core`, and every first-start object is ready.
+    The Interface `root` has three declared open Conduits, to `management`, `access` and `core`,
+    and a default open Conduit to the controller's Machine. Every first-start object is ready.
   observable: >-
-    Inspection lists those three Conduits with root as consumer and the five ready objects of
-    FST-001. They are the declared Conduits `management`, `access` and `core` of the template
-    `root`, instantiated with it under CON-002, from `root-management`, `root-access` and
-    `root-pool`. They are not first-start objects. The `core` Conduit serves as root's default
-    to that Pool, with the root-pool operation list of FLEET-005. Their provenance cause is
-    `first-start` (ACC-044), and none may be closed by request (ACC-024).
+    Inspection lists those four Conduits with root as consumer and the five ready objects of
+    FST-001. The declared Conduits `management`, `access` and `core` of the template `root` are
+    made with it under CON-002, from `root-management`, `root-access` and `root-pool`.
+    Their provenance cause is `first-start` (ACC-044). The default to the Machine is from
+    `root-machine`, with its name as the local name and provenance cause `default` (CON-036).
+    The Conduits are not first-start objects. The `core` Conduit serves as root's default to
+    that Pool, with FLEET-005's list. No request closes the three declared Conduits. Root may
+    close its own default Conduit to the Machine on its own behalf (ACC-024).
 
 - id: FST-003
   layer: convention
@@ -46,8 +46,8 @@
   when: >-
     The controller has been started for the first time.
   then: >-
-    Any other Pool, Fleet, Resource, Agent, Interface or Conduit exists, or any implementation other
-    than those behind the first-start objects has received a call.
+    Any other Pool, Fleet, Machine, Resource, Agent, Interface or Conduit exists, or any
+    implementation other than those behind the first-start objects has received a call.
   observable: >-
     No object beyond those of FST-001 and FST-002 exists, and no record shows a call to any
     other implementation.
@@ -61,29 +61,23 @@
     It is an object of a template that the core package exports, like any other object.
   observable: >-
     Each of the objects of FST-001 and FST-002 reports a `from` that is a qualified reference
-    into `github.com/shrav-k/conduit/core`. The templates are `core`, `node`,
-    `management`, `access` and `root`, and for the three Conduits `root-management`,
-    `root-access` and `root-pool`.
-
-
+    into `github.com/shrav-k/conduit/core`. The templates are `core`, `computer`, `management`,
+    `access` and `root`, and for the four Conduits `root-management`, `root-access`, `root-pool`
+    and `root-machine`.
 
 - id: FST-006
   layer: language
   level: must
   when: >-
-    An object document's `from` resolves to the core package's template `core`, `node`,
-    `management`, `access` or `root`.
+    An object document's `from` resolves to the core package's template `core`, `management`,
+    `access` or `root`.
   then: >-
-    The document is rejected. The objects that first start makes from those templates, and
-    the nodes that the controller makes on admission under MCH-018 and PLC-026, are the only ones:
-    the controller alone makes nodes.
+    The document is rejected. Only first start makes the objects from those templates.
   observable: >-
-    Resolving returns a diagnostic naming the template. Every node is an object of `node`,
-    under PLC-008, made by the controller at first start or on admission, never by a report alone.
-    Submitting the object documents that first start makes is rejected for this reason, and
-    because their names are taken under OBJ-002: the controller makes those objects itself and is
-    handed no document for them. A template of any other project or package whose `type` is
-    `node.v1` is rejected under PLC-028, so no node is made from one either.
+    Resolving returns a diagnostic naming the template. Submitting the protected object
+    documents that first start makes is rejected for this reason, and because their names are
+    taken under OBJ-002: the controller makes those objects itself and is handed no document for
+    them. The template `computer` is available to a project registering a Machine (MCH-023).
 
 - id: FST-007
   layer: convention

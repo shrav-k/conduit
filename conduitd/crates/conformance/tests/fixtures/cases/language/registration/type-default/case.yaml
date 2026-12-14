@@ -125,8 +125,21 @@
               "id": "00000000-0000-4000-8000-000000000050"
             },
             {
+              "kind": "Conduit",
+              "name": "root-machine-abc04",
+              "id": "f1300000-0000-4000-8000-000000000001",
+              "from": "@core#root-machine",
+              "target": "00000000-0000-4000-8000-000000000002",
+              "operations": [
+                "@core#register.v1",
+                "@core#set-up.v1",
+                "@core#inspect.v1",
+                "@core#list.v1"
+              ]
+            },
+            {
               "kind": "Agent",
-              "name": "agent",
+              "name": "worker",
               "id": "00000000-0000-4000-8000-000000000100",
               "spec": {
                 "type": "#test.v1"
@@ -140,13 +153,13 @@
               "config": {
                 "value": "type"
               },
-              "placement": {
-                "kind": "Resource",
-                "id": "00000000-0000-4000-8000-000000000002"
-              },
               "owner": {
                 "kind": "Fleet",
                 "id": "00000000-0000-4000-8000-000000000102"
+              },
+              "machine": {
+                "kind": "Machine",
+                "id": "00000000-0000-4000-8000-000000000002"
               }
             },
             {

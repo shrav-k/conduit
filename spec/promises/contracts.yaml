@@ -338,11 +338,13 @@
   then: >-
     Its `spec` states `kind`: `computer`, `container-host`, `vm`, `sandbox`, `printer` or
     `cloud`. The first four run Instances: a Type of one of them also states `platforms`, the
-    `os/arch` pairs its Machines may have, written as CTR-017 writes them, and `isolation`:
-    `none`, `container` or `vm`. A `printer` or `cloud` Type states neither. A Machine Type
-    states no `machine` and no `protocols`.
+    `os/arch` pairs its Machines may have, written as CTR-017 writes them, and `isolation`.
+    A `computer` Type states `isolation: none`. A `container-host`, `vm` or `sandbox` Type
+    states `isolation: container` or `isolation: vm`. A `printer` or `cloud` Type states neither
+    `platforms` nor `isolation`. A Machine Type states no `machine` and no `protocols`.
   observable: >-
     Another kind or `isolation`, or `isolation` or `platforms` missing where required or
-    present where not, is rejected at install or submission, naming the Type and the key. A
-    Machine whose Type states `isolation: none`, and each Instance on it, is native; what each
-    Instance shows is INST-011. What the Machine's provider serves is CTR-016.
+    present where forbidden, is rejected at install or submission. The diagnostic names the
+    Type, kind and key and explains which isolation the kind permits. A computer and each
+    Instance on it are native. What each Instance shows is INST-011. What the Machine's
+    provider serves is CTR-016.

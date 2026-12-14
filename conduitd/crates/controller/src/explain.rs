@@ -22,6 +22,10 @@ impl Rejection {
 
 pub const REFUSAL_CAUSES: &[(&str, &str)] = &[
     (
+        "CON-036",
+        "Placing on a Machine needs an open Conduit to it listing the operation.",
+    ),
+    (
         "ACC-001",
         "No open Conduit from the caller to the target as named lists the operation.",
     ),
@@ -71,7 +75,7 @@ pub const REFUSAL_CAUSES: &[(&str, &str)] = &[
     ),
     (
         "ACC-057",
-        "Only root on its own behalf registers a submission containing an Agent or a value Resource.",
+        "Only root acting for itself registers an Agent, Machine or value Resource.",
     ),
     (
         "LGN-012",
@@ -133,6 +137,20 @@ pub(crate) fn dispatch_record_read_back(operation: &str, rule: &str) -> Value {
 }
 
 pub const REASON_CAUSES: &[(&str, &str)] = &[
+    ("MCH-005", "An object's Machine is fixed for its life."),
+    (
+        "MCH-009",
+        "Setting up an object needs its Machine ready: admitted, with its host ready.",
+    ),
+    (
+        "MCH-020",
+        "No provider starts programs on that Machine in this version.",
+    ),
+    (
+        "MCH-023",
+        "A Machine becomes ready only by admission; it has no setup.",
+    ),
+    ("MCH-024", "A Machine's host is fixed for its life."),
     (
         "CLT-001",
         "Admission needs a live non-template Interface and a name not already admitted there.",
@@ -203,6 +221,10 @@ pub const REASON_CAUSES: &[(&str, &str)] = &[
         "OPS-023",
         "A request must be readable before it can be decided.",
     ),
+    (
+        "LIF-031",
+        "Name the template or object by reference; an own-behalf request cannot supply a resolved ID.",
+    ),
     ("OPS-029", "A reference must name an object that exists."),
     (
         "OPS-014",
@@ -238,7 +260,7 @@ pub const REASON_CAUSES: &[(&str, &str)] = &[
     ),
     (
         "MCH-006",
-        "Retiring or unregistering a node requires no other objects to remain placed on it.",
+        "Retiring or unregistering a Machine requires no object to remain placed on it and no guest to name it as host.",
     ),
     (
         "POOL-003",
@@ -352,17 +374,19 @@ fn sender_live_path(path: &Value, sender: &Value) -> bool {
 }
 
 fn named_objects(route: &Value) -> impl Iterator<Item = (&'static str, &Value)> {
-    ["object", "conduit", "node"].into_iter().filter_map(|key| {
-        route["arguments"]
-            .get(key)
-            .map(|reference| (key, reference))
-    })
+    ["object", "conduit", "machine"]
+        .into_iter()
+        .filter_map(|key| {
+            route["arguments"]
+                .get(key)
+                .map(|reference| (key, reference))
+        })
 }
 
 fn resolve_named<'a>(state: &'a State, key: &str, reference: &Value) -> Option<&'a Value> {
-    // Object strings are IDs; node strings are Resource names.
+    // Object strings are IDs; Machine strings are names.
     match (key, reference.is_string()) {
-        ("node", _) => access::fixed_object(state, reference, "Resource"),
+        ("machine", _) => access::fixed_object(state, reference, "Machine"),
         ("conduit", true) => access::object_by_id(state, reference)
             .or_else(|| access::fixed_object(state, reference, "Conduit")),
         (_, true) => access::object_by_id(state, reference),
@@ -623,7 +647,7 @@ pub(crate) fn ids(request: &crate::Request, arguments: Value) -> Value {
         "target":request.target,"operation":request.operation,"arguments":arguments})
 }
 
-fn acc033_target(state: &State, route: &Value, c: &Context) -> String {
+fn acc033_target(state: &State, route: &Value, c: &Context, tier: u8) -> String {
     let args = &route["arguments"];
     let op = route["operation"].as_str().unwrap_or("");
     match op.strip_prefix(&format!("{}#", c.core_package)) {
@@ -699,11 +723,18 @@ fn acc033_target(state: &State, route: &Value, c: &Context) -> String {
         Some("open.v1" | "close.v1" | "lift.v1") => "access".into(),
         Some("answer.v1") => "the target that authorizes inspection of the action's subject".into(),
         Some("sign-in.v1") => "the named Agent's owning Fleet, from an Interface acting on its own behalf; a Resource only from root, through its owning Pool (LGN-004)".into(),
+        Some("inspect.v1") if args["object"]["kind"] == "Machine" => {
+            // ACC-056: tier 1 describes the rule from the written kind alone.
+            if tier == 1 || access::object(state, &args["object"])
+                .is_some_and(|o| o.get("spec").is_none() && o["state"] != "retired")
+            {
+                "the named Machine or to management".into()
+            } else {
+                "management".into()
+            }
+        }
         Some("set-up.v1" | "retire.v1" | "inspect.v1") => {
-            let reference = args
-                .get("object")
-                .or_else(|| args.get("object"))
-                .unwrap_or(&Value::Null);
+            let reference = &args["object"];
             let named = access::object(state, reference);
             match named {
                 Some(o)
@@ -811,10 +842,23 @@ pub(crate) fn diagnostic(
     let subject = tool.as_deref().unwrap_or(operation);
     let cause = cause(reason, rule)?;
     if reason != "refused" {
+        let detail = if rule == "MCH-009" {
+            access::object(state, &route["arguments"]["object"])
+                .and_then(|o| crate::lifecycle::machine_unready(state, o))
+                .unwrap_or_default()
+        } else {
+            String::new()
+        };
+        let cause = if detail.is_empty() {
+            cause.to_owned()
+        } else {
+            format!("{cause} {detail}.")
+        };
         return Ok(
             json!({"ruleId":rule,"level":"error","message":{"text":format!("{} reports {reason} under {rule}: {cause}", route["tool"].as_str().unwrap_or(operation))}}),
         );
     }
+    let tier = tier(state, route, c)?;
     let cause = if rule == "LGN-002" && route["guardControl"].is_object() {
         let reference = &route["arguments"]["conduit"];
         let named = reference
@@ -833,9 +877,16 @@ pub(crate) fn diagnostic(
     } else if rule == "ACC-033" && route.get("loginPool").is_some() {
         "Registering the Agent also needs an open Conduit listing the operation to its login Resource's owning Pool.".into()
     } else if rule == "ACC-033" {
+        let listing = if operation == c.qualified("inspect.v1")
+            && route["arguments"]["object"]["kind"] == "Machine"
+        {
+            "inspect.v1"
+        } else {
+            "the operation"
+        };
         format!(
-            "The request needs an open Conduit listing the operation to {}.",
-            acc033_target(state, route, c)
+            "The request needs an open Conduit listing {listing} to {}.",
+            acc033_target(state, route, c, tier)
         )
     } else {
         cause.into()
@@ -851,7 +902,6 @@ pub(crate) fn diagnostic(
     if !objects.is_empty() {
         named["objects"] = json!(objects.iter().map(|(_, value)| value).collect::<Vec<_>>());
     }
-    let tier = tier(state, route, c)?;
     let mut refusal = json!({"tier":tier,"operation":operation,"named":named,"cause":cause});
     if tier == 2 {
         let sender = &route["consumer"];
@@ -908,9 +958,16 @@ pub(crate) fn diagnostic(
         );
         refusal["conduits"] = json!(conduits);
     }
-    Ok(
-        json!({"ruleId":rule,"level":"error","message":{"text":format!("{subject} is refused under {rule}: {}", refusal["cause"].as_str().unwrap_or_default())},"properties":{"refusal":refusal}}),
-    )
+    let mut diagnostic = json!({"ruleId":rule,"level":"error","message":{"text":format!("{subject} is refused under {rule}: {}", refusal["cause"].as_str().unwrap_or_default())},"properties":{"refusal":refusal}});
+    if rule == "CON-036"
+        && let Some(machine) = route.get("deniedMachine")
+    {
+        diagnostic["properties"]["machine"] = machine.clone();
+        diagnostic["message"]["text"] = json!(format!(
+            "{subject} is refused under {rule}: {cause} The registrant lacks that Conduit to Machine {machine}."
+        ));
+    }
+    Ok(diagnostic)
 }
 
 pub const OUTCOME_CAUSES: &[(&str, &str)] = &[
@@ -2651,7 +2708,7 @@ pub(crate) mod tests {
         let mut r = request(
             "agent",
             "management.list.v1",
-            json!({"node":"n","conduit":"c","object":"o"}),
+            json!({"machine":"n","conduit":"c","object":"o"}),
         );
         r.serving = Some("root-call".into());
         let route = access_route(&s, &r, &c);
@@ -2713,15 +2770,54 @@ pub(crate) mod tests {
             ("control.v1", json!({}), "owners", "the named object itself"),
         ] {
             let route = json!({"consumer":"agent","operation":c.qualified(op),"arguments":args,"target":target});
-            assert_eq!(acc033_target(&s, &route, &c), want);
+            assert_eq!(acc033_target(&s, &route, &c, 1), want);
         }
         s.objects[5]["kind"] = json!("Fleet");
         let route = json!({"consumer":"agent","operation":c.qualified("register.v1"),"arguments":{"documents":[{"kind":"Agent","from":"x","owner":"owners"}]}});
         assert_eq!(
-            acc033_target(&s, &route, &c),
+            acc033_target(&s, &route, &c, 1),
             "management and the owning Fleet owners"
         );
     }
+    #[test]
+    fn acc033_target_machine_inspection_respects_disclosure_and_templates() {
+        let (mut state, c) = fixture();
+        let mut route = json!({"consumer":"agent","operation":c.qualified("inspect.v1"),
+            "tool":"other.inspect.v1","arguments":{"object":{"kind":"Machine","name":"lab"}}});
+        let cause = "The request needs an open Conduit listing inspect.v1 to the named Machine or to management.";
+        // The written reference can name a missing object, a template or a Machine.
+        for subject in [
+            None,
+            Some(json!({"kind":"Machine","name":"lab","id":"template","spec":{}})),
+            Some(json!({"kind":"Machine","name":"lab","id":"computer","state":"registered"})),
+        ] {
+            if let Some(item) = &subject {
+                state.objects.push(item.clone());
+            }
+            let d = diagnostic(&state, &route, &c, "refused", "ACC-033").unwrap();
+            assert_eq!(d["properties"]["refusal"]["tier"], 1);
+            assert_eq!(d["properties"]["refusal"]["cause"], cause);
+            assert_eq!(
+                d["message"]["text"],
+                format!("other.inspect.v1 is refused under ACC-033: {cause}")
+            );
+            let target = if subject
+                .as_ref()
+                .is_some_and(|item| item.get("spec").is_none())
+            {
+                "the named Machine or to management"
+            } else {
+                "management"
+            };
+            assert_eq!(acc033_target(&state, &route, &c, 2), target);
+            if subject.is_some() {
+                state.objects.pop();
+            }
+        }
+        route["operation"] = json!(c.qualified("retire.v1"));
+        assert_eq!(acc033_target(&state, &route, &c, 1), "management");
+    }
+
     #[test]
     fn setup_and_retirement_keep_owner_requirement_when_owner_is_retired() {
         let (mut state, c) = fixture();
@@ -2758,7 +2854,7 @@ pub(crate) mod tests {
                 );
             }
             let route = json!({"operation":c.qualified("inspect.v1"),"arguments":{"object":{"kind":kind,"name":"member"}}});
-            assert_eq!(acc033_target(&state, &route, &c), "management");
+            assert_eq!(acc033_target(&state, &route, &c, 2), "management");
             state.objects.pop();
             state.objects.pop();
         }
@@ -2909,28 +3005,28 @@ pub(crate) mod tests {
         let (mut state, c) = fixture();
         state
             .objects
-            .push(json!({"kind":"Resource","id":"resource-id","name":"local"}));
+            .push(json!({"kind":"Machine","id":"machine-id","name":"local"}));
         let base = json!({"consumer":"root","conduit":"root-management", "operation":c.qualified("retire.v1")});
         for (arguments, exists) in [
-            (json!({"object":"resource-id"}), true),
-            (json!({"object":"resource-id"}), true),
+            (json!({"object":"machine-id"}), true),
+            (json!({"object":"machine-id"}), true),
             (json!({"object":"root-management"}), true),
             (json!({"conduit":"root-management"}), true),
             (json!({"conduit":"agent-management"}), true),
             (json!({"object":"local"}), false),
             (json!({"object":"local"}), false),
             (json!({"conduit":"missing"}), false),
-            (json!({"node":{"kind":"Resource","name":"local"}}), true),
-            (json!({"node":"local"}), true),
-            (json!({"node":"missing"}), false),
-            (json!({"object":"resource-id","conduit":"missing"}), false),
+            (json!({"machine":{"kind":"Machine","name":"local"}}), true),
+            (json!({"machine":"local"}), true),
+            (json!({"machine":"missing"}), false),
+            (json!({"object":"machine-id","conduit":"missing"}), false),
         ] {
             let mut route = base.clone();
             route["arguments"] = arguments.clone();
             let diagnostic = diagnostic(&state, &route, &c, "refused", "LIF-034").unwrap();
             let refusal = &diagnostic["properties"]["refusal"];
             assert_eq!(refusal["exists"], exists, "{arguments}");
-            let objects: Vec<_> = ["object", "conduit", "node"]
+            let objects: Vec<_> = ["object", "conduit", "machine"]
                 .into_iter()
                 .filter_map(|key| arguments.get(key).cloned())
                 .collect();
@@ -2944,7 +3040,7 @@ pub(crate) mod tests {
             ("conduit", true),
             ("object", false),
             ("object", false),
-            ("node", false),
+            ("machine", false),
         ] {
             let mut route = base.clone();
             route["arguments"] = json!({key:"bare-path"});
@@ -3051,7 +3147,7 @@ pub(crate) mod tests {
                 ),
                 &c,
             );
-            assert_eq!(acc033_target(&state, &route, &c), want, "{invocation}");
+            assert_eq!(acc033_target(&state, &route, &c, 2), want, "{invocation}");
             let result = crate::step(
                 &state,
                 crate::Input::Invoke {
@@ -3090,7 +3186,7 @@ pub(crate) mod tests {
             }
             if want != "access" {
                 assert_eq!(
-                    acc033_target(&state, &route, &c),
+                    acc033_target(&state, &route, &c, 2),
                     "management",
                     "{invocation}"
                 );

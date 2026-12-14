@@ -66,11 +66,7 @@
     The document is rejected.
   observable: >-
     Resolving returns a diagnostic naming the Conduit, the requirement and the end that has no
-    placement or runs nothing, and produces no objects. The requirement says that the two ends
-    run on one machine, and an end for which no item that is run is selected, such as an Agent
-    that a client drives under IFC-042 runs on none,
-    whatever its placement: PLC-002 places it on `local` because it runs nothing, so comparing
-    its node's hostname under PLC-013 would say nothing of where it runs.
+    placement or runs nothing, and produces no objects.
 
 - id: CON-007
   layer: convention
@@ -491,8 +487,11 @@
     nothing. For INST-001 and INST-012, a failed start check has the same effect as
     a missing Conduit. No Instance is made and no start is asked for. INST-007
     governs a failed restart attempt.
-    When a Machine is registered, within that registration, the controller makes and opens
-    root's default Conduit to it over `mcp`, listing exactly `register.v1`, `set-up.v1`,
+    Within each Machine's registration the controller makes and opens root's default
+    Conduit to that Machine using the `root-machine` template. Its object name is generated
+    under OBJ-003 and its local name, `as`, is the Machine's name. If another Conduit of root
+    has that local name and is not closed, IFC-014 rejects the registration and nothing is
+    registered. The default Conduit uses `mcp` and lists exactly `register.v1`, `set-up.v1`,
     `inspect.v1` and `list.v1`. Closing that Conduit stops new placements on that Machine
     until root opens another Conduit to it. The close ends no Instance.
     This default is made, opened and listed within the Machine's registration, in addition

@@ -75,5 +75,20 @@
       "family": "Machine",
       "kind": "printer"
     }
+  },
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Type",
+    "metadata": {
+      "name": "native-computer.v1"
+    },
+    "spec": {
+      "family": "Machine",
+      "kind": "computer",
+      "platforms": [
+        "linux/arm64"
+      ],
+      "isolation": "none"
+    }
   }
 ]

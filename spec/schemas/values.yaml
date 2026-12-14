@@ -21,7 +21,7 @@
 #   digest.v1               PKG-004
 #   id.v1                   OBJ-009, IFC-006 (its type is a choice)
 #   revision.v1             REV-001 (an opaque non-empty string, compared only for equality)
-#   labels.v1               MCH-004, OBJ-022 (a key is a label in the
+#   labels.v1               OBJ-022 (a key is a label in the
 #                           syntax of a Kubernetes label key, and not a name), MCH-021
 #
 # Not expressed here, and checked by the controller: everything about what a reference resolves
@@ -187,7 +187,7 @@ metadata:
   description: >-
     A map from a label to its value, the shape of Kubernetes labels.
     It holds the labels reported for a machine, and a label selector, whose labels the labels
-    reported for a node must hold with the values it gives. A key has the syntax of a
+    reported for a Machine must hold with the values it gives. A key has the syntax of a
     Kubernetes label key, an optional prefix that is a DNS subdomain and a `/`, then a name of
     at most 63 characters; a value has the syntax of a Kubernetes label value.
 spec:

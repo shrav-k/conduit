@@ -1,0 +1,90 @@
+[
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Type",
+    "metadata": {
+      "name": "receiver-joint.v1"
+    },
+    "spec": {
+      "family": "Resource",
+      "machine": {
+        "kinds": [
+          "computer"
+        ]
+      },
+      "schema": {
+        "type": "object"
+      },
+      "offers": [],
+      "requires": []
+    }
+  },
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Resource",
+    "metadata": {
+      "name": "receiver-joint"
+    },
+    "spec": {
+      "type": "#receiver-joint.v1",
+      "inputs": {
+        "path": {
+          "schema": {
+            "type": "string"
+          },
+          "to": [
+            "/config/path"
+          ]
+        }
+      }
+    }
+  },
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Machine",
+    "metadata": {
+      "name": "lab-joint"
+    },
+    "from": "github.com/shrav-k/conduit/core#computer",
+    "platform": "darwin/arm64"
+  },
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Resource",
+    "metadata": {
+      "name": "path-joint"
+    },
+    "from": "github.com/shrav-k/conduit/core#value",
+    "owner": "core",
+    "arguments": {
+      "value": "/work",
+      "on-machine": "lab-t"
+    }
+  },
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Resource",
+    "metadata": {
+      "name": "on-joint"
+    },
+    "from": "#receiver-joint",
+    "owner": "core",
+    "machine": "lab-joint",
+    "values": {
+      "path": {
+        "kind": "Resource",
+        "name": "path-joint"
+      }
+    }
+  },
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Machine",
+    "metadata": {
+      "name": "lab-t"
+    },
+    "spec": {
+      "type": "github.com/shrav-k/conduit/core#computer.v1"
+    }
+  }
+]

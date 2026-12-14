@@ -4,7 +4,36 @@
       "id": "machines-host-tree",
       "case": "language/machines/host-tree/case.yaml",
       "promises": [
-        "MCH-024"
+        "MCH-024",
+        "OBJ-007",
+        "OBJ-009"
+      ]
+    },
+    {
+      "id": "machines-objects-name-machines",
+      "case": "language/machines/objects-name-machines/case.yaml",
+      "promises": [
+        "MCH-001",
+        "MCH-003",
+        "MCH-004",
+        "OBJ-007",
+        "OBJ-009"
+      ]
+    },
+    {
+      "id": "machines-template-writes-machine",
+      "case": "language/machines/template-writes-machine/case.yaml",
+      "promises": [
+        "MCH-002"
+      ]
+    },
+    {
+      "id": "machines-value-tied-to-machine",
+      "case": "language/machines/value-tied-to-machine/case.yaml",
+      "promises": [
+        "OBJ-009",
+        "OBJ-007",
+        "SUB-002"
       ]
     }
   ]

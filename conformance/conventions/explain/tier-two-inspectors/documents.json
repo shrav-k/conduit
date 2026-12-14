@@ -323,7 +323,8 @@
       "name": "shared"
     },
     "from": "item",
-    "owner": "store"
+    "owner": "store",
+    "machine": "local"
   },
   {
     "apiVersion": "github.com/shrav-k/conduit/v0",
@@ -332,7 +333,8 @@
       "name": "a"
     },
     "from": "worker",
-    "owner": "group"
+    "owner": "group",
+    "machine": "local"
   },
   {
     "apiVersion": "github.com/shrav-k/conduit/v0",
@@ -341,7 +343,8 @@
       "name": "b"
     },
     "from": "worker",
-    "owner": "elsewhere"
+    "owner": "elsewhere",
+    "machine": "local"
   },
   {
     "apiVersion": "github.com/shrav-k/conduit/v0",
@@ -674,7 +677,8 @@
       "name": "hook-subject"
     },
     "from": "hook-template",
-    "owner": "store"
+    "owner": "store",
+    "machine": "local"
   },
   {
     "apiVersion": "github.com/shrav-k/conduit/v0",

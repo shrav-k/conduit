@@ -44,7 +44,7 @@ spec:
           schema: {maximum: 50}
 ---
 # A Pool template with two entries, one of which refers to the other (POOL-005). The input
-# `node` supplies the placement of both entries (POOL-009). No input supplies a runtime
+# `on-machine` supplies the Machine of both entries (MCH-002). No input supplies a runtime
 # provider: the item of both entries is `bin/files-server`, a program inside the package
 # `example.org/files`, which only the controller's own runner runs (INST-001), so both run there. A
 # server meant to run under another runtime provider is published as a `package` item, pinned
@@ -57,9 +57,9 @@ spec:
   type: github.com/shrav-k/conduit/core#pool.v1
   config: {}
   inputs:
-    node:
-      schema: {$ref: github.com/shrav-k/conduit/core#resource-reference.v1}
-      to: [/entries/cache/placement, /entries/checkout/placement]
+    on-machine:
+      schema: {$ref: github.com/shrav-k/conduit/core#machine-reference.v1}
+      to: [/entries/cache/machine, /entries/checkout/machine]
       optional: true
   entries:
     cache:

@@ -25,7 +25,29 @@
     "printer-isolation-fixture": "printer-isolation-fixture.json",
     "printer-isolation-documents": "printer-isolation-documents.json",
     "no-machine-documents.json": "no-machine-documents.json",
-    "printer-isolation-documents.json": "printer-isolation-documents.json"
+    "printer-isolation-documents.json": "printer-isolation-documents.json",
+    "native-container-host-documents": "native-container-host-documents.json",
+    "native-container-host-fixture": "native-container-host-fixture.json",
+    "native-vm-documents": "native-vm-documents.json",
+    "native-vm-fixture": "native-vm-fixture.json",
+    "native-sandbox-documents": "native-sandbox-documents.json",
+    "native-sandbox-fixture": "native-sandbox-fixture.json",
+    "computer-container-documents": "computer-container-documents.json",
+    "computer-container-fixture": "computer-container-fixture.json",
+    "computer-vm-documents": "computer-vm-documents.json",
+    "computer-vm-fixture": "computer-vm-fixture.json",
+    "computer-missing-isolation.json": "computer-missing-isolation.json",
+    "vm-missing-isolation.json": "vm-missing-isolation.json",
+    "computer-missing-platforms.json": "computer-missing-platforms.json",
+    "computer-forbidden-key.json": "computer-forbidden-key.json",
+    "computer-unknown-isolation.json": "computer-unknown-isolation.json",
+    "computer-machine.json": "computer-machine.json",
+    "computer-protocols.json": "computer-protocols.json",
+    "computer-empty-machine.json": "computer-empty-machine.json",
+    "computer-empty-protocols.json": "computer-empty-protocols.json",
+    "computer-invalid-offers.json": "computer-invalid-offers.json",
+    "computer-invalid-schema.json": "computer-invalid-schema.json",
+    "computer-guard.json": "computer-guard.json"
   },
   "steps": [
     {
@@ -136,13 +158,649 @@
             "index": 0,
             "message_contains": [
               "type-spec.v1",
-              "isolation"
+              "isolation",
+              "lab-printer.v1",
+              "kind printer",
+              "Omit isolation and platforms"
             ],
             "keyword_location": true,
             "keyword": "not",
             "contract": "type-spec.v1",
             "root_schema": "contract.v1",
             "pointer": "/allOf/1/then/else/not"
+          }
+        ]
+      }
+    },
+    {
+      "input": {
+        "kind": "resolve-project",
+        "file": "native-container-host-fixture"
+      },
+      "expect": {
+        "reply": {
+          "accepted": false,
+          "reason": "invalid",
+          "diagnostics": [
+            {
+              "ruleId": "CTR-019"
+            }
+          ]
+        },
+        "records": [],
+        "external_intents": [],
+        "required_promises": [
+          "CTR-019"
+        ],
+        "stateUnchanged": true
+      }
+    },
+    {
+      "input": {
+        "kind": "resolve-project",
+        "file": "native-vm-fixture"
+      },
+      "expect": {
+        "reply": {
+          "accepted": false,
+          "reason": "invalid",
+          "diagnostics": [
+            {
+              "ruleId": "CTR-019"
+            }
+          ]
+        },
+        "records": [],
+        "external_intents": [],
+        "required_promises": [
+          "CTR-019"
+        ],
+        "stateUnchanged": true
+      }
+    },
+    {
+      "input": {
+        "kind": "resolve-project",
+        "file": "native-sandbox-fixture"
+      },
+      "expect": {
+        "reply": {
+          "accepted": false,
+          "reason": "invalid",
+          "diagnostics": [
+            {
+              "ruleId": "CTR-019"
+            }
+          ]
+        },
+        "records": [],
+        "external_intents": [],
+        "required_promises": [
+          "CTR-019"
+        ],
+        "stateUnchanged": true
+      }
+    },
+    {
+      "input": {
+        "kind": "resolve-project",
+        "file": "computer-container-fixture"
+      },
+      "expect": {
+        "reply": {
+          "accepted": false,
+          "reason": "invalid",
+          "diagnostics": [
+            {
+              "ruleId": "CTR-019"
+            }
+          ]
+        },
+        "records": [],
+        "external_intents": [],
+        "required_promises": [
+          "CTR-019"
+        ],
+        "stateUnchanged": true
+      }
+    },
+    {
+      "input": {
+        "kind": "resolve-project",
+        "file": "computer-vm-fixture"
+      },
+      "expect": {
+        "reply": {
+          "accepted": false,
+          "reason": "invalid",
+          "diagnostics": [
+            {
+              "ruleId": "CTR-019"
+            }
+          ]
+        },
+        "records": [],
+        "external_intents": [],
+        "required_promises": [
+          "CTR-019"
+        ],
+        "stateUnchanged": true
+      }
+    },
+    {
+      "input": {
+        "kind": "load",
+        "files": [
+          "computer-missing-isolation.json"
+        ]
+      },
+      "expect": {
+        "accepted": false,
+        "diagnostics": [
+          {
+            "ruleId": "SUB-005",
+            "level": "error",
+            "locations": [
+              {
+                "logicalLocations": [
+                  {
+                    "fullyQualifiedName": "/spec"
+                  }
+                ]
+              }
+            ]
+          }
+        ],
+        "diagnostic_facts": [
+          {
+            "index": 0,
+            "message_contains": [
+              "type-spec.v1",
+              "isolation",
+              "Type workstation.v1",
+              "kind computer",
+              "isolation: none"
+            ],
+            "keyword_location": true,
+            "keyword": "required",
+            "contract": "type-spec.v1",
+            "root_schema": "contract.v1",
+            "pointer": "/allOf/1/then/then/required"
+          }
+        ]
+      }
+    },
+    {
+      "input": {
+        "kind": "load",
+        "files": [
+          "vm-missing-isolation.json"
+        ]
+      },
+      "expect": {
+        "accepted": false,
+        "diagnostics": [
+          {
+            "ruleId": "SUB-005",
+            "level": "error",
+            "locations": [
+              {
+                "logicalLocations": [
+                  {
+                    "fullyQualifiedName": "/spec"
+                  }
+                ]
+              }
+            ]
+          }
+        ],
+        "diagnostic_facts": [
+          {
+            "index": 0,
+            "message_contains": [
+              "type-spec.v1",
+              "Type native-vm.v1",
+              "kind vm",
+              "isolation: container",
+              "isolation: vm"
+            ],
+            "keyword_location": true,
+            "keyword": "required",
+            "contract": "type-spec.v1",
+            "root_schema": "contract.v1",
+            "pointer": "/allOf/1/then/then/required"
+          }
+        ]
+      }
+    },
+    {
+      "input": {
+        "kind": "load",
+        "files": [
+          "computer-missing-platforms.json"
+        ]
+      },
+      "expect": {
+        "accepted": false,
+        "diagnostics": [
+          {
+            "ruleId": "SUB-005",
+            "level": "error",
+            "locations": [
+              {
+                "logicalLocations": [
+                  {
+                    "fullyQualifiedName": "/spec"
+                  }
+                ]
+              }
+            ]
+          }
+        ],
+        "diagnostic_facts": [
+          {
+            "index": 0,
+            "message_contains": [
+              "type-spec.v1",
+              "Type computer-container.v1",
+              "kind computer",
+              "platforms",
+              "list",
+              "os/arch",
+              "isolation: none"
+            ],
+            "keyword_location": true,
+            "keyword": "required",
+            "contract": "type-spec.v1",
+            "root_schema": "contract.v1",
+            "pointer": "/allOf/1/then/then/required"
+          }
+        ]
+      }
+    },
+    {
+      "input": {
+        "kind": "load",
+        "files": [
+          "computer-forbidden-key.json"
+        ]
+      },
+      "expect": {
+        "accepted": false,
+        "diagnostics": [
+          {
+            "ruleId": "SUB-005",
+            "level": "error",
+            "locations": [
+              {
+                "logicalLocations": [
+                  {
+                    "fullyQualifiedName": "/spec"
+                  }
+                ]
+              }
+            ]
+          }
+        ],
+        "diagnostic_facts": [
+          {
+            "index": 0,
+            "message_contains": [
+              "type-spec.v1",
+              "Type workstation.v1",
+              "kind computer",
+              "Remove the forbidden key offers",
+              "isolation: none"
+            ],
+            "keyword_location": true,
+            "keyword": "enum",
+            "contract": "type-spec.v1",
+            "root_schema": "contract.v1",
+            "pointer": "/allOf/1/then/propertyNames/enum"
+          }
+        ]
+      }
+    },
+    {
+      "input": {
+        "kind": "load",
+        "files": [
+          "computer-unknown-isolation.json"
+        ]
+      },
+      "expect": {
+        "accepted": false,
+        "diagnostics": [
+          {
+            "ruleId": "SUB-005",
+            "level": "error",
+            "locations": [
+              {
+                "logicalLocations": [
+                  {
+                    "fullyQualifiedName": "/spec/isolation"
+                  }
+                ]
+              }
+            ]
+          }
+        ],
+        "diagnostic_facts": [
+          {
+            "index": 0,
+            "message_contains": [
+              "type-spec.v1",
+              "Type workstation.v1",
+              "kind computer",
+              "isolation: none"
+            ],
+            "keyword_location": true,
+            "keyword": "enum",
+            "contract": "type-spec.v1",
+            "root_schema": "contract.v1",
+            "pointer": "/properties/isolation/enum"
+          }
+        ]
+      }
+    },
+    {
+      "input": {
+        "kind": "load",
+        "files": [
+          "computer-machine.json"
+        ]
+      },
+      "expect": {
+        "accepted": false,
+        "diagnostics": [
+          {
+            "ruleId": "SUB-005",
+            "level": "error",
+            "locations": [
+              {
+                "logicalLocations": [
+                  {
+                    "fullyQualifiedName": "/spec/family"
+                  }
+                ]
+              }
+            ]
+          }
+        ],
+        "diagnostic_facts": [
+          {
+            "index": 0,
+            "message_contains": [
+              "type-spec.v1",
+              "Type workstation.v1",
+              "kind computer",
+              "Remove the forbidden key machine",
+              "isolation: none"
+            ],
+            "keyword_location": true,
+            "keyword": "enum",
+            "contract": "type-spec.v1",
+            "root_schema": "contract.v1",
+            "pointer": "/dependentSchemas/machine/properties/family/enum"
+          }
+        ]
+      }
+    },
+    {
+      "input": {
+        "kind": "load",
+        "files": [
+          "computer-protocols.json"
+        ]
+      },
+      "expect": {
+        "accepted": false,
+        "diagnostics": [
+          {
+            "ruleId": "SUB-005",
+            "level": "error",
+            "locations": [
+              {
+                "logicalLocations": [
+                  {
+                    "fullyQualifiedName": "/spec/family"
+                  }
+                ]
+              }
+            ]
+          }
+        ],
+        "diagnostic_facts": [
+          {
+            "index": 0,
+            "message_contains": [
+              "type-spec.v1",
+              "Type workstation.v1",
+              "kind computer",
+              "Remove the forbidden key protocols",
+              "isolation: none"
+            ],
+            "keyword_location": true,
+            "keyword": "const",
+            "contract": "type-spec.v1",
+            "root_schema": "contract.v1",
+            "pointer": "/dependentSchemas/protocols/properties/family/const"
+          }
+        ]
+      }
+    },
+    {
+      "input": {
+        "kind": "load",
+        "files": [
+          "computer-empty-machine.json"
+        ]
+      },
+      "expect": {
+        "accepted": false,
+        "diagnostics": [
+          {
+            "ruleId": "SUB-005",
+            "level": "error",
+            "locations": [
+              {
+                "logicalLocations": [
+                  {
+                    "fullyQualifiedName": "/spec/machine"
+                  }
+                ]
+              }
+            ]
+          }
+        ],
+        "diagnostic_facts": [
+          {
+            "index": 0,
+            "message_contains": [
+              "type-spec.v1",
+              "Type workstation.v1",
+              "kind computer",
+              "Remove the forbidden key machine",
+              "isolation: none"
+            ],
+            "keyword_location": true,
+            "keyword": "const",
+            "contract": "type-spec.v1",
+            "root_schema": "contract.v1",
+            "pointer": "/properties/machine/oneOf/0/const"
+          }
+        ]
+      }
+    },
+    {
+      "input": {
+        "kind": "load",
+        "files": [
+          "computer-empty-protocols.json"
+        ]
+      },
+      "expect": {
+        "accepted": false,
+        "diagnostics": [
+          {
+            "ruleId": "SUB-005",
+            "level": "error",
+            "locations": [
+              {
+                "logicalLocations": [
+                  {
+                    "fullyQualifiedName": "/spec/family"
+                  }
+                ]
+              }
+            ]
+          }
+        ],
+        "diagnostic_facts": [
+          {
+            "index": 0,
+            "message_contains": [
+              "type-spec.v1",
+              "Type workstation.v1",
+              "kind computer",
+              "Remove the forbidden key protocols",
+              "isolation: none"
+            ],
+            "keyword_location": true,
+            "keyword": "const",
+            "contract": "type-spec.v1",
+            "root_schema": "contract.v1",
+            "pointer": "/dependentSchemas/protocols/properties/family/const"
+          }
+        ]
+      }
+    },
+    {
+      "input": {
+        "kind": "load",
+        "files": [
+          "computer-invalid-offers.json"
+        ]
+      },
+      "expect": {
+        "accepted": false,
+        "diagnostics": [
+          {
+            "ruleId": "SUB-005",
+            "level": "error",
+            "locations": [
+              {
+                "logicalLocations": [
+                  {
+                    "fullyQualifiedName": "/spec/offers"
+                  }
+                ]
+              }
+            ]
+          }
+        ],
+        "diagnostic_facts": [
+          {
+            "index": 0,
+            "message_contains": [
+              "type-spec.v1",
+              "Type workstation.v1",
+              "kind computer",
+              "Remove the forbidden key offers",
+              "isolation: none"
+            ],
+            "keyword_location": true,
+            "keyword": "type",
+            "contract": "type-spec.v1",
+            "root_schema": "contract.v1",
+            "pointer": "/properties/offers/type"
+          }
+        ]
+      }
+    },
+    {
+      "input": {
+        "kind": "load",
+        "files": [
+          "computer-invalid-schema.json"
+        ]
+      },
+      "expect": {
+        "accepted": false,
+        "diagnostics": [
+          {
+            "ruleId": "SUB-005",
+            "level": "error",
+            "locations": [
+              {
+                "logicalLocations": [
+                  {
+                    "fullyQualifiedName": "/spec/schema"
+                  }
+                ]
+              }
+            ]
+          }
+        ],
+        "diagnostic_facts": [
+          {
+            "index": 0,
+            "message_contains": [
+              "not valid against `schema.v1`",
+              "Type workstation.v1",
+              "kind computer",
+              "Set schema to a boolean or an object",
+              "isolation: none"
+            ],
+            "keyword_location": true,
+            "keyword": "type",
+            "contract": "schema.v1",
+            "root_schema": "contract.v1",
+            "pointer": "/$defs/schema/anyOf/0/type"
+          }
+        ]
+      }
+    },
+    {
+      "input": {
+        "kind": "load",
+        "files": [
+          "computer-guard.json"
+        ]
+      },
+      "expect": {
+        "accepted": false,
+        "diagnostics": [
+          {
+            "ruleId": "SUB-005",
+            "level": "error",
+            "locations": [
+              {
+                "logicalLocations": [
+                  {
+                    "fullyQualifiedName": "/spec"
+                  }
+                ]
+              }
+            ]
+          }
+        ],
+        "diagnostic_facts": [
+          {
+            "index": 0,
+            "message_contains": [
+              "type-spec.v1",
+              "\"login\" is a required property",
+              "Type workstation.v1",
+              "kind computer",
+              "isolation: none",
+              "Remove the forbidden key guard"
+            ],
+            "keyword_location": true,
+            "keyword": "required",
+            "contract": "type-spec.v1",
+            "root_schema": "contract.v1",
+            "pointer": "/dependentSchemas/guard/anyOf/1/required"
           }
         ]
       }

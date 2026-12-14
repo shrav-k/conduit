@@ -541,8 +541,8 @@ impl Tracker {
             }})),
             doc("Pool", "tracker-pool-template", json!({"spec":{
                 "type":format!("{CORE}#pool.v1"),"entries":{
-                    "login":{"from":"login-template"},
-                    "team":{"from":"team-template","arguments":{"source":{"entry":"login"}}}
+                    "login":{"from":"login-template","machine":"local"},
+                    "team":{"from":"team-template","machine":"local","arguments":{"source":{"entry":"login"}}}
                 }}})),
             doc("Pool", "tracker-pool", json!({"from":"tracker-pool-template"})),
         ]).await;
@@ -582,7 +582,7 @@ impl Tracker {
             documents.push(doc(
                 "Agent",
                 agent,
-                json!({"from":name,"owner":"tracker-fleet"}),
+                json!({"from":name,"machine":"local","owner":"tracker-fleet"}),
             ));
         }
         let missing_scope = vec![
@@ -600,7 +600,7 @@ impl Tracker {
                 "Agent",
                 "missing-scope",
                 json!({
-                    "from":"missing-scope-template","owner":"tracker-fleet"
+                    "from":"missing-scope-template","machine":"local","owner":"tracker-fleet"
                 }),
             ),
         ];

@@ -4,9 +4,11 @@
     "language"
   ],
   "promises": [
-    "MCH-024"
+    "MCH-024",
+    "OBJ-007",
+    "OBJ-009"
   ],
-  "title": "A guest naming a missing host, and two Machines naming each other, are rejected",
+  "title": "A Machine rejects a missing host, a host cycle, a template or an authored ID",
   "profile": "first-build",
   "initial": {
     "recipe": "empty"
@@ -17,7 +19,11 @@
     "missing-host": "missing-host.json",
     "cycle": "cycle.json",
     "missing-host-fixture": "missing-host-fixture.json",
-    "cycle-fixture": "cycle-fixture.json"
+    "cycle-fixture": "cycle-fixture.json",
+    "host-template-documents.json": "host-template-documents.json",
+    "host-template": "host-template.json",
+    "host-id-documents.json": "host-id-documents.json",
+    "host-id": "host-id.json"
   },
   "steps": [
     {
@@ -83,6 +89,70 @@
         "external_intents": [],
         "required_promises": [
           "MCH-024"
+        ],
+        "stateUnchanged": true
+      }
+    },
+    {
+      "input": {
+        "kind": "resolve-project",
+        "file": "host-template"
+      },
+      "expect": {
+        "reply": {
+          "accepted": false,
+          "reason": "invalid",
+          "diagnostics": [
+            {
+              "ruleId": "OBJ-007",
+              "locations": [
+                {
+                  "logicalLocations": [
+                    {
+                      "fullyQualifiedName": "/objects/guest/host"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        "records": [],
+        "external_intents": [],
+        "required_promises": [
+          "OBJ-007"
+        ],
+        "stateUnchanged": true
+      }
+    },
+    {
+      "input": {
+        "kind": "resolve-project",
+        "file": "host-id"
+      },
+      "expect": {
+        "reply": {
+          "accepted": false,
+          "reason": "invalid",
+          "diagnostics": [
+            {
+              "ruleId": "OBJ-009",
+              "locations": [
+                {
+                  "logicalLocations": [
+                    {
+                      "fullyQualifiedName": "/objects/guest/host"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        "records": [],
+        "external_intents": [],
+        "required_promises": [
+          "OBJ-009"
         ],
         "stateUnchanged": true
       }

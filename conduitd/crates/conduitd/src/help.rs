@@ -55,7 +55,7 @@ const COMMANDS: [(&str, &str, &str); 15] = [
     ),
     (
         "value",
-        "set NAME [--node NODE] | list [--show] | unset NAME",
+        "set NAME [--machine MACHINE] | list [--show] | unset NAME",
         "value set example-account",
     ),
 ];
@@ -74,7 +74,7 @@ const DESCRIPTIONS: [&str; 15] = [
     "Export ordered CloudEvents as JSON lines. Uses conduitd run while it holds the store. Gaps cause a nonzero exit.",
     "List tools presented to root or a named object. Set up the object first and open its Conduits if its list is empty.",
     "Call a presented root tool once through conduitd run. Arguments must be a JSON object (default {}). --arguments-file - reads standard input to its end. Failed or unknown outcomes cause a nonzero exit.",
-    "Keep system values, such as an account, as value Resources root registers, which documents name under values:. set shows the value as typed, echoes it and saves it only on y, never from an argument; a script registers one as root. list gives each value's name, node and the objects it fills, the value only with --show. unset retires a value no object names. A value is not secret: inspect and records show it; a password or token goes on a secret Resource, named by a secret reference (SEC-001).",
+    "Keep system values, such as an account, as value Resources root registers, which documents name under values:. set shows the value as typed, echoes it and saves it only on y, never from an argument; a script registers one as root. list gives each value's name, Machine and the objects it fills, the value only with --show. unset retires a value no object names. A value is not secret: inspect and records show it; a password or token goes on a secret Resource, named by a secret reference (SEC-001).",
 ];
 pub fn print(command: Option<&str>) -> Result<(), String> {
     if let Some(name) = command {

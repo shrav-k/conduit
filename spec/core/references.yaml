@@ -2,18 +2,20 @@
 # value inside `config` or `arguments` is resolved to an ID only where the schema that
 # governs its place is one of these: directly, as the `items` of a list, or as a branch of
 # `anyOf` or `oneOf`. The document schemas under spec/schemas/ use the same contracts for
-# `owner`, `placement`, `consumer` and `target`.
+# `owner`, `machine`, `consumer` and `target`.
 #
 # Promises encoded:
 #   reference.v1             OBJ-006 (`{kind: <Kind>, name: <name>}`), OBJ-020
 #   interface-reference.v1, agent-reference.v1, pool-reference.v1, conduit-reference.v1
 #                            OBJ-006 (where the kind is fixed, the name alone may be written)
+#   machine-reference.v1     OBJ-006 (a Machine by name or by kind and name)
 #   resource-reference.v1    OBJ-006, POOL-014, POOL-005
 #   pool-entry-reference.v1  POOL-014 (`{kind: Pool, name: <pool>, entry: <entry>}`)
 #   entry-reference.v1       POOL-005 (`{entry: name}`)
 #   actor-reference.v1       the definition of actor: an Interface or an Agent
 #   consumer-reference.v1    OBJ-013, CON-027 (an Interface, an Agent or a Resource)
-#   target-reference.v1      OBJ-013, CON-027 (an Interface, an Agent, a Resource, a Pool or a Fleet)
+#   target-reference.v1      OBJ-013, CON-027 (an Interface, an Agent, a Resource, a Pool,
+#                            a Fleet or a Machine)
 #   secret-reference.v1      SEC-001 (a reference to a Resource, written with its kind, and
 #                            never a bare name or a literal), SEC-002, OBJ-021
 #   every one of them        OBJ-009, OBJ-021 (the resolved form)
@@ -118,6 +120,7 @@ spec:
         - Resource
         - Pool
         - Fleet
+        - Machine
         - Conduit
       name:
         $ref: github.com/shrav-k/conduit/core#name.v1
@@ -136,6 +139,7 @@ spec:
         - Resource
         - Pool
         - Fleet
+        - Machine
         - Conduit
       id:
         $ref: github.com/shrav-k/conduit/core#id.v1
@@ -196,8 +200,8 @@ metadata:
   name: resource-reference.v1
   description: >-
     A reference to a Resource. The name alone, the kind and the name, or one of the two forms
-    that name the Resource of a Pool's entry. A node is a Resource and is referred to in
-    this way. The controller stores `{kind: Resource, id}` in its place, the resolved form, which
+    that name the Resource of a Pool's entry.
+    The controller stores `{kind: Resource, id}` in its place, the resolved form, which
     only the controller writes.
 spec:
   anyOf:
@@ -316,7 +320,7 @@ metadata:
   name: target-reference.v1
   description: >-
     A reference to an object that may be the target of a Conduit: an Interface, an Agent, a Resource,
-    a Pool or a Fleet, written with its kind. The controller stores `{kind, id}` in its place, the resolved
+    a Pool, a Fleet or a Machine, written with its kind. The controller stores `{kind, id}` in its place, the resolved
     form, which only the controller writes.
 spec:
   anyOf:
@@ -329,6 +333,7 @@ spec:
         - Resource
         - Pool
         - Fleet
+        - Machine
       name:
         $ref: github.com/shrav-k/conduit/core#name.v1
     required:
@@ -346,6 +351,7 @@ spec:
         - Resource
         - Pool
         - Fleet
+        - Machine
       id:
         $ref: github.com/shrav-k/conduit/core#id.v1
     required:
@@ -410,3 +416,26 @@ spec:
     - kind
     - id
     additionalProperties: false
+---
+apiVersion: github.com/shrav-k/conduit/v0
+kind: Schema
+metadata:
+  name: machine-reference.v1
+  description: >-
+    A reference to a Machine. The name alone, or the kind and the name. The controller stores
+    `{kind: Machine, id}` in its place, the resolved form, which only the controller writes.
+spec:
+  anyOf:
+    - $ref: github.com/shrav-k/conduit/core#name.v1
+    - type: object
+      properties:
+        kind: {const: Machine}
+        name: {$ref: github.com/shrav-k/conduit/core#name.v1}
+      required: [kind, name]
+      additionalProperties: false
+    - type: object
+      properties:
+        kind: {const: Machine}
+        id: {$ref: github.com/shrav-k/conduit/core#id.v1}
+      required: [kind, id]
+      additionalProperties: false

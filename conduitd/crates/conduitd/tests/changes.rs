@@ -577,8 +577,8 @@ fn t5_public_install_is_live_and_existing_objects_keep_versions() {
     agent["spec"].as_object_mut().unwrap().remove("conduits");
     let api = spec.names().api_version.clone();
     let documents = json!([resource,path,agent,
-        {"apiVersion":api,"kind":"Resource","metadata":{"name":"shared-new"},"from":"upgraded-directory","owner":"workspace","arguments":{"root":"/another/shared"}},
-        {"apiVersion":api,"kind":"Agent","metadata":{"name":"new-consumer"},"from":"upgraded-agent","owner":"s1"},
+        {"apiVersion":api,"kind":"Resource","metadata":{"name":"shared-new"},"from":"upgraded-directory","machine":"local","owner":"workspace","arguments":{"root":"/another/shared"}},
+        {"apiVersion":api,"kind":"Agent","metadata":{"name":"new-consumer"},"from":"upgraded-agent","machine":"local","owner":"s1"},
         {"apiVersion":api,"kind":"Conduit","metadata":{"name":"upgraded"},"from":"upgraded-access","consumer":{"kind":"Agent","name":"new-consumer"},"target":{"kind":"Resource","name":"shared-new"}}]);
     success(invoke(
         &shell,
@@ -685,7 +685,7 @@ fn hook_resource(shell: &Shell) {
         shell,
         &MissingExecutor,
         "management.register.v1",
-        json!({"manifest":manifest,"documents":[template,{"apiVersion":spec.names().api_version,"kind":"Resource","metadata":{"name":"hook-resource"},"from":"hook-directory","owner":"workspace","arguments":{"root":"/test"}}]}),
+        json!({"manifest":manifest,"documents":[template,{"apiVersion":spec.names().api_version,"kind":"Resource","metadata":{"name":"hook-resource"},"from":"hook-directory","machine":"local","owner":"workspace","arguments":{"root":"/test"}}]}),
     ));
     let reply = invoke(
         shell,
@@ -865,8 +865,8 @@ fn missing_object_diagnostics_name_the_reference_and_explain_removal() {
         ),
         (
             "management.declare-lost.v1",
-            json!({"node":"missing-node"}),
-            "Resource/missing-node",
+            json!({"machine":"missing-machine"}),
+            "Machine/missing-machine",
         ),
         (
             "management.reconcile.v1",

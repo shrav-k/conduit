@@ -1,0 +1,248 @@
+{
+  "id": "machines-objects-name-machines",
+  "layers": [
+    "language"
+  ],
+  "promises": [
+    "MCH-001",
+    "MCH-003",
+    "MCH-004",
+    "OBJ-007",
+    "OBJ-009"
+  ],
+  "title": "Objects name exactly one compatible Machine when their Type requires one",
+  "profile": "first-build",
+  "initial": {
+    "recipe": "empty"
+  },
+  "files": {
+    "map-no-machine": "map-no-machine.json",
+    "none-with-machine": "none-with-machine.json",
+    "wrong-kind": "wrong-kind.json",
+    "wrong-platform": "wrong-platform.json",
+    "no-platform": "no-platform.json",
+    "map-no-machine-documents.json": "map-no-machine-documents.json",
+    "map-no-machine-manifest.json": "map-no-machine-manifest.json",
+    "none-with-machine-documents.json": "none-with-machine-documents.json",
+    "none-with-machine-manifest.json": "none-with-machine-manifest.json",
+    "wrong-kind-documents.json": "wrong-kind-documents.json",
+    "wrong-kind-manifest.json": "wrong-kind-manifest.json",
+    "wrong-platform-documents.json": "wrong-platform-documents.json",
+    "wrong-platform-manifest.json": "wrong-platform-manifest.json",
+    "no-platform-documents.json": "no-platform-documents.json",
+    "no-platform-manifest.json": "no-platform-manifest.json",
+    "pool-machine.json": "pool-machine.json",
+    "machine-template-documents.json": "machine-template-documents.json",
+    "machine-template": "machine-template.json",
+    "machine-id-documents.json": "machine-id-documents.json",
+    "machine-id": "machine-id.json"
+  },
+  "steps": [
+    {
+      "input": {
+        "kind": "resolve-project",
+        "file": "map-no-machine"
+      },
+      "expect": {
+        "reply": {
+          "accepted": false,
+          "reason": "invalid",
+          "diagnostics": [
+            {
+              "ruleId": "MCH-001"
+            }
+          ]
+        },
+        "external_intents": [],
+        "stateUnchanged": true,
+        "required_promises": [],
+        "records": []
+      }
+    },
+    {
+      "input": {
+        "kind": "resolve-project",
+        "file": "none-with-machine"
+      },
+      "expect": {
+        "reply": {
+          "accepted": false,
+          "reason": "invalid",
+          "diagnostics": [
+            {
+              "ruleId": "MCH-001",
+              "message": {
+                "text": "worker: Object \"worker\" uses Type \"#resource.v1\" with machine: \"none\". It names Machine \"lab\". Remove machine from the object."
+              },
+              "locations": [
+                {
+                  "logicalLocations": [
+                    {
+                      "fullyQualifiedName": "/objects/worker/machine"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        "external_intents": [],
+        "stateUnchanged": true,
+        "required_promises": [],
+        "records": []
+      }
+    },
+    {
+      "input": {
+        "kind": "resolve-project",
+        "file": "wrong-kind"
+      },
+      "expect": {
+        "reply": {
+          "accepted": false,
+          "reason": "invalid",
+          "diagnostics": [
+            {
+              "ruleId": "MCH-004"
+            }
+          ]
+        },
+        "external_intents": [],
+        "stateUnchanged": true,
+        "required_promises": [],
+        "records": []
+      }
+    },
+    {
+      "input": {
+        "kind": "resolve-project",
+        "file": "wrong-platform"
+      },
+      "expect": {
+        "reply": {
+          "accepted": false,
+          "reason": "invalid",
+          "diagnostics": [
+            {
+              "ruleId": "MCH-004"
+            }
+          ]
+        },
+        "external_intents": [],
+        "stateUnchanged": true,
+        "required_promises": [],
+        "records": []
+      }
+    },
+    {
+      "input": {
+        "kind": "resolve-project",
+        "file": "no-platform"
+      },
+      "expect": {
+        "reply": {
+          "accepted": false,
+          "reason": "invalid",
+          "diagnostics": [
+            {
+              "ruleId": "MCH-004"
+            }
+          ]
+        },
+        "external_intents": [],
+        "stateUnchanged": true,
+        "required_promises": [],
+        "records": []
+      }
+    },
+    {
+      "input": {
+        "kind": "load",
+        "files": [
+          "pool-machine.json"
+        ]
+      },
+      "expect": {
+        "accepted": false,
+        "diagnostics": [
+          {
+            "ruleId": "SUB-005",
+            "locations": [
+              {
+                "logicalLocations": [
+                  {
+                    "fullyQualifiedName": "/machine"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "input": {
+        "kind": "resolve-project",
+        "file": "machine-template"
+      },
+      "expect": {
+        "reply": {
+          "accepted": false,
+          "reason": "invalid",
+          "diagnostics": [
+            {
+              "ruleId": "OBJ-007",
+              "locations": [
+                {
+                  "logicalLocations": [
+                    {
+                      "fullyQualifiedName": "/objects/worker/machine"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        "external_intents": [],
+        "stateUnchanged": true,
+        "required_promises": [
+          "OBJ-007"
+        ],
+        "records": []
+      }
+    },
+    {
+      "input": {
+        "kind": "resolve-project",
+        "file": "machine-id"
+      },
+      "expect": {
+        "reply": {
+          "accepted": false,
+          "reason": "invalid",
+          "diagnostics": [
+            {
+              "ruleId": "OBJ-009",
+              "locations": [
+                {
+                  "logicalLocations": [
+                    {
+                      "fullyQualifiedName": "/objects/worker/machine"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        "external_intents": [],
+        "stateUnchanged": true,
+        "required_promises": [
+          "OBJ-009"
+        ],
+        "records": []
+      }
+    }
+  ]
+}

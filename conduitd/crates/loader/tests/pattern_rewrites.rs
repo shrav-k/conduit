@@ -31,7 +31,7 @@ fn every_rewritten_pattern_keeps_its_verdict() {
         (
             "pool-template-spec.v1",
             "/$defs/reaches/properties/to/items",
-            r###"^/(entries/[a-z][a-z0-9-]{0,62}/(placement|runtime)|(config|entries/[a-z][a-z0-9-]{0,62}/arguments)(/(?!-(/|$))([^/~]|~[01])*)*)$"###,
+            r###"^/(entries/[a-z][a-z0-9-]{0,62}/(machine|runtime)|(config|entries/[a-z][a-z0-9-]{0,62}/arguments)(/(?!-(/|$))([^/~]|~[01])*)*)$"###,
         ),
         (
             "conduit-template-spec.v1",
@@ -149,7 +149,7 @@ fn every_rewritten_pattern_keeps_its_verdict() {
             "conduits/a/arguments",
             "conduits/a/target",
             "entries/a/arguments",
-            "entries/a/placement",
+            "entries/a/machine",
             "entries/a/runtime",
             "operations",
             "requirements/a/arguments",

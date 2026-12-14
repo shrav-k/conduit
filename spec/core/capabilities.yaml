@@ -234,3 +234,15 @@ spec:
   - github.com/shrav-k/conduit/core#reconcile.v1
   - github.com/shrav-k/conduit/core#sign-in.v1
   - github.com/shrav-k/conduit/core#answer.v1
+---
+apiVersion: github.com/shrav-k/conduit/v0
+kind: Capability
+metadata:
+  name: machine-placement.v1
+  description: The operations every Machine offers, implemented by the controller (MCH-023).
+spec:
+  operations:
+  - github.com/shrav-k/conduit/core#register.v1
+  - github.com/shrav-k/conduit/core#set-up.v1
+  - github.com/shrav-k/conduit/core#inspect.v1
+  - github.com/shrav-k/conduit/core#list.v1

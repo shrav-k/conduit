@@ -58,6 +58,7 @@ spec:
       - Resource
       - Pool
       - Fleet
+      - Machine
       - Conduit
     name:
       $ref: github.com/shrav-k/conduit/core#name.v1

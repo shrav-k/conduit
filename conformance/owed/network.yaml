@@ -26,6 +26,26 @@
       "reason": "Enrollment, from joining and admitting a machine to refusing and removing one, is built at the network stage, and its case comes with it."
     },
     {
+      "id": "MCH-013",
+      "kind": "unbuilt",
+      "reason": "No case cited it before V-03a, and no reason in the retired S1 inventory or code `ruleId` shows it built; build it or show it built, and write a case of its `then`. Re-pointed by V-13, which built Machine documents and explicit placement and not this; Network owes its case."
+    },
+    {
+      "id": "MCH-014",
+      "kind": "unbuilt",
+      "reason": "No case cited it before V-03a, and no reason in the retired S1 inventory or code `ruleId` shows it built; build it or show it built, and write a case of its `then`. Re-pointed by V-13, which built Machine documents and explicit placement and not this; Network owes its case."
+    },
+    {
+      "id": "MCH-015",
+      "kind": "unbuilt",
+      "reason": "No case cited it before V-03a, and no reason in the retired S1 inventory or code `ruleId` shows it built; build it or show it built, and write a case of its `then`. Re-pointed by V-13, which built Machine documents and explicit placement and not this; Network owes its case."
+    },
+    {
+      "id": "MCH-017",
+      "kind": "unbuilt",
+      "reason": "No case cited it before V-03a, and no reason in the retired S1 inventory or code `ruleId` shows it built; build it or show it built, and write a case of its `then`. Re-pointed by V-13, which built Machine documents and explicit placement and not this; Network owes its case."
+    },
+    {
       "id": "MCH-029",
       "kind": "unbuilt",
       "reason": "The epoch's rise at the first start on an imported store is unbuilt; it comes with export and import and their cross-store move test, and its case with them."

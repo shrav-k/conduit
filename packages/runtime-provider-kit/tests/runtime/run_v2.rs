@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 use std::{fs, sync::atomic::Ordering};
 
 const PROGRAM: &str = "platforms/linux/arm64/bin/server";
-const ITEM_REASON: &str = "run.v2 item must be a command item with a relative program (INST-001)";
+const ITEM_REASON: &str = "run.v2 item must be a command item with a relative program (CTR-016)";
 const PROGRAM_REASON: &str = "run.v2 program must be a relative path inside the archive";
 
 fn packaged_input() -> Value {

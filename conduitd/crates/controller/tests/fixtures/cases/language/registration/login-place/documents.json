@@ -165,7 +165,8 @@
       "name": "login"
     },
     "from": "login-holder",
-    "owner": "logins"
+    "owner": "logins",
+    "machine": "local"
   },
   {
     "apiVersion": "github.com/shrav-k/conduit/v0",
@@ -204,7 +205,8 @@
       "name": "other"
     },
     "from": "other-holder",
-    "owner": "logins"
+    "owner": "logins",
+    "machine": "local"
   },
   {
     "apiVersion": "github.com/shrav-k/conduit/v0",
@@ -226,7 +228,8 @@
       "name": "unset"
     },
     "from": "null-holder",
-    "owner": "logins"
+    "owner": "logins",
+    "machine": "local"
   },
   {
     "apiVersion": "github.com/shrav-k/conduit/v0",
@@ -289,7 +292,8 @@
       "name": "a"
     },
     "from": "worker",
-    "owner": "workers"
+    "owner": "workers",
+    "machine": "local"
   },
   {
     "apiVersion": "github.com/shrav-k/conduit/v0",
@@ -298,7 +302,8 @@
       "name": "b"
     },
     "from": "worker",
-    "owner": "workers"
+    "owner": "workers",
+    "machine": "local"
   },
   {
     "apiVersion": "github.com/shrav-k/conduit/v0",
@@ -339,6 +344,7 @@
       "name": "gone"
     },
     "from": "login-holder",
-    "owner": "logins"
+    "owner": "logins",
+    "machine": "local"
   }
 ]

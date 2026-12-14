@@ -13,6 +13,12 @@ pub(crate) fn preflight(
     if o.get("spec").is_some() {
         return None;
     }
+    if s.objects.iter().any(|x| {
+        x["id"] != o["id"]
+            && (access::id(&x["machine"]) == &o["id"] || access::id(&x["host"]) == &o["id"])
+    }) {
+        return Some(("conflict", "MCH-006"));
+    }
     if unregister && o["state"] != "retired" {
         return Some(("conflict", "LIF-017"));
     }
@@ -25,12 +31,6 @@ pub(crate) fn preflight(
         })
     {
         return Some(("conflict", "LIF-020"));
-    }
-    if s.objects
-        .iter()
-        .any(|x| x["id"] != o["id"] && access::id(&x["placement"]) == &o["id"])
-    {
-        return Some(("conflict", "MCH-006"));
     }
     if !unregister
         && s.objects.iter().any(|x| {
@@ -48,7 +48,7 @@ pub(crate) fn blocking_diagnostic(s: &State, route: &Value, rule: &str) -> Optio
     let object = access::object(s, reference)?;
     let field = match rule {
         "LIF-020" => "owner",
-        "MCH-006" => "placement",
+        "MCH-006" => "machine",
         "LGN-011" => "runtime",
         _ => return None,
     };
@@ -58,6 +58,7 @@ pub(crate) fn blocking_diagnostic(s: &State, route: &Value, rule: &str) -> Optio
         .filter(|x| {
             x["id"] != object["id"]
                 && (access::id(&x[field]) == &object["id"]
+                    || rule == "MCH-006" && access::id(&x["host"]) == &object["id"]
                     || rule == "LGN-011" && crate::login_resource::id(x) == Some(&object["id"]))
                 && (rule != "LIF-020" || x["shutdown"] != "confirmed")
         })
@@ -213,7 +214,7 @@ pub(crate) fn execute(
     } else {
         None
     };
-    let lost = access::object(&t.state, &o["placement"]).is_some_and(|n| n["state"] == "retired");
+    let lost = access::object(&t.state, &o["machine"]).is_some_and(|n| n["state"] == "retired");
     let shutdown = if lost { "unknown" } else { "pending" };
     t.state.invocations[i]["retirement_of"] = o["id"].clone();
     let retired =
@@ -377,7 +378,7 @@ fn settle(
 ) -> Result<()> {
     let v = t.state.invocations[i].clone();
     let parts = v["retirement"]["parts"].as_array().unwrap();
-    let lost = access::object(&t.state, &o["placement"]).is_some_and(|n| n["state"] == "retired");
+    let lost = access::object(&t.state, &o["machine"]).is_some_and(|n| n["state"] == "retired");
     // Removal is not retirement: OPS-037's retirement settlement exception does
     // not make an interrupted unregister succeed or remove its object.
     let outcome = if crate::stop::cutting(&t.state) && v["retirement"]["unregister"] == true {
@@ -668,7 +669,7 @@ pub(crate) mod tests {
                 scopes: BTreeMap::new(),
             },
         };
-        let object = json!({"id":"subject","kind":"Agent","name":"test","state":"retired","placement":"node","resolved_implementations":{c.qualified("retire-hook.v1"):{"item":{"command":["/test/program"]}}}});
+        let object = json!({"id":"subject","kind":"Agent","name":"test","state":"retired","machine":"machine","resolved_implementations":{c.qualified("retire-hook.v1"):{"item":{"command":["/test/program"]}}}});
         let mut invocations = vec![
             json!({"id":"setup","operation":c.qualified("set-up.v1"),"object":"subject","state":"failed"}),
             json!({"id":"parent","attempt":1,"object":"subject","state":"in-progress","sender":"root","caller":"root","target":"management","operation":c.qualified("retire.v1"),"contract":{"spec":{"effect":"retire"}}}),
@@ -680,7 +681,7 @@ pub(crate) mod tests {
             state: State {
                 objects: vec![
                     object,
-                    json!({"id":"node","state":if lost {"retired"} else {"ready"},"status":{"labels":{}}}),
+                    json!({"id":"machine","state":if lost {"retired"} else {"ready"},"status":{"labels":{}}}),
                 ],
                 invocations,
                 ..State::default()
@@ -983,7 +984,7 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn lost_node_shutdown_stays_unknown_when_stop_fails() {
+    fn lost_machine_shutdown_stays_unknown_when_stop_fails() {
         let (mut t, c, evidence) = fixture(true, None);
         let mut a = Allocation {
             evidence: &evidence,
@@ -1008,7 +1009,7 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn lost_node_keeps_unfinished_hook_unavailable_but_reuses_successful_hook() {
+    fn lost_machine_keeps_unfinished_hook_unavailable_but_reuses_successful_hook() {
         for prior_hook in [None, Some("failed"), Some("succeeded")] {
             let (mut t, c, evidence) = fixture(true, prior_hook);
             let mut a = Allocation {
@@ -1059,9 +1060,9 @@ pub(crate) mod tests {
                 scopes: BTreeMap::new(),
             },
         };
-        let object = json!({"id":"subject","kind":"Agent","name":"test","state":"retired","placement":"node","resolved_implementations":{"run":{"item":{"command":["test"]}}}});
+        let object = json!({"id":"subject","kind":"Agent","name":"test","state":"retired","machine":"machine","resolved_implementations":{"run":{"item":{"command":["test"]}}}});
         let state = State {
-            objects: vec![object, json!({"id":"node","status":{"labels":{}}})],
+            objects: vec![object, json!({"id":"machine","status":{"labels":{}}})],
             invocations: vec![
                 json!({"id":"parent","attempt":1,"object":"subject","state":"in-progress","sender":"root","caller":"root","target":"management","operation":c.qualified("retire.v1"),"contract":{"spec":{"effect":"retire"}},"retirement":{"phase":"hook","parts":[]}}),
                 json!({"id":"hook","attempt":1,"state":"in-progress","sender":"root","caller":"root","target":"subject","operation":c.qualified("retire-hook.v1"),"contract":{"spec":{"effect":"hook"}},"setup_parent":"parent"}),

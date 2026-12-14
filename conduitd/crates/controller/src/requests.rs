@@ -192,6 +192,7 @@ impl RecordInputs<'_> {
                     "resource-reference.v1" | "secret-reference.v1" => Some("Resource"),
                     "pool-reference.v1" => Some("Pool"),
                     "fleet-reference.v1" => Some("Fleet"),
+                    "machine-reference.v1" => Some("Machine"),
                     "conduit-reference.v1" => Some("Conduit"),
                     _ => None,
                 };
@@ -688,6 +689,7 @@ pub(crate) fn record(
     if let Some(fields) = data.as_object_mut() {
         // These route facts explain refusals; they are not record members.
         fields.remove("guardControl");
+        fields.remove("deniedMachine");
         fields.remove("rootLoginNotice");
         fields.retain(|_, v| !v.is_null());
     }
@@ -946,7 +948,7 @@ fn named_reference(operation: &Value, arguments: &Value, c: &Context) -> Option<
         "set-up.v1" | "retire.v1" | "register-replacement.v1" => ("object", "Object"),
         "sign-in.v1" => ("object", "Object"),
         "open.v1" | "close.v1" => ("conduit", "Conduit"),
-        "declare-lost.v1" => ("node", "Resource"),
+        "declare-lost.v1" => ("machine", "Machine"),
         "reconcile.v1" => ("invocation", "Invocation"),
         _ => return None,
     };
@@ -1642,7 +1644,15 @@ fn invoke_inner(
             )]);
         }
         if let Some(message) = crate::retirement::blocking_diagnostic(&t.state, &route, rule) {
-            t.reply["structuredContent"]["diagnostics"][0]["message"]["text"] = json!(message);
+            let text = &mut t.reply["structuredContent"]["diagnostics"][0]["message"]["text"];
+            *text = if rule == "MCH-006" {
+                json!(format!(
+                    "{} {message} Remove or unregister the placed objects and retire or unregister the guests first.",
+                    text.as_str().unwrap_or_default()
+                ))
+            } else {
+                json!(message)
+            };
         }
         return Ok(());
     }
@@ -5989,7 +5999,7 @@ mod tests {
                 .get(&key)
                 .is_none()
         );
-        let meta = json!({"name":"browser","return":"redirect","node":{"kind":"Resource","name":"local","id":"n1"},"acceptsReturn":true});
+        let meta = json!({"name":"browser","return":"redirect","machine":{"kind":"Machine","name":"local","id":"n1"},"acceptsReturn":true});
         ended.state.invocations[0]["sign_in_wait"] = json!({"login":"browser","meta":meta});
         let repeated = invoke_repeat(&ended.state, &c, &request);
         assert_eq!(repeated.reply["_meta"][&key], meta);

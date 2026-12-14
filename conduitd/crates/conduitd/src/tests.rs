@@ -634,6 +634,33 @@ fn s1_whole_through_store_loop_and_scripted_executor() {
                 }
             }
             let expected = expand(&step["expect"], &symbols, &shell.context.core_package);
+            if let Some(count) = expected.get("object_count") {
+                assert_eq!(
+                    json!(transition.state.objects.len()),
+                    *count,
+                    "S1 step {}",
+                    index + 1
+                );
+            }
+            if let Some(facts) = expected["object_facts"].as_array() {
+                for fact in facts {
+                    let object = transition
+                        .state
+                        .objects
+                        .iter()
+                        .find(|object| object["id"] == fact["id"])
+                        .unwrap_or_else(|| {
+                            panic!("S1 step {} missing object {}", index + 1, fact["id"])
+                        });
+                    project_assert(object, fact);
+                    if fact["name"] == "agent-a" {
+                        assert!(
+                            object.get("machine").is_none(),
+                            "the reader has machine: none"
+                        );
+                    }
+                }
+            }
             if let Some(records) = expected.get("records") {
                 project_assert(&json!(transition.records), records);
             }
@@ -1642,7 +1669,7 @@ fn evidence_retry_allocates_large_registration_without_partial_commit() {
     let reply = shell.submit(input, &MissingExecutor).unwrap();
     assert_eq!(reply["accepted"], true);
     let after = shell.state().unwrap();
-    assert_eq!(after.objects.len(), 158);
+    assert_eq!(after.objects.len(), 159);
     assert!(after.allocated_ids.len() - before.allocated_ids.len() > 256);
     assert_eq!(
         after
@@ -1650,7 +1677,7 @@ fn evidence_retry_allocates_large_registration_without_partial_commit() {
             .iter()
             .filter(|r| r["data"]["action"] == "registered")
             .count(),
-        158
+        159
     );
     assert!(
         after
@@ -2045,6 +2072,7 @@ fn first_start_presents_final_lists_and_unbuilt_operations_name_their_orders() {
                 "answer",
             ],
         ),
+        ("local", vec!["register", "set-up", "inspect", "list"]),
     ] {
         expected.extend(operations.into_iter().map(|op| format!("{prefix}.{op}.v1")));
     }

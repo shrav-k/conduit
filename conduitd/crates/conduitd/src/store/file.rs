@@ -1,6 +1,8 @@
 //! Until the switch, new State fields enter with defaults; the format changes only on a
 //! declared breaking change. This rule across builds ends at the v0 tag (D-36).
-use super::backend::{CommitError, Committed, Marker, StateBackend, Written, state_bytes};
+use super::backend::{
+    CommitError, Committed, Marker, ReadError, ReadResult, StateBackend, Written, state_bytes,
+};
 use super::{atomic_write_inner, private_read};
 use crate::Result;
 use serde::{Deserialize, Serialize};
@@ -12,7 +14,7 @@ use std::{
 };
 
 pub(super) const NAME: &str = "state.json";
-pub(super) const FORMAT: &str = "conduit-store-file/1";
+pub(super) const FORMAT: &str = "conduit-store-file/2";
 
 pub(super) fn exists(directory: &Path) -> bool {
     directory.join(NAME).is_file()
@@ -25,17 +27,20 @@ pub(super) struct FileBackend {
 }
 
 // A read-only refusal check: it creates no directory, lock or backend handle.
-pub(super) fn read_committed(directory: &Path, marker: &Marker) -> Result<Option<Committed>> {
+pub(super) fn read_committed(directory: &Path, marker: &Marker) -> ReadResult<Option<Committed>> {
     let path = directory.join(NAME);
-    if !path.try_exists().map_err(|e| e.to_string())? {
+    if !path
+        .try_exists()
+        .map_err(|e| ReadError::Unreadable(e.to_string()))?
+    {
         return Ok(None);
     }
-    let bytes = private_read(&path)?;
+    let bytes = private_read(&path).map_err(ReadError::Unreadable)?;
     let damaged = |error: serde_json::Error| {
-        format!(
+        ReadError::Unreadable(format!(
             "{} cannot be decoded: {error} (D-36); preserve the store and restore its committed file from a backup; nothing was opened or changed",
             path.display()
-        )
+        ))
     };
     #[derive(Deserialize)]
     struct Header {
@@ -59,12 +64,12 @@ pub(super) fn read_committed(directory: &Path, marker: &Marker) -> Result<Option
                 header.epoch.unwrap_or_default()
             )
         };
-        return Err(format!(
+        return Err(ReadError::Incompatible(format!(
             "{} is not a store this conduitd reads (found {found}; expected format `{}` and epoch {}). Nothing was opened or changed. No older store is converted (D-07); make a new one with conduitd controller init.",
             path.display(),
             marker.format,
             marker.epoch
-        ));
+        )));
     }
     #[derive(Deserialize)]
     #[serde(deny_unknown_fields)]
@@ -103,7 +108,7 @@ impl FileBackend {
 impl StateBackend for FileBackend {
     fn read(&mut self) -> Result<Option<Committed>> {
         self.digest = None;
-        read_committed(&self.directory, &self.marker)
+        read_committed(&self.directory, &self.marker).map_err(Into::into)
     }
 
     fn commit(
@@ -171,6 +176,6 @@ impl StateBackend for FileBackend {
     #[cfg(feature = "store-checks")]
     fn read_back(&mut self) -> Result<Option<Committed>> {
         // Not `read`, which forgets the digest, so the next unchanged commit would write.
-        read_committed(&self.directory, &self.marker)
+        read_committed(&self.directory, &self.marker).map_err(Into::into)
     }
 }

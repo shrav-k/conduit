@@ -232,7 +232,7 @@ fn works_on_reads_the_agent_its_conduits_and_its_references() {
         .unwrap()
     );
     let mut expected = BTreeSet::from([copy["id"].as_str().unwrap().to_owned()]);
-    for k in ["placement", "runtime"] {
+    for k in ["machine", "runtime"] {
         if let Some(id) = access::id(&a[k]).as_str() {
             expected.insert(id.into());
         }
@@ -241,8 +241,8 @@ fn works_on_reads_the_agent_its_conduits_and_its_references() {
         registration::object_references(&a, &f.state.objects, &f.c).unwrap(),
         expected
     );
-    let node = access::object_by_id(&f.state, &a["placement"]).unwrap();
-    assert!(!crate::exclusion::works_on(&f.state, &a, node, &f.c).unwrap());
+    let machine = access::object_by_id(&f.state, &a["machine"]).unwrap();
+    assert!(!crate::exclusion::works_on(&f.state, &a, machine, &f.c).unwrap());
     let mut with_runtime = a.clone();
     with_runtime["runtime"] = json!({"kind":"Resource","id":other["id"]});
     expected.insert(other["id"].as_str().unwrap().into());

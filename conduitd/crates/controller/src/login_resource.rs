@@ -31,7 +31,7 @@ pub(crate) fn run_diagnostic(state: &State, agent: &Value) -> Option<Value> {
             "the Resource names a runtime",
         ),
         (
-            access::id(&agent["placement"]) != access::id(&resource["placement"]),
+            access::id(&agent["machine"]) != access::id(&resource["machine"]),
             "the Agent and the Resource have different placements",
         ),
     ];
@@ -46,7 +46,7 @@ pub(crate) fn run_diagnostic(state: &State, agent: &Value) -> Option<Value> {
     let conditions = failures.join(", ");
     Some(
         json!({"ruleId":"INST-009","level":"error","message":{"text":format!(
-            "Only the controller's own runner passes the directory of login Resource {resource}, to a run on its node. Setup or hook run cannot proceed: {conditions}."
+            "Only the controller's own runner passes the directory of login Resource {resource}, to a run on its machine. Setup or hook run cannot proceed: {conditions}."
         )}}),
     )
 }

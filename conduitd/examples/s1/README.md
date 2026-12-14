@@ -29,6 +29,7 @@ before preparing a live run. Before a live run:
 
    ```yaml
    role: controller
+   machine: {name: local}
    store: file
    storeDirectory: /tmp/conduit-live-store
    secretsDirectory: /tmp/conduit-live-secrets

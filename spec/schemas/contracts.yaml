@@ -141,8 +141,9 @@ metadata:
     one that is left out lists nothing. A type that states no `schema` puts no rule on the
     configuration of its objects, and so lists no control. Agent and Resource Types require
     `machine` (CTR-017); only Resource Types may state `protocols` (CTR-018). Machine Types
-    state `kind` and, for a kind that runs Instances, `platforms` and `isolation` (CTR-019). A
-    Type of the family Pool lists the core package's capability `pool-management.v1` under
+    state `kind` and, for a kind that runs Instances, `platforms` and `isolation` (CTR-019).
+    At resolution a computer requires `none` and other running kinds require `container` or `vm`.
+    A Type of the family Pool lists the core package's capability `pool-management.v1` under
     `offers`. A Type of family Fleet exists only in the core package and offers
     fleet-management.v1 (FLEET-001). `signIn` holds exactly a `modelAccount` pointer and
     requires the three core hooks `sign-in-hook.v1`, `model-account-hook.v1` and
@@ -500,7 +501,7 @@ metadata:
   description: >-
     One literal login a Type states under LGN-001, pinned with its contract. No value is a
     pointer into configuration. Device uses the service's verification page and a user
-    code that an admitted client of root shows, or that the program shows on its node (RFC
+    code that an admitted client of root shows, or that the program shows on its Machine (RFC
     8628); redirect uses loopback (RFC 8252); page returns an opaque code; service
     completes through its own HTTPS page. Nothing returns through Conduit for device or
     service.

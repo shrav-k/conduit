@@ -84,6 +84,28 @@ fn named<'a>(s: &'a State, route: &Value, c: &Context) -> Option<&'a Value> {
         access::object(s, value)
     }
 }
+pub(crate) fn machine_unready(state: &State, object: &Value) -> Option<String> {
+    let mut machine = access::object(state, object.get("machine")?)?;
+    let placed = machine["name"].as_str().unwrap_or("unknown");
+    let mut seen = BTreeSet::new();
+    loop {
+        if !seen.insert(machine["id"].to_string()) {
+            return Some(format!("Machine {placed} has a host cycle"));
+        }
+        if machine["state"] != "ready" {
+            return Some(if machine["name"] == placed {
+                format!("Machine {placed} is not yet admitted")
+            } else {
+                format!(
+                    "Machine {placed} has host {} which is not ready",
+                    machine["name"]
+                )
+            });
+        }
+        machine = access::object(state, machine.get("host")?)?;
+    }
+}
+
 pub(crate) fn preflight(
     s: &State,
     route: &Value,
@@ -112,6 +134,9 @@ pub(crate) fn preflight(
     let close = op == c.qualified("close.v1");
     if (setup || retire) && (o.get("spec").is_some() || o["kind"] == "Conduit") {
         return Ok(Some(("invalid", "LIF-032")));
+    }
+    if setup && o["kind"] == "Machine" {
+        return Ok(Some(("invalid", "MCH-023")));
     }
     if (open || close) && (o["kind"] != "Conduit" || o.get("spec").is_some()) {
         return Ok(Some(("invalid", "OPS-029")));
@@ -176,6 +201,9 @@ pub(crate) fn preflight(
     }
     if busy(s, &o["id"], route.get("cascade_parent")) {
         return Ok(Some(("conflict", "REV-014")));
+    }
+    if setup && machine_unready(s, o).is_some() {
+        return Ok(Some(("unavailable", "MCH-009")));
     }
     Ok(None)
 }
@@ -581,7 +609,7 @@ fn entry_dependencies(s: &State, o: &Value, name: &str, declaration: &Value) -> 
             && ch["nested"]["slot"] == "entries"
             && ch["state"] != "retired"
     }) {
-        for key in ["config", "conduits", "requirements", "placement", "runtime"] {
+        for key in ["config", "conduits", "requirements", "machine", "runtime"] {
             collect(&child[key], &ids, &mut out);
         }
     }
@@ -954,9 +982,9 @@ pub(crate) fn emit(
     let o = access::object(&t.state, &v["object"])
         .ok_or("run subject missing")?
         .clone();
-    let machine = access::object(&t.state, &o["placement"])
+    let machine = access::object(&t.state, &o["machine"])
         .map(|n| n["status"].clone())
-        .ok_or("run node missing")?;
+        .ok_or("run Machine missing")?;
     let mut inputs = json!({"object":o["id"],"machine":machine});
     inputs
         .as_object_mut()
@@ -1530,6 +1558,19 @@ pub(crate) fn report(
     }
     Ok(())
 }
+pub(crate) fn machine_run_unavailable(
+    t: &mut Transition,
+    a: &mut Allocation<'_>,
+    c: &Context,
+    i: usize,
+    message: String,
+) -> Result<()> {
+    let subject = t.state.invocations[i]["object"].clone();
+    cite(t, "unavailable-machine-run", &["MCH-020"], &subject);
+    let diagnostic = json!({"ruleId":"MCH-020","level":"error","message":{"text":message}});
+    finish_run_part(t, a, c, i, "unavailable", Some(diagnostic))
+}
+
 pub(crate) fn run_unavailable(
     t: &mut Transition,
     a: &mut Allocation<'_>,
@@ -2405,7 +2446,7 @@ mod explanation_tests {
             ids: (1..40)
                 .map(|i| format!("00000000-0000-4000-8000-{:012}", serial * 100 + i))
                 .collect(),
-            revisions: (0..8).map(|i| format!("r{serial}-{i}")).collect(),
+            revisions: (0..9).map(|i| format!("r{serial}-{i}")).collect(),
             suffixes: (0..suffixes)
                 .map(|i| format!("{serial:02}{i:03}"))
                 .collect(),
@@ -2413,8 +2454,12 @@ mod explanation_tests {
         let initial = step(
             &State::default(),
             Input::FirstStart {
-                evidence: evidence_for(0, 3),
+                evidence: evidence_for(0, 4),
                 machine: crate::Machine {
+                    name: None,
+                    machine_type: None,
+                    platform: None,
+                    lease: None,
                     hostname: "workstation.example".into(),
                     labels: BTreeMap::from([
                         (

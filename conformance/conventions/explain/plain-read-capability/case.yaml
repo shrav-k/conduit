@@ -1,0 +1,797 @@
+{
+  "id": "explain-plain-read-capability",
+  "layers": [
+    "convention",
+    "interface"
+  ],
+  "promises": [
+    "IFC-010",
+    "IFC-050",
+    "IFC-025"
+  ],
+  "title": "A missing sampling capability fails a plain read with the deciding rule and cause",
+  "profile": "first-build",
+  "initial": {
+    "recipe": "empty"
+  },
+  "files": {
+    "fixture": "../../../fixtures/s1/fixture.json",
+    "filesystem-m": "../../../fixtures/s1/packages/filesystem/conduit.yaml",
+    "filesystem-d": "../../../fixtures/s1/packages/filesystem/contracts.yaml",
+    "filesystem-a": "../../../fixtures/s1/archives/filesystem.tar.gz",
+    "history-m": "../../../fixtures/s1/packages/history/conduit.yaml",
+    "history-d": "../../../fixtures/s1/packages/history/contracts.yaml",
+    "history-a": "../../../fixtures/s1/archives/history.tar.gz",
+    "agents-m": "../../../fixtures/s1/packages/agents/conduit.yaml",
+    "agents-d": "../../../fixtures/s1/packages/agents/contracts.yaml",
+    "agents-a": "../../../fixtures/s1/archives/agents.tar.gz",
+    "conduit.yaml": "../../../fixtures/s1/project/conduit.yaml",
+    "templates.yaml": "../../../fixtures/s1/project/templates.yaml",
+    "objects.yaml": "../../../fixtures/s1/project/objects.yaml"
+  },
+  "steps": [
+    {
+      "input": {
+        "kind": "first-start",
+        "evidence": {
+          "time": "2026-11-09T12:00:00Z",
+          "ids": [
+            "00000000-0000-4000-8000-000000000001",
+            "00000000-0000-4000-8000-000000000002",
+            "00000000-0000-4000-8000-000000000003",
+            "00000000-0000-4000-8000-000000000004",
+            "00000000-0000-4000-8000-000000000005",
+            "00000000-0000-4000-8000-000000000006",
+            "00000000-0000-4000-8000-000000000007",
+            "00000000-0000-4000-8000-000000000008",
+            "00000000-0000-4000-8000-000000000009",
+            "00000000-0000-4000-8000-000000000010",
+            "00000000-0000-4000-8000-000000000011",
+            "00000000-0000-4000-8000-000000000012",
+            "00000000-0000-4000-8000-000000000013",
+            "00000000-0000-4000-8000-000000000014",
+            "00000000-0000-4000-8000-000000000015",
+            "00000000-0000-4000-8000-000000000016",
+            "00000000-0000-4000-8000-000000000017",
+            "00000000-0000-4000-8000-000000000018",
+            "00000000-0000-4000-8000-000000000019",
+            "00000000-0000-4000-8000-000000000020",
+            "00000000-0000-4000-8000-000000000021",
+            "00000000-0000-4000-8000-000000000022",
+            "00000000-0000-4000-8000-000000000023",
+            "00000000-0000-4000-8000-000000000024",
+            "00000000-0000-4000-8000-000000000025",
+            "00000000-0000-4000-8000-000000000026",
+            "00000000-0000-4000-8000-000000000027"
+          ],
+          "revisions": [
+            "r1",
+            "r2",
+            "r3",
+            "r4",
+            "r5",
+            "r6",
+            "r7",
+            "r8",
+            "r9"
+          ],
+          "suffixes": [
+            "abc01",
+            "abc02",
+            "abc03",
+            "abc04"
+          ]
+        },
+        "machine": {
+          "hostname": " WORKSTATION.Example ",
+          "labels": {
+            "kubernetes.io/hostname": "workstation.example",
+            "kubernetes.io/os": "darwin",
+            "kubernetes.io/arch": "arm64",
+            "example.org/role": "test"
+          },
+          "state": "reachable"
+        },
+        "trustDomain": "vectors-040.example"
+      },
+      "expect": {
+        "state": {
+          "started": true
+        },
+        "external_intents": [],
+        "reply": {
+          "started": true
+        },
+        "required_promises": [
+          "FST-001"
+        ],
+        "record_facts": []
+      }
+    },
+    {
+      "input": {
+        "kind": "resolve-project",
+        "file": "fixture"
+      },
+      "expect": {
+        "stateUnchanged": true,
+        "records": [],
+        "external_intents": [],
+        "reply": {
+          "accepted": true,
+          "diagnostics": []
+        },
+        "required_promises": [
+          "PKG-006"
+        ]
+      }
+    },
+    {
+      "input": {
+        "kind": "register-project",
+        "file": "fixture",
+        "evidence": {
+          "time": "2026-11-09T12:00:00Z",
+          "ids": [
+            "00000000-0000-4000-8000-000000000100",
+            "00000000-0000-4000-8000-000000000101",
+            "00000000-0000-4000-8000-000000000102",
+            "00000000-0000-4000-8000-000000000103",
+            "00000000-0000-4000-8000-000000000104",
+            "00000000-0000-4000-8000-000000000105",
+            "00000000-0000-4000-8000-000000000106",
+            "00000000-0000-4000-8000-000000000107",
+            "00000000-0000-4000-8000-000000000108",
+            "00000000-0000-4000-8000-000000000109",
+            "00000000-0000-4000-8000-000000000110",
+            "00000000-0000-4000-8000-000000000111",
+            "00000000-0000-4000-8000-000000000112",
+            "00000000-0000-4000-8000-000000000113",
+            "00000000-0000-4000-8000-000000000114",
+            "00000000-0000-4000-8000-000000000115",
+            "00000000-0000-4000-8000-000000000116",
+            "00000000-0000-4000-8000-000000000117",
+            "00000000-0000-4000-8000-000000000118",
+            "00000000-0000-4000-8000-000000000119",
+            "00000000-0000-4000-8000-000000000120",
+            "00000000-0000-4000-8000-000000000121",
+            "00000000-0000-4000-8000-000000000122",
+            "00000000-0000-4000-8000-000000000123",
+            "00000000-0000-4000-8000-000000000124",
+            "00000000-0000-4000-8000-000000000125",
+            "00000000-0000-4000-8000-000000000126",
+            "00000000-0000-4000-8000-000000000127",
+            "00000000-0000-4000-8000-000000000128",
+            "00000000-0000-4000-8000-000000000129",
+            "00000000-0000-4000-8000-000000000130",
+            "00000000-0000-4000-8000-000000000131",
+            "00000000-0000-4000-8000-000000000132",
+            "00000000-0000-4000-8000-000000000133",
+            "00000000-0000-4000-8000-000000000134",
+            "00000000-0000-4000-8000-000000000135",
+            "00000000-0000-4000-8000-000000000136",
+            "00000000-0000-4000-8000-000000000137",
+            "00000000-0000-4000-8000-000000000138",
+            "00000000-0000-4000-8000-000000000139",
+            "00000000-0000-4000-8000-000000000140",
+            "00000000-0000-4000-8000-000000000141",
+            "00000000-0000-4000-8000-000000000142",
+            "00000000-0000-4000-8000-000000000143",
+            "00000000-0000-4000-8000-000000000144",
+            "00000000-0000-4000-8000-000000000145",
+            "4beb5dc6-103b-52e5-b72f-b5799dbcc710",
+            "456381a3-5776-5ea8-b730-d75fce871300",
+            "6c948b2a-f524-507c-b6cb-3015ad9b8991",
+            "3b5fbd99-7824-5fee-856c-e1d7b35d3f6e",
+            "5296b979-2af8-5fb6-b5a1-c730a4a6e792"
+          ],
+          "revisions": [
+            "reg-0",
+            "reg-1",
+            "reg-2",
+            "reg-3",
+            "reg-4",
+            "reg-5",
+            "reg-6",
+            "reg-7",
+            "reg-8",
+            "reg-9",
+            "reg-10",
+            "reg-11",
+            "reg-12",
+            "reg-13",
+            "reg-14",
+            "reg-15",
+            "reg-16",
+            "reg-17",
+            "reg-18",
+            "reg-19",
+            "r21",
+            "r22"
+          ],
+          "suffixes": [
+            "a0000",
+            "a0001",
+            "a0002",
+            "a0003",
+            "a0004",
+            "a0005"
+          ]
+        },
+        "request": {
+          "sender": "00000000-0000-4000-8000-000000000005",
+          "caller": "00000000-0000-4000-8000-000000000005",
+          "conduit": "00000000-0000-4000-8000-000000000006",
+          "target": "00000000-0000-4000-8000-000000000003",
+          "operation": "@core#register.v1"
+        },
+        "reverse": false
+      },
+      "expect": {
+        "state": {
+          "started": true
+        },
+        "reply": {
+          "accepted": true
+        },
+        "required_promises": [
+          "TPL-116"
+        ],
+        "external_intents": [],
+        "record_facts": []
+      }
+    },
+    {
+      "input": {
+        "kind": "invoke",
+        "evidence": {
+          "time": "2026-11-09T12:30:00Z",
+          "ids": [
+            "00000000-0000-4000-8000-000000010200",
+            "00000000-0000-4000-8000-000000010201",
+            "00000000-0000-4000-8000-000000010202",
+            "00000000-0000-4000-8000-000000010203",
+            "00000000-0000-4000-8000-000000010204",
+            "00000000-0000-4000-8000-000000010205"
+          ],
+          "revisions": [
+            "replacement-r1",
+            "replacement-r1",
+            "replacement-r1",
+            "replacement-r1"
+          ],
+          "suffixes": [
+            "r0001",
+            "r0002"
+          ]
+        },
+        "request": {
+          "identity": {
+            "kind": "object",
+            "id": "00000000-0000-4000-8000-000000000005"
+          },
+          "tool": "access.open.v1",
+          "arguments": {
+            "conduit": "root-workspace"
+          }
+        }
+      },
+      "expect": {
+        "reply": {
+          "_meta": {
+            "io.github.shrav-k.conduit/outcome": "succeeded"
+          }
+        },
+        "external_intents": []
+      }
+    },
+    {
+      "input": {
+        "kind": "invoke",
+        "evidence": {
+          "time": "2026-11-09T12:30:00Z",
+          "ids": [
+            "00000000-0000-4000-8000-000000010400",
+            "00000000-0000-4000-8000-000000010401",
+            "00000000-0000-4000-8000-000000010402",
+            "00000000-0000-4000-8000-000000010403",
+            "00000000-0000-4000-8000-000000010404",
+            "00000000-0000-4000-8000-000000010405"
+          ],
+          "revisions": [
+            "replacement-r1",
+            "replacement-r1",
+            "replacement-r1",
+            "replacement-r1"
+          ],
+          "suffixes": [
+            "r0001",
+            "r0002"
+          ]
+        },
+        "request": {
+          "identity": {
+            "kind": "object",
+            "id": "00000000-0000-4000-8000-000000000005"
+          },
+          "tool": "management.set-up.v1",
+          "arguments": {
+            "object": {
+              "kind": "Pool",
+              "name": "workspace"
+            }
+          }
+        }
+      },
+      "expect": {
+        "reply": {
+          "_meta": {
+            "io.github.shrav-k.conduit/outcome": "succeeded"
+          }
+        },
+        "external_intents": []
+      }
+    },
+    {
+      "input": {
+        "kind": "invoke",
+        "evidence": {
+          "time": "2026-11-09T12:30:00Z",
+          "ids": [
+            "00000000-0000-4000-8000-000000010600",
+            "00000000-0000-4000-8000-000000010601",
+            "00000000-0000-4000-8000-000000010602"
+          ],
+          "revisions": [
+            "replacement-r1",
+            "replacement-r1",
+            "replacement-r1",
+            "replacement-r1"
+          ],
+          "suffixes": [
+            "r0001",
+            "r0002"
+          ]
+        },
+        "request": {
+          "identity": {
+            "kind": "object",
+            "id": "00000000-0000-4000-8000-000000000005"
+          },
+          "tool": "root-workspace.set-up.v1",
+          "arguments": {
+            "object": {
+              "kind": "Resource",
+              "name": "shared"
+            }
+          }
+        },
+        "key": "setup-shared-10400"
+      },
+      "expect": {
+        "reply": {
+          "pending": true
+        }
+      },
+      "capture": {
+        "shared": "/reply/invocation"
+      }
+    },
+    {
+      "input": {
+        "kind": "setup-report",
+        "evidence": {
+          "time": "2026-11-09T12:30:00Z",
+          "ids": [
+            "00000000-0000-4000-8000-000000010800"
+          ],
+          "revisions": [
+            "replacement-r1",
+            "replacement-r1",
+            "replacement-r1",
+            "replacement-r1"
+          ],
+          "suffixes": [
+            "r0001",
+            "r0002"
+          ]
+        },
+        "invocation": "$shared",
+        "report": {
+          "kind": "inspect-run",
+          "state": "stopped"
+        }
+      },
+      "expect": {
+        "reply": {
+          "pending": true
+        },
+        "external_intents": [
+          {
+            "kind": "builtin-runner"
+          }
+        ]
+      }
+    },
+    {
+      "input": {
+        "kind": "setup-report",
+        "evidence": {
+          "time": "2026-11-09T12:30:00Z",
+          "ids": [
+            "00000000-0000-4000-8000-000000011000",
+            "00000000-0000-4000-8000-000000011001",
+            "00000000-0000-4000-8000-000000011002",
+            "00000000-0000-4000-8000-000000011003"
+          ],
+          "revisions": [
+            "replacement-r1",
+            "replacement-r1",
+            "replacement-r1",
+            "replacement-r1"
+          ],
+          "suffixes": [
+            "r0001",
+            "r0002"
+          ]
+        },
+        "invocation": "$shared",
+        "report": {
+          "kind": "run",
+          "outcome": "succeeded"
+        }
+      },
+      "expect": {
+        "reply": {
+          "_meta": {
+            "io.github.shrav-k.conduit/outcome": "succeeded"
+          }
+        },
+        "external_intents": []
+      }
+    },
+    {
+      "input": {
+        "kind": "invoke",
+        "evidence": {
+          "time": "2026-11-09T12:30:00Z",
+          "ids": [
+            "00000000-0000-4000-8000-000000011200",
+            "00000000-0000-4000-8000-000000011201",
+            "00000000-0000-4000-8000-000000011202"
+          ],
+          "revisions": [
+            "replacement-r1",
+            "replacement-r1",
+            "replacement-r1",
+            "replacement-r1"
+          ],
+          "suffixes": [
+            "r0001",
+            "r0002"
+          ]
+        },
+        "request": {
+          "identity": {
+            "kind": "object",
+            "id": "00000000-0000-4000-8000-000000000005"
+          },
+          "tool": "root-workspace.set-up.v1",
+          "arguments": {
+            "object": {
+              "kind": "Resource",
+              "name": "history"
+            }
+          }
+        },
+        "key": "setup-history-11000"
+      },
+      "expect": {
+        "reply": {
+          "pending": true
+        }
+      },
+      "capture": {
+        "history": "/reply/invocation"
+      }
+    },
+    {
+      "input": {
+        "kind": "setup-report",
+        "evidence": {
+          "time": "2026-11-09T12:30:00Z",
+          "ids": [
+            "00000000-0000-4000-8000-000000011400"
+          ],
+          "revisions": [
+            "replacement-r1",
+            "replacement-r1",
+            "replacement-r1",
+            "replacement-r1"
+          ],
+          "suffixes": [
+            "r0001",
+            "r0002"
+          ]
+        },
+        "invocation": "$history",
+        "report": {
+          "kind": "inspect-run",
+          "state": "stopped"
+        }
+      },
+      "expect": {
+        "reply": {
+          "pending": true
+        },
+        "external_intents": [
+          {
+            "kind": "builtin-runner"
+          }
+        ]
+      }
+    },
+    {
+      "input": {
+        "kind": "setup-report",
+        "evidence": {
+          "time": "2026-11-09T12:30:00Z",
+          "ids": [
+            "00000000-0000-4000-8000-000000011600",
+            "00000000-0000-4000-8000-000000011601",
+            "00000000-0000-4000-8000-000000011602",
+            "00000000-0000-4000-8000-000000011603"
+          ],
+          "revisions": [
+            "replacement-r1",
+            "replacement-r1",
+            "replacement-r1",
+            "replacement-r1"
+          ],
+          "suffixes": [
+            "r0001",
+            "r0002"
+          ]
+        },
+        "invocation": "$history",
+        "report": {
+          "kind": "run",
+          "outcome": "succeeded"
+        }
+      },
+      "expect": {
+        "reply": {
+          "_meta": {
+            "io.github.shrav-k.conduit/outcome": "succeeded"
+          }
+        },
+        "external_intents": []
+      }
+    },
+    {
+      "input": {
+        "kind": "invoke",
+        "evidence": {
+          "time": "2026-11-09T12:30:00Z",
+          "ids": [
+            "00000000-0000-4000-8000-000000011800",
+            "00000000-0000-4000-8000-000000011801",
+            "00000000-0000-4000-8000-000000011802",
+            "00000000-0000-4000-8000-000000011803",
+            "00000000-0000-4000-8000-000000011804",
+            "00000000-0000-4000-8000-000000011805",
+            "00000000-0000-4000-8000-000000011806",
+            "00000000-0000-4000-8000-000000011807",
+            "00000000-0000-4000-8000-000000011808",
+            "00000000-0000-4000-8000-000000011809",
+            "00000000-0000-4000-8000-000000011810",
+            "00000000-0000-4000-8000-000000011811",
+            "00000000-0000-4000-8000-000000011812",
+            "00000000-0000-4000-8000-000000011813",
+            "00000000-0000-4000-8000-000000011814",
+            "00000000-0000-4000-8000-000000011815",
+            "00000000-0000-4000-8000-000000011816",
+            "00000000-0000-4000-8000-000000011817"
+          ],
+          "revisions": [
+            "replacement-r1",
+            "replacement-r1",
+            "replacement-r1",
+            "replacement-r1"
+          ],
+          "suffixes": [
+            "r0001",
+            "r0002"
+          ]
+        },
+        "request": {
+          "identity": {
+            "kind": "object",
+            "id": "00000000-0000-4000-8000-000000000005"
+          },
+          "tool": "s1.set-up.v1",
+          "arguments": {
+            "object": {
+              "kind": "Agent",
+              "name": "agent-a"
+            }
+          }
+        },
+        "key": "setup-agent-a-11600"
+      },
+      "expect": {
+        "reply": {
+          "_meta": {
+            "io.github.shrav-k.conduit/outcome": "succeeded"
+          }
+        },
+        "external_intents": []
+      }
+    },
+    {
+      "input": {
+        "kind": "invoke",
+        "evidence": {
+          "time": "2026-11-09T12:30:00Z",
+          "ids": [
+            "00000000-0000-4000-8000-000000012000",
+            "00000000-0000-4000-8000-000000012001",
+            "00000000-0000-4000-8000-000000012002",
+            "00000000-0000-4000-8000-000000012003",
+            "00000000-0000-4000-8000-000000012004",
+            "00000000-0000-4000-8000-000000012005",
+            "00000000-0000-4000-8000-000000012006",
+            "00000000-0000-4000-8000-000000012007",
+            "00000000-0000-4000-8000-000000012008",
+            "00000000-0000-4000-8000-000000012009",
+            "00000000-0000-4000-8000-000000012010",
+            "00000000-0000-4000-8000-000000012011",
+            "00000000-0000-4000-8000-000000012012",
+            "00000000-0000-4000-8000-000000012013",
+            "00000000-0000-4000-8000-000000012014",
+            "00000000-0000-4000-8000-000000012015",
+            "00000000-0000-4000-8000-000000012016",
+            "00000000-0000-4000-8000-000000012017"
+          ],
+          "revisions": [
+            "replacement-r1",
+            "replacement-r1",
+            "replacement-r1",
+            "replacement-r1"
+          ],
+          "suffixes": [
+            "r0001",
+            "r0002"
+          ]
+        },
+        "request": {
+          "identity": {
+            "kind": "object",
+            "id": "00000000-0000-4000-8000-000000000005"
+          },
+          "tool": "s1.set-up.v1",
+          "arguments": {
+            "object": {
+              "kind": "Agent",
+              "name": "agent-b"
+            }
+          }
+        },
+        "key": "setup-agent-b-11800"
+      },
+      "expect": {
+        "reply": {
+          "_meta": {
+            "io.github.shrav-k.conduit/outcome": "succeeded"
+          }
+        },
+        "external_intents": []
+      }
+    },
+    {
+      "input": {
+        "kind": "invoke",
+        "evidence": {
+          "time": "2026-11-09T12:31:01Z",
+          "ids": [
+            "01900000-0000-4000-8000-000000090100",
+            "01900000-0000-4000-8000-000000090101",
+            "01900000-0000-4000-8000-000000090102",
+            "01900000-0000-4000-8000-000000090103"
+          ]
+        },
+        "request": {
+          "identity": {
+            "kind": "object",
+            "id": "00000000-0000-4000-8000-000000000112"
+          },
+          "tool": "project.file.read.v1",
+          "arguments": {
+            "path": "hello.txt"
+          }
+        }
+      },
+      "capture": {
+        "readCapability": "/reply/invocation"
+      },
+      "expect": {
+        "reply": {
+          "pending": true
+        },
+        "external_intents": [
+          {
+            "kind": "dispatch",
+            "attempt": 1,
+            "call": {
+              "params": {
+                "name": "read_text_file"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "input": {
+        "kind": "complete",
+        "evidence": {
+          "time": "2026-11-09T12:31:02Z",
+          "ids": [
+            "01900000-0000-4000-8000-000000090200",
+            "01900000-0000-4000-8000-000000090201"
+          ]
+        },
+        "invocation": "$readCapability",
+        "attempt": 1,
+        "completion": {
+          "kind": "protocol-error",
+          "code": -32021,
+          "data": {
+            "requiredCapabilities": {
+              "sampling": {}
+            }
+          }
+        }
+      },
+      "expect": {
+        "reply": {
+          "isError": true,
+          "_meta": {
+            "io.github.shrav-k.conduit/invocation": "$readCapability",
+            "io.github.shrav-k.conduit/outcome": "failed"
+          },
+          "structuredContent": {
+            "diagnostics": [
+              {
+                "ruleId": "IFC-010",
+                "level": "error",
+                "message": {
+                  "text": "example.org/s1/filesystem#file.read.v1 for tool project.file.read.v1 ended failed under IFC-010: The plain implementation required the undeclared sampling capability. This read declares no effect, is not a control and starts no model work."
+                }
+              }
+            ]
+          },
+          "content": [
+            {
+              "type": "text"
+            }
+          ]
+        },
+        "external_intents": [],
+        "record_facts": [
+          {
+            "type": "invocation-ended",
+            "data": {
+              "invocation": "$readCapability",
+              "outcome": "failed",
+              "caller": "00000000-0000-4000-8000-000000000112"
+            }
+          }
+        ],
+        "absent": [
+          "/reply/_meta/io.github.shrav-k.conduit~1reason"
+        ]
+      }
+    }
+  ]
+}

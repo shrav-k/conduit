@@ -8,7 +8,10 @@
     "ACC-056",
     "IFC-050",
     "IFC-012",
-    "ACC-001"
+    "ACC-001",
+    "IFC-013",
+    "IFC-028",
+    "IFC-038"
   ],
   "title": "An Agent's refusal is tier 1",
   "profile": "first-build",
@@ -2768,7 +2771,245 @@
               ]
             }
           }
+        },
+        "absent": [
+          "/reply/error/data/diagnostics/0/properties/refusal/target",
+          "/reply/error/data/diagnostics/0/properties/refusal/exists",
+          "/reply/error/data/diagnostics/0/properties/refusal/conduits",
+          "/reply/result"
+        ]
+      }
+    },
+    {
+      "input": {
+        "kind": "list-tools",
+        "identity": {
+          "kind": "object",
+          "id": "00000000-0000-4000-8000-000000000109"
         }
+      },
+      "expect": {
+        "reply": {
+          "cacheScope": "private",
+          "tools": [
+            {
+              "name": "history.directory.list.v1"
+            },
+            {
+              "name": "history.file.read.v1"
+            },
+            {
+              "name": "history.file.write.v1"
+            },
+            {
+              "name": "project.directory.list.v1"
+            },
+            {
+              "name": "project.file.read.v1"
+            }
+          ],
+          "capabilities": {
+            "tools": {
+              "listChanged": true
+            }
+          }
+        },
+        "external_intents": []
+      }
+    },
+    {
+      "input": {
+        "kind": "invoke",
+        "evidence": {
+          "time": "2026-11-09T12:31:01Z",
+          "ids": [
+            "01900000-0000-4000-8000-000000090100",
+            "01900000-0000-4000-8000-000000090101"
+          ]
+        },
+        "request": {
+          "identity": {
+            "kind": "object",
+            "id": "00000000-0000-4000-8000-000000000109"
+          },
+          "tool": "project.file.read.v1",
+          "arguments": {
+            "path": "hello.txt"
+          },
+          "serving": "$aSetup"
+        }
+      },
+      "expect": {
+        "reply": {
+          "isError": true,
+          "_meta": {
+            "io.github.shrav-k.conduit/reason": "refused"
+          },
+          "structuredContent": {
+            "diagnostics": [
+              {
+                "level": "error",
+                "ruleId": "IFC-028",
+                "properties": {
+                  "refusal": {
+                    "tier": 1
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "absent": [
+          "/reply/_meta/io.github.shrav-k.conduit~1outcome",
+          "/reply/structuredContent/diagnostics/0/properties/refusal/target",
+          "/reply/structuredContent/diagnostics/0/properties/refusal/exists",
+          "/reply/structuredContent/diagnostics/0/properties/refusal/conduits"
+        ],
+        "external_intents": [],
+        "record_facts": [
+          {
+            "type": "request-ended",
+            "data": {
+              "reason": "refused",
+              "ruleId": "IFC-028",
+              "refusalTier": 1
+            }
+          }
+        ]
+      }
+    },
+    {
+      "input": {
+        "kind": "invoke",
+        "evidence": {
+          "time": "2026-11-09T12:31:02Z",
+          "ids": [
+            "01900000-0000-4000-8000-000000090200",
+            "01900000-0000-4000-8000-000000090201",
+            "01900000-0000-4000-8000-000000090202",
+            "01900000-0000-4000-8000-000000090203",
+            "01900000-0000-4000-8000-000000090204",
+            "01900000-0000-4000-8000-000000090205",
+            "01900000-0000-4000-8000-000000090206",
+            "01900000-0000-4000-8000-000000090207",
+            "01900000-0000-4000-8000-000000090208"
+          ]
+        },
+        "request": {
+          "identity": {
+            "kind": "object",
+            "id": "00000000-0000-4000-8000-000000000005"
+          },
+          "tool": "access.close.v1",
+          "arguments": {
+            "conduit": "directory-read-a0001"
+          }
+        }
+      },
+      "expect": {
+        "reply": {
+          "isError": false,
+          "_meta": {
+            "io.github.shrav-k.conduit/outcome": "succeeded"
+          }
+        },
+        "external_intents": []
+      }
+    },
+    {
+      "input": {
+        "kind": "list-tools",
+        "identity": {
+          "kind": "object",
+          "id": "00000000-0000-4000-8000-000000000109"
+        }
+      },
+      "expect": {
+        "reply": {
+          "cacheScope": "private",
+          "tools": [
+            {
+              "name": "history.directory.list.v1"
+            },
+            {
+              "name": "history.file.read.v1"
+            },
+            {
+              "name": "history.file.write.v1"
+            }
+          ],
+          "capabilities": {
+            "tools": {
+              "listChanged": true
+            }
+          }
+        },
+        "external_intents": []
+      }
+    },
+    {
+      "input": {
+        "kind": "invoke",
+        "evidence": {
+          "time": "2026-11-09T12:31:03Z",
+          "ids": [
+            "01900000-0000-4000-8000-000000090300",
+            "01900000-0000-4000-8000-000000090301"
+          ]
+        },
+        "request": {
+          "identity": {
+            "kind": "object",
+            "id": "00000000-0000-4000-8000-000000000109"
+          },
+          "tool": "project.file.read.v1",
+          "arguments": {
+            "path": "hello.txt"
+          }
+        }
+      },
+      "expect": {
+        "external_intents": [],
+        "record_facts": [
+          {
+            "type": "request-ended",
+            "data": {
+              "reason": "refused",
+              "ruleId": "ACC-001",
+              "refusalTier": 1
+            }
+          }
+        ],
+        "reply": {
+          "error": {
+            "code": -32602,
+            "data": {
+              "io.github.shrav-k.conduit/reason": "refused",
+              "diagnostics": [
+                {
+                  "ruleId": "ACC-001",
+                  "level": "error",
+                  "properties": {
+                    "refusal": {
+                      "tier": 1,
+                      "operation": "project.file.read.v1",
+                      "named": {
+                        "tool": "project.file.read.v1"
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        },
+        "absent": [
+          "/reply/error/data/diagnostics/0/properties/refusal/target",
+          "/reply/error/data/diagnostics/0/properties/refusal/exists",
+          "/reply/error/data/diagnostics/0/properties/refusal/conduits",
+          "/reply/result",
+          "/reply/error/data/diagnostics/0/properties/refusal/named/conduit"
+        ]
       }
     }
   ]

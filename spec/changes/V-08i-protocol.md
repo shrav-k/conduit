@@ -1,0 +1,3 @@
+- Changed: the implementation protocol states how each call negotiates an MCP revision, carries restrictions and handles errors and retries (owner, 2026-12-13).
+- Changed: the specification distinguishes the implementation protocol, between the controller, package implementations and the Agents and Resources that call it, from the client API (owner, 2026-12-14).
+- Changed: a refusal names its deciding rule and gives a safe next step within the caller's disclosure tier when one exists (D-06, reading).

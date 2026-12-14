@@ -86,11 +86,6 @@
       "reason": "Its cases were retired by V-03a: requests-keyed-hook-dispatch, requests-repeat-failed-earlier-answered, requests-repeat-failed-earlier-unanswered, requests-sign-in-hook-part. Add a case for keyed request and hook metadata, including keyed hooks on plain items."
     },
     {
-      "id": "IFC-007",
-      "kind": "uncased",
-      "reason": "Its cases were retired by V-03a: requests-attributed-plain-call, requests-keyed-hook-dispatch, requests-sign-in-login-plain-hook, requests-sign-in-plain-hook-part, s1-whole. Add a case for plain calls without Conduit metadata, apart from keyed hooks."
-    },
-    {
       "id": "IFC-008",
       "kind": "uncased",
       "reason": "Its cases were retired by V-03a: requests-aware-capability-extension, requests-aware-capability-undeclared. Add a case for an unsupported extension revision rejected before any effect."
@@ -99,11 +94,6 @@
       "id": "IFC-009",
       "kind": "uncased",
       "reason": "Its cases were retired by V-03a: requests-keyed-hook-dispatch, requests-metadata-failed-reason-array, requests-metadata-failed-reason-null, requests-metadata-failed-reason-number, requests-metadata-failed-reason-object, requests-metadata-outcome-null, requests-metadata-outcome-number, requests-metadata-succeeded-reason-array, requests-metadata-succeeded-reason-null, requests-metadata-succeeded-reason-number, requests-metadata-succeeded-reason-object. Add a case for valid and malformed outcome and reason metadata on keyed results."
-    },
-    {
-      "id": "IFC-013",
-      "kind": "uncased",
-      "reason": "Its cases were retired by V-03a: access-current-tools, s1-whole, setup-close. Add a case for a consumer listing tools immediately after close."
     },
     {
       "id": "IFC-016",
@@ -136,14 +126,9 @@
       "reason": "Its cases were retired by V-03a: setup-review-hook-refused, setup-review-hook-refused-no-effect, setup-review-hook-unavailable, setup-review-hook-unavailable-no-effect. Add a case for a filter that forbids the call or cannot be applied."
     },
     {
-      "id": "IFC-027",
-      "kind": "uncased",
-      "reason": "Its cases were retired by V-03a: setup-review-hook-refused, setup-review-hook-refused-no-effect, setup-review-hook-unavailable, setup-review-hook-unavailable-no-effect. Add a case for a result with a refusal or unavailability reason and no outcome."
-    },
-    {
       "id": "IFC-028",
-      "kind": "uncased",
-      "reason": "Its cases were retired by V-03a: access-s1-plain-filter, requests-identity-scope, root-consumer-onward, root-consumer-register-onward-invalid. Add a case for a serving invocation that ended or went to a different sender."
+      "kind": "ahead-of-build",
+      "reason": "Its cases were retired by V-03a: access-s1-plain-filter, requests-identity-scope, root-consumer-onward, root-consumer-register-onward-invalid. The explain cases reject a non-serving sender and an ended invocation. Recheck the permitted LGN-006 waiter whose parent ends before dispatch. Expect unavailable without a second access decision, then refused on a new request."
     },
     {
       "id": "IFC-029",
@@ -171,19 +156,9 @@
       "reason": "The role discovers each Instance and provider launch separately. Exercise replacement, refusal before a keyed call without the extension, and the plain-call exception."
     },
     {
-      "id": "IFC-038",
-      "kind": "uncased",
-      "reason": "Its cases were retired by V-03a: access-current-tools, change-t4. Add a case for private tool lists, discovery and change notifications on each subscribed stream."
-    },
-    {
       "id": "IFC-045",
       "kind": "uncased",
       "reason": "Request and hook metadata restrict URL elicitation by Type. Provider calls declare only the extension. Check those paths together with plain calls."
-    },
-    {
-      "id": "IFC-046",
-      "kind": "uncased",
-      "reason": "Its cases were retired by V-03a: requests-aware-headers-no-repair, requests-effectful-plain-headers, requests-plain-model-work, requests-read-capability-error, requests-read-input-required, requests-read-invalid-parameters, requests-read-is-error, requests-read-missing, requests-read-parameter-headers, requests-read-success, requests-read-unknown-result-type, requests-repair-read-success, requests-unsafe-write-headers, requests-write-capability-error, requests-write-input-required, requests-write-invalid-parameters, requests-write-is-error, requests-write-missing, requests-write-parameter-headers, requests-write-success, requests-write-unknown-result-type. Add a case for one eligible retry after header or revision repair and no retry for effects."
     },
     {
       "id": "IFC-047",

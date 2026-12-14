@@ -107,19 +107,5 @@ capitals, in small letters or in both.
 A schema of an existing Model Context Protocol server, one that was not written for this
 specification, keeps the rules of its own dialect (SCH-014).
 
-Nor does the profile, or CTR-012, govern the schemas of a tool that the controller presents: they
-are the controller's, made for the wire from the contract's own, and the controller checks requests and
-results against the contract (IFC-033). They can be read with no package at hand. Each holds,
-under the `$defs` of its root, one copy of each Schema contract that the contract's schemas
-reach, directly or through other contracts, keyed by the contract's qualified reference with `@`
-and the version of the package or project that holds it after the address, where that package or
-project states one, so that no two packages, and no two versions of one, share a key. Every
-`$ref` in it is a JSON Pointer within it: one that named a contract points to that contract's
-copy, and one that pointed into a schema points to the same place in the copy, with `~` and `/`
-escaped as RFC 6901 escapes a reference token and `#` written `%23`, as a URI fragment needs.
-The keywords written beside a `$ref` are kept, and a contract that refers to itself refers to
-its own copy. A contract whose schema holds no `$ref` may be written in the place of a reference
-to it beside which no keyword is written, instead of being copied. This follows the bundling of
-JSON Schema 2020-12, section 9.3, except that a copy carries no `$id` and its pointers are
-rewritten in its place. For a control, an input that the target's template narrows has the
-schema `allOf` of the contract's and the template's (TPL-010, IFC-033).
+Neither this profile nor CTR-012 governs the schemas of a tool the controller presents.
+[IFC-033](interface/implementation.yaml) defines those schemas and their bundles.

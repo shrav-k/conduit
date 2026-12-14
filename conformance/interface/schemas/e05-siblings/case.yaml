@@ -26,7 +26,23 @@
       "expect": {
         "reply": {
           "tool": {
-            "name": "use.test.v1"
+            "name": "use.test.v1",
+            "inputSchema": {
+              "properties": {
+                "path": {
+                  "$ref": "#/$defs/example.org~1e05~1main@1.0.0%23path.v1",
+                  "minLength": 2
+                }
+              }
+            },
+            "outputSchema": {
+              "properties": {
+                "path": {
+                  "$ref": "#/$defs/example.org~1e05~1main@1.0.0%23path.v1",
+                  "minLength": 2
+                }
+              }
+            }
           }
         },
         "required_promises": [

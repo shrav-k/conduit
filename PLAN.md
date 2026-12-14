@@ -268,7 +268,7 @@ day for V-38, then scale and round up. Team accounts may shorten that time.
   order's pull request and checked at the reads. A real behavior difference, scope outside the
   order, or direction still stops the builder ("Builders fix mechanical gaps", owner, 2026-12-13).
 
-**State (12-14, through #699).** V-01 merged (#670, `a6bd8f79`); V-28 merged (#672,
+**State (12-14, through #700).** V-01 merged (#670, `a6bd8f79`); V-28 merged (#672,
 `76de9ef7`); V-02 merged (#673, `1de6b9ba`); V-11s-a merged (#671, `42f4c371`); V-11 merged
 (#676, `fdfa9bb4`); V-03a merged (#677, `844714f7`); V-04 merged (#675, `ec4ce76f`);
 V-03t merged (#678, `26ac7344`); V-05 merged (#679, `4a18131c`); V-12 merged (#680, `1696f1b6`);
@@ -277,7 +277,8 @@ V-12r merged (#687). V-28c merged (#689). V-06 merged (#690).
 V-20a merged (#691) with support for the tested stable Codex 0.177.x range.
 V-13 merged (#692). V-25 merged (#693). Plan sync 4 (item 209) merged (#694).
 V-16b (item 212) merged (#695). V-13r Part 1 (item 230) merged (#696).
-V-13b Part A merged (#698). V-13rc merged (#699). V-14 cut A and V-21 are in progress.
+V-13b Part A merged (#698). V-13rc merged (#699). V-08i merged (#700).
+V-14 cut A and V-21 are in progress.
 V-21's S7 waits for a Docker window (item 238). V-22a has a written brief.
 
 ### Before the switch
@@ -320,7 +321,7 @@ inspection per restriction. Only the remaining multi-sender proof goes on to V-1
 | V-08t | Spec, V-08b cut B. Long tasks and handoff including new input, the authorized inbox, protected sign-in codes and secrets, filtered status, records and exports, and V-18f's journal and stream contract covering coordinator and Agent turns (items 231, 232, 241 and 250, owner, 2026-12-14) | Codex | L (1.5) | V-06, V-07. Draft alongside A, merge after V-08b | not started |
 | V-08p | Spec, V-08b cut C. Proposals, signed approval of a whole bundle, invitations, grants and expiry, eligible targets and the peer boundary (items 227, 235 to 237, 239 and 243, owner, 2026-12-14) | Codex | L (1.5) | V-06, V-07. Draft alongside A, merge after V-08b | not started |
 | V-08f | Spec, V-08b cut D. Fleet rights, signed roles, Hook as the eighth family, assignment bounds, budgets, causes, questions and resuming work (items 227, 231, 234, 239 and 240, owner, 2026-12-14). Hook execution follows the switch | Codex | M (1) | V-08t, V-08p | not started |
-| V-08i | Spec, V-08b cut E. Compress the remaining implementation protocol, preserving negotiation and failure rules (items 118, 231 and 252) | Codex | L (1.5) | V-08a, V-06. Independent of A to D | not started |
+| V-08i | Spec, V-08b cut E. Compress the remaining implementation protocol, preserving negotiation and failure rules (items 118, 231 and 252) | Codex | L (1.5) | V-08a, V-06. Independent of A to D | merged (#700) |
 | V-11 | The workspace trimmed: `conduitd.yaml` (`role`, `identity`, `storeDirectory`, `secretsDirectory`); `conduitd controller init` on a new store, generating the trust domain (at least 128 random bits, kept in the store; `--trust-domain` dropped); the store behind a small interface; the new store marker and epoch; `conduitd run` | Codex | XL (2.5) | V-02 | merged (#676) |
 | V-11s-a | The SQLite crate, on its own. **Beside** | Codex | L (2.0) | —; merges after V-02 | merged (#671) |
 | V-11s-b | SQLite wired in; one suite on both stores; the default at the switch only if merged by its cut-off (section 1). **Beside** | Claude | M | V-11, V-11s-a | merged (#686) |

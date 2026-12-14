@@ -7,7 +7,8 @@
   "promises": [
     "IFC-050",
     "IFC-010",
-    "IFC-025"
+    "IFC-025",
+    "IFC-028"
   ],
   "title": "An outcome the controller decides names its deciding rule",
   "profile": "first-build",
@@ -2822,7 +2823,20 @@
             ]
           }
         },
-        "external_intents": []
+        "external_intents": [],
+        "record_facts": [
+          {
+            "type": "invocation-ended",
+            "data": {
+              "invocation": "$call6",
+              "outcome": "unknown",
+              "caller": "00000000-0000-4000-8000-000000000112"
+            }
+          }
+        ],
+        "absent": [
+          "/reply/_meta/io.github.shrav-k.conduit~1reason"
+        ]
       }
     },
     {
@@ -2929,7 +2943,12 @@
                 "type": "text",
                 "text": "write failed"
               }
-            ]
+            ],
+            "_meta": {
+              "io.github.shrav-k.conduit/caller": "other",
+              "io.github.shrav-k.conduit/invocation": "$call6",
+              "io.github.shrav-k.conduit/outcome": "succeeded"
+            }
           }
         }
       },
@@ -2958,7 +2977,268 @@
             ]
           }
         },
-        "external_intents": []
+        "external_intents": [],
+        "record_facts": [
+          {
+            "type": "invocation-ended",
+            "data": {
+              "invocation": "$call8",
+              "outcome": "unknown",
+              "caller": "00000000-0000-4000-8000-000000000112"
+            }
+          }
+        ],
+        "absent": [
+          "/reply/_meta/io.github.shrav-k.conduit~1reason"
+        ]
+      }
+    },
+    {
+      "input": {
+        "kind": "invoke",
+        "evidence": {
+          "time": "2026-11-09T12:31:01Z",
+          "ids": [
+            "01900000-0000-4000-8000-000000090100",
+            "01900000-0000-4000-8000-000000090101",
+            "01900000-0000-4000-8000-000000090102",
+            "01900000-0000-4000-8000-000000090103"
+          ]
+        },
+        "request": {
+          "identity": {
+            "kind": "object",
+            "id": "00000000-0000-4000-8000-000000000112"
+          },
+          "tool": "project.file.read.v1",
+          "arguments": {
+            "path": "hello.txt"
+          }
+        }
+      },
+      "capture": {
+        "readCapability": "/reply/invocation"
+      },
+      "expect": {
+        "reply": {
+          "pending": true
+        },
+        "external_intents": [
+          {
+            "kind": "dispatch",
+            "attempt": 1,
+            "call": {
+              "params": {
+                "name": "read_text_file"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "input": {
+        "kind": "invoke",
+        "evidence": {
+          "time": "2026-11-09T12:31:01Z",
+          "ids": [
+            "01900000-0000-4000-8000-000000098801",
+            "01900000-0000-4000-8000-000000098802"
+          ]
+        },
+        "request": {
+          "identity": {
+            "kind": "object",
+            "id": "00000000-0000-4000-8000-000000000109"
+          },
+          "tool": "project.file.read.v1",
+          "arguments": {
+            "path": "hello.txt"
+          },
+          "serving": "$readCapability"
+        }
+      },
+      "expect": {
+        "reply": {
+          "isError": true,
+          "_meta": {
+            "io.github.shrav-k.conduit/reason": "refused"
+          },
+          "structuredContent": {
+            "diagnostics": [
+              {
+                "level": "error",
+                "ruleId": "IFC-028",
+                "properties": {
+                  "refusal": {
+                    "tier": 1
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "absent": [
+          "/reply/_meta/io.github.shrav-k.conduit~1outcome",
+          "/reply/structuredContent/diagnostics/0/properties/refusal/target",
+          "/reply/structuredContent/diagnostics/0/properties/refusal/exists",
+          "/reply/structuredContent/diagnostics/0/properties/refusal/conduits"
+        ],
+        "external_intents": [],
+        "record_facts": [
+          {
+            "type": "request-ended",
+            "data": {
+              "reason": "refused",
+              "ruleId": "IFC-028",
+              "refusalTier": 1
+            }
+          }
+        ]
+      }
+    },
+    {
+      "input": {
+        "kind": "complete",
+        "evidence": {
+          "time": "2026-11-09T12:31:02Z",
+          "ids": [
+            "01900000-0000-4000-8000-000000090200",
+            "01900000-0000-4000-8000-000000090201"
+          ]
+        },
+        "invocation": "$readCapability",
+        "attempt": 1,
+        "completion": {
+          "kind": "protocol-error",
+          "code": -32021,
+          "data": {
+            "requiredCapabilities": {
+              "sampling": {}
+            }
+          }
+        }
+      },
+      "expect": {
+        "reply": {
+          "isError": true,
+          "_meta": {
+            "io.github.shrav-k.conduit/invocation": "$readCapability",
+            "io.github.shrav-k.conduit/outcome": "failed"
+          }
+        },
+        "external_intents": [],
+        "record_facts": [
+          {
+            "type": "invocation-ended",
+            "data": {
+              "invocation": "$readCapability",
+              "outcome": "failed",
+              "caller": "00000000-0000-4000-8000-000000000112"
+            }
+          }
+        ],
+        "absent": [
+          "/reply/_meta/io.github.shrav-k.conduit~1reason"
+        ]
+      }
+    },
+    {
+      "input": {
+        "kind": "invoke",
+        "evidence": {
+          "time": "2026-11-09T12:31:03Z",
+          "ids": [
+            "01900000-0000-4000-8000-000000090300",
+            "01900000-0000-4000-8000-000000090301",
+            "01900000-0000-4000-8000-000000090302",
+            "01900000-0000-4000-8000-000000090303"
+          ]
+        },
+        "request": {
+          "identity": {
+            "kind": "object",
+            "id": "00000000-0000-4000-8000-000000000112"
+          },
+          "tool": "project.file.write.v1",
+          "arguments": {
+            "path": "hello.txt",
+            "content": "update"
+          }
+        }
+      },
+      "capture": {
+        "writeCapability": "/reply/invocation"
+      },
+      "expect": {
+        "reply": {
+          "pending": true
+        },
+        "external_intents": [
+          {
+            "kind": "dispatch",
+            "attempt": 1,
+            "call": {
+              "params": {
+                "name": "write_file"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "input": {
+        "kind": "complete",
+        "evidence": {
+          "time": "2026-11-09T12:31:04Z",
+          "ids": [
+            "01900000-0000-4000-8000-000000090400",
+            "01900000-0000-4000-8000-000000090401"
+          ]
+        },
+        "invocation": "$writeCapability",
+        "attempt": 1,
+        "completion": {
+          "kind": "protocol-error",
+          "code": -32021,
+          "data": {
+            "requiredCapabilities": {
+              "sampling": {}
+            }
+          }
+        }
+      },
+      "expect": {
+        "reply": {
+          "isError": true,
+          "_meta": {
+            "io.github.shrav-k.conduit/invocation": "$writeCapability",
+            "io.github.shrav-k.conduit/outcome": "unknown"
+          },
+          "structuredContent": {
+            "diagnostics": [
+              {
+                "level": "error",
+                "ruleId": "IFC-010"
+              }
+            ]
+          }
+        },
+        "external_intents": [],
+        "record_facts": [
+          {
+            "type": "invocation-ended",
+            "data": {
+              "invocation": "$writeCapability",
+              "outcome": "unknown",
+              "caller": "00000000-0000-4000-8000-000000000112"
+            }
+          }
+        ],
+        "absent": [
+          "/reply/_meta/io.github.shrav-k.conduit~1reason"
+        ]
       }
     }
   ]

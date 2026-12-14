@@ -7,7 +7,10 @@
         "ACC-056",
         "IFC-050",
         "IFC-012",
-        "ACC-001"
+        "ACC-001",
+        "IFC-013",
+        "IFC-028",
+        "IFC-038"
       ],
       "safety_rows": []
     },
@@ -32,9 +35,19 @@
       "promises": [
         "IFC-050",
         "IFC-010",
-        "IFC-025"
+        "IFC-025",
+        "IFC-028"
       ],
       "safety_rows": []
+    },
+    {
+      "id": "explain-plain-read-capability",
+      "case": "conventions/explain/plain-read-capability/case.yaml",
+      "promises": [
+        "IFC-010",
+        "IFC-050",
+        "IFC-025"
+      ]
     },
     {
       "id": "explain-reason-diagnostic",
@@ -62,6 +75,17 @@
       "safety_rows": []
     },
     {
+      "id": "explain-stale-tool-serving",
+      "case": "conventions/explain/stale-tool-serving/case.yaml",
+      "promises": [
+        "IFC-012",
+        "IFC-013",
+        "IFC-028",
+        "ACC-056",
+        "OPS-005"
+      ]
+    },
+    {
       "id": "explain-tier-two-inspectors",
       "case": "conventions/explain/tier-two-inspectors/case.yaml",
       "promises": [
@@ -69,6 +93,20 @@
         "ACC-001"
       ],
       "safety_rows": []
+    },
+    {
+      "id": "explain-url-keyed-claims",
+      "case": "conventions/explain/url-keyed-claims/case.yaml",
+      "promises": [
+        "IFC-010"
+      ]
+    },
+    {
+      "id": "explain-url-plain-claims",
+      "case": "conventions/explain/url-plain-claims/case.yaml",
+      "promises": [
+        "IFC-010"
+      ]
     }
   ]
 }

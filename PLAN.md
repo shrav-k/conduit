@@ -1,6 +1,6 @@
 # Conduit v0: the plan
 
-As of Sun 2026-12-13. This file holds v0's plan and the roadmap after it. The decisions in force
+As of Mon 2026-12-14. This file holds v0's plan and the roadmap after it. The decisions in force
 are in `docs/decisions.md` (cited here as D-NN); the spec alone binds behavior. The owner's words
 are cited by date, as "(owner, 2026-12-12)". [default] marks a coordinator's proposal that the
 owner may strike. [reading] marks the coordinator's reading of the owner's words. [estimate] marks a
@@ -79,12 +79,12 @@ Full v0 holds:
   - Join and admit.
   - v0 ends with the controller moved to the Pi with its store ("Inside v0", owner, 2026-12-11).
 
-The owner deferred four things past v0, each with its own entry in the decision log (D-64 to D-66,
-D-75):
-- Agents on cloud guests;
-- the peer protocol;
-- the cap on turns per Conduit, which is v1's;
-- tool-definition pinning, to the first hosted MCP server ("Defer", owner, 2026-12-13).
+V-35s will amend D-66 to bring the cap on turns per Conduit into v0 (item 181, owner, 2026-12-13).
+The owner deferred three other things past v0 (D-64, D-65, D-75).
+
+- Agents on cloud guests.
+- The peer protocol.
+- Tool-definition pinning, to the first hosted MCP server ("Defer", owner, 2026-12-13).
 
 Section 5 lists the rest of the work after v0.
 
@@ -232,16 +232,22 @@ in steps of a twelfth of a day [estimate]:
     the booked Thu 12-31.
 - **SQLite at the switch.** Its wiring merged before its 12-28 cut-off, so the switch starts on
   SQLite (section 1).
-- **Full v0** [estimate, by hand, not from the model above]: about early February with one Codex
-  login, V-39 aside. Team accounts from about 01-04 to 01-09 (section 1) may bring it earlier. It
-  is late February to early March if orders take half again as long.
-  - The count: about 30 order-days of orders after the switch (section 2's second table before
-    v0's gate, V-39 aside); up to 6.5 more for orders that slipped; about
-    5.5 for v0's gate (V-38a to V-38); about 15 for the network stage and the move; and V-39's 16
-    to 30, split by family, which v0's gate waits on (the register empty). The dates in this
-    bullet do not count V-39.
-  - Codex carries about 40 of these, V-39 aside, and its share sets the date. The gateway's orders
-    (P-GW and V-31a to V-31s) are inside the count.
+- **Full v0** [estimate]. The hand count starts with 31 to 34 order-days in section 2's second
+  table including the gateway, plus 15 for the network stage and move together and 5.5 for
+  v0's gate. Allow up to 10 more for orders that slipped past the switch.
+  - All eight orders marked **may slip** in the first table total 9.5 to 10 order-days.
+    Six add 7 to 7.5 for Codex and two add 2.5 for Claude. V-13rc accounts for the range (M to L).
+  - V-39 adds 16 to 30 order-days, split by family. The gate waits for the register to be empty.
+  - The dates below leave V-39 aside, as do the Codex figures. From the planned 01-01 sitting,
+    count one order-day per day on one Codex login, including V-38a in full. Other builders work
+    alongside it and take the two orders open to either builder. Add half a day for V-38 after
+    that work and round up to a whole day. The slower case multiplies the time by 1.5 before
+    rounding. Team accounts from about 01-04 to 01-09 may bring the dates forward.
+
+  | Orders that slip | Order-days without V-39 | With V-39 | Codex order-days | Finish at plan rates | Finish at 1.5 times the duration |
+  | --- | --- | --- | --- | --- | --- |
+  | None | 51.5 to 54.5 | 67.5 to 84.5 | 42 to 43.5 | 02-13 to 02-14 | 03-06 to 03-08 |
+  | All eight | 61 to 64.5 | 77 to 94.5 | 49 to 51 | 02-20 to 02-22 | 03-17 to 03-20 |
 
 ## 2. The orders
 
@@ -314,7 +320,7 @@ in steps of a twelfth of a day [estimate]:
   order's pull request and checked at the reads. A real behavior difference, scope outside the
   order, or direction still stops the builder ("Builders fix mechanical gaps", owner, 2026-12-13).
 
-**State (12-13, after V-11s-b's merge):** V-01 merged (#670, `a6bd8f79`); V-28 merged (#672,
+**State (12-14, after V-25's merge):** V-01 merged (#670, `a6bd8f79`); V-28 merged (#672,
 `76de9ef7`); V-02 merged (#673, `1de6b9ba`); V-11s-a merged (#671, `42f4c371`); V-11 merged
 (#676, `fdfa9bb4`); V-03a merged (#677, `844714f7`); V-04 merged (#675, `ec4ce76f`);
 V-03t merged (#678, `26ac7344`); V-05 merged (#679, `4a18131c`); V-12 merged (#680, `1696f1b6`);
@@ -322,6 +328,7 @@ V-04b merged (#682); V-07 merged (#683). V-08a merged (#685). V-11s-b merged (#6
 V-12r merged (#687). V-28c merged (#689). V-06 merged (#690).
 V-20a merged (#691) with support for the tested stable Codex 0.177.x range.
 V-13 merged (#692). V-25 merged (#693).
+V-16b (item 198), V-21 (items 203 and 205) and V-13r Part 1 (item 208) are in progress.
 The brief for V-22a is written. Every other order is not started.
 
 ### Before the switch
@@ -337,6 +344,7 @@ Rows marked **beside** are not switch inputs. Rows marked **may slip** may land 
 | V-28c | CI portability: the gate tool test's host-target cache case on Linux runners; conduitd tests that build fixture packages offline without a warm cache (for example no_agent_run_is_given_a_client_token) | Codex | S | — | merged (#689) |
 | V-02 | The glossary pass and the promise-ID map, one scripted, invertible change over spec, controller, cases and packages: object, controller, channel, system, `core`, the usage guard; "controller operation" and "hook"; the usage guard's `allow` and `hold`; the `modelAccount` wire names; the crate names (`conduit-controller`, `conduitd`); `secret.v1`; `secrets-file` and `secrets-keychain`; `CONDUIT_HOME`; the 81 movers renumbered; whole promises deleted; a check refusing any ID used at the tag; the renamed old suite must pass | Codex | L (2.0) | V-01; merges after V-28 | merged (#673) |
 | V-02b | The spec in its v0 format, a switch input ("YAML, reading view at switch", owner, 2026-12-13): the spec README, the ID rule, the reworded preservation test 9, `definitions.md`; a `title` on every promise; one area per file; the generated index and the Markdown reading view; the cross-reader test. Its scope, and whether it stays one order, are set after the promise audit with the owner | Claude | L (1.5) [estimate] | V-08b, V-08a, V-07, V-06, V-04b, V-03t | not started |
+| V-02c | Rename today's hooks to callbacks for sign-in, model-account, sign-out, guard, setup and retire (item 179, owner, 2026-12-13). Run V-02's rename program with a reviewed map over prose, keys and contracts such as `sign-in-callback.v1`. Dry-run the map, rebuild the fixture archives and check the inverse | Codex | M [default] | V-02 | not started |
 | V-03a | The 450 core-tier cases retired after their harvest list; files that unit tests read, moved into crate fixtures; the register of promises with no case (`conformance/owed/`), its runner check on every merge, and its seeded rows ("Amend V-03a now", owner, 2026-12-13) | Codex | M (about 1.5 with the register) [estimate] | V-02; merges right after it | merged (#677) |
 | V-03 | The conformance runner adapted; until it lands, new cases are written but not run. **May slip** | Codex | L | V-03a | not started |
 | V-03b | The 242 language-tier cases on the new format. **May slip** | Codex | M | V-03, V-04 | not started |
@@ -357,13 +365,15 @@ Rows marked **beside** are not switch inputs. Rows marked **may slip** may land 
 | V-12p | The kept packages' Types restated; merged with V-12 | Codex | M | V-04 | merged (#680) |
 | V-12r | V-12's Part B: the executed `remote` grammar removed; `toolsDirectory` removed; the Agent's `login` key (`loginResource` becomes `login`) | Codex | M | V-12 | merged (#687) |
 | V-13 | Machines I, Part A: registration, `host:`, placement naming a Machine, root's default Conduit to each Machine, first start from `conduitd.yaml` | Codex | XL (about 2.6) | V-12, V-05, V-11 | merged (#692) |
-| V-13b | Machines II: admission as a pending action; the "Conduit's alone" mark; Machines in `list` and `inspect` | Codex | M (1.5 with a rebase) | V-13 | not started |
-| V-13r | Machines I, Part B: the Pool-entry code and schemas deleted; PLC-013 with `shared-host.v1`, PLC-024, ENR-010 and PRV-015 with `place.v1` deleted; the creating commit moved into first start. Beside the path; may slip past the switch, not past v0 | Codex | M | V-13 | not started |
-| V-13s | The Resource `store` of the Pool `core`, made at first start: inspectable, reachable by Conduits like any Resource, its size reported | Codex | S to M | V-13 | not started |
+| V-13b | Machines II, Part A covers Machine reports and readiness, the "Conduit's alone" mark and Machines in `list` and `inspect` (item 207) | Codex | L to XL (about 1.9 with a rebase) [estimate] | V-13, V-16b | not started |
+| V-13d | Machines II, Part B makes admission a pending action and adds admit and refuse, the Machine branch of the evidence read and neighbor notices (item 207) | Codex | XL [estimate] | V-13b, V-08b and V-18a [default]. Waits for the owner's Interface answers and decisions on admission scope (Q1), when to ask or notify again (Q3) and who can see reported facts (Q4) | not started |
+| V-13r | Machines I, Part B. Part 1 deletes the Pool-entry code and schemas, PLC-013 with `shared-host.v1`, PLC-024, ENR-010 and PRV-015 with `place.v1` (item 207). **May slip** past the switch. Due before v0 | Codex | L | V-13, after V-25 | in progress |
+| V-13rc | Machines I, Part B. Part 2 moves the commit that creates the store into first start (item 207). **May slip** past the switch. Due before v0 | Codex | M to L [estimate] | V-13r, V-16b | not started |
+| V-13s | The Resource `store` of the Pool `core`, made at first start: inspectable, reachable by Conduits like any Resource, its size reported | Codex | XL (about 3.0 with a rebase, item 207) [estimate] | V-13, V-16b | not started |
 | V-14 | Conduits with `protocol:`: operations per protocol; `when:` checked at registration; leases handed to the machine role | Codex | L | V-13, V-06, V-16b | not started |
 | V-15 | Requests trimmed; the plan-and-apply operations and `purge.v1` deleted. **May slip** | Codex | M | V-02 | not started |
 | V-16a | Instances in the controller: the record with its end cause; the `Running` condition replaced by the Instance's state and end cause; one live per object; `start-instance.v1` | Claude | XL | V-14, V-08a; merges after V-16b and V-26, which merge on their own | not started |
-| V-16b | The machine role, built in: the runner keyed by Instance; lease and epoch fields, an Instance ending as `lease-ended` when its lease lapses; the server gate as the kit has it | Codex | XL | V-02, V-11, V-08a | not started |
+| V-16b | The machine role, built in: the runner keyed by Instance; lease and epoch fields, an Instance ending as `lease-ended` when its lease lapses; the server gate as the kit has it | Codex | XL (about 3.0, items 198 and 207) [estimate] | V-02, V-11, V-08a | in progress |
 | V-16g | The server gate over TLS with per-Instance certificates: provider runs without an HTTPS address; the bridge pinned to each Instance's certificate | Codex | L | V-02, V-11, V-08a | not started |
 | V-17a | Secrets, the seed's part: injection at the egress proxy while the Instance runs; the seed's store is `secrets-file` | Codex | M | V-16a, V-16b, V-14 | not started |
 | V-17b | Logins: the `login` key; the controller's side of device-code sign-in into a login volume | Codex | M (1.5 with a rebase) | V-14, V-07, V-12r | not started |
@@ -373,16 +383,16 @@ Rows marked **beside** are not switch inputs. Rows marked **may slip** may land 
 | V-18b | The seed's commands, in the one binary installed also as `conduit`: `apply`, `remove`, `list`, `inspect`, `close`, `call`, `records`, `pending`, `answer`, `machine list`, `inspect` and `admit`, `instance list` and `start`, `value set`, `secret set`, `package install`, `sign-in`, and the confirmer commands `conduit confirmer enroll`, `list`, `revoke` and `renew-codes` ("conduit confirmer", owner, 2026-12-13); JSON lines; each refusal naming its rule; person-only acts confirmed with the confirmer key; `conduitd run`, `start`, `stop`, `status` | Claude 2; Codex until it is signed in | L | V-18a, V-18e, V-18k | not started |
 | V-18f | **The change feed**, a switch input: pending actions added or answered, Instance states, Machine status, records appended; MCP notifications on the open session, polling as the fallback [default] | Claude 2; Codex until it is signed in | M | V-18a, V-18e | not started |
 | V-18w | The completion client: policy on an existing workflow provider behind a thin Interface client, waking the coordinator on finished turns; retires the waiter, handler and preflight scripts | Codex | M | V-08b | not started |
-| V-19 | `conduitd` under launchd. **May slip** | Codex | S | V-11 | not started |
+| V-19 | `conduitd` under launchd. **May slip** | Codex | M (items 198 and 207) [estimate] | V-11, V-13 and the owner's answers on installation and bundle scope (Q2) and where to test launchd (Q3, item 198) | not started |
 | V-20a | `agent` and `agent-codex` reset: accepts Codex clients in the tested stable 0.177.x range; its own sandbox off only inside a container; the shared wrapper crate is V-20c's. Ranked first | Codex | L (2.0) | V-04, V-07, V-02 | merged (#691) |
 | V-20b | Sign-in inside a container: Codex's device login into the model account's login volume; the code shown on the owner's screen, never to an Agent; the owner told before its first run; a containerization order, its real-Docker test run in a Docker window. After it merges, its first run puts the owner's everyday Codex account in a container [default], needs the owner at a terminal for the device code, and checks that device-code sign-in is allowed. Ranked first | Codex; its Docker-window run by a Claude subagent | L (1.5) | V-20a | not started |
 | V-20c | The shared wrapper crate in `packages/agent`, as a library [default]. **Beside**; before V-34a | Codex | M | V-20a | not started |
-| V-21 | Images: the worker image, with plugins and telemetry off [default]; Envoy by digest; a base image with a supervisor. Ranked first | Claude | M | V-20a | not started |
+| V-21 | Images: the worker image, with plugins and telemetry off [default]; Envoy by digest; a base image with a supervisor. Ranked first | Claude | M | V-20a | in progress |
 | V-21b | The wrapper's Linux program built for `linux/arm64` in the pinned Rust image and packed per pair; the Types' `platforms` matched to the pairs built. Ranked with the Docker branch, not ahead of V-20b | Claude | S | V-12, V-21 | not started |
 | V-22a | The walking skeleton: one container through the runner, the `docker` package and the server gate | Claude | L (1.5) | V-02 | brief written |
 | V-22 | The docker provider: volumes, internal networks, worker and proxy containers, neighbors and socket holders, no bind mounts; a lifetime default, an Instance past it ending as `expired`; `exited` (with `exitCode` and `signal`) and `out-of-memory` detected | Claude | XL | V-16b, V-21, V-26, V-22a | not started |
 | V-23 | The `egress` package: one Envoy per Instance; whole-host passthrough; the git gateway; an Instance stopped, as `proxy-exited`, when its egress proxy dies | Claude | M | V-22, V-06; merges after the ruleset on `main` and the repository-scoped token | not started |
-| V-24 | The controller's Docker side: `mac-docker` admitted; folder mounts; each login volume signed in by device code; a disk floor; leases in the egress files | Claude | XL | V-16a, V-17a, V-17b, V-13b, V-22, V-23; merges after V-20b, and after the ruleset on `main` and the repository-scoped token | not started |
+| V-24 | The controller's Docker side: `mac-docker` admitted; folder mounts; each login volume signed in by device code; a disk floor; leases in the egress files | Claude | XL | V-16a, V-17a, V-17b, V-13b, V-13d (admission, item 207), V-22, V-23; merges after V-20b, and after the ruleset on `main` and the repository-scoped token | not started |
 | V-25 | `github` reset; the name of its read front [default, set at the order] | Codex | S | V-06, V-12 | merged (#693) |
 | V-26 | The provider kit and `secrets-file` reset: `start-instance.v1`; one secrets folder per Machine; `set-secret.v1` | Codex | L | V-08a, V-02, V-22a | not started |
 | V-27 | Experiment 035's pre-registration: store recreations and the owner's minutes; after the new dogfood's own questions are answered | coordinator | S | V-01 | not started |
@@ -390,11 +400,10 @@ Rows marked **beside** are not switch inputs. Rows marked **may slip** may land 
 | V-34r | Research for V-34a: Claude Code's sign-in in a headless container with the code kept to the owner's screen; its refresh, in place or by rename; the hosts to allow and refuse; its telemetry switches; a version pin; a non-root user. Text, no slot. **Beside** | coordinator | S | — | not started |
 | V-34a | `agent-claude-code` on V-20c's shared wrapper crate; a Claude Code layer on V-21's base image; its container sign-in, the code shown only on the owner's screen. **Beside**: in the lowest ranks, pausing like the SQLite orders | Claude | M [estimate] | V-20c, V-21, V-34r | not started |
 
-Of these 51 orders (V-01a and V-01b as one), 40 lead to the switch (V-29, the sitting, among
-them), 6 may slip (V-03, V-03b, V-06p, V-07b, V-15, V-19) and 5 run beside (V-11s-a, V-11s-b,
-V-20c, V-34r, V-34a). The SQLite orders, V-34a, V-15 and V-19 pause rather than hold a Rust slot. A
-beside order not merged at the sitting finishes as phase-0 work until V-30, then through the
-dogfood.
+Of these 60 orders (V-01a and V-01b as one), 47 lead to the switch (including V-29, the sitting),
+8 may slip and 5 run beside the switch inputs. The SQLite orders, V-34a, V-15 and V-19 pause
+rather than hold a Rust slot. A beside order not merged at the sitting finishes as phase-0 work
+until V-30, then through the dogfood.
 
 ### After the switch, inside v0
 
@@ -413,6 +422,7 @@ dogfood.
 | V-33 | `github`'s server Type; merges through root's Conduit with a repository-scoped token | Codex | M | V-25, V-30 | not started |
 | V-34b | The Claude Code reader as a container Agent under the controller | Codex | M [estimate] | V-29, V-34a | not started |
 | V-35 | The usage guard reset (its words and verdicts renamed in V-02); its tests' fixtures rebuilt | Codex | M | V-34a, V-18b | not started |
+| V-35s | Spec, beside V-35. Amend D-42, D-43, D-66, LGN-006, LGN-010 and PND-002 together. The usage rules (items 181 to 186, owner, 2026-12-13) give hook fires and assignment turns a shared turn count and deadline per Conduit. Cover checks per model account, suspension of new hook starts, the margin measured per role before paid usage and token reporting | Claude | M [estimate] | V-29 | not started |
 | V-18c | The `conduit-cli` crate and the rest of the commands | Claude 2 | M | V-29 | not started |
 | V-18h | Confirmers, the rest of v0: security keys over CTAP2; later devices approved from an enrolled one; cross-device approval with the controller's text and a number match | Claude 2; its native steps by a Claude subagent [default] | L [estimate] | V-18a, V-29 | not started |
 | V-18d | A read-only Interface for a contributor's trial: status, records and pending actions, never root; after mutual TLS for remote clients | Codex | M | V-18a, the network stage | not started |
@@ -438,10 +448,13 @@ dogfood.
 | V-38c | v0's gate, item 5: the authoring measurements against their baseline | coordinator | S | V-37b | not started |
 | V-38 | **v0's gate**: the seven items run, and their records kept [default]; the register of promises with no case empty ("Owed by later orders only", owner, 2026-12-13) | coordinator | S | all above | not started |
 
-Orders that slipped past the switch (any of V-03, V-03b, V-06p, V-07b, V-15, V-19) finish before
-V-38.
+Every order marked **may slip** in the first table finishes before V-38.
 
 ## 3. The critical path
+
+Dates and durations use section 1's 12-13 model. V-24 now waits for both parts of Machines II
+(item 207). Part A takes about 0.4 order-days more than the model allows. Part B's start depends
+on the owner's answers.
 
 - **Containerization**, ranked first: V-04 and V-05 → V-07 → V-20a → V-20b and V-21, 6.0
   order-days from V-02's merge. It merges about Sun 12-20 in the planned case. From then a Codex
@@ -461,8 +474,8 @@ V-38.
   Codex) and V-18k (built by a Claude subagent) feed V-18b.
 - **Beside everything:** V-11s-a, V-11s-b, V-20c and V-34a take only the Rust slots the inputs
   leave free. V-34r is text and takes none.
-- **Off the path:** V-03, V-03b, V-06p, V-07b, V-15 and V-19 may slip. V-27 is small; it waits for
-  the new dogfood's own questions.
+- **Off the path:** V-03, V-03b, V-06p, V-07b, V-13r, V-13rc, V-15 and V-19 may slip.
+  V-27 is small; it waits for the new dogfood's own questions.
 - **After the switch, to full v0:**
   - The longest chain is the network stage, then the move, then v0's gate (V-38a, V-38).
   - The gateway chain is P-GW → V-31a → V-31b, 3.0 order-days, with V-31g → V-31h beside it.
@@ -501,7 +514,7 @@ Each step is done by hand until the order named retires it.
 
 ## 5. After v0: the roadmap
 
-In rough order. The owner's own deferrals each have an entry in the decision log (D-64 to D-66,
+In rough order. The owner's own deferrals each have an entry in the decision log (D-64, D-65,
 D-75). The timings of the rest come from their own decisions or are [default]; an accepted
 capability among them gets its own entry when it is deferred (D-02).
 
@@ -549,7 +562,6 @@ capability among them gets its own entry when it is deferred (D-02).
     - Self-fencing, signed promotions, a witness and automatic failover. Of epoch fencing the owner
       said "extending this will be  a large focus of v1" (owner, 2026-12-11).
     - Duplicated controller stores, the owner's own idea.
-    - The cap on turns per Conduit.
     - A typed state, and the long functions split.
 13. **Studies named in the decisions.**
     - agentgateway taking over egress once a probe proves it, so each Instance runs one proxy.

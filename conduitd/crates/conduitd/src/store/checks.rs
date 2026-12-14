@@ -82,7 +82,7 @@ pub fn store_files(directory: &Path) -> Vec<PathBuf> {
 
 /// The last commit's document bytes and `output_times`, as the store holds them.
 pub(crate) fn last_commit(directory: &Path) -> (Vec<u8>, BTreeMap<String, String>) {
-    let (_, committed) = read_any(directory)
+    let committed = read_any(directory)
         .unwrap_or_else(|e| panic!("{e}"))
         .unwrap_or_else(|| panic!("{} holds no store", directory.display()));
     (committed.document, committed.output_times)

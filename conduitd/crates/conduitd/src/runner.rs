@@ -1,4 +1,6 @@
 //! Controller-owned processes and MCP sessions. Only completions reenter the durable shell.
+use crate::machine::lease::{Check, Lease, Role};
+use crate::machine::{Instance, Instances, ProviderRun, Start};
 use crate::{Execution, Executor, Result, RunIdentity, Shell, store::private_directory};
 use conduit_controller::{
     ProviderEndCause, ProviderRunEnd,
@@ -48,6 +50,7 @@ pub(crate) struct ProcessGroup {
     pid: i32,
     stopped: AtomicBool,
     lifetime: Mutex<Option<UnixStream>>,
+    reported: std::sync::OnceLock<i32>,
 }
 impl ProcessGroup {
     fn request_stop(&self) {
@@ -60,13 +63,43 @@ impl ProcessGroup {
         (unsafe { libc::kill(-self.pid, 0) }) == -1
             && std::io::Error::last_os_error().raw_os_error() == Some(libc::ESRCH)
     }
+    // A signal alone does not confirm termination. Never wait under the
+    // spawn or ownership locks, or occupy a worker needed to reap the guard.
+    fn confirm_absence(&self) -> bool {
+        let wait = || {
+            let until = Instant::now() + Duration::from_secs(3);
+            while !self.is_absent() && Instant::now() < until {
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            self.is_absent()
+        };
+        if Handle::try_current()
+            .is_ok_and(|h| h.runtime_flavor() == tokio::runtime::RuntimeFlavor::MultiThread)
+        {
+            tokio::task::block_in_place(wait)
+        } else {
+            wait()
+        }
+    }
+    fn exit_detail(&self) -> String {
+        match self.reported.get().copied() {
+            Some(i32::MIN) | None => String::new(),
+            Some(n) if n < 0 => format!(" signal {}", -n),
+            Some(n) => format!(" exitCode {n}"),
+        }
+    }
     pub(crate) fn stop(&self) {
         if !self.stopped.swap(true, Ordering::SeqCst) {
             // SAFETY: a negative PID addresses only the group created for this child.
             unsafe {
                 libc::kill(-self.pid, libc::SIGKILL);
             }
-            self.lifetime.lock().unwrap().take();
+            if let Some(mut pipe) = self.lifetime.lock().unwrap().take() {
+                let mut bytes = [0; 4];
+                if pipe.set_nonblocking(true).is_ok() && pipe.read_exact(&mut bytes).is_ok() {
+                    let _ = self.reported.set(i32::from_be_bytes(bytes));
+                }
+            }
         }
     }
 }
@@ -128,7 +161,12 @@ pub fn guard_main() -> Result<()> {
     let exited = Arc::new(AtomicBool::new(false));
     let child_exited = exited.clone();
     std::thread::spawn(move || {
-        let code = child.wait().ok().and_then(|s| s.code()).unwrap_or(-1);
+        use std::os::unix::process::ExitStatusExt;
+        let code = child
+            .wait()
+            .ok()
+            .and_then(|s| s.code().or_else(|| s.signal().map(|n| -n)))
+            .unwrap_or(i32::MIN);
         child_exited.store(true, Ordering::SeqCst);
         let _ = status_pipe.write_all(&code.to_be_bytes());
     });
@@ -238,10 +276,11 @@ impl Drop for RunEntries {
     }
 }
 
-struct Run {
+pub(crate) struct Run {
+    pub(crate) instance: Instance,
     service: RunningService<RoleClient, ()>,
     entries: Arc<RunEntries>,
-    group: Arc<ProcessGroup>,
+    pub(crate) group: Arc<ProcessGroup>,
     responses: Responses,
     discovery: OnceCell<Value>,
     setup: String,
@@ -277,13 +316,17 @@ impl Run {
     }
 }
 struct Inner {
+    owner: Weak<Inner>,
+    role: Mutex<Role>,
+    uncertain: Mutex<BTreeMap<String, (Instance, Arc<ProcessGroup>)>>,
+    fence: Mutex<crate::machine::Fence>,
     stopping: AtomicBool,
     shell: Weak<Shell>,
     guard: PathBuf,
     directory: PathBuf,
     cleanup: Arc<crate::store::CleanupDirectory>,
     handle: Handle,
-    runs: Mutex<BTreeMap<String, Arc<Run>>>,
+    runs: Mutex<Instances>,
     discovered_dispatches: Mutex<BTreeMap<Attempt, Arc<Run>>>,
     pending_groups: Mutex<BTreeMap<String, Vec<Arc<ProcessGroup>>>>,
     cancelled_setups: Mutex<BTreeSet<String>>,
@@ -303,7 +346,35 @@ pub struct Runner {
     _runtime: Runtime,
 }
 impl Runner {
-    pub fn new(shell: &Arc<Shell>, guard_program: PathBuf) -> Result<Self> {
+    #[cfg(test)]
+    pub(crate) fn test_epoch(&self, kind: &str, epoch: u64) -> Result<()> {
+        self.inner.accept_epoch(kind, epoch, true)
+    }
+
+    pub(crate) fn preflight(stored: &crate::store::Stored, config: &Path) -> Result<()> {
+        if let Some(status) = stored.state.core_status() {
+            let domain = status["trustDomain"]
+                .as_str()
+                .ok_or("missing trust domain (FST-007). Restore a consistent store.")?;
+            crate::machine::Fence::new(config, domain)?.preflight(stored.epoch)?;
+        }
+        Ok(())
+    }
+
+    #[cfg(any(test, feature = "store-checks"))]
+    pub fn for_test(shell: &Arc<Shell>, guard_program: PathBuf) -> Result<Self> {
+        Self::new(
+            shell,
+            &shell.directory.parent().unwrap().join("role-config"),
+            guard_program,
+        )
+    }
+
+    pub fn new(shell: &Arc<Shell>, config: &Path, guard_program: PathBuf) -> Result<Self> {
+        let mut fence = crate::machine::Fence::new(config, shell.authority.trust_domain())?;
+        let epoch = shell.epoch()?;
+        fence.preflight(epoch)?;
+        let computer = crate::machine::Computer::stored(shell.state()?.as_ref(), &shell.context)?;
         let (directory, cleanup) = {
             let writer = shell.writer.lock().map_err(|_| "writer lock poisoned")?;
             (writer.store.directory.clone(), writer.store.cleanup.clone())
@@ -319,25 +390,43 @@ impl Runner {
             .enable_all()
             .build()
             .map_err(|e| e.to_string())?;
+        let role = Role::attach(Arc::downgrade(shell), &mut fence)?;
+        let renew_after = role.current().renew_after();
+        let inner = Arc::new_cyclic(|owner| Inner {
+            owner: owner.clone(),
+            role: Mutex::new(role),
+            uncertain: Mutex::default(),
+            fence: Mutex::new(fence),
+            stopping: AtomicBool::new(false),
+            shell: Arc::downgrade(shell),
+            guard: guard_program,
+            directory,
+            cleanup,
+            handle: runtime.handle().clone(),
+            runs: Mutex::new(Instances::new(computer)),
+            discovered_dispatches: Mutex::new(BTreeMap::new()),
+            pending_groups: Mutex::new(BTreeMap::new()),
+            cancelled_setups: Mutex::new(BTreeSet::new()),
+            provider_stops: Mutex::new(Vec::new()),
+            requests: Mutex::new(BTreeMap::new()),
+            cancelled_attempts: Mutex::new(BTreeSet::new()),
+            program_lock: Mutex::new(()),
+            errors: Arc::new(Mutex::new(Vec::new())),
+            completion_executor: Mutex::new(None),
+        });
+        let weak = Arc::downgrade(&inner);
+        runtime.spawn(async move {
+            loop {
+                tokio::time::sleep(renew_after).await;
+                let Some(inner) = weak.upgrade() else { break };
+                if inner.stopping.load(Ordering::SeqCst) {
+                    break;
+                }
+                inner.check(true);
+            }
+        });
         Ok(Self {
-            inner: Arc::new(Inner {
-                stopping: AtomicBool::new(false),
-                shell: Arc::downgrade(shell),
-                guard: guard_program,
-                directory,
-                cleanup,
-                handle: runtime.handle().clone(),
-                runs: Mutex::new(BTreeMap::new()),
-                discovered_dispatches: Mutex::new(BTreeMap::new()),
-                pending_groups: Mutex::new(BTreeMap::new()),
-                cancelled_setups: Mutex::new(BTreeSet::new()),
-                provider_stops: Mutex::new(Vec::new()),
-                requests: Mutex::new(BTreeMap::new()),
-                cancelled_attempts: Mutex::new(BTreeSet::new()),
-                program_lock: Mutex::new(()),
-                errors: Arc::new(Mutex::new(Vec::new())),
-                completion_executor: Mutex::new(None),
-            }),
+            inner,
             shutdown_diagnostics: Mutex::new(Vec::new()),
             _runtime: runtime,
         })
@@ -355,6 +444,40 @@ impl Runner {
         errors.extend(self.shutdown_diagnostics.lock().unwrap().iter().cloned());
         errors
     }
+    #[cfg(feature = "store-checks")]
+    pub fn test_renewal(&self, wall: u64, elapsed: u64, renew: bool) -> bool {
+        self.inner.role.lock().unwrap().inject(wall, elapsed, renew);
+        self.inner.check(true).is_some()
+    }
+
+    #[cfg(feature = "store-checks")]
+    pub fn test_busy_writer_on_wake(&self) -> bool {
+        let shell = self.inner.shell.upgrade().unwrap();
+        let writer = shell.writer.lock().unwrap();
+        let (entered, sampled) = std::sync::mpsc::channel();
+        self.inner.role.lock().unwrap().wake_past_deadlines(entered);
+        std::thread::scope(|scope| {
+            let wake = scope.spawn(|| self.inner.check(false));
+            sampled.recv_timeout(Duration::from_secs(5)).unwrap();
+            let admission = scope.spawn(|| self.inner.check(false));
+            // Hold the same lock as a slow commit beyond the injected issuer's wait.
+            std::thread::sleep(Duration::from_millis(500));
+            let blocked = !wake.is_finished() && !admission.is_finished();
+            drop(writer);
+            let renewed = wake.join().unwrap();
+            let admitted = admission.join().unwrap();
+            blocked && renewed.is_some() && admitted == renewed
+        })
+    }
+
+    #[cfg(feature = "store-checks")]
+    pub fn test_instance(&self, subject: &str) -> Option<Uuid> {
+        let runs = self.inner.runs.lock().unwrap();
+        runs.get(subject)
+            .map(|r| r.instance.id)
+            .or_else(|| runs.providers.get(subject).map(|p| p.instance.id))
+    }
+
     pub fn running_count(&self) -> usize {
         self.inner
             .runs
@@ -396,7 +519,7 @@ impl Runner {
             if self.inner.stopping.swap(true, Ordering::SeqCst) {
                 return;
             }
-            let runs = std::mem::take(&mut *self.inner.runs.lock().unwrap());
+            let runs = self.inner.runs.lock().unwrap().drain();
             let pending = std::mem::take(&mut *self.inner.pending_groups.lock().unwrap());
             for group in pending.values().flatten() {
                 if !runs.values().any(|run| Arc::ptr_eq(&run.group, group)) {
@@ -494,35 +617,99 @@ impl Executor for Runner {
 // Arc permits deferred work to use the same executor for any intents its completion emits.
 impl Executor for Arc<Inner> {
     fn provider_call(&self, intent: &Value, identity: Option<&RunIdentity>) -> Result<Execution> {
-        self.provider_later(intent, identity)
+        if !self.admit(intent)? {
+            return Ok(Execution::SetupReport(json!({"kind":"epoch-refused"})));
+        }
+        let generation = self.check(false);
+        if !string(intent, "operation")?.ends_with("#stop.v1") && generation.is_none() {
+            return Ok(Execution::SetupReport(json!({"kind":"lease-expired"})));
+        }
+        self.provider_later(intent, identity, generation.unwrap_or_default())
     }
     fn builtin_runner(&self, intent: &Value, identity: Option<&RunIdentity>) -> Result<Execution> {
+        if !self.admit(intent)? {
+            return Ok(Execution::SetupReport(json!({"kind":"epoch-refused"})));
+        }
         let subject = string(intent, "subject")?.to_owned();
         let operation = string(intent, "operation")?;
         if operation.ends_with("#inspect-run.v1") {
-            let running = self.runs.lock().unwrap().get(&subject).is_some_and(|r| {
-                !r.service.is_closed()
-                    && !r.service.peer().is_transport_closed()
-                    && !r.group.stopped.load(Ordering::SeqCst)
-            });
+            let current = self.runs.lock().unwrap().get(&subject).cloned();
+            if let Some(r) = &current
+                && r.group.stopped.load(Ordering::SeqCst)
+            {
+                r.group.confirm_absence();
+            }
+            let runs = self.runs.lock().unwrap();
+            let state = match runs.get(&subject) {
+                Some(r) if !r.transport_closed() && !r.group.stopped.load(Ordering::SeqCst) => {
+                    "running"
+                }
+                Some(r) if !r.group.is_absent() => "unknown",
+                _ if self.stop_pending(&subject) => "unknown",
+                _ => "stopped",
+            };
             return Ok(Execution::SetupReport(
-                json!({"kind":"inspect-run","state":if running {"running"} else {"stopped"}}),
+                json!({"kind":"inspect-run","state":state}),
             ));
         }
         if operation.ends_with("#stop.v1") {
-            let run = self.runs.lock().unwrap().remove(&subject);
+            let (run, uncertain) = {
+                // A spawn either publishes its group under this lock or observes
+                // the invalidated reservation before creating the child.
+                let _spawns = self.cancelled_setups.lock().unwrap();
+                let mut runs = self.runs.lock().unwrap();
+                let start = runs.invalidate(&subject);
+                let run = runs.remove(&subject);
+                let pending = start
+                    .as_ref()
+                    .and_then(|s| Some((&s.candidate, s.initializing.get()?)));
+                let mut stops = self.uncertain.lock().unwrap();
+                for (instance, group) in pending
+                    .into_iter()
+                    .chain(run.as_ref().map(|r| (&r.instance, &r.group)))
+                {
+                    group.stop();
+                    if !group.is_absent() {
+                        stops.insert(subject.clone(), (instance.clone(), group.clone()));
+                    }
+                }
+                (run, stops.get(&subject).map(|(_, g)| g.clone()))
+            };
             if let Some(run) = run {
                 self.note_provider_end(&run, ProviderEndCause::Stopped);
-                run.group.stop();
             }
+            let uncertain = uncertain.is_some_and(|group| !group.confirm_absence());
             return Ok(Execution::SetupReport(
-                json!({"kind":"stop","outcome":"succeeded"}),
+                json!({"kind":"stop","outcome":if uncertain{"unknown"}else{"succeeded"}}),
             ));
         }
         if !operation.ends_with("#run.v1") {
             return Ok(Execution::Missing);
         }
+        let Some(generation) = self.check(false) else {
+            return Ok(Execution::SetupReport(json!({"kind":"lease-expired"})));
+        };
         let identity = identity.ok_or("runner needs materialized identity")?;
+        let reserved = {
+            let mut runs = self.runs.lock().unwrap();
+            if self.stop_pending(&subject)
+                || runs.get(&subject).is_some_and(|r| !r.group.is_absent())
+            {
+                return Ok(Execution::SetupReport(
+                    json!({"kind":"run","outcome":"unknown"}),
+                ));
+            }
+            runs.reserve(&subject, generation)
+        };
+        let start = match reserved {
+            Ok(start) => start,
+            Err(error) => {
+                self.errors.lock().unwrap().push(error);
+                return Ok(Execution::SetupReport(
+                    json!({"kind":"run","outcome":"unknown"}),
+                ));
+            }
+        };
         let entries = RunEntries::new(self.errors.clone(), self.cleanup.clone());
         if let Some(directory) = identity.take_directory() {
             entries.keep("runs", directory);
@@ -532,13 +719,17 @@ impl Executor for Arc<Inner> {
         let this = self.clone();
         self.handle.spawn(async move {
             let invocation = intent["invocation"].as_str().unwrap().to_owned();
-            let (outcome, provider_run) = match this.start_owned(intent, identity, entries).await {
-                Ok(run) => ("succeeded", run),
-                Err(error) => {
-                    this.errors.lock().unwrap().push(error);
-                    ("failed", None)
-                }
-            };
+            let (outcome, native_run) =
+                match this.start_owned(intent, identity, entries, &start).await {
+                    Ok(run) => ("succeeded", Some(run)),
+                    Err(error) => {
+                        this.errors
+                            .lock()
+                            .unwrap()
+                            .push(format!("{}: {error}", start.candidate.label()));
+                        ("failed", None)
+                    }
+                };
             let executor = this
                 .completion_executor
                 .lock()
@@ -548,17 +739,20 @@ impl Executor for Arc<Inner> {
             let Some(shell) = this.shell.upgrade() else {
                 return;
             };
-            if let Err(e) = shell.setup_report(
+            if let Err(e) = this.report_start(
+                &shell,
+                start,
                 &invocation,
                 json!({"kind":"run","outcome":outcome}),
+                None,
                 executor.as_deref().unwrap_or(&this),
             ) {
                 this.errors.lock().unwrap().push(e);
                 return;
             }
             drop(shell);
-            if let Some(run) = provider_run {
-                this.observe_provider_exit(&run).await;
+            if let Some(run) = native_run {
+                this.observe_exit(&run).await;
             }
         });
         Ok(Execution::Deferred)
@@ -570,6 +764,7 @@ impl Executor for Arc<Inner> {
         self.dispatch_later(intent, true)
     }
     fn cancel(&self, intent: &Value) -> Result<Execution> {
+        self.instruction(intent)?;
         let key = attempt(intent)?;
         self.cancelled_attempts.lock().unwrap().insert(key.clone());
         let request = self.requests.lock().unwrap().get(&key).cloned();
@@ -581,6 +776,7 @@ impl Executor for Arc<Inner> {
         Ok(Execution::Done)
     }
     fn cancel_setup_parts(&self, intent: &Value) -> Result<Execution> {
+        self.instruction(intent)?;
         let setup = string(intent, "invocation")?;
         self.cancelled_setups.lock().unwrap().insert(setup.into());
         for run in self
@@ -601,15 +797,259 @@ impl Executor for Arc<Inner> {
     }
 }
 impl Inner {
+    fn stop_pending(&self, subject: &str) -> bool {
+        let mut stops = self.uncertain.lock().unwrap();
+        stops.retain(|_, (_, group)| !group.is_absent());
+        stops.contains_key(subject)
+    }
+
+    // The only timer and admission path. Never wait for process termination
+    // here: the executor can be called on the runtime that must reap it.
+    fn check(&self, timer: bool) -> Option<u64> {
+        let mut role = self.role.lock().unwrap();
+        let epoch = role.current().epoch;
+        // An epoch refusal ends this generation under the same lock. During
+        // cleanup and on later ticks keep fencing, without another record.
+        let current = self.accept_epoch("lease", epoch, role.is_live());
+        match role.check(current.is_ok(), timer) {
+            Check::Live(generation) => Some(generation),
+            Check::Blocked => None,
+            Check::Lapse(lease, bound) => {
+                if let Err(reason) = current {
+                    self.errors.lock().unwrap().push(reason);
+                }
+                self.errors.lock().unwrap().push(format!(
+                    "ACC-001: The machine role's lease expired (MCH-033, {bound}, elapsed deadline {:?}). {}",
+                    lease.deadline,
+                    lease.message()
+                ));
+                if let Some(owner) = self.owner.upgrade() {
+                    self.handle.spawn(async move {
+                        owner.end_lease(lease).await;
+                    });
+                }
+                None
+            }
+        }
+    }
+
+    async fn end_lease(self: Arc<Self>, lease: Lease) {
+        let (bridges, initializing) = {
+            // Serialize with spawn and publication. No later lease is usable
+            // until this pass has removed the old sessions and reported ends.
+            let _spawns = self.cancelled_setups.lock().unwrap();
+            let mut runs = self.runs.lock().unwrap();
+            let initializing = runs.invalidate_all();
+            let bridges = std::mem::take(&mut runs.providers);
+            for group in self.pending_groups.lock().unwrap().values().flatten() {
+                if !runs.values().any(|r| Arc::ptr_eq(&r.group, group)) {
+                    group.stop();
+                }
+            }
+            for run in runs.values() {
+                if let Some(provider) = &run.provider {
+                    provider
+                        .end
+                        .lock()
+                        .unwrap()
+                        .get_or_insert(ProviderEndCause::LeaseEnded);
+                }
+                if !bridges.values().any(|p| p.provider == run.instance.id) {
+                    run.group.stop();
+                }
+            }
+            (bridges, initializing)
+        };
+        // An authorized stop is cleanup, never a new grant. Use only the
+        // original provider session, without the run's identity or arguments.
+        let mut stops = tokio::task::JoinSet::new();
+        for stop in bridges.into_values() {
+            let owner = self.clone();
+            stops.spawn(async move { owner.stop_owned(stop).await });
+        }
+        while stops.join_next().await.is_some() {}
+        let runs = self.runs.lock().unwrap().drain();
+        for run in runs.values() {
+            run.group.stop();
+        }
+        let until = tokio::time::Instant::now() + Duration::from_secs(3);
+        for start in initializing {
+            let group = start.initializing.get().unwrap();
+            if !self.confirm_stop(&start.candidate, group, until).await {
+                continue;
+            }
+            // A setup which never published has no running observation to
+            // reverse. Its waiting caller receives the lease refusal.
+            if start.stop.get().is_none() {
+                self.keep_end(&start.candidate, group, lease);
+            } else if start.prior.is_none() {
+                self.errors.lock().unwrap().push(format!("{} lost its initializing bridge on lease expiry (MCH-033). Inspect the provider for its end.",start.candidate.label()));
+            }
+        }
+        for (object, run) in runs {
+            let label = run.instance.label();
+            if !self.confirm_stop(&run.instance, &run.group, until).await {
+                continue;
+            }
+            run.entries.remove();
+            if run.url.is_some() {
+                self.errors.lock().unwrap().push(format!("{label} lost its bridge on lease expiry (MCH-033). Inspect the provider for its end."));
+                continue;
+            }
+            let input = if let Some(provider) = &run.provider {
+                if *provider.end.lock().unwrap() != Some(ProviderEndCause::LeaseEnded) {
+                    continue;
+                }
+                json!({"kind":"builtin-secret-provider-exited","object":object,
+                    "launch":run.setup,"cause":"lease-ended"})
+            } else {
+                json!({"kind":"builtin-run-stopped","object":object,
+                    "endCause":"lease-ended","endMessage":lease.message()})
+            };
+            self.keep_end(&run.instance, &run.group, lease);
+            if !self
+                .shell
+                .upgrade()
+                .is_some_and(|s| s.submit(input, &crate::MissingExecutor).is_ok())
+            {
+                self.errors.lock().unwrap().push(format!(
+                    "{label} ended but its lease-ended report could not be committed (MCH-033)."
+                ));
+            }
+        }
+        self.role.lock().unwrap().applied();
+    }
+
+    async fn confirm_stop(
+        &self,
+        instance: &Instance,
+        group: &Arc<ProcessGroup>,
+        until: tokio::time::Instant,
+    ) -> bool {
+        while !group.is_absent() && tokio::time::Instant::now() < until {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        if group.is_absent() {
+            return true;
+        }
+        self.errors.lock().unwrap().push(format!(
+            "{} was not seen to end after lease expiry (MCH-033). Its stop is uncertain.",
+            instance.label()
+        ));
+        self.uncertain
+            .lock()
+            .unwrap()
+            .insert(instance.object.clone(), (instance.clone(), group.clone()));
+        false
+    }
+
+    fn keep_end(&self, instance: &Instance, group: &ProcessGroup, lease: Lease) {
+        self.errors.lock().unwrap().push(format!(
+            "{} ended (lease-ended). {}{}",
+            instance.label(),
+            lease.message(),
+            group.exit_detail()
+        ));
+    }
+
+    fn accept_epoch(&self, kind: &str, received: u64, report: bool) -> Result<()> {
+        let mut fence = self.fence.lock().unwrap();
+        let highest = fence.observe(received)?;
+        if received >= highest {
+            return Ok(());
+        }
+        let reason = format!(
+            "Machine role refused {kind} epoch {received} below highest epoch {highest}. {} Use the current store.",
+            fence.description()
+        );
+        drop(fence);
+        if !report {
+            return Err(reason);
+        }
+        let input = json!({"kind":"role-refused-epoch","instructionKind":kind,"received":received,"highest":highest});
+        if !self
+            .shell
+            .upgrade()
+            .is_some_and(|s| s.submit(input, &crate::MissingExecutor).is_ok())
+        {
+            self.errors
+                .lock()
+                .unwrap()
+                .push(format!("{reason} The refusal could not be committed."));
+        }
+        Err(reason)
+    }
+
+    fn admit(&self, intent: &Value) -> Result<bool> {
+        match self.instruction(intent) {
+            Err(e) if intent.get("invocation").is_none() || !intent["epoch"].is_u64() => Err(e),
+            outcome => Ok(outcome.is_ok()),
+        }
+    }
+
+    fn instruction(&self, intent: &Value) -> Result<()> {
+        self.accept_epoch(
+            "instruction",
+            intent["epoch"]
+                .as_u64()
+                .ok_or("Missing instruction epoch (MCH-036). Restore a consistent store.")?,
+            true,
+        )
+    }
+
+    // Commit against the reserved subject. Release it before driving the
+    // follow-up intents, which may synchronously refer to the same object.
+    fn report_start(
+        &self,
+        shell: &Shell,
+        start: Arc<Start>,
+        setup: &str,
+        report: Value,
+        provider: Option<&str>,
+        executor: &dyn Executor,
+    ) -> Result<()> {
+        let live = report["kind"] == "stop" || self.check(false) == Some(start.generation);
+        let committed = {
+            let runs = self.runs.lock().unwrap();
+            let report = if !live {
+                json!({"kind":"lease-expired","provider":provider})
+            } else if !runs.reserved(&start) {
+                json!({"kind":"run","outcome":"unknown"})
+            } else if start
+                .stop
+                .get()
+                .is_none_or(|(id, _)| runs.values().any(|r| r.instance.id == *id))
+            {
+                report
+            } else {
+                json!({"kind":"run","outcome":"unknown"})
+            };
+            let committed = shell.commit_input(
+                json!({"kind":"setup-report","invocation":setup,"report":report}),
+                true,
+            )?;
+            drop(start);
+            committed
+        };
+        shell.drive_committed(
+            committed.intents,
+            committed.notifications,
+            committed.guard_asks,
+            committed.fault_endings.is_some(),
+            executor,
+        )
+    }
+
     fn spawn(
         &self,
         program: &Path,
         args: &[String],
         cwd: &Path,
         env: &BTreeMap<String, String>,
-        setup: &str,
+        reservation: (&str, Option<&Arc<Start>>),
         private: bool,
     ) -> Result<(Child, Arc<ProcessGroup>, bool)> {
+        let (setup, start) = reservation;
         let shell = self.shell.upgrade().ok_or("shell stopped")?;
         let cancelled = self.cancelled_setups.lock().unwrap();
         if self.stopping.load(Ordering::SeqCst) || cancelled.contains(setup) {
@@ -666,6 +1106,13 @@ impl Inner {
             });
         }
         let mut command = tokio::process::Command::from(command);
+        let generation = self.check(false);
+        if generation.is_none() || start.is_some_and(|s| generation != Some(s.generation)) {
+            return Err("ACC-001: machine role lease expired before spawn".into());
+        }
+        if start.is_some_and(|s| !self.runs.lock().unwrap().reserved(s)) {
+            return Err("Setup lost its Instance reservation before spawn (INST-004).".into());
+        }
         let child = command
             .kill_on_drop(true)
             .spawn()
@@ -675,6 +1122,7 @@ impl Inner {
             pid: child.id().ok_or("guard has no PID")? as i32,
             stopped: AtomicBool::new(false),
             lifetime: Mutex::new(Some(controller_end)),
+            reported: Default::default(),
         });
         let mut groups = shell.run_groups.lock().unwrap();
         groups.retain(|g| !g.stopped.load(Ordering::SeqCst));
@@ -686,6 +1134,9 @@ impl Inner {
             !groups.is_empty()
         });
         pending.entry(setup.into()).or_default().push(group.clone());
+        if let Some(start) = start {
+            let _ = start.initializing.set(group.clone());
+        }
         drop(pending);
         drop(cancelled);
         let private_launch_failed = launch_writer.is_some_and(|writer| {
@@ -704,15 +1155,18 @@ impl Inner {
     }
 
     #[cfg(test)]
-    async fn start(
-        &self,
-        intent: Value,
-        identity: BTreeMap<String, String>,
-    ) -> Result<Option<Arc<Run>>> {
+    async fn start(&self, intent: Value, identity: BTreeMap<String, String>) -> Result<Arc<Run>> {
+        let generation = self.check(false).unwrap();
+        let start = self
+            .runs
+            .lock()
+            .unwrap()
+            .reserve(string(&intent, "subject")?, generation)?;
         self.start_owned(
             intent,
             identity,
             RunEntries::new(self.errors.clone(), self.cleanup.clone()),
+            &start,
         )
         .await
     }
@@ -722,7 +1176,8 @@ impl Inner {
         mut intent: Value,
         identity: BTreeMap<String, String>,
         entries: Arc<RunEntries>,
-    ) -> Result<Option<Arc<Run>>> {
+        start: &Arc<Start>,
+    ) -> Result<Arc<Run>> {
         let subject = string(&intent, "subject")?.to_owned();
         let setup = string(&intent, "invocation")?.to_owned();
         let shell = self.shell.upgrade().ok_or("shell stopped")?;
@@ -742,6 +1197,7 @@ impl Inner {
             inherited,
             &config.pass_environment,
             identity,
+            &start.candidate.isolation,
         )?;
         drop(shell);
         let inputs = &intent["inputs"];
@@ -763,7 +1219,7 @@ impl Inner {
         let (program, mut args) = self.command(&item, &subject, &state)?;
         args.extend(bound_args);
         let (mut child, group, private_launch_failed) =
-            self.spawn(&program, &args, &work, &env, &setup, private)?;
+            self.spawn(&program, &args, &work, &env, (&setup, Some(start)), private)?;
         entries.spawned.store(true, Ordering::SeqCst);
         if private_launch_failed {
             group.stop();
@@ -817,10 +1273,14 @@ impl Inner {
         responses.lock().unwrap().clear();
         let run = {
             let cancelled = self.cancelled_setups.lock().unwrap();
-            if self.stopping.load(Ordering::SeqCst) || cancelled.contains(&setup) {
+            if self.stopping.load(Ordering::SeqCst)
+                || cancelled.contains(&setup)
+                || self.check(false) != Some(start.generation)
+            {
                 None
             } else {
                 let run = Arc::new(Run {
+                    instance: start.candidate.clone(),
                     service,
                     entries: entries.clone(),
                     group: group.clone(),
@@ -833,10 +1293,11 @@ impl Inner {
                     }),
                     url: None,
                 });
-                if let Some(previous) = self.runs.lock().unwrap().insert(subject, run.clone()) {
-                    previous.group.stop();
-                }
-                Some(run)
+                self.runs
+                    .lock()
+                    .unwrap()
+                    .publish(start, run.clone())
+                    .then_some(run)
             }
         };
         let Some(run) = run else {
@@ -847,16 +1308,15 @@ impl Inner {
         };
         // Reap the guard after lifetime termination; keep it owned while the session runs.
         let group = run.group.clone();
-        let observed = observe.then_some(run);
         self.handle.spawn(async move {
             let _ = child.wait().await;
             group.stop();
             entries.remove();
         });
-        Ok(observed)
+        Ok(run)
     }
 
-    async fn observe_provider_exit(&self, run: &Run) {
+    async fn observe_exit(&self, run: &Run) {
         let socket = run
             .group
             .lifetime
@@ -876,7 +1336,11 @@ impl Inner {
         };
         // An exit status or EOF means the child or its guard ended. The first
         // cause claimed for the launch governs, including during shutdown.
-        let ended = socket.read_exact(&mut [0; 4]).await;
+        let mut bytes = [0; 4];
+        let ended = socket.read_exact(&mut bytes).await;
+        if ended.is_ok() {
+            let _ = run.group.reported.set(i32::from_be_bytes(bytes));
+        }
         if ended.is_ok()
             || ended.is_err_and(|error| {
                 matches!(
@@ -886,6 +1350,8 @@ impl Inner {
             })
         {
             self.note_provider_end(run, ProviderEndCause::Exited);
+            // An exit report, unlike transport closure, lets us reap the guard.
+            run.group.stop();
         }
     }
 
@@ -899,6 +1365,10 @@ impl Inner {
                 return;
             }
             *end = Some(cause);
+        }
+        let runs = self.runs.lock().unwrap();
+        if cause != ProviderEndCause::Stopped && !runs.owns(run) {
+            return;
         }
         if let Some(shell) = self.shell.upgrade()
             && let Err(error) = shell.submit(
@@ -1242,6 +1712,7 @@ fn prepare_run_environments(
     inherited: impl Iterator<Item = (String, String)>,
     pass: &[String],
     mut identity: BTreeMap<String, String>,
+    host_isolation: &str,
 ) -> Result<RunEnvironments> {
     if let Some(directories) = inputs
         .get_mut("loginDirectories")
@@ -1254,6 +1725,9 @@ fn prepare_run_environments(
             *directory = json!(shell.state_directory(id)?.to_string_lossy());
         }
     }
+    let isolation = &conduit_controller::run_variables()["isolationVariable"];
+    identity.retain(|n, _| !n.eq_ignore_ascii_case(isolation));
+    identity.insert(isolation.clone(), host_isolation.into());
     let mut helper = run_environment(inherited, pass, &Value::Null, &json!({}), &BTreeMap::new())?;
     for name in identity.keys() {
         helper.remove(name);
@@ -1261,7 +1735,8 @@ fn prepare_run_environments(
     // INST-006/029: the helper receives neither directory, including inherited values.
     let state_variable = &conduit_controller::run_variables()["homeDirVariable"];
     helper.retain(|name, _| {
-        !name.eq_ignore_ascii_case(state_variable)
+        !name.eq_ignore_ascii_case(isolation)
+            && !name.eq_ignore_ascii_case(state_variable)
             && !inputs["loginDirectories"]
                 .as_object()
                 .is_some_and(|directories| {
@@ -1334,6 +1809,9 @@ fn run_environment(
             );
         }
     }
+    env.retain(|n, _| {
+        !n.eq_ignore_ascii_case(&conduit_controller::run_variables()["isolationVariable"])
+    });
     env.extend(identity.clone());
     Ok(env)
 }
@@ -1406,7 +1884,14 @@ fn package_arguments(item: &Value, inputs: &Value) -> Result<Vec<String>> {
 // rmcp adds progress/client metadata to requests. An extension restores the core's exact
 // supplied method/params at the byte boundary; SDK bookkeeping must never reach plain MCP.
 #[derive(Clone)]
-struct ExactCall(Value);
+struct ExactCall(
+    Value,
+    Weak<Inner>,
+    Uuid,
+    Weak<ProcessGroup>,
+    bool,
+    Option<Arc<AtomicBool>>,
+);
 struct Wire {
     reader: tokio::io::Lines<BufReader<ChildStdout>>,
     writer: Arc<AsyncMutex<Option<ChildStdin>>>,
@@ -1419,10 +1904,18 @@ impl Transport<RoleClient> for Wire {
         item: TxJsonRpcMessage<RoleClient>,
     ) -> impl Future<Output = std::io::Result<()>> + Send + 'static {
         let writer = self.writer.clone();
+        let mut check = None;
         let mut value = serde_json::to_value(&item).expect("MCP serialization");
         if let JsonRpcMessage::Request(request) = &item
             && let Some(original) = request.request.extensions().get::<ExactCall>()
         {
+            check = Some((
+                original.1.clone(),
+                original.2,
+                original.3.clone(),
+                original.4,
+                original.5.clone(),
+            ));
             self.responses
                 .lock()
                 .unwrap()
@@ -1439,6 +1932,18 @@ impl Transport<RoleClient> for Wire {
             bytes.push(b'\n');
             let mut writer = writer.lock().await;
             let writer = writer.as_mut().ok_or(std::io::ErrorKind::BrokenPipe)?;
+            if let Some((weak, id, group, cleanup, claim)) = check
+                && (!weak.upgrade().is_some_and(|owner| {
+                    (cleanup || owner.check(false).is_some())
+                        && owner.runs.lock().unwrap().values().any(|run| {
+                            run.instance.id == id
+                                && group.ptr_eq(&Arc::downgrade(&run.group))
+                                && !run.group.stopped.load(Ordering::SeqCst)
+                        })
+                }) || claim.is_some_and(|flag| flag.swap(true, Ordering::SeqCst)))
+            {
+                return Err(std::io::ErrorKind::PermissionDenied.into());
+            }
             writer.write_all(&bytes).await?;
             writer.flush().await
         }
@@ -1480,10 +1985,16 @@ async fn notify_cancel(peer: &Peer<RoleClient>, id: RequestId, reason: Option<&s
 }
 impl Inner {
     fn dispatch_later(self: &Arc<Self>, intent: &Value, refresh: bool) -> Result<Execution> {
+        if !self.admit(intent)? {
+            return Ok(Execution::Complete(json!({"kind":"epoch-refused"})));
+        }
+        let Some(generation) = self.check(false) else {
+            return Ok(Execution::Complete(json!({"kind":"lease-expired"})));
+        };
         let key = attempt(intent)?;
         let target = string(intent, "target")?;
         if intent["call"]["method"] == "server/discover" {
-            return self.discover_later(key, target.to_owned(), intent["call"].clone());
+            return self.discover_later(key, target.to_owned(), intent["call"].clone(), generation);
         }
         let pinned = self.discovered_dispatches.lock().unwrap().remove(&key);
         let run = pinned.or_else(|| self.runs.lock().unwrap().get(target).cloned());
@@ -1496,7 +2007,13 @@ impl Inner {
         let intent = intent.clone();
         let this = self.clone();
         self.handle.spawn(async move {
+            // OPS-012. The writer and the end of the attempt compete for this
+            // claim. Once the writer wins, a partial write cannot exclude effects.
+            let claim = Arc::new(AtomicBool::new(false));
             let completion = tokio::time::timeout(timeout, async {
+                if this.check(false) != Some(generation) {
+                    return Ok(json!({"kind":"lease-expired"}));
+                }
                 let call = &intent["call"];
                 const CAPABILITIES: &str = "io.modelcontextprotocol/clientCapabilities";
                 if call["params"]["_meta"][CAPABILITIES]["extensions"][&extension]["revision"]
@@ -1517,9 +2034,18 @@ impl Inner {
                         return Err("tool refresh failed".into());
                     }
                 }
-                this.call(&run, &key, call.clone()).await
+                this.call_notifying_dispatch(
+                    &run,
+                    &key,
+                    call.clone(),
+                    None,
+                    false,
+                    Some(claim.clone()),
+                )
+                .await
             })
             .await;
+            let sent = claim.swap(true, Ordering::SeqCst);
             let request = this.requests.lock().unwrap().remove(&key);
             if let Some((peer, id)) = request {
                 run.responses.lock().unwrap().remove(&id);
@@ -1555,14 +2081,34 @@ impl Inner {
                 .unwrap()
                 .as_ref()
                 .and_then(Weak::upgrade);
-            if let Some(shell) = this.shell.upgrade()
-                && let Err(e) = shell.complete(
-                    &key.0,
-                    key.1,
-                    completion,
+            let Some(shell) = this.shell.upgrade() else {
+                return;
+            };
+            let valid = this.check(false) == Some(generation);
+            let committed = {
+                let runs = this.runs.lock().unwrap();
+                let completion = if !valid {
+                    json!({"kind":"lease-expired","sent":sent})
+                } else if runs.owns(&run) {
+                    completion
+                } else {
+                    json!({"kind":"missing"})
+                };
+                shell.commit_input(
+                    json!({"kind":"complete","invocation":key.0,
+                            "attempt":key.1,"completion":completion}),
+                    true,
+                )
+            };
+            if let Err(e) = committed.and_then(|next| {
+                shell.drive_committed(
+                    next.intents,
+                    next.notifications,
+                    next.guard_asks,
+                    next.fault_endings.is_some(),
                     executor.as_deref().unwrap_or(&this),
                 )
-            {
+            }) {
                 this.errors.lock().unwrap().push(e);
             }
         });
@@ -1586,6 +2132,7 @@ impl Inner {
         key: Attempt,
         target: String,
         call: Value,
+        generation: u64,
     ) -> Result<Execution> {
         let timeout = self
             .shell
@@ -1604,7 +2151,11 @@ impl Inner {
                 .and_then(Weak::upgrade);
             let result = async {
                 loop {
-                    let run = this.runs.lock().unwrap().get(&target).cloned();
+                    let run = if this.check(false) == Some(generation) {
+                        this.runs.lock().unwrap().get(&target).cloned()
+                    } else {
+                        None
+                    };
                     let mut completion = json!({"kind":"missing"});
                     if let Some(run) = &run {
                         let reply = tokio::time::timeout_at(
@@ -1628,6 +2179,7 @@ impl Inner {
                         }
                     }
                     let shell = this.shell.upgrade().ok_or("shell stopped")?;
+                    let valid = this.check(false) == Some(generation);
                     let committed = {
                         // Prevent replacement between checking the session and recording dispatch.
                         // Drive the committed intents after unlocking, with the chosen session pinned.
@@ -1638,10 +2190,12 @@ impl Inner {
                             (None, None) => true,
                             _ => false,
                         };
-                        if !same && tokio::time::Instant::now() < deadline {
+                        if valid && !same && tokio::time::Instant::now() < deadline {
                             continue;
                         }
-                        if !same {
+                        if !valid {
+                            completion = json!({"kind":"lease-expired"});
+                        } else if !same {
                             completion = json!({"kind":"missing"});
                         }
                         let committed = shell
@@ -1679,7 +2233,8 @@ impl Inner {
         Ok(Execution::Deferred)
     }
     async fn call(&self, run: &Run, key: &Attempt, call: Value) -> Result<Value> {
-        self.call_notifying_dispatch(run, key, call, None).await
+        self.call_notifying_dispatch(run, key, call, None, false, None)
+            .await
     }
     async fn call_notifying_dispatch(
         &self,
@@ -1687,7 +2242,18 @@ impl Inner {
         key: &Attempt,
         call: Value,
         sent: Option<std::sync::mpsc::Sender<()>>,
+        cleanup: bool,
+        claim: Option<Arc<AtomicBool>>,
     ) -> Result<Value> {
+        if !cleanup && self.check(false).is_none() {
+            return Err("ACC-001: machine role lease expired".into());
+        }
+        if !self.runs.lock().unwrap().owns(run) {
+            return Err(format!(
+                "{} no longer owns the session (INST-012)",
+                run.instance.label()
+            ));
+        }
         if run.group.stopped.load(Ordering::SeqCst) || run.transport_closed() {
             self.note_provider_end(run, ProviderEndCause::TransportFailure);
             return Err("run stopped".into());
@@ -1697,7 +2263,14 @@ impl Inner {
         }
         let mut request: ClientRequest =
             serde_json::from_value(call.clone()).map_err(|_| "invalid intent call")?;
-        request.extensions_mut().insert(ExactCall(call));
+        request.extensions_mut().insert(ExactCall(
+            call,
+            self.owner.clone(),
+            run.instance.id,
+            Arc::downgrade(&run.group),
+            cleanup,
+            claim,
+        ));
         let peer = run.service.peer().clone();
         let handle = peer
             .send_cancellable_request(request, PeerRequestOptions::no_options())
@@ -1873,7 +2446,7 @@ mod provider {
         }
     }
     impl Inner {
-        fn provider_diagnostic(&self, operation: &str, message: &str) {
+        fn provider_diagnostic(&self, label: &str, operation: &str, message: &str) {
             // Both parts are fixed by this module, never provider content or arguments.
             let operation = match operation.rsplit('#').next() {
                 Some("run.v1") => "run.v1",
@@ -1885,7 +2458,7 @@ mod provider {
             self.errors
                 .lock()
                 .unwrap()
-                .push(format!("{operation}: {message}"));
+                .push(format!("{label}: {operation}: {message}"));
         }
         pub(super) fn cut_retirement_stop(&self, intent: &Value) -> bool {
             let Some(shell) = self.shell.upgrade() else {
@@ -1909,21 +2482,94 @@ mod provider {
                 })
             })
         }
+        #[cfg(test)]
         async fn provider_operation(
             &self,
             intent: &Value,
             inputs: Value,
             sent: Option<std::sync::mpsc::Sender<()>>,
         ) -> ProviderReply {
-            let operation = intent["operation"].as_str().unwrap_or("");
-            let run = self
+            let provider = self
                 .runs
                 .lock()
                 .unwrap()
-                .get(intent["provider"].as_str().unwrap_or(""))
+                .get(intent["provider"].as_str().unwrap())
                 .cloned();
-            let Some(mut run) = run.filter(|r| r.live() && r.url.is_none()) else {
-                self.provider_diagnostic(operation, "provider has no live own-runner session");
+            self.call_provider(intent, inputs, sent, provider, "test provider")
+                .await
+        }
+
+        pub(super) async fn stop_owned(&self, owned: ProviderRun) {
+            let label = owned.instance.label();
+            let provider = self
+                .runs
+                .lock()
+                .unwrap()
+                .get(&owned.target)
+                .filter(|r| r.instance.id == owned.provider && r.live())
+                .cloned();
+            let (Some(provider), Some(shell)) = (provider, self.shell.upgrade()) else {
+                self.provider_diagnostic(
+                    &label,
+                    "stop.v1",
+                    "original provider unavailable, termination uncertain",
+                );
+                return;
+            };
+            let record = |outcome: Option<&str>| {
+                shell.submit(json!({"kind":"role-provider-stop","subject":owned.instance.object,"target":owned.target,"outcome":outcome}),&crate::MissingExecutor)
+            };
+            let Some(stop) = record(None).ok().filter(|s| {
+                s["operation"]
+                    .as_str()
+                    .is_some_and(|op| op.ends_with("#stop.v1"))
+            }) else {
+                self.provider_diagnostic(
+                    &label,
+                    "stop.v1",
+                    "could not record autonomous stop (REC-001)",
+                );
+                return;
+            };
+            let outcome = match self
+                .call_provider(&stop, stop["inputs"].clone(), None, Some(provider), &label)
+                .await
+            {
+                ProviderReply::Succeeded(_) => "succeeded",
+                ProviderReply::Failed | ProviderReply::Nothing => "failed",
+                _ => "unknown",
+            };
+            if record(Some(outcome)).is_err() {
+                self.provider_diagnostic(
+                    &label,
+                    "stop.v1",
+                    "could not record stop outcome (REC-001)",
+                );
+            }
+            if outcome != "succeeded" {
+                self.provider_diagnostic(
+                    &label,
+                    "stop.v1",
+                    "termination uncertain, inspect the original provider (IFC-055)",
+                );
+            }
+        }
+
+        async fn call_provider(
+            &self,
+            intent: &Value,
+            inputs: Value,
+            sent: Option<std::sync::mpsc::Sender<()>>,
+            provider: Option<Arc<Run>>,
+            label: &str,
+        ) -> ProviderReply {
+            let operation = intent["operation"].as_str().unwrap_or("");
+            let Some(run) = provider.filter(|r| r.live() && r.url.is_none()) else {
+                self.provider_diagnostic(
+                    label,
+                    operation,
+                    "provider has no live own-runner session",
+                );
                 return ProviderReply::NotSent;
             };
             let Some(shell) = self.shell.upgrade() else {
@@ -1952,7 +2598,13 @@ mod provider {
                         })
                 })
                 .unwrap_or_else(|| json!({}));
-            let timeout = shell.config.call_timeout;
+            // A stalled stop must not delay the other providers or retain
+            // their sessions after lapse. Still run normal request cleanup.
+            let timeout = if operation.ends_with("#stop.v1") && intent.get("invocation").is_none() {
+                shell.config.call_timeout.min(Duration::from_secs(3))
+            } else {
+                shell.config.call_timeout
+            };
             // Core request invocation IDs are UUIDs; this namespace can never be an attempt.
             let key = (format!("provider:{}", Uuid::new_v4()), 0);
             let called = AtomicBool::new(false);
@@ -1972,22 +2624,19 @@ mod provider {
             let extension = format!("{prefix}implementation-interface");
             let invocation = intent["invocation"].as_str();
             let completion = tokio::time::timeout(timeout, async {
-                loop {
+                {
                     let discovery = self.read_discovery(&run, &key, &discover).await;
                     let cut_stop = self.cut_retirement_stop(intent);
+                    if !operation.ends_with("#stop.v1") && self.check(false).is_none() {return Ok(ProviderReply::NotSent);}
                     if !cut_stop && (self.cancelled_setups.lock().unwrap().contains(invocation.unwrap_or(""))
                         || self.stopping.load(Ordering::SeqCst))
                     {
                         return Ok(ProviderReply::NotSent);
                     }
-                    let replacement = {
-                        let runs = self.runs.lock().unwrap();
-                        let current = runs.get(intent["provider"].as_str().unwrap_or(""));
-                        if !current.is_some_and(|current| Arc::ptr_eq(current, &run)) {
-                            current.cloned()
-                        } else {
+                    let runs = self.runs.lock().unwrap();
+                    if !runs.owns(&run) { return Ok(ProviderReply::NotSent); }
                             if discovery?["result"]["capabilities"]["extensions"][&extension]["revision"] != "v0" {
-                                self.provider_diagnostic(operation, "provider discovery lacks Conduit's implementation-interface extension at v0");
+                                self.provider_diagnostic(label,operation, "provider discovery lacks Conduit's implementation-interface extension at v0");
                                 return Ok(ProviderReply::DiscoveryUnavailable);
                             }
                             // OPS-013 leaves a cut retirement settled. Its required stop
@@ -2002,13 +2651,6 @@ mod provider {
                                     return Ok(ProviderReply::NotSent);
                                 }
                             }
-                            break;
-                        }
-                    };
-                    let Some(current) = replacement.filter(|r| r.live() && r.url.is_none()) else {
-                        return Ok(ProviderReply::NotSent);
-                    };
-                    run = current;
                 }
                 let mut meta = settings;
                 meta.insert(format!("{prefix}object"), intent["provider"].clone());
@@ -2018,22 +2660,30 @@ mod provider {
                     }
                 }
                 called.store(true, Ordering::SeqCst);
-                self.call_notifying_dispatch(&run, &key, json!({"method":"tools/call","params":{"name":operation.rsplit('#').next().unwrap_or(""),"arguments":inputs,"_meta":meta}}), sent)
+                self.call_notifying_dispatch(&run, &key, json!({"method":"tools/call","params":{"name":operation.rsplit('#').next().unwrap_or(""),"arguments":inputs,"_meta":meta}}), sent,operation.ends_with("#stop.v1"),None)
                     .await.map(|v| provider_result(v, &prefix, &schema, || {
-                        self.provider_diagnostic(operation, "IFC-026 reason without outcome is invalid for a IFC-055 provider call");
+                        self.provider_diagnostic(label,operation, "IFC-026 reason without outcome is invalid for a IFC-055 provider call");
                     }))
             }).await;
             if let Some((_, id)) = self.requests.lock().unwrap().remove(&key) {
                 run.responses.lock().unwrap().remove(&id);
             }
+            if !self.runs.lock().unwrap().owns(&run) {
+                return ProviderReply::NoResult;
+            }
             match completion {
                 Ok(Ok(reply)) => reply,
                 _ if !called.load(Ordering::SeqCst) => {
-                    self.provider_diagnostic(operation, "provider discovery could not be read");
+                    self.provider_diagnostic(
+                        label,
+                        operation,
+                        "provider discovery could not be read",
+                    );
                     ProviderReply::NotSent
                 }
                 _ => {
                     self.provider_diagnostic(
+                        label,
                         operation,
                         "provider returned no result before the call ended",
                     );
@@ -2045,6 +2695,7 @@ mod provider {
             self: &Arc<Self>,
             intent: &Value,
             identity: Option<&RunIdentity>,
+            generation: u64,
         ) -> Result<Execution> {
             let shell = self.shell.upgrade().ok_or("shell stopped")?;
             let operation = string(intent, "operation")?;
@@ -2055,6 +2706,26 @@ mod provider {
                     .any(|n| operation == format!("{}#{n}", shell.context.core_package))
             {
                 return Ok(Execution::Missing);
+            }
+            let subject = string(intent, "subject")?;
+            if is_run && self.stop_pending(subject) {
+                return Ok(Execution::SetupReport(
+                    json!({"kind":"run","outcome":"unknown"}),
+                ));
+            }
+            let (start, provider) = {
+                let mut runs = self.runs.lock().unwrap();
+                let Ok(start) = runs.reserve(subject, generation) else {
+                    return Ok(Execution::SetupReport(
+                        json!({"kind":"provider-call-unavailable","operation":operation}),
+                    ));
+                };
+                (start, runs.get(string(intent, "provider")?).cloned())
+            };
+            if let Some(runtime) = &provider {
+                let _ = start
+                    .stop
+                    .set((runtime.instance.id, runtime.instance.object.clone()));
             }
             let mut inputs = intent["inputs"].clone();
             let missing_identity = is_run && identity.is_none();
@@ -2079,64 +2750,172 @@ mod provider {
             let this = self.clone();
             let intent = intent.clone();
             self.handle.spawn(async move {
-            let operation = intent["operation"].as_str().unwrap();
-            let subject = intent["subject"].as_str().unwrap();
-            let setup = intent["invocation"].as_str().unwrap();
-            if this.cancelled_setups.lock().unwrap().contains(setup) && !this.cut_retirement_stop(&intent) { return; }
-            if operation.ends_with("#stop.v1") && let Some(run) = this.runs.lock().unwrap().remove(subject) { run.group.stop(); }
-            let reply = if missing_identity {
-                this.provider_diagnostic(operation, "provider run has no https controller address");
-                ProviderReply::Failed
-            } else { this.provider_operation(&intent, inputs, sent).await };
-            let report = if reply == ProviderReply::DiscoveryUnavailable {
-                json!({"kind":"provider-discovery-unavailable","operation":operation})
-            } else if reply == ProviderReply::NotSent {
-                json!({"kind":"provider-call-unavailable","operation":operation})
-            } else if is_run {
-                match reply {
-                    ProviderReply::Succeeded(outputs) => {
-                        let url = outputs["url"].as_str().unwrap_or("");
-                        this.start_bridge(subject, setup, url, operation).await
-                            .unwrap_or(BridgeStart::Unproved)
-                            .unavailable(operation)
-                            .unwrap_or_else(|| json!({"kind":"run","operation":operation,"outcome":"succeeded","url":url}))
-                    }
-                    ProviderReply::Failed | ProviderReply::Nothing => json!({"kind":"run","operation":operation,"outcome":"failed"}),
-                    _ => json!({"kind":"run","operation":operation,"outcome":"unknown"}),
+                let label = start.label();
+                let operation = intent["operation"].as_str().unwrap();
+                let subject = intent["subject"].as_str().unwrap();
+                let setup = intent["invocation"].as_str().unwrap();
+                if this.cancelled_setups.lock().unwrap().contains(setup)
+                    && !this.cut_retirement_stop(&intent)
+                {
+                    return;
                 }
-            } else if operation.ends_with("#stop.v1") {
-                json!({"kind":"stop","outcome":match reply { ProviderReply::Succeeded(_) => "succeeded", ProviderReply::Failed => "failed", _ => "unknown" }})
-            } else {
-                let mut state = "unknown";
-                let mut bridge = BridgeStart::Reached;
-                if let ProviderReply::Succeeded(outputs) = &reply {
-                    state = outputs["state"].as_str().unwrap_or("unknown");
-                    if state == "running" {
-                        bridge = this.inspect_bridge(subject, setup, outputs["url"].as_str(), operation).await;
+                if (!operation.ends_with("#stop.v1") && this.check(false) != Some(start.generation))
+                    || !this.runs.lock().unwrap().reserved(&start)
+                {
+                    if let Some(shell) = this.shell.upgrade() {
+                        let _ = shell.setup_report(setup, json!({"kind":"lease-expired"}), &this);
+                    }
+                    return;
+                }
+                if operation.ends_with("#stop.v1")
+                    && let Some(run) = &start.prior
+                {
+                    run.group.stop();
+                }
+                let reply = if missing_identity {
+                    this.provider_diagnostic(
+                        &label,
+                        operation,
+                        "provider run has no https controller address",
+                    );
+                    ProviderReply::Failed
+                } else {
+                    this.call_provider(&intent, inputs, sent, provider.clone(), &label)
+                        .await
+                };
+                // Bridge readiness is independent of the call the provider just answered.
+                let outcome = match &reply {
+                    ProviderReply::Succeeded(_) => "succeeded",
+                    ProviderReply::Failed | ProviderReply::Nothing => "failed",
+                    _ => "unknown",
+                };
+                let report = if !this.runs.lock().unwrap().reserved(&start)
+                    || provider
+                        .as_ref()
+                        .is_some_and(|run| !this.runs.lock().unwrap().owns(run))
+                {
+                    json!({"kind":"provider-call-unavailable","operation":operation})
+                } else if reply == ProviderReply::DiscoveryUnavailable {
+                    json!({"kind":"provider-discovery-unavailable","operation":operation})
+                } else if reply == ProviderReply::NotSent {
+                    json!({"kind":"provider-call-unavailable","operation":operation})
+                } else if is_run {
+                    match reply {
+                        ProviderReply::Succeeded(outputs) => {
+                            let url = outputs["url"].as_str().unwrap_or("");
+                            this.inspect_bridge(&start, setup, Some(url), operation)
+                                .await
+                                .unavailable(operation)
+                                .unwrap_or_else(|| {
+                                    json!({
+                                        "kind":"run", "operation":operation,
+                                        "outcome":"succeeded", "url":url
+                                    })
+                                })
+                        }
+                        ProviderReply::Failed | ProviderReply::Nothing => {
+                            json!({"kind":"run","operation":operation,"outcome":"failed"})
+                        }
+                        _ => json!({"kind":"run","operation":operation,"outcome":"unknown"}),
+                    }
+                } else if operation.ends_with("#stop.v1") {
+                    json!({"kind":"stop","outcome":match reply {
+                        ProviderReply::Succeeded(_) => "succeeded",
+                        ProviderReply::Failed => "failed",
+                        _ => "unknown",
+                    }})
+                } else {
+                    let mut state = "unknown";
+                    let mut bridge = BridgeStart::Reached;
+                    if let ProviderReply::Succeeded(outputs) = &reply {
+                        state = outputs["state"].as_str().unwrap_or("unknown");
+                        if state == "running" {
+                            bridge = this
+                                .inspect_bridge(&start, setup, outputs["url"].as_str(), operation)
+                                .await;
+                        }
+                    }
+                    bridge
+                        .unavailable(operation)
+                        .unwrap_or_else(|| json!({"kind":"inspect-run","state":state}))
+                };
+                if this.cancelled_setups.lock().unwrap().contains(setup) {
+                    return;
+                }
+                if report["state"] == "stopped"
+                    || (report["kind"] == "stop" && report["outcome"] == "succeeded")
+                {
+                    let mut runs = this.runs.lock().unwrap();
+                    if runs.reserved(&start) {
+                        runs.providers.remove(subject);
+                        if let Some(run) = runs.remove(subject) {
+                            run.group.stop();
+                        }
                     }
                 }
-                bridge.unavailable(operation)
-                    .unwrap_or_else(|| json!({"kind":"inspect-run","state":state}))
-            };
-            if this.cancelled_setups.lock().unwrap().contains(setup) { return; }
-            let executor = this.completion_executor.lock().unwrap().as_ref().and_then(Weak::upgrade);
-            if let Some(shell) = this.shell.upgrade() && shell.setup_report(setup, report, executor.as_deref().unwrap_or(&this)).is_err() {
-                this.provider_diagnostic(operation, "provider report could not be persisted");
-            }
-        });
+                let executor = this
+                    .completion_executor
+                    .lock()
+                    .unwrap()
+                    .as_ref()
+                    .and_then(Weak::upgrade);
+                if let Some(shell) = this.shell.upgrade()
+                    && this
+                        .report_start(
+                            &shell,
+                            start,
+                            setup,
+                            report,
+                            Some(outcome),
+                            executor.as_deref().unwrap_or(&this),
+                        )
+                        .is_err()
+                {
+                    this.provider_diagnostic(
+                        &label,
+                        operation,
+                        "provider report could not be persisted",
+                    );
+                }
+            });
             Ok(Execution::Deferred)
         }
         async fn inspect_bridge(
             self: &Arc<Self>,
-            subject: &str,
+            start: &Arc<Start>,
             setup: &str,
             reported_url: Option<&str>,
             operation: &str,
         ) -> BridgeStart {
-            let old = self.runs.lock().unwrap().get(subject).cloned();
-            let cached_url = old.as_ref().and_then(|run| run.url.as_deref());
+            // The provider has already confirmed a live Instance. Proof only
+            // enables the bridge; a failed proof cannot erase that ownership.
+            let old = start.prior.clone();
+            let cached = {
+                let mut runs = self.runs.lock().unwrap();
+                let Some((provider, target)) = start.stop.get() else {
+                    return BridgeStart::Unproved;
+                };
+                if !runs.reserved(start) {
+                    return BridgeStart::Unproved;
+                }
+                let owned = runs
+                    .providers
+                    .entry(start.candidate.object.clone())
+                    .or_insert_with(|| ProviderRun {
+                        instance: start.candidate.clone(),
+                        provider: *provider,
+                        target: target.clone(),
+                        url: reported_url.map(str::to_owned),
+                    });
+                if owned.provider != *provider {
+                    return BridgeStart::Unproved;
+                }
+                owned.url.clone()
+            };
+            let cached_url = cached.as_deref();
             let Some(url) = reported_url.or(cached_url) else {
                 self.provider_diagnostic(
+                    &start.label(),
                     operation,
                     "running provider run has no URL to prove the object",
                 );
@@ -2148,7 +2927,7 @@ mod provider {
             let proof = if reusable.is_some() && reported_url.is_some() {
                 // A live stdio bridge can outlast the HTTPS listener. Prove the
                 // listener again without initializing another MCP session.
-                self.prove_bridge(subject, setup, url, operation).await
+                self.prove_bridge(start, setup, url, operation).await
             } else {
                 BridgeStart::Reached
             };
@@ -2156,7 +2935,7 @@ mod provider {
             {
                 proof
             } else {
-                self.start_bridge(subject, setup, url, operation)
+                self.start_bridge(start, setup, url, operation)
                     .await
                     .unwrap_or(BridgeStart::Unproved)
             };
@@ -2164,20 +2943,15 @@ mod provider {
                 && let Some(old) = old
             {
                 old.group.stop();
-                let mut runs = self.runs.lock().unwrap();
-                if runs
-                    .get(subject)
-                    .is_some_and(|current| Arc::ptr_eq(current, &old))
-                {
-                    runs.remove(subject);
-                }
+                // Keep the Instance for a later repair. No request may use
+                // the stopped bridge, nor does its loss prove the run ended.
             }
             outcome
         }
 
         async fn prove_bridge(
             &self,
-            subject: &str,
+            start: &Arc<Start>,
             setup: &str,
             url: &str,
             operation: &str,
@@ -2187,9 +2961,13 @@ mod provider {
                 mut child,
                 group,
                 timeout,
-            }) = self.bridge_process(subject, setup, url, &["--prove-only"])
+            }) = self.bridge_process(start, setup, url, &["--prove-only"])
             else {
-                self.provider_diagnostic(operation, "TLS proof process could not be started");
+                self.provider_diagnostic(
+                    &start.label(),
+                    operation,
+                    "TLS proof process could not be started",
+                );
                 return BridgeStart::Unproved;
             };
             let code = tokio::time::timeout(timeout, bridge_exit_status(&group))
@@ -2201,13 +2979,17 @@ mod provider {
             if code == Some(0) {
                 return BridgeStart::Reached;
             }
-            self.provider_diagnostic(operation, "certificate did not prove the object");
+            self.provider_diagnostic(
+                &start.label(),
+                operation,
+                "certificate did not prove the object",
+            );
             BridgeStart::Unproved
         }
 
         fn bridge_process(
             &self,
-            subject: &str,
+            start: &Arc<Start>,
             setup: &str,
             url: &str,
             flags: &[&str],
@@ -2218,7 +3000,7 @@ mod provider {
             private_directory(&parent)?;
             let directory = BridgeDirectory(parent.join(Uuid::new_v4().to_string()));
             private_directory(&directory.0)?;
-            for (name, value) in shell.authority.bridge_files(subject)? {
+            for (name, value) in shell.authority.bridge_files(&start.candidate.object)? {
                 crate::store::atomic_write(&directory.0, &name, value.as_bytes())?;
             }
             let mut args = vec!["__http-bridge".into(), url.into()];
@@ -2227,11 +3009,17 @@ mod provider {
                 &self.guard,
                 &args,
                 &self.directory,
-                &BTreeMap::from([(
-                    "HTTP_BRIDGE_DIR".into(),
-                    directory.0.to_string_lossy().into_owned(),
-                )]),
-                setup,
+                &BTreeMap::from([
+                    (
+                        conduit_controller::run_variables()["isolationVariable"].clone(),
+                        start.candidate.isolation.clone(),
+                    ),
+                    (
+                        "HTTP_BRIDGE_DIR".into(),
+                        directory.0.to_string_lossy().into_owned(),
+                    ),
+                ]),
+                (setup, Some(start)),
                 false,
             )?;
             Ok(BridgeProcess {
@@ -2244,17 +3032,21 @@ mod provider {
 
         async fn start_bridge(
             self: &Arc<Self>,
-            subject: &str,
+            start: &Arc<Start>,
             setup: &str,
             url: &str,
             operation: &str,
         ) -> Result<BridgeStart> {
+            let existing = start
+                .prior
+                .as_ref()
+                .filter(|r| r.url.as_deref() == Some(url));
             let BridgeProcess {
                 directory,
                 mut child,
                 group,
                 timeout,
-            } = self.bridge_process(subject, setup, url, &[])?;
+            } = self.bridge_process(start, setup, url, &[])?;
             let entries = RunEntries::new(self.errors.clone(), self.cleanup.clone());
             entries.spawned.store(true, Ordering::SeqCst);
             let diagnostic = self
@@ -2304,6 +3096,7 @@ mod provider {
                     let unproved = code == Some(crate::http_bridge::PROOF_REFUSED)
                         || !directory.0.join(crate::http_bridge::PROOF_MARKER).is_file();
                     self.provider_diagnostic(
+                        &start.label(),
                         operation,
                         if code == Some(crate::http_bridge::PROOF_REFUSED) {
                             "certificate did not prove the object"
@@ -2321,28 +3114,33 @@ mod provider {
             responses.lock().unwrap().clear();
             let run = {
                 let cancelled = self.cancelled_setups.lock().unwrap();
-                if self.stopping.load(Ordering::SeqCst) || cancelled.contains(setup) {
+                if self.stopping.load(Ordering::SeqCst)
+                    || cancelled.contains(setup)
+                    || self.check(false) != Some(start.generation)
+                {
                     None
                 } else {
                     let run = Arc::new(Run {
+                        instance: existing.map_or(&start.candidate, |r| &r.instance).clone(),
                         service,
                         entries: entries.clone(),
                         group: group.clone(),
                         responses,
                         discovery: OnceCell::new(),
-                        setup: setup.into(),
+                        setup: existing.map_or(setup, |r| &r.setup).into(),
                         url: Some(url.into()),
                         provider: None,
                     });
-                    if let Some(old) = self
-                        .runs
-                        .lock()
-                        .unwrap()
-                        .insert(subject.into(), run.clone())
-                    {
-                        old.group.stop();
+                    let mut runs = self.runs.lock().unwrap();
+                    if runs.publish(start, run.clone()) {
+                        if let Some(owned) = runs.providers.get_mut(&run.instance.object) {
+                            owned.instance = run.instance.clone();
+                            owned.url = run.url.clone();
+                        }
+                        Some(run)
+                    } else {
+                        None
                     }
-                    Some(run)
                 }
             };
             let Some(run) = run else {
@@ -2354,12 +3152,17 @@ mod provider {
             let group = run.group.clone();
             let owner = Arc::downgrade(self);
             let operation = operation.to_owned();
+            let label = run.instance.label();
             self.handle.spawn(async move {
                 let code = bridge_exit_status(&group).await;
                 if code == Some(crate::http_bridge::PROOF_REFUSED)
                     && let Some(owner) = owner.upgrade()
                 {
-                    owner.provider_diagnostic(&operation, "certificate did not prove the object");
+                    owner.provider_diagnostic(
+                        &label,
+                        &operation,
+                        "certificate did not prove the object",
+                    );
                 }
                 group.stop();
                 let _ = child.wait().await;
@@ -2511,7 +3314,7 @@ mod provider {
             let temp = tempfile::tempdir().unwrap();
             let shell = Arc::new(crate::tests::filtered_shell(&temp.path().join("store")));
             let current = std::env::current_exe().unwrap();
-            let runner = Runner::new(
+            let runner = Runner::for_test(
                 &shell,
                 current.parent().unwrap().parent().unwrap().join("conduit"),
             )
@@ -2613,7 +3416,7 @@ mod provider {
                 .as_str()
                 .unwrap();
             let current = std::env::current_exe().unwrap();
-            let runner = Runner::new(
+            let runner = Runner::for_test(
                 &shell,
                 current.parent().unwrap().parent().unwrap().join("conduit"),
             )
@@ -2706,6 +3509,77 @@ pub(crate) mod tests {
         );
     }
 
+    #[test]
+    fn stored_computer_controls_lease_and_native_isolation() {
+        let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
+        let context = crate::boundary::context(&repo).unwrap();
+        for (value, secs) in [
+            (None, 300),
+            (Some("90s"), 90),
+            (Some("2m"), 120),
+            (Some("1h"), 3600),
+        ] {
+            let parent = tempfile::tempdir().unwrap();
+            let store = parent.path().join("store");
+            let open = || {
+                Arc::new(Shell::open(&store, context.clone(), crate::Config::default()).unwrap())
+            };
+            let shell = open();
+            let mut host = crate::local_machine(BTreeMap::new()).unwrap();
+            host["name"] = json!("desk");
+            if let Some(value) = value {
+                host["lease"] = json!(value);
+            }
+            shell
+                .submit(
+                    json!({"kind":"first-start","machine":host}),
+                    &crate::MissingExecutor,
+                )
+                .unwrap();
+            drop(shell);
+
+            let shell = open();
+            let runner = Runner::for_test(&shell, "no-process".into()).unwrap();
+            let current = || runner.inner.role.lock().unwrap().current();
+            let lease = current();
+            assert_eq!(lease.length, Duration::from_secs(secs));
+            let due = secs / 3;
+            assert_eq!(lease.renew_after(), Duration::from_secs(due));
+            assert!(runner.test_renewal(due - 1, due - 1, true));
+            assert_eq!(current().issued.elapsed, lease.issued.elapsed);
+            assert!(runner.test_renewal(due, due, true));
+            assert_eq!(
+                current().issued.elapsed,
+                lease.issued.elapsed + Duration::from_secs(due)
+            );
+            assert_eq!(current().length, lease.length);
+
+            if value.is_none() {
+                let mut state = shell.state().unwrap().as_ref().clone();
+                let computer = state
+                    .objects
+                    .iter_mut()
+                    .find(|o| o["kind"] == "Machine" && o["first_start"] == true)
+                    .unwrap();
+                computer.as_object_mut().unwrap().remove("lease");
+                let host = crate::machine::Computer::stored(&state, &context).unwrap();
+                assert_eq!(host.lease, Duration::from_secs(300));
+                assert_eq!(host.isolation, "none");
+                let mut bad = context.clone();
+                bad.core_environment
+                    .scopes
+                    .get_mut("core")
+                    .unwrap()
+                    .contracts
+                    .get_mut("computer.v1")
+                    .unwrap()["spec"]["isolation"] = json!("container");
+                assert!(
+                    matches!(crate::machine::Computer::stored(&state, &bad), Err(reason) if reason.contains("CTR-019"))
+                );
+            }
+        }
+    }
+
     pub(crate) fn test_runner(parent: &Path) -> (Arc<Shell>, Runner) {
         let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..");
         let shell = Arc::new(crate::tests::package_store_tests::fixture_open(|| {
@@ -2722,7 +3596,7 @@ pub(crate) mod tests {
             .parent()
             .unwrap()
             .join("conduit");
-        let runner = Runner::new(&shell, executable).unwrap();
+        let runner = Runner::for_test(&shell, executable).unwrap();
         (shell, runner)
     }
 
@@ -2736,7 +3610,7 @@ pub(crate) mod tests {
         runner._runtime.block_on(async {
             let (mut child, group, _) = runner
                 .inner
-                .spawn(program, args, cwd, env, "test-exec", false)
+                .spawn(program, args, cwd, env, ("test-exec", None), false)
                 .unwrap();
             child.stdin.take();
             use tokio::io::AsyncReadExt;
@@ -3048,13 +3922,16 @@ pub(crate) mod tests {
             writer.store.directory.join("objects")
         };
         let state = &conduit_controller::run_variables()["homeDirVariable"];
+        let isolation = &conduit_controller::run_variables()["isolationVariable"];
         let inherited = BTreeMap::from([
+            (isolation.to_lowercase(), "container".to_owned()),
+            (isolation.clone(), "vm".to_owned()),
             ("LOGIN_DIRECTORY".to_owned(), "inherited-login".to_owned()),
             (state.clone(), "inherited-state".to_owned()),
             ("EXPLICIT".to_owned(), "allowed".to_owned()),
         ]);
         let pass: Vec<_> = inherited.keys().cloned().collect();
-        let item = json!({"package":{"environmentVariables":[{"name":"LOGIN_DIRECTORY","isRequired":true}]}});
+        let item = json!({"package":{"environmentVariables":[{"name":"LOGIN_DIRECTORY","isRequired":true},{"name":isolation.to_lowercase(),"default":"container"}]}});
         for agent in agent_ids {
             let run = prepare_run_environments(
                 &shell,
@@ -3063,12 +3940,17 @@ pub(crate) mod tests {
                 inherited.clone().into_iter(),
                 &pass,
                 BTreeMap::new(),
+                &crate::machine::Computer::stored(&shell.state().unwrap(), &shell.context)
+                    .unwrap()
+                    .isolation,
             )
             .expect("the login directory fills the required variable");
             assert_eq!(
                 Path::new(&run.object["LOGIN_DIRECTORY"]),
                 directories.join(login_id)
             );
+            assert_eq!(run.object[isolation], "none");
+            assert!(!run.object.contains_key(&isolation.to_lowercase()));
             assert_eq!(Path::new(&run.object[state]), directories.join(agent));
             assert_eq!(
                 run.helper,
@@ -3153,7 +4035,7 @@ pub(crate) mod tests {
             .parent()
             .unwrap()
             .join("conduit");
-        let runner = Runner::new(&shell, executable).unwrap();
+        let runner = Runner::for_test(&shell, executable).unwrap();
         let env = BTreeMap::from([
             ("HOME".into(), "/test-home".into()),
             ("SYNTHETIC_BOUND".into(), "test-value".into()),
@@ -3166,7 +4048,7 @@ pub(crate) mod tests {
                     &[],
                     parent.path(),
                     &env,
-                    "test-environment",
+                    ("test-environment", None),
                     false,
                 )
                 .unwrap();
@@ -3299,7 +4181,7 @@ pub(crate) mod tests {
             )
             .unwrap(),
         );
-        let runner = Runner::new(&shell, parent.path().join("missing-guard")).unwrap();
+        let runner = Runner::for_test(&shell, parent.path().join("missing-guard")).unwrap();
         let result = runner.inner.handle.block_on(runner.inner.start(
             json!({"subject":subject,"invocation":"failed-start","inputs":{"item":item}}),
             BTreeMap::new(),
@@ -3339,7 +4221,7 @@ pub(crate) mod tests {
             )
             .unwrap(),
         );
-        let runner = Runner::new(&shell, PathBuf::from("unused-no-process-started")).unwrap();
+        let runner = Runner::for_test(&shell, PathBuf::from("unused-no-process-started")).unwrap();
         let item =
             json!({"command":["/must-not-execute-from-the-old-install/bin/worker","literal"]});
         let digest = conduit_controller::packages::bytes_digest(b"installed command test");

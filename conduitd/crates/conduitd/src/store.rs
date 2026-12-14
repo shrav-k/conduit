@@ -1,4 +1,4 @@
-//! A process lease, committed document, cache and files beside the state.
+//! A writer lock, committed document, cache and files beside the state.
 pub(crate) mod backend;
 #[cfg(feature = "store-checks")]
 pub mod checks;
@@ -7,7 +7,7 @@ mod sqlite;
 use crate::Result;
 use crate::boundary::archive_metadata::unpack;
 pub(crate) use backend::CommitError;
-use backend::{Backend, Committed, Marker, Outcome, StateBackend, StoreKind, Written};
+use backend::{Backend, Committed, Marker, Outcome, StateBackend, StateWriter, StoreKind, Written};
 use conduit_controller::{
     State,
     archives::Member,
@@ -153,14 +153,53 @@ fn digest_difference<'a>(
         .find_map(|entry| members_difference(&entry.files, files))
 }
 
-fn decode(
-    directory: &Path,
-    committed: Option<Committed>,
-    marker: &Marker,
-) -> Result<(Stored, BTreeSet<String>)> {
+// A version 2 document already has the Machine and epoch fields. A
+// missing stamp is corrupt. Never synthesize one while reading a store.
+fn check_epoch(state: &State, epoch: u64) -> Result<()> {
+    // The flag and the Pool are independent facts from disk. Never trust
+    // the flag to skip a status that role preflight could use.
+    let mut has_core = false;
+    for pool in state.core_pools() {
+        has_core = true;
+        let status = pool
+            .get("status")
+            .ok_or("Stored core Pool lacks status (FST-007). Restore a consistent store.")?;
+        if status["epoch"].as_u64() != Some(epoch) {
+            let actual = status["epoch"]
+                .as_u64()
+                .map_or_else(|| "missing or invalid".to_owned(), |e| e.to_string());
+            return Err(format!(
+                "core status epoch {actual} disagrees with store epoch {epoch} (FST-007). Restore a consistent store."
+            ));
+        }
+    }
+    if has_core != state.started {
+        let reason = if has_core {
+            "Store has a core Pool but started is false"
+        } else {
+            "Started store lacks a core Pool"
+        };
+        return Err(format!("{reason} (FST-007). Restore a consistent store."));
+    }
+    for v in &state.invocations {
+        for entry in std::iter::successors(Some(v), |v| v.get("previous")) {
+            if let Some(wait) = entry.get("provider_wait")
+                && wait["intent"]["epoch"]
+                    .as_u64()
+                    .is_none_or(|n| n == 0 || n > epoch)
+            {
+                return Err("missing or invalid persisted instruction epoch (MCH-036). Restore a consistent store.".into());
+            }
+        }
+    }
+    Ok(())
+}
+
+fn decode(directory: &Path, committed: Option<Committed>) -> Result<(Stored, BTreeSet<String>)> {
     let Some(committed) = committed else {
         return Ok((Stored::default(), BTreeSet::new()));
     };
+    let marker = committed.marker().clone();
     let bytes = committed.document;
     // A valid document can already be 128 levels deep before State adds its
     // own wrappers and held contexts. The loader governs authored document depth.
@@ -187,11 +226,12 @@ fn decode(
         }
     }
     let mut stored = Stored {
-        format: marker.format.clone(),
+        format: marker.format,
         epoch: marker.epoch,
         state: serde_json::from_value(header).map_err(|_| "invalid store state".to_string())?,
         output_times: committed.output_times,
     };
+    check_epoch(&stored.state, marker.epoch)?;
     let mut kept = BTreeSet::new();
     for index in external {
         let entry = &mut stored.state.installed_packages[index];
@@ -244,8 +284,8 @@ pub(crate) fn exists(directory: &Path) -> bool {
     file::exists(directory) || sqlite::exists(directory)
 }
 
-// The readers around the store read either kind without the lease, and never write state.db.
-fn read_any(directory: &Path) -> Result<Option<(Marker, Committed)>> {
+// The readers around the store read either kind without the writer lock, and never write state.db.
+fn read_any(directory: &Path) -> Result<Option<Committed>> {
     let Some(backend) = backend::held(directory)? else {
         return Ok(None);
     };
@@ -254,7 +294,7 @@ fn read_any(directory: &Path) -> Result<Option<(Marker, Committed)>> {
         Backend::File => file::read_committed(directory, &marker)?,
         Backend::Sqlite => sqlite::read_committed(directory, &marker)?,
     };
-    Ok(committed.map(|committed| (marker, committed)))
+    Ok(committed)
 }
 
 /// Whether the directory holds a store of either kind.
@@ -264,7 +304,7 @@ pub fn initialized(directory: &Path) -> bool {
 
 /// The last commit's document, untyped, as the controller committed it.
 pub(crate) fn read_committed_document(directory: &Path) -> Result<Value> {
-    let (_, committed) = read_any(directory)?.ok_or_else(|| {
+    let committed = read_any(directory)?.ok_or_else(|| {
         format!(
             "{} holds no store; run conduitd controller init",
             directory.display()
@@ -277,11 +317,7 @@ pub(crate) fn read_committed_document(directory: &Path) -> Result<Value> {
 
 /// The last commit, typed, with kept archives restored; a directory with none reads as empty.
 pub(crate) fn read_committed(directory: &Path) -> Result<Stored> {
-    let (marker, committed) = match read_any(directory)? {
-        Some((marker, committed)) => (marker, Some(committed)),
-        None => (Marker::of(Backend::File), None),
-    };
-    decode(directory, committed, &marker).map(|(stored, _)| stored)
+    decode(directory, read_any(directory)?).map(|(stored, _)| stored)
 }
 
 fn create_store_directory(path: &Path) -> Result<fs::Metadata> {
@@ -569,8 +605,8 @@ impl CleanupEntry {
     }
 }
 
-// Once per open, under the lease, after accepting state and before recovery.
-// No run of this store lives then: the lease admits one shell, and lifetime guards
+// Once per open, under the writer lock, after accepting state and before recovery.
+// No run of this store lives then: the writer lock admits one shell, and lifetime guards
 // kill its process groups when the controller dies. Runner::new never sweeps.
 // Only canonical hyphenated lower-case UUID names in the five run directories,
 // plus .write-<uuid> files/links in the store itself, client-tokens and run-groups,
@@ -737,10 +773,10 @@ pub(crate) struct Memory {
 pub(crate) struct Store {
     pub directory: PathBuf,
     pub(crate) cleanup: Arc<CleanupDirectory>,
-    // DL2: accessed only under Shell's writer mutex while this Store holds its lease.
+    // DL2: accessed only under Shell's writer mutex while this Store holds its writer lock.
     cached: RefCell<Option<Memory>>,
-    backend: RefCell<Box<dyn StateBackend>>,
-    // Fields drop in declaration order: the backend must close before releasing the lease.
+    backend: RefCell<Box<dyn StateWriter>>,
+    // Fields drop in declaration order: the backend must close before releasing the writer lock.
     _lease: File,
     kept_archives: RefCell<BTreeSet<String>>,
     // D-04: after a commit whose outcome is unknown, every later call is refused with this text.
@@ -866,7 +902,7 @@ impl Store {
         let directory = std::path::absolute(directory).map_err(|e| e.to_string())?;
         backend::preflight(&directory, backend, &marker).map_err(|error| {
             // An existing controller still serves its committed snapshot if the disk
-            // becomes unreadable. Preserve the lease refusal that lets clients reach it,
+            // becomes unreadable. Preserve the writer lock refusal that lets clients reach it,
             // without creating a writer lock for a store whose wrapper is refused.
             if matches!(error, backend::ReadError::Unreadable(_))
                 && let Ok(cleanup) = CleanupDirectory::open(&directory)
@@ -917,10 +953,14 @@ impl Store {
         sweep_run_leftovers(&store.cleanup);
         Ok(store)
     }
+    pub fn epoch(&self) -> u64 {
+        self.backend.borrow().marker().epoch
+    }
+
     pub fn read(&self) -> Result<Stored> {
         let mut backend = self.backend.borrow_mut();
         let committed = backend.read()?;
-        let (stored, kept) = decode(&self.directory, committed, backend.marker())?;
+        let (stored, kept) = decode(&self.directory, committed)?;
         self.kept_archives.replace(kept);
         self.never_kept.replace(never_kept(&stored.state));
         Ok(stored)
@@ -1216,6 +1256,11 @@ mod backend_tests {
             }
         }
         impl StateBackend for LeaseProbe {
+            fn marker(&self) -> &Marker {
+                &self.marker
+            }
+        }
+        impl StateWriter for LeaseProbe {
             fn read(&mut self) -> Result<Option<Committed>> {
                 unreachable!()
             }
@@ -1228,9 +1273,7 @@ mod backend_tests {
             ) -> std::result::Result<backend::Written, CommitError> {
                 unreachable!()
             }
-            fn marker(&self) -> &Marker {
-                &self.marker
-            }
+
             fn forget_baseline(&mut self) {
                 unreachable!()
             }
@@ -1504,4 +1547,49 @@ mod backend_tests {
         }
         assert!(faults.is_empty(), "{}", faults.join("\n"));
     }
+}
+
+#[test]
+fn version_two_requires_status_epoch_and_waiting_instruction_stamp() {
+    let mut state = State {
+        started: true,
+        objects: vec![json!({"kind":"Pool","name":"core","status":{"trustDomain":"old.example"}})],
+        invocations: vec![json!({"provider_wait":{"intent":{"kind":"provider-call"}}})],
+        records: vec![json!({"type":"old"})],
+        ..Default::default()
+    };
+    assert!(check_epoch(&state, 1).unwrap_err().contains("FST-007"));
+    let mut bare = state.clone();
+    bare.objects[0].as_object_mut().unwrap().remove("status");
+    assert!(check_epoch(&bare, 1).unwrap_err().contains("FST-007"));
+    check_epoch(&State::default(), 1).unwrap();
+    bare.started = false;
+    assert!(check_epoch(&bare, 1).unwrap_err().contains("FST-007"));
+    bare.objects[0]["status"] = json!({"epoch":1});
+    assert!(check_epoch(&bare, 1).unwrap_err().contains("FST-007"));
+    state.objects[0]["status"]["epoch"] = json!(1);
+    // A valid first match must not hide a later conflicting core Pool.
+    let mut conflicting = state.clone();
+    let mut other = state.objects[0].clone();
+    other["status"]["epoch"] = json!(2);
+    conflicting.objects.push(other);
+    assert!(
+        check_epoch(&conflicting, 1)
+            .unwrap_err()
+            .contains("FST-007")
+    );
+    assert!(check_epoch(&state, 1).unwrap_err().contains("MCH-036"));
+    state.invocations[0]["provider_wait"]["intent"]["epoch"] = json!(1);
+    check_epoch(&state, 1).unwrap();
+    assert!(state.records[0].get("epoch").is_none());
+    for bad in [json!(0), json!(2), json!("1"), Value::Null] {
+        let mut copy = state.clone();
+        copy.objects[0]["status"]["epoch"] = bad;
+        assert!(check_epoch(&copy, 1).is_err());
+    }
+    state.invocations[0]["provider_wait"]["intent"]
+        .as_object_mut()
+        .unwrap()
+        .remove("epoch");
+    assert!(check_epoch(&state, 1).is_err());
 }

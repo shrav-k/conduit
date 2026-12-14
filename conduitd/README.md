@@ -265,7 +265,7 @@ two JSON lines: the first-start reply and an `initialized` object containing `st
 After init, the optional `identity: spiffe://T/conduit/controller` key pins the file to that
 store; init itself refuses an identity pin because it generates the trust domain (D-33).
 `conduitd run` checks that pin, the secrets directory and the fixed address before taking
-the store's lease. With `listen.local` omitted, run uses the address stored at init;
+the store's writer lock. With `listen.local` omitted, run uses the address stored at init;
 init's default is `http://127.0.0.1:3000/mcp`. A different address is refused.
 
 The CLI stores the current controller context and package cache in the absolute directory named by
@@ -315,7 +315,7 @@ observations separately as `pastConditions` with `endedAt`, while current `condi
 the latest observation. The specification has no defined ended-condition form; this history
 is a CLI supplement, like `consumedConduits`.
 
-The shell holds an exclusive store lease. One mutex serializes read/step/commit; executors
+The shell holds the store's exclusive writer lock. One mutex serializes read/step/commit; executors
 run outside it, and their completions reenter it. The whole State and records are committed
 in one atomic, fsynced file before work or final replies. Pending requests have an internal
 Ticket that waits for a core ending. Transition.request_replies carries the core's exact
@@ -347,9 +347,73 @@ The library's existing HTTPS support remains for runtime-provider calls, but no 
 key or command-line option enables it in this build. A provider run that needs the HTTPS
 audience therefore fails without that audience.
 
-The store's `StateBackend` interface reads and commits the encoded State document and its
-output retention times together. Its file backend uses atomic, fsynced writes, skipping
-commits that change nothing. The shared store retains the lease, cache, kept archives and
+### The built-in machine role
+
+Both `conduitd run` and local `conduit register` attach the
+[machine role](crates/conduitd/src/machine/mod.rs) to the controller before setup.
+It provides the computer's native runs without fetching a provider package. Each
+run gets a time-ordered UUID and its own MCP session and discovery result. This
+includes a Resource serving secrets and an object serving as a runtime provider.
+A bridge belongs to the Instance it reaches. Repairing that bridge keeps the
+Instance ID when the provider reports the same URL and the proof succeeds.
+
+The controller takes the lease length from its stored Machine, defaulting to
+five minutes. The role asks for renewal after one third of the term and checks
+both deadlines before work. During renewal the role holds new requests for up to
+ten seconds. A controller that misses that bound counts as declining renewal.
+The current lease can still be used until either deadline. The role uses wall
+time and a clock that includes sleep (`CLOCK_MONOTONIC` on macOS and
+`CLOCK_BOOTTIME` on Linux).
+Reaching either deadline makes the built-in role ask the controller to renew
+before passing another request. If it succeeds, even after sleep, sessions stay
+live. Issuing and renewing a lease write no controller records.
+
+If renewal fails at expiry, the role refuses new requests under ACC-001.
+An operation already sent to its target whose reply the role can no longer
+accept ends as `unknown`. The role ends its native Instances as `lease-ended`,
+removes run files and detaches bridges.
+It asks a live provider to stop its runs. Only provider inspection can establish
+their end. The controller still serves its own operations. Conduits keep their
+state, so a close remains effective through renewal. A new lease permits work
+again. Run setup again for an ended Instance. Renewal never restarts it.
+
+Separately, daemon startup requests setup for registered objects and ready objects
+with a runnable command or package. Explicit Instance start and durable Instance
+history come with V-16a. V-14 adds the grants for local request decisions, immediate
+delivery of closes and inspection. Today the controller checks access and the
+role checks its lease at execution.
+
+Native work runs with networking on and without a confirmation step. The role
+reads the Type of the stored controller Machine. A computer must declare isolation
+`none` (CTR-019). The role supplies that value as `CONDUIT_ISOLATION` to every
+process it starts on the computer, including providers and bridges. This describes
+the host process and carries no credential. A selected template binding is rejected
+even with different case.
+Inherited values, pass lists and package defaults cannot override the setting.
+
+### Epoch and store formats
+
+The Pool `core` keeps the controller epoch beside its trust domain. The epoch
+starts at 1. Each new record, instruction and lease carries the epoch. Earlier
+records keep their original fields.
+
+Before recovery, both programs check the store format and controller document
+version (D-07). They then compare the validated marker with the epoch in the
+Pool's status. A missing or mismatched status epoch stops startup (FST-007).
+Only then do they check the highest epoch the role has accepted (MCH-036).
+
+Both programs check the same private file under the user's Conduit configuration
+directory, even with a custom daemon config. In `machine-role/DIGEST/epoch`,
+`DIGEST` is the lowercase hexadecimal SHA-256 of the trust domain's UTF-8 bytes.
+The file holds the highest accepted epoch in decimal and stays on the computer
+when a store is copied. An older copy cannot direct the role. On an MCH-036
+refusal, check both epochs and use the current store. Restore damaged evidence
+before retrying.
+
+The store's `StateBackend` interface supplies the validated marker. Its `StateWriter`
+reads and commits the encoded State document and its output retention times together.
+The file backend uses atomic, fsynced writes, skipping commits that change nothing.
+The shared store retains the writer lock, cache, kept archives and
 files beside the state. The wrapper contains `format: conduit-store-file/2`, `epoch: 1`,
 `state` and `output_times`; an old or foreign wrapper is refused, never converted (D-07).
 
@@ -358,11 +422,13 @@ document and times in `state.db`, mode 0600, created whole by its first commit; 
 writes only the rows that changed. Its format is `conduit-store-sqlite/1`, and its marker
 pairs say `epoch: 1` and `controllerDocumentVersion: 2`. Both the controller and the CLI
 refuse a different marker or format by name before recovery, including a store made before
-Machines. The refusal says `state.db` is unchanged. A commit that drops a value no rule lets the store keep (a sign-in
-hook's request state, PND-013, PND-014) is an erasing commit. Removed values can survive in free
-page space until an erasing commit succeeds. SQLite records the erasure obligation in the data
-transaction so the next writer finishes any interrupted erasure before serving. On the file store,
-which rewrites its file whole, it is the ordinary commit. Stores are told apart by their files
+Machines. On refusal, `state.db` is unchanged. A read of a stopped store may leave
+`state.db-wal` and `state.db-shm` beside it. A commit that drops a value no rule lets
+the store keep (a sign-in hook's request state, PND-013, PND-014) is an erasing commit.
+Removed values can survive in free page space until an erasing commit succeeds.
+SQLite records the erasure obligation in the data transaction so the next writer
+finishes any interrupted erasure before serving. On the file store, which rewrites
+its file whole, it is the ordinary commit. Stores are told apart by their files
 alone, before anything opens (D-36): `run` refuses a store of the other kind, and a folder
 holding both `state.json` and `state.db`; the `conduit` program, which reads no
 `conduitd.yaml`, opens the kind the folder holds, and refuses the two. `controller init`
@@ -370,9 +436,9 @@ refuses a folder holding either as "already holds a store". A store changes kind
 `conduitd export` and `import`, which come with the network stage.
 
 The `conduit` program's readers around the store (the committed document, a typed read, and
-whether a store is there) read either kind without the lease and never write `state.db`; on a
-stopped SQLite store, SQLite's read leaves an empty `state.db-wal` and a 32,768-byte
-`state.db-shm`, which the next writer's open and close remove. Each commit's line in
+whether a store is there) read either kind without the writer lock and never write `state.db`.
+The next writer's open and close remove the empty `state.db-wal` and the 32,768-byte
+`state.db-shm` that a read may leave. Each commit's line in
 `commit-measures.jsonl` carries `stateBytes`, the document and `output_times` without the
 marker, the same on either store, and `writtenBytes`, what the commit wrote: the whole file,
 or SQLite's changed rows. If SQLite reports an error from `COMMIT` itself, the outcome cannot

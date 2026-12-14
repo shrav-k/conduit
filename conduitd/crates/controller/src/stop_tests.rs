@@ -428,7 +428,7 @@ fn stop_grace_end_cuts_calls_as_cancel_ends_them() {
     );
     assert_eq!(
         stopped.external_intents,
-        json!([{"kind":"cancel-setup-parts","invocation":"restart","subject":provider}])
+        json!([{"epoch":1,"kind":"cancel-setup-parts","invocation":"restart","subject":provider}])
             .as_array()
             .unwrap()
             .clone()
@@ -457,7 +457,7 @@ fn stop_grace_end_settles_retirements_without_a_report() {
         subject["resolved_implementations"] = json!({"test":{"item":{"command":["scripted"]}}});
         let mut retirement = json!({"id":"retirement","attempt":1,"object":object,"target":target,"sender":root,"caller":root,"state":"in-progress","operation":c.qualified("retire.v1"),"contract":{"spec":{"effect":"retire"}},"retirement":{"phase":if matches!(phase,"container" | "waiting") {"stop"} else {phase},"parts":[]}});
         if phase == "waiting" {
-            retirement["provider_wait"] = json!({"restart":"restart","intent":{"kind":"provider-call","operation":c.qualified("stop.v1"),"invocation":"retirement","provider":"runtime","subject":object,"inputs":{}}});
+            retirement["provider_wait"] = json!({"restart":"restart","intent":{"epoch":1,"kind":"provider-call","operation":c.qualified("stop.v1"),"invocation":"retirement","provider":"runtime","subject":object,"inputs":{}}});
         }
         if phase == "container" {
             retirement["cascade_parent"] = json!("container");
@@ -577,7 +577,7 @@ fn provider_stop_fixture(unregister: bool, made: bool) -> (State, Context) {
     v["retirement"] = json!({"phase":"stop","parts":[],"unregister":unregister});
     v["provider_call"] = json!({"invocation":"parent","target":"subject","provider":"runtime","operation":c.qualified("stop.v1"),"inputs":{},"made":made});
     if !made {
-        v["provider_wait"] = json!({"restart":"restart","intent":{"kind":"provider-call","operation":c.qualified("stop.v1"),"invocation":"parent","provider":"runtime","subject":"subject","inputs":{}}});
+        v["provider_wait"] = json!({"restart":"restart","intent":{"epoch":1,"kind":"provider-call","operation":c.qualified("stop.v1"),"invocation":"parent","provider":"runtime","subject":"subject","inputs":{}}});
     }
     (t.state, c)
 }

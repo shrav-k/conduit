@@ -1,8 +1,8 @@
 //! The SQLite store: `conduit-store-sqlite` behind the store's one interface (D-36). The crate
 //! keeps the document and `output_times`; the marker pairs are this module's.
 use super::backend::{
-    CommitError, Committed, Marker, Outcome, ReadError, ReadResult, StateBackend, Written,
-    state_bytes,
+    CommitError, Committed, Marker, Outcome, ReadError, ReadResult, StateBackend, StateWriter,
+    Written, state_bytes,
 };
 use crate::Result;
 use conduit_store_sqlite as sqlite;
@@ -66,6 +66,22 @@ fn unreadable(path: &Path, error: &sqlite::Error) -> String {
     )
 }
 
+fn validated_marker(path: &Path, found: &sqlite::Marker, expected: &Marker) -> ReadResult<Marker> {
+    let incompatible = || ReadError::Incompatible(foreign(path, found, expected));
+    if *found != pairs(expected) {
+        return Err(incompatible());
+    }
+    let epoch = found
+        .iter()
+        .find(|(key, _)| key == "epoch")
+        .and_then(|(_, value)| value.parse().ok())
+        .ok_or_else(incompatible)?;
+    Ok(Marker {
+        format: FORMAT.into(),
+        epoch,
+    })
+}
+
 /// Read without the lease, for the refusal check and the readers; never writes `state.db`.
 pub(super) fn read_committed(directory: &Path, marker: &Marker) -> ReadResult<Option<Committed>> {
     let path = directory.join(NAME);
@@ -74,14 +90,8 @@ pub(super) fn read_committed(directory: &Path, marker: &Marker) -> ReadResult<Op
     else {
         return Ok(None);
     };
-    if read.marker != pairs(marker) {
-        return Err(ReadError::Incompatible(foreign(
-            &path,
-            &read.marker,
-            marker,
-        )));
-    }
     Ok(Some(Committed {
+        marker: validated_marker(&path, &read.marker, marker)?,
         document: read.committed.document,
         output_times: read.committed.output_times,
     }))
@@ -107,9 +117,11 @@ impl SqliteBackend {
         })?;
         let found = store.marker().map_err(|e| unreadable(&path, &e))?;
         // An empty marker is valid only before the first commit creates the database.
-        if found != pairs(&marker) && (!found.is_empty() || exists(directory)) {
-            return Err(foreign(&path, &found, &marker));
-        }
+        let marker = if found.is_empty() && !exists(directory) {
+            marker
+        } else {
+            validated_marker(&path, &found, &marker)?
+        };
         Ok(Self {
             store,
             path,
@@ -145,12 +157,18 @@ fn outcome(error: sqlite::CommitError) -> CommitError {
 }
 
 impl StateBackend for SqliteBackend {
+    fn marker(&self) -> &Marker {
+        &self.marker
+    }
+}
+impl StateWriter for SqliteBackend {
     fn read(&mut self) -> Result<Option<Committed>> {
         let committed = self
             .store
             .read()
             .map_err(|e| format!("{}: {e}", self.path.display()))?;
         Ok(committed.map(|committed| Committed {
+            marker: self.marker().clone(),
             document: committed.document,
             output_times: committed.output_times,
         }))
@@ -202,10 +220,6 @@ impl StateBackend for SqliteBackend {
             state_bytes: state_bytes(document, output_times),
             written_bytes: usize::try_from(written.written_bytes).unwrap_or(usize::MAX),
         })
-    }
-
-    fn marker(&self) -> &Marker {
-        &self.marker
     }
 
     #[cfg(test)]

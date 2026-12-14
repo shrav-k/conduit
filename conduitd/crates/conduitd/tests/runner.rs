@@ -37,7 +37,7 @@ fn open(parent: &Path, config: Config) -> Arc<Shell> {
     )
 }
 fn new_runner(shell: &Arc<Shell>) -> Runner {
-    Runner::new(shell, PathBuf::from(env!("CARGO_BIN_EXE_conduit"))).unwrap()
+    Runner::for_test(shell, PathBuf::from(env!("CARGO_BIN_EXE_conduit"))).unwrap()
 }
 fn id(shell: &Shell, name: &str) -> String {
     shell
@@ -289,6 +289,15 @@ fn scripted_server() {
             .unwrap();
         writeln!(wire, "{value}").unwrap();
         let result = match value["method"].as_str().unwrap() {
+            "notifications/initialized" if mode == "disconnect" => {
+                until("disconnect requested", || root.join("disconnect").exists());
+                unsafe {
+                    libc::close(libc::STDOUT_FILENO);
+                }
+                loop {
+                    std::thread::park();
+                }
+            }
             "initialize" if mode == "no-initialize" => continue,
             "initialize" => {
                 json!({"protocolVersion":value["params"]["protocolVersion"],"serverInfo":{"name":"test","version":"1"},"capabilities":{"tools":{}}})
@@ -1030,6 +1039,7 @@ fn plain_wire_environment_workdir_records_and_restart() {
                 "TEST_ROOT",
                 "CONDUIT_URL",
                 "CONDUIT_IDENTITY_DIR",
+                &conduit_controller::run_variables()["isolationVariable"],
                 &conduit_controller::run_variables()["homeDirVariable"]
             ]
             .contains(&key.as_str()),
@@ -1037,6 +1047,7 @@ fn plain_wire_environment_workdir_records_and_restart() {
         );
     }
     assert!(environment.get("GITHUB_TOKEN").is_none());
+    assert!(environment[&conduit_controller::run_variables()["isolationVariable"]] == "none");
     assert_eq!(environment["CONDUIT_URL"], shell.config.controller_url);
     let state_variable = &conduit_controller::run_variables()["homeDirVariable"];
     let state_dir = PathBuf::from(environment[state_variable].as_str().unwrap());
@@ -1097,7 +1108,7 @@ fn plain_wire_environment_workdir_records_and_restart() {
     drop(runner);
     let shell = open(parent.path(), Config::default());
     let runner = new_runner(&shell);
-    let inspect = json!({"kind":"builtin-runner","subject":id(&shell,"shared"),"operation":format!("{}#inspect-run.v1",shell.context.core_package)});
+    let inspect = json!({"epoch":1,"kind":"builtin-runner","subject":id(&shell,"shared"),"operation":format!("{}#inspect-run.v1",shell.context.core_package)});
     assert!(
         matches!(runner.builtin_runner(&inspect,None).unwrap(),Execution::SetupReport(v) if v["state"]=="stopped")
     );
@@ -1313,7 +1324,7 @@ fn implementation_input_request_reaches_the_core_and_its_retry_is_sent_as_writte
     params["requestState"] = json!("impl-state-1");
     params["inputResponses"] = json!({"sign-in":{"action":"accept"}});
     let retry = json!({
-        "kind": "dispatch",
+        "epoch": 1, "kind": "dispatch",
         "invocation": invocation,
         "attempt": 1,
         "target": id(&shell, "shared"),
@@ -1439,7 +1450,7 @@ fn deadlines_exit_repair_write_and_cancel() {
             usize::from(mode.starts_with("repair"))
         );
         if mode == "exit" {
-            let intent = json!({"subject":id(&shell,"shared"),"operation":format!("{}#inspect-run.v1",shell.context.core_package)});
+            let intent = json!({"epoch":1,"subject":id(&shell,"shared"),"operation":format!("{}#inspect-run.v1",shell.context.core_package)});
             assert!(
                 matches!(runner.builtin_runner(&intent,None).unwrap(),Execution::SetupReport(v) if v["state"]=="stopped")
             );
@@ -1647,14 +1658,14 @@ fn a_running_runs_directories_are_never_removed() {
     drop(second);
     let groups = parent.path().join("store/run-groups");
     let count = entry_names(&groups).len();
-    let stop = json!({"subject":id(&shell,"history"),"operation":format!("{}#stop.v1",shell.context.core_package)});
+    let stop = json!({"epoch":1,"subject":id(&shell,"history"),"operation":format!("{}#stop.v1",shell.context.core_package)});
     runner.builtin_runner(&stop, None).unwrap();
     until(
         "a_running_runs_directories_are_never_removed: stopped run's directories and group removal",
         || history.iter().all(|path| !path.exists()) && entry_names(&groups).len() == count - 1,
     );
     assert!(shared.iter().all(|path| path.exists()));
-    let inspect = json!({"subject":id(&shell,"shared"),"operation":format!("{}#inspect-run.v1",shell.context.core_package)});
+    let inspect = json!({"epoch":1,"subject":id(&shell,"shared"),"operation":format!("{}#inspect-run.v1",shell.context.core_package)});
     assert!(
         matches!(runner.builtin_runner(&inspect,None).unwrap(),Execution::SetupReport(v) if v["state"]=="running")
     );
@@ -1687,7 +1698,7 @@ fn replaced_run_entry_never_removes_a_live_runs_work() {
     fs::write(live.join("marker"), b"live run").unwrap();
     fs::rename(&ended, ended.parent().unwrap().join("kept-ended")).unwrap();
     fs::rename(&live, &ended).unwrap();
-    let stop = json!({"subject":id(&shell,"shared"),"operation":format!("{}#stop.v1",shell.context.core_package)});
+    let stop = json!({"epoch":1,"subject":id(&shell,"shared"),"operation":format!("{}#stop.v1",shell.context.core_package)});
     runner.builtin_runner(&stop, None).unwrap();
     until(
         "replaced_run_entry_never_removes_a_live_runs_work: stopped run's group removal",
@@ -1697,7 +1708,7 @@ fn replaced_run_entry_never_removes_a_live_runs_work() {
         ended.join("marker").exists(),
         "stopping one run removed a live run's replacement work directory"
     );
-    let inspect = json!({"subject":id(&shell,"history"),"operation":format!("{}#inspect-run.v1",shell.context.core_package)});
+    let inspect = json!({"epoch":1,"subject":id(&shell,"history"),"operation":format!("{}#inspect-run.v1",shell.context.core_package)});
     assert!(
         matches!(runner.builtin_runner(&inspect,None).unwrap(),Execution::SetupReport(v) if v["state"]=="running")
     );
@@ -1746,7 +1757,7 @@ fn killed_controller_ends_run_and_descendant_and_does_not_pass_token() {
     }
     let shell = open(parent.path(), Config::default());
     let runner = new_runner(&shell);
-    let inspect = json!({"subject":id(&shell,"shared"),"operation":format!("{}#inspect-run.v1",shell.context.core_package)});
+    let inspect = json!({"epoch":1,"subject":id(&shell,"shared"),"operation":format!("{}#inspect-run.v1",shell.context.core_package)});
     assert!(
         matches!(runner.builtin_runner(&inspect,None).unwrap(),Execution::SetupReport(v) if v["state"]=="stopped")
     );
@@ -2229,4 +2240,440 @@ fn graceful_stop_delivers_cut_retirement_to_runtime_provider() {
             .count(),
         1
     );
+}
+
+#[test]
+fn busy_writer_does_not_end_instances_on_wake() {
+    let parent = tempfile::tempdir().unwrap();
+    let shell = open(parent.path(), Config::default());
+    register(&shell, parent.path(), false, "normal");
+    let runner = new_runner(&shell);
+    establish(&shell, &runner);
+    let object = id(&shell, "shared");
+    let first = runner.test_instance(&object).unwrap();
+    let state = shell.state().unwrap();
+    let store = parent.path().join("store");
+    let before = conduitd::store_checks::mark(&store);
+
+    assert!(runner.test_busy_writer_on_wake());
+    assert_eq!(runner.test_instance(&object), Some(first));
+    assert_eq!(shell.state().unwrap().records, state.records);
+    assert!(conduitd::store_checks::unchanged(&store, &before));
+    assert!(
+        !runner
+            .diagnostics()
+            .iter()
+            .any(|d| d.contains("lease-ended") || d.contains("lease expired"))
+    );
+}
+
+#[test]
+fn wake_renews_before_dispatch_and_lapse_ends_only_instances() {
+    let parent = tempfile::tempdir().unwrap();
+    let shell = open(parent.path(), Config::default());
+    register_with_history(&shell, parent.path(), false, "normal", true);
+    let runner = new_runner(&shell);
+    establish(&shell, &runner);
+    let object = id(&shell, "shared");
+    let first = runner.test_instance(&object).unwrap();
+    let conduits = || {
+        shell
+            .state()
+            .unwrap()
+            .objects
+            .iter()
+            .filter(|o| o["kind"] == "Conduit")
+            .cloned()
+            .collect::<Vec<_>>()
+    };
+    let open = conduits();
+    let store = parent.path().join("store");
+    let before = conduitd::store_checks::mark(&store);
+    assert!(runner.test_renewal(100, 100, true));
+    assert!(runner.test_renewal(400, 400, true));
+    assert!(conduitd::store_checks::unchanged(&store, &before));
+    assert_eq!(runner.test_instance(&object), Some(first));
+    let read = || {
+        invoke(
+            &shell,
+            &runner,
+            "agent-b",
+            "project.file.read.v1",
+            json!({"path":"hello.txt"}),
+        )
+    };
+    assert_eq!(outcome(&shell, &read()), "succeeded");
+    let calls = call_count(parent.path());
+    assert!(!runner.test_renewal(0, 300, false));
+    let refused = read();
+    let diagnostic = &refused["error"]["data"]["diagnostics"][0];
+    assert_eq!(diagnostic["ruleId"], "ACC-001", "{refused}");
+    let cause = diagnostic["properties"]["refusal"]["cause"]
+        .as_str()
+        .unwrap();
+    assert!(cause.contains("lease expired") && cause.contains("controller renews"));
+    assert_eq!(calls, call_count(parent.path()));
+    let machine = format!("Machine {}", id(&shell, "local"));
+    until("lease-ended observations", || {
+        runner
+            .diagnostics()
+            .iter()
+            .filter(|s| s.contains("ended (lease-ended)") && s.contains(&machine))
+            .count()
+            == 2
+    });
+    for directory in ["runs", "work", "run-groups"] {
+        assert!(entry_names(&store.join(directory)).is_empty());
+    }
+    assert_eq!(conduits(), open);
+    assert_eq!(runner.running_count(), 0);
+    let blocked = setup(&shell, &runner, "shared");
+    assert_eq!(
+        blocked["error"]["data"]["diagnostics"][0]["ruleId"], "ACC-001",
+        "{blocked}"
+    );
+    assert_eq!(runner.running_count(), 0);
+    let close = invoke(
+        &shell,
+        &runner,
+        "root",
+        "access.close.v1",
+        json!({"conduit":"root-history"}),
+    );
+    assert_eq!(outcome(&shell, &close), "succeeded", "{close}");
+    let closed = || {
+        let reply = invoke(
+            &shell,
+            &runner,
+            "root",
+            "root-history.file.read.v1",
+            json!({"path":"x"}),
+        );
+        assert_eq!(
+            reply["error"]["data"]["diagnostics"][0]["ruleId"], "ACC-001",
+            "{reply}"
+        );
+        assert!(!reply.to_string().contains("lease expired"));
+    };
+    closed();
+    until("new lease after termination", || {
+        runner.test_renewal(301, 301, true)
+    });
+    assert_eq!(runner.running_count(), 0);
+    assert_eq!(
+        outcome(&shell, &setup(&shell, &runner, "shared")),
+        "succeeded"
+    );
+    assert!(runner.test_instance(&object).unwrap() > first);
+    closed();
+    assert_eq!(outcome(&shell, &read()), "succeeded");
+}
+
+#[test]
+fn lease_lapse_cancels_pending_initialization() {
+    let parent = tempfile::tempdir().unwrap();
+    let shell = open(parent.path(), Config::default());
+    register(&shell, parent.path(), false, "no-initialize");
+    let runner = new_runner(&shell);
+    setup(&shell, &runner, "workspace");
+    let ticket = shell
+        .begin(
+            input(
+                &shell,
+                "root",
+                "root-workspace.set-up.v1",
+                json!({"object":{"kind":"Resource","name":"shared"}}),
+            ),
+            &runner,
+        )
+        .unwrap();
+    until("initializing child", || {
+        parent.path().join("shared/pid").exists()
+    });
+    assert!(!runner.test_renewal(300, 1, false));
+    let reply = ticket.wait().unwrap();
+    assert_eq!(
+        reply["error"]["data"]["diagnostics"][0]["ruleId"], "ACC-001",
+        "{reply}"
+    );
+    until("pending cleanup", || {
+        ["runs", "work", "run-groups"]
+            .iter()
+            .all(|name| entry_names(&parent.path().join("store").join(name)).is_empty())
+    });
+    assert_eq!(runner.running_count(), 0);
+}
+
+#[test]
+fn lease_lapse_fences_a_dispatched_attempt() {
+    let parent = tempfile::tempdir().unwrap();
+    let shell = open(parent.path(), Config::default());
+    register(&shell, parent.path(), false, "hang");
+    let runner = new_runner(&shell);
+    establish(&shell, &runner);
+    let ticket = shell
+        .begin(
+            input(
+                &shell,
+                "agent-b",
+                "project.file.read.v1",
+                json!({"path":"x"}),
+            ),
+            &runner,
+        )
+        .unwrap();
+    until("first dispatch", || call_count(parent.path()) == 1);
+    assert!(!runner.test_renewal(300, 300, false));
+    until("fresh lease", || runner.test_renewal(301, 301, true));
+    let invocation = ticket.invocation().unwrap().to_owned();
+    let reply = ticket.wait().unwrap();
+    assert_eq!(outcome(&shell, &reply), "unknown");
+    assert!(
+        reply["structuredContent"]["diagnostics"][0]["message"]["text"]
+            .as_str()
+            .unwrap()
+            .contains("lease expired")
+    );
+    let state = shell.state().unwrap();
+    let records: Vec<_> = state
+        .records
+        .iter()
+        .filter(|record| record["data"]["invocation"] == invocation)
+        .collect();
+    assert!(records.iter().any(|r| r["type"] == "invocation-dispatched"));
+    assert!(
+        records
+            .iter()
+            .any(|r| r["type"] == "invocation-ended" && r["data"]["outcome"] == "unknown")
+    );
+    assert!(
+        records
+            .iter()
+            .all(|r| r["data"]["dispatched"] != false && r["data"]["reason"] != "refused")
+    );
+    assert_eq!(call_count(parent.path()), 1);
+    assert_eq!(runner.running_count(), 0);
+}
+
+#[test]
+fn disconnected_native_run_keeps_ownership_until_absent() {
+    let p = tempfile::tempdir().unwrap();
+    let shell = open(p.path(), Config::default());
+    register(&shell, p.path(), false, "disconnect");
+    let runner = new_runner(&shell);
+    setup(&shell, &runner, "workspace");
+    let object = id(&shell, "shared");
+    setup(&shell, &runner, "shared");
+    let first = runner.test_instance(&object).unwrap();
+    let root = p.path().join("shared");
+    let pid = fs::read_to_string(root.join("pid")).unwrap();
+    let count = runner.running_count();
+    fs::write(root.join("disconnect"), b"").unwrap();
+    until("transport closed", || runner.running_count() < count);
+    assert_eq!(unsafe { libc::kill(pid.parse().unwrap(), 0) }, 0);
+    setup(&shell, &runner, "shared");
+    assert_eq!(fs::read_to_string(root.join("pid")).unwrap(), pid);
+    assert_eq!(runner.test_instance(&object), Some(first));
+    let inspect = json!({"epoch":1,"kind":"builtin-runner","subject":object,"operation":format!("{}#inspect-run.v1",shell.context.core_package)});
+    assert!(
+        matches!(runner.builtin_runner(&inspect,None),Ok(Execution::SetupReport(r)) if r["state"]!="stopped")
+    );
+}
+
+#[test]
+fn verify_lower_instruction_settles_request() {
+    let parent = tempfile::tempdir().unwrap();
+    let shell = open(parent.path(), Config::default());
+    register(&shell, parent.path(), false, "normal");
+    let runner = new_runner(&shell);
+    establish(&shell, &runner);
+    let evidence = fs::read_dir(parent.path().join("role-config/machine-role"))
+        .unwrap()
+        .next()
+        .unwrap()
+        .unwrap()
+        .path()
+        .join("epoch");
+    fs::write(evidence, b"2").unwrap();
+    let r = shell.begin(
+        input(
+            &shell,
+            "agent-b",
+            "project.file.read.v1",
+            json!({"path":"x"}),
+        ),
+        &runner,
+    );
+    let state = shell.state().unwrap();
+    let count = state
+        .invocations
+        .iter()
+        .filter(|v| v["state"] == "in-progress")
+        .count();
+    let refusals = state
+        .records
+        .iter()
+        .filter(|r| r["type"] == "refuse-lower-epoch" && r["data"]["kind"] == "instruction")
+        .count();
+    assert_eq!((count, refusals, call_count(parent.path())), (0, 1, 0));
+    assert!(r.unwrap().wait().unwrap().to_string().contains("MCH-036"));
+}
+
+#[test]
+fn verify_interrupted_write_preserves_key() {
+    let parent = tempfile::tempdir().unwrap();
+    let shell = open(
+        parent.path(),
+        Config {
+            call_timeout: Duration::from_secs(10),
+            ..Default::default()
+        },
+    );
+    register(&shell, parent.path(), false, "hang");
+    let runner = new_runner(&shell);
+    establish(&shell, &runner);
+    let mut req = input(
+        &shell,
+        "agent-b",
+        "project.file.write.v1",
+        json!({"path":"x","content":"y"}),
+    );
+    req["key"] = json!("once");
+    let first = shell.begin(req.clone(), &runner).unwrap();
+    let iid = first.invocation().unwrap().to_owned();
+    until("initial write", || call_count(parent.path()) == 1);
+    assert!(!runner.test_renewal(300, 300, false));
+    first.wait().unwrap();
+    until("new lease", || runner.test_renewal(301, 301, true));
+    let state = shell.state().unwrap();
+    let kept = state
+        .invocations
+        .iter()
+        .any(|v| v["id"] == iid && v["state"] == "unknown");
+    let ended = state
+        .records
+        .iter()
+        .any(|r| r["type"] == "invocation-ended" && r["data"]["invocation"] == iid);
+    assert_eq!(
+        outcome(&shell, &setup(&shell, &runner, "shared")),
+        "succeeded"
+    );
+    let retry = shell.begin(req, &runner).unwrap();
+    assert!(kept && ended);
+    assert_eq!(outcome(&shell, &retry.wait().unwrap()), "unknown");
+    assert_eq!(call_count(parent.path()), 1);
+}
+
+#[test]
+fn verify_stop_while_starting() {
+    let p = tempfile::tempdir().unwrap();
+    let shell = open(
+        p.path(),
+        Config {
+            initialize_timeout: Duration::from_secs(3),
+            ..Config::default()
+        },
+    );
+    register(&shell, p.path(), false, "no-initialize");
+    let runner = new_runner(&shell);
+    setup(&shell, &runner, "workspace");
+    let ticket = shell
+        .begin(
+            input(
+                &shell,
+                "root",
+                "root-workspace.set-up.v1",
+                json!({"object":{"kind":"Resource","name":"shared"}}),
+            ),
+            &runner,
+        )
+        .unwrap();
+    let mut pid = None;
+    until("started pending child", || {
+        // The child creates the file before writing its PID.
+        pid = fs::read_to_string(p.path().join("shared/pid"))
+            .ok()
+            .and_then(|value| value.parse::<i32>().ok());
+        pid.is_some()
+    });
+    let pid = pid.unwrap();
+    let stop = json!({"epoch":1,"kind":"builtin-runner","invocation":"stop-pending","subject":id(&shell,"shared"),"operation":format!("{}#stop.v1",shell.context.core_package)});
+    let success = matches!(runner.builtin_runner(&stop,None),Ok(Execution::SetupReport(r)) if r["outcome"]=="succeeded");
+
+    let alive = unsafe { libc::kill(pid, 0) } == 0;
+    let reply = ticket.wait().unwrap();
+    let expired = reply.to_string().contains("lease expired");
+    assert!(!expired && (!success || !alive));
+    assert!(runner.test_renewal(1, 1, false));
+    until(
+        "pending child reaped",
+        || unsafe { libc::kill(pid, 0) } != 0,
+    );
+    fs::write(p.path().join("shared/mode"), "normal").unwrap();
+    assert_eq!(
+        outcome(&shell, &setup(&shell, &runner, "shared")),
+        "succeeded"
+    );
+}
+
+#[test]
+fn verify_fault_cancellation_epoch() {
+    struct Deferred;
+    impl Executor for Deferred {
+        fn builtin_runner(
+            &self,
+            _: &Value,
+            _: Option<&conduitd::RunIdentity>,
+        ) -> conduitd::Result<Execution> {
+            Ok(Execution::Deferred)
+        }
+    }
+    let p = tempfile::tempdir().unwrap();
+    let shell = open(p.path(), Config::default());
+    register(&shell, p.path(), false, "normal");
+    let runner = new_runner(&shell);
+    setup(&shell, &runner, "workspace");
+    let ticket = shell
+        .begin(
+            input(
+                &shell,
+                "root",
+                "root-workspace.set-up.v1",
+                json!({"object":{"kind":"Resource","name":"shared"}}),
+            ),
+            &Deferred,
+        )
+        .unwrap();
+    let iid = ticket.invocation().unwrap().to_owned();
+    let state = shell.state().unwrap();
+    let entry = state.invocations.iter().find(|v| v["id"] == iid).unwrap();
+
+    let report = if entry["setup"]["run_phase"] == "run" {
+        json!({"kind":"run","outcome":"succeeded"})
+    } else {
+        json!({"kind":"inspect-run","state":"stopped"})
+    };
+    let report=serde_json::from_value::<conduit_controller::Input>(json!({"kind":"setup-report","invocation":iid,"report":report,"evidence":{"ids": (0..100).map(|_|uuid::Uuid::new_v4().to_string()).collect::<Vec<_>>(),"time":"2026-12-14T12:00:00Z"}})).unwrap();
+    let trial = conduit_controller::step(&state, report.clone(), &shell.context).unwrap();
+    let fault = conduit_controller::RecordFault::from_trial(report, &trial, false).unwrap();
+    let mut prior = state.as_ref().clone();
+    prior
+        .invocations
+        .push(json!({"id":"secret-read","state":"in-progress","attempt":1,
+        "secret_read":{"run":iid,"phase":"dispatched"}}));
+    let result = fault.step(prior, &shell.context).unwrap();
+    for kind in ["cancel-setup-parts", "cancel"] {
+        let intent = result
+            .external_intents
+            .iter()
+            .find(|v| v["kind"] == kind)
+            .unwrap();
+        assert_eq!(intent["epoch"], 1);
+        if kind == "cancel" {
+            runner.cancel(intent)
+        } else {
+            runner.cancel_setup_parts(intent)
+        }
+        .unwrap();
+    }
 }

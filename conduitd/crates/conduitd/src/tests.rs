@@ -3341,7 +3341,9 @@ mod parity {
         let at = "2026-12-13T00:00:00.000Z";
         let mut document = json!({
             "stop":"asked","started":true,
-            "objects":[{"id":"o-1","kind":"Agent"},{"id":"o-2","kind":"Resource"}],
+            "objects":[{"id":"o-1","kind":"Agent"},{"id":"o-2","kind":"Resource"},
+                {"id":"o-core","kind":"Pool","name":"core",
+                 "status":{"trustDomain":"fixture.example","epoch":1}}],
             "records":[{"type":"r","n":1},{"type":"r","n":2}],"allocated_ids":["a-1","a-2"],
             "tombstones":{"t-1":{"kind":"Agent"}},"pending_actions":{"p-1":{"kind":"answer"}},
             "sign_in_holds":{"h-1":{"login":"l-1"}},
@@ -3381,6 +3383,11 @@ mod parity {
                         document.as_object_mut().unwrap().remove(member);
                     }
                     document["records"] = json!([]);
+                    // An unstarted store cannot retain its first-start core Pool.
+                    document["objects"]
+                        .as_array_mut()
+                        .unwrap()
+                        .retain(|object| object["id"] != "o-core");
                     document["started"] = json!(false);
                 }
                 _ => {}
@@ -3509,4 +3516,92 @@ mod parity {
         }
         assert!(seen.iter().any(|(_, times)| !times.is_empty()));
     }
+}
+
+#[test]
+fn lower_lease_epoch_is_reported_once() {
+    let temp = temporary();
+    let shell = Arc::new(open(&temp.path().join("store")));
+    shell
+        .submit(
+            json!({"kind":"first-start","machine":local_machine(BTreeMap::new()).unwrap()}),
+            &MissingExecutor,
+        )
+        .unwrap();
+    let runner = crate::runner::Runner::for_test(&shell, "no-guard".into()).unwrap();
+    runner.test_epoch("lease", 2).unwrap();
+    for _ in 0..4 {
+        assert!(!runner.test_renewal(1, 1, true));
+    }
+    let state = shell.state().unwrap();
+    let mut refused = state
+        .records
+        .iter()
+        .filter(|r| r["type"] == "refuse-lower-epoch");
+    assert_eq!(
+        refused.next().unwrap()["data"],
+        json!({"kind":"lease","received":1,"highest":2})
+    );
+    assert!(refused.next().is_none());
+}
+
+#[test]
+fn epoch_fences_both_kinds_and_is_durable_without_renewal_commits() {
+    let temp = temporary();
+    let path = temp.path().join("store");
+    let shell = Arc::new(open(&path));
+    let first = json!({"kind":"first-start","machine":local_machine(BTreeMap::new()).unwrap()});
+    shell.submit(first.clone(), &MissingExecutor).unwrap();
+    shell.submit(first.clone(), &MissingExecutor).unwrap();
+    let mut other = first;
+    other["epoch"] = json!(2);
+    assert!(
+        shell
+            .submit(other, &MissingExecutor)
+            .unwrap_err()
+            .contains("FST-007")
+    );
+    let state = shell.state().unwrap();
+    assert_eq!(state.core_status().unwrap()["epoch"], 1);
+    assert!(!state.records.is_empty() && state.records.iter().all(|r| r["epoch"] == 1));
+    let before = crate::store_checks::mark(&path);
+    let runner = crate::runner::Runner::for_test(&shell, "no-guard".into()).unwrap();
+    assert!(crate::store_checks::unchanged(&path, &before));
+    runner.test_epoch("lease", 2).unwrap();
+    assert!(
+        runner
+            .test_epoch("lease", 1)
+            .unwrap_err()
+            .contains("MCH-036")
+    );
+    let inspect = json!({"epoch":1,"operation":"test#inspect-run.v1","subject":"test"});
+    assert!(
+        matches!(runner.builtin_runner(&inspect,None),Err(reason) if reason.contains("MCH-036"))
+    );
+    assert_eq!(runner.running_count(), 0);
+    let export = shell
+        .submit(json!({"kind":"export-records"}), &MissingExecutor)
+        .unwrap();
+    let refused = export["records"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|r| r["type"] == "refuse-lower-epoch")
+        .collect::<Vec<_>>();
+    assert_eq!(refused.len(), 2);
+    for (record, kind) in refused.iter().zip(["lease", "instruction"]) {
+        assert_eq!(
+            record["data"],
+            json!({"kind":kind,"received":1,"highest":2})
+        );
+        assert_eq!(record["epoch"], 1);
+    }
+    fail_writes(&shell, store::WriteFault::Write, 2);
+    assert!(runner.cancel(&json!({"epoch":1})).is_err());
+    assert!(runner.diagnostics().iter().any(|s| s.contains("MCH-036")
+        && s.contains("epoch 1")
+        && s.contains("epoch 2")
+        && s.contains("could not be committed")));
+    drop(runner);
+    assert!(crate::runner::Runner::for_test(&shell, "no-guard".into()).is_err());
 }

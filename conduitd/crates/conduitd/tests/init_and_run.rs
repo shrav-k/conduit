@@ -501,6 +501,19 @@ fn run_serves_with_its_identity_pinned() {
         let _ = send.send(line);
     });
     let ready = wait_support::receive("controller ready line", wait_support::HANG, &receive);
+    let domain = initialized["identity"]
+        .as_str()
+        .unwrap()
+        .split('/')
+        .nth(2)
+        .unwrap();
+    let file = lab
+        .temp
+        .path()
+        .join("client/machine-role")
+        .join(format!("{:x}", Sha256::digest(domain)))
+        .join("epoch");
+    assert_eq!(fs::read_to_string(file).unwrap(), "1");
     assert_eq!(
         serde_json::from_str::<Value>(&ready).unwrap(),
         json!({"ready":{"store":lab.store.canonicalize().unwrap(),"url":url}})
@@ -1097,4 +1110,210 @@ fn init_and_run_check_the_controller_machine_name() {
             "restore a compatible backup",
         ],
     );
+}
+
+fn unchanged_except_new_sidecars(lab: &Lab, before: Snapshot) {
+    let mut after = snapshot(lab.temp.path());
+    if lab.store.join(SQLITE_STORE).is_file() {
+        for suffix in ["-wal", "-shm"] {
+            let path = lab.store.join(format!("{SQLITE_STORE}{suffix}"));
+            if !before.contains_key(&path) && after.remove(&path).is_some() {
+                let meta = fs::symlink_metadata(path).unwrap();
+                assert!(meta.is_file());
+                if suffix == "-wal" {
+                    assert_eq!(meta.len(), 0);
+                }
+            }
+        }
+    }
+    assert_eq!(after, before);
+}
+
+fn both_refuse(lab: &Lab, words: &[&str]) {
+    let project = lab.temp.path().join("project");
+    fs::create_dir(&project).unwrap();
+    let docs = [
+        ("conduit.json", json!({"address":"example.org/test/repair"})),
+        (
+            "0.json",
+            json!({"kind":"Pool","metadata":{"name":"test-pool"},"spec":{"type":"github.com/shrav-k/conduit/core#pool.v1"}}),
+        ),
+        (
+            "1.json",
+            json!({"kind":"Pool","metadata":{"name":"workspace"},"from":"test-pool"}),
+        ),
+    ];
+    for (file, mut doc) in docs {
+        doc["apiVersion"] = json!("github.com/shrav-k/conduit/v0");
+        fs::write(project.join(file), doc.to_string()).unwrap();
+    }
+    let config = lab.temp.path().join("client");
+    let mut register = Command::new(env!("CARGO_BIN_EXE_conduit"));
+    register
+        .args(["register", "--store"])
+        .arg(&lab.store)
+        .arg(project)
+        .env("HOME", lab.temp.path())
+        .env("CONDUIT_CONFIG_DIR", &config);
+    for mut command in [lab.command(&["run"]), register] {
+        let before = snapshot(lab.temp.path());
+        let result = wait_support::output("startup refusal", wait_support::HANG, &mut command);
+        refusal(&result, words);
+        if words[0] != "MCH-036" {
+            assert!(!String::from_utf8_lossy(&result.stderr).contains("MCH-036"));
+        }
+        assert!(result.stdout.is_empty());
+        unchanged_except_new_sidecars(lab, before);
+    }
+}
+
+fn initialize_with_evidence(lab: &Lab, highest: u64) -> PathBuf {
+    let initialized = lab.initialized();
+    let domain = initialized["identity"]
+        .as_str()
+        .unwrap()
+        .split('/')
+        .nth(2)
+        .unwrap();
+    let config = lab.temp.path().join("client");
+    let folder = config
+        .join("machine-role")
+        .join(format!("{:x}", Sha256::digest(domain)));
+    assert!(!folder.exists());
+    fs::create_dir_all(&folder).unwrap();
+    for dir in [&folder, folder.parent().unwrap()] {
+        fs::set_permissions(dir, fs::Permissions::from_mode(0o700)).unwrap();
+    }
+    let file = folder.join("epoch");
+    fs::write(&file, highest.to_string()).unwrap();
+    fs::set_permissions(&file, fs::Permissions::from_mode(0o600)).unwrap();
+    file
+}
+
+#[test]
+fn stale_role_refuses_both_programs_before_recovery() {
+    let lab = Lab::new();
+    let path = initialize_with_evidence(&lab, 3);
+    both_refuse(
+        &lab,
+        &[
+            "MCH-036",
+            "epoch 1",
+            "epoch 3",
+            "older store",
+            path.to_str().unwrap(),
+            "current user",
+            "0700",
+            "0600",
+        ],
+    );
+}
+
+#[test]
+fn uncreatable_evidence_precedes_registration() {
+    let lab = Lab::new();
+    lab.initialized();
+    let config = lab.temp.path().join("client");
+    fs::create_dir(&config).unwrap();
+    fs::set_permissions(&config, fs::Permissions::from_mode(0o500)).unwrap();
+    both_refuse(
+        &lab,
+        &[
+            "MCH-036",
+            "Restore",
+            config.to_str().unwrap(),
+            "machine-role/",
+            "/epoch",
+            "write and search",
+            "current user",
+            "0700",
+            "0600",
+        ],
+    );
+}
+
+#[test]
+fn sqlite_snapshot_leaves_the_store_unchanged() {
+    let mut lab = Lab::new();
+    lab.config["store"] = json!("sqlite");
+    lab.write();
+    lab.initialized();
+    let before = snapshot(lab.temp.path());
+    assert!(before.contains_key(&lab.store.join(SQLITE_STORE)));
+    let document = conduitd::store_checks::committed_document(&lab.store);
+    assert_eq!(document["started"], true);
+    assert_eq!(conduitd::store_checks::marker(&lab.store).1, 1);
+    unchanged_except_new_sidecars(&lab, before);
+}
+
+#[test]
+fn store_validation_precedes_stale_evidence() {
+    // Pair each status mismatch with the same document marked unstarted.
+    // Evidence 3 would mask it; evidence 1 would let the damaged store serve.
+    for (problem, started, highest) in [
+        ("version", true, 3),
+        ("missing", true, 3),
+        ("mismatch", true, 3),
+        ("mismatch", false, 3),
+        ("mismatch", true, 1),
+        ("mismatch", false, 1),
+        ("flag-only", false, 3),
+        ("flag-only", false, 1),
+    ] {
+        let lab = Lab::new();
+        initialize_with_evidence(&lab, highest);
+        let mut doc = conduitd::store_checks::committed_document(&lab.store);
+        assert_eq!(doc["started"], true);
+        doc["started"] = json!(started);
+        let core = doc["objects"]
+            .as_array_mut()
+            .unwrap()
+            .iter_mut()
+            .find(|o| o["kind"] == "Pool" && o["name"] == "core" && o.get("spec").is_none())
+            .unwrap();
+        assert_eq!(core["status"]["epoch"], 1);
+        let expected: &[&str] = match problem {
+            "version" | "mismatch" => {
+                // Even a mismatched epoch cannot mask an incompatible document.
+                core["status"]["epoch"] = json!(2);
+                if problem == "version" {
+                    &["D-07"]
+                } else {
+                    &["FST-007", "status epoch 2", "store epoch 1"]
+                }
+            }
+            "missing" => {
+                core["status"].as_object_mut().unwrap().remove("epoch");
+                &["FST-007"]
+            }
+            "flag-only" => &["FST-007", "core Pool", "started"],
+            _ => unreachable!(),
+        };
+        let file = lab.store.join(FILE_STORE);
+        if file.is_file() {
+            let mut disk: Value = serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
+            if problem == "version" {
+                disk["format"] = json!("conduit-store-file/1");
+            }
+            disk["state"] = doc;
+            fs::write(file, serde_json::to_vec(&disk).unwrap()).unwrap();
+        } else {
+            let mut read = conduit_store_sqlite::read_only(&lab.store)
+                .unwrap()
+                .unwrap();
+            if problem == "version" {
+                fs::remove_file(lab.store.join(SQLITE_STORE)).unwrap();
+                read.marker
+                    .retain(|(k, _)| k != "controllerDocumentVersion");
+            }
+            let mut store = conduit_store_sqlite::Store::open(&lab.store, read.marker).unwrap();
+            store
+                .commit(
+                    &serde_json::to_vec(&doc).unwrap(),
+                    &read.committed.output_times,
+                )
+                .unwrap();
+        }
+        both_refuse(&lab, expected);
+    }
 }

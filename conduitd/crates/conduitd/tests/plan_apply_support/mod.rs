@@ -326,7 +326,7 @@ impl Controller {
             .expect("could not provision temporary root client");
         let shutdown = CancellationToken::new();
         let runner = OwnedRunner(Some(
-            Runner::new(&shell, PathBuf::from(env!("CARGO_BIN_EXE_conduit"))).unwrap(),
+            Runner::for_test(&shell, PathBuf::from(env!("CARGO_BIN_EXE_conduit"))).unwrap(),
         ));
         let programs = tokio::task::spawn_blocking(scripted_agents).await.unwrap();
         let executor = Arc::new(server::ServingExecutor::new(Arc::new(ReplayExecutor {

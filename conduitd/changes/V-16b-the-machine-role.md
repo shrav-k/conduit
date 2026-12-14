@@ -1,0 +1,3 @@
+- Added: The built-in machine role tracks Instances by ID and ends them as `lease-ended` if renewal fails at expiry. The controller uses the stored Machine’s lease length. The role renews first on wake (D-32, D-35, D-68).
+- Added: The controller records its epoch and sends it on instructions and leases. Both programs validate the store version and epoch before the role checks for a lower epoch (D-07, D-35).
+- Added: The built-in role takes `CONDUIT_ISOLATION` from the host Machine’s Type for native and provider programs and reserves the name from template bindings (D-20).

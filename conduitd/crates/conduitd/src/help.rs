@@ -106,7 +106,7 @@ pub fn print(command: Option<&str>) -> Result<(), String> {
     }
     println!(
         "--store DIR: select a private store explicitly and bypass the context. Required for register.\n\
-         CONDUIT_CONFIG_DIR: absolute directory for context.json and packages/. When unset or empty, use $HOME/.config/conduit.\n\
+         CONDUIT_CONFIG_DIR: absolute directory for context.json, packages/ and machine-role/ epoch evidence. When unset or empty, use $HOME/.config/conduit.\n\
          Without --store, serving commands check the recorded store and its loopback URL as root, then print the context file, store and URL to stderr. If the context is missing, invalid or stale, they exit 2 and say to start conduitd run or give --store DIR.\n\
          --help: show usage without opening a store.\n\
          Store and runner options apply to every command but init:\n  --url URL: fixed loopback /mcp address (default http://127.0.0.1:3000/mcp).\n  --output-cap-bytes N: retained output cap (default 67108864).\n  --output-age-seconds N: retained output age (default 604800).\n  --initialize-timeout-seconds N: provider initialization wait (default 30).\n  --call-timeout-seconds N: provider call wait (default 120).\n  --guard-ask-timeout-seconds N: wait for a login's guard ask (default 30).\n  --pass-environment NAME: allow an environment name into provider runs; repeatable, with none passed by default.\nServing commands use the URL fixed in the store. Controller startup reads conduitd.yaml; run conduitd --help. Any printed failed result causes exit 1."

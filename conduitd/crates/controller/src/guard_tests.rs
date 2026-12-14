@@ -1466,11 +1466,12 @@ fn guard_ask_started_once_for_waiting_calls() {
             .iter()
             .find(|v| v["id"] == intent["invocation"])
             .unwrap();
-        let expected = if v["discovery"] == "pending" {
+        let mut expected = if v["discovery"] == "pending" {
             requests::discovery_intent(v, &s.c)
         } else {
             requests::dispatch_intent(v, false, &s.c)
         };
+        expected["epoch"] = json!(1);
         assert_eq!(*intent, expected);
     }
     let status = s.login_status(time);
@@ -2630,7 +2631,7 @@ fn guard_held_for_want_of_a_report() {
     );
     assert_eq!(
         t.external_intents,
-        vec![json!({"kind":"cancel","invocation":k,"attempt":1})]
+        vec![json!({"epoch":1,"kind":"cancel","invocation":k,"attempt":1})]
     );
     let text = assert_guard_hold(
         &s,

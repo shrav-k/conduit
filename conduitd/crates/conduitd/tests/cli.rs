@@ -642,6 +642,8 @@ fn registration_does_not_install_s1_packages() {
     let project =
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../conformance/fixtures/s1/project");
     let output = Command::new(env!("CARGO_BIN_EXE_conduit"))
+        .env("CONDUIT_CONFIG_DIR", parent.path().join("config"))
+        .env("HOME", parent.path())
         .args(["register", "--store"])
         .arg(&store)
         .arg(project)
@@ -697,6 +699,8 @@ fn root_defaults_allow_startup_setup_and_inspection_while_serving() {
         fs::write(project.join(format!("{i}.json")), doc.to_string()).unwrap();
     }
     let registration = Command::new(env!("CARGO_BIN_EXE_conduit"))
+        .env("CONDUIT_CONFIG_DIR", parent.path().join("config"))
+        .env("HOME", parent.path())
         .arg("register")
         .arg("--store")
         .arg(&store)
@@ -705,6 +709,9 @@ fn root_defaults_allow_startup_setup_and_inspection_while_serving() {
         .unwrap();
     // FLEET-005: root needs no authored Pool Conduit to set up or inspect its Resource.
     assert!(registration.status.success());
+    let roles = parent.path().join("config/machine-role");
+    let role = fs::read_dir(roles).unwrap().next().unwrap().unwrap().path();
+    assert_eq!(fs::read_to_string(role.join("epoch")).unwrap(), "1");
     struct Server(std::process::Child);
     impl Drop for Server {
         fn drop(&mut self) {

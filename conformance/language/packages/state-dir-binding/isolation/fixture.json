@@ -1,0 +1,10 @@
+{
+  "snapshots": [],
+  "project": {
+    "files": {
+      "conduit.json": "isolation-manifest",
+      "documents.json": "isolation-documents"
+    },
+    "directory": null
+  }
+}

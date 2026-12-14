@@ -1,0 +1,9 @@
+name: docker
+kind: package
+owner: packages
+status: partial
+provides:
+- example.org/conduit/docker
+dependsOn:
+- core-package
+- runtime-provider-kit

@@ -1,0 +1,1 @@
+- Added: the `docker` package, a runtime provider that runs each run in one container from a pinned image, with no network, no bind mount and a read-only root, behind the provider kit's TLS gate (D-21, D-54, D-71).

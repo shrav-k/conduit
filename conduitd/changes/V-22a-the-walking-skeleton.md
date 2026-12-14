@@ -1,0 +1,1 @@
+- Added: an opt-in test that sends one container through the runner, the `docker` package, the server gate and the bridge (D-21, D-71).

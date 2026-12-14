@@ -25,7 +25,10 @@ fn open(directory: &Path) -> conduitd::Result<Shell> {
 }
 
 fn start(directory: &Path) -> Shell {
-    let shell = open(directory).unwrap();
+    first_start(open(directory).unwrap())
+}
+
+fn first_start(shell: Shell) -> Shell {
     shell
         .submit(
             json!({"kind":"first-start","machine":conduitd::local_machine(BTreeMap::new()).unwrap()}),
@@ -401,8 +404,7 @@ fn members_kept_in_state_json_before_order_278_still_load() {
         store: Some(conduitd::StoreKind::File),
         ..Config::default()
     };
-    drop(Shell::open(&directory, context, file).unwrap());
-    let shell = start(&directory);
+    let shell = first_start(Shell::open(&directory, context, file).unwrap());
     let bytes = archive(65_536);
     let digest = bytes_digest(&bytes);
     let parsed: Input = serde_json::from_value(input(&shell, &bytes, &digest)).unwrap();

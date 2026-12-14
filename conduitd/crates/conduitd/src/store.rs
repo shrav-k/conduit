@@ -775,6 +775,9 @@ pub(crate) struct Store {
     pub(crate) cleanup: Arc<CleanupDirectory>,
     // DL2: accessed only under Shell's writer mutex while this Store holds its writer lock.
     cached: RefCell<Option<Memory>>,
+    // A committed default State and an absent document decode to the same State.
+    // Taking the cache for a transition does not change which one we read.
+    committed: std::cell::Cell<bool>,
     backend: RefCell<Box<dyn StateWriter>>,
     // Fields drop in declaration order: the backend must close before releasing the writer lock.
     _lease: File,
@@ -934,6 +937,7 @@ impl Store {
             cleanup,
             _lease: lease,
             cached: RefCell::new(None),
+            committed: std::cell::Cell::new(false),
             backend: RefCell::new(backend),
             kept_archives: RefCell::new(BTreeSet::new()),
             unknown: RefCell::new(None),
@@ -960,7 +964,9 @@ impl Store {
     pub fn read(&self) -> Result<Stored> {
         let mut backend = self.backend.borrow_mut();
         let committed = backend.read()?;
+        let present = committed.is_some();
         let (stored, kept) = decode(&self.directory, committed)?;
+        self.committed.set(present);
         self.kept_archives.replace(kept);
         self.never_kept.replace(never_kept(&stored.state));
         Ok(stored)
@@ -1035,8 +1041,13 @@ impl Store {
         }
         Ok(())
     }
+    pub fn has_commit(&self) -> Result<bool> {
+        // A failed write may have landed. Reload before deciding, including on retry.
+        self.load()?;
+        Ok(self.committed.get())
+    }
     pub fn snapshot(&self) -> Result<Arc<State>> {
-        // DL2/DL13: readers share exactly the last committed State.
+        // DL2/DL13: share the last commit, or the in-memory default before first start.
         self.load()?;
         Ok(Arc::clone(&self.cached.borrow().as_ref().unwrap().state))
     }
@@ -1122,6 +1133,7 @@ impl Store {
                 }
                 error
             })?;
+        self.committed.set(true);
         self.never_kept.replace(held);
         self.erasure_owed.set(false);
         // An unchanged commit still promises the same bytes and output times on disk.
@@ -1447,6 +1459,7 @@ mod backend_tests {
                 "two_stores_in_one_directory_are_refused",
             ),
             ("tests/init_and_run.rs", "init_and_run_serve_a_sqlite_store"),
+            ("tests/init_and_run.rs", "open_sqlite_for_creation"),
             (
                 "tests/init_and_run.rs",
                 "readers_leave_a_sqlite_store_unchanged",

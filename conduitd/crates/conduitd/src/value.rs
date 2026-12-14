@@ -131,7 +131,8 @@ pub async fn run(
     };
     if !crate::store::initialized(&store) {
         person.tell(&format!(
-            "conduit value {verb}: store is not initialized; run conduitd controller init; nothing was sent"
+            "conduit value {verb}: store is not initialized; {} (D-33); nothing was sent",
+            crate::initialization_advice(&store)
         ));
         return 2;
     }

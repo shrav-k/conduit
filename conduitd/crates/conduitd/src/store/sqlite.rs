@@ -8,6 +8,8 @@ use crate::Result;
 use conduit_store_sqlite as sqlite;
 use std::{
     collections::BTreeMap,
+    io::ErrorKind,
+    os::unix::fs::MetadataExt,
     path::{Path, PathBuf},
 };
 
@@ -82,9 +84,41 @@ fn validated_marker(path: &Path, found: &sqlite::Marker, expected: &Marker) -> R
     })
 }
 
-/// Read without the lease, for the refusal check and the readers; never writes `state.db`.
+// SQLite opens the published name after renaming its temporary database. A WAL
+// at that name could then replace the new image at the very first checkpoint.
+fn check_creation_wal(path: &Path) -> Result<()> {
+    let wal = path.with_file_name("state.db-wal");
+    let reason = match wal.symlink_metadata() {
+        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(()),
+        Err(error) => format!("cannot be inspected safely ({error})"),
+        Ok(meta) if !meta.is_file() || meta.nlink() != 1 => {
+            "is not a regular file with a single link".to_string()
+        }
+        Ok(meta) if meta.len() == 0 => return Ok(()),
+        Ok(meta) => format!("contains {} bytes without a matching database", meta.len()),
+    };
+    Err(format!(
+        "SQLite creation refused (D-36): {} {reason}; an orphan WAL could replace the first committed state. A new state.db was not published; preserve the directory and its sidecars for recovery, and run conduitd controller init in a different empty directory.",
+        wal.display()
+    ))
+}
+
+// An empty main file can let a WAL supply even the marker. Check before
+// SQLite sees it, both during read-only preflight and under the writer lock.
+fn check_empty_database(path: &Path) -> Result<()> {
+    if path
+        .symlink_metadata()
+        .is_ok_and(|m| m.is_file() && m.len() == 0)
+    {
+        check_creation_wal(path)?;
+    }
+    Ok(())
+}
+
+/// Read without the writer lock, for the refusal check and the readers; never writes `state.db`.
 pub(super) fn read_committed(directory: &Path, marker: &Marker) -> ReadResult<Option<Committed>> {
     let path = directory.join(NAME);
+    check_empty_database(&path).map_err(ReadError::Unreadable)?;
     let Some(read) = sqlite::read_only(directory)
         .map_err(|error| ReadError::Unreadable(unreadable(&path, &error)))?
     else {
@@ -101,12 +135,14 @@ pub(super) struct SqliteBackend {
     store: sqlite::Store,
     path: PathBuf,
     marker: Marker,
+    creating: bool,
 }
 
 impl SqliteBackend {
-    /// Under the lease. With no `state.db`, the first commit creates the store whole.
+    /// Under the writer lock. With no `state.db`, the first commit creates the store whole.
     pub fn open(directory: &Path, marker: Marker) -> Result<Self> {
         let path = directory.join(NAME);
+        check_empty_database(&path)?;
         let mut store = sqlite::Store::open(directory, pairs(&marker)).map_err(|e| {
             // The writer's open checkpoint: the store is sound, so no backup is called for.
             if e.message.starts_with("erasure rule:") {
@@ -117,7 +153,8 @@ impl SqliteBackend {
         })?;
         let found = store.marker().map_err(|e| unreadable(&path, &e))?;
         // An empty marker is valid only before the first commit creates the database.
-        let marker = if found.is_empty() && !exists(directory) {
+        let creating = found.is_empty() && !exists(directory);
+        let marker = if creating {
             marker
         } else {
             validated_marker(&path, &found, &marker)?
@@ -126,6 +163,7 @@ impl SqliteBackend {
             store,
             path,
             marker,
+            creating,
         })
     }
 
@@ -163,10 +201,15 @@ impl StateBackend for SqliteBackend {
 }
 impl StateWriter for SqliteBackend {
     fn read(&mut self) -> Result<Option<Committed>> {
+        if self.creating {
+            check_empty_database(&self.path)?;
+        }
         let committed = self
             .store
             .read()
             .map_err(|e| format!("{}: {e}", self.path.display()))?;
+        // Authoritative readback also settles a possibly landed creation.
+        self.creating = committed.is_none();
         Ok(committed.map(|committed| Committed {
             marker: self.marker().clone(),
             document: committed.document,
@@ -181,6 +224,9 @@ impl StateWriter for SqliteBackend {
         erase: bool,
         #[cfg(test)] faults: &mut super::backend::Faults<'_>,
     ) -> std::result::Result<Written, CommitError> {
+        if self.creating {
+            check_creation_wal(&self.path).map_err(CommitError::not_landed)?;
+        }
         // An erasing commit's failure after COMMIT is the crate's Landed, naming its erasure
         // rule, and maps to may-have-landed as the per-commit checkpoint's does.
         // The crate takes a fault only at its write point; one left untaken goes back.
@@ -216,6 +262,7 @@ impl StateWriter for SqliteBackend {
             self.store.commit(document, output_times)
         };
         let written = result.map_err(outcome)?;
+        self.creating = false;
         Ok(Written {
             state_bytes: state_bytes(document, output_times),
             written_bytes: usize::try_from(written.written_bytes).unwrap_or(usize::MAX),

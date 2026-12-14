@@ -1,0 +1,1 @@
+- Changed: First start creates the store with the initialized controller state (D-33, D-36).

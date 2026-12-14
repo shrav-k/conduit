@@ -248,7 +248,10 @@ fn run() -> Result<()> {
         }
     };
     if command != "init" && !conduitd::store_initialized(&store) {
-        return Err("store is not initialized; run conduitd controller init".into());
+        return Err(format!(
+            "store is not initialized; {} (D-33)",
+            conduitd::initialization_advice(&store)
+        ));
     }
     let fixed = Config::for_store(&store)?;
     config.controller_url = url.unwrap_or(fixed.controller_url);

@@ -243,7 +243,7 @@ fn commit_measures_one_line_per_commit() {
     let temp = temporary();
     let shell = open(temp.path());
     let path = temp.path().join("commit-measures.jsonl");
-    assert!(path.exists());
+    assert!(!path.exists());
     let read = || -> Vec<Value> {
         fs::read_to_string(&path)
             .unwrap()
@@ -275,27 +275,21 @@ fn commit_measures_one_line_per_commit() {
             keys
         );
     };
+    shell.submit(first_start_input(), &MissingExecutor).unwrap();
     assert_eq!(mode(), 0o600);
     let lines = read();
     assert_eq!(lines.len(), 1);
-    assert_eq!(lines[0]["input"], "recover");
+    assert_eq!(lines[0]["input"], "first-start");
     assert!(lines[0]["openMicros"].as_u64().is_some());
     assert!(lines[0].get("unwritten").is_none());
-    shell
-        .submit(
-            json!({"kind":"first-start","machine":local_machine(BTreeMap::new()).unwrap()}),
-            &MissingExecutor,
-        )
-        .unwrap();
     let input = json!({"kind":"list-tools","identity":{"kind":"object","id":actor(&shell,"root")}});
     shell.submit(input.clone(), &MissingExecutor).unwrap();
     let lines = read();
-    assert_eq!(lines.len(), 3);
-    assert_eq!(lines[1]["input"], "first-start");
-    assert_eq!(lines[2]["input"], "list-tools");
+    assert_eq!(lines.len(), 2);
+    assert_eq!(lines[1]["input"], "list-tools");
     for (index, line) in lines.iter().enumerate() {
         check_keys(line, (index == 0).then_some("openMicros"));
-        assert_eq!(line["writes"], if index == 2 { 0 } else { 1 });
+        assert_eq!(line["writes"], if index == 1 { 0 } else { 1 });
         let at = line["at"].as_str().unwrap();
         DateTime::parse_from_rfc3339(at).unwrap();
         assert!(at.ends_with('Z'));
@@ -305,11 +299,11 @@ fn commit_measures_one_line_per_commit() {
         );
     }
     assert_eq!(
-        lines[2]["stateBytes"],
+        lines[1]["stateBytes"],
         crate::store_checks::stored_bytes(temp.path())
     );
     assert_eq!(
-        lines[2]["invocations"],
+        lines[1]["invocations"],
         shell.state().unwrap().invocations.len()
     );
     let original = fs::read(&path).unwrap();
@@ -1606,6 +1600,7 @@ fn identities_verify_revoke_and_never_enter_state_records_or_output() {
 fn store_rejects_versions_permissions_and_competing_owners() {
     let temp = temporary();
     let shell = open(temp.path());
+    shell.submit(first_start_input(), &MissingExecutor).unwrap();
     assert!(Shell::open(temp.path(), context(), Config::default()).is_err());
     assert_eq!(
         fs::metadata(crate::store_checks::store_file(temp.path()))
@@ -2909,7 +2904,10 @@ fn the_selector_picks_the_test_store() {
     let error = selector(Some("disk".as_ref())).unwrap_err();
     assert!(error.contains("\"disk\"") && error.contains("file or sqlite"));
     let temp = temporary();
-    drop(open(temp.path()));
+    let shell = open(temp.path());
+    assert_absent(&shell);
+    shell.submit(first_start_input(), &MissingExecutor).unwrap();
+    drop(shell);
     let name = match crate::store_checks::kind() {
         crate::StoreKind::File => crate::store_checks::FILE_STORE,
         crate::StoreKind::Sqlite => crate::store_checks::SQLITE_STORE,
@@ -3114,6 +3112,7 @@ fn unchanged_commit_detects_wrong_output_times() {
         ..Config::default()
     };
     let shell = Shell::open(temp.path(), context(), config).unwrap();
+    shell.submit(first_start_input(), &MissingExecutor).unwrap();
     let path = temp.path().join(crate::store_checks::FILE_STORE);
     let mut wrapper: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
     assert_eq!(wrapper["output_times"], json!({}));
@@ -3167,12 +3166,10 @@ mod parity {
             measures: 0,
         };
         let fixture = case();
-        let mut expected = vec!["recover"];
-        expected.extend(
-            fixture["steps"].as_array().unwrap()[..13]
-                .iter()
-                .map(|step| step["input"]["kind"].as_str().unwrap()),
-        );
+        let expected: Vec<_> = fixture["steps"].as_array().unwrap()[..13]
+            .iter()
+            .map(|step| step["input"]["kind"].as_str().unwrap())
+            .collect();
         pair.compare(&expected, true);
         pair
     }
@@ -4121,4 +4118,279 @@ mod machine_history {
         assert_eq!(late.state, *state);
         assert_eq!(reachability(&shell, 13)["lastTransitionTime"], at(11));
     }
+}
+
+fn first_start_input() -> Value {
+    let mut input = case()["steps"][0]["input"].clone();
+    input.as_object_mut().unwrap().remove("trustDomain");
+    input
+}
+
+fn assert_absent(shell: &Shell) {
+    let dir = &shell.directory;
+    assert!(!store::exists(dir));
+    assert!(!dir.join(crate::store_checks::FILE_STORE).exists());
+    assert!(!dir.join(crate::store_checks::SQLITE_STORE).exists());
+    assert!(store::read_committed_document(dir).is_err());
+    assert!(*shell.state().unwrap() == State::default());
+    assert!(!dir.join("commit-measures.jsonl").exists());
+    for entry in [
+        "clients",
+        "client-tokens",
+        ROOT_CLIENT_ID_FILE,
+        "objects",
+        "packages",
+        "runs",
+    ] {
+        assert!(!dir.join(entry).exists(), "unexpected {entry}");
+    }
+    let writer = shell.writer.lock().unwrap();
+    assert!(writer.open_micros.is_some());
+    assert!(writer.held_records.is_empty());
+}
+
+#[test]
+fn opening_without_a_commit_preserves_absence_and_the_signing_domain() {
+    let temp = temporary();
+    let dir = temp.path().join("store");
+    let role = temp.path().join("config");
+    let open_role = || Shell::open_with_role(&dir, context(), Config::default(), Some(&role));
+    let shell = open_role().unwrap();
+    assert_absent(&shell);
+    assert_eq!(state_write_calls(&shell), 0);
+    assert!(!role.exists());
+    assert_eq!(
+        open_role().err().unwrap(),
+        "store already has an active shell"
+    );
+    let domain = shell.authority.trust_domain().to_owned();
+    drop(shell);
+    let sidecar = dir.join(format!("{}-wal", crate::store_checks::SQLITE_STORE));
+    fs::write(&sidecar, []).unwrap();
+    let shell = open_role().unwrap();
+    assert_absent(&shell);
+    assert_eq!(state_write_calls(&shell), 0);
+    assert_eq!(shell.authority.trust_domain(), domain);
+    assert!(!role.exists());
+    fs::remove_file(sidecar).unwrap();
+
+    // A higher epoch accepted between open and the first commit still wins.
+    let mut fence = machine::Fence::new(&role, &domain).unwrap();
+    fence.accept(2).unwrap();
+    let error = shell
+        .submit(first_start_input(), &MissingExecutor)
+        .unwrap_err();
+    assert!(error.contains("MCH-036"), "{error}");
+    assert_absent(&shell);
+    assert_eq!(state_write_calls(&shell), 0);
+}
+
+#[test]
+fn only_a_valid_first_start_can_create_the_store() {
+    let temp = temporary();
+    let shell = open(temp.path());
+    let guard = format!(
+        "{} holds no committed store; only first-start can create it (D-33); nothing was committed; move the directory aside and run conduitd controller init",
+        shell.directory.display()
+    );
+    let executor = &MissingExecutor;
+    for error in [
+        shell.commit(json!({"kind":"recover"})).err(),
+        shell.submit(json!({"kind":"invoke"}), executor).err(),
+        shell
+            .begin(json!({"kind":"install-archive"}), executor)
+            .err(),
+        shell.complete("missing", 1, json!({}), executor).err(),
+        shell.setup_report("missing", json!({}), executor).err(),
+        shell.issue_client_token("root").err(),
+        shell.state_directory("missing").err(),
+        shell.submit(json!({"kind":"recover"}), executor).err(),
+        shell.materialize_identity(&json!({})).err(),
+        shell.materialize_provider_identity(&json!({})).err(),
+    ] {
+        assert_eq!(error.as_deref(), Some(guard.as_str()));
+    }
+    for (field, bad, reason) in [
+        ("trustDomain", json!("other.example"), "FST-007"),
+        ("epoch", json!(2), "FST-007"),
+        ("hostname", json!(""), "MCH-021"),
+        ("platform", json!("linux/amd64"), "OBJ-029"),
+    ] {
+        let mut input = first_start_input();
+        if field == "hostname" || field == "platform" {
+            input["machine"][field] = bad;
+        } else {
+            input[field] = bad;
+        }
+        let error = shell.submit(input, executor).unwrap_err();
+        assert!(error.contains(reason) && error.contains(&guard), "{error}");
+    }
+    assert_absent(&shell);
+    assert_eq!(state_write_calls(&shell), 0);
+    assert_first_commit(&shell);
+}
+
+fn assert_first_commit(shell: &Shell) {
+    let dir = &shell.directory;
+    let before = state_write_calls(shell);
+    let input = first_start_input();
+    shell
+        .evidence
+        .lock()
+        .unwrap()
+        .push_back(input["evidence"].clone());
+    let reply = shell.submit(input.clone(), &MissingExecutor).unwrap();
+    assert_eq!(reply["started"], true);
+    assert_eq!(state_write_calls(shell), before + 1);
+    let expected = crate::store_checks::selected().1;
+    assert_eq!(
+        crate::store_checks::marker(dir),
+        (expected.format, expected.epoch)
+    );
+    let stored = crate::store_checks::committed(dir);
+    assert!(stored.output_times.is_empty());
+    let state = stored.state;
+    assert!(state.started && *shell.state().unwrap() == state);
+    assert_eq!(
+        state.core_status().unwrap()["trustDomain"],
+        shell.authority.trust_domain()
+    );
+    assert_eq!(state.core_status().unwrap()["epoch"], 1);
+    assert_eq!(state.objects.len(), 9);
+    assert!(state.objects.iter().all(|o| o["state"] == "ready"));
+    assert_eq!(
+        state.objects.iter().filter(|o| o["open"] == true).count(),
+        4
+    );
+    assert_eq!(state.records.len(), 18);
+    assert!(state.records.iter().all(|r| r["epoch"] == 1));
+    let measure = last_commit_measures(dir);
+    assert_eq!(measure["input"], "first-start");
+    assert_eq!(measure["writes"], 1);
+    assert!(measure["openMicros"].is_u64());
+    assert_eq!(
+        fs::read_to_string(dir.join("commit-measures.jsonl"))
+            .unwrap()
+            .lines()
+            .count(),
+        1
+    );
+    assert_repeated_start(shell, input, &state);
+    assert!(last_commit_measures(dir).get("openMicros").is_none());
+}
+
+fn assert_repeated_start(shell: &Shell, input: Value, image: &State) {
+    // Replay the original observation. A later time refreshes Machine heartbeats.
+    let time = &image.records[0]["time"];
+    shell
+        .evidence
+        .lock()
+        .unwrap()
+        .push_back(json!({"time":time,"ids":[]}));
+    assert_eq!(
+        shell.submit(input, &MissingExecutor).unwrap()["started"],
+        false
+    );
+    assert!(crate::store_checks::committed(&shell.directory).state == *image);
+    assert!(*shell.state().unwrap() == *image);
+}
+
+#[test]
+fn creation_faults_retry_only_when_no_image_landed() {
+    use store::WriteFault::*;
+    for fault in [Write, FileSync, Rename, DirectorySync, AtCommit] {
+        // SQLite creates a temporary database. Even a failure at its COMMIT
+        // is known not to have landed until the rename publishes that file.
+        if fault == AtCommit && crate::store_checks::kind().name() != "sqlite" {
+            continue;
+        }
+        for reopen in [false, true] {
+            let temp = temporary();
+            let dir = temp.path();
+            let mut shell = open(dir);
+            let domain = shell.authority.trust_domain().to_owned();
+            fail_writes(&shell, fault, 1);
+            let input = first_start_input();
+            let error = shell.submit(input.clone(), &MissingExecutor).unwrap_err();
+            assert!(error.contains("injected state write failure"), "{error}");
+            assert_eq!(state_write_calls(&shell), 1);
+            assert!(!shell.outcome_unknown.is_cancelled());
+            assert!(!dir.join("commit-measures.jsonl").exists());
+            assert!(!dir.join("client-tokens").exists());
+            assert_eq!(store::exists(dir), fault == DirectorySync);
+            if reopen {
+                drop(shell);
+                shell = open(dir);
+            }
+            assert_eq!(shell.authority.trust_domain(), domain);
+            if fault == DirectorySync {
+                let image = crate::store_checks::committed(dir).state;
+                assert!(image.started);
+                assert_eq!(image.core_status().unwrap()["trustDomain"], domain);
+                if reopen {
+                    assert_eq!(last_commit_measures(dir)["input"], "recover");
+                }
+                assert_repeated_start(&shell, input, &image);
+            } else {
+                assert_eq!(
+                    shell
+                        .submit(json!({"kind":"recover"}), &MissingExecutor)
+                        .unwrap_err(),
+                    shell.no_commit()
+                );
+                assert_absent(&shell);
+                assert_first_commit(&shell);
+            }
+        }
+    }
+}
+
+#[test]
+fn a_persisted_default_recovers_once_per_open() {
+    let temp = temporary();
+    let dir = temp.path();
+    crate::store_checks::open_store(dir)
+        .unwrap()
+        .write(&Stored::default())
+        .unwrap();
+    for count in 1..=2 {
+        let shell = open(dir);
+        assert!(*shell.state().unwrap() == State::default());
+        let measures = fs::read_to_string(dir.join("commit-measures.jsonl")).unwrap();
+        assert_eq!(measures.lines().count(), count);
+        let last = last_commit_measures(dir);
+        assert_eq!(last["input"], "recover");
+        assert!(last["openMicros"].is_u64());
+    }
+}
+
+#[test]
+fn token_delivery_failure_does_not_undo_first_start() {
+    let temp = temporary();
+    let dir = temp.path().join("store");
+    let role = temp.path().join("config");
+    let shell = Shell::open_with_role(&dir, context(), Config::default(), Some(&role)).unwrap();
+    assert!(!role.exists());
+    shell.submit(first_start_input(), &MissingExecutor).unwrap();
+    let epoch = fs::read_dir(role.join("machine-role"))
+        .unwrap()
+        .next()
+        .unwrap()
+        .unwrap()
+        .path()
+        .join("epoch");
+    assert_eq!(fs::read_to_string(epoch).unwrap(), "1");
+    let before = crate::store_checks::mark(&dir);
+    fs::write(dir.join("client-tokens"), []).unwrap();
+    let root = actor(&shell, "root");
+    assert!(shell.issue_client_token(&root).is_err());
+    assert!(!dir.join(ROOT_CLIENT_ID_FILE).exists());
+    assert!(crate::store_checks::unchanged(&dir, &before));
+    let state = shell.state().unwrap();
+    drop(shell);
+
+    let shell = open(&dir);
+    assert_eq!(last_commit_measures(&dir)["input"], "recover");
+    assert_eq!(actor(&shell, "root"), root);
+    assert!(*shell.state().unwrap() == *state);
 }

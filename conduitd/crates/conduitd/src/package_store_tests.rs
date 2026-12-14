@@ -262,6 +262,7 @@ mod programs {
         let parent = temporary();
         let _writable = WritablePrograms(parent.path().join("store/programs"));
         let (shell, runner) = test_runner(parent.path());
+        shell.submit(first_start_input(), &MissingExecutor).unwrap();
         let (item, state) = fixture("shared-program");
         let (first, args) = installed_program(&runner, &item, &state).unwrap();
         assert_eq!(

@@ -1,0 +1,1 @@
+- Fixed: each CI shard fetches the locked dependencies of the packages that `conduitd` tests build offline (D-60).

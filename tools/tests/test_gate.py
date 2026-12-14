@@ -160,9 +160,11 @@ class CargoCacheTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             cache = root / 'cache'
+            toolchain = (REPOSITORY / 'conduitd/rust-toolchain.toml').read_text(encoding='utf-8')
+            channel, = re.findall(r'^channel\s*=\s*"([^"\n]+)"', toolchain, re.MULTILINE)
             environment, _, _ = gate.scrub_environment()
             environment.update(CARGO_NET_OFFLINE='true', CARGO_TERM_COLOR='never',
-                               RUSTUP_AUTO_INSTALL='0')
+                               RUSTUP_TOOLCHAIN=channel, RUSTUP_AUTO_INSTALL='0')
             version = subprocess.check_output(['rustc', '-vV'], cwd=root, env=environment,
                                               text=True, timeout=60)
             host = next(line.removeprefix('host: ') for line in version.splitlines()
@@ -191,9 +193,11 @@ class CargoCacheTests(unittest.TestCase):
 
             passing = test_tree(first)
             self.assertEqual(passing.returncode, 0, passing.stdout)
-            fingerprints = cache / host / 'release' / '.fingerprint'
-            self.assertTrue(any(fingerprints.glob('gate-cache-probe-*')))
+            directory = cache / host / 'release' / '.fingerprint'
+            fingerprints = list(directory.glob('gate-cache-probe-*'))
+            self.assertTrue(fingerprints, f'no probe fingerprints in {directory}: {passing.stdout}')
             gate.invalidate_path_fingerprints(cache, {'gate-cache-probe'})
+            self.assertFalse(any(path.exists() for path in fingerprints))
             failing = test_tree(second)
             self.assertEqual(failing.returncode, 101, failing.stdout)
             self.assertIn('source tree assertion', failing.stdout)
@@ -357,6 +361,21 @@ fn read(root: &std::path::Path) {
         version, _ = gate.read_nextest_profile(REPOSITORY)
         pins = re.findall(r'tool: cargo-nextest@([^\s]+)', (REPOSITORY / gate.WORKFLOW).read_text())
         self.assertEqual(pins, [version, version])
+
+    def test_ci_fetches_declared_package_lockfiles(self):
+        expected = {
+            lock.parent.relative_to(REPOSITORY / 'packages').as_posix()
+            for member in self.members
+            for read in member.reads if read.startswith('packages/')
+            for lock in (REPOSITORY / read).rglob('Cargo.lock')
+        }
+        workflow = (REPOSITORY / gate.WORKFLOW).read_text(encoding='utf-8')
+        loops = re.findall(r'^\s*for package in ([^;\n]*); do\s*$', workflow, re.MULTILINE)
+        self.assertEqual(len(loops), 1, 'expected one fixture fetch loop in the CI workflow')
+        fetched = set(loops[0].split())
+        self.assertEqual(expected, fetched,
+                         f'CI fixture fetch missing {sorted(expected - fetched)}, '
+                         f'extra {sorted(fetched - expected)}')
 
 
 class NextestConfigurationTests(unittest.TestCase):

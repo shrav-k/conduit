@@ -66,13 +66,50 @@ impl Lab {
         );
     }
 
+    fn serve_command(&self, config: &Path) -> Command {
+        let mut command = conduitd_support::command(&self.store, "serve", &[]);
+        command
+            .current_dir(&self.project)
+            .env("HOME", self.directory.path())
+            .env("CONDUIT_CONFIG_DIR", config);
+        command
+    }
+
+    fn expect_epoch_refusal(&self, config: &Path, remedy: &str) {
+        let before = self.state_mark();
+        let output = wait_support::output(
+            "refuse unusable epoch location",
+            wait_support::HANG,
+            &mut self.serve_command(config),
+        );
+        assert_eq!(output.status.code(), Some(1));
+        assert!(
+            output.stdout.is_empty(),
+            "no readiness before epoch preflight"
+        );
+        let error = stderr(&output);
+        assert_eq!(error.lines().count(), 1);
+        assert!(error.contains("epoch evidence") && error.contains("MCH-036"));
+        assert!(error.contains(remedy), "{error}");
+        assert!(
+            error.contains("machine-role/") && error.contains("/epoch"),
+            "{error}"
+        );
+        if config.is_absolute() {
+            let path = conduitd::user_config::escape_line_breaks(&config.to_string_lossy());
+            assert!(error.contains(&format!("{path}/machine-role/")), "{error}");
+            assert!(error.contains("directory"), "{error}");
+        }
+        for word in ["current user", "0700", "0600"] {
+            assert!(error.contains(word), "{error}");
+        }
+        assert!(self.state_mark() == before);
+    }
+
     fn start(&self, config: &Path) -> Server {
         let stderr = self.directory.path().join("serve.stderr");
         let mut server = Server(
-            conduitd_support::command(&self.store, "serve", &[])
-                .current_dir(&self.project)
-                .env("HOME", self.directory.path())
-                .env("CONDUIT_CONFIG_DIR", config)
+            self.serve_command(config)
                 .stdout(Stdio::piped())
                 .stderr(fs::File::create(stderr).unwrap())
                 .spawn()
@@ -179,13 +216,12 @@ fn serve_records_the_controller_context() {
     check(&second);
     drop(second_server);
     check(&second);
-    let relative_server = second.start(Path::new("relative-config"));
-    let warning = fs::read_to_string(second.directory.path().join("serve.stderr")).unwrap();
-    assert_eq!(warning.lines().count(), 1);
-    assert!(warning.contains("CONDUIT_CONFIG_DIR") && warning.contains("absolute"));
-    assert!(warning.contains("context.json"));
+    second.expect_epoch_refusal(
+        Path::new("relative-config"),
+        "CONDUIT_CONFIG_DIR must be absolute. Use the original private configuration directory",
+    );
+    assert!(!second.project.join("relative-config").exists());
     check(&second);
-    drop(relative_server);
     let _fallback_server = second.start(Path::new(""));
     let fallback = second.directory.path().join(".config/conduit/context.json");
     assert_eq!(fs::read(fallback).unwrap(), fs::read(&file).unwrap());
@@ -402,10 +438,16 @@ fn context_and_cache_diagnostics_escape_path_line_breaks() {
     assert!(diagnostic.contains(&format!("blocked\\nconfig/packages/{hex}")));
 
     drop(server);
-    let _server = lab.start(&blocked);
+    lab.expect_epoch_refusal(&blocked, "Restore the private evidence before retrying.");
+    assert!(blocked.is_file());
+
+    // Only the optional context write is blocked. The role can still use its epoch.
+    fs::create_dir(lab.context_file()).unwrap();
+    let _server = lab.start(&lab.config);
     let warning = fs::read_to_string(lab.directory.path().join("serve.stderr")).unwrap();
     assert_eq!(warning.lines().count(), 1);
-    assert!(warning.contains("blocked\\nconfig/context.json"));
+    assert!(warning.contains("cannot write"));
+    assert!(warning.contains("config\\nline\\rbreak/context.json"));
 }
 
 #[test]

@@ -109,6 +109,11 @@
       "id": "MCH-011",
       "kind": "unbuilt",
       "reason": "No case cited it before V-03a, and no reason in the retired S1 inventory or code `ruleId` shows it built; build it or show it built, and write a case of its `then`. Re-pointed by V-13, which built Machine documents and explicit placement and not this; V-16a owes its case."
+    },
+    {
+      "id": "MCH-020",
+      "kind": "unbuilt",
+      "reason": "The built-in role starts native processes on the controller computer without fetching a provider package. V-16a builds the controller Instance record needed to inspect each Instance as native. V-14 owns the separate inspection of Conduit restrictions under ACC-038."
     }
   ]
 }

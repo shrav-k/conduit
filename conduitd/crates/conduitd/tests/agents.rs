@@ -46,6 +46,10 @@ fn invoke(shell: &Shell, executor: &dyn conduitd::Executor, tool: &str, argument
 #[test]
 #[ignore]
 fn scripted_filesystem() {
+    assert!(
+        std::env::var(&conduit_controller::run_variables()["isolationVariable"]).as_deref()
+            == Ok("none")
+    );
     for line in std::io::stdin().lock().lines() {
         let v: Value = serde_json::from_str(&line.unwrap()).unwrap();
         let result = match v["method"].as_str().unwrap() {
@@ -330,6 +334,8 @@ fn setup_s1(parent: &Path) -> (Arc<Shell>, PathBuf, Duration) {
         .unwrap();
         fs::write(template.join("template.yaml"),format!("apiVersion: {api}\nkind: Agent\nmetadata:\n  name: test-template\nspec:\n  type: example.org/conduit/{name}#{ty}\n  config:\n    accountServices: false\n    {config}\n")).unwrap();
         let out = register
+            .env("CONDUIT_CONFIG_DIR", parent.join("config"))
+            .env("HOME", parent)
             .arg("--package")
             .arg(&package)
             .arg(&template)
@@ -460,7 +466,7 @@ fn setup_objects(shell: &Shell, store: &Path, executor: &dyn conduitd::Executor)
 
 fn run_agents(shell: Arc<Shell>, store: &Path) {
     // ACC-033/IMP-002: the shared setup loop preserves the live isolation assertions.
-    let runner = Runner::new(&shell, env!("CARGO_BIN_EXE_conduit").into()).unwrap();
+    let runner = Runner::for_test(&shell, env!("CARGO_BIN_EXE_conduit").into()).unwrap();
     let executor = Arc::new(ServingExecutor::new(runner.executor()));
     let completion: Arc<dyn conduitd::Executor> = executor.clone();
     runner.set_completion_executor(Arc::downgrade(&completion));
@@ -609,7 +615,7 @@ fn run_agents(shell: Arc<Shell>, store: &Path) {
 fn commit_latency_on_s1() {
     let parent = tempfile::tempdir().unwrap();
     let (shell, store, registration_time) = setup_s1(parent.path());
-    let runner = Runner::new(&shell, env!("CARGO_BIN_EXE_conduit").into()).unwrap();
+    let runner = Runner::for_test(&shell, env!("CARGO_BIN_EXE_conduit").into()).unwrap();
     let executor = Arc::new(ServingExecutor::new(runner.executor()));
     let completion: Arc<dyn conduitd::Executor> = executor.clone();
     runner.set_completion_executor(Arc::downgrade(&completion));

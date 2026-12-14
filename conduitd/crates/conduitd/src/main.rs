@@ -328,7 +328,17 @@ fn run() -> Result<()> {
         );
         return conduitd::author::ensure_success(&result, &asked);
     }
-    let shell = match Shell::open(&store, boundary::context(&repository)?, config) {
+    let role_config = if command == "register" {
+        Some(conduitd::daemon::preflight_role(&store)?)
+    } else {
+        None
+    };
+    let shell = match Shell::open_with_role(
+        &store,
+        boundary::context(&repository)?,
+        config,
+        role_config.as_deref(),
+    ) {
         Ok(shell) => Arc::new(shell),
         Err(error) if command == "inspect" && error == "store already has an active shell" => {
             let runtime = tokio::runtime::Runtime::new().map_err(|e| e.to_string())?;
@@ -418,7 +428,11 @@ fn run() -> Result<()> {
                 println!("{reply}");
                 success &= conduitd::author::succeeded(&reply);
             }
-            let runner = Runner::new(&shell, std::env::current_exe().map_err(|e| e.to_string())?)?;
+            let runner = Runner::new(
+                &shell,
+                role_config.as_deref().unwrap(),
+                std::env::current_exe().map_err(|e| e.to_string())?,
+            )?;
             success &= set_up_objects(&shell, &runner, Some(registered), None)?;
             for diagnostic in runner.diagnostics() {
                 eprintln!("runner: {diagnostic}");

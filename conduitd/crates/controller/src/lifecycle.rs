@@ -11,6 +11,11 @@ use std::collections::{BTreeMap, BTreeSet};
 #[derive(Clone, Debug, Deserialize)]
 #[serde(tag = "kind", rename_all = "kebab-case", deny_unknown_fields)]
 pub enum Report {
+    LeaseExpired {
+        #[serde(default)]
+        provider: Option<String>,
+    },
+    EpochRefused,
     InspectRun {
         state: String,
     },
@@ -505,6 +510,14 @@ fn settle(t: &mut Transition, a: &mut Allocation<'_>, c: &Context, i: usize) -> 
         &v["object"],
     );
     let mut cause = explain::settle_cause(&v, outcome, parts)?;
+    // A refused restart is a run-part failure. Preserve OPS-022 and
+    // surface the refusal composed for this setup's own disclosure tier.
+    for part in parts.iter().filter(|p| p["name"] == "run") {
+        let diagnostic = &part["diagnostics"][0];
+        if diagnostic["ruleId"] == "ACC-001" {
+            cause.get_or_insert_with(Vec::new).push(diagnostic.clone());
+        }
+    }
     if let Some(sign_out) = v["setup"]["signOut"].as_str() {
         cause.get_or_insert_with(Vec::new).push(explain::outcome_diagnostic(
             &v,
@@ -991,7 +1004,7 @@ pub(crate) fn emit(
         .unwrap()
         .extend(extra.as_object().unwrap().clone());
     let runtime = o.get("runtime").and_then(|r| access::object(&t.state, r));
-    let mut intent = json!({"kind":if runtime.is_some(){"provider-call"}else{"builtin-runner"},"operation":c.qualified(operation),"invocation":v["id"],"caller":v["caller"],"subject":o["id"],"inputs":inputs});
+    let mut intent = json!({"epoch":t.state.epoch()?,"kind":if runtime.is_some(){"provider-call"}else{"builtin-runner"},"operation":c.qualified(operation),"invocation":v["id"],"caller":v["caller"],"subject":o["id"],"inputs":inputs});
     if operation == "run.v1" && crate::secrets::is_own_runner_provider(&o, c) {
         intent["observeProviderExit"] = json!(true);
     }
@@ -1236,6 +1249,24 @@ pub(crate) fn run_failed(
     }
 }
 
+fn end_provider_call(
+    t: &mut Transition,
+    a: &mut Allocation<'_>,
+    c: &Context,
+    mut facts: Value,
+    outcome: &str,
+    outputs: Value,
+) -> Result<()> {
+    if facts.as_object_mut().unwrap().remove("made") == Some(json!(true)) {
+        facts.as_object_mut().unwrap().remove("inputs");
+        facts["phase"] = json!("ended");
+        facts["outcome"] = json!(outcome);
+        facts["outputs"] = outputs;
+        requests::record(t, a, c, "provider-call", facts)?;
+    }
+    Ok(())
+}
+
 pub(crate) fn reported_run_operation(invocation: &Value, c: &Context) -> String {
     invocation["provider_call"]["operation"]
         .as_str()
@@ -1271,6 +1302,28 @@ pub(crate) fn report(
         evidence,
         cursor: 0,
     };
+    if matches!(report, Report::LeaseExpired { .. } | Report::EpochRefused) {
+        if v.get("provider_restart").is_some() {
+            let rule = if matches!(report, Report::EpochRefused) {
+                "MCH-036"
+            } else {
+                "ACC-001"
+            };
+            return crate::secrets::settle_restart(t, &mut a, c, i, "unavailable", rule);
+        }
+        if v["provider_call"]["made"] == true {
+            let outcome = match &report {
+                Report::LeaseExpired { provider: Some(s) }
+                    if matches!(s.as_str(), "succeeded" | "failed") =>
+                {
+                    s.as_str()
+                }
+                _ => "unknown",
+            };
+            end_provider_call(t, &mut a, c, v["provider_call"].clone(), outcome, json!({}))?;
+        }
+        return requests::role_refusal(t, &mut a, c, i, matches!(report, Report::EpochRefused));
+    }
     if let Report::ProviderCallReady { operation } = &report {
         let mut facts = v["provider_call"].clone();
         if facts["operation"] != *operation || facts["made"] == true || v["cancelled"] == true {
@@ -1372,7 +1425,7 @@ pub(crate) fn report(
     if let Some((operation, outcome, outputs)) = provider_outcome
         && v["provider_call"]["operation"] == operation
     {
-        let mut facts = v["provider_call"].clone();
+        let facts = v["provider_call"].clone();
         // The retirement handler uses the pending operation in its part report.
         if v.get("retirement").is_none() || !matches!(report, Report::Run { .. }) {
             t.state.invocations[i]
@@ -1380,13 +1433,7 @@ pub(crate) fn report(
                 .unwrap()
                 .remove("provider_call");
         }
-        if facts.as_object_mut().unwrap().remove("made") == Some(json!(true)) {
-            facts.as_object_mut().unwrap().remove("inputs");
-            facts["phase"] = json!("ended");
-            facts["outcome"] = json!(outcome);
-            facts["outputs"] = outputs;
-            requests::record(t, &mut a, c, "provider-call", facts)?;
-        }
+        end_provider_call(t, &mut a, c, facts, outcome, outputs)?;
     }
     if let Some((operation, rule, message)) = bridge_failure {
         let object = t
@@ -1618,7 +1665,7 @@ pub(crate) fn record_fault_end(
     if v.get("setup").is_some() || v.get("retirement").is_some() {
         crate::secrets::cancel(t, a, c, i)?;
         t.external_intents
-            .push(json!({"kind":"cancel-setup-parts","invocation":v["id"],"subject":v["object"]}));
+            .push(json!({"epoch":t.state.epoch()?,"kind":"cancel-setup-parts","invocation":v["id"],"subject":v["object"]}));
         if v.get("setup").is_some() {
             t.state.invocations[i]["setup"]["phase"] = json!("ended");
             if let Some(object) = t.state.objects.iter_mut().find(|o| o["id"] == v["object"]) {
@@ -1648,7 +1695,7 @@ pub(crate) fn record_fault_end(
     for child in children {
         let entry = &t.state.invocations[child];
         t.external_intents
-            .push(json!({"kind":"cancel","invocation":entry["id"],"attempt":entry["attempt"]}));
+            .push(json!({"epoch":t.state.epoch()?,"kind":"cancel","invocation":entry["id"],"attempt":entry["attempt"]}));
         record_fault_end(t, a, c, child)?;
     }
     t.reply = own_reply;
@@ -1928,7 +1975,7 @@ pub(crate) fn cancel(
     }
     if v["setup"]["phase"] == "work" {
         t.external_intents
-            .push(json!({"kind":"cancel-setup-parts","invocation":v["id"],"subject":v["object"]}));
+            .push(json!({"epoch":t.state.epoch()?,"kind":"cancel-setup-parts","invocation":v["id"],"subject":v["object"]}));
         part(
             t,
             i,
@@ -2454,6 +2501,7 @@ mod explanation_tests {
         let initial = step(
             &State::default(),
             Input::FirstStart {
+                epoch: 1,
                 evidence: evidence_for(0, 4),
                 machine: crate::Machine {
                     name: None,

@@ -328,7 +328,8 @@ V-04b merged (#682); V-07 merged (#683). V-08a merged (#685). V-11s-b merged (#6
 V-12r merged (#687). V-28c merged (#689). V-06 merged (#690).
 V-20a merged (#691) with support for the tested stable Codex 0.177.x range.
 V-13 merged (#692). V-25 merged (#693).
-V-16b (item 198), V-21 (items 203 and 205) and V-13r Part 1 (item 208) are in progress.
+V-16b merged (#695).
+V-21 (items 203 and 205) and V-13r Part 1 (item 208) are in progress.
 The brief for V-22a is written. Every other order is not started.
 
 ### Before the switch
@@ -373,7 +374,7 @@ Rows marked **beside** are not switch inputs. Rows marked **may slip** may land 
 | V-14 | Conduits with `protocol:`: operations per protocol; `when:` checked at registration; leases handed to the machine role | Codex | L | V-13, V-06, V-16b | not started |
 | V-15 | Requests trimmed; the plan-and-apply operations and `purge.v1` deleted. **May slip** | Codex | M | V-02 | not started |
 | V-16a | Instances in the controller: the record with its end cause; the `Running` condition replaced by the Instance's state and end cause; one live per object; `start-instance.v1` | Claude | XL | V-14, V-08a; merges after V-16b and V-26, which merge on their own | not started |
-| V-16b | The machine role, built in: the runner keyed by Instance; lease and epoch fields, an Instance ending as `lease-ended` when its lease lapses; the server gate as the kit has it | Codex | XL (about 3.0, items 198 and 207) [estimate] | V-02, V-11, V-08a | in progress |
+| V-16b | The machine role, built in: the runner keyed by Instance; lease and epoch fields, an Instance ending as `lease-ended` when its lease lapses; the server gate as the kit has it | Codex | XL (about 3.0, items 198 and 207) [estimate] | V-02, V-11, V-08a | merged (#695) |
 | V-16g | The server gate over TLS with per-Instance certificates: provider runs without an HTTPS address; the bridge pinned to each Instance's certificate | Codex | L | V-02, V-11, V-08a | not started |
 | V-17a | Secrets, the seed's part: injection at the egress proxy while the Instance runs; the seed's store is `secrets-file` | Codex | M | V-16a, V-16b, V-14 | not started |
 | V-17b | Logins: the `login` key; the controller's side of device-code sign-in into a login volume | Codex | M (1.5 with a rebase) | V-14, V-07, V-12r | not started |

@@ -4,6 +4,7 @@ use crate::Result;
 use std::{collections::BTreeMap, path::Path};
 
 pub(crate) struct Committed {
+    pub(super) marker: Marker,
     pub document: Vec<u8>,
     pub output_times: BTreeMap<String, String>,
 }
@@ -165,7 +166,19 @@ impl Faults<'_> {
     }
 }
 
+// A read-only snapshot and a writer both expose the validated marker.
+// Only the writer owns the lock and can commit.
 pub(crate) trait StateBackend: Send {
+    fn marker(&self) -> &Marker;
+}
+
+impl StateBackend for Committed {
+    fn marker(&self) -> &Marker {
+        &self.marker
+    }
+}
+
+pub(crate) trait StateWriter: StateBackend {
     fn read(&mut self) -> Result<Option<Committed>>;
     /// `erase`: an erasing commit, after which no store file keeps a value that this or an
     /// earlier commit removed or overwrote (ruling 139). The file store rewrites its file whole on
@@ -177,7 +190,6 @@ pub(crate) trait StateBackend: Send {
         erase: bool,
         #[cfg(test)] faults: &mut Faults<'_>,
     ) -> std::result::Result<Written, CommitError>;
-    fn marker(&self) -> &Marker;
     #[cfg(test)]
     fn forget_baseline(&mut self);
     /// The last commit read again from disk, leaving the no-change baseline as it was.
@@ -217,7 +229,8 @@ pub(crate) fn other_kind(dir: &Path, found: Backend, said_by: &str) -> String {
     )
 }
 
-/// Validate without creating a backend handle or changing the store directory.
+/// Validate without opening a writer. A stopped SQLite store can acquire
+/// state.db-wal and state.db-shm beside its unchanged state.db.
 pub(super) fn preflight(dir: &Path, backend: Backend, marker: &Marker) -> ReadResult<()> {
     if let Some(found) = held(dir).map_err(ReadError::Incompatible)?
         && found != backend
@@ -234,7 +247,7 @@ pub(super) fn preflight(dir: &Path, backend: Backend, marker: &Marker) -> ReadRe
     }
 }
 
-pub(crate) fn open(dir: &Path, backend: Backend, marker: Marker) -> Result<Box<dyn StateBackend>> {
+pub(crate) fn open(dir: &Path, backend: Backend, marker: Marker) -> Result<Box<dyn StateWriter>> {
     Ok(match backend {
         Backend::File => Box::new(file::FileBackend::open(dir, marker)?),
         Backend::Sqlite => Box::new(sqlite::SqliteBackend::open(dir, marker)?),

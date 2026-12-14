@@ -1,7 +1,8 @@
 //! Until the switch, new State fields enter with defaults; the format changes only on a
 //! declared breaking change. This rule across builds ends at the v0 tag (D-36).
 use super::backend::{
-    CommitError, Committed, Marker, ReadError, ReadResult, StateBackend, Written, state_bytes,
+    CommitError, Committed, Marker, ReadError, ReadResult, StateBackend, StateWriter, Written,
+    state_bytes,
 };
 use super::{atomic_write_inner, private_read};
 use crate::Result;
@@ -87,6 +88,10 @@ pub(super) fn read_committed(directory: &Path, marker: &Marker) -> ReadResult<Op
     debug_assert_eq!(wrapper.format, marker.format);
     debug_assert_eq!(wrapper.epoch, marker.epoch);
     Ok(Some(Committed {
+        marker: Marker {
+            format: wrapper.format,
+            epoch: wrapper.epoch,
+        },
         document: wrapper.state.get().as_bytes().to_vec(),
         output_times: wrapper.output_times,
     }))
@@ -100,12 +105,19 @@ impl FileBackend {
             digest: None,
         };
         // Store has created the private directory and holds its lease before this opens.
-        backend.read()?;
+        if let Some(committed) = backend.read()? {
+            backend.marker = committed.marker().clone();
+        }
         Ok(backend)
     }
 }
 
 impl StateBackend for FileBackend {
+    fn marker(&self) -> &Marker {
+        &self.marker
+    }
+}
+impl StateWriter for FileBackend {
     fn read(&mut self) -> Result<Option<Committed>> {
         self.digest = None;
         read_committed(&self.directory, &self.marker).map_err(Into::into)
@@ -165,9 +177,6 @@ impl StateBackend for FileBackend {
         })
     }
 
-    fn marker(&self) -> &Marker {
-        &self.marker
-    }
     #[cfg(test)]
     fn forget_baseline(&mut self) {
         self.digest = None;

@@ -53,11 +53,20 @@ priority = 100
 # already selects every serve test, so this alternative adds no tests to the group.
 filter = '''
 package(conduitd) & (
+  test(=busy_writer_does_not_end_instances_on_wake) |
+  test(=wake_renews_before_dispatch_and_lapse_ends_only_instances) |
+  test(=lease_lapse_fences_a_dispatched_attempt) |
+  test(=lease_lapse_cancels_pending_initialization) |
+  test(=lease_lapse_stops_the_run_behind_an_initializing_bridge) |
+  test(=lease_lapse_stops_through_original_provider_and_detaches_bridge) |
   test(=tests::killed_after_commit_before_send) |
   test(=tests::killed_after_send_before_completion_commit) |
   test(=tests::http::authentication_waiting_for_commit_does_not_block_async_worker) |
   (binary(=runner) & (
     test(=deferred_setup_and_dispatch_reenter_the_completion_executor) |
+    test(=disconnected_native_run_keeps_ownership_until_absent) |
+    test(=verify_interrupted_write_preserves_key) |
+    test(=verify_stop_while_starting) |
     test(=runner_exit_observes_owned_runs_as_stopped) |
     test(=shutdown_reports_a_run_that_traps_term_stopped_after_kill) |
     test(=shutdown_reports_a_run_that_exits_on_term_before_the_grace) |
@@ -74,6 +83,9 @@ package(conduitd) & (
   binary(=serve) |
   (binary(/^(init_and_run|serve)$/) & (
     test(=repeated_slash_after_tilde_stays_inside_home_for_both_directories) |
+    test(=stale_role_refuses_both_programs_before_recovery) |
+    test(=uncreatable_evidence_precedes_registration) |
+    test(=store_validation_precedes_stale_evidence) |
     test(=run_refuses_before_opening) |
     test(=run_serves_with_its_identity_pinned) |
     test(=the_other_kind_of_store_is_refused_unchanged) |

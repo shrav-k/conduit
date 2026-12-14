@@ -76,6 +76,126 @@
       "reason": "Its cases were retired by V-03a: fleet-names, fleet-register-name-clash."
     },
     {
+      "id": "IFC-005",
+      "kind": "no-input",
+      "reason": "A case has one specification version. No input changes its MCP baseline between versions."
+    },
+    {
+      "id": "IFC-006",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: requests-keyed-hook-dispatch, requests-repeat-failed-earlier-answered, requests-repeat-failed-earlier-unanswered, requests-sign-in-hook-part. Add a case for keyed request and hook metadata, including keyed hooks on plain items."
+    },
+    {
+      "id": "IFC-007",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: requests-attributed-plain-call, requests-keyed-hook-dispatch, requests-sign-in-login-plain-hook, requests-sign-in-plain-hook-part, s1-whole. Add a case for plain calls without Conduit metadata, apart from keyed hooks."
+    },
+    {
+      "id": "IFC-008",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: requests-aware-capability-extension, requests-aware-capability-undeclared. Add a case for an unsupported extension revision rejected before any effect."
+    },
+    {
+      "id": "IFC-009",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: requests-keyed-hook-dispatch, requests-metadata-failed-reason-array, requests-metadata-failed-reason-null, requests-metadata-failed-reason-number, requests-metadata-failed-reason-object, requests-metadata-outcome-null, requests-metadata-outcome-number, requests-metadata-succeeded-reason-array, requests-metadata-succeeded-reason-null, requests-metadata-succeeded-reason-number, requests-metadata-succeeded-reason-object. Add a case for valid and malformed outcome and reason metadata on keyed results."
+    },
+    {
+      "id": "IFC-013",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: access-current-tools, s1-whole, setup-close. Add a case for a consumer listing tools immediately after close."
+    },
+    {
+      "id": "IFC-016",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: requests-login-resource-one-at-a-time, requests-sign-in-lapse-and-conflict. Add a case for work that outlasts its call and the rule for the tasks extension."
+    },
+    {
+      "id": "IFC-020",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: access-s1-plain-filter, fleets-list-fleet, fleets-list-pool, fleets-partial-authority-no-count, list-onward-caller, records-broker, records-broker-filtered, requests-identity-scope. Add a case for an onward request naming the invocation it serves."
+    },
+    {
+      "id": "IFC-021",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: access-s1-plain-filter, list-onward-caller. Add a case for a non-actor omitting the serving invocation."
+    },
+    {
+      "id": "IFC-022",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: access-identity, fleet-consumer, records-expected-id. Add a case for establishing the consumer from each request's own proof."
+    },
+    {
+      "id": "IFC-023",
+      "kind": "uncased",
+      "reason": "The server validates the optional nonempty key and the controller passes it in metadata only. Exercise repeats, omitted keys and the implementation arguments together."
+    },
+    {
+      "id": "IFC-026",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: setup-review-hook-refused, setup-review-hook-refused-no-effect, setup-review-hook-unavailable, setup-review-hook-unavailable-no-effect. Add a case for a filter that forbids the call or cannot be applied."
+    },
+    {
+      "id": "IFC-027",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: setup-review-hook-refused, setup-review-hook-refused-no-effect, setup-review-hook-unavailable, setup-review-hook-unavailable-no-effect. Add a case for a result with a refusal or unavailability reason and no outcome."
+    },
+    {
+      "id": "IFC-028",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: access-s1-plain-filter, requests-identity-scope, root-consumer-onward, root-consumer-register-onward-invalid. Add a case for a serving invocation that ended or went to a different sender."
+    },
+    {
+      "id": "IFC-029",
+      "kind": "no-input",
+      "reason": "No input supplies a second specification prefix to test a request and result across a prefix change."
+    },
+    {
+      "id": "IFC-031",
+      "kind": "no-input",
+      "reason": "Cases cannot capture an implementation's outbound request to a service outside Conduit. Capture that wire across implementations and check for Conduit keys."
+    },
+    {
+      "id": "IFC-032",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: access-identity. Add a case for a client that establishes no object, including the refusal record."
+    },
+    {
+      "id": "IFC-036",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: records-authority. Add a case for protocol rejection of bad origin, parameters, headers or undeclared extensions."
+    },
+    {
+      "id": "IFC-037",
+      "kind": "uncased",
+      "reason": "The role discovers each Instance and provider launch separately. Exercise replacement, refusal before a keyed call without the extension, and the plain-call exception."
+    },
+    {
+      "id": "IFC-038",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: access-current-tools, change-t4. Add a case for private tool lists, discovery and change notifications on each subscribed stream."
+    },
+    {
+      "id": "IFC-045",
+      "kind": "uncased",
+      "reason": "Request and hook metadata restrict URL elicitation by Type. Provider calls declare only the extension. Check those paths together with plain calls."
+    },
+    {
+      "id": "IFC-046",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: requests-aware-headers-no-repair, requests-effectful-plain-headers, requests-plain-model-work, requests-read-capability-error, requests-read-input-required, requests-read-invalid-parameters, requests-read-is-error, requests-read-missing, requests-read-parameter-headers, requests-read-success, requests-read-unknown-result-type, requests-repair-read-success, requests-unsafe-write-headers, requests-write-capability-error, requests-write-input-required, requests-write-invalid-parameters, requests-write-is-error, requests-write-missing, requests-write-parameter-headers, requests-write-success, requests-write-unknown-result-type. Add a case for one eligible retry after header or revision repair and no retry for effects."
+    },
+    {
+      "id": "IFC-047",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: requests-aware-capability-extension, requests-aware-capability-undeclared. Add a case for an undeclared capability rejected before an implementation acts."
+    },
+    {
+      "id": "IFC-049",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: requests-sign-in-device-code, requests-sign-in-hook-part, requests-sign-in-plain-hook-part, requests-sign-in-plain-url-match, requests-sign-in-polling, requests-sign-in-refusals-before-parts, requests-sign-in-url-match, requests-sign-in-url-relayed. Add a case for URL elicitation declared or missing on a person's request and the pending action."
+    },
+    {
       "id": "IMP-001",
       "kind": "uncased",
       "reason": "The agent packages' turns start model work through an open Conduit, and conduitd's S1 run checks their records; a portable case is owed."
@@ -264,11 +384,6 @@
       "id": "MAN-013",
       "kind": "ahead-of-build",
       "reason": "Reworded by V-08a, wording only; its citing cases check the same rule; recheck them."
-    },
-    {
-      "id": "MAN-018",
-      "kind": "ahead-of-build",
-      "reason": "V-04b cut \"or a header\", which the removal of `remote` items left (D-49); its citing case checks the same rule; recheck it. V-08a reserves `CONDUIT_ISOLATION`. V-16b still owes the reservation in `run_variables` and a case for it."
     },
     {
       "id": "NAM-001",

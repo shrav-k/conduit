@@ -1,6 +1,16 @@
 {
   "promises": [
     {
+      "id": "IFC-018",
+      "kind": "unbuilt",
+      "reason": "Carry and check the complete ordered list of filter requirements and their arguments on each applicable call."
+    },
+    {
+      "id": "IFC-019",
+      "kind": "unbuilt",
+      "reason": "Apply every carried filter and check that an unapplied filter prevents the operation."
+    },
+    {
       "id": "PROTO-006",
       "kind": "unbuilt",
       "reason": "V-31b builds `when:` at the gateway; its case shows a call whose condition is false, or fails to evaluate, refused naming the Conduit, the operation and the clause."

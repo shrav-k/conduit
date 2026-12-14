@@ -239,11 +239,28 @@ fn init(mut config: Configuration) -> Result<()> {
         );
         println!(
             "{}",
-            json!({"initialized":{"store":config.store_directory,"identity":identity,"epoch":1}})
+            json!({"initialized":{"store":config.store_directory,"identity":identity,"epoch":controller.epoch()?}})
         );
         Ok(())
     })();
     result.map_err(|error: String| format!("{error}; store at {} is incomplete; move it aside and run conduitd controller init again (D-33)", config.store_directory.display()))
+}
+
+/// Both programs must check the same private evidence before opening a writer.
+pub fn preflight_role(store: &Path) -> Result<PathBuf> {
+    check_role(&store::read_committed(store)?)
+}
+
+fn check_role(stored: &store::Stored) -> Result<PathBuf> {
+    let config = user_config::directory().map_err(|error| {
+        let domain = stored
+            .state
+            .core_status()
+            .and_then(|status| status["trustDomain"].as_str());
+        crate::machine::Fence::location_error(domain, &error)
+    })?;
+    Runner::preflight(stored, &config)?;
+    Ok(config)
 }
 
 fn run(mut config: Configuration, file: &Path) -> Result<()> {
@@ -289,15 +306,17 @@ fn run(mut config: Configuration, file: &Path) -> Result<()> {
     let stored = store::read_committed(directory)?;
     config.check_stored_machine(&stored.state.objects)?;
     let repository = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
-    let controller = Arc::new(Shell::open(
+    let config_dir = check_role(&stored)?;
+    let controller = Arc::new(Shell::open_with_role(
         directory,
         boundary::context(&repository)?,
         config.runtime,
+        Some(&config_dir),
     )?);
-    serve(controller, directory)
+    serve(controller, directory, &config_dir)
 }
 
-fn serve(shell: Arc<Shell>, store: &Path) -> Result<()> {
+fn serve(shell: Arc<Shell>, store: &Path, config_dir: &Path) -> Result<()> {
     crate::server::preflight(&shell)?;
     let directory = store
         .canonicalize()
@@ -310,7 +329,11 @@ fn serve(shell: Arc<Shell>, store: &Path) -> Result<()> {
     let ready = json!({"ready":{"url":current.url,"store":current.store}});
     // DL2/DL13: token subjects come from the shared last-commit snapshot.
     shell.issue_client_token(&object_id(shell.state()?.as_ref(), "root")?)?;
-    let runner = Runner::new(&shell, std::env::current_exe().map_err(|e| e.to_string())?)?;
+    let runner = Runner::new(
+        &shell,
+        config_dir,
+        std::env::current_exe().map_err(|e| e.to_string())?,
+    )?;
     let executor = Arc::new(crate::server::ServingExecutor::new(runner.executor()));
     let completion_executor: Arc<dyn crate::Executor> = executor.clone();
     runner.set_completion_executor(Arc::downgrade(&completion_executor));

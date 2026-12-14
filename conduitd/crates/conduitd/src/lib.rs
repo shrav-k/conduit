@@ -10,6 +10,7 @@ pub mod http_bridge;
 mod https;
 mod identity;
 mod install;
+mod machine;
 pub mod runner;
 pub mod server;
 pub mod sign_in;
@@ -318,12 +319,27 @@ fn local_controller_url(address: &str) -> Result<url::Url> {
 }
 
 impl Shell {
-    pub fn open(directory: &Path, context: Context, mut config: Config) -> Result<Self> {
+    pub fn open(directory: &Path, context: Context, config: Config) -> Result<Self> {
+        Self::open_with_role(directory, context, config, None)
+    }
+
+    pub fn open_with_role(
+        directory: &Path,
+        context: Context,
+        mut config: Config,
+        role: Option<&Path>,
+    ) -> Result<Self> {
         let started = Instant::now();
         // DL2/DL13: Store hands its one parsed committed snapshot to identity and recovery.
         local_controller_url(&config.controller_url)?;
         let (backend, marker) = store::chosen(directory, config.store)?;
         let store = Store::open(directory, backend, marker)?;
+        if role.is_some() {
+            let state = store.snapshot()?;
+            if state.started {
+                machine::Computer::stored(&state, &context)?;
+            }
+        }
         let address = store.directory.join("controller-url.json");
         let address_exists = address.try_exists().map_err(|e| e.to_string())?;
         if address_exists {
@@ -335,7 +351,7 @@ impl Shell {
                 );
             }
         }
-        // DL13/IFC-042: resolve and validate the fixed audience under the writer lease.
+        // DL13/IFC-042: resolve and validate the fixed audience under the writer lock.
         config.fix_https(&store.directory)?;
         if !address_exists {
             store::atomic_write(
@@ -345,6 +361,12 @@ impl Shell {
             )?;
         }
         let authority = identity::Authority::open(&store)?;
+        // After startup checks, under the writer lock, before even recovery commits.
+        if let Some(path) = role {
+            let mut fence = machine::Fence::new(path, authority.trust_domain())?;
+            fence.preflight(store.epoch())?;
+            fence.accept(store.epoch())?;
+        }
         let mut shell = Self {
             directory: store.directory.clone(),
             run_groups: Mutex::new(Vec::new()),
@@ -382,6 +404,15 @@ impl Shell {
             return Err("recovery unexpectedly requested external work".into());
         }
         Ok(shell)
+    }
+
+    pub fn epoch(&self) -> Result<u64> {
+        Ok(self
+            .writer
+            .lock()
+            .map_err(|_| "writer lock poisoned")?
+            .store
+            .epoch())
     }
 
     pub fn state(&self) -> Result<Arc<State>> {
@@ -599,6 +630,13 @@ impl Shell {
         mut input: Value,
         held: &VecDeque<RecordFault>,
     ) -> Result<(Transition, Value)> {
+        if input["kind"] == "first-start" {
+            let epoch = store.epoch();
+            if input.get("epoch").is_some_and(|v| v != epoch) {
+                return Err("first-start epoch differs from store marker (FST-007). Use the store marker epoch and retry.".into());
+            }
+            input["epoch"] = json!(epoch);
+        }
         if input["kind"] == "first-start"
             && input
                 .get("trustDomain")
@@ -626,6 +664,8 @@ impl Shell {
                 | "setup-report"
                 | "stop"
                 | "recover"
+                | "role-refused-epoch"
+                | "role-provider-stop"
                 | "builtin-run-stopped"
                 | "builtin-secret-provider-exited"
                 | "access"

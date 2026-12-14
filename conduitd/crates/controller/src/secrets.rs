@@ -458,6 +458,13 @@ pub(crate) fn complete(
         t.reply = json!({"ignored":true});
         return Ok(());
     }
+    if matches!(
+        completion,
+        requests::Completion::LeaseExpired { .. } | requests::Completion::EpochRefused
+    ) {
+        record_decision(t, a, c, i, Some(("refused", "ACC-001")))?;
+        return end(t, a, c, i, "refused", Some("ACC-001"), None);
+    }
     if v["secret_read"]["phase"] == "discover" {
         let extension = format!("{}implementation-interface", c.meta_prefix);
         if let requests::Completion::Result { result } = completion
@@ -582,6 +589,8 @@ fn end(
     v["state"] = json!(status);
     let mut data = json!({"invocation":v["id"]});
     let run = v["secret_read"]["run"].clone();
+    let restart_refused =
+        matches!(rule, Some("ACC-001" | "MCH-036")) && v["secret_read"].get("restart").is_some();
     if let Some(rule) = rule {
         data["reason"] = json!(status);
         data["ruleId"] = json!(rule);
@@ -607,6 +616,14 @@ fn end(
     }
     if status == "succeeded" {
         advance(t, a, c, i)
+    } else if restart_refused && t.state.invocations[i]["operation"].is_string() {
+        t.state.invocations[i]
+            .as_object_mut()
+            .unwrap()
+            .remove("secret_reads");
+        let diagnostic =
+            requests::role_diagnostic(t, c, &t.state.invocations[i], rule == Some("MCH-036"))?;
+        lifecycle::provider_part_unavailable(t, a, c, i, diagnostic)
     } else {
         unavailable(t, a, c, i)
     }
@@ -804,6 +821,17 @@ pub(crate) fn restart_ended(
     i: usize,
     outcome: &str,
 ) -> Result<()> {
+    settle_restart(t, a, c, i, outcome, "INST-007")
+}
+
+pub(crate) fn settle_restart(
+    t: &mut Transition,
+    a: &mut Allocation<'_>,
+    c: &Context,
+    i: usize,
+    outcome: &str,
+    rule: &str,
+) -> Result<()> {
     let v = &mut t.state.invocations[i];
     v["state"] = json!(outcome);
     let id = v["id"].clone();
@@ -852,8 +880,8 @@ pub(crate) fn restart_ended(
         }
         let parent = find(t, &t.state.invocations[waiter]["secret_read"]["run"])?;
         if t.state.invocations[parent]["state"] != "in-progress" || outcome != "succeeded" {
-            record_decision(t, a, c, waiter, Some(("unavailable", "INST-007")))?;
-            end(t, a, c, waiter, "unavailable", Some("INST-007"), None)?;
+            record_decision(t, a, c, waiter, Some(("unavailable", rule)))?;
+            end(t, a, c, waiter, "unavailable", Some(rule), None)?;
         } else {
             decide(t, a, c, waiter)?;
         }
@@ -999,6 +1027,7 @@ pub(crate) fn cancel(
     owner.as_object_mut().unwrap().remove("secret_reads");
     owner.as_object_mut().unwrap().remove("provider_wait");
     let run = owner["id"].clone();
+    let epoch = t.state.epoch()?;
     let mut cancelled = Vec::new();
     for v in &mut t.state.invocations {
         if v["state"] != "in-progress" || v["secret_read"]["run"] != run {
@@ -1007,8 +1036,9 @@ pub(crate) fn cancel(
         v["state"] = json!("unknown");
         let dispatched = v["secret_read"]["phase"] == "dispatched";
         if dispatched || v["secret_read"]["phase"] == "discover" {
-            t.external_intents
-                .push(json!({"kind":"cancel","invocation":v["id"],"attempt":v["attempt"]}));
+            t.external_intents.push(
+                json!({"epoch":epoch,"kind":"cancel","invocation":v["id"],"attempt":v["attempt"]}),
+            );
         }
         cancelled.push((v["id"].clone(), dispatched));
     }

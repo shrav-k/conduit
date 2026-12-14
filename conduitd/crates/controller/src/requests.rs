@@ -24,6 +24,11 @@ pub enum Completion {
         #[serde(default)]
         data: Value,
     },
+    LeaseExpired {
+        #[serde(default)]
+        sent: bool,
+    },
+    EpochRefused,
     Missing,
 }
 fn mark(c: &Context, key: &str) -> String {
@@ -2360,6 +2365,58 @@ pub(crate) fn reject_guard(
     Ok(())
 }
 
+pub(crate) fn role_diagnostic(
+    t: &Transition,
+    c: &Context,
+    v: &Value,
+    epoch: bool,
+) -> Result<Value> {
+    let mut route = recorded_route(v);
+    route["dispatched"] = json!(false);
+    let mut diagnostic = explain::diagnostic(&t.state, &route, c, "refused", "ACC-001")?;
+    let remedy = if epoch {
+        " The machine role rejected the instruction epoch (MCH-036). Restore the current store and its private epoch evidence before retrying."
+    } else {
+        " The machine role’s lease expired; requests resume when the controller renews it."
+    };
+    for part in ["/properties/refusal/cause", "/message/text"] {
+        if let Some(Value::String(text)) = diagnostic.pointer_mut(part) {
+            text.push_str(remedy);
+        }
+    }
+    Ok(diagnostic)
+}
+
+// ACC-001/ACC-056. The original decision predates the role's final
+// deadline check. Settle the same ticket, including a waiting child.
+pub(crate) fn role_refusal(
+    t: &mut Transition,
+    a: &mut Allocation<'_>,
+    c: &Context,
+    i: usize,
+    epoch: bool,
+) -> Result<()> {
+    let v = t.state.invocations[i].clone();
+    if !refuse_revoked_client(t, a, c, i)? {
+        let mut route = recorded_route(&v);
+        route["dispatched"] = json!(false);
+        let diagnostic = role_diagnostic(t, c, &v, epoch)?;
+        reject_diagnostics(
+            t,
+            a,
+            c,
+            &route,
+            "refused",
+            "ACC-001",
+            Some(&v["id"]),
+            None,
+            Some(json!([diagnostic])),
+        )?;
+        end_waiting(t, i)?;
+    }
+    crate::lifecycle::child_answered(t, a, c, &v, "refused")
+}
+
 pub(crate) fn end_waiting(t: &mut Transition, i: usize) -> Result<()> {
     let v = t.state.invocations[i].clone();
     fault_reply(t, &v)?;
@@ -2562,6 +2619,10 @@ pub(crate) fn complete(
         .ok_or("completion names no invocation")?;
     let v = t.state.invocations[i].clone();
     if v["secret_read"].is_object() {
+        if matches!(completion, Completion::LeaseExpired { sent: true }) {
+            // A dispatched secret read ends unknown through its own completion path.
+            completion = Completion::Missing;
+        }
         let mut a = Allocation {
             evidence,
             cursor: 0,
@@ -2579,6 +2640,22 @@ pub(crate) fn complete(
         ));
         t.reply = json!({"ignored":true});
         return Ok(());
+    }
+    if matches!(
+        completion,
+        Completion::LeaseExpired { sent: false } | Completion::EpochRefused
+    ) {
+        let mut a = Allocation {
+            evidence,
+            cursor: 0,
+        };
+        return role_refusal(
+            t,
+            &mut a,
+            c,
+            i,
+            matches!(completion, Completion::EpochRefused),
+        );
     }
     let first_record = t.records.len();
     let (usage, limits, guard) = if v["discovery"] == "pending" {
@@ -2653,8 +2730,11 @@ fn complete_call(
     let mut outcome = "unknown";
     let mut rule = Some(if plain { "IFC-010" } else { "OPS-007" });
     let mut lapse = None;
+    // A lease lapse fences the reply, not the dispatch. Keep dispatched
+    // reads and writes unanswered, including the key of a keyed attempt.
+    let expired_after_dispatch = matches!(completion, Completion::LeaseExpired { sent: true });
     let answered = match &completion {
-        Completion::Missing => false,
+        Completion::Missing | Completion::LeaseExpired { sent: true } => false,
         Completion::Result { result } => response_ends_call(result),
         _ => true,
     };
@@ -2836,9 +2916,17 @@ fn complete_call(
         if outcome != "succeeded" {
             outputs = json!({});
         }
-        let cause = rule
-            .map(|rule| explain::outcome_cause(&v, outcome, rule).map(|d| vec![d]))
-            .transpose()?;
+        let cause = if expired_after_dispatch {
+            Some(vec![explain::outcome_diagnostic(
+                &v,
+                "unknown",
+                "MCH-033",
+                "The machine role’s lease expired after dispatch, so the role could not confirm the outcome.",
+            )?])
+        } else {
+            rule.map(|rule| explain::outcome_cause(&v, outcome, rule).map(|d| vec![d]))
+                .transpose()?
+        };
         finish(t, &mut a, c, i, outcome, outputs, content, cause)?;
     }
     crate::lifecycle::child_ended(t, &mut a, c, i)
@@ -4481,13 +4569,21 @@ mod tests {
                 json!({"inputs":keeps,"outputs":keeps});
             let pending = invoke_control(&state, &c, &request, "key");
             let ended = answer_control(&pending, &c, "succeeded");
+            // Verify the new field separately and keep both pre-epoch hashes.
+            let mut original = ended.records.clone();
+            for record in &mut original {
+                assert_eq!(
+                    record.as_object_mut().unwrap().remove("epoch"),
+                    Some(json!(1))
+                );
+            }
             held_copy_baseline(
                 if keeps {
                     "records-kept"
                 } else {
                     "records-omitted"
                 },
-                &json!(ended.records),
+                &json!(original),
                 if keeps {
                     "sha256:17e30171d1092481b17237d760f3bd4ea5f1ccc7eceaaa53991248d67f89c591"
                 } else {

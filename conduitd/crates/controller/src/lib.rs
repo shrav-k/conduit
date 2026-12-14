@@ -74,6 +74,7 @@ pub fn run_variables() -> &'static BTreeMap<String, String> {
             "controllerUrlVariable",
             "identityDirVariable",
             "homeDirVariable",
+            "isolationVariable",
         ]
         .into_iter()
         .map(|key| {
@@ -137,7 +138,34 @@ pub struct State {
     pub preinstalled_snapshots: Vec<packages::Snapshot>,
 }
 
+fn first_epoch() -> u64 {
+    1
+}
+
 impl State {
+    /// Store validation must see every match, even in a damaged document.
+    pub fn core_pools(&self) -> impl Iterator<Item = &Value> {
+        self.objects
+            .iter()
+            .filter(|o| o["kind"] == "Pool" && o["name"] == "core" && o.get("spec").is_none())
+    }
+
+    pub fn core_status(&self) -> Option<&Value> {
+        self.core_pools().next()?.get("status")
+    }
+
+    fn epoch(&self) -> Result<u64> {
+        // Direct controller inputs may start with a bare Pool and no status.
+        // A started store must have status and epoch before reaching step.
+        match self.core_status() {
+            None => Ok(first_epoch()),
+            Some(status) => status["epoch"]
+                .as_u64()
+                .filter(|e| *e > 0)
+                .ok_or_else(|| "invalid controller epoch (FST-007)".into()),
+        }
+    }
+
     pub fn selected_package_item(
         &self,
         object: &Value,
@@ -295,6 +323,7 @@ pub enum ProviderEndCause {
     TransportFailure,
     Stopped,
     RunnerShutdown,
+    LeaseEnded,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -371,6 +400,10 @@ pub enum Input {
         object: String,
         #[serde(default)]
         provider: Option<ProviderRunEnd>,
+        #[serde(default, rename = "endCause")]
+        end_cause: Option<ProviderEndCause>,
+        #[serde(default, rename = "endMessage")]
+        end_message: Option<String>,
     },
     BuiltinSecretProviderExited {
         evidence: Evidence,
@@ -422,7 +455,22 @@ pub enum Input {
         value: Value,
         mode: String,
     },
+    RoleProviderStop {
+        evidence: Evidence,
+        subject: String,
+        target: String,
+        outcome: Option<String>,
+    },
+    RoleRefusedEpoch {
+        evidence: Evidence,
+        #[serde(rename = "instructionKind")]
+        kind: String,
+        received: u64,
+        highest: u64,
+    },
     FirstStart {
+        #[serde(default = "first_epoch")]
+        epoch: u64,
         evidence: Evidence,
         machine: Machine,
         #[serde(rename = "trustDomain")]
@@ -532,7 +580,7 @@ impl Allocation<'_> {
         event: &str,
         data: Value,
     ) -> Result<Value> {
-        let mut record = json!({"specversion":"1.0", "id": self.next(state)?,
+        let mut record = json!({"specversion":"1.0", "epoch":state.epoch()?, "id": self.next(state)?,
             "source":context.record_source, "type": event, "time":self.evidence.time, "data":data});
         if let Some(subject) = record["data"].as_object_mut().unwrap().remove("subject") {
             record["subject"] = subject;
@@ -613,6 +661,18 @@ pub fn step_owned(state: State, input: Input, context: &Context) -> Result<Trans
     let request = reply_context(&input);
     let completion = completion_caller(&state, &input);
     let mut transition = step_body(state, input, context)?;
+    // MCH-036: stamp all six Executor instructions before the Shell commits.
+    // A waiting provider call already has its original epoch.
+    if !transition.external_intents.is_empty() {
+        let epoch = transition.state.epoch()?;
+        for intent in &mut transition.external_intents {
+            intent
+                .as_object_mut()
+                .ok_or("invalid machine instruction (MCH-036)")?
+                .entry("epoch")
+                .or_insert(json!(epoch));
+        }
+    }
     if let Some((time, caller)) = request {
         let caller_for_attempt = |stored: &RequestReply| {
             completion
@@ -859,7 +919,20 @@ fn step_body(state: State, input: Input, context: &Context) -> Result<Transition
             evidence,
             object,
             provider,
+            end_cause,
+            end_message,
         } => {
+            let mut facts = json!({"object":object,"state":"stopped"});
+            if end_cause.is_some() || end_message.is_some() {
+                if end_cause != Some(ProviderEndCause::LeaseEnded)
+                    || end_message
+                        .as_ref()
+                        .is_none_or(|m| m.is_empty() || m.chars().count() > 32768)
+                {
+                    return Err("invalid machine role end report (INST-014)".into());
+                }
+                facts["endCause"] = json!(end_cause);
+            }
             let current = provider.is_none_or(|end| {
                 secrets::provider_runner_stopped(&mut transition.state, &object, &end)
             });
@@ -878,7 +951,7 @@ fn step_body(state: State, input: Input, context: &Context) -> Result<Transition
                     "observe-builtin-run-stopped",
                     &["OBS-002", "LIF-011"],
                     &[],
-                    json!({"object":object,"state":"stopped"}),
+                    facts,
                     vec![object.clone()],
                 ));
             }
@@ -1031,11 +1104,86 @@ fn step_body(state: State, input: Input, context: &Context) -> Result<Transition
                 vec![],
             ));
         }
+        Input::RoleProviderStop {
+            evidence,
+            subject,
+            target,
+            outcome,
+        } => {
+            let op = context.qualified("stop.v1");
+            let mut facts = json!({"subject":subject,"target":target,"operation":op});
+            if let Some(outcome) = outcome {
+                if !matches!(outcome.as_str(), "succeeded" | "failed" | "unknown") {
+                    return Err("Invalid provider stop outcome (IFC-055).".into());
+                }
+                facts["phase"] = json!("ended");
+                facts["outcome"] = json!(outcome);
+                facts["outputs"] = json!({});
+            } else {
+                let state = &transition.state;
+                let runtime = access::object(state, &facts["target"])
+                    .ok_or("Missing original provider (IFC-055).")?;
+                let object = access::object(state, &facts["subject"])
+                    .ok_or("Missing stop subject (IFC-055).")?;
+                let machine = access::object(state, &object["machine"])
+                    .ok_or("Missing placement for stop (IFC-055).")?;
+                let inputs = json!({"object":subject,"machine":machine["status"]});
+                facts["phase"] = json!("made");
+                facts["arguments"] = inputs.clone();
+                transition.reply = json!({"operation":op,"provider":target,"epoch":state.epoch()?,"config":runtime["config"],"revision":runtime["revision"],"inputs":inputs});
+            }
+            requests::record(
+                &mut transition,
+                &mut Allocation {
+                    evidence: &evidence,
+                    cursor: 0,
+                },
+                context,
+                "provider-call",
+                facts,
+            )?;
+        }
+        Input::RoleRefusedEpoch {
+            evidence,
+            kind,
+            received,
+            highest,
+        } => {
+            if !matches!(kind.as_str(), "instruction" | "lease") || received >= highest {
+                return Err("invalid lower epoch report (MCH-036)".into());
+            }
+            let facts = json!({"kind":kind,"received":received,"highest":highest});
+            transition.decisions.push(decision(
+                "refuse-lower-epoch",
+                &["MCH-036"],
+                &[],
+                facts.clone(),
+                vec![],
+            ));
+            let mut a = Allocation {
+                evidence: &evidence,
+                cursor: 0,
+            };
+            transition.records.push(a.record(
+                &mut transition.state,
+                context,
+                "refuse-lower-epoch",
+                facts,
+            )?);
+        }
         Input::FirstStart {
+            epoch,
             evidence,
             machine,
             trust_domain,
-        } => first_start(&mut transition, &evidence, machine, &trust_domain, context)?,
+        } => first_start(
+            &mut transition,
+            &evidence,
+            machine,
+            &trust_domain,
+            epoch,
+            context,
+        )?,
         Input::Submit {
             evidence,
             request,
@@ -1313,11 +1461,15 @@ fn first_start(
     evidence: &Evidence,
     machine: Machine,
     trust_domain: &str,
+    epoch: u64,
     context: &Context,
 ) -> Result<()> {
     // FST-007: the embedding supplies randomness; the pure core validates the namespace.
     if !valid_trust_domain(trust_domain) {
         return Err("malformed trustDomain (FST-007)".into());
+    }
+    if epoch != first_epoch() || (t.state.started && t.state.epoch()? != epoch) {
+        return Err("first-start cannot change the initial epoch of 1 (FST-007)".into());
     }
     if t.state.started {
         if t.state
@@ -1417,7 +1569,7 @@ fn first_start(
             promises.extend(["MCH-023", "MCH-021", "OBJ-029"]);
         }
         if i == 0 {
-            object["status"] = json!({"trustDomain":trust_domain});
+            object["status"] = json!({"trustDomain":trust_domain,"epoch":epoch});
             promises.push("FST-007");
         }
         if i >= 5 {

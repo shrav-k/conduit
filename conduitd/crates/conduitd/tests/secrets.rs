@@ -193,7 +193,8 @@ impl Controller {
             )
             .unwrap(),
         );
-        let runner = Runner::new(&shell, PathBuf::from(env!("CARGO_BIN_EXE_conduit"))).unwrap();
+        let runner =
+            Runner::for_test(&shell, PathBuf::from(env!("CARGO_BIN_EXE_conduit"))).unwrap();
         let executor = Arc::new(CountingExecutor {
             inner: runner.executor(),
             runs: Mutex::new(BTreeMap::new()),
@@ -354,7 +355,7 @@ fn register(
 
 fn stopped(controller: &Controller, consumer: &Value, dir: &Path) {
     fs::write(dir.join("end-run"), []).unwrap();
-    let inspect = json!({"subject":consumer["id"], "operation":format!("{}#inspect-run.v1", controller.shell.context.core_package)});
+    let inspect = json!({"epoch":1,"subject":consumer["id"], "operation":format!("{}#inspect-run.v1", controller.shell.context.core_package)});
     until("stopped: provider stopped report", || {
         matches!(controller.runner.builtin_runner(&inspect, None).unwrap(),
         Execution::SetupReport(report) if report["state"] == "stopped")
@@ -401,6 +402,15 @@ fn scripted_server() {
 
 #[test]
 fn file_store_read_is_run_local_and_decided_again_after_restart() {
+    restart_with_lease(true);
+}
+
+#[test]
+fn lease_refusal_settles_restart_and_waiting_read() {
+    restart_with_lease(false);
+}
+
+fn restart_with_lease(renew: bool) {
     let repository = repository();
     let (archive, package_digest) = pack(&repository);
     let parent = tempfile::tempdir().unwrap();
@@ -466,6 +476,25 @@ fn file_store_read_is_run_local_and_decided_again_after_restart() {
     fs::remove_file(&path).unwrap();
     fs::write(&marker_file, &second).unwrap();
     let mut controller = Controller::new(&store, &repository, port);
+    if !renew {
+        assert!(!controller.runner.test_renewal(300, 300, false));
+        let next=controller.shell.begin(json!({"kind":"invoke","request":{"identity":{"kind":"object","id":root["id"]},"tool":"demo.set-up.v1","arguments":{"object":{"kind":"Resource","name":consumer["name"]}}}}),controller.executor.as_ref()).unwrap();
+        assert_eq!(controller.run_intents(&provider["id"]), 1);
+        let reply = next.try_reply().unwrap().unwrap();
+        assert!(
+            reply.to_string().contains("ACC-001") && reply.to_string().contains("lease expired")
+        );
+        assert!(
+            !controller
+                .shell
+                .state()
+                .unwrap()
+                .invocations
+                .iter()
+                .any(|v| v["state"] == "in-progress")
+        );
+        return;
+    }
     controller.serve(port);
     let name = consumer["name"].as_str().unwrap();
     setup(&store, &markers, "Resource", name, true);
@@ -553,6 +582,26 @@ fn file_store_read_is_run_local_and_decided_again_after_restart() {
         .find(|part| part["name"] == "run")
         .expect("consumer has a run part");
     assert_eq!(run["outcome"], "unavailable");
+    assert!(!controller.runner.test_renewal(300, 5, false));
+    until("lease cleanup before renewal", || {
+        controller.runner.test_renewal(301, 301, true)
+    });
+    let settled = controller.shell.state().unwrap();
+    let setup = settled
+        .invocations
+        .iter()
+        .rev()
+        .find(|v| v["object"] == provider["id"] && v.get("secret_provider_run").is_some())
+        .unwrap();
+    // This launch belongs to the restart after the original setup.
+    assert!(setup["secret_provider_launch"].is_string());
+    assert_ne!(setup["secret_provider_launch"], setup["id"]);
+    assert_eq!(
+        setup["secret_provider_end"]["launch"],
+        setup["secret_provider_launch"]
+    );
+    assert_eq!(setup["secret_provider_end"]["cause"], "lease-ended");
+    assert_eq!(controller.runner.running_count(), 0);
     scan(&store, &markers);
     drop(controller);
     cli(&store, &markers, &["records"], true);
@@ -650,12 +699,9 @@ fn no_agent_run_is_given_a_client_token() {
     for (kind, newline) in [("Agent", false), ("Agent", true), ("Resource", false)] {
         let parent = tempfile::tempdir().unwrap();
         let store = parent.path().join("store");
-        let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
-        let port = listener.local_addr().unwrap().port();
-        drop(listener);
+        let port = test_endpoint(&store, &[]);
         let mut controller = Controller::new(&store, &repository, port);
         let shell = controller.shell.clone();
-        shell.submit(json!({"kind":"first-start","machine":conduitd::local_machine(BTreeMap::new()).unwrap()}), &MissingExecutor).unwrap();
         let root = locate(&shell, "Interface", "root");
         let invoke = |tool: &str, arguments: Value| {
             shell.submit(json!({"kind":"invoke","request":{"identity":{"kind":"object","id":root["id"]},"tool":tool,"arguments":arguments}}), &MissingExecutor).unwrap()

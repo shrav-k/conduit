@@ -39,7 +39,13 @@
     "default": "default/fixture.json",
     "unused-default-manifest": "unused-default/conduit.json",
     "unused-default-documents": "unused-default/documents.json",
-    "unused-default": "unused-default/fixture.json"
+    "unused-default": "unused-default/fixture.json",
+    "isolation-manifest": "isolation/conduit.json",
+    "isolation-documents": "isolation/documents.json",
+    "isolation": "isolation/fixture.json",
+    "mixed-isolation-manifest": "mixed-isolation/conduit.json",
+    "mixed-isolation-documents": "mixed-isolation/documents.json",
+    "mixed-isolation": "mixed-isolation/fixture.json"
   },
   "steps": [
     {
@@ -229,6 +235,52 @@
         "required_promises": [
           "MAN-018",
           "TPL-004"
+        ]
+      }
+    },
+    {
+      "input": {
+        "kind": "resolve-project",
+        "file": "isolation"
+      },
+      "expect": {
+        "reply": {
+          "accepted": false,
+          "reason": "invalid",
+          "diagnostics": [
+            {
+              "ruleId": "MAN-018"
+            }
+          ]
+        },
+        "records": [],
+        "external_intents": [],
+        "stateUnchanged": true,
+        "required_promises": [
+          "MAN-018"
+        ]
+      }
+    },
+    {
+      "input": {
+        "kind": "resolve-project",
+        "file": "mixed-isolation"
+      },
+      "expect": {
+        "reply": {
+          "accepted": false,
+          "reason": "invalid",
+          "diagnostics": [
+            {
+              "ruleId": "MAN-018"
+            }
+          ]
+        },
+        "records": [],
+        "external_intents": [],
+        "stateUnchanged": true,
+        "required_promises": [
+          "MAN-018"
         ]
       }
     }

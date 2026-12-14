@@ -1,6 +1,51 @@
 {
   "promises": [
     {
+      "id": "IFC-001",
+      "kind": "unbuilt",
+      "reason": "The role calls Instance programs and runtime providers. The gate still needs full tool lists and matching MCP headers on the wire, including the provider path."
+    },
+    {
+      "id": "IFC-002",
+      "kind": "unbuilt",
+      "reason": "Discovery names the baseline. Exercise full MCP 2026-07-28 support at both ends of the shared gate."
+    },
+    {
+      "id": "IFC-003",
+      "kind": "unbuilt",
+      "reason": "The gate still needs negotiation with an implementation that supports another common MCP revision."
+    },
+    {
+      "id": "IFC-004",
+      "kind": "unbuilt",
+      "reason": "Check each negotiated revision for the required call, metadata, discovery and result features before using it."
+    },
+    {
+      "id": "IFC-017",
+      "kind": "unbuilt",
+      "reason": "The runner owns local stdio and V-16g pins the bridge. Test exclusive delivery over the attach stream through the shared gate, including turns."
+    },
+    {
+      "id": "IFC-030",
+      "kind": "unbuilt",
+      "reason": "Check that no consumer proof enters the call, arguments, metadata or gate proof. The gate receives the enforcement point's own proof. Cover V-26's separate launch identity."
+    },
+    {
+      "id": "IFC-039",
+      "kind": "unbuilt",
+      "reason": "Keep trace context in the reserved MCP metadata on the wire through the gate and check forwarding."
+    },
+    {
+      "id": "IFC-040",
+      "kind": "unbuilt",
+      "reason": "Vary wire trace context at the gate and check that neither caller nor decision depends on it."
+    },
+    {
+      "id": "IFC-059",
+      "kind": "unbuilt",
+      "reason": "The kit supplies a gate and V-16g pins its certificate. The complete shared gate still needs exclusive access, proof and stream closure on loss of liveness in both forms."
+    },
+    {
       "id": "PROTO-011",
       "kind": "unbuilt",
       "reason": "V-31g builds the gate as a program and a library; its case runs the same requests against both forms and shows the same results."

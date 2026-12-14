@@ -1,0 +1,6 @@
+- Added: each protocol, enforced by the machine role serving the consumer's Machine, with leased access decisions, a bound on revocation, CEL `when:` and `rate:`, and shares of global limits (D-25, D-27, D-29).
+- Added: elicitation held for root or answered under `elicitation: agent`, protocol errors and declines from the gate or native stream holder (PROTO-009), and one session per gated server (D-28, D-30, D-71).
+- Added: the git gateway reads each push's ref updates, refusing any outside `refs/heads/` or failing `when:`, failing closed (D-27).
+- Added: a Machine's own Conduits and their tools for its Instances; the placer's Conduit, root alone registering a Machine and holding a default Conduit to it; a grant's end; the trifecta report (D-19, D-25, D-31).
+- Changed: a Conduit names one protocol except where it lists `get-secret.v1`. Inspection says where it is enforced, reports each restriction as `enforced`, `conditional` or `advisory`, and lists who or what could bypass each `conditional` restriction (D-04, D-25).
+- Removed: from the Conduit and access promises, Pool entries', plan and apply's and hosted servers' leftovers, and unreachable refusal causes (D-49).

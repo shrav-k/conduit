@@ -1,0 +1,241 @@
+# Protocols: how each access protocol is enforced and what its operations permit; the `when:`
+# conditions and `rate:` limits on an operation; a folder's place and the end of a folder grant;
+# whole-host `http`; a push's ref updates; what a server may ask of a person and what it may not
+# ask at all; and the gate in front of each non-native `mcp` server Instance.
+# Standing: draft specification; see spec/README.md for status and coverage.
+# Standards: the Model Context Protocol, baseline revision 2026-07-28 (IFC-002); the Common
+# Expression Language (CEL); TLS server name indication; git's receive-pack protocol.
+# Open issue: a server on another Machine than its consumer's has no promise yet.
+# This file carries no change narrative; the reasons are in the records listed in
+# spec/README.md, 'Where the reasons are'.
+
+- id: PROTO-001
+  layer: convention
+  level: must
+  when: >-
+    A request or a connection passes through an open Conduit.
+  then: >-
+    It is enforced by the machine role that serves the consumer's Machine: that Machine's own,
+    or, for a guest that runs none, such as a container host, its host's. Where the consumer has
+    no Machine, as root, another Interface, or an object whose Type states `machine: none`, it
+    is enforced by the machine role of the controller's Machine. For each protocol enforcement
+    covers reach, credentials, operations, arguments, and limits, asks and records, as that
+    protocol provides. The role decides requests through the open Conduits on its Machine
+    under a lease from the controller, except for changes to the system's own objects,
+    which the controller decides (ACC-002). A call to an implementation other than the
+    controller that changes no system object needs no separate call to the controller for
+    permission while the lease covers it. The controller holds asks for root and keeps the
+    records (ACC-002). In this version every machine role runs inside the controller's
+    process (IFC-059).
+  observable: >-
+    Inspecting the open Conduit names the Machine whose machine role enforces it (ACC-038).
+
+- id: PROTO-002
+  layer: convention
+  level: must
+  when: >-
+    A Conduit is open over a protocol.
+  then: >-
+    It permits only what its listed operations mean in that protocol. Over `mcp`, each listed
+    operation, named in full. Over `filesystem`, the protocol of an Agent's login Conduit
+    (LGN-013), `read` lets the consumer read the folder and `write` lets it change it. A
+    `filesystem` Conduit that lists no `write` is read-only. Over `git`, `fetch` and `push` on
+    the one repository its target names, a push's ref updates passing as PROTO-013 says. Over
+    whole-host `http`, no operation is listed, and the Conduit reaches its target's hosts
+    whole (PROTO-004).
+  observable: >-
+    A tool the Conduit does not list is not presented, and a call to it is refused (IFC-012).
+    Through a `filesystem` Conduit that lists no `write`, no change reaches the folder.
+
+- id: PROTO-003
+  layer: language
+  level: must
+  when: >-
+    A Conduit over `filesystem` is registered.
+  then: >-
+    Its target is a Resource placed on the consumer's own Machine, a host and its guest counting
+    as two Machines: no folder of one Machine reaches an Instance on another through a Conduit.
+    A Conduit over `filesystem` whose consumer has no Machine or is a Machine (CON-035), or
+    whose target is placed on another Machine, is rejected. An Agent's login Conduit is over
+    `filesystem` (LGN-013), so its login is on the Agent's own Machine.
+  observable: >-
+    Resolving returns a diagnostic naming the Conduit, the consumer's Machine and the target's
+    Machine.
+
+- id: PROTO-004
+  layer: convention
+  level: must
+  when: >-
+    A Conduit over whole-host `http` is open.
+  then: >-
+    Its consumer reaches only the hosts its target Resource names in `hostnames`, matched by the
+    TLS server name, and TLS passes through unread; a connection to another host does not pass,
+    and is recorded. A Conduit over whole-host `http` whose target names no hosts is rejected at
+    registration, and only a registration or a replacement of the target sets its hosts
+    (ACC-033). Inspection shows the Conduit as "whole hosts, TLS unread".
+  observable: >-
+    The record of a connection to a host the target does not name shows that it did not pass,
+    naming PROTO-004, the Conduit and the host.
+
+- id: PROTO-005
+  layer: language
+  level: must
+  when: >-
+    A Conduit is registered whose listed operation carries a `when:` condition.
+  then: >-
+    The condition is a CEL expression over only the variables its protocol exposes to the
+    enforcer: over `mcp`, `args`, `operation`, `consumer` and `now`; over `git`, `repository`,
+    `operation`, `refs` (on `push` only: each update's `name`, `old` and `new`) and `now`; over
+    `filesystem` and whole-host `http`, none. A `when:` that names another variable or does not
+    compile, and any `when:` on a Conduit over `filesystem` or whole-host `http`, is rejected.
+  observable: >-
+    Resolving returns a diagnostic naming the Conduit, the operation and the clause.
+
+- id: PROTO-006
+  layer: convention
+  level: must
+  when: >-
+    A request through an open Conduit is for an operation that carries a `when:` condition.
+  then: >-
+    The consumer's enforcer evaluates the condition once for the request, before the request
+    passes, within the iteration budget of DL24. The request passes only where the condition is
+    true. Where it is false, fails to evaluate, or spends the budget, the request is refused,
+    naming the Conduit, the operation and the clause. An enforcer that cannot evaluate any
+    condition at all, as one still awaiting its first lease, reports unavailable instead
+    (ACC-014). Lease expiry under ACC-036 closes access before this check.
+  observable: >-
+    The refusal names this promise as its deciding rule (ACC-056).
+
+- id: PROTO-007
+  layer: convention
+  level: must
+  when: >-
+    A request through an open Conduit is for an operation that carries `rate: {calls, per}`.
+  then: >-
+    The consumer's enforcer counts the calls that pass through that Conduit for that operation
+    in each window of length `per`. Where the limit spans Machines, `calls` is the limit
+    across them in that window. Each role counts against its share under ACC-002.
+    A call beyond `calls` in one window does not pass, and reports unavailable, naming
+    PROTO-007, the Conduit, the operation, the window and when it resets.
+    A call beyond the role's share that the controller does not extend at once reports
+    unavailable in the same way.
+  observable: >-
+    Where one role counts the whole limit, the last of `calls` plus one calls in one window
+    reports unavailable if every other rule permits all those calls. A call refused for
+    another reason leaves the count as it was.
+
+- id: PROTO-008
+  layer: interface
+  level: must
+  when: >-
+    A server reached over an `mcp` Conduit, on a session at revision 2026-07-28, asks a question
+    during a call: an elicitation.
+  then: >-
+    The consumer's enforcer does not pass the question to the consumer as the server sent it. It
+    raises an elicitation pending action for root and relays root's answer to the server. Where
+    the Conduit is marked `elicitation: agent`, a form-mode question goes to the consumer
+    instead, unless it has no field or asks for a field like a secret. A URL-mode question
+    always goes to root, and a sign-in goes to root as a sign-in action (LGN-003), never to the
+    consumer. While a question waits for root, the call is held for at most DL23's bound. Past
+    that bound the reply depends on the client session. At revision 2026-07-28 the enforcer
+    answers `input_required` with a held state bound to the Instance, the Conduit and the tool.
+    The held state cannot be guessed.
+    A retry that matches the held state exactly gets root's answer. Any other retry gets no
+    answer. On an older client session the enforcer refuses the call, naming this promise, and
+    withdraws the pending action. A question asked again by a later call raises a new pending
+    action. The question, the answer, a refusal at the bound and a withdrawal are recorded.
+  observable: >-
+    The refusal of a call held past the bound names this promise as its deciding rule (ACC-056).
+
+- id: PROTO-009
+  layer: interface
+  level: must
+  when: >-
+    A server reached over an `mcp` Conduit sends a request for sampling or for roots, or, on a
+    session older than revision 2026-07-28, an elicitation.
+  then: >-
+    The responder is the Instance's gate or, for a native Instance on a computer Machine,
+    the machine role holding its standard streams (IFC-001, IFC-017).
+    The responder answers a server's sampling or roots request with a protocol error to that
+    server naming PROTO-009. This error is outside ACC-056's order of access refusals. The
+    responder declines an older session's elicitation. Whatever revision the consumer's client
+    speaks, the responder passes neither request on and drops any answer a consumer sends to
+    one. Neither starts model work or raises a pending action, and the call during which the
+    server asked goes on. Each error and decline is recorded with the server Instance and
+    the Conduit of each call in flight through the responder. When a session starts, the
+    responder tells the server that it supports neither sampling nor roots, nor, on an older
+    session, elicitation.
+  observable: >-
+    The server's request gets the responder's error or decline, no consumer receives it, and the
+    record names the server Instance and the Conduits of the calls in flight.
+
+- id: PROTO-010
+  layer: convention
+  level: must
+  when: >-
+    A `filesystem` Conduit opened with an end time reaches that time while its consumer's
+    Instance runs.
+  then: >-
+    Past its end time the Conduit permits nothing (ACC-060). The machine role that enforces it,
+    which holds the end time in its lease, ends the consumer's Instance at the end of its
+    current invocation, cause `conduit-closed`; the controller makes no request at that time.
+    Expiry leaves the consumer's lifecycle state unchanged. A ready consumer stays ready. At the
+    next setup the new Instance is made without that folder.
+  observable: >-
+    Inspecting the Instance shows `endCause: conduit-closed` (INST-014). A consumer that was
+    ready at expiry still reads ready unless it has since been retired.
+
+- id: PROTO-011
+  layer: convention
+  level: must
+  when: >-
+    A Machine's provider starts a non-native Instance of a Resource whose Type offers `mcp`.
+  then: >-
+    It starts that Instance's gate beside it: the gate program that the `gateway` package ships,
+    or, in a provider written in Rust, the same gate's library embedded in the provider. The
+    gate is the only way to the server (IFC-059), and it answers as PROTO-009 requires and
+    holds the shared session of PROTO-012. Both forms keep every promise this file and IFC-059
+    make of the gate, and no promise of the gate depends on the provider. The `gateway` package
+    that ships the program is bundled with `conduitd` and replaceable. One conformance suite
+    runs against both forms.
+  observable: >-
+    Both forms give the same results to the same requests, including PROTO-009's errors and
+    declines and PROTO-012's shared session.
+
+- id: PROTO-012
+  layer: interface
+  level: must
+  when: >-
+    Several callers reach one server Instance through its gate.
+  then: >-
+    The gate holds one session to the server and shares it among them. A caller's `initialize`
+    is answered without ending another caller's session; each caller's request IDs are kept
+    apart from the others'; a caller's end of its session ends only its own; and a request at
+    revision 2026-07-28 passes without a session. Each call is tagged with the Conduit through
+    which the machine role's bridge opened it.
+  observable: >-
+    Two calls in flight from two consumers on one server Instance each complete with their own
+    result. The server sees one client.
+
+- id: PROTO-013
+  layer: convention
+  level: must
+  when: >-
+    A push is made through an open `git` Conduit.
+  then: >-
+    The consumer's enforcer reads every ref update the push carries before any of it passes. The
+    push passes only where each update names a ref under `refs/heads/` and, where the Conduit's
+    `push` carries a `when:`, that condition, evaluated once over the push's `refs` (PROTO-006),
+    holds. A push whose updates the enforcer cannot read in full, such as one with an encoded
+    body, a malformed line, a push certificate or push options, is refused. Nothing of a refused
+    push reaches the repository. Each update read is recorded with its ref, old and new object
+    IDs, the Conduit and the sending object. If the push came from an Instance, the record also
+    names that Instance, including when it used its Machine's Conduit (CON-035). Where an update
+    cannot be read in full, the report and record name the Conduit, PROTO-013 and what could
+    not be read. They name the ref where it could be read.
+  observable: >-
+    A refusal names the Conduit, the ref where readable and the refusing rule (ACC-056) in
+    git's report of the push and in the record. For the ref checks the rule is PROTO-013,
+    and for a failed `when:` it is PROTO-006 with its failing clause. A branch prefix is a
+    `when:` such as `refs.all(r, r.name.startsWith("refs/heads/wo/track-1/"))`, ending in `/`
+    so that `wo/track-1` does not match `wo/track-10`.

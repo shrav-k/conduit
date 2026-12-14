@@ -396,11 +396,6 @@
       "reason": "Strict-loader document/reader acceptance and rejection are workspace tests, including spec/schemas/examples; not yet ported individually to a portable case for this promise."
     },
     {
-      "id": "OBJ-013",
-      "kind": "uncased",
-      "reason": "Its cases were retired by V-03a: agent-owner, as-declared, conduit-as, conduit-as-invalid, registration-standard-argument-consumer, registration-standard-argument-owner, registration-standard-argument-placement, registration-standard-argument-runtime, registration-standard-argument-target, registration-values-resolved, root-consumer-register, root-consumer-register-invalid."
-    },
-    {
       "id": "OBJ-014",
       "kind": "uncased",
       "reason": "Its cases were retired by V-03a: registration-values-resolved. Strict-loader document/reader acceptance and rejection are workspace tests, including spec/schemas/examples; not yet ported individually to a portable case for this promise."

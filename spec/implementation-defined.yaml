@@ -298,3 +298,19 @@
     the address where a client token is accepted; how a request names the action; the form
     of what it gives, such as a JSON object holding evidence-item.v1 items; and the form
     of its refusals.
+
+- id: DL23
+  subject: How long a server's question holds a call
+  document: >-
+    How long the consumer's gateway holds an `mcp` call while a server's question waits for root
+    under PROTO-008, counted from when the question is raised, and how that bound is set. The
+    bound is finite and below the time limit of each pinned client that may make the call; past
+    it, PROTO-008 says what the gateway answers. Vectors supply clock input rather than relying
+    on elapsed wall time.
+
+- id: DL24
+  subject: The iteration budget of a `when:` condition
+  document: >-
+    How much work the consumer's enforcer allows the evaluation of one `when:` condition under
+    PROTO-006, such as a number of evaluation steps or a cost that the CEL evaluator counts,
+    and how it is set. The budget is finite, and a condition that spends it refuses its request.

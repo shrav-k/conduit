@@ -9,23 +9,25 @@
   layer: language
   level: must
   when: >-
-    A Conduit template is instantiated.
+    A Conduit is made from its template.
   then: >-
-    Each resulting Conduit has exactly one consumer, exactly one target and exactly one
-    capability.
+    It has exactly one consumer and exactly one target. A Conduit that lists `get-secret.v1`
+    names no protocol (SEC-008, CON-017). Every other Conduit names exactly one protocol.
+    It names one its target's Type offers (CTR-018), or `mcp` where the target is not a
+    Resource or its Type offers a provider capability (CTR-016). Only the Type's other
+    capabilities are reached over `mcp` in the provider case (CON-017, CON-034).
   observable: >-
     Resolving yields one Conduit, with one consumer reference, one target reference and one
-    capability. A document that supplies more or fewer of any of them is rejected with a
-    diagnostic, and no Conduit is produced.
+    protocol, or none where it lists `get-secret.v1`. A document that supplies more or fewer of
+    any of them is rejected with a diagnostic, and no Conduit is made.
 
 - id: CON-002
   layer: language
   level: must
   when: >-
-    A template that declares Conduits is instantiated.
+    An object is made from a template that declares Conduits.
   then: >-
-    One Conduit is instantiated for each declared Conduit, with the new object as its
-    consumer.
+    One Conduit is made for each declared Conduit, with the new object as its consumer.
   observable: >-
     The resolved objects contain the new object and those Conduits, each naming the new
     object as consumer.
@@ -40,14 +42,13 @@
     name. Where the Conduit made for it is in the state registered, the part is a request for
     `open.v1` that names that Conduit, made by the object that sent the request to set up,
     under ACC-005. Where that Conduit is open, nothing is dispatched and the part counts as
-    succeeded. Where the nested instantiation has no Conduit that is not retired, the part
-    reports conflict. Setup instantiates no Conduit.
+    succeeded. Where the declared Conduit has no Conduit that is not retired, the part
+    reports conflict. Setup makes no Conduit.
   observable: >-
     After setup runs a second time, inspection shows the same Conduit IDs and the same number of
     Conduits as before. A declared Conduit whose Conduit was closed has none that is not
-    retired, since a closed Conduit is removed under LIF-035, so its part reports conflict until
-    a replacement is registered under LIF-009, as LIF-008 states. That replacement is in the
-    state registered, so the next setup opens it. Whose Conduit to `access` authorizes the part
+    retired, since a closed Conduit is removed under LIF-035, so its part reports conflict.
+    Whose Conduit to `access` authorizes the part
     is ACC-005. A part that reports a reason, or whose request has the outcome failed or
     unknown, has not succeeded. Where the declared Conduit is not marked optional, the setup
     then does not succeed, under OPS-022. A declared Conduit marked optional that is not opened
@@ -127,12 +128,17 @@
   layer: convention
   level: must
   when: >-
-    A Conduit is closed while its consumer is ready.
+    A Conduit is closed.
   then: >-
-    Its consumer remains ready, and its status reports that the Conduit is closed.
+    A ready consumer remains ready, and its status reports that the Conduit is closed.
+    The end of a machine role's lease is not a close (ACC-036); MCH-033 alone ends that role's
+    Instances, cause `lease-ended`. Where the Conduit is over `filesystem` and the consumer's
+    Instance runs, the machine role ends that Instance at the end of its current invocation,
+    cause `conduit-closed`.
   observable: >-
-    Inspecting the consumer reports the state ready, and names the closed Conduit and the
-    capability it carried as no longer reachable through it.
+    Where the consumer was ready at the close, inspecting it reports the state ready and names
+    the closed Conduit and the operations it listed as no longer reachable through it. An
+    Instance so ended shows `endCause: conduit-closed` (INST-014).
 
 # --- Conduits to live objects.
 
@@ -140,10 +146,10 @@
   layer: language
   level: must
   when: >-
-    A Conduit template is instantiated on its own, naming an existing object as its consumer
+    A Conduit is made from its template on its own, naming an existing object as its consumer
     and an existing object as its target.
   then: >-
-    The Conduit is instantiated. The consumer need not have declared it, and the consumer's
+    The Conduit is made. The consumer need not have declared it, and the consumer's
     definition is not changed.
   observable: >-
     The resolved objects contain the new Conduit, naming both objects. The consumer's
@@ -180,26 +186,37 @@
   when: >-
     The `spec` of a Conduit template is read.
   then: >-
-    It may hold `inputs`, `capability`, `operations` and `requirements`, and no other key. It
-    requires `capability`. It requires `operations` unless one of its inputs has `operations` as
-    a destination, and it may leave out `requirements`, and then applies none.
+    It may hold `inputs`, `protocol`, `operations`, `requirements` and `elicitation`, and no
+    other key. It requires `protocol`, unless it lists `get-secret.v1`, and then it has none
+    (CON-001). `operations` is a list of operations, or a map from each operation to its
+    optional `when` (PROTO-005) and `rate`, written `{calls, per}` (PROTO-007). It requires
+    `operations` unless its protocol has none, as whole-host `http` has none, or one of its
+    inputs has `operations` as a destination. `elicitation` is `agent`, and only on a Conduit
+    over `mcp` (PROTO-008). `rate` is only on a Conduit over `mcp` or `git`. It may leave out
+    `requirements`, and then applies none.
   observable: >-
-    A Conduit template with no `capability` is rejected. So is one that has no `operations` and
-    no input whose destination is `/operations`. What is required of an `operations` that an
-    input fills is TPL-123.
+    A Conduit template with no `protocol` that does not list `get-secret.v1` is rejected, and so
+    is one with `elicitation` or `rate` over a protocol that does not allow it. So is one that
+    has no `operations` where its protocol has operations, and no input whose destination is
+    `/operations`. What is required of an `operations` that an input fills is TPL-123.
 
 - id: CON-017
   layer: language
   level: must
   when: >-
-    A Conduit template is registered.
+    A Conduit template is registered, or a Conduit is made.
   then: >-
-    Its `capability` is the selection of one Capability contract, and its `operations` is a list
-    of selections, each of an operation that capability includes. The list may be empty.
+    Its `operations` are its protocol's. Over `mcp`, each is named in full. To a Machine it is
+    `register.v1`, `set-up.v1`, `inspect.v1` or `list.v1` (CON-036). To any other target it
+    belongs to a capability the target's Type offers, excluding provider capabilities and
+    their operations (CTR-016, CON-034). Over `filesystem`, the operations are `read` and
+    `write`, over `git`, `fetch` and `push`, and over whole-host `http`, none. The list may be
+    empty. What each permits is PROTO-002.
+    A Conduit with no protocol lists `get-secret.v1` alone, and its target is a Resource
+    whose Type offers the core package's `secret.v1` (SEC-002, SEC-022).
   observable: >-
-    An operation the capability does not include is rejected with a diagnostic naming it. A list
-    that an input supplies is checked in the same way when the Conduit is instantiated, under
-    TPL-123.
+    An operation its protocol does not allow is rejected with a diagnostic naming it. A list
+    that an input supplies is checked in the same way when the Conduit is made (TPL-123).
 
 - id: CON-018
   layer: language
@@ -209,18 +226,18 @@
   then: >-
     They are a map under `requirements`. Each item has a name and holds `requirement`, which is
     the selection of a Requirement contract, and may hold `arguments`. A filter, the shared-host
-    requirement and a bound are all written there. A requirement of the core package is applied
-    by the controller itself and never sent; every other requirement is a filter, which the target's
-    implementations apply.
+    requirement and a bound are all written there; `when` and `rate` are not requirements
+    (CON-016). A requirement of the core package is applied by the controller itself and never
+    sent; every other requirement is a filter, which the target's implementations apply. Only a
+    Conduit over `mcp` applies a filter: a template over another protocol that applies one is
+    rejected.
   observable: >-
-    An item with no `requirement` is rejected with a diagnostic naming the item. An item with no
-    `arguments` supplies none, as CON-033 states. A requirement is applied only to a Conduit,
-    under CTR-005. The shared-host requirement is
-    `github.com/shrav-k/conduit/core#shared-host.v1`, which the controller decides when the Conduit
-    is instantiated, under PLC-013, and the bound of a Conduit to `access` is
-    `github.com/shrav-k/conduit/core#bound.v1`, which the controller applies to each request through
-    that Conduit, under ACC-029. A filter is sent to the target's implementations under IFC-018,
-    and they apply it under IFC-019; CON-022 says which of them must support it.
+    An item with no `requirement`, and a filter on a template over a protocol other than `mcp`,
+    are rejected with a diagnostic naming the item. The shared-host requirement is
+    `github.com/shrav-k/conduit/core#shared-host.v1`, which the controller decides when the
+    Conduit is made, under PLC-013, and the bound of a Conduit to `access` is
+    `github.com/shrav-k/conduit/core#bound.v1`, which the controller applies to each request
+    through that Conduit, under ACC-029.
 
 - id: CON-020
   layer: language
@@ -229,21 +246,25 @@
     A Conduit template names a consumer or a target.
   then: >-
     The template is rejected. A consumer and a target are supplied only when a Conduit is
-    instantiated.
+    made.
   observable: >-
     Resolving returns a diagnostic naming the key. A declared Conduit that names a consumer is
     rejected by `declared-conduit.v1`, under SUB-005: the consumer of a declared Conduit is
-    always the object being instantiated.
+    always the object being made.
 
 - id: CON-021
   layer: language
   level: must
   when: >-
-    A Conduit is instantiated whose target's type does not offer the Conduit's capability.
+    A Conduit is made whose protocol CON-001 does not allow for its target, or that over `mcp`
+    lists an operation CON-017 does not allow for that target. Or a Conduit with no protocol
+    breaks CON-017's operation or target condition.
   then: >-
-    The Conduit is not instantiated.
+    The Conduit is not made.
   observable: >-
-    Resolving returns a diagnostic naming the capability and the target's type.
+    Resolving returns a diagnostic naming the protocol or the operation, and the target's Type.
+    For a wrong target with no protocol it names `get-secret.v1` and the missing `secret.v1`
+    capability.
 
 
 
@@ -251,11 +272,11 @@
   layer: language
   level: must
   when: >-
-    A Conduit is instantiated that applies a filter, and an implementation that the target has
+    A Conduit is made that applies a filter, and an implementation that the target has
     selected for an operation the Conduit lists does not state the filter's requirement in
     `supports`.
   then: >-
-    The Conduit is not instantiated. An implementation that is reached by `command` or `package`
+    The Conduit is not made. An implementation that is reached by `command` or `package`
     supports a requirement where it states the requirement in `supports`, which
     matches the requirement by its address and its export name.
   observable: >-
@@ -264,8 +285,8 @@
     that the target has selected for the operations the Conduit lists are sent every filter on
     the Conduit under IFC-018, and apply it under IFC-019, so each of them must support it. An
     implementation marked `plain` states no `supports` under PKG-020, so no Conduit is
-    instantiated with a filter that an object it serves must apply. Nor does `controller`, the
-    implementation of the core package, under MAN-012, so no Conduit is instantiated that
+    made with a filter that an object it serves must apply. Nor does `controller`, the
+    implementation of the core package, under MAN-012, so no Conduit is made that
     applies a filter and lists an operation that the controller implements, under TPL-004. A
     requirement is matched by that address and that export name alone: the contract's own
     version is the last segment of that name, and the version of the package does not count,
@@ -304,18 +325,17 @@
     verb is an operation of `object-management.v1`, `access-control.v1` or `pool-management.v1`,
     `inspect.v1` and `purge.v1` among them, under OPS-019. The ones that ACC-033 authorizes
     against a Pool, such as setting up a Resource the Pool owns, are dispatched while the Pool's
-    state is registered, so that a Pool's own setup can set up its entries. A control is not a
-    management verb. The same holds for requests authorized against a Fleet, and
-    `fleet-management.v1` is also a management capability. Setting up an Agent through its Fleet
-    is dispatched while the Fleet is registered.
+    state is registered. A control is not a management verb. The same holds for requests
+    authorized against a Fleet, and `fleet-management.v1` is also a management capability.
+    Setting up an Agent through its Fleet is dispatched while the Fleet is registered.
 
 - id: CON-025
   layer: language
   level: must
   when: >-
-    A Conduit is instantiated whose consumer or target is retired.
+    A Conduit is made whose consumer or target is retired.
   then: >-
-    The Conduit is not instantiated.
+    The Conduit is not made.
   observable: >-
     Resolving returns a diagnostic naming the retired object.
 
@@ -326,13 +346,11 @@
   level: must
   when: >-
     A Conduit object document gives a `consumer`, or a Conduit object document or a declared
-    Conduit gives a `target`, that is an object of a kind OBJ-013 does not accept for that
-    end.
+    Conduit gives a `target`, that is an object of a kind OBJ-013 does not accept for that end.
   then: >-
-    The document is rejected.
+    The document is rejected. A Machine may be a consumer (CON-035) or a target (CON-036).
   observable: >-
-    Resolving returns a diagnostic naming the end and the kind that was given. A Pool or Fleet given as a
-    consumer, and a Conduit given as either end, are each rejected in this way.
+    Resolving returns a diagnostic naming the end and the kind that was given.
 
 
 
@@ -341,11 +359,11 @@
   level: must
   when: >-
     A Conduit template applies the core package's requirement `bound.v1` more than once, or a
-    Conduit is instantiated that applies `bound.v1` and whose target is not the `access`
+    Conduit is made that applies `bound.v1` and whose target is not the `access`
     Resource.
   then: >-
     A template that applies it more than once is rejected when it is registered. A Conduit that
-    applies it and whose target is not `access` is not instantiated.
+    applies it and whose target is not `access` is not made.
   observable: >-
     Resolving returns a diagnostic naming the template or the Conduit, and each item of its
     `requirements` that applies `github.com/shrav-k/conduit/core#bound.v1`. A bound is carried
@@ -367,8 +385,8 @@
     it names a Conduit that no longer exists, and reports invalid under OPS-029. A Conduit in
     the state registered whose consumer is retired stays registered until CON-008 closes it,
     once the consumer's shutdown is confirmed or a request to unregister the consumer removes
-    it, under LIF-017, and is never opened: CON-025 does not instantiate
-    a Conduit for a retired end, and this is the same rule for opening one. This promise is
+    it, under LIF-017, and is never opened: CON-025 makes no
+    Conduit for a retired end, and this is the same rule for opening one. This promise is
     about a Conduit that is not open. A Conduit that was open when its consumer was retired is
     still open, as ACC-039 states, and a request to open it changes nothing and has the outcome
     succeeded, as for any open Conduit under ACC-006. The part of a setup that would open a
@@ -383,39 +401,116 @@
     A document applies a requirement to a Conduit.
   then: >-
     It is written as `requirement`, the selection of the requirement, and `arguments`, and the
-    arguments are checked against the inputs the requirement declares exactly as in
-    instantiation. `arguments` may be left out, and then means no arguments.
+    arguments are checked against the inputs the requirement declares exactly as when an object
+    is made. `arguments` may be left out, and then means no arguments.
   observable: >-
     An undeclared argument, a missing required one, or one that fails its input's schema is
-    rejected with the diagnostic that instantiation would give. An input that states a `default`
-    may be left out and then takes its default, under OBJ-015. An `arguments` map that is left
-    out is present and empty, so an input of a Conduit template may have a destination inside it
-    under TPL-111. A property that has a `default` in the schema of an input, and that is absent
-    from a map which the argument supplies, takes that default before the argument is checked,
-    under SCH-009, and the argument is kept so filled.
+    rejected with the diagnostic that making an object would give. An input that states a
+    `default` may be left out and then takes its default, under OBJ-015. An `arguments` map that
+    is left out is present and empty, so an input of a Conduit template may have a destination
+    inside it under TPL-111. A property that has a `default` in the schema of an input, and that
+    is absent from a map which the argument supplies, takes that default before the argument is
+    checked, under SCH-009, and the argument is kept so filled.
 
 - id: CON-034
   layer: language
   level: must
   when: >-
-    A Conduit template is registered, or a Conduit is instantiated, whose capability is
-    `runtime-provider.v1`, `machine-provider.v1` or `package-source.v1`, or that lists an
-    operation of one of them.
+    A Conduit template is registered, or a Conduit is made, that lists an operation of
+    `runtime-provider.v1`, `machine-provider.v1` or `package-source.v1`.
   then: >-
-    A template is rejected when it is registered, and a Conduit is not instantiated: no Conduit
-    permits an operation of those capabilities.
+    A template is rejected when it is registered, and a Conduit is not made: no Conduit permits
+    an operation of those capabilities, each matched by its qualified reference in the core
+    package, whatever capability lists it. A Conduit whose `operations` an input fills (CON-016)
+    is checked when it is made.
   observable: >-
-    Resolving returns a diagnostic naming the template or the Conduit, and the capability
-    or the operation. A template whose `operations` an input fills, under CON-016, is
-    checked for its capability when it is registered, and each Conduit made from it is
-    checked for its operations when it is instantiated, as CON-028 checks at both times.
-    The rule is about the operation, whatever capability lists it, matched by its
-    qualified reference in the core package, so an operation of another package that is
-    also named `run.v1` is not one of them: otherwise a Conduit to a runtime provider,
-    whose type CTR-016 lets offer other capabilities, could run or stop another object's
-    run. SEC-008 and SEC-009 are keyed on the operation in the same way; ACC-032 is keyed
-    on the mark of the operation's own contract, which another package may write
-    (CTR-009). The controller alone invokes those operations, by provider calls under IFC-055,
-    so no object can run, stop or inspect a run, list or place machines, or fetch a
-    package through a Conduit, and no consumer is presented a tool for one. A Conduit
-    whose capability is `secret.v1` is SEC-008 and SEC-009.
+    Resolving returns a diagnostic naming the template or the Conduit, and the operation.
+
+- id: CON-035
+  layer: language
+  level: must
+  when: >-
+    A Conduit is made whose consumer is a Machine.
+  then: >-
+    Its target is not that Machine, a guest of it (MCH-024), or an object placed on either;
+    otherwise the Conduit is not made. While it is open, it is enforced for each Instance on
+    that Machine beside the Instance's own Conduits (PROTO-001). For a request from an Instance
+    on that Machine, the Machine's open Conduits count beside the object's own under ACC-001
+    and ACC-016, with their own restrictions. The request remains attributed to the sending
+    object and names the Conduit used.
+    For IFC-012, IFC-013, IFC-014 and IFC-038, the open Conduits of an object with a
+    running Instance include the Machine's open Conduits available to that Instance under
+    this promise. Apply the same tool exclusions and name checks to the combined list.
+    IFC-014 checks the merged list whenever a Conduit would be made whose consumer is the
+    Machine or an object placed on it. It checks every such object, running or not, counting
+    registered and open Conduits on both sides. A Conduit that would give two tools one name
+    is not made, and the diagnostic names both Conduits.
+    A call uses the Conduit that supplied the tool, with that Conduit's restrictions.
+    For a Machine's Conduit the recorded consumer remains the Machine (REC-002).
+    For REC-002, a tool that a Machine's Conduit supplied resolves through that Conduit,
+    as a tool of the sending object's own Conduit does.
+    For ACC-039, check retirement of the sending object as well as the Machine for each use of a
+    Machine's Conduit, including each such use in a served chain. The exception for an object's
+    own retirement applies only to that object's retirement requests. Retiring the sending
+    object leaves the Machine's grant available to other eligible Instances there.
+    For an Agent, a Machine's Conduit never counts as listing a login's guard control (LGN-002).
+    The Agent is shown no tool for it through that Conduit. Without an eligible Conduit the
+    request reports refused under ACC-001.
+  observable: >-
+    Resolving returns a diagnostic naming the Machine and the target.
+
+- id: CON-036
+  layer: convention
+  level: must
+  when: >-
+    An object whose `machine:` names a Machine is registered, an Instance starts on a Machine,
+    or a Machine is registered.
+  then: >-
+    Registering an object whose `machine:` names a Machine requires the registrant's open
+    Conduit to that Machine listing `register.v1`. Where the Machine is registered in the
+    same submission, root's default Conduit made within it counts for this check.
+    At every Instance start the controller checks the placer's open Conduit to that Machine
+    listing `set-up.v1` (INST-001). The check is a request through that Conduit for that
+    operation, its `when:` and `rate:` included (PROTO-006, PROTO-007).
+    The same rule applies to the `register.v1` check.
+    For a setup the placer is its sender, including the object sending an onward setup. On a
+    controller restart it is the sender of the setup that last started the Resource
+    (INST-007). For a start during retirement it is the retirement's sender (LIF-046).
+    The controller serves the placement request within the registration or the part
+    asking for the start. It checks authority once and records the result (REC-001).
+    A permitted request authorizes only this placement and starts no further setup
+    or registration. On an INST-007 restart the controller itself makes that request
+    for the caller of the setup that last started the Resource, through that setup sender's
+    current Conduit. This is a further exception to ACC-019. The record names that
+    setup. No ended invocation is named in `io.github.shrav-k.conduit/serving`.
+    Without the required Conduit the registration or start is refused before dispatch,
+    naming the Machine.
+    Where this promise requires a check, registration or start requires it to pass.
+    If it does not pass, the registration or the part asking for the start reports
+    the check's reason and diagnostic. A failed registration check registers
+    nothing. For INST-001 and INST-012, a failed start check has the same effect as
+    a missing Conduit. No Instance is made and no start is asked for. INST-007
+    governs a failed restart attempt.
+    When a Machine is registered, within that registration, the controller makes and opens
+    root's default Conduit to it over `mcp`, listing exactly `register.v1`, `set-up.v1`,
+    `inspect.v1` and `list.v1`. Closing that Conduit stops new placements on that Machine
+    until root opens another Conduit to it. The close ends no Instance.
+    This default is made, opened and listed within the Machine's registration, in addition
+    to those TPL-116 and SUB-006 allow under FLEET-005.
+  observable: >-
+    The Machine's registration result names root's default Conduit to it, which inspection shows
+    open with provenance cause `default` (ACC-044). A refusal decided by this promise names it
+    and the Machine (ACC-056).
+
+- id: CON-037
+  layer: convention
+  level: must
+  when: >-
+    An Agent is inspected.
+  then: >-
+    Where its open Conduits, its Machine's included (CON-035), together reach a target marked
+    `private`, one marked `untrusted` and one marked `external`, each mark given by the target's
+    Type, the result reports it, naming the Conduits that reach each. Nothing is refused for it.
+  observable: >-
+    Inspecting an Agent whose Conduits reach all three marks shows the report with the Conduits
+    under each; inspecting one whose Conduits miss a mark shows none.

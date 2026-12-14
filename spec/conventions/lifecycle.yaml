@@ -315,7 +315,8 @@
     The object is retired or unregistered.
   observable: >-
     The request reports refused under LIF-034, whoever makes it, and the object is as it was.
-    Closing one of root's declared first-start Conduits or a default is refused under ACC-024.
+    Closing one of root's declared first-start Conduits or a default under FLEET-005 is refused
+    under ACC-024. Root may close its default Conduit to a Machine on its own behalf (CON-036).
 
 - id: LIF-023
   layer: convention
@@ -511,8 +512,9 @@
     of the actor lists the operation: refused means that the request is not permitted, whoever
     asks. LIF-022 is why. It reports refused even where the object's state, or what it owns or
     has placed on it, would make the request report conflict under LIF-017, LIF-020 or MCH-006,
-    as OPS-023 orders the reasons. A request to close one of root's declared first-start Conduits or a default reports
-    refused under ACC-024; root may close its own other Conduits on its own behalf.
+    as OPS-023 orders the reasons. A request to close one of root's declared first-start
+    Conduits or a default under FLEET-005 reports refused under ACC-024. Root may close its
+    own other Conduits on its own behalf, its default Conduit to a Machine among them (CON-036).
 
 
 

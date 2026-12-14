@@ -601,11 +601,11 @@
   observable: >-
     A registration whose login Conduit targets a Resource that is retired, or whose expected
     model account is not a string, is rejected, naming this promise, the Conduit and the
-    Resource. The login is placed on the Agent's own Machine, as a `filesystem` Conduit's target
-    is on its consumer's own Machine, so a model account used on two Machines has a login on
-    each. Registering or replacing a login whose expected model account, compared ignoring ASCII
-    case, is that of a login not retired on the same Machine reports conflict, naming this
-    promise and both logins. The login's login volume is the login Resource's home (INST-009):
+    Resource. The login is placed on the Agent's own Machine (PROTO-003), so a model account
+    used on two Machines has a login on each. Registering or replacing a login whose expected
+    model account, compared ignoring ASCII case, is that of a login not retired on the same
+    Machine reports conflict, naming this promise and both logins. The login's login volume
+    is the login Resource's home (INST-009):
     the login's own Instances find it under `CONDUIT_HOME`, the Agents' login Conduits mount it,
     and removing or unregistering the login removes it with the model login in it (LIF-035).
     Every Agent whose login Conduit targets one login shares that login and can overwrite it for

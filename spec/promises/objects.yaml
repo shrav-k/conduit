@@ -215,8 +215,8 @@
     `metadata` and, under `arguments` or `values` (OBJ-009), values for its template's inputs.
     A Fleet has no standard arguments, no `arguments` and no `values` (FLEET-001), and a
     Machine no `arguments` and no `values` (OBJ-029). A Conduit's consumer is an Interface,
-    Agent or Resource; its target is an Interface, Agent, Resource, Pool or Fleet. `as` is its
-    local name, a name under OBJ-022.
+    Agent, Resource or Machine; its target is an Interface, Agent, Resource, Pool, Fleet or
+    Machine (CON-035, CON-036). `as` is its local name, a name under OBJ-022.
   observable: >-
     Leaving out `arguments` supplies no arguments, as an empty map does. Leaving out `metadata`
     gives no name and OBJ-003 names the object. A standard argument is accepted whatever

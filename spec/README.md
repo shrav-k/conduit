@@ -10,8 +10,8 @@ Fleet and Conduit. An Interface is where a person, or a system outside, acts, an
 is a participant whose model decides its own actions: the two actors, which make requests
 on their own behalf. A Resource is a shared thing that objects use, owned by exactly one
 Pool, and a Fleet owns Agents as a Pool owns Resources. A Conduit is the relationship of
-one consumer to one target for one capability, and every permission is an open Conduit.
-An object is made from a template
+one consumer to one target over one protocol, except for a Conduit listing `get-secret.v1`,
+which names none. Every permission is an open Conduit. An object is made from a template
 ([definitions.md](definitions.md#objects-and-documents)).
 
 Conduit innovates only on connection and access
@@ -55,7 +55,7 @@ controller's address, in the input `identity` of `run.v1`, under names fixed for
 (IFC-057). Every server that the controller does not run itself stands behind a gate. It admits only
 the proof of an enforcement point, and the controller sends it nothing until it has proved
 who it is (IFC-059, IFC-060, IFC-017). Whether a restriction can be enforced depends on the
-runtime provider; this version reports every restriction as mediated (INST-011).
+isolation of the consumer's Instance (INST-011, ACC-038).
 
 The following are deliberately outside it. How one type behaves, such as the conditions it defines
 (running or paused, for example) or a directory's edge cases, belongs to that type's contract;
@@ -68,7 +68,8 @@ document, which is its documented choice for every item of the [implementation-d
 list](implementation-defined.yaml). Neither binds other controllers. The services of an Agent's
 model account stay outside the documents.
 Confining an Agent, its client's own tools included, belongs to its runtime provider, under PRV-006.
-Every restriction in this version is reported as mediated, under INST-011.
+Inspection classifies each restriction separately as `enforced`, `conditional` or `advisory`
+and lists who or what could bypass each `conditional` restriction (ACC-038).
 
 One thing is left out of this version on purpose: work that outlasts its invocation. No
 operation arranges, through the controller, work that starts or runs after its own invocation has
@@ -222,6 +223,7 @@ none.
 | [promises/placement.yaml](promises/placement.yaml) | Where an Agent or Resource runs: nodes, machines and placement by the provider; shared placement grants no access; shared-host requirements and agreeing placement selectors | Draft |
 | [promises/machines.yaml](promises/machines.yaml) | Machines: what a Machine is, how one is declared and admitted, the tree of hosts and guests, what a Machine's provider reports, what is placed on a Machine, what happens when a Machine cannot be reached or is declared lost, the lease and the epoch | Draft |
 | [promises/conduits.yaml](promises/conduits.yaml) | What a Conduit is, what its template holds, when it exists and when it is open | Draft |
+| [promises/protocols.yaml](promises/protocols.yaml) | Protocols: how each is enforced and what its operations permit; `when:` conditions and `rate:` limits; a folder's place and the end of a folder grant; whole-host `http`; a push's ref updates; what a server may ask of a person and what it may not ask at all; and the gate in front of each non-native `mcp` server Instance | Draft |
 | [promises/first-start.yaml](promises/first-start.yaml) | The objects that exist before anything is submitted | Draft |
 | [promises/providers.yaml](promises/providers.yaml) | Providers: naming a runtime provider, inspecting its run and a run that stops unasked; the machine provider Resource and how it chooses placement; package-source providers and fetching packages | Draft |
 | [promises/instances.yaml](promises/instances.yaml) | Instances: the running copy of an Agent or Resource on its Machine; how one is started and stopped through its Machine's provider, its ID and label, its states and end causes, its home, what follows a controller restart, and what each Instance shows of its isolation | Draft |
@@ -380,11 +382,11 @@ existing Fleet, and in this version root alone sends that registration on its ow
 (ACC-057). A Fleet is never a caller and receives no credential or presented server.
 
 Two named exceptions to the [preservation tests](../HOW-WE-WORK.md#preservation-tests) apply.
-For test 2, root's defaults can be revoked only by retiring their targets; no request closes
-them (FLEET-005, ACC-024). For test 5, sign-in and answering pending actions are for Interfaces
-only; an Agent's own-Fleet management scope carries neither operation. The operation lists of
-root's defaults include both, as FLEET-005 states. Those contracts and the restrictions on
-answering them belong with the pending-action and sign-in promises.
+For test 2, only retiring a Pool or Fleet revokes root's default Conduit to it (FLEET-005,
+ACC-024). Root may close its default Conduit to a Machine (CON-036). For test 5, sign-in and
+answering pending actions are for Interfaces only. An Agent's own-Fleet management scope
+carries neither operation. Root's defaults under FLEET-005 list both. Those contracts and the
+restrictions on answering them belong with the pending-action and sign-in promises.
 
 Discovery lists only what the holder may inspect and gives no hidden counts (OPS-036).
 An object's inventory shows its Conduits in full to whoever may inspect the object, including
@@ -534,6 +536,33 @@ never as root's client (DEC-128).
   and the request would report unavailable (ACC-017, ACC-015). The scenarios S1 and S2 measure
   whether this is good enough; where it is clumsy, a focused constraint, such as a list of the
   templates that a Conduit to `management` allows, comes back to the owner.
+
+### What a Conduit bounds
+
+This is a statement of the limits of the promises on Conduits and protocols, not a promise, and
+nothing tests it. Each point cites the promises that state its parts.
+
+- A Conduit bounds what may cross each connection, call by call, not where data goes next. An
+  Agent whose open Conduits reach private data, input that outsiders write and an outward
+  connection can carry the one to the other, every step through an open Conduit. The trifecta
+  report on the Agent is the warning, and nothing is refused for it (CON-037).
+- A `filesystem` Conduit cannot refuse one file of its folder, and records no read: it gives the
+  folder, read-only or writable (PROTO-002).
+- Whole-host `http` sees only the host, never a method, path or body, so no `when:` applies to
+  it (PROTO-004, PROTO-005).
+- No Conduit grants sampling or roots. The gate, or the native stream holder, answers a
+  server's request for either with a protocol error naming PROTO-009. On a session older than
+  revision 2026-07-28, the same responder declines a server's elicitation without bringing it
+  to root (PROTO-009).
+- No cap limits the turns per Conduit; this version's limits are `when:` and `rate:`
+  (PROTO-006, PROTO-007).
+- A `rate:` is counted in the memory of the machine role. For a limit across Machines the
+  controller gives each role its share with its lease. The role asks for more when its
+  share runs out (ACC-002, PROTO-007). In this version every machine role runs inside the
+  controller's process (IFC-059). A restart of the controller clears the counts and ends
+  the role's Instances (PROTO-007, INST-007).
+- No tool definition is pinned: a server may change a tool's definition between calls, and no
+  promise refuses it.
 
 ### What the guarantee for secrets covers
 

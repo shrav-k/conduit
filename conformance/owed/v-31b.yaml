@@ -1,0 +1,19 @@
+{
+  "promises": [
+    {
+      "id": "PROTO-006",
+      "kind": "unbuilt",
+      "reason": "V-31b builds `when:` at the gateway; its case shows a call whose condition is false, or fails to evaluate, refused naming the Conduit, the operation and the clause."
+    },
+    {
+      "id": "PROTO-007",
+      "kind": "unbuilt",
+      "reason": "V-31b builds `rate:`; its case shows the call beyond `calls` in one window reporting unavailable, naming the window and when it resets."
+    },
+    {
+      "id": "PROTO-008",
+      "kind": "unbuilt",
+      "reason": "V-31b builds elicitation to the owner's app; its case shows a server's question raised as a pending action for root, and a call held past the bound answered or refused as this promise says."
+    }
+  ]
+}

@@ -2,13 +2,13 @@
   "promises": [
     {
       "id": "ACC-002",
-      "kind": "uncased",
-      "reason": "Its cases were retired by V-03a: access-s1-exact-access."
+      "kind": "unbuilt",
+      "reason": "Its cases were retired by V-03a: access-s1-exact-access. V-06 rewrote it for v0's protocols and placement; it is not built yet."
     },
     {
       "id": "ACC-003",
-      "kind": "uncased",
-      "reason": "Its cases were retired by V-03a: access-s1-exact-access, s1-whole."
+      "kind": "unbuilt",
+      "reason": "Its cases were retired by V-03a: access-s1-exact-access, s1-whole. V-06 rewrote it for v0's protocols and placement; it is not built yet."
     },
     {
       "id": "ACC-005",
@@ -22,8 +22,8 @@
     },
     {
       "id": "ACC-008",
-      "kind": "uncased",
-      "reason": "Its cases were retired by V-03a: access-bounds."
+      "kind": "unbuilt",
+      "reason": "Its cases were retired by V-03a: access-bounds. V-06 rewrote it for v0's protocols and placement; it is not built yet."
     },
     {
       "id": "ACC-009",
@@ -37,13 +37,13 @@
     },
     {
       "id": "ACC-012",
-      "kind": "uncased",
-      "reason": "Its cases were retired by V-03a: access-bounds."
+      "kind": "unbuilt",
+      "reason": "Its cases were retired by V-03a: access-bounds. V-06 rewrote it for v0's protocols and placement; it is not built yet."
     },
     {
       "id": "ACC-014",
-      "kind": "uncased",
-      "reason": "No case cited it before V-03a, though code cites it as a `ruleId`; a case of its `then` is owed."
+      "kind": "unbuilt",
+      "reason": "No case cited it before V-03a, though code cites it as a `ruleId`; a case of its `then` is owed. V-06 rewrote it for v0's protocols and placement; it is not built yet."
     },
     {
       "id": "ACC-015",
@@ -67,8 +67,8 @@
     },
     {
       "id": "ACC-019",
-      "kind": "uncased",
-      "reason": "Serving-chain refusals were asserted under IFC-028 in the access and request cases V-03a retired; no case was tagged for arranging no later work. Add that end-of-serving boundary."
+      "kind": "unbuilt",
+      "reason": "Serving-chain refusals were asserted under IFC-028 in the access and request cases V-03a retired; no case was tagged for arranging no later work. Add that end-of-serving boundary. V-06 rewrote it for v0's protocols and placement; it is not built yet. After both invocations of an onward setup end, check the controller's one restart placement through the setup sender's current Conduit for the setup's caller, and refuse a later onward request."
     },
     {
       "id": "ACC-022",
@@ -82,8 +82,8 @@
     },
     {
       "id": "ACC-024",
-      "kind": "uncased",
-      "reason": "Its cases were retired by V-03a: access-bounds, close-refused, first-start-root-system, root-closes-own."
+      "kind": "unbuilt",
+      "reason": "Its cases were retired by V-03a: access-bounds, close-refused, first-start-root-system, root-closes-own. V-06 rewrote it for v0's protocols and placement; it is not built yet."
     },
     {
       "id": "ACC-028",
@@ -107,8 +107,8 @@
     },
     {
       "id": "ACC-033",
-      "kind": "uncased",
-      "reason": "Its cases were retired by V-03a: access-entry-authority, access-fixed-kind-references, access-reserved-package-operation, access-root-local-lost, access-routing, access-s1-pool-authority, e4-inventory-pool-holder, e4-pool-administrators, e4-reconcile-open-replaced-subject, first-start-lifecycle-pool-target, first-start-lifecycle-protected, first-start-protected, first-start-protected-authorized, first-start-protected-without-pool, fleet-object, fleets-agent-template-lifecycle, fleets-bound-fleet-target, fleets-list-fleet, fleets-list-pool, fleets-manages-agent-own-fleet, fleets-ownership-permits-nothing, fleets-partial-authority-no-count, fleets-reconcile-control, fleets-retire-conflict, fleets-retire-with-agents, fleets-retire-with-agents-authority, fleets-retire-with-agents-partial, fleets-retire-with-resources, fleets-routing, fleets-routing-retired, fleets-setup-registered, list-from-first-start, list-kind-filter, list-management, list-object-details, list-onward-caller, list-refused-without-list, records-expected-id, records-replay-register, records-replay-replace, requests-reconcile-false, requests-reconcile-invalid, requests-reconcile-true, setup-sender, setup-sender-no-access, setup-sender-onward."
+      "kind": "unbuilt",
+      "reason": "Its cases were retired by V-03a: access-entry-authority, access-fixed-kind-references, access-reserved-package-operation, access-root-local-lost, access-routing, access-s1-pool-authority, e4-inventory-pool-holder, e4-pool-administrators, e4-reconcile-open-replaced-subject, first-start-lifecycle-pool-target, first-start-lifecycle-protected, first-start-protected, first-start-protected-authorized, first-start-protected-without-pool, fleet-object, fleets-agent-template-lifecycle, fleets-bound-fleet-target, fleets-list-fleet, fleets-list-pool, fleets-manages-agent-own-fleet, fleets-ownership-permits-nothing, fleets-partial-authority-no-count, fleets-reconcile-control, fleets-retire-conflict, fleets-retire-with-agents, fleets-retire-with-agents-authority, fleets-retire-with-agents-partial, fleets-retire-with-resources, fleets-routing, fleets-routing-retired, fleets-setup-registered, list-from-first-start, list-kind-filter, list-management, list-object-details, list-onward-caller, list-refused-without-list, records-expected-id, records-replay-register, records-replay-replace, requests-reconcile-false, requests-reconcile-invalid, requests-reconcile-true, setup-sender, setup-sender-no-access, setup-sender-onward. V-06 rewrote it for v0's protocols and placement; it is not built yet."
     },
     {
       "id": "ACC-034",
@@ -117,8 +117,8 @@
     },
     {
       "id": "ACC-036",
-      "kind": "uncased",
-      "reason": "Its cases were retired by V-03a: access-current-tools, e4-provenance-onward, s1-whole, setup-close."
+      "kind": "unbuilt",
+      "reason": "Its cases were retired by V-03a: access-current-tools, e4-provenance-onward, s1-whole, setup-close. V-06 rewrote it for v0's protocols and placement; it is not built yet. Check fresh decisions and close propagation, with disconnected operation and lease expiry at the network stage."
     },
     {
       "id": "ACC-037",
@@ -128,7 +128,7 @@
     {
       "id": "ACC-038",
       "kind": "unbuilt",
-      "reason": "No case cited it before V-03a, and no reason in the retired S1 inventory or code `ruleId` shows it built; build it or show it built, and write a case of its `then`."
+      "reason": "No case cited it before V-03a, and no reason in the retired S1 inventory or code `ruleId` shows it built; build it or show it built, and write a case of its `then`. V-06 rewrote it for v0's protocols and placement; it is not built yet."
     },
     {
       "id": "ACC-039",
@@ -156,14 +156,19 @@
       "reason": "Its cases were retired by V-03a: e4-bound-removal-lift, e4-bound-removal-lift-register-replacement, e4-bound-removal-reconcile, e4-pool-bound-removal-lift, e4-pool-bound-removal-reconcile, e4-reconcile-access-bound, e4-reconcile-access-opening-operations, e4-reconcile-access-root, e4-reconcile-sender-fleet, e4-reconcile-sender-hook, e4-reconcile-sender-other, e4-reconcile-sender-own."
     },
     {
+      "id": "ACC-056",
+      "kind": "ahead-of-build",
+      "reason": "V-06 rewrote its order and table: its citing explain cases check neither CON-036 in group 4, nor PROTO-013, PROTO-006 and PROTO-008 in group 7, nor a refusal in git's report; V-14 rechecks them, with REFUSAL_CAUSES and ACC-024's and ACC-057's rows."
+    },
+    {
       "id": "ACC-057",
-      "kind": "uncased",
-      "reason": "Its cases were retired by V-03a: access-value-resource-root-only, register-agent-non-root."
+      "kind": "unbuilt",
+      "reason": "Its cases were retired by V-03a: access-value-resource-root-only, register-agent-non-root. V-06 rewrote it for v0's protocols and placement; it is not built yet."
     },
     {
       "id": "CON-001",
-      "kind": "uncased",
-      "reason": "Its cases were retired by V-03a: s1-whole."
+      "kind": "unbuilt",
+      "reason": "Its cases were retired by V-03a: s1-whole. V-06 rewrote it for v0's protocols and placement; it is not built yet."
     },
     {
       "id": "CON-002",
@@ -192,8 +197,8 @@
     },
     {
       "id": "CON-011",
-      "kind": "uncased",
-      "reason": "Its cases were retired by V-03a: s1-whole."
+      "kind": "unbuilt",
+      "reason": "Its cases were retired by V-03a: s1-whole. V-06 rewrote it for v0's protocols and placement; it is not built yet."
     },
     {
       "id": "CON-012",
@@ -212,23 +217,28 @@
     },
     {
       "id": "CON-016",
-      "kind": "uncased",
-      "reason": "Its cases were retired by V-03a: s1-whole."
+      "kind": "unbuilt",
+      "reason": "Its cases were retired by V-03a: s1-whole. V-06 rewrote it for v0's protocols and placement; it is not built yet."
     },
     {
       "id": "CON-017",
-      "kind": "uncased",
-      "reason": "Its cases were retired by V-03a: access-capability-skew, access-s1-exact-access."
+      "kind": "unbuilt",
+      "reason": "Its cases were retired by V-03a: access-capability-skew, access-s1-exact-access. V-06 rewrote it for v0's protocols and placement; it is not built yet."
     },
     {
       "id": "CON-018",
       "kind": "unbuilt",
-      "reason": "No case cited it before V-03a, and no reason in the retired S1 inventory or code `ruleId` shows it built; build it or show it built, and write a case of its `then`."
+      "reason": "No case cited it before V-03a, and no reason in the retired S1 inventory or code `ruleId` shows it built; build it or show it built, and write a case of its `then`. V-06 rewrote it for v0's protocols and placement; it is not built yet."
     },
     {
       "id": "CON-020",
       "kind": "uncased",
       "reason": "Strict-loader document/reader acceptance and rejection are workspace tests, including spec/schemas/examples; not yet ported individually to a portable case for this promise."
+    },
+    {
+      "id": "CON-021",
+      "kind": "ahead-of-build",
+      "reason": "The citing cases sections-equivalent-capability and sections-located-capability check a capability the target's Type does not offer. V-14 builds the protocol checks and rechecks both cases for CON-001's permitted protocols and CON-017's operations and secret target."
     },
     {
       "id": "CON-022",
@@ -252,8 +262,8 @@
     },
     {
       "id": "CON-027",
-      "kind": "uncased",
-      "reason": "Document schemas restrict endpoint families; the semantic wrong-family target/consumer pair has no dedicated attributed portable case. Add it."
+      "kind": "unbuilt",
+      "reason": "Document schemas restrict endpoint families; the semantic wrong-family target/consumer pair has no dedicated attributed portable case. Add it. V-06 rewrote it for v0's protocols and placement; it is not built yet."
     },
     {
       "id": "CON-028",
@@ -273,12 +283,52 @@
     {
       "id": "CON-034",
       "kind": "unbuilt",
-      "reason": "No case cited it before V-03a, and no reason in the retired S1 inventory or code `ruleId` shows it built; build it or show it built, and write a case of its `then`."
+      "reason": "No case cited it before V-03a, and no reason in the retired S1 inventory or code `ruleId` shows it built; build it or show it built, and write a case of its `then`. V-06 rewrote it for v0's protocols and placement; it is not built yet."
+    },
+    {
+      "id": "CON-035",
+      "kind": "unbuilt",
+      "reason": "V-14 builds a Machine as a consumer; its case shows a Conduit from a Machine to one of its guests not made, and a Machine's open Conduit enforced for an Instance on it, with the tool listed, the supplying Conduit's restrictions applied and the Machine recorded as consumer."
+    },
+    {
+      "id": "CON-036",
+      "kind": "unbuilt",
+      "reason": "V-14 builds the placer's Conduit; its cases show a registration that names a Machine refused without an open Conduit to it listing `register.v1`, root's default Conduit made, opened and listed when a Machine is registered, no registration or start on a false `when:` or spent `rate:` despite an open grant, and one controller placement check on restart after an onward setup ends."
+    },
+    {
+      "id": "LIF-034",
+      "kind": "ahead-of-build",
+      "reason": "The citing case explain-refusal-tiers checks refusal to retire the Pool `core`. V-14 must also check that root acting on its own behalf may close its default Conduit to a Machine while ACC-024 protects its declared first-start Conduits and defaults under FLEET-005."
     },
     {
       "id": "NAM-016",
       "kind": "unbuilt",
       "reason": "No case cited it before V-03a, and no reason in the retired S1 inventory or code `ruleId` shows it built; build it or show it built, and write a case of its `then`. V-14 builds Conduits with protocols and operations; its cases must open both offered capability versions."
+    },
+    {
+      "id": "OBJ-013",
+      "kind": "unbuilt",
+      "reason": "Its cases were retired by V-03a: agent-owner, as-declared, conduit-as, conduit-as-invalid, registration-standard-argument-consumer, registration-standard-argument-owner, registration-standard-argument-placement, registration-standard-argument-runtime, registration-standard-argument-target, registration-values-resolved, root-consumer-register, root-consumer-register-invalid. V-06 rewrote it for v0's protocols and placement; it is not built yet."
+    },
+    {
+      "id": "PROTO-001",
+      "kind": "unbuilt",
+      "reason": "V-14 hands each machine role the leases of its consumers' open Conduits; its case shows a request through an open Conduit enforced by the machine role that serves the consumer's Machine, or the controller's Machine's for a consumer with none."
+    },
+    {
+      "id": "PROTO-002",
+      "kind": "unbuilt",
+      "reason": "V-14 builds operations per protocol; its case shows each protocol's listed operations permitting only what they mean there, and a `filesystem` Conduit without `write` changing nothing."
+    },
+    {
+      "id": "PROTO-003",
+      "kind": "unbuilt",
+      "reason": "V-14 checks protocols at registration; its case shows a `filesystem` Conduit whose target is placed on another Machine than its consumer's rejected, naming both Machines."
+    },
+    {
+      "id": "PROTO-005",
+      "kind": "unbuilt",
+      "reason": "V-14 checks `when:` at registration; its case shows a `when:` that names a variable its protocol does not expose, or sits on a `filesystem` Conduit, rejected naming the clause."
     },
     {
       "id": "TPL-123",

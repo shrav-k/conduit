@@ -23,7 +23,7 @@
     in its `machine:`. Where its Type states `machine: none`, the object names none. A document
     that breaks either rule is rejected. The controller never picks a Machine for an object.
     Registering an object that names a Machine also needs the registrant's open Conduit to that
-    Machine.
+    Machine (CON-036).
   observable: >-
     Resolving returns a diagnostic naming the object, its Type's `machine:` and the Machine
     named, or that none was named. Inspecting the object shows its one Machine, in the resolved
@@ -261,7 +261,7 @@
     The Machine becomes ready. Admission makes no object, no Conduit and no credential other
     than, for a computer, a certificate the controller signs for the Machine's key, sent with
     the endpoints, the epoch and the Machine's `lease`. Root's default Conduit to the Machine
-    was made when it was registered (FLEET-005). The admission action is answered admitted, and
+    was made when it was registered (CON-036). The admission action is answered admitted, and
     its record holds the evidence shown and the check used: `confirmed`, `fingerprint`,
     `attested` (a cloud's statement about a guest it made) or, for the controller's own Machine,
     `first-start`, with `weaker: true` where it was weaker; never a typed fingerprint. Another
@@ -295,7 +295,8 @@
     Machine's OS user, so each such Instance is native. The role has no package source of its
     own, and fetches nothing.
   observable: >-
-    Inspecting each such Instance shows it `native` (INST-011).
+    Inspecting each such Instance shows it `native` (INST-011). Inspection of each open Conduit
+    classifies its restrictions separately under ACC-038.
 
 - id: MCH-021
   layer: convention
@@ -362,7 +363,7 @@
     form a tree rooted at the controller's Machine: a Machine with no host sits directly under
     it, an edge that is shown and is no control. After the controller moves, the tree re-roots
     at the new controller's Machine and no Machine document changes. A host drives its guest
-    only through its provider, never through a Conduit.
+    only through its provider, never through a Conduit (CON-035).
   observable: >-
     Resolving returns a diagnostic naming the Machine and its host, or the cycle.
 

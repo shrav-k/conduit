@@ -164,6 +164,11 @@ fn init_makes_a_new_store_and_generates_its_trust_domain() {
         }
         let initialized = lab.initialized();
         assert_eq!(initialized["store"], json!(lab.store));
+        let measures = fs::read_to_string(lab.store.join("commit-measures.jsonl")).unwrap();
+        let first: Value = serde_json::from_str(&measures).unwrap();
+        assert_eq!(first["input"], "first-start");
+        assert_eq!(first["writes"], 1);
+        assert!(first["openMicros"].is_u64());
         assert_eq!(initialized["epoch"], 1);
         let identity = initialized["identity"].as_str().unwrap();
         let domain = identity
@@ -192,6 +197,64 @@ fn init_makes_a_new_store_and_generates_its_trust_domain() {
         assert_eq!(secrets.uid(), unsafe { libc::geteuid() });
     }
     assert_ne!(domains[0], domains[1]);
+}
+
+#[test]
+fn opening_alone_cannot_start_run_or_make_init_repeatable() {
+    let lab = Lab::new();
+    let check_local = |partial| {
+        for args in [&["inspect"][..], &["value", "list"]] {
+            let output = Command::new(env!("CARGO_BIN_EXE_conduit"))
+                .args(args)
+                .arg("--store")
+                .arg(&lab.store)
+                .env("HOME", lab.temp.path())
+                .env("CONDUIT_CONFIG_DIR", lab.temp.path().join("client"))
+                .output()
+                .unwrap();
+            refusal(
+                &output,
+                &[
+                    "store is not initialized",
+                    "D-33",
+                    "run conduitd controller init",
+                ],
+            );
+            let error = String::from_utf8_lossy(&output.stderr);
+            assert_eq!(error.contains("move it aside"), partial, "{error}");
+        }
+    };
+    check_local(false);
+    assert!(!lab.store.exists());
+    fs::create_dir(&lab.store).unwrap();
+    fs::set_permissions(&lab.store, fs::Permissions::from_mode(0o700)).unwrap();
+    check_local(false);
+    assert!(fs::read_dir(&lab.store).unwrap().next().is_none());
+    let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
+    let shell = conduitd::Shell::open(
+        &lab.store,
+        conduitd::boundary::context(&repo).unwrap(),
+        conduitd::Config::default(),
+    )
+    .unwrap();
+    drop(shell);
+    check_local(true);
+    refusal(
+        &lab.command(&["run"]).output().unwrap(),
+        &[
+            "holds no store",
+            "D-33",
+            "move it aside",
+            "conduitd controller init",
+        ],
+    );
+    refusal(
+        &lab.init(),
+        &["not empty", "holds no store", "move it aside", "D-33"],
+    );
+    assert!(!conduitd::store_initialized(&lab.store));
+    assert!(!lab.store.join("commit-measures.jsonl").exists());
+    assert!(!lab.secrets.exists());
 }
 
 #[test]
@@ -750,6 +813,165 @@ fn init_and_run_serve_a_sqlite_store() {
     assert!(!lab.store.join(FILE_STORE).exists());
 }
 
+// Make real frames for a valid but uninitialized document. The store normally
+// truncates its WAL on each commit, so use its bundled SQLite for VACUUM.
+fn default_image_wal(source: &Path) -> Vec<u8> {
+    use std::ffi::{CString, c_char, c_int, c_void};
+    use std::ptr::null_mut;
+    type Callback =
+        unsafe extern "C" fn(*mut c_void, c_int, *mut *mut c_char, *mut *mut c_char) -> c_int;
+    unsafe extern "C" {
+        fn sqlite3_open(path: *const c_char, db: *mut *mut c_void) -> c_int;
+        fn sqlite3_exec(
+            db: *mut c_void,
+            sql: *const c_char,
+            callback: Option<Callback>,
+            arg: *mut c_void,
+            error: *mut *mut c_char,
+        ) -> c_int;
+        fn sqlite3_close(db: *mut c_void) -> c_int;
+    }
+    let marker = vec![
+        ("epoch".into(), "1".into()),
+        ("controllerDocumentVersion".into(), "2".into()),
+    ];
+    conduit_store_sqlite::Store::open(source, marker)
+        .unwrap()
+        .commit(
+            br#"{"allocated_ids":[],"objects":[],"records":[],"started":false}"#,
+            &BTreeMap::new(),
+        )
+        .unwrap();
+    let db_path = source.join(SQLITE_STORE);
+    let path = CString::new(db_path.as_os_str().as_encoded_bytes()).unwrap();
+    let mut db = null_mut();
+    // SAFETY: both C strings outlive the calls. Only this test uses the
+    // returned handle, until close. No callback or error buffer is requested.
+    let sql = c"PRAGMA wal_autocheckpoint=0; VACUUM;";
+    assert_eq!(unsafe { sqlite3_open(path.as_ptr(), &mut db) }, 0);
+    let result = unsafe { sqlite3_exec(db, sql.as_ptr(), None, null_mut(), null_mut()) };
+    let wal = fs::read(source.join(format!("{SQLITE_STORE}-wal")));
+    assert_eq!(unsafe { sqlite3_close(db) }, 0);
+    assert_eq!(result, 0);
+    let frames = wal.unwrap();
+    assert!(frames.len() > 32);
+    frames
+}
+
+fn open_sqlite_for_creation(dir: &Path) -> conduitd::Result<conduitd::Shell> {
+    let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
+    conduitd::Shell::open(
+        dir,
+        conduitd::boundary::context(&repo)?,
+        conduitd::Config {
+            store: Some(conduitd::StoreKind::Sqlite),
+            ..Default::default()
+        },
+    )
+}
+
+fn start_sqlite(shell: &conduitd::Shell) -> conduitd::Result<Value> {
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures/cases/conventions/s1/whole/case.yaml");
+    let mut input = conduitd::boundary::value(&fixture)?["steps"][0]["input"].clone();
+    input.as_object_mut().unwrap().remove("trustDomain");
+    shell.submit(input, &conduitd::MissingExecutor)
+}
+
+#[test]
+fn nonempty_wal_through_first_start() {
+    let source = tempfile::tempdir().unwrap();
+    let frames = default_image_wal(source.path());
+    let temp = tempfile::tempdir().unwrap();
+    let dir = temp.path();
+    fs::set_permissions(dir, fs::Permissions::from_mode(0o700)).unwrap();
+    let wal = dir.join(format!("{SQLITE_STORE}-wal"));
+    fs::write(&wal, &frames).unwrap();
+    let shell = open_sqlite_for_creation(dir).unwrap();
+    assert!(!conduitd::store_initialized(dir));
+    assert!(!dir.join(format!("{SQLITE_STORE}-shm")).exists());
+    for _ in 0..2 {
+        let error = start_sqlite(&shell).unwrap_err();
+        for word in [
+            "state.db-wal",
+            "D-36",
+            "not published",
+            "preserve",
+            "empty directory",
+        ] {
+            assert!(error.contains(word), "{error}");
+        }
+        assert_eq!(fs::read(&wal).unwrap(), frames);
+        assert!(!dir.join(SQLITE_STORE).exists());
+        assert!(!dir.join("commit-measures.jsonl").exists());
+        assert!(!shell.state().unwrap().started);
+    }
+    drop(shell);
+    // An empty main file cannot legitimize these frames either.
+    let db = dir.join(SQLITE_STORE);
+    fs::write(&db, []).unwrap();
+    fs::set_permissions(&db, fs::Permissions::from_mode(0o600)).unwrap();
+    let error = open_sqlite_for_creation(dir).err().unwrap();
+    assert!(
+        error.contains("D-36") && error.contains("state.db-wal"),
+        "{error}"
+    );
+    assert_eq!(fs::metadata(db).unwrap().len(), 0);
+    assert_eq!(fs::read(wal).unwrap(), frames);
+
+    // With its actual database the very same WAL must allow normal recovery.
+    let original = source.path();
+    fs::set_permissions(original, fs::Permissions::from_mode(0o700)).unwrap();
+    fs::write(original.join(format!("{SQLITE_STORE}-wal")), frames).unwrap();
+    let recovered = open_sqlite_for_creation(original).unwrap();
+    assert!(!recovered.state().unwrap().started);
+    let measure = fs::read(original.join("commit-measures.jsonl")).unwrap();
+    assert_eq!(
+        serde_json::from_slice::<Value>(&measure).unwrap()["input"],
+        "recover"
+    );
+}
+
+#[test]
+fn linked_wal_through_first_start() {
+    let temp = tempfile::tempdir().unwrap();
+    let dir = temp.path().join("store");
+    let shell = open_sqlite_for_creation(&dir).unwrap();
+    let target = temp.path().join("empty");
+    fs::write(&target, []).unwrap();
+    let wal = dir.join(format!("{SQLITE_STORE}-wal"));
+    // A check only at open would miss this entry. Even a link to an empty
+    // regular file must not be followed or removed when publishing the store.
+    std::os::unix::fs::symlink(&target, &wal).unwrap();
+    let error = start_sqlite(&shell).unwrap_err();
+    assert!(
+        error.contains("D-36") && error.contains("state.db-wal"),
+        "{error}"
+    );
+    assert_eq!(fs::read_link(wal).unwrap(), target);
+    assert_eq!(fs::metadata(target).unwrap().len(), 0);
+    assert!(!conduitd::store_initialized(&dir));
+}
+
+#[test]
+fn empty_wal_through_first_start() {
+    let temp = tempfile::tempdir().unwrap();
+    let dir = temp.path().join("store");
+    let shell = open_sqlite_for_creation(&dir).unwrap();
+    let wal = dir.join(format!("{SQLITE_STORE}-wal"));
+    fs::write(&wal, []).unwrap();
+    assert_eq!(start_sqlite(&shell).unwrap()["started"], true);
+    let disk = conduit_store_sqlite::read_only(&dir).unwrap().unwrap();
+    let image: Value = serde_json::from_slice(&disk.committed.document).unwrap();
+    assert_eq!(
+        image,
+        serde_json::to_value(shell.state().unwrap().as_ref()).unwrap()
+    );
+    assert_eq!(image["started"], true);
+    assert_eq!(image["objects"].as_array().unwrap().len(), 9);
+    assert_eq!(image["records"].as_array().unwrap().len(), 18);
+}
+
 #[test]
 fn readers_leave_a_sqlite_store_unchanged() {
     let mut lab = Lab::new();
@@ -979,11 +1201,19 @@ fn selector_child() {
     };
     let repository = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
     let context = conduitd::boundary::context(&repository).unwrap();
-    if let Err(error) =
-        conduitd::Shell::open(Path::new(&store), context, conduitd::Config::default())
-    {
-        panic!("{error}");
-    }
+    let dir = Path::new(&store);
+    let shell = conduitd::Shell::open(dir, context, conduitd::Config::default())
+        .unwrap_or_else(|error| panic!("{error}"));
+    assert!(!conduitd::store_initialized(dir));
+    assert!(!dir.join(FILE_STORE).exists() && !dir.join(SQLITE_STORE).exists());
+    let machine = conduitd::local_machine(BTreeMap::new()).unwrap();
+    let reply = shell
+        .submit(
+            json!({"kind":"first-start","machine":machine}),
+            &conduitd::MissingExecutor,
+        )
+        .unwrap();
+    assert_eq!(reply["started"], true);
 }
 
 fn machine_refusal(lab: &Lab, words: &[&str]) {

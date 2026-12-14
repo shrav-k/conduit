@@ -26,6 +26,20 @@ pub use store::backend::StoreKind;
 pub use store::checks as store_checks;
 pub use store::initialized as store_initialized;
 
+/// D-33: init accepts a missing or empty directory. An interrupted first
+/// start can leave the controller's identity there without a committed store.
+pub fn initialization_advice(directory: &Path) -> &'static str {
+    let fresh = match std::fs::read_dir(directory) {
+        Ok(mut entries) => entries.next().is_none(),
+        Err(error) => error.kind() == std::io::ErrorKind::NotFound,
+    };
+    if fresh {
+        "run conduitd controller init"
+    } else {
+        "if the directory is not empty, move it aside first, then run conduitd controller init"
+    }
+}
+
 /// Install the single TLS crypto provider used by the shell and its tests.
 pub fn install_crypto_provider() {
     let _ = rustls::crypto::ring::default_provider().install_default();
@@ -204,6 +218,8 @@ impl Ticket {
 
 struct Writer {
     store: Store,
+    // MCH-036: opening an absent store must not advance role evidence.
+    creation_fence: Option<machine::Fence>,
     waiters: BTreeMap<(String, u64), Vec<Weak<ReplyCell>>>,
     read_values: BTreeMap<String, String>,
     // REC-007: the replied-to steps waiting for the next state write.
@@ -334,6 +350,7 @@ impl Shell {
         local_controller_url(&config.controller_url)?;
         let (backend, marker) = store::chosen(directory, config.store)?;
         let store = Store::open(directory, backend, marker)?;
+        let present = store.has_commit()?;
         if role.is_some() {
             let state = store.snapshot()?;
             if state.started {
@@ -361,21 +378,28 @@ impl Shell {
             )?;
         }
         let authority = identity::Authority::open(&store)?;
-        // After startup checks, under the writer lock, before even recovery commits.
+        // Check every attachment under the writer lock. Accept before recovery
+        // or, for a new store, before committing a validated first start.
+        let mut creation_fence = None;
         if let Some(path) = role {
             let mut fence = machine::Fence::new(path, authority.trust_domain())?;
             fence.preflight(store.epoch())?;
-            fence.accept(store.epoch())?;
+            if present {
+                fence.accept(store.epoch())?;
+            } else {
+                creation_fence = Some(fence);
+            }
         }
-        let mut shell = Self {
+        let shell = Self {
             directory: store.directory.clone(),
             run_groups: Mutex::new(Vec::new()),
             writer: Mutex::new(Writer {
                 store,
+                creation_fence,
                 waiters: BTreeMap::new(),
                 read_values: BTreeMap::new(),
                 held_records: VecDeque::new(),
-                open_micros: None,
+                open_micros: Some(micros(started.elapsed())),
                 unwritten: 0,
                 client_files_dirty: false,
             }),
@@ -392,16 +416,12 @@ impl Shell {
             #[cfg(test)]
             client_file_fault: std::sync::atomic::AtomicBool::new(false),
         };
-        // An open is a restart boundary, even for an empty store. No intent is replayed.
-        let recover = json!({"kind":"recover"});
-        shell
-            .writer
-            .get_mut()
-            .map_err(|_| "writer lock poisoned")?
-            .open_micros = Some(micros(started.elapsed()));
-        let recovered = shell.commit(recover)?;
-        if !recovered.intents.is_empty() {
-            return Err("recovery unexpectedly requested external work".into());
+        // A committed store, even a default image, is a restart boundary.
+        if present {
+            let recovered = shell.commit(json!({"kind":"recover"}))?;
+            if !recovered.intents.is_empty() {
+                return Err("recovery unexpectedly requested external work".into());
+            }
         }
         Ok(shell)
     }
@@ -416,7 +436,7 @@ impl Shell {
     }
 
     pub fn state(&self) -> Result<Arc<State>> {
-        // DL2/DL13: each reader shares the last commit, with no parse or deep copy.
+        // DL2/DL13: each reader shares the snapshot, including the initial default.
         self.writer
             .lock()
             .map_err(|_| "writer lock poisoned")?
@@ -424,10 +444,24 @@ impl Shell {
             .snapshot()
     }
 
+    fn no_commit(&self) -> String {
+        format!(
+            "{} holds no committed store; only first-start can create it (D-33); nothing was committed; move the directory aside and run conduitd controller init",
+            self.directory.display()
+        )
+    }
+
+    fn committed_state(&self, writer: &Writer) -> Result<Arc<State>> {
+        if !writer.store.has_commit()? {
+            return Err(self.no_commit());
+        }
+        writer.store.snapshot()
+    }
+
     /// INST-009: stable, private storage, separate from each run's working directory.
     pub(crate) fn state_directory(&self, object: &str) -> Result<std::path::PathBuf> {
         let writer = self.writer.lock().map_err(|_| "writer lock poisoned")?;
-        let state = writer.store.snapshot()?;
+        let state = self.committed_state(&writer)?;
         if !state
             .objects
             .iter()
@@ -495,7 +529,7 @@ impl Shell {
             &writer.store,
             descriptor,
             &self.config.controller_url,
-            writer.store.snapshot()?.as_ref(),
+            self.committed_state(&writer)?.as_ref(),
             &self.context,
         )?;
         self.client_token(
@@ -523,10 +557,10 @@ impl Shell {
     /// DL13/IFC-057: provider runs never receive the own-runner HTTP identity.
     pub fn materialize_provider_identity(&self, descriptor: &Value) -> Result<Option<RunIdentity>> {
         let writer = self.writer.lock().map_err(|_| "writer lock poisoned")?;
+        let state = self.committed_state(&writer)?;
         let object = descriptor["materializeFor"]
             .as_str()
             .ok_or("missing identity subject")?;
-        let state = writer.store.snapshot()?;
         // IFC-042: no issuance path gives root the https audience.
         if state
             .objects
@@ -580,7 +614,7 @@ impl Shell {
 
     fn client_token(&self, writer: &Writer, object: &str) -> Result<()> {
         // DL13: issue a token only for an object in the last committed State.
-        let state = writer.store.snapshot()?;
+        let state = self.committed_state(writer)?;
         let subject = state
             .objects
             .iter()
@@ -902,6 +936,10 @@ impl Shell {
         let mut writer = self.writer.lock().map_err(|_| "writer lock poisoned")?;
         let started = Instant::now();
         let kind = input["kind"].as_str().unwrap_or("").to_string();
+        let creating = !writer.store.has_commit()?;
+        if creating && kind != "first-start" {
+            return Err(self.no_commit());
+        }
         let mut read_value = (kind == "complete")
             .then(|| {
                 Some((
@@ -944,15 +982,19 @@ impl Shell {
             objects: stored.state.objects.clone(),
             ..State::default()
         };
-        let earlier = self
-            .retry_held(&mut writer, &mut stored, &mut measures)
-            .and_then(|()| {
-                if kind == "recover" {
-                    Ok(())
-                } else {
-                    self.retention(&writer, &mut stored, &mut measures)
-                }
-            });
+        let earlier = if creating {
+            // Neither a held-record retry nor output expiry can be the first write.
+            Ok(())
+        } else {
+            self.retry_held(&mut writer, &mut stored, &mut measures)
+                .and_then(|()| {
+                    if kind == "recover" {
+                        Ok(())
+                    } else {
+                        self.retention(&writer, &mut stored, &mut measures)
+                    }
+                })
+        };
         let (state, prewrite_failed) = match earlier {
             Ok(()) => (
                 Arc::unwrap_or_clone(std::mem::take(&mut stored.state)),
@@ -971,9 +1013,25 @@ impl Shell {
             Err(error) => return Err(error.into()),
         };
         let step_started = Instant::now();
-        let (mut t, input) =
-            self.transition_input(state, &writer.store, input, &writer.held_records)?;
+        let transition = self.transition_input(state, &writer.store, input, &writer.held_records);
         measures.step_time += step_started.elapsed();
+        let (mut t, input) = if creating {
+            let (t, input) =
+                transition.map_err(|error| format!("{error}; {}", self.no_commit()))?;
+            if !t.state.started || t.reply["started"] != true || !author::succeeded(&t.reply) {
+                return Err(format!(
+                    "first-start did not initialize the controller (FST-001); {}",
+                    self.no_commit()
+                ));
+            }
+            let epoch = writer.store.epoch();
+            if let Some(fence) = &mut writer.creation_fence {
+                fence.accept(epoch)?;
+            }
+            (t, input)
+        } else {
+            transition?
+        };
         let mut client_file = None;
         if !prewrite_failed
             && let Some(admission) = t.decisions.iter().find(|d| d.action == "admit-client")
@@ -1003,7 +1061,8 @@ impl Shell {
                 Err(_) => conduit_controller::client_file_failed(&mut t, &self.context)?,
             }
         }
-        writer.client_files_dirty |= kind == "recover"
+        writer.client_files_dirty |= creating
+            || kind == "recover"
             || Store::admitted_client_files(&before) != Store::admitted_client_files(&t.state);
         let failed = if prewrite_failed {
             Some(false)
@@ -1029,6 +1088,7 @@ impl Shell {
             match persisted {
                 Ok(written) => {
                     measures.written(written);
+                    writer.creation_fence = None;
                     None
                 }
                 Err(error) => {

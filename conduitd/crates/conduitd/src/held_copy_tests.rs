@@ -119,8 +119,8 @@ fn held_copy_compacted_when_a_store_opens() {
         store: Some(crate::StoreKind::File),
         ..Config::default()
     };
-    drop(Shell::open(temp.path(), context(), file).unwrap());
-    let shell = first_started(temp.path());
+    let shell = Shell::open(temp.path(), context(), file).unwrap();
+    shell.submit(first_start_input(), &MissingExecutor).unwrap();
     assert_eq!(list(&shell, "key")["isError"], false);
     let repeated = list(&shell, "key");
     let before_data = shell

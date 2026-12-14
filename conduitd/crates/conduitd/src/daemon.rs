@@ -230,9 +230,9 @@ fn init(mut config: Configuration) -> Result<()> {
             json!({"kind":"first-start","machine":machine}),
             &MissingExecutor,
         )?;
-        println!("{reply}");
         crate::author::ensure_success(&reply, "controller init first start")?;
         controller.issue_client_token(&object_id(controller.state()?.as_ref(), "root")?)?;
+        println!("{reply}");
         let identity = format!(
             "spiffe://{}/conduit/controller",
             controller.authority.trust_domain()
@@ -267,8 +267,9 @@ fn run(mut config: Configuration, file: &Path) -> Result<()> {
     let directory = &config.store_directory;
     if !store::exists(directory) {
         return Err(format!(
-            "{} holds no store; conduitd run never makes one, controller init does (D-33); run conduitd controller init; nothing changed",
-            directory.display()
+            "{} holds no store; conduitd run never makes one, controller init does (D-33); {}; nothing changed",
+            directory.display(),
+            crate::initialization_advice(directory)
         ));
     }
     store::refuse_other_kind(directory, config.store, file)?;

@@ -268,7 +268,7 @@ day for V-38, then scale and round up. Team accounts may shorten that time.
   order's pull request and checked at the reads. A real behavior difference, scope outside the
   order, or direction still stops the builder ("Builders fix mechanical gaps", owner, 2026-12-13).
 
-**State (12-14, through #698).** V-01 merged (#670, `a6bd8f79`); V-28 merged (#672,
+**State (12-14, through #699).** V-01 merged (#670, `a6bd8f79`); V-28 merged (#672,
 `76de9ef7`); V-02 merged (#673, `1de6b9ba`); V-11s-a merged (#671, `42f4c371`); V-11 merged
 (#676, `fdfa9bb4`); V-03a merged (#677, `844714f7`); V-04 merged (#675, `ec4ce76f`);
 V-03t merged (#678, `26ac7344`); V-05 merged (#679, `4a18131c`); V-12 merged (#680, `1696f1b6`);
@@ -277,8 +277,8 @@ V-12r merged (#687). V-28c merged (#689). V-06 merged (#690).
 V-20a merged (#691) with support for the tested stable Codex 0.177.x range.
 V-13 merged (#692). V-25 merged (#693). Plan sync 4 (item 209) merged (#694).
 V-16b (item 212) merged (#695). V-13r Part 1 (item 230) merged (#696).
-V-13b Part A merged (#698). V-13rc, V-14 cut A and V-21 are in progress. V-21's S7 waits for a Docker
-window (item 238). V-22a has a written brief.
+V-13b Part A merged (#698). V-13rc merged (#699). V-14 cut A and V-21 are in progress.
+V-21's S7 waits for a Docker window (item 238). V-22a has a written brief.
 
 ### Before the switch
 
@@ -331,7 +331,7 @@ inspection per restriction. Only the remaining multi-sender proof goes on to V-1
 | V-13b | Machines II, Part A only. Machine reports, readiness, the "Conduit's alone" mark and Machines in `list` and `inspect` (items 207 and 238). Admission belongs to V-13d | Codex | L to XL (about 1.9 with a rebase) [estimate] | V-13, V-16b | merged (#698) |
 | V-13d | Machines II, Part B. Pending guest admission, signed admit or refuse, restricted evidence, changed reports invalidating approval and neighbor notices (items 207, 222, 223 and 243) | Codex | XL [estimate] | V-13b, V-08b, V-08t and V-18a. Waits for admission scope (Q1), when to ask or notify again (Q3) and which reported facts inspectors see (Q4) | not started |
 | V-13r | Machines I, Part B. Part 1 deletes the Pool-entry code and schemas, PLC-013 with `shared-host.v1`, PLC-024, ENR-010 and PRV-015 with `place.v1` (items 207 and 230) | Codex | L | V-13, after V-25 | merged (#696) |
-| V-13rc | Machines I, Part B. Part 2 moves the commit that creates the store into first start (items 207 and 238). **May slip** past the switch. Due before v0 | Codex | M to L [estimate] | V-13r, V-16b | in progress |
+| V-13rc | Machines I, Part B. Part 2 moves the commit that creates the store into first start (items 207 and 238). **May slip** past the switch. Due before v0 | Codex | M to L [estimate] | V-13r, V-16b | merged (#699) |
 | V-13s | The Resource `store` of the Pool `core`, made at first start: inspectable, reachable by Conduits like any Resource, its size reported | Codex | XL (about 3.0 with a rebase, item 207) [estimate] | V-13, V-16b | not started |
 | V-14 | Cut A. Conduit grammar by `protocol:`, held offers and operation identity, the secret-only form and CEL checks on `when:` at registration. Refuse restricted use without its enforcer (item 216, owner, 2026-12-14) | Codex | XL (about 2.8) [estimate] | V-13, V-06, V-16b, V-13r. Start independently of V-13b Part A. Prefer to merge after it so cut A can rebase over its reports and projections | in progress |
 | V-14m | V-14 cut C. Check the placer's own Conduit to the Machine at registration and at every start, including restart and retirement. Keep the original sender even after setup ends. Root may close its default, blocking new placements until it opens another (items 148 and 216) | Codex | XL (about 1.5) [estimate] | V-14 | not started |

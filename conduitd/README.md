@@ -292,8 +292,11 @@ then explicitly requests opening root's submitted Conduits and setup. Registry p
 are refused under D-51. The retained S1 filesystem fixtures still describe registry items;
 the scripted tests supply local commands for them. `register` waits for
 initialization and setup to end. This local command owns its runs and ends them when it exits;
-`conduitd run` owns the persistent runner and consumer HTTP server. Every open of a store
-first commits recovery, ending interrupted invocations unknown without replay. Inspection makes
+`conduitd run` owns the persistent runner and consumer HTTP server. Opening a directory
+without a store takes the writer lock and prepares the controller's identity and addresses.
+Only first start creates the store. Its first commit includes the initialized controller
+state, the format marker and the epoch. Reopening a committed store first commits recovery,
+ending interrupted invocations unknown without replay. Inspection makes
 core inspect requests as root, one JSON line per object, including authority refusals.
 Records exports ordered CloudEvents as JSON lines and reports gaps on stderr. The export goes
 through `conduitd run` while it runs. Any printed error result, rejection, or outcome other than

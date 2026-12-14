@@ -194,7 +194,7 @@ pub const REASON_CAUSES: &[(&str, &str)] = &[
     ),
     (
         "LIF-009",
-        "Replacement requires a nested object that is retired or has been removed.",
+        "Replacement requires `nested` to name a declared Conduit whose object is retired or removed.",
     ),
     (
         "LIF-015",
@@ -261,10 +261,6 @@ pub const REASON_CAUSES: &[(&str, &str)] = &[
     (
         "MCH-006",
         "Retiring or unregistering a Machine requires no object to remain placed on it and no guest to name it as host.",
-    ),
-    (
-        "POOL-003",
-        "Replacing a Pool entry requires its previous Resource to be retired or removed.",
     ),
     ("POOL-004", "Registration requires a live owning Pool."),
     (
@@ -492,7 +488,7 @@ pub(crate) fn tier(state: &State, route: &Value, c: &Context) -> Result<u8> {
     } else {
         args
     };
-    let (target, named) = if op == c.qualified("answer.v1") {
+    let (target, _) = if op == c.qualified("answer.v1") {
         (answer_refusal_target(state, route, c)?, None)
     } else {
         access::routing(state, &view, path, &op, routing_args, c)?
@@ -525,12 +521,6 @@ pub(crate) fn tier(state: &State, route: &Value, c: &Context) -> Result<u8> {
                 return Ok(1);
             }
         }
-    }
-    if op == c.qualified("register-replacement.v1")
-        && let Some(pool) = named.filter(|p| p["kind"] == "Pool" && p["state"] != "retired")
-        && !access::may_inspect_unfiltered(state, sender, pool, c)?
-    {
-        return Ok(1);
     }
     for (key, reference) in named_objects(route) {
         let inspectable = match resolve_named(state, key, reference) {
@@ -651,31 +641,7 @@ fn acc033_target(state: &State, route: &Value, c: &Context, tier: u8) -> String 
     let args = &route["arguments"];
     let op = route["operation"].as_str().unwrap_or("");
     match op.strip_prefix(&format!("{}#", c.core_package)) {
-        Some("register-replacement.v1") => {
-            // Routing requires management first, then authority on the named live Pool.
-            if access::object(state, &route["target"])
-                .is_none_or(|o| o["from"] != c.qualified("management"))
-            {
-                return "management".into();
-            }
-            let reference = &args["object"];
-            if let Some(pool) = access::object(state, reference)
-                .filter(|p| p["kind"] == "Pool" && p["state"] != "retired")
-                && !state.objects.iter().any(|path| {
-                    crate::permits(
-                        path,
-                        route["consumer"].as_str().unwrap_or(""),
-                        &pool["id"],
-                        op,
-                    )
-                })
-                && let (Some(kind), Some(name)) =
-                    (reference["kind"].as_str(), reference["name"].as_str())
-            {
-                return format!("the named {kind} {name}");
-            }
-            "management".into()
-        }
+        Some("register-replacement.v1") => "management".into(),
         Some("register.v1") => {
             if let Some(doc) = args["documents"]
                 .as_array()
@@ -3053,7 +3019,7 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn replacement_refusal_describes_named_pool_authority() {
+    fn pool_replacement_explains_the_missing_declaration() {
         let (s, c) = fixture();
         let access = crate::step(
             &s,
@@ -3062,16 +3028,13 @@ pub(crate) mod tests {
                 request: request(
                     "root",
                     "management.register-replacement.v1",
-                    json!({"object":{"kind":"Pool","name":"owners"},"nested":"entry"}),
+                    json!({"object":{"kind":"Pool","name":"owners"},"nested":"seat"}),
                 ),
             },
             &c,
         )
         .unwrap();
-        assert_eq!(
-            access.reply["diagnostics"][0]["properties"]["refusal"]["cause"],
-            "The request needs an open Conduit listing the operation to the named Pool owners."
-        );
+        assert_eq!(access.reply["diagnostics"][0]["ruleId"], "LIF-009");
         let result = crate::step(
             &s,
             crate::Input::Invoke {
@@ -3081,18 +3044,21 @@ pub(crate) mod tests {
                 request: request(
                     "root",
                     "management.register-replacement.v1",
-                    json!({"object":{"kind":"Pool","name":"owners"},"nested":"entry"}),
+                    json!({"object":{"kind":"Pool","name":"owners"},"nested":"seat"}),
                 ),
             },
             &c,
         )
         .unwrap();
         let diagnostic = &result.reply["structuredContent"]["diagnostics"][0];
-        assert_eq!(diagnostic["ruleId"], "ACC-033");
-        assert_eq!(
-            diagnostic["properties"]["refusal"]["cause"],
-            "The request needs an open Conduit listing the operation to the named Pool owners."
+        assert_eq!(diagnostic["ruleId"], "LIF-009");
+        assert!(
+            diagnostic["message"]["text"]
+                .as_str()
+                .unwrap()
+                .contains("nested")
         );
+        assert!(result.external_intents.is_empty());
     }
 
     #[test]
@@ -3200,19 +3166,17 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn replacing_live_pool_entry_returns_conflict_diagnostic_and_record() {
+    fn replacing_live_declared_conduit_returns_conflict_diagnostic_and_record() {
         let (mut state, c) = fixture();
         state
             .objects
             .iter_mut()
-            .find(|o| o["id"] == "owners")
-            .unwrap()["entries"] = json!({"entry":{}});
+            .find(|o| o["id"] == "other")
+            .unwrap()["conduits"] = json!({"channel":{}});
         state.objects.push(
-            json!({"kind":"Resource","id":"entry-id","name":"entry","state":"ready",
-            "nested":{"parent":"owners","slot":"entries","name":"entry"}}),
+            json!({"kind":"Conduit","id":"channel-id","name":"channel","state":"ready",
+            "nested":{"parent":"other","slot":"conduits","name":"channel"}}),
         );
-        state.objects.push(json!({"kind":"Conduit","id":"root-owners","name":"root-owners","local_name":"owners",
-            "consumer":"root","target":"owners","state":"ready","open":true,"operations":[c.qualified("register-replacement.v1")]}));
         let result = crate::step(
             &state,
             crate::Input::Invoke {
@@ -3222,7 +3186,7 @@ pub(crate) mod tests {
                 request: request(
                     "root",
                     "management.register-replacement.v1",
-                    json!({"object":{"kind":"Pool","name":"owners"},"nested":"entry"}),
+                    json!({"object":{"kind":"Interface","name":"other"},"nested":"channel"}),
                 ),
             },
             &c,
@@ -3231,17 +3195,17 @@ pub(crate) mod tests {
         assert_eq!(result.reply["_meta"]["test/reason"], "conflict");
         assert_eq!(
             result.reply["structuredContent"]["diagnostics"][0]["ruleId"],
-            "POOL-003"
+            "LIF-029"
         );
         assert!(
             result.reply["content"][0]["text"]
                 .as_str()
                 .unwrap()
-                .contains("POOL-003")
+                .contains("LIF-029")
         );
         assert!(result.records.iter().any(|r| r["type"] == "request-ended"
             && r["data"]["reason"] == "conflict"
-            && r["data"]["ruleId"] == "POOL-003"));
+            && r["data"]["ruleId"] == "LIF-029"));
         assert!(result.external_intents.is_empty());
     }
 }

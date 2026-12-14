@@ -56,18 +56,6 @@
     come first in a setup: the run is asked for, and the setup hook dispatched, only once each
     of them that is not marked optional has succeeded, under LIF-044.
 
-- id: CON-006
-  layer: language
-  level: must
-  when: >-
-    A Conduit carries a shared-host requirement and its consumer or its target is an object
-    that has no placement, or one for which no item that is run is selected.
-  then: >-
-    The document is rejected.
-  observable: >-
-    Resolving returns a diagnostic naming the Conduit, the requirement and the end that has no
-    placement or runs nothing, and produces no objects.
-
 - id: CON-007
   layer: convention
   level: must
@@ -87,24 +75,17 @@
     An actor permitted under ACC-012 closes a Conduit, or its consumer or its target is retired
     or declared lost.
   then: >-
-    The Conduit is closed. A Conduit whose target is retired, or either of whose ends is
-    declared lost or is placed on a machine that is reported gone, under PLC-024, is closed at
-    once. A Conduit whose consumer is retired is closed once the consumer's shutdown is
-    confirmed, or once a request to unregister the consumer removes it, under LIF-017. From the
+    The Conduit is closed at once on request, on retirement of its target or on loss of either
+    end under MCH-007. On retirement of its consumer it closes once the consumer's shutdown
+    is confirmed or a request to unregister the consumer removes it (LIF-017). From the
     moment the retirement of a target is dispatched, a request to that
     target is a request through a closed Conduit: it is not dispatched, and reports refused. A
     closed Conduit is removed, under LIF-035.
   observable: >-
     A Conduit's shutdown is confirmed when it is closed, however it was closed, under LIF-024,
     so it is removed at once: a request that names it afterwards, to inspect it among others,
-    reports invalid under OPS-029, and its records are kept as LIF-019 states. The record of its
-    closing names, under REC-002, the invocation within which it was closed and that
-    invocation's caller: the close itself, the target's retirement, the invocation of
-    `declare-lost.v1` for the node of an end, the invocation of `retire.v1` or `reconcile.v1`
-    that confirmed the consumer's shutdown, or that of `unregister.v1` that removed the
-    consumer; where it was closed within no invocation, as under PLC-024, the record states the
-    cause. A request to a retired target has no open Conduit to be made through, which is the
-    case ACC-001 and ACC-011 state. A consumer's shutdown is confirmed as LIF-024 states: when
+    reports invalid under OPS-029, and its records are kept as LIF-019 states. REC-002 governs
+    the closing record. A consumer's shutdown is confirmed as LIF-024 states: when
     an invocation of `retire.v1` for it succeeds, at once where no setup of it was ever
     dispatched, or when a reconciliation records that its retirement occurred, under LIF-028.
     From the moment the consumer is retired until then, the Conduit's state is as it was, and
@@ -221,19 +202,14 @@
     A Conduit template applies requirements.
   then: >-
     They are a map under `requirements`. Each item has a name and holds `requirement`, which is
-    the selection of a Requirement contract, and may hold `arguments`. A filter, the shared-host
-    requirement and a bound are all written there; `when` and `rate` are not requirements
-    (CON-016). A requirement of the core package is applied by the controller itself and never
-    sent; every other requirement is a filter, which the target's implementations apply. Only a
-    Conduit over `mcp` applies a filter: a template over another protocol that applies one is
-    rejected.
+    the selection of a Requirement contract, and may hold `arguments`. The controller applies
+    `github.com/shrav-k/conduit/core#bound.v1` to each request through the Conduit to `access`
+    (ACC-029) and never sends it. Every other requirement is a filter applied by the target's
+    implementations. Only a Conduit over `mcp` may apply a filter. The conditions `when` and
+    `rate` are separate from requirements (CON-016).
   observable: >-
     An item with no `requirement`, and a filter on a template over a protocol other than `mcp`,
-    are rejected with a diagnostic naming the item. The shared-host requirement is
-    `github.com/shrav-k/conduit/core#shared-host.v1`, which the controller decides when the
-    Conduit is made, under PLC-013, and the bound of a Conduit to `access` is
-    `github.com/shrav-k/conduit/core#bound.v1`, which the controller applies to each request
-    through that Conduit, under ACC-029.
+    are rejected with a diagnostic naming the item.
 
 - id: CON-020
   layer: language

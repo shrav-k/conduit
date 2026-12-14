@@ -3,7 +3,7 @@
   "project": {
     "files": {
       "conduit.json": "placed-manifest.json",
-      "documents.json": "entry-documents.json"
+      "documents.json": "owned-documents.json"
     },
     "directory": null
   }

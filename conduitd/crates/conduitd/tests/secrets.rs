@@ -1,4 +1,4 @@
-//! The controller's own runner reads from the installed file store through a Pool entry.
+//! The controller's own runner reads from an explicit file secret Resource.
 mod conduitd_support;
 #[allow(dead_code)]
 #[path = "../src/fixtures.rs"]
@@ -118,7 +118,7 @@ fn until(what: &str, ready: impl FnMut() -> bool) {
     wait_support::until(what, wait_support::HANG, Duration::from_millis(20), ready);
 }
 
-fn locate(shell: &Shell, kind: &str, entry: &str) -> Value {
+fn locate(shell: &Shell, kind: &str, name: &str) -> Value {
     shell
         .state()
         .unwrap()
@@ -127,7 +127,7 @@ fn locate(shell: &Shell, kind: &str, entry: &str) -> Value {
         .find(|o| {
             o["kind"] == kind
                 && o.get("spec").is_none()
-                && (o["name"] == entry || o["nested"]["name"] == entry)
+                && (o["name"] == name || kind == "Conduit" && o["nested"]["name"] == name)
         })
         .unwrap()
         .clone()
@@ -446,10 +446,10 @@ fn restart_with_lease(renew: bool) {
             .contains(&doc["metadata"]["name"].as_str().unwrap())
     });
     for doc in &mut project.documents {
-        if doc["kind"] == "Resource" && doc["metadata"]["name"] == "store" {
+        if doc["kind"] == "Resource" && doc["metadata"]["name"] == "fixture-secret-t" {
             doc["spec"] =
                 json!({"type":format!("{PACKAGE}#file-secret.v1"),"config":{"path":marker_file}});
-        } else if doc["kind"] == "Resource" && doc["metadata"]["name"] == "consumer" {
+        } else if doc["kind"] == "Resource" && doc["metadata"]["name"] == "consumer-t" {
             doc["spec"]["config"]["directory"] = json!(parent.path());
         } else if doc["kind"] == "Conduit" {
             doc["spec"].as_object_mut().unwrap().remove("requirements");
@@ -459,8 +459,10 @@ fn restart_with_lease(renew: bool) {
     controller.serve(port);
     let pool_setup = setup(&store, &markers, "Pool", "demo", true);
     assert_eq!(pool_setup["_meta"][format!("{META}outcome")], "succeeded");
+    setup(&store, &markers, "Resource", "fixture-secret", true);
+    setup(&store, &markers, "Resource", "consumer", true);
     let consumer = locate(&controller.shell, "Resource", "consumer");
-    let provider = locate(&controller.shell, "Resource", "store");
+    let provider = locate(&controller.shell, "Resource", "fixture-secret");
     let conduit = locate(&controller.shell, "Conduit", "source");
     let read1 = ended_read(&controller.shell, "outcome", "succeeded");
     assert_eq!(read1["data"]["caller"], root["id"]);
@@ -503,7 +505,7 @@ fn restart_with_lease(renew: bool) {
     assert_ne!(read1["data"]["invocation"], read2["data"]["invocation"]);
     assert_ne!(read1["data"]["serving"], read2["data"]["serving"]);
     assert_eq!(
-        locate(&controller.shell, "Resource", "store")["revision"],
+        locate(&controller.shell, "Resource", "fixture-secret")["revision"],
         provider["revision"]
     );
     let rotated = fs::read_to_string(&path).unwrap();
@@ -654,9 +656,10 @@ fn a_provider_that_ends_during_a_read_is_not_relaunched_after_shutdown() {
         script_command("provider_closes_transport_on_read");
     register(&controller.shell, project, &[]);
     controller.serve(port);
-    let provider = locate(&controller.shell, "Resource", "store");
+    let provider = locate(&controller.shell, "Resource", "fixture-secret");
     let consumer = locate(&controller.shell, "Resource", "consumer");
-    setup(&store, &[], "Pool", "demo", false);
+    setup(&store, &[], "Resource", "fixture-secret", true);
+    setup(&store, &[], "Resource", "consumer", false);
     assert_eq!(controller.run_intents(&provider["id"]), 1);
     assert_eq!(controller.run_intents(&consumer["id"]), 0);
     ended_read(&controller.shell, "outcome", "unknown");
@@ -731,7 +734,7 @@ fn no_agent_run_is_given_a_client_token() {
             .remove("store-exec");
         manifest["implementations"]["consumer-exec"]["command"] = script_command("scripted_server");
         project.documents.retain(|doc| {
-            !["scripted-secret.v1", "read-filter.v1"]
+            !["scripted-secret.v1", "read-filter.v1", "consumer"]
                 .contains(&doc["metadata"]["name"].as_str().unwrap())
         });
         for doc in &mut project.documents {
@@ -742,18 +745,12 @@ fn no_agent_run_is_given_a_client_token() {
                         doc["spec"].as_object_mut().unwrap().remove("protocols");
                     }
                 }
-                "consumer" => {
+                "consumer-t" => {
                     doc["kind"] = json!(kind);
                     doc["spec"]["config"]["directory"] = json!(parent.path());
                 }
-                "store" => {
+                "fixture-secret-t" => {
                     doc["spec"] = json!({"type":format!("{PACKAGE}#file-secret.v1"),"config":{"path":token_file}})
-                }
-                "secret-pool" => {
-                    doc["spec"]["entries"]
-                        .as_object_mut()
-                        .unwrap()
-                        .remove("consumer");
                 }
                 _ => {}
             }
@@ -762,13 +759,13 @@ fn no_agent_run_is_given_a_client_token() {
             }
         }
         register(&shell, project, &[]);
-        let provider = locate(&shell, "Resource", "store");
+        let provider = locate(&shell, "Resource", "fixture-secret");
         let api = shell.context.templates["root-management"]["apiVersion"].clone();
         let core = &shell.context.core_package;
         let mut docs = vec![
             json!({"apiVersion":api,"kind":"Fleet","metadata":{"name":"client-test-fleet"},"from":format!("{core}#fleet")}),
         ];
-        docs.push(json!({"apiVersion":api,"kind":kind,"metadata":{"name":"client-test-consumer"},"from":"consumer","machine":"local","owner":if kind=="Agent" {json!("client-test-fleet")} else {json!("demo")},"arguments":{"source":{"kind":"Resource","name":provider["name"]}}}));
+        docs.push(json!({"apiVersion":api,"kind":kind,"metadata":{"name":"client-test-consumer"},"from":"consumer-t","machine":"local","owner":if kind=="Agent" {json!("client-test-fleet")} else {json!("demo")},"arguments":{"source":{"kind":"Resource","name":provider["name"]}}}));
         let registered = invoke("management.register.v1", json!({"documents":docs}));
         assert_eq!(registered["isError"], false, "consumer registration");
         controller.serve(port);

@@ -2663,19 +2663,19 @@ fn secret_read_record_fault(fault: SecretReadFault) {
         )
         .unwrap();
     assert_eq!(registered["isError"], false);
-    let locator = |entry| {
+    let locator = |name| {
         shell
             .state()
             .unwrap()
             .objects
             .iter()
-            .find(|object| object["kind"] == "Resource" && object["nested"]["name"] == entry)
+            .find(|object| object["kind"] == "Resource" && object["name"] == name)
             .unwrap()["id"]
             .clone()
     };
     let probe = StoreServer {
         shell: &shell,
-        store_id: locator("store"),
+        store_id: locator("fixture-secret"),
         discoveries: AtomicUsize::new(0),
         inspections: AtomicUsize::new(0),
         reads: AtomicUsize::new(0),
@@ -2683,13 +2683,22 @@ fn secret_read_record_fault(fault: SecretReadFault) {
         withheld: format!("withheld-{}", Uuid::new_v4()),
         fault,
     };
-    let result = shell.submit(
-        json!({"kind":"invoke","request":{
-            "identity":{"kind":"object","id":root},"tool":"management.set-up.v1",
-            "arguments":{"object":{"kind":"Pool","name":"demo"}}
-        }}),
-        &probe,
-    );
+    let setup = |name: &str| {
+        shell.submit(
+            json!({"kind":"invoke","request":{
+                "identity":{"kind":"object","id":root},"tool":"demo.set-up.v1",
+                "arguments":{"object":{"kind":"Resource","name":name}}
+            }}),
+            &probe,
+        )
+    };
+    let provider = setup("fixture-secret");
+    let result = if fault == SecretReadFault::Inspect {
+        provider
+    } else {
+        assert_eq!(provider.unwrap()["isError"], false);
+        setup("consumer")
+    };
     let inspect_fault = fault == SecretReadFault::Inspect;
     let recover = fault == SecretReadFault::Restart;
     assert_eq!(

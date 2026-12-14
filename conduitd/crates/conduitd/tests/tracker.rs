@@ -540,13 +540,12 @@ impl Tracker {
                 "conduits":{"login":{"from":"secret-read","optional":false}}
             }})),
             doc("Pool", "tracker-pool-template", json!({"spec":{
-                "type":format!("{CORE}#pool.v1"),"entries":{
-                    "login":{"from":"login-template","machine":"local"},
-                    "team":{"from":"team-template","machine":"local","arguments":{"source":{"entry":"login"}}}
-                }}})),
+                "type":format!("{CORE}#pool.v1")}})),
             doc("Pool", "tracker-pool", json!({"from":"tracker-pool-template"})),
+            doc("Resource","login",json!({"from":"login-template","owner":"tracker-pool","machine":"local"})),
+            doc("Resource","team",json!({"from":"team-template","owner":"tracker-pool","machine":"local","arguments":{"source":{"kind":"Resource","name":"login"}}})),
         ]).await;
-        let team = h.entry("team");
+        let team = h.object("Resource", "team");
         let target = team["name"].as_str().unwrap();
         // The package owns the worker grant; its required inputs carry the scope.
         let mut documents = vec![
@@ -779,11 +778,6 @@ impl Tracker {
     fn object(&self, kind: &str, name: &str) -> Value {
         self.find(|o| o["kind"] == kind && o["name"] == name)
     }
-    fn entry(&self, entry: &str) -> Value {
-        self.find(|o| {
-            o["kind"] == "Resource" && o["nested"]["name"] == entry && o["state"] != "retired"
-        })
-    }
     fn route(&self, owner: &str, local: &str) -> Value {
         let agent = self.object("Agent", owner);
         self.find(|o| {
@@ -898,8 +892,8 @@ impl Tracker {
     async fn finish(mut self) {
         self.success("records", &[]).await;
         let pool = self.object("Pool", "tracker-pool");
-        let team = self.entry("team");
-        let login = self.entry("login");
+        let team = self.object("Resource", "team");
+        let login = self.object("Resource", "login");
         let objects = self.state()["objects"].as_array().unwrap().clone();
         for resource in [&team, &login] {
             assert_eq!(resource["owner"]["id"], pool["id"]);
@@ -969,8 +963,8 @@ impl Tracker {
     }
 
     fn assert_secret_route(&self, read: &Value) {
-        let team = self.entry("team");
-        let login = self.entry("login");
+        let team = self.object("Resource", "team");
+        let login = self.object("Resource", "login");
         assert_eq!(team["config"]["apiKey"]["id"], login["id"]);
         let state = self.state();
         let routes: Vec<_> = state["objects"]

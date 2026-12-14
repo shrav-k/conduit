@@ -1,0 +1,9 @@
+- Removed: Pool entries, pool-entry.v1, entry-reference.v1 and pool-entry-reference.v1 (D-49).
+- Removed: PLC-013; nothing replaces it (D-19).
+- Removed: shared-host.v1 (D-19).
+- Removed: PLC-024; nothing replaces it (D-16).
+- Removed: ENR-010; nothing replaces it (D-16).
+- Removed: PRV-015; nothing replaces it (D-19).
+- Removed: place.v1 (D-19).
+- Removed: CON-006; nothing replaces it (D-19).
+- Changed: Only an object names its Machine (D-19, D-49).

@@ -6,7 +6,7 @@
   "promises": [
     "MCH-002"
   ],
-  "title": "A Pool entry may name its Resource's Machine, but a Resource template cannot choose it",
+  "title": "Only an object names its Machine",
   "profile": "first-build",
   "initial": {
     "recipe": "empty"
@@ -14,7 +14,8 @@
   "files": {
     "machine.json": "machine.json",
     "input.json": "input.json",
-    "pool.json": "pool.json"
+    "pool.json": "pool.json",
+    "resource.json": "resource.json"
   },
   "steps": [
     {
@@ -72,6 +73,31 @@
         "kind": "load",
         "files": [
           "pool.json"
+        ]
+      },
+      "expect": {
+        "accepted": false,
+        "diagnostics": [
+          {
+            "ruleId": "SUB-005",
+            "locations": [
+              {
+                "logicalLocations": [
+                  {
+                    "fullyQualifiedName": "/spec"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "input": {
+        "kind": "load",
+        "files": [
+          "resource.json"
         ]
       },
       "expect": {

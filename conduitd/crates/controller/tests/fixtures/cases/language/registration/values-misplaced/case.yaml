@@ -349,67 +349,29 @@
               },
               {
                 "apiVersion": "github.com/shrav-k/conduit/v0",
-                "kind": "Resource",
-                "metadata": {
-                  "name": "forwarded-t"
-                },
-                "spec": {
-                  "type": "#forwarded.v1",
-                  "inputs": {
-                    "setting": {
-                      "schema": {
-                        "type": "string"
-                      },
-                      "to": [
-                        "/config/setting"
-                      ]
-                    }
-                  }
-                }
-              },
-              {
-                "apiVersion": "github.com/shrav-k/conduit/v0",
-                "kind": "Type",
-                "metadata": {
-                  "name": "forwarded.v1"
-                },
-                "spec": {
-                  "family": "Resource",
-                  "machine": "none",
-                  "schema": {
-                    "type": "object",
-                    "properties": {
-                      "setting": {
-                        "$ref": "github.com/shrav-k/conduit/core#resource-reference.v1"
-                      }
-                    },
-                    "required": [
-                      "setting"
-                    ]
-                  }
-                }
-              },
-              {
-                "apiVersion": "github.com/shrav-k/conduit/v0",
-                "kind": "Pool",
+                "kind": "Interface",
                 "metadata": {
                   "name": "forwarding-t"
                 },
                 "spec": {
-                  "type": "github.com/shrav-k/conduit/core#pool.v1",
+                  "type": "github.com/shrav-k/conduit/core#interface.v1",
                   "inputs": {
                     "setting": {
                       "schema": {
                         "type": "string"
                       },
                       "to": [
-                        "/entries/worker/arguments/setting"
+                        "/conduits/worker/arguments/setting"
                       ]
                     }
                   },
-                  "entries": {
+                  "conduits": {
                     "worker": {
-                      "from": "#forwarded-t"
+                      "from": "#filtered-t",
+                      "target": {
+                        "kind": "Resource",
+                        "name": "access"
+                      }
                     }
                   }
                 }
@@ -458,25 +420,29 @@
               },
               {
                 "apiVersion": "github.com/shrav-k/conduit/v0",
-                "kind": "Pool",
+                "kind": "Interface",
                 "metadata": {
                   "name": "arguments-t"
                 },
                 "spec": {
-                  "type": "github.com/shrav-k/conduit/core#pool.v1",
+                  "type": "github.com/shrav-k/conduit/core#interface.v1",
                   "inputs": {
                     "setting": {
                       "schema": {
                         "type": "string"
                       },
                       "to": [
-                        "/entries/worker/arguments"
+                        "/conduits/worker/arguments"
                       ]
                     }
                   },
-                  "entries": {
+                  "conduits": {
                     "worker": {
-                      "from": "#forwarded-t"
+                      "from": "#filtered-t",
+                      "target": {
+                        "kind": "Resource",
+                        "name": "access"
+                      }
                     }
                   }
                 }
@@ -1075,7 +1041,7 @@
             "documents": [
               {
                 "apiVersion": "github.com/shrav-k/conduit/v0",
-                "kind": "Pool",
+                "kind": "Interface",
                 "metadata": {
                   "name": "forwarding"
                 },
@@ -1116,7 +1082,7 @@
                   {
                     "logicalLocations": [
                       {
-                        "fullyQualifiedName": "/objects/forwarded-t/spec/config/setting"
+                        "fullyQualifiedName": "/objects/filtered-t/spec/requirements/value-filter/arguments/setting"
                       }
                     ]
                   }
@@ -1335,7 +1301,7 @@
             "documents": [
               {
                 "apiVersion": "github.com/shrav-k/conduit/v0",
-                "kind": "Pool",
+                "kind": "Interface",
                 "metadata": {
                   "name": "bad-arguments"
                 },
@@ -1376,7 +1342,7 @@
                   {
                     "logicalLocations": [
                       {
-                        "fullyQualifiedName": "/objects/arguments-t/spec/entries/worker/arguments"
+                        "fullyQualifiedName": "/objects/arguments-t/spec/conduits/worker/arguments"
                       }
                     ]
                   }

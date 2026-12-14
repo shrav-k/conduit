@@ -366,7 +366,7 @@ fn guard_levers_diagnostics_explain_the_schema_fix() {
 }
 
 #[test]
-fn guard_checked_at_registration_and_replacement() {
+fn guard_checked_at_registration_after_template_replacement() {
     let c = context();
     let state = started(&c);
     for (serial, prefix, words) in [
@@ -390,32 +390,20 @@ fn guard_checked_at_registration_and_replacement() {
         true
     );
     let mut p = guarded();
-    p.documents
-        .retain(|d| d["metadata"]["name"] != "login" && d["metadata"]["name"] != "gone");
-    let pool = p
-        .documents
-        .iter_mut()
-        .find(|d| d["metadata"]["name"] == "login-pool")
-        .unwrap();
-    pool["spec"]["entries"] = json!({"seat":{"from":"login-holder","machine":"local"}});
-    let worker = p
-        .documents
-        .iter_mut()
-        .find(|d| d["metadata"]["name"] == "worker")
-        .unwrap();
-    worker["spec"]["config"]["login"] = json!({"kind":"Pool","name":"logins","entry":"seat"});
+    p.documents.retain(|d| d["metadata"]["name"] != "gone");
+    document_mut(&mut p, "worker")["spec"]["config"]["login"] =
+        json!({"kind":"Resource","name":"login"});
     let t = register(&state, p.clone(), 13, &c);
     assert_eq!(
         t.reply["accepted"], true,
-        "nested login: {}",
+        "explicit login: {}",
         t.reply["diagnostics"]
     );
     let mut state = t.state;
-    let pool_id = subject(&state, "Pool", "logins")["id"].clone();
     let seat = state
         .objects
         .iter_mut()
-        .find(|o| o["nested"]["parent"] == pool_id && o["nested"]["name"] == "seat")
+        .find(|o| o["kind"] == "Resource" && o["name"] == "login")
         .unwrap();
     seat["state"] = json!("retired");
     let retired_id = seat["id"].clone();
@@ -466,12 +454,23 @@ fn guard_checked_at_registration_and_replacement() {
             updated.reply["structuredContent"]["diagnostics"]
         );
         state = updated.state;
+        let mut documents: Vec<_> = p
+            .documents
+            .iter()
+            .filter(|d| packages::contract(d))
+            .cloned()
+            .collect();
+        documents.extend([
+              json!({"apiVersion":template["apiVersion"],"kind":"Resource","metadata":{"name":"next-login"},"from":"login-holder","owner":"logins","machine":"local"}),
+              json!({"apiVersion":template["apiVersion"],"kind":"Agent","metadata":{"name":"next-worker"},"spec":{"type":"#shared-agent.v1","config":{"login":{"kind":"Resource","name":"next-login"}}}}),
+              json!({"apiVersion":template["apiVersion"],"kind":"Agent","metadata":{"name":"next-agent"},"from":"next-worker","owner":"workers","machine":"local"})
+            ]);
         let t = root_call(
             &state,
             &c,
             serial + 1,
-            "management.register-replacement.v1",
-            json!({"object":{"kind":"Pool","name":"logins"},"nested":"seat"}),
+            "management.register.v1",
+            json!({"documents":documents,"manifest":p.manifest}),
         );
         if let Some(words) = words {
             rejected(&t.reply, &words);
@@ -490,7 +489,10 @@ fn guard_checked_at_registration_and_replacement() {
                 "valid replacement: {}",
                 t.reply["structuredContent"]["diagnostics"]
             );
-            assert_ne!(t.reply["structuredContent"]["object"]["id"], retired_id);
+            assert_ne!(
+                subject(&t.state, "Resource", "next-login")["id"],
+                retired_id
+            );
         }
         state = t.state;
     }

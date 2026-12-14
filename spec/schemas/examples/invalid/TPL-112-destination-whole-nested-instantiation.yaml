@@ -1,5 +1,5 @@
 # Example. It must be rejected:
-# an input's destination is never a whole declared Conduit or Pool entry, here a declared Conduit.
+# an input's destination is never a whole declared Conduit (TPL-112).
 #
 # This file carries no change narrative; the reasons are in the records listed in spec/README.md, 'Where the reasons are'.
 

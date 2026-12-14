@@ -3,10 +3,7 @@ use super::*;
 
 // V-02 removed these promises while the controller still cites them in decisions.
 // The orders that delete that citing code shorten this list. Only decision checks use it.
-const DELETED_DECISION_PROMISES: &[&str] = &[
-    "POOL-002", "POOL-003", "POOL-005", "POOL-009", "POOL-013", "POOL-014", "POOL-015", "POOL-016",
-    "LIF-009", "LIF-021", "LIF-029", "LIF-037",
-];
+const DELETED_DECISION_PROMISES: &[&str] = &["LIF-009", "LIF-021", "LIF-029", "LIF-037"];
 
 fn decision_promises(decision: &Value, known: &BTreeSet<String>) -> Result<()> {
     let rules = decision["promises"]

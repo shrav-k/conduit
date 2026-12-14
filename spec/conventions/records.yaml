@@ -100,8 +100,8 @@
     inspecting that object finds it, under LIF-013. The record of a change that no request asked
     for itself, such as a Conduit closed under CON-008 or an object removed under LIF-035, holds
     as its invocation the invocation within which the change happened, and that invocation's
-    caller; where it happened within none, as under PLC-024, it states the cause, as PLC-024 has
-    it. The record of a request from which the controller could establish no object, under IFC-032,
+    caller. Outside an invocation the record states the cause. The record of a request
+    from which the controller could establish no object, under IFC-032,
     holds no caller, and says that none could be established. The record of a request that ACC-037
     decides because whether the object that its credential names still exists cannot be read,
     under IFC-022 and IFC-032, holds no caller either, and says that this could not be read. Every

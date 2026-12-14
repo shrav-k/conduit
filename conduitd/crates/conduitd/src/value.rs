@@ -198,8 +198,14 @@ fn outputs(reply: &Value) -> &Value {
     &reply["structuredContent"]
 }
 
-fn reference(row: &Value) -> Value {
-    json!({"kind":row["kind"],"id":row["id"]})
+// LIF-031: root names the object. Pin its identity separately in case the
+// name is reused between listing or registration and the next operation.
+fn pinned_object(kind: &str, name: &str, id: &str) -> Value {
+    json!({"object":{"kind":kind,"name":name},"expectedId":id})
+}
+
+fn listed_object(row: &Value) -> Value {
+    pinned_object(text(&row["kind"]), text(&row["name"]), text(&row["id"]))
 }
 
 fn live(row: &Value) -> bool {
@@ -316,14 +322,7 @@ impl Controller<'_> {
 
     async fn inspect(&self, inventory: &Inventory, row: &Value) -> Result<Value> {
         let tool = author::setup_inspection_tool(entries(&inventory.routes["objects"]), row);
-        // LIF-031: inspect a Machine by name. Pin the listed ID separately so a
-        // replacement between listing and inspection cannot change the subject.
-        let arguments = if row["kind"] == "Machine" {
-            json!({"object":{"kind":"Machine","name":row["name"]},"expectedId":row["id"]})
-        } else {
-            json!({"object":reference(row)})
-        };
-        self.call(&tool, arguments).await
+        self.call(&tool, listed_object(row)).await
     }
 
     async fn scan<'a>(&self, inventory: &'a Inventory) -> Result<Scan<'a>> {
@@ -365,7 +364,7 @@ impl Controller<'_> {
             {
                 machines.push(text(&row["name"]));
                 if row["name"] == machine {
-                    machine_ref = reference(row);
+                    machine_ref = json!({"kind":"Machine","id":row["id"]});
                     named_machine = json!(machine);
                 }
             }
@@ -583,10 +582,17 @@ impl Controller<'_> {
             }
         }
         for id in old_ids {
-            let reply = self
-                .call(INSPECT, json!({"object":{"kind":"Resource","id":id}}))
-                .await?;
-            let old = author::succeeded(&reply).then_some(outputs(&reply));
+            // A held source can outlive its Resource. Only the original ID
+            // can supply a name for inspection.
+            let source = inventory
+                .objects
+                .iter()
+                .find(|row| row["kind"] == "Resource" && row["id"] == id);
+            let reply = match source {
+                Some(row) => Some(self.call(INSPECT, listed_object(row)).await?),
+                None => None,
+            };
+            let old = reply.as_ref().filter(|r| author::succeeded(r)).map(outputs);
             let mut row = json!({"fills":scan.fills(&json!(id)),"id":id,"live":false,"name":null,"machine":null});
             if let Some(old) = old {
                 row["name"] = old["declared"]["name"].clone();
@@ -659,7 +665,7 @@ impl Controller<'_> {
         let tool = "core.retire.v1";
         let target = format!("Resource/{name}");
         if self
-            .attempt(output, 1, tool, &target, json!({"object":reference(row)}))
+            .attempt(output, 1, tool, &target, listed_object(row))
             .await?
             .is_none()
         {
@@ -773,7 +779,11 @@ impl Controller<'_> {
                 _ => format!("Resource/{name}"),
             };
             let args = match step {
-                Retire | Setup => json!({"object":{"kind":"Resource","id":id}}),
+                Retire | Setup => pinned_object(
+                    "Resource",
+                    name,
+                    id.as_deref().ok_or("missing value Resource ID")?,
+                ),
                 FindTombstone => json!({}),
                 Lift => json!({"id":stone}),
                 Register => json!({"documents":[{

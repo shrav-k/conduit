@@ -335,15 +335,9 @@ fn kept_repeat(
             };
             let (env, scope, contract) = schemas::operation(target, op, &c.core_package)?;
             let spec = &contract["spec"];
-            let schema = spec
-                .get("inputSchema")
-                .cloned()
-                .unwrap_or(json!({"type":"object"}));
-            let arguments = if spec.get("changes").is_some() {
-                env.fill_control_inputs(&scope, &schema, &request.arguments, &c.core_package)?
-            } else {
-                env.fill(&scope, &schema, &request.arguments, true, &c.core_package)?
-            };
+            let arguments =
+                access::complete_arguments(&env, &scope, spec, target, op, &request.arguments, c)?
+                    .arguments;
             let digest = packages::bytes_digest(
                 &serde_json_canonicalizer::to_vec(&json!({"operation":op,"arguments":arguments}))
                     .map_err(|e| e.to_string())?,

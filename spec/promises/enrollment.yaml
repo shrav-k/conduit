@@ -71,24 +71,6 @@
     Retiring or replacing the provider closes its open enrollments under PRV-013; a later
     report cannot reopen them. Expiry changes no invocation's outcome (PND-012).
 
-- id: ENR-010
-  layer: convention
-  level: must
-  when: >-
-    The controller makes a node.
-  then: >-
-    Its labels are fixed at admission: kubernetes.io/hostname, kubernetes.io/os and
-    kubernetes.io/arch as then last reported, plus only the enrollment's labels. For local
-    the same three descriptive labels and any labels configured at first start are fixed at
-    first start (DL6). No later report adds, changes or removes a node's labels; a report
-    that differs leaves them as they are and adds a condition naming the difference.
-  observable: >-
-    Labels are held in status, but are not freely mutable reported status. The enrollment's
-    labels are the narrow exception to no document or operation setting one; no operation
-    changes a node's labels after it is made. Selectors read these fixed labels (MCH-004,
-    PLC-013). A Linux environment inside another operating system, such as WSL2 on Windows,
-    is a machine of its own and reports linux for kubernetes.io/os (MCH-021).
-
 - id: ENR-012
   layer: convention
   level: must

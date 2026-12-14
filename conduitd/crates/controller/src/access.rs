@@ -86,20 +86,20 @@ pub(crate) fn object_by_id<'a>(state: &'a State, reference: &Value) -> Option<&'
     state.objects.iter().find(|o| o["id"] == *id(reference))
 }
 pub(crate) fn object<'a>(state: &'a State, reference: &Value) -> Option<&'a Value> {
-    // POOL-014: retain the raw reference lookup for helpers that take State.
     object_in(&state.objects, reference)
 }
+/// Do not turn an invalid reference into a valid one by dropping extra fields.
+pub(crate) fn reference_fields(reference: &Value) -> bool {
+    reference.as_object().is_none_or(|fields| {
+        fields
+            .keys()
+            .all(|key| matches!(key.as_str(), "name" | "kind" | "id"))
+            && !(fields.contains_key("name") && fields.contains_key("id"))
+    })
+}
 fn object_in<'a>(objects: &'a [Value], reference: &Value) -> Option<&'a Value> {
-    // POOL-014 names the current entry Resource, never the Pool that owns it.
-    if let Some(entry) = reference.get("entry") {
-        let pool = object_in(objects, &json!({"kind":"Pool","name":reference["name"]}))?;
-        return objects.iter().find(|o| {
-            o["kind"] == "Resource"
-                && o["state"] != "retired"
-                && o["nested"]["parent"] == pool["id"]
-                && o["nested"]["slot"] == "entries"
-                && o["nested"]["name"] == *entry
-        });
+    if !reference_fields(reference) {
+        return None;
     }
     objects.iter().find(|o| {
         o["id"] == *id(reference)
@@ -277,19 +277,6 @@ impl<'a> PublicationView<'a> {
             .transpose()
     }
     pub fn object(&self, reference: &Value) -> Result<Option<&Value>> {
-        // ACC-033: retain POOL-014's exact reference lookup before normalization.
-        if let Some(entry) = reference.get("entry") {
-            let Some(pool) = self.object(&json!({"kind":"Pool","name":reference["name"]}))? else {
-                return Ok(None);
-            };
-            return self.find(|o| {
-                o["kind"] == "Resource"
-                    && o["state"] != "retired"
-                    && o["nested"]["parent"] == pool["id"]
-                    && o["nested"]["slot"] == "entries"
-                    && o["nested"]["name"] == *entry
-            });
-        }
         let Some(raw) = object_in(self.objects, reference) else {
             return Ok(None);
         };
@@ -908,6 +895,82 @@ pub(crate) fn evaluate(
     Ok(verdict)
 }
 
+// SCH-009/010: a default can supply a map whose children are governed by a
+// schema already visited (including a $ref sibling or the other control schema).
+// Filling only adds absent properties. Each further pass must reach a deeper map.
+fn fill_arguments(supplied: &Value, fill: impl Fn(&Value) -> Result<Value>) -> Result<Value> {
+    let mut current = Cow::Borrowed(supplied);
+    for _ in 0..=conduit_loader::MAX_DEPTH {
+        let next = fill(&current)?;
+        if next == *current {
+            return Ok(next);
+        }
+        current = Cow::Owned(next);
+    }
+    Err("SUB-011: default expansion exceeds DL10 nesting limit".into())
+}
+
+pub(crate) struct CompletedArguments<'a> {
+    pub(crate) arguments: Value,
+    schema: Value,
+    template_scope: &'a str,
+    narrowings: Vec<(&'a str, &'a Value, &'a Value)>,
+}
+
+// OPS-026/037: shutdown must recognize the same arguments that access
+// validates and sends to the invocation digest, without deciding access here.
+pub(crate) fn complete_arguments<'a>(
+    env: &schemas::Environment,
+    scope: &str,
+    spec: &Value,
+    target: &'a Value,
+    op: &str,
+    supplied: &'a Value,
+    context: &Context,
+) -> Result<CompletedArguments<'a>> {
+    let schema = spec
+        .get("inputSchema")
+        .cloned()
+        .unwrap_or(json!({"type":"object"}));
+    let control = crate::revisions::is_control(spec);
+    // TPL-011: retain the same supplied inputs and held roots for defaulting
+    // and LIF-031. Publication wraps them in allOf for validation only.
+    let template_scope = target["template_scope"]
+        .as_str()
+        .or_else(|| target["contract_scope"].as_str())
+        .ok_or("missing target contract scope")?;
+    let narrowings: Vec<_> = target["controls"][op]["inputs"]
+        .as_object()
+        .filter(|_| control)
+        .into_iter()
+        .flatten()
+        .filter_map(|(name, input)| Some((name.as_str(), &input["schema"], supplied.get(name)?)))
+        .collect();
+    let arguments = fill_arguments(supplied, |current| {
+        if !control {
+            return env.fill(scope, &schema, current, true, &context.core_package);
+        }
+        // OPS-026: leave omitted settings alone, even if they have defaults.
+        let mut filled = env.fill_control_inputs(scope, &schema, current, &context.core_package)?;
+        for &(name, narrowing, _) in &narrowings {
+            filled[name] = env.fill(
+                template_scope,
+                narrowing,
+                &filled[name],
+                false,
+                &context.core_package,
+            )?;
+        }
+        Ok(filled)
+    })?;
+    Ok(CompletedArguments {
+        arguments,
+        schema,
+        template_scope,
+        narrowings,
+    })
+}
+
 #[allow(clippy::too_many_arguments)]
 fn evaluate_path(
     state: &State,
@@ -950,8 +1013,7 @@ fn evaluate_path(
         return Ok(Verdict::reason("refused", "ACC-032"));
     }
     let registration = op == context.qualified("register.v1");
-    // ACC-057 runs before owner authority and validity. A stored entry's
-    // template can change between its original registration and replacement.
+    // ACC-057 precedes owner authority and validity.
     if object["id"] != root["id"] || request.serving.is_some() {
         if registration {
             let documents = request.arguments["documents"]
@@ -977,17 +1039,11 @@ fn evaluate_path(
         {
             return Ok(Verdict::reason("refused", "ACC-057"));
         }
-        if op == context.qualified("register-replacement.v1") {
-            if values(&request.arguments, "documents")
+        if op == context.qualified("register-replacement.v1")
+            && values(&request.arguments, "documents")
                 .any(|d| d["kind"] == "Agent" && d.get("from").is_some())
-            {
-                return Ok(Verdict::reason("refused", "ACC-057"));
-            }
-            if crate::registration::restricted_replacement(state, &request.arguments, context) {
-                let mut verdict = Verdict::reason("refused", "ACC-057");
-                verdict.registration_location = Some("/nested".into());
-                return Ok(verdict);
-            }
+        {
+            return Ok(Verdict::reason("refused", "ACC-057"));
         }
     }
     if op == context.qualified("install.v1")
@@ -1031,6 +1087,8 @@ fn evaluate_path(
         return Ok(Verdict::reason("refused", "LGN-004"));
     }
     let (route, named) = routing(state, view, path, op, &request.arguments, context)?;
+    let pool_replacement = op == context.qualified("register-replacement.v1")
+        && named.is_some_and(|o| o["kind"] == "Pool");
     if route.is_none_or(|r| r["id"] != path["target"]) {
         return Ok(Verdict::reason("refused", "ACC-033"));
     }
@@ -1064,13 +1122,9 @@ fn evaluate_path(
         }
         // ACC-056 group 4: check all Pool owners before any placement.
         for reference in crate::registration::placement_references(
-            state,
             request.arguments["documents"]
                 .as_array()
                 .map_or(&[][..], Vec::as_slice),
-            request.arguments.get("manifest"),
-            &state.preinstalled_snapshots,
-            context,
         ) {
             if let Some(machine) = view.fixed(reference, "Machine")?
                 && machine_object(machine)
@@ -1082,12 +1136,6 @@ fn evaluate_path(
                 return Ok(verdict);
             }
         }
-    }
-    if op == context.qualified("register-replacement.v1")
-        && let Some(pool) = named.filter(|p| p["kind"] == "Pool" && p["state"] != "retired")
-        && !view.current_path(&object["id"], pool, op)?
-    {
-        return Ok(Verdict::reason("refused", "ACC-033"));
     }
     let opening = op == context.qualified("open.v1");
     let closing = op == context.qualified("close.v1");
@@ -1320,21 +1368,20 @@ fn evaluate_path(
             }
         }
     }
-    let schema = contract["spec"]
-        .get("inputSchema")
-        .cloned()
-        .unwrap_or(json!({"type":"object"}));
-    let args = if contract["spec"].get("changes").is_some() {
-        env.fill_control_inputs(&scope, &schema, &request.arguments, &context.core_package)?
-    } else {
-        env.fill(
-            &scope,
-            &schema,
-            &request.arguments,
-            true,
-            &context.core_package,
-        )?
-    };
+    let CompletedArguments {
+        arguments: args,
+        schema,
+        template_scope,
+        narrowings,
+    } = complete_arguments(
+        &env,
+        &scope,
+        &contract["spec"],
+        target,
+        op,
+        &request.arguments,
+        context,
+    )?;
     let validator = schemas::standalone_validator(&publication["tool"]["inputSchema"], &args)?;
     if !validator.is_valid(&args) {
         // SCT-001 and SUB-005 distinguish a sectioned document on the framed-only wire.
@@ -1366,19 +1413,28 @@ fn evaluate_path(
     }
     // LIF-031 applies to the caller's reference input. Authored references inside
     // registration documents are checked separately under OBJ-009.
-    if request.serving.is_none()
-        && schema["properties"].as_object().is_some_and(|properties| {
-            properties.iter().any(|(key, input)| {
-                let value = &request.arguments[key];
-                value.get("id").is_some()
-                    && (input["$ref"] == context.qualified("machine-reference.v1")
-                        || (value["kind"] == "Machine"
-                            && (input["$ref"] == context.qualified("reference.v1")
-                                || input["$ref"] == context.qualified("target-reference.v1"))))
-            })
-        })
-    {
-        return Ok(Verdict::reason("invalid", "LIF-031"));
+    if request.serving.is_none() && !registration && op != context.qualified("replace.v1") {
+        let has_id = |scope: &str, schema: &Value, supplied: &Value, filled: &Value| {
+            crate::registration::request_has_id(
+                &env,
+                scope,
+                schema,
+                supplied,
+                filled,
+                &context.core_package,
+            )
+        };
+        if has_id(&scope, &schema, &request.arguments, &args)? {
+            return Ok(Verdict::reason("invalid", "LIF-031"));
+        }
+        for (name, narrowing, supplied) in narrowings {
+            if has_id(template_scope, narrowing, supplied, &args[name])? {
+                return Ok(Verdict::reason("invalid", "LIF-031"));
+            }
+        }
+    }
+    if pool_replacement {
+        return Ok(Verdict::reason("invalid", "LIF-009"));
     }
     if [
         "inspect.v1",

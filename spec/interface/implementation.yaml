@@ -470,9 +470,8 @@
     sent. The list is empty when no filter applies.
   observable: >-
     Each filter on the Conduit named in `io.github.shrav-k.conduit/conduit`, and each filter
-    carried from the invocation that an onward request or a hook serves, appears as one item. A
-    requirement of the core package, `bound.v1` or `shared-host.v1`, does not appear: the controller
-    applies it itself. An argument that is a reference is sent in the resolved form of OBJ-009,
+    carried from the invocation that an onward request or a hook serves, appears as one item.
+    The list omits `bound.v1`. A reference is sent in the resolved form of OBJ-009,
     and the `arguments` of an item are the arguments as they are stored, with the defaults that
     CON-033 and SCH-009 fill in. The implementation that the target has selected for the
     operation is sent every filter: CON-022 has it state each one in `supports`, matched by the
@@ -1328,9 +1327,9 @@
     operations on an Instance (INST-001, INST-002, INST-008), are made within the invocation of
     the setup or the retirement that they serve, and count in the part they serve (OPS-022);
     the stop that a request to unregister asks for once more is made within that request's
-    invocation (LIF-036). `place.v1` and `fetch-package.v1` are made while the controller
-    decides a request to register or to install, before it is dispatched, so they carry its
-    `caller` and no `invocation`. A call that the controller makes of its own accord, such as
+    invocation (LIF-036). The controller calls `fetch-package.v1` while deciding a request
+    to install, before dispatch. The call carries its `caller` and no `invocation`.
+    A call that the controller makes of its own accord, such as
     `list-machines.v1` to learn the Machines or `inspect-instance.v1` to learn an Instance's
     state, is made for no request and carries neither. `_meta`'s `object` names the provider,
     and the input `object` of an operation on an Instance names the Instance's object, which
@@ -1340,6 +1339,6 @@
     provider's result of `server/discover` does not list the extension at `v0`, the call is not
     dispatched, and its record names the missing extension: the part of a setup or a retirement
     that needed it reports unavailable (INST-001, INST-002), and so does a request to install
-    (PKG-024) or one that needed `place.v1` (PRV-015); a call that the controller would make of
+    (PKG-024). A call that the controller would make of
     its own accord is not made, and counts as a report not received (DL5, PRV-009). The read of
     a secret is a request, not a provider call (SEC-011).

@@ -21,7 +21,6 @@ pub(super) fn placed(
     object: &Value,
     held: &Held,
     refs: &References<'_>,
-    entry_pool: Option<&Value>,
     trusted: bool,
 ) -> Checked<Option<Value>> {
     if !matches!(object["kind"].as_str(), Some("Agent" | "Resource")) {
@@ -51,7 +50,7 @@ pub(super) fn placed(
         return Ok(None);
     };
     let resolved = refs
-        .resolve(written, Some("Machine"), entry_pool, !trusted)
+        .resolve(written, Some("Machine"), !trusted)
         .map_err(|failure| {
             if authored_fault(&failure, written) {
                 return reference_fault(failure, "machine");
@@ -201,7 +200,7 @@ pub(super) fn declared(
         f
     };
     let host = refs
-        .resolve(&written, Some("Machine"), None, !trusted)
+        .resolve(&written, Some("Machine"), !trusted)
         .map_err(|failure| {
             if authored_fault(&failure, &written) {
                 return reference_fault(failure, "host");
@@ -248,7 +247,7 @@ pub(super) fn declared(
         let Some(next) = current.get("host") else {
             break;
         };
-        let Ok(resolved) = refs.resolve(next, Some("Machine"), None, false) else {
+        let Ok(resolved) = refs.resolve(next, Some("Machine"), false) else {
             break;
         };
         let Some(next) = refs.objects.iter().find(|m| m["id"] == resolved["id"]) else {
@@ -334,7 +333,6 @@ pub(crate) fn check_documents(
         objects: &all,
         core: &context.core_package,
         unresolved: None,
-        template_entries: None,
         collected: None,
     };
     let mut faults = vec![];
@@ -352,13 +350,13 @@ pub(crate) fn check_documents(
                 };
             if ty["spec"]["machine"].is_object()
                 && let Some(written) = object.get("machine")
-                && let Err(failure) = refs.resolve(written, Some("Machine"), None, true)
+                && let Err(failure) = refs.resolve(written, Some("Machine"), true)
                 && failure.rule == "OBJ-009"
                 && !authored_fault(&failure, written)
             {
                 continue;
             }
-            placed(state, &object, &held, &refs, None, false).err()
+            placed(state, &object, &held, &refs, false).err()
         };
         let Some(failure) = failure else { continue };
         if let Some(cycle) = failure.properties.as_ref().and_then(|p| p.get("cycle"))

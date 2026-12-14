@@ -1,4 +1,4 @@
-# An object document of each family, and declared Conduits and Pool entries.
+# An object document of each family and declared Conduits.
 # JSON Schema 2020-12, within spec/schema-profile.md.
 #
 # Promises encoded:
@@ -14,8 +14,6 @@
 #   template-reference.v1  TPL-125 (the four forms of `from`, which is not a selection),
 #                          TPL-102, OBJ-006, NAM-002, NAM-003, NAM-022, FST-005
 #   declared-conduit.v1    OBJ-014 (no `consumer`), OBJ-015
-#   pool-entry.v1          OBJ-014 (no `owner` and no `runtime`), MCH-002,
-#                          POOL-012, OBJ-015
 #   value-entries.v1       TPL-103, OBJ-009 (input names mapped to `{kind: Resource, name}`;
 #                          the controller checks the input and resolves the value Resource)
 #
@@ -41,10 +39,9 @@
 # that a reference resolves (OBJ-009), and to an object of an accepted kind (CON-027); that
 # `runtime` names a runtime provider (PRV-006), and that an object names a Machine where
 # required by its Type (MCH-001, MCH-004, MCH-008); that the
-# target offers the capability (CON-021); the shared-host requirement and filters (PLC-013,
-# CON-022); that a Conduit whose template applies the bound of a right to open has `access`
-# as its target (CON-028); retired ends (CON-025); tool names (IFC-014); and that `{entry: name}`
-# is written only in an entry of a Pool template, and is rejected anywhere else (POOL-005).
+# target offers the capability (CON-021); filters (CON-022); that a Conduit whose template
+# applies the bound of a right to open has `access` as its target (CON-028); retired ends
+# (CON-025); and tool names (IFC-014).
 # Standing: draft specification; see spec/README.md for status and coverage.
 #
 # This file carries no change narrative; the reasons are in the records listed in spec/README.md, 'Where the reasons are'.
@@ -241,7 +238,7 @@ kind: Schema
 metadata:
   name: template-reference.v1
   description: >-
-    The value of `from`: the template an object or a declared Conduit or Pool entry is made
+    The value of `from`: the template an object or a declared Conduit is made
     from. It has four forms. The name alone, or `{kind, name}`, names a template that exists. A
     qualified reference names a template that a package exports. `#` and a name names, in a
     document of a package, a template of the same package: a bare name is never looked up in a
@@ -295,29 +292,9 @@ spec:
 apiVersion: github.com/shrav-k/conduit/v0
 kind: Schema
 metadata:
-  name: pool-entry.v1
-  description: >-
-    One member of the `entries` of a Pool template: a Resource made from its
-    template. Its owner is the Pool. It may name its Machine under MCH-002's entry exception.
-    An input of the Pool's template may supply its Machine or its runtime provider.
-    An `arguments` map that is left out is present and empty.
-spec:
-  type: object
-  properties:
-    from: {$ref: github.com/shrav-k/conduit/core#template-reference.v1}
-    arguments: {type: object}
-    values: {$ref: github.com/shrav-k/conduit/core#value-entries.v1}
-    optional: {type: boolean}
-    machine: {$ref: github.com/shrav-k/conduit/core#machine-reference.v1}
-  required: [from]
-  additionalProperties: false
----
-apiVersion: github.com/shrav-k/conduit/v0
-kind: Schema
-metadata:
   name: value-entries.v1
   description: >-
-    The `values` of an object document or a declared Conduit or Pool entry, keyed by the input
+    The `values` of an object document or a declared Conduit, keyed by the input
     to supply. Each entry names a value Resource (TPL-103, OBJ-009).
 spec:
   type: object

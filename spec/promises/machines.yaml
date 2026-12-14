@@ -8,8 +8,7 @@
 # process (INST-007).
 # Open issue: admission and a Machine's facts are V-13b's; loss and retirement beyond MCH-006,
 # V-13c's; Instances, V-16a's; the machine role, V-16b's; joins, the network stage's. PLC-012
-# is V-14's; PLC-013 and PLC-024 are V-13r's. V-13r removes MCH-002's entry exception when
-# it removes Pool entries.
+# is V-14's.
 # This file carries no change narrative; the reasons are in the records listed in
 # spec/README.md, 'Where the reasons are'.
 
@@ -36,11 +35,9 @@
     A template is registered that writes `machine:`, or that declares an input whose `default`
     would supply an object's `machine:`.
   then: >-
-    The template is rejected. Only an object names its Machine, except that, until Pool entries
-    are removed, a Pool template's entry may name the Machine of the Resource it makes.
+    The template is rejected. Only an object names its Machine.
   observable: >-
     Resolving returns a diagnostic naming the template and the place.
-    An input `default` for an entry's `machine` is still rejected.
 
 - id: MCH-003
   layer: language

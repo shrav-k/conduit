@@ -554,23 +554,24 @@ fn registration_preserves_authored_machine_reference_faults() {
 }
 
 #[test]
-fn entry_placement_refusal_precedes_bad_arguments_without_mutation() {
+fn resource_placement_refusal_precedes_bad_arguments_without_mutation() {
     let c = context();
     let mut state = start(&c).state;
-    state.objects[8]["open"] = json!(false);
+    state
+        .objects
+        .iter_mut()
+        .find(|o| o["kind"] == "Conduit" && o["local_name"] == "local")
+        .unwrap()["open"] = json!(false);
     for supplied in [false, true] {
         let mut docs = placed_project();
         docs.truncate(2);
-        let mut spec = json!({"type":c.qualified("pool.v1"),
-            "entries":{"seat":{"from":"#resource","arguments":{"bogus":true}}}});
-        let mut pool = doc("Pool", "team", json!({"from":"#team-t"}));
-        if supplied {
-            spec["inputs"] = json!({"where":{"schema":{"$ref":c.qualified("machine-reference.v1")},"to":["/entries/seat/machine"]}});
-            pool["arguments"] = json!({"where":"local"});
+        let machine = if supplied {
+            json!({"kind":"Machine","name":"local"})
         } else {
-            spec["entries"]["seat"]["machine"] = json!("local");
-        }
-        docs.extend([doc("Pool", "team-t", json!({"spec":spec})), pool]);
+            json!("local")
+        };
+        docs.extend([doc("Pool","team",json!({"from":c.qualified("pool")})),
+          doc("Resource","seat",json!({"from":"#resource","owner":"team","machine":machine,"arguments":{"bogus":true}}))]);
         let result = register(&state, &c, docs);
         rule(&result, "refused", "CON-036");
         assert_eq!(result.state.objects, state.objects);

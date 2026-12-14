@@ -329,7 +329,8 @@ V-12r merged (#687). V-28c merged (#689). V-06 merged (#690).
 V-20a merged (#691) with support for the tested stable Codex 0.177.x range.
 V-13 merged (#692). V-25 merged (#693).
 V-16b merged (#695).
-V-21 (items 203 and 205) and V-13r Part 1 (item 208) are in progress.
+V-13r Part 1 (item 208) merged (#696).
+V-21 (items 203 and 205) is in progress.
 The brief for V-22a is written. Every other order is not started.
 
 ### Before the switch
@@ -368,7 +369,7 @@ Rows marked **beside** are not switch inputs. Rows marked **may slip** may land 
 | V-13 | Machines I, Part A: registration, `host:`, placement naming a Machine, root's default Conduit to each Machine, first start from `conduitd.yaml` | Codex | XL (about 2.6) | V-12, V-05, V-11 | merged (#692) |
 | V-13b | Machines II, Part A covers Machine reports and readiness, the "Conduit's alone" mark and Machines in `list` and `inspect` (item 207) | Codex | L to XL (about 1.9 with a rebase) [estimate] | V-13, V-16b | not started |
 | V-13d | Machines II, Part B makes admission a pending action and adds admit and refuse, the Machine branch of the evidence read and neighbor notices (item 207) | Codex | XL [estimate] | V-13b, V-08b and V-18a [default]. Waits for the owner's Interface answers and decisions on admission scope (Q1), when to ask or notify again (Q3) and who can see reported facts (Q4) | not started |
-| V-13r | Machines I, Part B. Part 1 deletes the Pool-entry code and schemas, PLC-013 with `shared-host.v1`, PLC-024, ENR-010 and PRV-015 with `place.v1` (item 207). **May slip** past the switch. Due before v0 | Codex | L | V-13, after V-25 | in progress |
+| V-13r | Machines I, Part B. Part 1 deletes the Pool-entry code and schemas, PLC-013 with `shared-host.v1`, PLC-024, ENR-010 and PRV-015 with `place.v1` (item 207). **May slip** past the switch. Due before v0 | Codex | L | V-13, after V-25 | merged (#696) |
 | V-13rc | Machines I, Part B. Part 2 moves the commit that creates the store into first start (item 207). **May slip** past the switch. Due before v0 | Codex | M to L [estimate] | V-13r, V-16b | not started |
 | V-13s | The Resource `store` of the Pool `core`, made at first start: inspectable, reachable by Conduits like any Resource, its size reported | Codex | XL (about 3.0 with a rebase, item 207) [estimate] | V-13, V-16b | not started |
 | V-14 | Conduits with `protocol:`: operations per protocol; `when:` checked at registration; leases handed to the machine role | Codex | L | V-13, V-06, V-16b | not started |

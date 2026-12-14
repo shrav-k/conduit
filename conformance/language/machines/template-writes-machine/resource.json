@@ -1,0 +1,10 @@
+{
+  "apiVersion": "github.com/shrav-k/conduit/v0",
+  "kind": "Resource",
+  "metadata": {
+    "name": "seat"
+  },
+  "from": "resource",
+  "owner": "lab-pool",
+  "machine": "lab-guest"
+}

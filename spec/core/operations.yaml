@@ -119,7 +119,7 @@ metadata:
     root defaults required by FLEET-005 and CON-036. Authorized against `management`; registering a Resource
     into a Pool that already exists also needs an open Conduit to that Pool that lists this
     operation. `objects` lists every template and object the request added, nested objects among
-    them, and says of each nested object which declared Conduit or Pool entry made it. Each item
+    them, and says of each nested object which declared Conduit made it. Each item
     also gives `revision`, the revision of that object as the request leaves it, the one
     `inspect.v1` then shows for it (REV-001), for a template, an object, a nested object and a
     default Conduit of FLEET-005 or CON-036 alike. A repeat that OPS-009 answers changes nothing and gives
@@ -543,19 +543,16 @@ metadata:
   description: >-
     Set up an object. One invocation of this operation is the setup of the object it names. The
     controller implements it, in parts, each begun only once every part before it that is not
-    marked optional has succeeded: it opens the object's declared Conduits, or for a Pool sets
-    up the Resources of its entries; then it asks the object's runtime provider for its run,
+    marked optional has succeeded. It opens the object's declared Conduits, then asks
+    the object's runtime provider for its run,
     where an item that is run is selected for it and its runtime provider reports the run
     `stopped`, reading first each secret that the item binds; then it dispatches the object's
-    setup hook, where its template selects one. A part that opens a declared Conduit or sets up
-    the Resource of an entry is authorized exactly as this request was, by the Conduits of the
-    object that sent it, which for an onward request is the sending object and not the caller it
-    serves. A further setup leaves an open Conduit, a ready Resource and a running run as they
-    are, and dispatches the hook again only as its idempotency key allows. A setup that succeeds
-    gives in `objects` each nested object, not retired, of the declared Conduits or Pool entries
-    its first part covers: the declared Conduits of the object or, for a Pool, the Resource of
-    each entry and that Resource's declared Conduits; the list is empty where there are none, as
-    for a Fleet. Each item names the object as `object.v1` does, `nested` among it, with its
+    setup hook, where its template selects one. Opening a declared Conduit uses the sending
+    object's authority, including for an onward request. A further setup leaves an open
+    Conduit and a running run as they are, and dispatches the hook again only as its
+    idempotency key allows. A successful setup lists in `objects` the declared Conduits
+    that are not retired. The list is empty where there are none.
+    Each item names the object as `object.v1` does, including `nested`, with its
     `state`, ready or registered, and its `revision`, as the request leaves them, the ones
     `inspect.v1` then shows (CON-004, REV-012). A setup that does not succeed gives no
     items (IFC-025). A repeat that OPS-009 answers gives the items as the invocation it repeats
@@ -604,7 +601,7 @@ spec:
     required:
     - objects
   effect: >-
-    Runs the setup of the object: opens its declared Conduits or sets up its entries' Resources,
+    Runs the setup of the object: opens its declared Conduits,
     asks for its run, and dispatches its setup hook. When it succeeds
     the object's state is ready.
 ---
@@ -708,30 +705,23 @@ kind: Operation
 metadata:
   name: register-replacement.v1
   description: >-
-    Ask for a new object for a declared Conduit or Pool entry whose object is retired or has
-    been removed: a declared Conduit, or the Resource of a Pool's entry. The request names, in
-    `object`, the object that holds the declared Conduit or Pool entry, the consumer of the
-    declared Conduit or the Pool, and, in `nested`, the name of the declared Conduit or of the
-    entry. The new object has a new ID, a newly generated name and the state registered, and a
+    Ask for a new declared Conduit whose object is retired or has been removed.
+    `object` names its consumer and `nested` names the declaration.
+    The new object has a new ID, a newly generated name and the state registered, and a
     retired object keeps its own name until it is removed; nothing is set up or opened. It is
     made from the template that the `from` of the nested declaration names, as that template
     stands when the request is made: where that template no longer exists, the request reports
-    invalid. A request for a declared Conduit or Pool entry whose object is not retired is not
+    invalid. A request for a declared Conduit whose object is not retired is not
     dispatched and reports conflict. A request whose `nested` names no nested declaration that
     the object holds, or whose `object` is a first-start object, is not dispatched and reports
-    invalid. Authorized as registering the new object would be, with this operation in the place
-    of `register.v1`: against `management`, and for the Resource of a Pool's entry also by an
-    open Conduit to that Pool that lists this operation. The request is a registration, so one
-    that is rejected still carries `diagnostics`. `object` gives, beside the new object's kind,
+    invalid. A Pool holds no such declaration. The request requires an open Conduit to
+    `management` listing this operation. A rejected request still carries `diagnostics`.
+    `object` gives, beside the new object's kind,
     name and ID, its `revision`, the one `inspect.v1` then shows for it (REV-001), as an item of
     the `objects` of `register.v1` does. A request for a new object that a rule on making an
     object does not make reports invalid, as the registration of a document that the rule
-    rejects does: one for a declared Conduit whose target is retired, for example, for a new
-    Resource whose `runtime` names a retired runtime provider, or for one that names a
-    retired Machine.
-
-    Only root on its own behalf may submit an Agent, Machine or value Resource, or register a
-    root-consumed Conduit (ACC-057, ACC-054). No Conduit that lists an operation reserved to
+    rejects does, including where the target is retired. Only root on its own behalf
+    may register a root-consumed Conduit (ACC-054). No Conduit that lists an operation reserved to
     root is registered for another consumer (ACC-032). Replacement lifts no tombstone: a
     matching tombstone reports conflict under LIF-041.
 spec:
@@ -839,9 +829,8 @@ metadata:
   description: >-
     Retire a Machine and every object placed on it, without their shutdown being confirmed. A
     Machine that a request has already retired is declared lost in the same way, and a request for
-    a Machine that was already declared lost changes nothing and succeeds. The controller declares a
-    Machine lost in the same way, with no request, when the machine provider reports its machine
-    gone. If its machine is still reported other than gone, root gets a machine-removal
+    a Machine that was already declared lost changes nothing and succeeds.
+    If the Machine is still reported other than gone, root gets a machine-removal
     question (ENR-012). This operation removes nothing at the provider. Only the root Interface
     may ask, through `management`.
 spec:
@@ -999,7 +988,7 @@ metadata:
     An object's own work at setup, such as making the directory it is to serve. The controller
     dispatches it within each setup of an object whose template selects an implementation for
     it, in its `implementation` map or by the default of a type that lists it under `requires`,
-    as the last part of the setup, once the declared Conduits are open, or the entries set up,
+    as the last part of the setup, once the declared Conduits are open
     and the run asked for. A type's default for a hook that the
     type does not require is not used. It is dispatched to the object's own implementation,
     through no Conduit, for the caller of the setup, with an idempotency key scoped to the
@@ -1315,7 +1304,7 @@ spec:
       url: {type: string, format: uri}
     required: [state]
 
-# --- The operations of the machine provider.
+# --- The operation of the machine provider.
 ---
 apiVersion: github.com/shrav-k/conduit/v0
 kind: Operation
@@ -1345,30 +1334,6 @@ spec:
             state: {enum: [reachable, unreachable, gone]}
           required: [hostname, labels, state]
     required: [machines]
----
-apiVersion: github.com/shrav-k/conduit/v0
-kind: Operation
-metadata:
-  name: place.v1
-  description: >-
-    Choose the machine on which an object is placed: one that the provider reports reachable
-    and whose labels match `nodeSelector`. For an object that runs on the controller's runner,
-    the selector holds the hostname of the Machine the controller runs on. `hostname` names the
-    machine, and is absent where the provider places the object on none. The controller invokes
-    it by a provider call, while it decides a request that would make the object, and
-    no Conduit lists it.
-spec:
-  inputSchema:
-    type: object
-    properties:
-      object: {$ref: github.com/shrav-k/conduit/core#id.v1}
-      nodeSelector: {$ref: github.com/shrav-k/conduit/core#labels.v1}
-    required: [object, nodeSelector]
-  outputSchema:
-    type: object
-    properties:
-      hostname: {type: string, minLength: 1, maxLength: 63}
-
 # --- The operation of a package-source provider.
 ---
 apiVersion: github.com/shrav-k/conduit/v0

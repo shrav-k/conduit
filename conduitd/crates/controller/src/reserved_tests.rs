@@ -5,6 +5,17 @@ const CASE: &str =
     include_str!("../tests/fixtures/cases/conventions/access/reserved-package-operation/case.yaml");
 const ADDRESS: &str = "example.org/conformance/reserved-operation";
 
+fn initial_project() -> packages::Project {
+    crate::login_resource_tests::project(
+        include_str!(
+            "../tests/fixtures/cases/conventions/access/reserved-package-operation/initial-manifest.json"
+        ),
+        include_str!(
+            "../tests/fixtures/cases/conventions/access/reserved-package-operation/initial-documents.json"
+        ),
+    )
+}
+
 fn fixture() -> (State, Context) {
     let c = crate::login_resource_tests::context();
     let case: Value = serde_json::from_str(CASE).unwrap();
@@ -14,14 +25,7 @@ fn fixture() -> (State, Context) {
         &c,
     )
     .unwrap();
-    let mut project = crate::login_resource_tests::project(
-        include_str!(
-            "../tests/fixtures/cases/conventions/access/reserved-package-operation/initial-manifest.json"
-        ),
-        include_str!(
-            "../tests/fixtures/cases/conventions/access/reserved-package-operation/initial-documents.json"
-        ),
-    );
+    let mut project = initial_project();
     let api = project.documents[0]["apiVersion"].clone();
     project.documents.extend([
         json!({"apiVersion":api,"kind":"Operation","metadata":{"name":"purge.v1"},"spec":{"inputSchema":{"type":"object"}}}),
@@ -140,8 +144,274 @@ fn refused(s: &State, t: &Transition, location: Option<&str>) {
     );
 }
 
+// Exercise the published operation and the controller's held schemas together.
+fn status_fixture(change: impl FnOnce(&mut Vec<Value>, &Context)) -> (State, Context) {
+    let c = crate::login_resource_tests::context();
+    let case: Value = serde_json::from_str(CASE).unwrap();
+    let started = step(
+        &State::default(),
+        serde_json::from_value(case["steps"][0]["input"].clone()).unwrap(),
+        &c,
+    )
+    .unwrap();
+    let mut project = initial_project();
+    change(&mut project.documents, &c);
+    let registered = root_call(
+        &started.state,
+        &c,
+        120,
+        "management.register.v1",
+        json!({"manifest":project.manifest,"documents":project.documents}),
+    );
+    assert_eq!(
+        registered.reply["isError"],
+        false,
+        "{}",
+        diagnostic(&registered)
+    );
+    let opened = root_call(
+        &registered.state,
+        &c,
+        121,
+        "access.open.v1",
+        json!({"conduit":"root-repo"}),
+    );
+    assert_eq!(opened.reply["isError"], false, "{}", diagnostic(&opened));
+    let mut state = opened.state;
+    state
+        .objects
+        .iter_mut()
+        .find(|o| o["kind"] == "Resource" && o["name"] == "repo")
+        .unwrap()["state"] = json!("ready");
+    (state, c)
+}
+
+fn status_spec<'a>(docs: &'a mut [Value], name: &str) -> &'a mut Value {
+    &mut docs
+        .iter_mut()
+        .find(|d| d["metadata"]["name"] == name)
+        .unwrap()["spec"]
+}
+
+fn dispatched_arguments(t: &Transition) -> &Value {
+    assert_eq!(t.reply["pending"], true, "{}", diagnostic(t));
+    assert!(
+        t.records
+            .iter()
+            .any(|r| r["type"] == "invocation-dispatched")
+    );
+    assert_eq!(t.external_intents.len(), 1);
+    &t.state.invocations.last().unwrap()["arguments"]
+}
+
+fn invalid_before_dispatch(s: &State, t: &Transition, rule: &str) {
+    assert_eq!(diagnostic(t)["ruleId"], rule);
+    assert_eq!(
+        t.reply["_meta"]["io.github.shrav-k.conduit/reason"],
+        "invalid"
+    );
+    assert!(
+        !t.records
+            .iter()
+            .any(|r| r["type"] == "invocation-dispatched")
+    );
+    assert!(t.external_intents.is_empty());
+    assert!(s.objects == t.state.objects);
+    assert_eq!(s.invocations, t.state.invocations);
+}
+
 #[test]
-fn reserved_sibling_entry_refused_before_duplicate_documents() {
+fn caller_supplied_reference_under_defaulted_branch() {
+    let (s, c) = status_fixture(|docs, c| {
+        status_spec(docs, "status.v1")["inputSchema"] = json!({"type":"object","properties":{
+            "options":{"type":"object","properties":{
+                "mode":{"type":"string","default":"read"},"peer":{}
+            },"anyOf":[{"required":["mode"],"properties":{
+                "peer":{"$ref":c.qualified("resource-reference.v1")}
+            }}]}
+        }});
+    });
+    let status = |options: Value| {
+        root_call(
+            &s,
+            &c,
+            122,
+            "root-repo.status.v1",
+            json!({"options":options}),
+        )
+    };
+    let named = status(json!({"peer":{"kind":"Resource","name":"repo"}}));
+    assert_eq!(dispatched_arguments(&named)["options"]["mode"], "read");
+    let resolved = json!({"kind":"Resource","id":subject(&s,"Resource","repo")["id"]});
+    for options in [
+        json!({"peer":resolved,"mode":"read"}),
+        json!({"peer":resolved}),
+    ] {
+        invalid_before_dispatch(&s, &status(options), "LIF-031");
+    }
+}
+
+#[test]
+fn operation_defaults_reach_maps_supplied_by_a_ref_sibling() {
+    let (s, c) = status_fixture(|docs, c| {
+        status_spec(docs, "status.v1")["inputSchema"] = json!({
+            "type":"object",
+            "$defs":{"defaults":{"properties":{"options":{"type":"object","default":{}}}}},
+            "properties":{"peer":{
+                "$ref":"#/$defs/defaults",
+                "properties":{"options":{"properties":{"mode":{"default":"read"}}}},
+                "if":{"required":["options"],"properties":{"options":{
+                    "required":["mode"],"properties":{"mode":{"const":"read"}}
+                }}},
+                "then":{"properties":{"target":{"$ref":c.qualified("resource-reference.v1")}}}
+            }}
+        });
+    });
+    let status = |peer: Value| root_call(&s, &c, 122, "root-repo.status.v1", json!({"peer":peer}));
+    let resolved = json!({"kind":"Resource","id":subject(&s,"Resource","repo")["id"]});
+    let named = status(json!({"target":{"kind":"Resource","name":"repo"}}));
+    assert_eq!(
+        dispatched_arguments(&named)["peer"]["options"]["mode"],
+        "read"
+    );
+    invalid_before_dispatch(&s, &status(json!({"target":resolved})), "LIF-031");
+    let raw = json!({"options":{"mode":"raw"},"target":resolved});
+    assert_eq!(dispatched_arguments(&status(raw.clone()))["peer"], raw);
+}
+
+pub(super) fn control_fixture(operation: Value, narrowing: Value) -> (State, Context) {
+    status_fixture(|docs, c| {
+        *status_spec(docs, "status.v1") = json!({
+            "inputSchema":{"type":"object","properties":{
+                "revision":{"$ref":c.qualified("revision.v1")},"peer":operation
+            },"required":["revision"],"additionalProperties":false},
+            "changes":{"peer":"/peer"},"effect":"Sets the peer."
+        });
+        let ty = status_spec(docs, "repo.v1");
+        ty["controls"] = json!(["#status.v1"]);
+        ty["schema"]["properties"] = json!({"peer":{}});
+        status_spec(docs, "repo-template")["controls"] = json!({
+            "#status.v1":{"inputs":{"peer":{"schema":narrowing}}}
+        });
+    })
+}
+
+fn set_peer(s: &State, c: &Context, peer: Value) -> Transition {
+    let repo = subject(s, "Resource", "repo");
+    root_call(
+        s,
+        c,
+        123,
+        "root-repo.status.v1",
+        json!({"peer":peer,"revision":repo["revision"]}),
+    )
+}
+
+#[test]
+fn caller_supplied_reference_in_control_narrowing() {
+    let reference = json!({"$ref":"github.com/shrav-k/conduit/core#resource-reference.v1"});
+    let (s, c) = control_fixture(json!({}), reference);
+    let named = json!({"kind":"Resource","name":"repo"});
+    assert_eq!(
+        dispatched_arguments(&set_peer(&s, &c, named.clone()))["peer"],
+        named
+    );
+    let malformed = set_peer(
+        &s,
+        &c,
+        json!({"kind":"Resource","name":"repo","entry":"other"}),
+    );
+    invalid_before_dispatch(&s, &malformed, "OPS-033");
+    let resolved = json!({"kind":"Resource","id":subject(&s,"Resource","repo")["id"]});
+    invalid_before_dispatch(&s, &set_peer(&s, &c, resolved), "LIF-031");
+}
+
+#[test]
+fn control_defaults_select_the_reference_branch_in_either_schema() {
+    let mut narrowed = json!({"type":"object","properties":{
+        "mode":{"type":"string","default":"read"},"target":{}
+    },"anyOf":[
+        {"not":{"required":["mode"]}},
+        {"required":["mode"],"properties":{
+            "mode":{"const":"read"},
+            "target":{"$ref":"github.com/shrav-k/conduit/core#resource-reference.v1"}
+        }}
+    ]});
+    let together = narrowed.clone();
+    narrowed["properties"]["mode"]
+        .as_object_mut()
+        .unwrap()
+        .remove("default");
+    let defaults =
+        json!({"type":"object","properties":{"mode":{"type":"string","default":"read"}}});
+    for (operation, narrowing) in [
+        (json!({}), together),
+        (defaults.clone(), narrowed.clone()),
+        (narrowed, defaults),
+    ] {
+        let (s, c) = control_fixture(operation, narrowing);
+        let named = json!({"kind":"Resource","name":"repo"});
+        let resolved = json!({"kind":"Resource","id":subject(&s,"Resource","repo")["id"]});
+        for peer in [
+            json!({"mode":"read","target":resolved}),
+            json!({"target":resolved}),
+        ] {
+            invalid_before_dispatch(&s, &set_peer(&s, &c, peer), "LIF-031");
+        }
+        let expected = json!({"mode":"read","target":named});
+        for peer in [expected.clone(), json!({"target":named})] {
+            assert_eq!(
+                dispatched_arguments(&set_peer(&s, &c, peer))["peer"],
+                expected
+            );
+        }
+        // Without the default the absent-mode branch would accept this input.
+        invalid_before_dispatch(&s, &set_peer(&s, &c, json!({"target":false})), "OPS-033");
+    }
+}
+
+#[test]
+fn control_defaults_fill_maps_introduced_by_the_other_schema() {
+    let operation = json!({"type":"object","properties":{
+        "options":{"type":"object","properties":{"mode":{"type":"string","default":"read"}}}
+    }});
+    let narrowing = json!({"type":"object","properties":{
+        "options":{"type":"object","default":{}}
+    }});
+    let (s, c) = control_fixture(operation, narrowing);
+    let t = set_peer(&s, &c, json!({}));
+    assert_eq!(
+        dispatched_arguments(&t)["peer"],
+        json!({"options":{"mode":"read"}})
+    );
+}
+
+#[test]
+fn control_reference_in_either_schema_leaves_ordinary_data_alone() {
+    let reference = json!({"$ref":"github.com/shrav-k/conduit/core#resource-reference.v1"});
+    let ordinary = json!({"type":"object"});
+    for (operation, narrowing, governed) in [
+        (reference.clone(), ordinary.clone(), true),
+        (
+            ordinary.clone(),
+            json!({"$defs":{"ref":reference},"$ref":"#/$defs/ref"}),
+            true,
+        ),
+        (ordinary.clone(), ordinary, false),
+    ] {
+        let (s, c) = control_fixture(operation, narrowing);
+        let peer = json!({"kind":"Resource","id":subject(&s,"Resource","repo")["id"]});
+        let t = set_peer(&s, &c, peer.clone());
+        if governed {
+            invalid_before_dispatch(&s, &t, "LIF-031");
+        } else {
+            assert_eq!(dispatched_arguments(&t)["peer"], peer);
+        }
+    }
+}
+
+#[test]
+fn reserved_declared_conduit_refused_before_duplicate_documents() {
     let (s, c) = fixture();
     let api = c.builtin.as_ref().unwrap().manifest.as_ref().unwrap()["apiVersion"].clone();
     let ty = json!({"apiVersion":api,"kind":"Type","metadata":{"name":"sibling-client.v1"},
@@ -151,17 +421,16 @@ fn reserved_sibling_entry_refused_before_duplicate_documents() {
         "spec":{"type":"#sibling-client.v1","config":{},
             "inputs":{"peer":{"schema":{"$ref":c.qualified("resource-reference.v1")},"to":["/conduits/commit/target"]}},
             "conduits":{"commit":{"from":"repo-commit"}}}});
-    let pool = json!({"apiVersion":api,"kind":"Pool","metadata":{"name":"sibling-pool"},
-        "spec":{"type":c.qualified("pool.v1"),"config":{},"entries":{
-            "repo":{"from":"repo-template","machine":"local"},"client":{"from":"sibling-client","arguments":{"peer":{"entry":"repo"}}}}}});
-    let object = json!({"apiVersion":api,"kind":"Pool","metadata":{"name":"siblings"},"from":"sibling-pool"});
+    let pool = json!({"apiVersion":api,"kind":"Pool","metadata":{"name":"siblings"},"from":c.qualified("pool")});
+    let repo = json!({"apiVersion":api,"kind":"Resource","metadata":{"name":"repository"},"from":"repo-template","owner":"siblings","machine":"local"});
+    let object = json!({"apiVersion":api,"kind":"Resource","metadata":{"name":"client"},"from":"sibling-client","owner":"siblings","arguments":{"peer":{"kind":"Resource","name":"repository"}}});
     let duplicate = json!({"apiVersion":api,"kind":"Interface","metadata":{"name":"unrelated"},"from":c.qualified("interface")});
     let t = root_call(
         &s,
         &c,
         150,
         "management.register.v1",
-        json!({"manifest":manifest,"documents":[ty.clone(),client.clone(),pool.clone(),object.clone(),duplicate.clone(),duplicate.clone()]}),
+        json!({"manifest":manifest,"documents":[ty.clone(),client.clone(),pool.clone(),repo.clone(),object.clone(),duplicate.clone(),duplicate.clone()]}),
     );
     refused(&s, &t, Some("/objects/sibling-client/conduits/commit"));
     client["spec"]["conduits"]["commit"]["from"] = json!("repo-status");
@@ -170,7 +439,7 @@ fn reserved_sibling_entry_refused_before_duplicate_documents() {
         &c,
         151,
         "management.register.v1",
-        json!({"manifest":manifest,"documents":[ty.clone(),client.clone(),pool.clone(),object.clone(),duplicate.clone(),duplicate]}),
+        json!({"manifest":manifest,"documents":[ty.clone(),client.clone(),pool.clone(),repo.clone(),object.clone(),duplicate.clone(),duplicate]}),
     );
     assert_eq!(diagnostic(&t)["ruleId"], "SUB-004");
     let t = root_call(
@@ -178,7 +447,7 @@ fn reserved_sibling_entry_refused_before_duplicate_documents() {
         &c,
         152,
         "management.register.v1",
-        json!({"manifest":manifest,"documents":[ty,client,pool,object]}),
+        json!({"manifest":manifest,"documents":[ty,client,pool,repo,object]}),
     );
     assert_eq!(
         t.reply["_meta"][format!("{}outcome", c.meta_prefix)],
@@ -200,14 +469,7 @@ fn reserved_conduit_refused_at_registration() {
         &c,
     )
     .unwrap();
-    let mut project = crate::login_resource_tests::project(
-        include_str!(
-            "../tests/fixtures/cases/conventions/access/reserved-package-operation/initial-manifest.json"
-        ),
-        include_str!(
-            "../tests/fixtures/cases/conventions/access/reserved-package-operation/initial-documents.json"
-        ),
-    );
+    let mut project = initial_project();
     project.documents.push(reserved.clone());
     let mut request: Request =
         serde_json::from_value(case["steps"][1]["input"]["request"].clone()).unwrap();

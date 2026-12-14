@@ -268,7 +268,7 @@ day for V-38, then scale and round up. Team accounts may shorten that time.
   order's pull request and checked at the reads. A real behavior difference, scope outside the
   order, or direction still stops the builder ("Builders fix mechanical gaps", owner, 2026-12-13).
 
-**State (12-14, through #700).** V-01 merged (#670, `a6bd8f79`); V-28 merged (#672,
+**State (12-14, through #701).** V-01 merged (#670, `a6bd8f79`); V-28 merged (#672,
 `76de9ef7`); V-02 merged (#673, `1de6b9ba`); V-11s-a merged (#671, `42f4c371`); V-11 merged
 (#676, `fdfa9bb4`); V-03a merged (#677, `844714f7`); V-04 merged (#675, `ec4ce76f`);
 V-03t merged (#678, `26ac7344`); V-05 merged (#679, `4a18131c`); V-12 merged (#680, `1696f1b6`);
@@ -279,7 +279,7 @@ V-13 merged (#692). V-25 merged (#693). Plan sync 4 (item 209) merged (#694).
 V-16b (item 212) merged (#695). V-13r Part 1 (item 230) merged (#696).
 V-13b Part A merged (#698). V-13rc merged (#699). V-08i merged (#700).
 V-14 cut A and V-21 are in progress.
-V-21's S7 waits for a Docker window (item 238). V-22a has a written brief.
+V-21's S7 waits for a Docker window (item 238). V-22a merged (#701).
 
 ### Before the switch
 
@@ -362,7 +362,7 @@ inspection per restriction. Only the remaining multi-sender proof goes on to V-1
 | V-20c | The shared wrapper crate in `packages/agent`, as a library [default]. **Beside**; before V-34a | Codex | M | V-20a | not started |
 | V-21 | Images. Worker with plugins and telemetry off [default], Envoy by digest and a base image with a supervisor. Ranked first. S7 waits for a Docker window ahead of V-20b's test (items 203, 205 and 238) | Codex | L (1.5) [estimate] | V-20a | in progress |
 | V-21b | The wrapper's Linux program built for `linux/arm64` in the pinned Rust image and packed per pair; the Types' `platforms` matched to the pairs built. Ranked with the Docker branch, not ahead of V-20b | Claude | S | V-12, V-21 | not started |
-| V-22a | The walking skeleton: one container through the runner, the `docker` package and the server gate | Claude | L (1.5) | V-02 | brief written |
+| V-22a | The walking skeleton: one container through the runner, the `docker` package and the server gate | Claude | L (1.5) | V-02 | merged (#701) |
 | V-22 | The docker provider: volumes, internal networks, worker and proxy containers, neighbors and socket holders, no bind mounts; a lifetime default, an Instance past it ending as `expired`; `exited` (with `exitCode` and `signal`) and `out-of-memory` detected | Claude | XL | V-16b, V-21, V-21b, V-16g, V-26, V-22a (items 203 and 252) | not started |
 | V-23 | The `egress` package: one Envoy per Instance; whole-host passthrough; the git gateway; an Instance stopped, as `proxy-exited`, when its egress proxy dies | Claude | M | V-22, V-06; merges after the ruleset on `main` and the repository-scoped token | not started |
 | V-24 | The controller's Docker integration. Prove admission of `mac-docker`, image and certificate pins, disk floor, folder mounts and unmounts, shared device-code login and leased egress. With two live grants, close one, stop its next use on receipt, keep the other working and prove expiry if delivery fails (items 164, 203 and 216) | Claude | XL | V-16a, V-16v, V-17a, V-17e, V-17b, V-17d, V-13b, V-13d, V-18p, V-22, V-23. Require V-16t if it changes these paths and V-14l only if the egress files need its per-grant state. Merge after V-20b and the ruleset on `main` and repository-scoped token | not started |

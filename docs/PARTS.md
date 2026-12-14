@@ -31,6 +31,7 @@ Statuses are `built` (in use), `partial` (in use with a named piece still to bui
 | [agent](../packages/agent/AGENTS.md) | `packages/agent` | package | packages | built | `example.org/conduit/agent` |  |
 | [agent-claude-code](../packages/agent-claude-code/AGENTS.md) | `packages/agent-claude-code` | package | packages | built | `example.org/conduit/agent-claude-code` | `core-package` |
 | [agent-codex](../packages/agent-codex/AGENTS.md) | `packages/agent-codex` | package | packages | built | `example.org/conduit/agent-codex` | `core-package`, `example.org/conduit/agent` |
+| [docker](../packages/docker/AGENTS.md) | `packages/docker` | package | packages | partial | `example.org/conduit/docker` | `core-package`, `runtime-provider-kit` |
 | [github](../packages/github/AGENTS.md) | `packages/github` | package | packages | built | `example.org/conduit/github` | `core-package` |
 | [linear](../packages/linear/AGENTS.md) | `packages/linear` | package | packages | built | `example.org/conduit/linear`, `linear-stand-in` | `core-package`, `example.org/conduit/tracker` |
 | [runtime-provider-kit](../packages/runtime-provider-kit/AGENTS.md) | `packages/runtime-provider-kit` | crate | packages | built | `runtime-provider-kit` | `core-package` |

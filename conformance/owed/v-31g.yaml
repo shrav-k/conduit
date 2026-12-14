@@ -21,6 +21,11 @@
       "reason": "Check each negotiated revision for the required call, metadata, discovery and result features before using it."
     },
     {
+      "id": "IFC-007",
+      "kind": "unbuilt",
+      "reason": "Its cases were retired by V-03a: requests-attributed-plain-call, requests-keyed-hook-dispatch, requests-sign-in-login-plain-hook, requests-sign-in-plain-hook-part, s1-whole. The dispatch path omits attribution on plain calls. Verify both IDs and no other Conduit keys for an attributed operation, no keys for an ordinary one and extension negotiation only for keyed hooks. Recheck the capability declaration with V-31h."
+    },
+    {
       "id": "IFC-017",
       "kind": "unbuilt",
       "reason": "The runner owns local stdio and V-16g pins the bridge. Test exclusive delivery over the attach stream through the shared gate, including turns."
@@ -39,6 +44,11 @@
       "id": "IFC-040",
       "kind": "unbuilt",
       "reason": "Vary wire trace context at the gate and check that neither caller nor decision depends on it."
+    },
+    {
+      "id": "IFC-046",
+      "kind": "unbuilt",
+      "reason": "Its cases were retired by V-03a: requests-aware-headers-no-repair, requests-effectful-plain-headers, requests-plain-model-work, requests-read-capability-error, requests-read-input-required, requests-read-invalid-parameters, requests-read-is-error, requests-read-missing, requests-read-parameter-headers, requests-read-success, requests-read-unknown-result-type, requests-repair-read-success, requests-unsafe-write-headers, requests-write-capability-error, requests-write-input-required, requests-write-invalid-parameters, requests-write-is-error, requests-write-missing, requests-write-parameter-headers, requests-write-success, requests-write-unknown-result-type. Header repair exists. Revision repair is missing. Prove one resend at a suitable shared revision or after rereading the list, within one dispatch, including provider calls. Test no common revision, a second rejection and no resend for effects, controls or model starts."
     },
     {
       "id": "IFC-059",

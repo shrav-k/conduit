@@ -1,0 +1,9 @@
+{
+  "promises": [
+    {
+      "id": "IFC-027",
+      "kind": "unbuilt",
+      "reason": "Its cases were retired by V-03a: setup-review-hook-refused, setup-review-hook-refused-no-effect, setup-review-hook-unavailable, setup-review-hook-unavailable-no-effect. The controller handles a filter reason. Check the leased enforcer's earlier permission and a later refused or unavailable result with the same reason in the reply and record and no outcome. V-31b checks the applied filter."
+    }
+  ]
+}

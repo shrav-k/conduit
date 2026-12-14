@@ -34,7 +34,7 @@ belongs to.
 | --- | --- |
 | `language` | What a set of documents means: which objects they make, how those relate, and what is valid. Everything here is answered by resolving, which reads the documents against what already exists, the lifecycle state and the status of the objects that exist among it, such as the labels fixed for a node under ENR-010, and runs nothing. |
 | `convention` | The few behaviors every part must agree on, stated as invariants. There are seven shared conventions: idempotency keys and outcomes; revision-checked change; access; declared against observed state; ownership and lifecycle; records; and that nothing starts model work or repeats an effect implicitly. |
-| `interface` | The implementation interface: the Model Context Protocol as the shared wire between a controller and an implementation, and between a controller and a consumer, with the keys Conduit adds to it as an extension of the protocol. |
+| `interface` | The wire: MCP between the controller and package implementations and from Agents and Resources making onward requests to the controller, with Conduit's keys as an MCP extension, and how each party proves who it is. The client API is separate. |
 
 The provider contracts are not a fourth layer. Each is a capability of the core package whose
 operations are written as any operation is, and its promises fall in the three layers: what a
@@ -261,7 +261,7 @@ none.
 | [conventions/observation.yaml](conventions/observation.yaml) | The convention on declared against observed state | Draft |
 | [conventions/records.yaml](conventions/records.yaml) | The convention on records | Draft |
 | [conventions/implicit.yaml](conventions/implicit.yaml) | The convention that nothing starts model work or repeats an effect implicitly | Draft |
-| [interface/implementation.yaml](interface/implementation.yaml) | The implementation interface: the Model Context Protocol as the wire between a controller, its implementations and its consumers, with Conduit's keys as an extension of the protocol, and the proof of who is who in both directions | Draft |
+| [interface/implementation.yaml](interface/implementation.yaml) | The implementation protocol, Conduit's MCP extension and the tools presented to consumers | Draft |
 | [interface/identity.yaml](interface/identity.yaml) | Identity: authenticating requests, carrying run credentials and proving who answers | Draft |
 | [implementation-defined.yaml](implementation-defined.yaml) | What is left to each controller, which it documents as its conformance document | Draft |
 
@@ -279,7 +279,7 @@ Schema contracts of the same package, because one schema can use another only as
 contract (SCH-015).
 
 Files under `promises/` are organized by topic, files under `conventions/` by convention, and
-`interface/` holds the implementation interface. A file's place does not fix the layer of what
+`interface/` holds the implementation protocol. A file's place does not fix the layer of what
 it holds: several topic files hold promises of the layer `convention`, two hold promises of the
 layer `interface`, and a few rules on documents in the other two directories have the layer
 `language`. A promise's own `layer` field decides.

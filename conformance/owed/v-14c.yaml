@@ -1,0 +1,19 @@
+{
+  "promises": [
+    {
+      "id": "IFC-013",
+      "kind": "ahead-of-build",
+      "reason": "Its cases were retired by V-03a: access-current-tools, s1-whole, setup-close. The Agent case now checks withdrawal and stale spelling on an object's own grant. Close a Machine grant and check its tools disappear for every affected Instance while the object's tools remain."
+    },
+    {
+      "id": "IFC-014",
+      "kind": "ahead-of-build",
+      "reason": "The located operator case checks a local name against an open root grant. Check local names even without tools and dotted tool collisions across Machine and object grants in both directions, including a registered grant before the Instance starts. Locate the clash and name both grants."
+    },
+    {
+      "id": "IFC-038",
+      "kind": "ahead-of-build",
+      "reason": "Its cases were retired by V-03a: access-current-tools, change-t4. The Agent case checks private lists and listChanged across close. Exercise the merged list on a Machine grant change, with discovery at v0 and notifications only to the affected objects' subscribed streams, including a fresh read after a missed notification."
+    }
+  ]
+}

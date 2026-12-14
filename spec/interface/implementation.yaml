@@ -1,15 +1,15 @@
-# The implementation interface: the shared wire between a controller and an implementation, and
-# between a controller and a consumer. `conduitd` has two roles: the controller decides, signs
-# and records; the machine role starts a Machine's Instances, reaches their programs and
-# enforces.
-# The wire is the Model Context Protocol. One baseline revision is required of everyone; either
-# side may support others, and the protocol's own per-request negotiation picks one. The protocol's
-# own fields are named as its
-# revision 2026-07-28 names them. Promises here have the layer `interface`, but IFC-014, a rule
-# on documents, has the layer `language`.
-# Standing: draft specification; see spec/README.md for status and coverage.
-#
-# This file carries no change narrative; the reasons are in the records listed in spec/README.md, 'Where the reasons are'.
+# Implementation protocol. The controller calls package implementations over the Model Context
+# Protocol (MCP). Agents, and Resources making onward requests (IFC-015), call the controller
+# over MCP. The client API is separate.
+# The controller decides changes to system objects, signs and keeps records. The consumer's
+# enforcer decides other requests through open Conduits under lease (ACC-002, PROTO-001).
+# The machine role starts Instances, reaches their programs and enforces the decisions.
+# MCP field names follow revision 2026-07-28. Conduit's keys below use the prefix
+# `io.github.shrav-k.conduit/` even where only the suffix is shown (names.yaml).
+# A hook here is a package callback (PKG-020).
+# Standing: draft specification. See spec/README.md for status and coverage.
+# This file carries no change narrative; the reasons are in the records listed in
+# spec/README.md, 'Where the reasons are'.
 
 - id: IFC-001
   layer: interface
@@ -43,319 +43,192 @@
   layer: interface
   level: must
   when: >-
-    A controller or an implementation that carries Conduit's keys is built for this version of the
-    specification.
+    A controller or an implementation carrying Conduit's keys is built for this specification.
   then: >-
-    It supports the baseline revision of the Model Context Protocol, which for this version is
-    2026-07-28.
+    It supports the baseline MCP revision, 2026-07-28.
   observable: >-
-    Any such controller and any such implementation can complete a request with each other at the
-    baseline revision.
+    The two can complete a request together at that revision.
 
 - id: IFC-003
   layer: interface
   level: may
   when: >-
-    A controller and an implementation both support a revision other than the baseline.
+    A controller and an implementation support another common MCP revision (DL12).
   then: >-
-    They use it. The revision is chosen by the protocol's own negotiation, which at the baseline
-    revision names it for each request in `io.modelcontextprotocol/protocolVersion` in the
-    request's `_meta`. The meaning of Conduit's keys and of an outcome is the same at every
-    revision.
+    They may use it under IFC-004. MCP negotiates the revision for each request. At baseline,
+    request `_meta` names it in `io.modelcontextprotocol/protocolVersion`. Conduit's keys and
+    outcomes retain their meanings. IFC-046 governs resending a rejected call.
   observable: >-
-    A request for an operation whose contract states no `effect`, that is not a control and
-    starts no model work, and that the implementation rejects for its revision with the
-    protocol's JSON-RPC error for an unsupported version, is sent again at a revision both
-    support, under IFC-046, and is one invocation, not two. Any other request so rejected ends
-    unknown, under IFC-046.
+    On version rejection a safe resend at a shared revision still counts as one invocation. A
+    call that starts model work ends unknown without a resend.
 
 - id: IFC-004
   layer: interface
   level: must
   when: >-
-    A revision of the protocol is used under IFC-003.
+    The parties would use another MCP revision under IFC-003.
   then: >-
-    It provides what this interface relies on. For a call that uses Conduit's extension, that is
-    `tools/call` with a `name` and `arguments`; `_meta` on the request, on the result and on a
-    tool's definition; `structuredContent`; `isError`, the flag that marks a result as an error;
-    a tool's `annotations`; and the negotiation of extensions, by which a server lists the
-    extensions it supports in its result of `server/discover`, a client declares an extension on
-    each request in `io.modelcontextprotocol/clientCapabilities` with `revision` in the
-    extension's settings object, and a server answers with the error -32021 a request that does
-    not declare a capability it requires. For a call that IFC-007 governs, it is `tools/call`
-    with a `name` and `arguments`, `isError`, and `structuredContent` where the operation
-    declares outputs. Where the item's `attributed` lists the operation (PKG-020), it also
-    provides `_meta` on the request.
+    Use it only if it provides `tools/call` with `name` and `arguments`, and `isError`. Plain
+    calls (IFC-007) require `structuredContent` for declared outputs and request `_meta` for
+    `attributed` operations. Calls using Conduit's extension require `structuredContent`, tool
+    `annotations`, and `_meta` on request, result and tool definition. They also require the
+    server's list of supported extensions in `server/discover`, per-request declarations in
+    `io.modelcontextprotocol/clientCapabilities` with `revision` in extension settings, and
+    error -32021 for a missing required capability.
   observable: >-
-    A revision that lacks any of what a call relies on is not used for that call, whatever both
-    sides support. A call that IFC-007 governs is declared no extension, so a revision
-    that has no negotiation of extensions, such as 2025-11-25 and those before it, may serve
-    such a call where both sides support it, under IFC-003 and DL12; a result whose `resultType`
-    is absent, under IFC-010, is a result at such a revision.
+    A shared revision without extension negotiation can serve a suitable plain call but never a
+    keyed hook.
 
 - id: IFC-005
   layer: interface
   level: must
   when: >-
-    The baseline revision is changed.
+    A controller states conformance or a specification version sets the MCP baseline.
   then: >-
-    It is changed only by a new version of this specification, which may name a later revision
-    as its baseline.
+    The baseline can change only in a new specification version, which may select a later
+    revision. Each controller states its specification version.
   observable: >-
-    A controller states which version of this specification it implements, and that version fixes
-    the baseline it must support.
+    That version determines the required baseline.
 
 - id: IFC-006
   layer: interface
   level: must
   when: >-
-    A controller sends a call for a request or a hook to an implementation that carries Conduit's
-    keys, or a call for a hook that the `keyed` of an implementation marked `plain` lists
-    (PKG-020).
+    The controller calls an implementation carrying Conduit's keys for a request or hook,
+    including a hook listed in a plain item's `keyed` (PKG-020).
   then: >-
-    The call declares Conduit's extension, under IFC-037, and its `_meta` holds
-    `io.github.shrav-k.conduit/object`, `io.github.shrav-k.conduit/operation`,
-    `io.github.shrav-k.conduit/invocation`, `io.github.shrav-k.conduit/caller`,
-    `io.github.shrav-k.conduit/filters`, `io.github.shrav-k.conduit/config`, which is the
-    object's configuration, and `io.github.shrav-k.conduit/revision`, which is the object's
-    revision. It also holds `io.github.shrav-k.conduit/idempotencyKey` when the caller
-    supplied an idempotency key, or when the call is for a setup hook or a retire hook, to
-    which the controller gives one under OPS-028, and `io.github.shrav-k.conduit/conduit` when the
-    request came through a Conduit. None of them appears in the `arguments`. Every call that
-    the controller sends for a request or a hook has a caller, so each holds
-    `io.github.shrav-k.conduit/caller`.
+    The call declares the extension (IFC-037). In `_meta` alone it carries
+    `io.github.shrav-k.conduit/object` and `io.github.shrav-k.conduit/caller` IDs (SEC-011 for
+    secret reads), qualified `io.github.shrav-k.conduit/operation` (SUB-008),
+    controller-assigned `io.github.shrav-k.conduit/invocation` ID,
+    `io.github.shrav-k.conduit/filters` (IFC-018), stored `io.github.shrav-k.conduit/config`
+    with resolved references and only references for secrets (OBJ-009), and object
+    `io.github.shrav-k.conduit/revision` (REV-001). Include `io.github.shrav-k.conduit/conduit`
+    with the supplying Conduit's ID only when one supplied the request. Send
+    `io.github.shrav-k.conduit/idempotencyKey` when supplied or assigned under OPS-028. For
+    `sign-in-hook.v1` include `io.github.shrav-k.conduit/signInLogin` {name} for a requested
+    login and `io.github.shrav-k.conduit/signInReturn` {value} on PND-013's retry. Omit sender,
+    attempt number and attempt order. Implementations recognize an invocation by its unique ID,
+    stable across attempts, never by idempotency key alone (OPS-008).
   observable: >-
-    The object is given by its ID, the operation by its qualified reference, the invocation by
-    the ID the controller gives every invocation, the caller by its ID, the Conduit by its ID, and
-    the revision as REV-001 gives it. Every attempt of one invocation carries the same
-    `io.github.shrav-k.conduit/invocation`, and no other invocation carries it, so an
-    implementation that deduplicates under CTR-002 recognizes an invocation by it.
-    `io.github.shrav-k.conduit/idempotencyKey` is unique only within the scope that OPS-008
-    gives it, and the object that sent the request is not sent, so an implementation tells one
-    invocation from another by the invocation's ID and never by the idempotency key alone. No
-    attempt number is sent: no key of Conduit's says which attempt of an invocation a call is,
-    or which of two attempts was sent first. The configuration is the object's as it is
-    stored, its
-    references in the resolved form of OBJ-009, and a place that `secret-reference.v1` governs
-    holds only the reference, never a secret. So an implementation learns its object's
-    configuration, such as the directory it is to serve, from every request. The key
-    `io.github.shrav-k.conduit/conduit` is absent for a setup hook and a retire hook, which are
-    dispatched to the object's own implementation through no Conduit, under LIF-045 and
-    LIF-046; such a hook still carries the filters of the invocation of `set-up.v1` or
-    `retire.v1` it belongs to, under ACC-018. The read of a secret is a request through the
-    object's own Conduit, and its caller is the one SEC-011 names. What
-    `io.github.shrav-k.conduit/filters` holds is IFC-018. A contract of a submitted
-    project is named by its qualified reference, `address#name`, with the address its manifest
-    states, under SUB-008. A provider call is not a request, and the keys it carries are those
-    IFC-055 names. A sign-in-hook.v1 call also holds
-    `io.github.shrav-k.conduit/signInLogin`, {name}, where the person asked for a login, and
-    on PND-013's retry `io.github.shrav-k.conduit/signInReturn`, {value}.
+    A setup or retire hook has its assigned key and inherited filters but no `conduit`. A
+    `secret-reference.v1` position contains only the reference. No metadata enters `arguments`.
+    IFC-055 gives provider calls their own keys.
 
 - id: IFC-007
   layer: interface
   level: must not
   when: >-
-    A controller sends a call for a request or a hook to an implementation marked `plain`, other
-    than a call for a hook that its item's `keyed` lists (PKG-020).
+    The controller calls a `plain` item for a request or for a hook outside the item's `keyed`
+    list (PKG-020).
   then: >-
-    The call carries one of Conduit's keys, other than `io.github.shrav-k.conduit/invocation`
-    and `io.github.shrav-k.conduit/caller` where its item's `attributed` lists the operation
-    (PKG-020).
+    The call declares Conduit's extension, carries a Conduit key outside `_meta`, includes
+    anything in `_meta` beyond MCP's own keys and, for `attributed` operations, `invocation` and
+    `caller`, or omits either of those two on an `attributed` operation (IFC-006).
   observable: >-
-    The call's `_meta` holds only keys that the protocol itself defines, such as
-    `io.modelcontextprotocol/protocolVersion`, and `io.github.shrav-k.conduit/invocation` and
-    `io.github.shrav-k.conduit/caller` where `attributed` lists the operation. Its
-    `io.modelcontextprotocol/clientCapabilities` declares no extension of Conduit's, and
-    what it declares is IFC-045's, so a server that needs a capability that the call does
-    not declare, such as form-mode elicitation, answers with the protocol's error -32021,
-    which IFC-010 reads as it reads any other error: failed for an operation whose contract
-    states no `effect`, that is not a control and whose contract is not marked
-    `startsModelWork: true`, and unknown for any other. URL-mode elicitation follows IFC-016
-    and IFC-049.
+    A plain call outside `attributed` carries no Conduit keys. Capabilities follow IFC-045 and
+    URL requests follow IFC-016 and IFC-049. Error -32021 from either kind of plain call follows
+    IFC-010.
 
 - id: IFC-008
   layer: interface
   level: must
   when: >-
-    An implementation receives a call that declares Conduit's extension at a `revision` that it
-    does not support.
+    An implementation receives a call declaring an unsupported `revision` of Conduit's
+    extension.
   then: >-
-    It performs nothing and answers with the protocol's error -32021, and with no tool result.
+    It performs nothing and answers with MCP error -32021 naming the extension in
+    `data.requiredCapabilities`, without a tool result. The outcome is failed (OPS-007). The
+    record names the declared extension revision.
   observable: >-
-    The controller reads the implementation's result of `server/discover` before it sends a call
-    under IFC-037, so this arises only where that result and the implementation disagree. The
-    error says that the implementation performed nothing, so the invocation's outcome is failed,
-    as for a result that states failed under IFC-009, and the record names the revision of
-    Conduit's extension that the call declared.
+    A server that advertised the revision at discovery but rejects it at use leaves no effect.
 
 - id: IFC-009
   layer: interface
   level: must
   when: >-
-    An implementation that carries Conduit's keys returns a result, or an implementation marked
-    `plain` returns one for a call for a hook that its item's `keyed` lists (PKG-020).
-    IFC-010 governs a URL-mode `input_required` result from a part of sign-in.v1 in place of
-    this rule.
+    An implementation carrying Conduit's keys returns a result, including for a plain item's
+    keyed hook. IFC-010 governs URL-mode `input_required` within `sign-in.v1` instead.
   then: >-
-    The result's `_meta` holds `io.github.shrav-k.conduit/outcome`, with the value succeeded,
-    failed or unknown, unless it holds `io.github.shrav-k.conduit/reason` in place of an outcome
-    under IFC-026.
+    Result `_meta` holds exactly one of `outcome` (succeeded, failed or unknown) and IFC-026's
+    `reason`. Set `isError` true for failed, unknown or a reason, never for succeeded. Only
+    success requires the declared outputs (OPS-007). Missing both keys, sending both, an invalid
+    key value or disagreement between `isError` and the stated outcome gives unknown. The
+    controller ignores returned caller, invocation and trace claims and sets its own error flag
+    (IFC-025).
   observable: >-
-    A result that holds neither key, or that holds both, or that holds for either key a value
-    other than those named for it, has the outcome unknown, as OPS-007 states. A result that
-    carries both an outcome and a reason is recorded as unknown, and its reason is not reported:
-    the implementation has contradicted itself, so its statement that it performed nothing is
-    not relied on. An implementation sets `isError` to true on a result that states failed or
-    unknown, as the protocol has a tool report its own errors, and as IFC-026 states for a
-    result that gives a reason. That result need not hold the operation's outputs: OPS-007
-    checks the declared outputs of a result that states succeeded. A result whose `isError`
-    disagrees with the outcome it states, which is one that states succeeded with `isError` true
-    or one that states failed or unknown with `isError` not true, has the outcome unknown, as
-    one that holds both an outcome and a reason has: a result that contradicts itself is trusted
-    in neither part. The `isError` of the result that the controller gives a consumer is the
-    controller's own, as IFC-025 states.
+    A result claiming both succeeded and refused is recorded as unknown. The consumer gets no
+    reason, even if the result also supplied a restriction.
 
 - id: IFC-010
   layer: interface
   level: must
   when: >-
-    An implementation marked `plain` answers a `tools/call` request, other than one for a hook
-    that its item's `keyed` lists (PKG-020).
-    This rule also applies when a call that carries Conduit's keys for a part of sign-in.v1
-    returns an `input_required` result holding a URL-mode input request.
+    A plain call (IFC-007) ends or a part of `sign-in.v1`, plain or keyed, returns URL-mode
+    `input_required`.
   then: >-
-    For an `input_required` result holding a URL-mode input request from a part of sign-in.v1,
-    the controller follows this rule in place of the terminal outcome and output checks of IFC-009,
-    OPS-006 and OPS-007, for a plain call and for a call that carries Conduit's keys. From the
-    sign-in-hook.v1 part, it relays the request under LGN-004 and keeps the part and sign-in.v1
-    in progress when the request passes IFC-049's checks. This is IFC-016's relay of URL-mode
-    elicitation arising as a part of sign-in.v1. A request from that part that fails a check of
-    IFC-049 ends sign-in.v1 failed under IFC-049. From any other part of sign-in.v1, a URL-mode
-    input request ends that part unknown. An account check that so ends follows LGN-004 and
-    LGN-005.
-    For every other answer to a plain call, a complete result that is not an error is the outcome
-    succeeded. An error on an operation whose contract states no `effect`, that is not a control
-    and whose contract is not marked `startsModelWork: true`, as IFC-033 tests for `readOnlyHint`,
-    is failed, including a JSON-RPC error for invalid parameters. A result whose `resultType` is
-    `input_required` or is a value the controller does not recognize, any other error but one after
-    which the controller sends the call once more under IFC-046, and no result at all, is unknown.
+    Ignore returned caller, invocation and trace claims. For sign-in URL input skip only the
+    terminal outcome and output checks of IFC-009, OPS-006 and OPS-007. Relay valid
+    `sign-in-hook.v1` input under IFC-049, keeping hook and sign-in in progress. A failed
+    IFC-049 check fails sign-in. URL input from another part ends that part unknown (LGN-004,
+    LGN-005). Otherwise, after IFC-046, a complete result (`resultType` absent or `complete`)
+    without `isError: true` succeeds subject to OPS-007. Complete errors and JSON-RPC errors
+    give failed for operations meeting IFC-033's `readOnlyHint` test. All else gives unknown,
+    including missing, unrecognized and `input_required` results. Apply this to task results and
+    errors, counting canceled or lost tasks as missing.
   observable: >-
-    A result is complete when its `resultType` is `complete` or absent, and is an error when its
-    `isError` is true. A protocol error is a JSON-RPC error. The protocol's code for invalid
-    parameters is -32602, and an unknown tool is one case of it; arguments that the tool does not
-    accept, and a request whose parameters are malformed, are others. That code gives no guarantee
-    that a plain server has not acted: it is read as any other error, failed for the operation just
-    described and unknown otherwise. A controller rejection before sending the call has its reason and
-    no outcome under OPS-005. An error is failed only where the operation does nothing that the
-    error could leave half done: one that states no `effect` changes nothing outside itself, under
-    CTR-002, but a control applies values to its object's settings, under CTR-006, and model work
-    is the effect of an operation marked `startsModelWork: true`, under IMP-001, whether or not
-    either states an `effect`. The protocol has a server answer -32021, naming in
-    `data.requiredCapabilities` what it needs, where processing the request needs a capability that
-    the request does not declare, and does not say that the server answers so before it acts: a
-    plain server may have begun the effect by then. So that error is read as any other: failed for
-    an operation that the table reads so, and unknown for any other, whose repeat is then not
-    dispatched to the plain implementation, under OPS-012. The controller declares only what IFC-045
-    lets it. An error after which the call is sent once more under IFC-046 ends nothing: the outcome
-    is read from the response to the call sent again. The outcome the controller records for a plain
-    server follows that table and nothing else, except that a result in which a declared output
-    fails validation is unknown under OPS-007. Where the protocol's tasks extension is used, under
-    IFC-016, the table applies to what the task ended with: the result of a task that completed, or
-    the error of one that failed, such as -32021 where the task came to need a capability that the
-    call did not declare. A task that was cancelled, and one that the server no longer holds, is no
-    result at all.
-    A URL-mode input request outside sign-in.v1 follows IFC-016: the call ends unknown and,
-    only for a signIn Type with a string expected account, raises LGN-003. This does not
-    change the table above for other input_required results.
-
+    Errors -32602 and -32021 both give failed for a read and unknown for a write. A repeat of a
+    write that ended unknown is not dispatched (OPS-012). Outside sign-in, IFC-016 governs URL
+    input, including when to raise LGN-003.
 
 - id: IFC-012
   layer: interface
   level: must
   when: >-
-    An object is the consumer of an open Conduit.
+    An object consumes an open Conduit or an object calls a tool by name.
   then: >-
-    The controller presents to that object a Model Context Protocol server whose tools are exactly
-    the operations that its open Conduits list and for which IFC-033 gives a definition, other
-    than a control that the Conduit's target does not have, under TPL-013, and other than
-    `get-secret.v1`, under SEC-007: for those no tool is presented. A tool for an operation is
-    named by the Conduit's local name and the operation's export name, joined by a dot. The
-    local name of a declared Conduit is the name its consumer's template gives it, and that of
-    a Conduit instantiated on its own is its `as`, or its own name where it gives none.
+    Present an MCP server to each such object. On any connection, serve the object established
+    for each request (IFC-022) exactly one tool per listed operation of each of its open
+    Conduits (CON-035). Join local and versioned export names with a dot. Exclude
+    `get-secret.v1`, absent controls and operations lacking target contracts (IFC-033). Decide
+    through the supplying Conduit. For unpresented names apply OPS-023 and ACC-056. Default to
+    refused (ACC-001). Absent controls with held contracts on open Conduits give invalid
+    (TPL-013). Record the reason. Follow MCP's unknown-tool response (IFC-025 for results). At
+    baseline return -32602 without result. `message` states no such tool is presented and
+    explains any refusal. `data` carries diagnostic and `reason`.
   observable: >-
-    The object's tool list holds one tool for each operation of each of its open Conduits,
-    apart from an operation whose contract the Conduit's target does not hold, under IFC-033, a
-    control that the target does not have, because its type does not list it or its template's
-    `controls` map leaves it out, under TPL-010 and TPL-013, and `get-secret.v1`, and nothing
-    else: the controller presents no tool that belongs to no Conduit. A Conduit may list such a
-    control, because its capability includes it under CON-017, and the object is shown no tool
-    for it all the same, so its tools show only the controls that its targets have, as IFC-033
-    shows the narrowing of their inputs. A Conduit that lists `get-secret.v1` gives its consumer
-    no tool for it; the controller's own read of a secret goes through that Conduit, under SEC-010.
-    The list that the
-    controller serves for a request depends only on the object established for that request under
-    IFC-022 and on which of that object's Conduits are open when it is served. It depends
-    neither on the connection nor on what was sent on it before: once a Conduit is opened or
-    closed, every request of that object is served the same list, on whatever connection it
-    arrives. This specification takes the opening or the closing of a Conduit to be a change
-    over time in what the object is permitted, which the protocol allows of a tool list, and
-    not a side effect of a request on a connection, which it forbids. That holds also where the
-    consumer itself sent the request that opened or closed the Conduit. A call to a Conduit's
-    tool is a request through that Conduit and is decided under the access convention. A tool
-    name ends in the operation's version segment, because that segment is part of the export
-    name under CTR-001. The declared Conduit `checkout` that lists an operation exported as
-    `directory.read.v1` gives the tool `checkout.directory.read.v1`. Such a name uses only the
-    characters that the protocol recommends for a tool name, which are ASCII letters, digits,
-    `_`, `-` and `.`. A Conduit one of whose tool names would equal another tool's name is not
-    instantiated, under IFC-014. What the definition of each tool holds is IFC-033. How the
-    controller tells a consumer that its list has changed is IFC-038. A call that names a tool the
-    controller does not present to the object is a request that no open Conduit permits: it
-    reports refused under ACC-001, whether the name was never presented or its Conduit has been
-    closed. A call that names the tool that an open Conduit would give a control that its target
-    does not have, where the target holds the control's contract, is the one exception: it is a
-    request through that Conduit, and reports invalid under TPL-013, unless OPS-023 gives
-    another reason first. The controller answers such a
-    call as the protocol prescribes for an unknown tool at the revision in use, which at the
-    baseline revision is the JSON-RPC error for invalid parameters, code -32602, with no tool
-    result: the error's `message` says that no tool of that name is presented to the object,
-    and its `data` holds `io.github.shrav-k.conduit/reason` with the request's reason, which is
-    refused but for that exception. At a revision that has a tool result answer such a call,
-    that result holds the reason as IFC-025 states. The request is recorded with that reason,
-    under REC-001.
-    The error's message also repeats ACC-056's explanation, and data carries the refusal
-    diagnostic beside the reason. Tier 1 discloses no difference between a name never
-    presented and a tool whose Conduit closed, apart from what the request itself named.
+    Even the consumer's own grant changes apply on every connection. The template key names a
+    declared Conduit locally. A standalone Conduit uses `as` or, by default, its own name. Tier
+    1 cannot distinguish closed from never presented beyond the supplied spelling.
 
 - id: IFC-013
   layer: interface
   level: must
   when: >-
-    A Conduit is closed.
+    A Conduit closes.
   then: >-
-    Its tools are no longer presented to its consumer.
+    Withdraw its tools from the consumer's next list (CON-035). Decide the spelling against
+    current grants under IFC-012.
   observable: >-
-    The next tool list that the controller serves to the consumer omits them. A consumer may hold a
-    tool list for as long as the protocol lets it. A call to a tool that is no longer presented
-    reports refused under ACC-001, and is answered as IFC-012 states.
+    A cached list cannot keep a grant open. If an authorized replacement reuses the local name
+    and presents the same tool, the call goes through the new grant under its current
+    restrictions (OPS-024).
 
 - id: IFC-014
   layer: language
   level: must
   when: >-
-    A Conduit would be instantiated, and its local name equals that of another Conduit of the
-    same consumer that is not closed, or one of its tool names under IFC-012 would equal another
-    tool's name for that consumer.
+    A declared or standalone Conduit would be made.
   then: >-
-    The Conduit is not instantiated.
+    Reject it on a duplicate local name or tool name for that consumer. Count registered and
+    open Conduits, including CON-035's combined names for each placed object even before it
+    runs. Check local names even for disjoint operations or no tools. Name the duplicate and the
+    other Conduit in the diagnostic, subject to FLEET-005. Locate an `operator` clash at its
+    authored source (SCT-009). Exclude closed Conduits from this check. A tombstone can still
+    cause conflict (LIF-041).
   observable: >-
-    Resolving returns a diagnostic naming the duplicate local name or tool name and the other
-    Conduit, subject to FLEET-005's disclosure condition for root's defaults. The other Conduits
-    include declared and standalone Conduits, registered or open, whatever tools either would
-    present: local-name uniqueness is unconditional even where their operations differ or no
-    tool is presented. A closed Conduit no longer counts, but its tombstone may give conflict
-    under LIF-041. No tools of one consumer share a name. Each name is at most 128 characters:
-    its local name at most 63 under OBJ-001 and OBJ-022 and its export name at most 63 under
-    NAM-004, joined by a dot.
+    A registered Conduit without tools can block a local name. Each component has at most 63
+    characters (OBJ-001, OBJ-022, NAM-004), keeping the dotted name within 128.
 
 - id: IFC-015
   layer: interface
@@ -458,77 +331,49 @@
   layer: interface
   level: must
   when: >-
-    A controller sends `io.github.shrav-k.conduit/filters` to an implementation under IFC-006.
+    A call carries `filters` under IFC-006.
   then: >-
-    It is a list. Each item holds `requirement`, the qualified reference of a filter's
-    requirement, and `arguments`, the arguments the filter is applied with. For a requirement of
-    a submitted project the reference is `address#name`, with the address its manifest states,
-    under SUB-008. The list holds every filter that applies to the request: the filters of the
-    request's own Conduit, and those carried from the served invocation under ACC-017 or, for a
-    setup hook or a retire hook, from the invocation of `set-up.v1` or `retire.v1` it belongs
-    to, under ACC-018. A requirement of the core package is applied by the controller and is never
-    sent. The list is empty when no filter applies.
+    List each applicable filter once per occurrence, without marking its source. Include the
+    request's own and inherited filters (ACC-017), or the hook's inherited filters (ACC-018). A
+    secret read carries only the filters of the object's own Conduit (SEC-011). The controller
+    applies core requirements and never sends them. Each item holds `requirement`, its qualified
+    reference (`address#name` for a submitted project under SUB-008), and stored `arguments`,
+    with references resolved (OBJ-009) and defaults filled (CON-033, SCH-009). Match the
+    selected implementation's `supports` by address and export name (CON-022, ACC-015). Send an
+    empty list if none apply.
   observable: >-
-    Each filter on the Conduit named in `io.github.shrav-k.conduit/conduit`, and each filter
-    carried from the invocation that an onward request or a hook serves, appears as one item.
-    The list omits `bound.v1`. A reference is sent in the resolved form of OBJ-009,
-    and the `arguments` of an item are the arguments as they are stored, with the defaults that
-    CON-033 and SCH-009 fill in. The implementation that the target has selected for the
-    operation is sent every filter: CON-022 has it state each one in `supports`, matched by the
-    same address and export name. Two filters that have the same requirement and equal
-    arguments, as a filter of the request's own Conduit and one carried from a served
-    invocation may, are two equal items, and nothing in an item says which it is. The read of a
-    secret is sent only the filters of the object's own Conduit through which it is made,
-    under SEC-011.
+    Equal local and inherited filters appear twice. Neither item identifies its Conduit. The
+    list never includes `bound.v1`.
 
 - id: IFC-019
   layer: interface
   level: must
   when: >-
-    An implementation receives a call for a request or a hook whose
-    `io.github.shrav-k.conduit/filters` is not empty.
+    A request or hook carries a nonempty `filters` list.
   then: >-
-    It applies every filter in the list to what the call asks it to do and to what it returns.
-    If one of them forbids the call, or it cannot apply one of them, which it cannot where the
-    filter's `arguments` hold an argument for an input that the version of the requirement that
-    it supports does not declare, it performs nothing and answers with a reason in place of an
-    outcome, as IFC-026 states.
+    The implementation applies every filter to both the work and the return. A filter cannot be
+    applied if the supported version of its requirement does not declare one of its arguments.
+    If any filter forbids the call or cannot be applied, perform nothing and answer under
+    IFC-026.
   observable: >-
-    Nothing that a call asks is performed with a filter it was sent left unapplied. A later
-    release may add an optional input to a requirement, which states no `default` and so is sent
-    only where a document writes it, under NAM-024, and CON-022 and ACC-015
-    match a requirement without the version of its package, so an implementation built for an
-    earlier release may be sent an argument that it does not know and that may narrow what the
-    filter permits: it answers unavailable, and never ignores the argument. This holds
-    for the call of a setup hook or a retire hook as for that of any request: the filters a hook
-    is sent are those of the invocation of `set-up.v1` or `retire.v1` it belongs to, under
-    ACC-018. The result gives the reason refused where a filter forbids the call, and
-    unavailable where the implementation cannot apply one, and it names the filter in
-    `io.github.shrav-k.conduit/restriction`, as IFC-026 states. Which requirements an
-    implementation can apply is stated by `supports` in its manifest under PKG-019, and an
-    implementation marked `plain` states none under PKG-020.
+    An older implementation sent a new optional argument reports unavailable. A filter
+    prohibiting the operation gives refused. Neither case yields an effect or an outcome.
 
 - id: IFC-020
   layer: interface
   level: must
   when: >-
-    An object makes an onward request in order to serve an invocation it received.
+    An object requests an operation to serve an invocation dispatched to it.
   then: >-
-    The request's `_meta` names that invocation in `io.github.shrav-k.conduit/serving`, by the
-    ID the controller sent as `io.github.shrav-k.conduit/invocation`. The controller takes the onward
-    request's caller, and the filters carried under ACC-017, from the served invocation.
+    Declare the extension (IFC-036). In request `_meta`, set `serving` to the received
+    `invocation` ID. Check the sender's own route and active chain (ACC-016, ACC-019, ACC-034,
+    ACC-039, IMP-008). Take caller and inherited filters from the served invocation alone
+    (ACC-017). Scope any idempotency key to sender, caller and onward target (OPS-008). Record
+    `serving` under REC-002 without forwarding it. Send only the applicable keys under IFC-006
+    or IFC-007.
   observable: >-
-    The request that the onward target's implementation receives carries the served invocation's
-    caller in `io.github.shrav-k.conduit/caller` and its filters in
-    `io.github.shrav-k.conduit/filters`, whatever else the onward request states. An
-    idempotency key that the onward request carries is scoped to the object that sends it,
-    as well as to that caller and to the onward target, under OPS-008. The controller reads
-    `io.github.shrav-k.conduit/serving` and does not send it on: the request that the onward
-    target's implementation receives holds the keys of IFC-006 and no other of Conduit's keys,
-    and the record of the onward request holds it as the invocation it serves, under REC-002.
-    The request carries Conduit's keys, so it declares Conduit's extension, under IFC-036: the
-    protocol's extensions are disabled by default, and a client enables one only where its
-    developer opts in.
+    Changing claimed caller or filter fields cannot change the caller or remove inherited
+    restrictions. The onward call has its own invocation ID.
 
 - id: IFC-021
   layer: interface
@@ -601,15 +446,14 @@
   layer: interface
   level: may
   when: >-
-    A consumer makes a request through the server the controller presents to it.
+    A consumer requests an operation on its presented server.
   then: >-
-    It supplies an idempotency key, which is a non-empty string, as
-    `io.github.shrav-k.conduit/idempotencyKey` in the request's `_meta`.
+    It may supply a nonempty string as `idempotencyKey` in request `_meta` only, declaring the
+    extension under IFC-036.
   observable: >-
-    The controller treats that value as the request's idempotency key under OPS-008 and sends it to
-    the implementation under IFC-006. A request without the key carries no idempotency key
-    and is a new invocation under OPS-011. The key does not appear in the `arguments`.
-    A request that carries it declares Conduit's extension, under IFC-036.
+    The controller scopes the key under OPS-008 and forwards it only on IFC-006 calls. Without a
+    key, OPS-011 governs. The implementation's `arguments` contain no such key. Two dispatched
+    requests without keys begin separate invocations.
 
 - id: IFC-025
   layer: interface
@@ -712,54 +556,43 @@
   layer: interface
   level: must
   when: >-
-    An implementation that carries Conduit's keys receives a call for a request or a hook, and
-    a filter it was sent forbids the call, or it cannot apply a filter it was sent.
+    A filter sent to an implementation carrying Conduit's keys for a request or hook forbids the
+    call or cannot be applied.
   then: >-
-    It performs nothing of what the call asks and answers, in place of an outcome, with
-    `io.github.shrav-k.conduit/reason` in the result's `_meta`. The value is refused where a
-    filter forbids the call, and unavailable where the implementation cannot apply one. The
-    result's `_meta` also holds `io.github.shrav-k.conduit/restriction`, whose value is the item
-    of the list it was sent in `io.github.shrav-k.conduit/filters` that forbade the call or
-    could not be applied, with its `requirement` and its `arguments`, and the result's `isError`
-    is true.
+    Perform nothing. Return `isError: true` with `reason` and `restriction` in result `_meta`,
+    without `outcome`. Give refused for a prohibition and unavailable for inability to apply the
+    filter. Return the deciding list item intact, including `requirement` and `arguments`. Only
+    these two cases permit a reason, and never after any part of the work.
   observable: >-
-    A result that holds `io.github.shrav-k.conduit/reason` holds no
-    `io.github.shrav-k.conduit/outcome`; one that holds both has the outcome unknown under
-    IFC-009. An implementation gives a reason only in those two cases and only with those two
-    values, and never after it has performed any part of what the call asks. IFC-019 states the
-    obligation to apply every filter, and this promise the form of the result where one cannot
-    be kept.
+    The restriction matches a sent item. A simultaneous outcome invalidates the reason
+    (IFC-009).
 
 - id: IFC-027
   layer: interface
   level: must
   when: >-
-    The result of an implementation holds `io.github.shrav-k.conduit/reason`, with the value
-    refused or unavailable, and no `io.github.shrav-k.conduit/outcome`, as IFC-026 states.
+    An implementation returns a reason under IFC-026.
   then: >-
-    The request ends with that reason and has no outcome.
+    End the request with that reason and no outcome. Tell the caller under IFC-025 and record
+    the reason. Keep the prior permission decision under ACC-002.
   observable: >-
-    The caller is told the reason, which a consumer receives as IFC-025 states, and the record
-    of the request states it. The controller's own access decision was made before the call and
-    permitted the request, as ACC-002 requires.
+    The permission record precedes the invocation record whether the controller or the
+    consumer's enforcer decided. A later filter refusal leaves that decision intact.
 
 - id: IFC-028
   layer: interface
   level: must
   when: >-
-    A request names, in `io.github.shrav-k.conduit/serving`, an invocation that was not
-    dispatched to the object that sends the request, or one that is no longer in progress.
+    A request's `serving` names an invocation not dispatched to the sender or one no longer in
+    progress.
   then: >-
-    The request is not dispatched, and reports refused, except that a previously permitted
-    request still waiting under LGN-006 when the invocation it serves ends reports unavailable
-    at its dispatch check, with no second access-decision record.
+    Do not dispatch. Report refused, even for an Agent or Interface, without treating the
+    request as the sender's own act. If the served invocation ends while a previously permitted
+    request waits under LGN-006, instead report unavailable at the dispatch check without a
+    second access-decision record.
   observable: >-
-    Only the object an invocation was dispatched to can name it, and only while it is in
-    progress. This holds for an Interface and an Agent as for any other object: a request from
-    one of them that initially names such an invocation reports refused, and is not taken as
-    made on its own behalf. The exception for a previously permitted waiting request grants
-    no permission to a new request. A setup hook or a retire hook is an invocation dispatched
-    to the object, and its onward requests name it.
+    A running setup or retire hook can be named by its serving object. A fresh request naming
+    the ended hook gets refused even if an earlier waiter got unavailable.
 
 # --- The names a version assigns.
 
@@ -767,25 +600,18 @@
   layer: interface
   level: must
   when: >-
-    A new version of this specification changes the prefix of Conduit's keys.
+    A new specification version changes the prefix of Conduit's keys.
   then: >-
-    A request or a result carries the keys of one version only. A request that the controller sends
-    to an implementation declares Conduit's extension of that version at that version's
-    `revision`, under IFC-037. A result is read by the prefix of its keys, which says which
-    version it is written for, and a controller or an implementation that supports both versions
-    reads each result by its own prefix. A request that a consumer or an object sends to the
-    controller with Conduit's keys is read at the revision of Conduit's extension that it declares,
-    under IFC-036. A request that the controller receives from a consumer or an object with keys
-    under two prefixes cannot be read: it is not dispatched, and reports invalid.
+    Use one version per request or result. The controller declares the matching extension and
+    revision to implementations (IFC-037) and reads incoming keyed requests at their declared
+    extension revision (IFC-036). Read each result by the prefix on that result. With two
+    prefixes on a request the controller reports invalid first without dispatch (OPS-023), and
+    an implementation rejects it as an unsupported extension revision (IFC-008). This version
+    uses the prefix in `names.yaml` followed by `implementation-interface` for its extension
+    name.
   observable: >-
-    A request that an implementation receives with keys under two prefixes is answered as
-    IFC-008 answers a revision of Conduit's extension that it does not support. One that the
-    controller receives from a consumer or an object with keys under two prefixes reports invalid
-    whatever else is wrong with it, because OPS-023 puts a request that cannot be read first.
-    The prefix for this version is the one `names.yaml` states, and the name of Conduit's
-    extension is that prefix followed by `implementation-interface`.
-
-
+    A recipient supporting both versions can read successive results in different versions.
+    Mixed request prefixes prevent work even if the declared revision is supported.
 
 - id: IFC-030
   layer: interface
@@ -808,14 +634,13 @@
   layer: interface
   level: must not
   when: >-
-    An implementation that carries Conduit's keys calls a service outside, which is one that it
-    does not reach through the server the controller presents under IFC-012.
+    An implementation carrying Conduit's keys calls a service outside the server presented under
+    IFC-012.
   then: >-
-    It forwards Conduit's keys to that service.
+    It forwards any of Conduit's keys to that service, anywhere in the request.
   observable: >-
-    A request that the implementation makes of such a service holds no key that begins
-    `io.github.shrav-k.conduit/`, in its `_meta` or anywhere else. An onward request through
-    the controller is not such a call: it names the invocation it serves under IFC-020.
+    No key beginning `io.github.shrav-k.conduit/` appears in `_meta` or elsewhere. An onward
+    request through the controller instead names its served invocation (IFC-020).
 
 - id: IFC-032
   layer: interface
@@ -855,123 +680,48 @@
   layer: interface
   level: must
   when: >-
-    The controller presents a tool for an operation to a consumer, under IFC-012.
+    The controller derives a tool definition for IFC-012 or checks an authored schema at
+    submission or installation.
   then: >-
-    The tool's definition is derived from the Operation contract as the target holds it. Its
-    `inputSchema` and `outputSchema` are the contract's own, except that, for a control, the
-    `required` of its `inputSchema` lists `revision` alone, under REV-006, and an input that the
-    target's definition narrows under TPL-010 has the schema `{allOf: [a, b]}`, where `a` is the
-    contract's schema for the input and `b` the schema that the template added. They are made to
-    hold every schema they refer to. Each Schema contract that a `$ref` in them names, directly
-    or through another such contract, has one copy of its schema under the `$defs` of the root,
-    keyed by the contract's qualified reference, with `@` and the version of the package or the
-    project that holds it put after the address where a version is stated. Each `$ref` is
-    rewritten to refer to what it referred to where it was written, as SCH-015 resolves it
-    there: a JSON Pointer to the same place, and a reference to a contract to that contract's
-    copy. Every keyword written beside a `$ref` is kept. A `$ref` to a contract whose schema
-    holds no `$ref`, and beside which no keyword is written, may instead be replaced by that
-    schema, and a copy to which no `$ref` then refers may be left out. Its `description` joins
-    with blank lines, in order: the contract's `metadata.description` where stated; `Target:
-    <Kind> <name>, of Type <qualified reference>.`, naming the target and the Type it holds; and
-    that Type's `metadata.description` where stated. Its `annotations` hold `readOnlyHint` true
-    exactly where the contract states no `effect`, is not a control and does not start model
-    work, and hold `idempotentHint`, `destructiveHint` and `openWorldHint` as the contract
-    states them. Where the version of the operation's package that the target holds has no
-    contract of the operation, no definition can be derived, and no tool is presented for the
-    operation.
+    Derive the definition from the target's Operation contract (NAM-023) and validate calls
+    against contract and template. Bundle each schema: one root `$defs` copy per Schema contract
+    reached, keyed by its qualified reference with `@version` after the address where stated;
+    every `$ref` local, to the copy or the same place in it, escaping `~0`, `~1` and `%23`;
+    sibling keywords and the contract's own root `$defs` kept; a self-reference to its own copy
+    (DL12). Without the contract publish nothing. Missing `inputSchema` gives `{type: object}`;
+    no outputs, no `outputSchema`. A control requires only `revision`; a narrowed input is
+    `allOf` of contract then template. Reject reserved copy keys in authored root `$defs`, even
+    unused, naming key and position. `description` joins with blank lines the Operation's
+    `metadata.description`, `Target: <Kind> <name>, of Type <qualified reference>.` and the
+    Type's `metadata.description`, skipping absent ones. `readOnlyHint: true` exactly for
+    non-controls with neither `effect` nor `startsModelWork: true`; copy the other three hints.
   observable: >-
-    An implementation's own ID can be an ordinary string input or output. JSON Schema resolves a `$ref` that is a JSON Pointer against the root of the schema that holds
-    it, so a contract's schema written in the place of a `$ref` would send its own pointers,
-    such as `#/$defs/name`, to the tool's root, and a contract that refers to itself, directly
-    or through others, has no finite form written in place. With one copy of each contract and
-    every `$ref` rewritten, a value is valid against the definition exactly when it is valid
-    against the contract's own schemas under SCH-001 and SCH-015, and, for a control, against
-    the template's too, under TPL-011. The definition can be read with no package at hand, and
-    every `$ref` in it is local, as the protocol lets no implementation dereference on its own a
-    `$ref` that resolves to a network URI. Two contracts of one name, reached through two
-    versions of one package under NAM-014, have two copies, since the key holds the version. A
-    key is not a reference, and no document writes one. A `$ref` to a copy is `#/$defs/` and the
-    key, with `~` written `~0` and `/` written `~1`, as RFC 6901 escapes a reference token, and
-    `#` written `%23`, as a URI fragment needs: the copy of `example.org/acme/files#path.v1`
-    from version 0.3.0 is under the key `example.org/acme/files@0.3.0#path.v1`, and a `$ref` to
-    it is `#/$defs/example.org~1acme~1files@0.3.0%23path.v1`. Where the contract's own schema
-    states `$defs` at its root, as CTR-012 lets an operation that is not a control, its members
-    keep their keys beside the copies. A key of the form given above for a contract's copy, a
-    qualified reference with `@` and the version after the address where a version is stated, is
-    reserved in the root `$defs` of every schema an author writes. A document that uses one
-    there is rejected under IFC-033 when its package is installed or when it is submitted, with
-    a diagnostic naming the reserved key and its position in the document. This applies whether
-    or not publication would reach a contract with that key. The definition is the controller's,
-    made for the wire: CTR-012 and the profile govern the contract's schemas and not the
-    definition, and the controller checks a request and a result against the contract and the
-    template, under NAM-023 and TPL-011, so the definition changes nothing that the controller
-    accepts. Which `$ref` the controller replaces where it may is DL12. Where a control's contract
-    gives the input `limit` the schema `{type: integer, maximum: 100}` and the target's template
-    adds `{maximum: 50}`, the tool gives `limit` the schema `{allOf: [{type: integer, maximum:
-    100}, {maximum: 50}]}`, so a caller that follows it does not send 75, which TPL-011 would
-    report invalid. A control that the target does not have has no tool, under IFC-012. Where
-    the consumer, the Conduit and the target hold different versions of the contract's package,
-    the definition is that of the version the target holds, as NAM-023 states. A result of the
-    tool that is not an error conforms to `outputSchema` where the operation declares outputs,
-    and IFC-025 says which results are errors. Where `readOnlyHint` is not true, and where the
-    contract does not state one of the other three hints, that hint is left out of
-    `annotations`, and the protocol's default for it holds. A Conduit may list an operation that
-    a later release of a package added to a capability, under NAM-024, while its target holds an
-    earlier version that has no contract of that name. No tool is presented for that operation,
-    and a call that names it is answered as IFC-012 answers a call to a tool that is not
-    presented: it reports refused. The tool of an operation that declares no outputs has no
-    `outputSchema`, and a result of it that is not an error has no `structuredContent`, under
-    IFC-025. The protocol makes the schema optional; a client that sees one may prefer the
-    structured result, and an empty map would hide the content, including a plain read's text.
-    The tool of an operation whose contract states no `inputSchema`, and so declares no inputs,
-    has the `inputSchema` `{type: object}`, since the protocol requires one of every tool, and
-    its call carries no arguments, under IFC-001. The description discloses only the kind, name,
-    Type and Type description of the consumer's own target. It includes no configuration, owner
-    or placement. Kind, name and Type are fixed, so IFC-038's opening and closing notifications
-    cover changes to this description.
-
-
+    The published schemas accept exactly the contract and template values offline (SCH-001,
+    SCH-015, TPL-011), even with recursion, different package versions or pointers into narrowed
+    inputs. Omitted hints take MCP defaults. A successful result conforms to the published
+    output schema when present and omits `structuredContent` otherwise (IFC-025).
 
 - id: IFC-036
   layer: interface
   level: must
   when: >-
-    The controller receives, on a server it presents under IFC-012, a request that the protocol has
-    a server reject with an error or an HTTP status of its own: one whose `Origin` header is
-    present and is not one that the controller accepts, which the protocol has a server answer with
-    HTTP 403, one that lacks a key the protocol requires in its `_meta`, one whose parameters do
-    not have the form of a `tools/call` request, one whose headers on an HTTP transport are
-    missing or disagree with its body, or one that carries any of Conduit's keys and does not
-    declare Conduit's extension, in `io.modelcontextprotocol/clientCapabilities`, at a revision
-    that the controller lists, which the protocol has a server answer with the error -32021, whose
-    `data.requiredCapabilities` names the extension at `v0`.
+    On the controller's MCP server, a request has an unacceptable `Origin`, missing required
+    metadata, malformed `tools/call` parameters, missing or inconsistent HTTP headers, Conduit
+    keys without a supported extension declaration or an unsupported MCP version.
   then: >-
-    The controller answers it as the protocol states, with that error or that status and with no
-    tool result, whoever sent it. Where the controller could establish, under IFC-022, the object
-    that sent the request, the request is not dispatched, and reports invalid: it is recorded
-    so, and the error, where the response carries one, holds in its `data`
-    `io.github.shrav-k.conduit/reason` with the value invalid. Where it could establish none,
-    the request is not recorded.
+    Give MCP's error or status without a tool result or dispatch. For a rejected origin give
+    HTTP 403. Check `io.modelcontextprotocol/clientCapabilities` on each request. Only requests
+    with Conduit's keys require its extension at a listed revision. For a missing or unsupported
+    declaration on such a request answer -32021 naming the extension at `v0` in
+    `data.requiredCapabilities`. With a sender established under IFC-022, report and record
+    invalid first (OPS-023) and put `reason` in any error's `data`. Otherwise give no Conduit
+    reason or record. Unsupported MCP versions instead get the version error without reason,
+    result or invalid record.
   observable: >-
-    No implementation receives a call. Such a request cannot be read as a request for an
-    operation, which is the first case in the order of OPS-023. The error, its code and, on an
-    HTTP transport, the status are the protocol's, and this specification repeats none of them,
-    under IFC-001. An error's `data` may hold what the server defines, as it holds the reason
-    in the error of IFC-012. IFC-032 is about a request that can be read as the protocol
-    requires: one that cannot is answered here, whether or not an object can be established
-    from it. Where none can, the error holds no reason of Conduit's, and no record is kept,
-    which REC-001 excepts. A request at a revision of the protocol that the controller does not
-    support is answered with the protocol's error for an unsupported version, and with no tool
-    result either. That error is part of the negotiation of IFC-003: the consumer's client sends
-    the request again at a revision both sides support, so the first is not a request that
-    ended, and nothing is recorded as invalid for it. A request that carries none of Conduit's
-    keys needs no declaration, so a consumer that knows nothing of Conduit is not answered so.
-    The declaration counts for the request that makes it alone, as the protocol's tasks
-    extension has a server act on an extension only as each request declares it, whatever
-    earlier requests declared. IFC-025 says what the result of every
-    other request holds.
-
-
+    A keyless call needs no Conduit extension declaration. A previous declaration cannot cover
+    the next keyed call. IFC-032 applies to readable requests. An unsupported MCP version
+    triggers negotiation. MCP has the consumer resend at a common revision (IFC-003); the
+    rejected request did not end.
 
 - id: IFC-037
   layer: interface
@@ -1008,50 +758,40 @@
   layer: interface
   level: must
   when: >-
-    The controller presents its server to an object, under IFC-012.
+    The controller presents an MCP server under IFC-012.
   then: >-
-    The server declares the `tools` capability with `listChanged`, and its result of
-    `server/discover` lists Conduit's extension,
-    `io.github.shrav-k.conduit/implementation-interface`, with `revision` at `v0` in its
-    settings object, under `capabilities.extensions`. When the tool list that IFC-012 gives the
-    object changes, the controller notifies each stream on which a request of that object asked
-    to be told, with the protocol's notification that the tool list changed. Every tool list
-    that the server serves carries `cacheScope: private`.
+    Declare `tools` with `listChanged`. List
+    `io.github.shrav-k.conduit/implementation-interface` with `revision` set to `v0` in
+    `server/discover` under `capabilities.extensions`. Mark each tool list `cacheScope: private`
+    and never share it across authorization contexts. On each change to the object's list,
+    including under CON-035, send MCP's tool-list change notification to each stream subscribed
+    for that object.
   observable: >-
-    A consumer that asked learns that one of its Conduits was opened or closed without asking
-    for the list again. The list depends on the object for which it is served, so it is
-    private in the protocol's sense, and the protocol forbids a cache to share it across
-    authorization contexts. The next list that the controller serves is the one IFC-012 gives,
-    whether or not a notification was sent or received. A consumer learns from the discovery
-    result at which revision to declare Conduit's extension on a request that carries Conduit's
-    keys, under IFC-036.
+    Whether or not a notification arrives, the next list reflects the current grants. Discovery
+    supplies the revision for IFC-036.
 
 - id: IFC-039
   layer: interface
   level: must
   when: >-
-    The controller, a consumer or an implementation carries trace context on a request.
+    A controller, consumer or implementation carries request trace context.
   then: >-
-    It carries it only in the keys of the request's `_meta` that the protocol reserves for trace
-    context, as OpenTelemetry's semantic conventions for the protocol give them.
+    Use only the MCP trace keys reserved in request `_meta` by OpenTelemetry's semantic
+    conventions.
   observable: >-
-    Conduit defines no key of its own for trace context, and no key under the prefix of
-    Conduit's keys holds any. What trace context a request carries changes nothing that the
-    controller decides, under IFC-040.
+    No key under Conduit's prefix carries trace context.
 
 - id: IFC-040
   layer: interface
   level: must not
   when: >-
-    A request that the controller receives carries trace context.
+    An incoming request carries trace context.
   then: >-
-    The controller takes from it the request's caller, a restriction, or any part of an access
-    decision.
+    The controller or enforcer uses trace context to establish sender, caller, restrictions or
+    any part of an access decision.
   observable: >-
-    A request is decided, and its caller and its filters are given under IFC-006, IFC-018
-    and IFC-020, as they would be without trace context or with any other value of it. The
-    object that sent a request is part of every access decision, so the mechanism of IFC-022
-    does not establish it from trace context either.
+    Varying or removing trace context leaves the established object, decision, caller and
+    filters unchanged (IFC-022, IFC-006, IFC-018, IFC-020).
 
 - id: IFC-042
   layer: interface
@@ -1124,81 +864,55 @@
   layer: interface
   level: must
   when: >-
-    An implementation rejects a call that the controller sent it with the protocol's error -32020,
-    because the call's `Mcp-Param` headers are missing or disagree with its body, or with the
-    protocol's error for a revision that it does not support, and the controller has not sent that
-    call once more already.
+    An implementation rejects a call with -32020 (missing or mismatched `Mcp-Param` headers) or
+    the MCP error for an unsupported revision.
   then: >-
-    After -32020, or after the protocol's error for a revision that the implementation does not
-    support, the controller sends the call once more only for an operation whose contract states no
-    `effect`, that is not a control and starts no model work; any other invocation it ends
-    unknown, and it sends nothing more. After -32020 it first reads the implementation's
-    `tools/list` again, and after an error for the revision it sends the call at a revision that
-    both support, where there is one. The two are one call, and what it ends with is read from
-    the response to the second.
+    Resend once only if the contract states no `effect`, the operation is not a control and
+    `startsModelWork` is absent or false. Otherwise send nothing further and end unknown,
+    regardless of `deduplicates` or `idempotentHint`. For -32020 reread `tools/list` first. For
+    a version error use a suitable common revision if one exists (IFC-004). On resend only the
+    second response counts. With no common revision or a second rejection, stop and read the
+    final error under IFC-010 or OPS-007. Count one invocation, attempt and dispatch (IMP-007),
+    or one provider call (IFC-055).
   observable: >-
-    Neither the protocol's -32020 nor its error for an unsupported version guarantees that a
-    server has not acted, so a call of an operation outside that class is never sent again after
-    either. A deduplicates mark does not authorize a resend,
-    and neither does an annotation's idempotentHint. A plain call receives no idempotency
-    key under IFC-007. The protocol has a client
-    read the tool list again after -32020, and send a call again at another revision after a
-    version error, under IFC-001 and IFC-003; the safety condition above governs the resend
-    after both. A call for a request or a hook sent so is
-    one dispatch of one attempt, under IMP-007, and one invocation, not two: its first error is
-    read neither as an outcome, under IFC-010 and OPS-007, nor as a reason. Where no revision
-    is supported by both, or the second call is rejected again, nothing more is sent, and that
-    error is read as IFC-010 and OPS-007 read any other. A provider call sent so is one
-    provider call, under IFC-055.
-
-
+    A repaired call has no separate reason or outcome for the first rejection. Even a
+    deduplicating model operation receives no resend.
 
 - id: IFC-047
   layer: interface
   level: must
   when: >-
-    An implementation that carries Conduit's keys answers a call that the controller sent it, or one
-    marked `plain` answers a call for a hook that its item's `keyed` lists (PKG-020), with the
-    protocol's error -32021, because processing the call needs a client capability
-    that the call does not declare.
+    An implementation handling a call under Conduit's extension, including a plain item's keyed
+    hook (PKG-020), may need a client capability.
   then: >-
-    It answers so only where it has performed nothing for the call: it does not begin to
-    perform a call whose processing may come to need a client capability that the call does
-    not declare.
+    Before acting, check the call's `io.modelcontextprotocol/clientCapabilities` (IFC-045).
+    Never begin work that may require an undeclared capability, even within a task. Answer
+    -32021 for a missing capability only before any work, naming it in
+    `data.requiredCapabilities`. For requests and hooks this gives failed (OPS-007). A repeat of
+    the request starts a new attempt under OPS-024.
   observable: >-
-    The protocol has a server answer -32021 where processing a request needs a capability
-    that the request does not declare, and does not say that the server answers so before it
-    acts, so this is Conduit's own obligation on an implementation written for it, as
-    IFC-008's is for the error that names Conduit's extension. The protocol also has a
-    server rely on no capability that a request does not declare, so an implementation keeps
-    both rules, and this promise, only by finding before it acts whether processing the call
-    needs one. It can: the call states what it declares in
-    `io.modelcontextprotocol/clientCapabilities`, which is little under IFC-045, so an
-    implementation written for Conduit relies on nothing beyond it and never comes to need
-    an undeclared capability once it has begun, inside a task or not. One that came to need
-    one after it had begun would break this promise, since the protocol then has it answer
-    -32021. Where it answers so, the outcome of a call for a request or a hook is failed
-    under OPS-007, and a repeat of the request is dispatched as a new attempt under OPS-024.
-    An implementation answering a call that IFC-007 governs is exempt from this promise.
-    IFC-010 reads its -32021 as any other error.
+    A keyed hook reports the missing capability without effect. An IFC-007 call is exempt and
+    its -32021 follows IFC-010.
 
 - id: IFC-050
   layer: interface
   level: must
   when: >-
-    The controller gives a consumer or an Interface a result, diagnostic, condition or notice.
+    The controller gives a consumer or Interface a result, diagnostic, condition or notice.
   then: >-
-    It says what happened and why in full: the operation, what the request named, the reason
-    or outcome, the deciding promise's ID and the cause in words. It leaves out only what
-    ACC-056, LIF-013 and PND-004 withhold from that caller.
+    Explain the operation, what the request named, reason or outcome, deciding promise ID and
+    cause. Withhold only what the caller's tier requires (ACC-056, LIF-013, PND-004). For a
+    refusal, give a permitted next step within that tier, or say that none is safe. Give each
+    reason's deciding `ruleId` in an error diagnostic. For each failed or unknown outcome the
+    controller decides, return a diagnostic naming its deciding rule and cause. The first error
+    text block gives reason or outcome and each error diagnostic's message (IFC-025). Condition
+    messages explain causes. Pending notices give kind, visible subjects, permitted evidence and
+    answer sought. Preserve implementation content (IFC-025). Only prescribed wording binds
+    (ACC-058).
   observable: >-
-    Every reason carries an error diagnostic with the deciding ruleId, including refused under
-    ACC-056 and unavailable under its deciding rule. A controller-decided failed or unknown outcome
-    carries a diagnostic naming its cause. An implementation's own content is passed under IFC-025.
-    The first text block states the reason or outcome and each error diagnostic's message; a
-    condition's message states its cause. A pending notice states its kind, visible subjects,
-    permitted evidence and answer asked. Wording is the controller's choice, except where a promise
-    fixes a message (ACC-058); the ruleId, reason and refusal.v1 fields are observable.
+    A refusal's `ruleId` and `refusal.v1` fields identify the deciding rule within the caller's
+    tier. Never reveal a hidden target or suggest replaying uncertain work. Unavailable names
+    its own deciding rule.
 
 - id: IFC-049
   layer: interface

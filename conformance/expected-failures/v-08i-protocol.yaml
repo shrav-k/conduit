@@ -1,0 +1,12 @@
+{
+  "cases": [
+    {
+      "id": "explain-plain-read-capability",
+      "reason": "Step 15: a plain read rejected with -32021 returns only failed. V-31g must return the IFC-010 diagnostic under IFC-050 and explain the undeclared capability and read test in the first text block. V-31g may adjust the pinned wording when the emitter lands."
+    },
+    {
+      "id": "explain-stale-tool-serving",
+      "reason": "Step 16: an ended serving invocation and a withdrawn tool produce an IFC-028 tool result. V-31a must keep that refusal under ACC-056 and return it in the IFC-012 unknown-tool error -32602 without a tool result."
+    }
+  ]
+}

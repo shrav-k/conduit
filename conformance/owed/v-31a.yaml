@@ -1,9 +1,19 @@
 {
   "promises": [
     {
+      "id": "IFC-012",
+      "kind": "ahead-of-build",
+      "reason": "The explain and schema cases cover object lists, direct calls and omissions. On the first open grant verify MCP discovery and listing for an Agent and a Resource making onward requests. At the gateway check a hidden tool is refused by name across connections and after close. After an authorized replacement reuses the local name, check the same spelling resolves through the new grant with its current restrictions. Recheck the combined list and supplying grant with V-14c."
+    },
+    {
       "id": "IFC-015",
       "kind": "unbuilt",
       "reason": "Route onward requests through the gateway using the sending Instance's own token and check attribution."
+    },
+    {
+      "id": "IFC-050",
+      "kind": "ahead-of-build",
+      "reason": "Check that each tool refusal gives a tier-1 next step or says none is safe; per-rule wording follows ACC-056's rows."
     }
   ]
 }

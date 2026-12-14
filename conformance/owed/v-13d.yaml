@@ -1,0 +1,24 @@
+{
+  "promises": [
+    {
+      "id": "MCH-016",
+      "kind": "unbuilt",
+      "reason": "V-13d owes the guest's admission evidence and its guarded read. Provider observations alone do not supply the admission evidence read."
+    },
+    {
+      "id": "MCH-022",
+      "kind": "unbuilt",
+      "reason": "V-13d builds the pending admission, its root-only audience and the confirmed answer. A supplied Machine report alone raises no action."
+    },
+    {
+      "id": "MCH-026",
+      "kind": "unbuilt",
+      "reason": "V-13d owes the confirmed guest, the pin and the permanent block on a changed runtime identity."
+    },
+    {
+      "id": "MCH-028",
+      "kind": "unbuilt",
+      "reason": "V-13d owes confirmation of the declared exclusive mark and the notice naming neighbors. V-22 supplies the real inventory."
+    }
+  ]
+}

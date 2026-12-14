@@ -4,6 +4,7 @@ mod access_fixture;
 mod core;
 mod install_archive;
 mod load;
+mod machines;
 mod read;
 pub(super) mod request_fixture;
 mod resolve_project;
@@ -48,6 +49,7 @@ pub(super) fn run(step: &Step<'_>) -> Result<(Value, State)> {
         "translate" => translate::run(step),
         "schema-case" | "schema-admission" | "schema-evaluation" => schema_case::run(step),
         "validate-values" => validate_values::run(step),
+        "machine-observe" | "machine-report" => machines::run(step),
         _ => core::run(step),
     }
 }

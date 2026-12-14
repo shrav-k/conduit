@@ -29,13 +29,18 @@ pub(super) fn transition(
             }
         }
     }
-    // Validate generated and retained built-in outputs, including replies to repeats.
+    let list = format!("{}#list.v1", context.core_package);
+    // A newly retained list always describes the current objects.
     for v in &state.invocations {
         if v["state"] == "succeeded"
             && v.get("retained").is_some()
             && !before.invocations.contains(v)
         {
-            builtin_output(&v["operation"], &v["retained"]["outputs"], context)?;
+            let output = &v["retained"]["outputs"];
+            if v["operation"] == list {
+                machine_rows(output, state)?;
+            }
+            builtin_output(&v["operation"], output, context)?;
         }
     }
     let reply = &actual["reply"];
@@ -46,7 +51,38 @@ pub(super) fn transition(
             .iter()
             .find(|v| v["id"] == *id)
             .ok_or("succeeded reply lacks its invocation")?;
-        builtin_output(&v["operation"], &reply["structuredContent"], context)?;
+        let output = &reply["structuredContent"];
+        if v["operation"] == list {
+            // OPS-009 returns the result checked on the original dispatch. A
+            // Machine on that list may since have been removed or replaced.
+            let prior = before.invocations.iter().find(|old| {
+                old["id"] == *id
+                    && old["state"] == "succeeded"
+                    && old["attempt"].is_u64()
+                    && old["attempt"] == v["attempt"]
+            });
+            if let Some(old) = prior {
+                if supplied_key.is_none()
+                    || old["key"].as_str() != supplied_key
+                    || old != v
+                    || records.iter().any(|r| {
+                        r["type"] == "invocation-dispatched" && r["data"]["invocation"] == *id
+                    })
+                {
+                    return Err(
+                        "OPS-009: list repeat changed its invocation or dispatched again".into(),
+                    );
+                }
+                if old["retained"].get("outputs") != Some(output)
+                    || old["retained"]["content"] != reply["content"]
+                {
+                    return Err("OPS-009: list repeat changed the retained result".into());
+                }
+            } else {
+                machine_rows(output, state)?;
+            }
+        }
+        builtin_output(&v["operation"], output, context)?;
     }
     if records
         .iter()
@@ -184,6 +220,42 @@ pub(super) fn transition(
             .iter()
             .find(|o| o["id"] == output["id"])
             .ok_or("LIF-013: inspected object absent")?;
+        if o["kind"] == "Machine" && o.get("spec").is_none() {
+            let status = &output["status"];
+            if !status["available"].is_boolean()
+                || output["declared"].get("facts").is_some()
+                || output["declared"].get("status").is_some()
+            {
+                return Err("OBS-001: Machine inspection lost availability or mixed observations into declared".into());
+            }
+            if o["state"] != "ready" && o["first_start"] != true {
+                let hidden = status["facts"]
+                    .as_object()
+                    .is_none_or(|facts| facts.keys().any(|k| k != "reachable"))
+                    || [
+                        "sharing",
+                        "hostname",
+                        "labels",
+                        "runtimeIdentity",
+                        "providerId",
+                    ]
+                    .iter()
+                    .any(|k| status.get(*k).is_some())
+                    || status["conditions"].as_array().is_none_or(|conditions| {
+                        conditions.iter().any(|c| {
+                            !matches!(
+                                c["type"].as_str(),
+                                Some("machine-reachable" | "machine-platform-mismatch")
+                            )
+                        })
+                    });
+                if hidden {
+                    return Err(
+                        "MCH-021: inspection disclosed a withheld Machine observation".into(),
+                    );
+                }
+            }
+        }
         let mut packages = output["packages"].clone();
         if let Some(items) = packages.as_array_mut() {
             for item in items.iter_mut().filter_map(Value::as_object_mut) {
@@ -248,6 +320,10 @@ pub(super) fn transition(
                     || ["target", "object", "caller", "consumer", "conduit"]
                         .iter()
                         .any(|f| r["data"][f] == o["id"])
+                    || (r["type"] == "pending-action-answered"
+                        && r["data"]["answer"]["subject"]
+                            .as_array()
+                            .is_some_and(|items| items.iter().any(|item| item["id"] == o["id"])))
                     || references(&r["data"]["inputs"], &o["id"])
                     || relevant.contains(&r["data"]["invocation"].to_string())
                     || relevant.contains(&r["data"]["serving"].to_string())
@@ -265,6 +341,60 @@ pub(super) fn transition(
     }
     Ok(())
 }
+// OPS-036 lists are sets. Use the committed ID, never the position or a
+// self-reported lifecycle state, to decide what a Machine row may disclose.
+fn machine_rows(output: &Value, state: &State) -> Result<()> {
+    for row in output["objects"].as_array().into_iter().flatten() {
+        let stored = state.objects.iter().find(|o| o["id"] == row["id"]);
+        if row["kind"] != "Machine" && !stored.is_some_and(|o| o["kind"] == "Machine") {
+            continue;
+        }
+        let machine = stored
+            .filter(|o| o["kind"] == row["kind"] && o["name"] == row["name"])
+            .ok_or("OPS-036: list row does not identify the stored Machine")?;
+        let template = machine.get("spec").is_some();
+        if row["template"] != template {
+            return Err("OPS-036: Machine row disagrees with its stored template flag".into());
+        }
+        let mut fields = row.as_object().unwrap().keys();
+        if template {
+            if fields.any(|k| !matches!(k.as_str(), "kind" | "id" | "name" | "template")) {
+                return Err("LIF-012: Machine template list row includes object fields".into());
+            }
+            continue;
+        }
+        if row["state"] != machine["state"] {
+            return Err("OPS-036: Machine list row changed the stored lifecycle state".into());
+        }
+        if machine["state"] != "ready"
+            && machine["first_start"] != true
+            && fields.any(|key| {
+                !matches!(
+                    key.as_str(),
+                    "kind"
+                        | "name"
+                        | "id"
+                        | "template"
+                        | "state"
+                        | "revision"
+                        | "type"
+                        | "host"
+                        | "platform"
+                        | "lease"
+                        | "exclusive"
+                        | "available"
+                        | "reachable"
+                        | "disconnected"
+                        | "isolation"
+                )
+            })
+        {
+            return Err("MCH-021: list disclosed a withheld Machine observation".into());
+        }
+    }
+    Ok(())
+}
+
 fn builtin_output(operation: &Value, output: &Value, context: &Context) -> Result<()> {
     let Some(name) = operation
         .as_str()
@@ -367,6 +497,12 @@ mod tests {
         assert!(builtin_output(&operation, &output, &c).is_err());
         output["status"]["state"] = json!("registered");
         assert!(builtin_output(&operation, &output, &c).is_ok());
+        output["status"]["isolation"] = json!("unknown");
+        assert!(builtin_output(&operation, &output, &c).is_err());
+        output["status"]
+            .as_object_mut()
+            .unwrap()
+            .remove("isolation");
         output["status"]["state"] = json!("invented-template-state");
         assert!(builtin_output(&operation, &output, &c).is_err());
     }
@@ -487,6 +623,177 @@ mod tests {
                 omitted["reply"]["structuredContent"]["records"] = json!([]);
             }
             assert!(transition(&omitted, &State::default(), &state, &context(), None).is_err());
+        }
+    }
+
+    fn list_context() -> Context {
+        let repository = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
+        let spec = Specification::read(&repository.join("spec")).unwrap();
+        let mut c = context();
+        c.core_package = spec.names().core_package.clone();
+        c.core_environment =
+            schemas::environment(&repository, &json!({"environment":{"scopes":{}}}), &spec)
+                .unwrap();
+        c
+    }
+
+    #[test]
+    fn machine_list_repeat_requires_the_original_output_after_removal() {
+        let c = list_context();
+        let local = json!({"kind":"Machine","id":"00000000-0000-4000-8000-000000000001",
+            "name":"local","template":false,"state":"ready"});
+        let removed = json!({"kind":"Machine","id":"00000000-0000-4000-8000-000000000002",
+            "name":"other","template":false,"state":"registered"});
+        let original = json!({"objects":[local,removed],"packages":[],"tombstones":[]});
+        let before = State {
+            objects: vec![local.clone()],
+            invocations: vec![
+                json!({"id":"list","key":"snapshot","attempt":1,"state":"succeeded",
+                "operation":format!("{}#list.v1", c.core_package),
+                "retained":{"outputs":original,"content":[]}}),
+            ],
+            ..State::default()
+        };
+        let repeat = json!({"records":[],
+            "decisions":[{"action":"answer-repeat","facts":{"invocation":"list"}}],
+            "reply":{"_meta":{"test/outcome":"succeeded","test/invocation":"list"},
+                "structuredContent":original,"content":[],"isError":false}});
+        let check = |actual: &Value| transition(actual, &before, &before, &c, Some("snapshot"));
+
+        // Returning today's perfectly valid list would lose the removed row.
+        let mut changed = repeat.clone();
+        changed["reply"]["structuredContent"]["objects"] = json!([local]);
+        assert!(check(&changed).unwrap_err().contains("OPS-009"));
+        for (key, value) in [
+            ("name", json!("different")),
+            ("template", json!(true)),
+            ("state", json!("ready")),
+            ("sharing", json!({"neighbors":1})),
+        ] {
+            let mut changed = repeat.clone();
+            changed["reply"]["structuredContent"]["objects"][1][key] = value;
+            assert!(check(&changed).unwrap_err().contains("OPS-009"), "{key}");
+        }
+        check(&repeat).unwrap();
+        assert!(transition(&repeat, &before, &before, &c, Some("fresh")).is_err());
+
+        // Even an exact match must still satisfy the list output schema.
+        let mut invalid = before.clone();
+        invalid.invocations[0]["retained"]["outputs"]["objects"] = json!(false);
+        let mut malformed = repeat.clone();
+        malformed["reply"]["structuredContent"]["objects"] = json!(false);
+        assert!(
+            transition(&malformed, &invalid, &invalid, &c, Some("snapshot"))
+                .unwrap_err()
+                .contains("outputSchema")
+        );
+
+        // A new attempt on the same invocation cannot reuse the historical rows.
+        let mut retried = before.clone();
+        retried.invocations[0]["attempt"] = json!(2);
+        retried.invocations[0]["retained"]["outputs"]["objects"] = json!([local]);
+        assert!(
+            transition(&repeat, &before, &retried, &c, Some("snapshot"))
+                .unwrap_err()
+                .contains("OPS-036")
+        );
+
+        let mut fresh = repeat.clone();
+        fresh["decisions"] = json!([]);
+        fresh["reply"]["_meta"]["test/invocation"] = json!("new");
+        let mut next = before.clone();
+        let mut invocation = before.invocations[0].clone();
+        invocation["id"] = json!("new");
+        invocation["key"] = json!("fresh");
+        next.invocations.push(invocation);
+        let check_fresh =
+            |state: &State| transition(&fresh, &before, state, &c, Some("fresh")).unwrap_err();
+        // Both newly retained output and a fresh reply must use current identities.
+        assert!(check_fresh(&next).contains("OPS-036"));
+        next.invocations[1]["retained"]["outputs"]["objects"] = json!([local]);
+        assert!(check_fresh(&next).contains("OPS-036"));
+    }
+
+    #[test]
+    fn machine_list_disclosure_follows_identity_in_any_order() {
+        let c = list_context();
+        let local = "00000000-0000-4000-8000-000000000001";
+        let template = "00000000-0000-4000-8000-000000000002";
+        let guest = "00000000-0000-4000-8000-000000000003";
+        let state = State {
+            objects: vec![
+                json!({"kind":"Machine","id":local,"name":"local","first_start":true,"state":"ready"}),
+                json!({"kind":"Machine","id":template,"name":"containers","spec":{}}),
+                json!({"kind":"Machine","id":guest,"name":"lab-guest","state":"registered"}),
+            ],
+            invocations: vec![
+                json!({"id":"list","state":"succeeded","operation":format!("{}#list.v1", c.core_package)}),
+            ],
+            ..State::default()
+        };
+        let check = |objects: &[Value]| {
+            let actual = json!({"records":[],"reply":{
+                "_meta":{"test/outcome":"succeeded","test/invocation":"list"},
+                "structuredContent":{"objects":objects,"packages":[],"tombstones":[]}
+            }});
+            transition(&actual, &state, &state, &c, None)
+        };
+        let mut rows = [
+            json!({"kind":"Machine","id":local,"name":"local","template":false,"state":"ready","available":true}),
+            json!({"kind":"Machine","id":template,"name":"containers","template":true}),
+            json!({"kind":"Machine","id":guest,"name":"lab-guest","template":false,"state":"registered","available":false}),
+        ];
+        check(&rows).unwrap();
+        rows.swap(0, 1);
+        check(&rows).unwrap();
+        rows.swap(0, 1);
+        rows.reverse();
+        check(&rows).unwrap();
+        for (key, value) in [
+            ("sharing", json!({"neighbors":1,"socketHolders":"unknown"})),
+            ("runtimeIdentity", json!("withheld")),
+            ("facts", json!({"hostname":"withheld.example"})),
+        ] {
+            let mut leaked = rows.clone();
+            leaked[0][key] = value;
+            assert!(check(&leaked).unwrap_err().contains("MCH-021"), "{key}");
+        }
+        let mut wrong_id = rows.clone();
+        wrong_id[0]["id"] = json!(local);
+        assert!(check(&wrong_id).is_err());
+        let mut unknown = rows.clone();
+        unknown[0]["isolation"] = json!("unknown");
+        assert!(check(&unknown).unwrap_err().contains("outputSchema"));
+        rows[1]["available"] = json!(false);
+        assert!(check(&rows).is_err());
+    }
+
+    #[test]
+    fn machine_inspection_rejects_private_facts_and_changed_history() {
+        let state = State {
+            objects: vec![
+                json!({"kind":"Machine","id":"m","revision":"r","packages":[],"config":{},"state":"registered"}),
+            ],
+            records: vec![
+                json!({"source":"urn:test","id":"one","type":"object-change","data":{"target":"m"}}),
+                json!({"source":"urn:test","id":"two","type":"object-change","data":{"target":"m"}}),
+            ],
+            ..State::default()
+        };
+        let valid = json!({"records":[],"reply":{"structuredContent":{"id":"m","revision":"r","packages":[],"declared":{"config":{}},"status":{"state":"registered","available":false,"facts":{},"conditions":[],"unreconciled":[]},"records":state.records,"recordGaps":[],"recordsComplete":true}}});
+        let check = |v: &Value| transition(v, &State::default(), &state, &context(), None);
+        check(&valid).unwrap();
+        let mut leak = valid.clone();
+        leak["reply"]["structuredContent"]["status"]["facts"]["runtimeIdentity"] =
+            json!("private-runtime");
+        assert!(check(&leak).unwrap_err().contains("MCH-021"));
+        for records in [
+            json!([state.records[0]]),
+            json!([state.records[1], state.records[0]]),
+        ] {
+            let mut changed = valid.clone();
+            changed["reply"]["structuredContent"]["records"] = records;
+            assert!(check(&changed).unwrap_err().contains("REC-005"));
         }
     }
 }

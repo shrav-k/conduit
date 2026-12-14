@@ -51,6 +51,11 @@
       "reason": "No case cited it before V-03a, and no reason in the retired S1 inventory or code `ruleId` shows it built; build it or show it built, and write a case of its `then`. Re-pointed by V-13, which built Machine documents and explicit placement and not this; Network owes its case."
     },
     {
+      "id": "MCH-018",
+      "kind": "ahead-of-build",
+      "reason": "first-start-controller-machine checks the first-start record. V-13d owes the confirmed guest check. Network owes the computer checks, certificate, endpoints, epoch and lease delivery."
+    },
+    {
       "id": "MCH-029",
       "kind": "unbuilt",
       "reason": "The epoch's rise at the first start on an imported store is unbuilt; it comes with export and import and their cross-store move test, and its case with them."

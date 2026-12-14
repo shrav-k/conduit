@@ -20,6 +20,35 @@ fn decision_promises(decision: &Value, known: &BTreeSet<String>) -> Result<()> {
     Ok(())
 }
 
+fn first_start_record(records: &Value, ids: &Value, state: &State) -> Result<()> {
+    let machine = state
+        .objects
+        .iter()
+        .find(|o| o["kind"] == "Machine" && o["first_start"] == true && o.get("spec").is_none())
+        .and_then(|o| o["id"].as_str())
+        .ok_or("MCH-018: first start lacks the controller's Machine")?;
+    let mut checks = records
+        .as_array()
+        .ok_or("first-start records missing")?
+        .iter()
+        .filter(|r| r["data"].get("check").is_some());
+    let check = checks
+        .next()
+        .ok_or("MCH-018: first start lacks its ready check")?;
+    if checks.next().is_some()
+        || !ids.as_array().is_some_and(|ids| ids.contains(&check["id"]))
+        || check["type"] != "object-change"
+        || check["data"]["target"] != machine
+        || check["data"]["action"] != "lifecycle-changed"
+        || check["data"]["check"] != "first-start"
+        || check["data"]["previous"] != "registered"
+        || check["data"]["state"] != "ready"
+    {
+        return Err("MCH-018: the Machine's ready change must identify first start".into());
+    }
+    Ok(())
+}
+
 pub(super) struct Checks {
     record_validator: jsonschema::Validator,
     diagnostic_validator: jsonschema::Validator,
@@ -50,6 +79,8 @@ impl Checks {
     }
     fn reply(&self, input: &Value, actual: &Value, c: &Context) -> Result<()> {
         if ![
+            "machine-observe",
+            "machine-report",
             "access-fixture",
             "invoke",
             "request",
@@ -153,6 +184,43 @@ impl Checks {
                 .map_err(|e| e.to_string())?;
         }
         self.reply(input, actual, context)?;
+        if matches!(kind, "machine-observe" | "machine-report") {
+            let reply = &actual["reply"];
+            if actual["records"] != json!([])
+                || actual["external_intents"] != json!([])
+                || next.objects != state.objects
+            {
+                return Err(
+                    "OBS-001: report changed objects, wrote records or caused effects".into(),
+                );
+            }
+            if reply["accepted"] == false {
+                if state != next || reply["reason"] != "invalid" {
+                    return Err(
+                        "MCH-021: invalid observation changed state or lacks its reason".into(),
+                    );
+                }
+            } else if kind == "machine-observe" {
+                let id = input["evidence"]["ids"][0]
+                    .as_str()
+                    .ok_or("missing observation allocation")?;
+                let mut allocated = state.allocated_ids.clone();
+                if !allocated.insert(id.into())
+                    || next.allocated_ids != allocated
+                    || reply["observation"] != json!({"id":id,"machine":input["machine"]})
+                    || !reply["provider"].is_string()
+                {
+                    return Err("MCH-021: observation lacks its fresh ID or binding".into());
+                }
+            } else if reply != &json!({"accepted":true})
+                || next.allocated_ids != state.allocated_ids
+            {
+                return Err("MCH-021: unexpected report result or allocation".into());
+            }
+        }
+        if kind == "first-start" && actual["reply"]["started"] == true {
+            first_start_record(&actual["records"], &input["evidence"]["ids"], next)?;
+        }
         if let Some(decisions) = actual["decisions"].as_array() {
             for d in decisions {
                 decision_promises(d, known)?;
@@ -221,6 +289,12 @@ impl Checks {
             .objects
             .iter()
             .flat_map(|o| o["status"]["conditions"].as_array().into_iter().flatten())
+            .chain(
+                actual["reply"]["structuredContent"]["status"]["conditions"]
+                    .as_array()
+                    .into_iter()
+                    .flatten(),
+            )
         {
             self.condition_validator
                 .validate(condition)
@@ -272,6 +346,35 @@ fn rule_id(rule: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn first_start_check_follows_the_machine_across_record_and_id_orders() {
+        let state = State {
+            objects: vec![
+                json!({"kind":"Machine","id":"guest"}),
+                json!({"kind":"Pool","id":"core","first_start":true}),
+                json!({"kind":"Machine","id":"local","first_start":true}),
+            ],
+            ..State::default()
+        };
+        let ids = json!(["ready", "core", "guest", "local"]);
+        let ready = json!({"id":"ready","type":"object-change","data":{
+            "check":"first-start","target":"local","action":"lifecycle-changed",
+            "previous":"registered","state":"ready"
+        }});
+        let other = json!({"data":{"target":"core"}});
+        for records in [json!([ready, other]), json!([other, ready])] {
+            first_start_record(&records, &ids, &state).unwrap();
+        }
+        for records in [json!([other]), json!([ready, ready])] {
+            assert!(first_start_record(&records, &ids, &state).is_err());
+        }
+        for target in ["core", "guest"] {
+            let mut wrong = ready.clone();
+            wrong["data"]["target"] = json!(target);
+            assert!(first_start_record(&json!([wrong]), &ids, &state).is_err());
+        }
+    }
 
     #[test]
     fn decision_accepts_a_deleted_promise_still_cited_by_the_controller() {

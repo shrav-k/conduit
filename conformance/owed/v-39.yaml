@@ -616,11 +616,6 @@
       "reason": "Its cases were retired by V-03a: e4-reconcile-sender-hook, records-input-reference, records-purge, records-purge-succeeded, requests-failed-read-repeat, requests-identity-scope, requests-key-scope, requests-reason-reconsidered, requests-unknown-write, s1-whole."
     },
     {
-      "id": "OPS-009",
-      "kind": "uncased",
-      "reason": "Its cases were retired by V-03a: change-revisions-returned, records-purge-succeeded, records-replay-register, records-replay-replace, requests-declared-outputs, requests-defaults, requests-key-scope, requests-plain-content, requests-reconcile-true, requests-records-disabled, requests-records-inputs, requests-records-key, setup-children-returned."
-    },
-    {
       "id": "OPS-010",
       "kind": "uncased",
       "reason": "Its cases were retired by V-03a: records-purge-succeeded, requests-identity-scope, requests-key-scope."

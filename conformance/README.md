@@ -36,8 +36,17 @@ limit is 128 and the portable floor is 64.
 Each step has one `input` and an `expect`. Supported input kinds are:
 
 - `first-start`: supplied `evidence` (time, UUID allocations, revisions and generated suffixes)
-  and a local `machine` report. The eight object IDs precede the sixteen record IDs. `trustDomain` supplies the FST-007 namespace. A repeat
-  consumes no allocations. No ambient time, hostname or entropy enters the core.
+  and a local `machine` report with optional `conduitdVersion`. The first eight object IDs
+  precede their sixteen record IDs, followed by the Machine default and its two records.
+  `trustDomain` supplies the FST-007 namespace. A repeat consumes no allocations.
+  No ambient time, hostname, version or entropy enters the core.
+- `machine-observe` takes `evidence` and the `machine` ID. Its reply gives `provider` and
+  `observation` with `id` and `machine`. Capture the observation ID for the next input.
+- `machine-report` takes `evidence`, that `observation`, the provider Machine ID in
+  `provider` and an ordered `facts` array. Each fact gives `name`, `value` and `observedAt`.
+  The controller returns `accepted`. A rejection gives `reason` and a diagnostic with the
+  deciding rule. Neither input emits records or external intents. The adapter supplies
+  the provider identity only at the typed controller boundary (DL5).
 - `submit-files`: loader-checked files and a supplied established management request. This
   increment supports only submissions instantiating protected core templates. It tests their
   rejection, including absence of atomic publication, and resolves core selections without a
@@ -106,8 +115,9 @@ SUB-005, identified file/document, object pointer, named contract and keyword lo
 The first-build record vocabulary is `access-decision`, `request-ended`, `invocation-dispatched`,
 `invocation-ended`, `provider-call`, `object-change` and `pending-action-answered` (order 047c, an
 answer to a pending action, apart from the request's records under PND-004). First start emits two `object-change`
-records per object: registration and registered-to-ready, with `cause: first-start` and no
-invented caller or invocation. LIF-034 and protected-template requests emit an access decision
+records per object, for registration and the transition to ready. The Machine's second
+record has `data.check` set to `first-start`. The Machine default has cause `default`,
+the others `first-start`. None invents a caller or invocation. LIF-034 and protected-template requests emit an access decision
 and an undispatched request end. This vocabulary and the additional event data are runner
 conventions, as decision 7 allows; the required fields remain REC-001 and REC-002's.
 A reason's records hold `ruleId`, and a refusal's `refusalTier`, without tier-2 details.
@@ -302,7 +312,8 @@ other case is portable: it starts with `{"recipe":"empty"}`, sends client or pro
 and asserts only what a client can observe. The runner validates the control file before
 running any case and enforces these rules before running portable steps.
 
-Allowed inputs are `first-start`, `install-archive`, `resolve-project`, `register-project`,
+Allowed inputs are `first-start`, `machine-observe`, `machine-report`, `install-archive`,
+`resolve-project`, `register-project`,
 `registration-orders`, `submit-files`, `invoke`, `complete`, `setup-report`, `cancel`,
 `restore-state`, `stop`, `list-tools`, `export-records`, `load` and `read`. Excluded inputs are
 `access-fixture`, `request-fixture`, `lifecycle-fixture`, `request`, `expire-outputs`,

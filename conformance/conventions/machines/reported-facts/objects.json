@@ -1,0 +1,92 @@
+[
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Machine",
+    "metadata": {
+      "name": "containers"
+    },
+    "spec": {
+      "type": "#lab-containers.v1"
+    }
+  },
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Machine",
+    "metadata": {
+      "name": "lab-guest"
+    },
+    "from": "#containers",
+    "host": "local",
+    "platform": "linux/arm64",
+    "exclusive": true
+  },
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Resource",
+    "metadata": {
+      "name": "ledger-t"
+    },
+    "spec": {
+      "type": "#ledger-store.v1"
+    }
+  },
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Resource",
+    "metadata": {
+      "name": "ledger"
+    },
+    "from": "#ledger-t",
+    "owner": "core",
+    "machine": "lab-guest"
+  },
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Interface",
+    "metadata": {
+      "name": "viewer-t"
+    },
+    "spec": {
+      "type": "github.com/shrav-k/conduit/core#interface.v1"
+    }
+  },
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Interface",
+    "metadata": {
+      "name": "viewer"
+    },
+    "from": "#viewer-t"
+  },
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Conduit",
+    "metadata": {
+      "name": "read-machine"
+    },
+    "spec": {
+      "capability": "github.com/shrav-k/conduit/core#machine-placement.v1",
+      "operations": [
+        "github.com/shrav-k/conduit/core#list.v1",
+        "github.com/shrav-k/conduit/core#inspect.v1"
+      ]
+    }
+  },
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Conduit",
+    "metadata": {
+      "name": "viewer-guest"
+    },
+    "from": "#read-machine",
+    "consumer": {
+      "kind": "Interface",
+      "name": "viewer"
+    },
+    "target": {
+      "kind": "Machine",
+      "name": "lab-guest"
+    },
+    "as": "guest"
+  }
+]

@@ -312,6 +312,15 @@ metadata:
     named by its qualified reference. The status holds the lifecycle state and the shutdown of a
     retired object. In `conditions` it holds the further conditions of the object and what was
     observed of it, except for `limits` (OBS-002). The state of its run is among its conditions.
+    A Machine shows `available` and `reachable` through its host chain. A blocking host is
+    its `cause`. A host lists the guests it blocks in `blocking`. A Machine without a host
+    other than the controller's Machine shows its place `under` that Machine. The visible
+    Resources placed there are in `resources` (OPS-036). Each entry in `facts` corresponds
+    to a `machine-` condition named for the fact in lowercase words joined by hyphens.
+    Only observed, disclosable values are present (MCH-021). `isolation` is present only
+    when the Type declares it.
+    For an admitted isolated Machine, `sharing` gives the number of neighbors, the socket
+    holders and the time and source of the latest of those observations (MCH-027).
     In `unreconciled` it holds the controller's ID for each invocation whose outcome is unknown
     and that was dispatched to the object or names it in an input or as its target. No purge
     shortens that list. The status of an object holds,
@@ -469,6 +478,70 @@ spec:
             - registered
             - ready
             - retired
+          available: {type: boolean}
+          reachable: {enum: [true, false, unknown]}
+          disconnected: {type: boolean}
+          isolation: {enum: [container, vm, none]}
+          sharing:
+            type: object
+            properties:
+              neighbors:
+                anyOf:
+                - {type: integer, minimum: 0}
+                - {const: unknown}
+              socketHolders:
+                anyOf:
+                - {const: unknown}
+                - type: array
+                  items:
+                    type: object
+                    properties:
+                      id: {type: string, minLength: 1}
+                      name: {type: string, minLength: 1}
+                    required: [id]
+                    additionalProperties: false
+              observedAt: {type: string, format: date-time}
+              source: {type: string, format: uri-reference, minLength: 1}
+            required: [neighbors, socketHolders]
+            additionalProperties: false
+          cause:
+            $ref: github.com/shrav-k/conduit/core#object.v1
+          under:
+            $ref: github.com/shrav-k/conduit/core#object.v1
+          blocking:
+            type: array
+            items: {$ref: github.com/shrav-k/conduit/core#object.v1}
+          resources:
+            type: array
+            items: {$ref: github.com/shrav-k/conduit/core#object.v1}
+          facts:
+            type: object
+            properties:
+              hostname: {type: string, minLength: 1}
+              os: {type: string, minLength: 1}
+              arch: {type: string, minLength: 1}
+              runtime: {type: string, minLength: 1}
+              runtimeVersion: {type: string, minLength: 1}
+              runtimeIdentity: {type: string, minLength: 1}
+              providerId: {type: string, minLength: 1}
+              conduitdVersion: {type: string, minLength: 1}
+              capacity:
+                type: object
+                minProperties: 1
+                additionalProperties: {type: number, minimum: 0}
+              reachable: {type: boolean}
+              neighbors:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    id: {type: string, minLength: 1}
+                    name: {type: string, minLength: 1}
+                  required: [id]
+                  additionalProperties: false
+              socketHolders:
+                $ref: '#/properties/status/properties/facts/properties/neighbors'
+            additionalProperties: false
           shutdown:
             enum:
             - confirmed
@@ -668,7 +741,7 @@ metadata:
     else: a further setup makes the object ready, and `open.v1` sent again opens the
     Conduit. Recording that a retirement or a close occurred confirms the shutdown and
     removes the object. An actor tells whether a run is running from the object's
-    condition `Running`. A reconciliation of a control records the outcome and what was
+    condition `running`. A reconciliation of a control records the outcome and what was
     checked. The stored configuration and revision stay as they were, and the settings the
     control addressed stay reported unknown (REV-009, REV-010).
 
@@ -1280,7 +1353,7 @@ metadata:
     only where it knows that no run that it started for the ID is running or still being
     started under an earlier `run.v1`, and `unknown` where it cannot tell, as where it cannot
     reach the run's machine; the controller asks for a run only where the state is `stopped`. The controller reports the latest answer as the object's
-    condition `Running`. `url`, which a provider may give, is the Streamable HTTP URL at which
+    condition `running`. `url`, which a provider may give, is the Streamable HTTP URL at which
     the run's server is reached now, where it has moved since `run.v1` returned one, as after
     the provider restarted the run; the controller reaches the server at the latest URL that the
     provider reported, once the server's side there has proved that it serves the object. The
@@ -1404,14 +1477,17 @@ metadata:
     authority. For each object (an Interface, Agent, Resource, Pool, Fleet, Machine or Conduit with
     template false), owner names its owning Pool or Fleet exactly when it has one (a Resource's
     Pool or an Agent's Fleet), machine gives its Machine where placed, revision gives its current
-    revision, and running gives its Running condition, all from the same state inspect.v1 reads,
+    revision, and running summarizes its `running` condition, all from the same state inspect.v1 reads,
     absent for templates and adding no authority. machine is {kind: Machine, id}, as
     inspect.v1's declared gives it; a client gets the Machine's name from that Machine's own list item
     where the actor may list it, or from inspect.v1 where the actor may inspect it.
+    A Machine object also gives its Type, any isolation declared by the Type, lease, exclusive
+    mark, any declared host and platform, effective availability and reachability, and sharing
+    where visible (MCH-021, MCH-027). Templates have no status.
     running is present exactly for an object whose selected implementation item is run
-    (PRV-009): its Running condition's status, Unknown with no lastHeartbeatTime until the
-    runtime provider reports, and lastHeartbeatTime once it has; it is absent for every other
-    object.
+    (PRV-009). This summary keeps the spellings True, False and Unknown. Until the runtime
+    provider reports it gives Unknown without lastHeartbeatTime. After that it includes
+    lastHeartbeatTime. Other objects omit running.
 spec:
   inputSchema:
     type: object
@@ -1481,6 +1557,32 @@ spec:
               required: [kind, id]
             platform: {type: string}
             lease: {type: string, pattern: '^[1-9][0-9]*[smh]$'}
+            available: {type: boolean}
+            reachable: {enum: [true, false, unknown]}
+            disconnected: {type: boolean}
+            isolation: {enum: [container, vm, none]}
+            sharing:
+              type: object
+              properties:
+                neighbors:
+                  anyOf:
+                  - {type: integer, minimum: 0}
+                  - {const: unknown}
+                socketHolders:
+                  anyOf:
+                  - {const: unknown}
+                  - type: array
+                    items:
+                      type: object
+                      properties:
+                        id: {type: string, minLength: 1}
+                        name: {type: string, minLength: 1}
+                      required: [id]
+                      additionalProperties: false
+                observedAt: {type: string, format: date-time}
+                source: {type: string, format: uri-reference, minLength: 1}
+              required: [neighbors, socketHolders]
+              additionalProperties: false
             exclusive: {type: boolean}
             machine:
               $ref: github.com/shrav-k/conduit/core#machine-reference.v1
@@ -1524,6 +1626,11 @@ spec:
               - required: [machine]
               - required: [revision]
               - required: [running]
+              - required: [available]
+              - required: [reachable]
+              - required: [disconnected]
+              - required: [sharing]
+              - required: [isolation]
       packages:
         type: array
         items:

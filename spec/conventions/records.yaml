@@ -108,6 +108,8 @@
     other request has a caller: a read of a secret has the caller of the setup or the retirement
     it belongs to, under SEC-011, and a read for a run under INST-007 that of the setup that
     last asked for the run.
+    At first start, the record of the controller's Machine changing from registered to ready
+    holds `first-start` in `data.check` (MCH-018).
     A provider call is not a request, and its record holds a caller only where the call is made
     for a request, the caller of that request, under IFC-055. The record of a read holds no part
     of the value it read, under SEC-015; the record of a call of `run.v1` holds no value of its

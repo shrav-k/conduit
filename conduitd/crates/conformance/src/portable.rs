@@ -144,6 +144,8 @@ impl Controls {
             let kind = step["input"]["kind"].as_str().unwrap_or("");
             let allowed = [
                 "first-start",
+                "machine-observe",
+                "machine-report",
                 "install-archive",
                 "resolve-project",
                 "register-project",
@@ -392,6 +394,8 @@ mod tests {
         }
         for kind in [
             "first-start",
+            "machine-observe",
+            "machine-report",
             "install-archive",
             "resolve-project",
             "register-project",

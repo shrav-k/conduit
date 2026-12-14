@@ -1,0 +1,2 @@
+- Changed: Machine status shows facts with their times and sources, condition values are lowercase, and a guest follows its host's readiness (D-16, D-19).
+- Changed: before admission, reports disclose only reachability and a mismatch against the declared platform. Machine lists and inspections omit isolation when the Type declares none (D-16, D-20).

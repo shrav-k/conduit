@@ -16,6 +16,29 @@
       ]
     },
     {
+      "id": "machines-list-after-removal",
+      "case": "conventions/machines/list-after-removal/case.yaml",
+      "promises": [
+        "OPS-036"
+      ]
+    },
+    {
+      "id": "machines-list-repeat",
+      "case": "conventions/machines/list-repeat/case.yaml",
+      "promises": [
+        "OPS-036",
+        "OPS-009"
+      ]
+    },
+    {
+      "id": "machines-list-repeat-after-removal",
+      "case": "conventions/machines/list-repeat-after-removal/case.yaml",
+      "promises": [
+        "OPS-036",
+        "OPS-009"
+      ]
+    },
+    {
       "id": "machines-placed-objects",
       "case": "conventions/machines/placed-objects/case.yaml",
       "promises": [
@@ -37,6 +60,15 @@
       "case": "conventions/machines/registered-not-ready/case.yaml",
       "promises": [
         "MCH-023"
+      ]
+    },
+    {
+      "id": "machines-reported-facts",
+      "case": "conventions/machines/reported-facts/case.yaml",
+      "promises": [
+        "MCH-021",
+        "MCH-009",
+        "OPS-036"
       ]
     }
   ]

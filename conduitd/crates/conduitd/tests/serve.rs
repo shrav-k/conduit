@@ -144,7 +144,7 @@ fn stop_server(server: &mut Server, store: &Path, groups: &[i32]) {
         let Some(ended) = past
             .iter()
             .rev()
-            .find(|p| p["condition"]["reason"] == "RunRunning")
+            .find(|p| p["condition"]["reason"] == "run-running")
         else {
             continue;
         };
@@ -152,10 +152,10 @@ fn stop_server(server: &mut Server, store: &Path, groups: &[i32]) {
             .as_array()
             .unwrap()
             .iter()
-            .find(|c| c["type"] == "Running")
+            .find(|c| c["type"] == "running")
             .unwrap();
-        assert_eq!(current["reason"], "RunStopped");
-        assert_eq!(current["status"], "False");
+        assert_eq!(current["reason"], "run-stopped");
+        assert_eq!(current["status"], "false");
         assert_eq!(ended["endedAt"], current["lastTransitionTime"]);
         assert!(ended["endedAt"].is_string());
         stopped += 1;

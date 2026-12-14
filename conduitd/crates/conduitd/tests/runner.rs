@@ -667,10 +667,10 @@ fn runner_exit_observes_owned_runs_as_stopped() {
             .as_array()
             .unwrap()
             .iter()
-            .find(|c| c["type"] == "Running")
+            .find(|c| c["type"] == "running")
             .unwrap();
-        assert_eq!(current["reason"], "RunStopped");
-        assert_eq!(current["status"], "False");
+        assert_eq!(current["reason"], "run-stopped");
+        assert_eq!(current["status"], "false");
         assert_eq!(reply["structuredContent"]["status"]["state"], "ready");
         let state = shell.state().unwrap();
         let object = state
@@ -683,7 +683,7 @@ fn runner_exit_observes_owned_runs_as_stopped() {
             .as_array()
             .unwrap()
             .iter()
-            .find(|p| p["condition"]["reason"] == "RunRunning")
+            .find(|p| p["condition"]["reason"] == "run-running")
             .unwrap();
         assert_eq!(ended["endedAt"], current["lastTransitionTime"]);
         assert!(ended["endedAt"].is_string());
@@ -703,7 +703,7 @@ fn running_condition(shell: &Shell, name: &str) -> Value {
         .as_array()
         .unwrap()
         .iter()
-        .find(|c| c["type"] == "Running")
+        .find(|c| c["type"] == "running")
         .unwrap()
         .clone()
 }
@@ -738,8 +738,8 @@ fn shutdown_reports_a_run_that_traps_term_stopped_after_kill() {
             Some(libc::ESRCH)
         );
         let current = running_condition(&shell, name);
-        assert_eq!(current["status"], "False");
-        assert_eq!(current["reason"], "RunStopped");
+        assert_eq!(current["status"], "false");
+        assert_eq!(current["reason"], "run-stopped");
         let transitioned =
             chrono::DateTime::parse_from_rfc3339(current["lastTransitionTime"].as_str().unwrap())
                 .unwrap();
@@ -768,8 +768,8 @@ fn shutdown_reports_a_run_that_exits_on_term_before_the_grace() {
     assert!(started.elapsed() < Duration::from_secs(60));
     for name in ["shared", "history"] {
         let current = running_condition(&shell, name);
-        assert_eq!(current["status"], "False");
-        assert_eq!(current["reason"], "RunStopped");
+        assert_eq!(current["status"], "false");
+        assert_eq!(current["reason"], "run-stopped");
     }
     assert!(runner.diagnostics().is_empty());
 }
@@ -808,8 +808,8 @@ fn shutdown_submits_nothing_for_a_group_not_seen_absent() {
     assert_eq!(diagnostics.len(), 2);
     for name in ["shared", "history"] {
         let current = running_condition(&shell, name);
-        assert_eq!(current["status"], "True");
-        assert_eq!(current["reason"], "RunRunning");
+        assert_eq!(current["status"], "true");
+        assert_eq!(current["reason"], "run-running");
         let expected = format!(
             "the run of object {} was not seen to end within 3 seconds of KILL, so its stop was not recorded",
             id(&shell, name),
@@ -1001,7 +1001,7 @@ fn plain_wire_environment_workdir_records_and_restart() {
     );
     assert_eq!(
         inspection["structuredContent"]["status"]["conditions"][0]["reason"],
-        "RunRunning"
+        "run-running"
     );
     let reply = invoke(
         &shell,

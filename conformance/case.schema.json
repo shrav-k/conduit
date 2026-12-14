@@ -116,6 +116,41 @@
                   "properties": {
                     "kind": {
                       "enum": [
+                        "machine-observe",
+                        "machine-report"
+                      ]
+                    }
+                  }
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "expect": {
+                  "required": [
+                    "reply",
+                    "records",
+                    "external_intents"
+                  ],
+                  "properties": {
+                    "records": {
+                      "maxItems": 0
+                    },
+                    "external_intents": {
+                      "maxItems": 0
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "input": {
+                  "properties": {
+                    "kind": {
+                      "enum": [
                         "first-start",
                         "request",
                         "submit-files",
@@ -286,7 +321,9 @@
                           "invoke",
                           "request-fixture",
                           "lifecycle-fixture",
-                          "setup-report"
+                          "setup-report",
+                          "machine-observe",
+                          "machine-report"
                         ]
                       }
                     }

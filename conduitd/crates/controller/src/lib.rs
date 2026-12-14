@@ -33,6 +33,7 @@ mod limits_tests;
 mod login_resource;
 #[cfg(test)]
 mod login_resource_tests;
+pub mod machines;
 pub mod packages;
 mod pending;
 mod record_fault;
@@ -104,11 +105,14 @@ pub struct State {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stop: Option<StopState>,
     pub started: bool,
+    #[serde(deserialize_with = "machines::read_objects")]
     pub objects: Vec<Value>,
     pub records: Vec<Value>,
     pub allocated_ids: BTreeSet<String>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub tombstones: BTreeMap<String, Value>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub machine_reports: BTreeMap<String, machines::Report>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub pending_actions: BTreeMap<String, Value>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
@@ -200,6 +204,7 @@ impl State {
             records,
             allocated_ids,
             tombstones,
+            machine_reports,
             pending_actions,
             sign_in_holds,
             limit_observations,
@@ -222,6 +227,8 @@ impl State {
             allocated_ids: &'a BTreeSet<String>,
             #[serde(skip_serializing_if = "BTreeMap::is_empty")]
             tombstones: &'a BTreeMap<String, Value>,
+            #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+            machine_reports: &'a BTreeMap<String, machines::Report>,
             #[serde(skip_serializing_if = "BTreeMap::is_empty")]
             pending_actions: &'a BTreeMap<String, Value>,
             #[serde(skip_serializing_if = "BTreeMap::is_empty")]
@@ -252,6 +259,7 @@ impl State {
             records,
             allocated_ids,
             tombstones,
+            machine_reports,
             pending_actions,
             sign_in_holds,
             limit_observations,
@@ -299,6 +307,12 @@ pub struct Machine {
     pub platform: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub lease: Option<String>,
+    #[serde(
+        default,
+        rename = "conduitdVersion",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub conduitd_version: Option<String>,
     pub hostname: String,
     pub labels: BTreeMap<String, String>,
     pub state: String,
@@ -537,6 +551,21 @@ pub struct Transition {
     // Completion validation is also needed if the shell has to replay the end.
     #[serde(skip)]
     validated_reason: Option<(String, Value)>,
+}
+
+impl Transition {
+    fn empty(state: State) -> Self {
+        Self {
+            state,
+            decisions: vec![],
+            records: vec![],
+            external_intents: vec![],
+            reply: Value::Null,
+            request_replies: vec![],
+            input_required: vec![],
+            validated_reason: None,
+        }
+    }
 }
 
 fn decision(
@@ -812,16 +841,7 @@ fn mark_unanswered(
 fn step_body(state: State, input: Input, context: &Context) -> Result<Transition> {
     let stop_evidence = state.stop.and_then(|_| stop::evidence(&input).cloned());
     // DL2: vectors and the shell execute this same transition body.
-    let mut transition = Transition {
-        state,
-        decisions: vec![],
-        records: vec![],
-        external_intents: vec![],
-        reply: Value::Null,
-        request_replies: vec![],
-        input_required: vec![],
-        validated_reason: None,
-    };
+    let mut transition = Transition::empty(state);
     if stop::reject_input(&mut transition, &input, context)? {
         return Ok(transition);
     }
@@ -1125,9 +1145,9 @@ fn step_body(state: State, input: Input, context: &Context) -> Result<Transition
                     .ok_or("Missing original provider (IFC-055).")?;
                 let object = access::object(state, &facts["subject"])
                     .ok_or("Missing stop subject (IFC-055).")?;
-                let machine = access::object(state, &object["machine"])
+                let machine = access::object_by_id(state, &object["machine"])
                     .ok_or("Missing placement for stop (IFC-055).")?;
-                let inputs = json!({"object":subject,"machine":machine["status"]});
+                let inputs = json!({"object":subject,"machine":machines::legacy(state,machine)?});
                 facts["phase"] = json!("made");
                 facts["arguments"] = inputs.clone();
                 transition.reply = json!({"operation":op,"provider":target,"epoch":state.epoch()?,"config":runtime["config"],"revision":runtime["revision"],"inputs":inputs});
@@ -1456,6 +1476,21 @@ pub fn first_start_machine_declaration(
     Ok((name.into(), pair, lease.into()))
 }
 
+fn report_hostname(machine: &Machine) -> Result<String> {
+    let hostname = machine.hostname.trim().to_lowercase();
+    if !["reachable", "unreachable"].contains(&machine.state.as_str())
+        || hostname.is_empty()
+        || hostname.len() > 63
+        || machine.labels.get("kubernetes.io/hostname") != Some(&hostname)
+        || !["kubernetes.io/os", "kubernetes.io/arch"]
+            .iter()
+            .all(|k| machine.labels.get(*k).is_some_and(|v| !v.is_empty()))
+    {
+        return Err("invalid first-start machine evidence (MCH-021)".into());
+    }
+    Ok(hostname)
+}
+
 fn first_start(
     t: &mut Transition,
     evidence: &Evidence,
@@ -1480,10 +1515,12 @@ fn first_start(
         {
             return Err("trustDomain never changes (FST-007)".into());
         }
+        let hostname = report_hostname(&machine)?;
+        machines::refresh_controller(&mut t.state, &machine, &hostname, &evidence.time)?;
         t.decisions.push(decision(
             "keep-first-start-identities",
-            &["FST-001", "FST-005", "FST-007"],
-            &["DL6"],
+            &["FST-001", "FST-005", "FST-007", "MCH-021"],
+            &["DL5", "DL6"],
             json!({"started":true}),
             t.state
                 .objects
@@ -1497,17 +1534,7 @@ fn first_start(
     if !t.state.objects.is_empty() {
         return Err("first start requires an empty object store (DL6)".into());
     }
-    let hostname = machine.hostname.trim().to_lowercase();
-    if !["reachable", "unreachable"].contains(&machine.state.as_str())
-        || hostname.is_empty()
-        || hostname.len() > 63
-        || machine.labels.get("kubernetes.io/hostname") != Some(&hostname)
-        || !["kubernetes.io/os", "kubernetes.io/arch"]
-            .iter()
-            .all(|k| machine.labels.get(*k).is_some_and(|v| !v.is_empty()))
-    {
-        return Err("invalid first-start machine evidence (MCH-021)".into());
-    }
+    let hostname = report_hostname(&machine)?;
     let (machine_name, platform, lease) = first_start_machine_declaration(&machine, context)?;
     if evidence.revisions.len() != 9
         || evidence.revisions.iter().any(String::is_empty)
@@ -1562,11 +1589,14 @@ fn first_start(
             object["owner"] = json!(ids[0]);
         }
         if i == 1 {
-            object["status"] = json!({"hostname":hostname, "labels":machine.labels});
             object["platform"] = json!(platform);
+            t.state.machine_reports.insert(
+                ids[i].clone(),
+                machines::Report::first_start(&object, &machine, &hostname, &evidence.time)?,
+            );
             object["lease"] = json!(lease);
             object["exclusive"] = json!(false);
-            promises.extend(["MCH-023", "MCH-021", "OBJ-029"]);
+            promises.extend(["MCH-023", "MCH-021", "MCH-018", "OBJ-029"]);
         }
         if i == 0 {
             object["status"] = json!({"trustDomain":trust_domain,"epoch":epoch});
@@ -1606,13 +1636,11 @@ fn first_start(
             ("registered", Value::Null, "registered"),
             ("lifecycle-changed", json!("registered"), "ready"),
         ] {
-            let record = allocations.record(
-                &mut t.state,
-                context,
-                "object-change",
-                json!({"target":ids[i],
-                "cause":"first-start", "action":action, "previous":previous, "state":state}),
-            )?;
+            let mut data = json!({"target":ids[i],"cause":"first-start","action":action,"previous":previous,"state":state});
+            if i == 1 && action == "lifecycle-changed" {
+                data["check"] = json!("first-start");
+            }
+            let record = allocations.record(&mut t.state, context, "object-change", data)?;
             t.records.push(record);
         }
     }

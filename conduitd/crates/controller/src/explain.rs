@@ -140,7 +140,7 @@ pub const REASON_CAUSES: &[(&str, &str)] = &[
     ("MCH-005", "An object's Machine is fixed for its life."),
     (
         "MCH-009",
-        "Setting up an object needs its Machine ready: admitted, with its host ready.",
+        "Setting up an object needs its Machine available: admitted, reachable, connected, on its declared platform, with its host chain available.",
     ),
     (
         "MCH-020",

@@ -1215,7 +1215,7 @@ pub(crate) fn hold_before_dispatch(
             ));
             diagnostics.push(json!({
                 "ruleId":"LGN-005","level":"error","message":{"text":format!(
-                    "{tool} reports unavailable under LGN-005: SignInUndone is False for the object, since an account check found an account other than the expected one that may still be signed in. The request was not dispatched. Send it again once an account check within sign-in.v1 or setup finds the expected account or none."
+                    "{tool} reports unavailable under LGN-005: sign-in-undone is false for the object, since an account check found an account other than the expected one that may still be signed in. The request was not dispatched. Send it again once an account check within sign-in.v1 or setup finds the expected account or none."
                 )}
             }));
         }

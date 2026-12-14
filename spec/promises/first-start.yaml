@@ -19,8 +19,9 @@
     Inspection lists exactly those five objects, apart from Conduits. Each is identified by its
     ID: a promise naming a first-start object means the object made at first start. A name is
     fixed under OBJ-011. The controller's Machine is ready, from `computer`, with its configured
-    name, platform and lease (OBJ-029, MCH-023). Its status holds its reported hostname and
-    labels (MCH-021). The trust domain is generated and recorded under FST-007.
+    name, platform and lease (OBJ-029, MCH-023). Its status shows its reported hostname, OS,
+    architecture, reachability and its `conduitd` version with their times and sources (MCH-021).
+    The trust domain is generated and recorded under FST-007.
 
 - id: FST-002
   layer: convention

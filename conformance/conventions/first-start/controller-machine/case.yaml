@@ -8,6 +8,7 @@
     "FST-002",
     "FST-003",
     "FST-005",
+    "MCH-018",
     "MCH-023",
     "LIF-034",
     "ACC-033",
@@ -82,7 +83,8 @@
           },
           "state": "reachable",
           "name": "workbench",
-          "lease": "12m"
+          "lease": "12m",
+          "conduitdVersion": "0.1.7"
         },
         "trustDomain": "vectors-040.example"
       },
@@ -95,6 +97,17 @@
         },
         "record_facts": [
           {
+            "id": "00000000-0000-4000-8000-000000000012",
+            "type": "object-change",
+            "data": {
+              "target": "00000000-0000-4000-8000-000000000002",
+              "previous": "registered",
+              "state": "ready",
+              "action": "lifecycle-changed",
+              "check": "first-start"
+            }
+          },
+          {
             "id": "00000000-0000-4000-8000-000000000026"
           },
           {
@@ -103,7 +116,8 @@
         ],
         "external_intents": [],
         "required_promises": [
-          "FST-001"
+          "FST-001",
+          "MCH-018"
         ]
       }
     },
@@ -161,7 +175,10 @@
                 "type": "@core#computer.v1",
                 "platform": "darwin/arm64",
                 "lease": "12m",
-                "exclusive": false
+                "exclusive": false,
+                "available": true,
+                "reachable": true,
+                "isolation": "none"
               },
               {
                 "id": "00000000-0000-4000-8000-000000000003",
@@ -290,7 +307,84 @@
             "kind": "Machine",
             "type": "@core#computer.v1",
             "status": {
-              "state": "ready"
+              "state": "ready",
+              "available": true,
+              "reachable": true,
+              "isolation": "none",
+              "facts": {
+                "hostname": "workstation.example",
+                "os": "darwin",
+                "arch": "arm64",
+                "reachable": true,
+                "conduitdVersion": "0.1.7"
+              },
+              "conditions": [
+                {
+                  "type": "machine-hostname",
+                  "status": "true",
+                  "source": "urn:conduit:first-start",
+                  "lastTransitionTime": "2026-11-09T12:00:00Z",
+                  "lastHeartbeatTime": "2026-11-09T12:00:00Z"
+                },
+                {
+                  "type": "machine-os",
+                  "status": "true",
+                  "source": "urn:conduit:first-start",
+                  "lastTransitionTime": "2026-11-09T12:00:00Z",
+                  "lastHeartbeatTime": "2026-11-09T12:00:00Z"
+                },
+                {
+                  "type": "machine-arch",
+                  "status": "true",
+                  "source": "urn:conduit:first-start",
+                  "lastTransitionTime": "2026-11-09T12:00:00Z",
+                  "lastHeartbeatTime": "2026-11-09T12:00:00Z"
+                },
+                {
+                  "type": "machine-runtime",
+                  "status": "unknown",
+                  "source": "urn:conduit:first-start",
+                  "lastTransitionTime": "2026-11-09T12:00:00Z"
+                },
+                {
+                  "type": "machine-runtime-version",
+                  "status": "unknown",
+                  "source": "urn:conduit:first-start",
+                  "lastTransitionTime": "2026-11-09T12:00:00Z"
+                },
+                {
+                  "type": "machine-capacity",
+                  "status": "unknown",
+                  "source": "urn:conduit:first-start",
+                  "lastTransitionTime": "2026-11-09T12:00:00Z"
+                },
+                {
+                  "type": "machine-reachable",
+                  "status": "true",
+                  "source": "urn:conduit:first-start",
+                  "lastTransitionTime": "2026-11-09T12:00:00Z",
+                  "lastHeartbeatTime": "2026-11-09T12:00:00Z"
+                },
+                {
+                  "type": "machine-runtime-identity",
+                  "status": "unknown",
+                  "source": "urn:conduit:first-start",
+                  "lastTransitionTime": "2026-11-09T12:00:00Z"
+                },
+                {
+                  "type": "machine-provider-id",
+                  "status": "unknown",
+                  "source": "urn:conduit:first-start",
+                  "lastTransitionTime": "2026-11-09T12:00:00Z"
+                },
+                {
+                  "type": "machine-conduitd-version",
+                  "status": "true",
+                  "source": "urn:conduit:first-start",
+                  "lastTransitionTime": "2026-11-09T12:00:00Z",
+                  "lastHeartbeatTime": "2026-11-09T12:00:00Z"
+                }
+              ]
             },
             "declared": {
               "platform": "darwin/arm64",
@@ -311,7 +405,12 @@
             }
           }
         },
-        "external_intents": []
+        "external_intents": [],
+        "absent": [
+          "/reply/structuredContent/status/labels",
+          "/reply/structuredContent/status/conditions/3/lastHeartbeatTime",
+          "/reply/structuredContent/declared/facts"
+        ]
       }
     },
     {
@@ -706,7 +805,84 @@
             "kind": "Machine",
             "type": "@core#computer.v1",
             "status": {
-              "state": "ready"
+              "state": "ready",
+              "available": true,
+              "reachable": true,
+              "isolation": "none",
+              "facts": {
+                "hostname": "workstation.example",
+                "os": "darwin",
+                "arch": "arm64",
+                "reachable": true,
+                "conduitdVersion": "0.1.7"
+              },
+              "conditions": [
+                {
+                  "type": "machine-hostname",
+                  "status": "true",
+                  "source": "urn:conduit:first-start",
+                  "lastTransitionTime": "2026-11-09T12:00:00Z",
+                  "lastHeartbeatTime": "2026-11-09T12:00:00Z"
+                },
+                {
+                  "type": "machine-os",
+                  "status": "true",
+                  "source": "urn:conduit:first-start",
+                  "lastTransitionTime": "2026-11-09T12:00:00Z",
+                  "lastHeartbeatTime": "2026-11-09T12:00:00Z"
+                },
+                {
+                  "type": "machine-arch",
+                  "status": "true",
+                  "source": "urn:conduit:first-start",
+                  "lastTransitionTime": "2026-11-09T12:00:00Z",
+                  "lastHeartbeatTime": "2026-11-09T12:00:00Z"
+                },
+                {
+                  "type": "machine-runtime",
+                  "status": "unknown",
+                  "source": "urn:conduit:first-start",
+                  "lastTransitionTime": "2026-11-09T12:00:00Z"
+                },
+                {
+                  "type": "machine-runtime-version",
+                  "status": "unknown",
+                  "source": "urn:conduit:first-start",
+                  "lastTransitionTime": "2026-11-09T12:00:00Z"
+                },
+                {
+                  "type": "machine-capacity",
+                  "status": "unknown",
+                  "source": "urn:conduit:first-start",
+                  "lastTransitionTime": "2026-11-09T12:00:00Z"
+                },
+                {
+                  "type": "machine-reachable",
+                  "status": "true",
+                  "source": "urn:conduit:first-start",
+                  "lastTransitionTime": "2026-11-09T12:00:00Z",
+                  "lastHeartbeatTime": "2026-11-09T12:00:00Z"
+                },
+                {
+                  "type": "machine-runtime-identity",
+                  "status": "unknown",
+                  "source": "urn:conduit:first-start",
+                  "lastTransitionTime": "2026-11-09T12:00:00Z"
+                },
+                {
+                  "type": "machine-provider-id",
+                  "status": "unknown",
+                  "source": "urn:conduit:first-start",
+                  "lastTransitionTime": "2026-11-09T12:00:00Z"
+                },
+                {
+                  "type": "machine-conduitd-version",
+                  "status": "true",
+                  "source": "urn:conduit:first-start",
+                  "lastTransitionTime": "2026-11-09T12:00:00Z",
+                  "lastHeartbeatTime": "2026-11-09T12:00:00Z"
+                }
+              ]
             },
             "declared": {
               "platform": "darwin/arm64",
@@ -727,7 +903,12 @@
             }
           }
         },
-        "external_intents": []
+        "external_intents": [],
+        "absent": [
+          "/reply/structuredContent/status/labels",
+          "/reply/structuredContent/status/conditions/3/lastHeartbeatTime",
+          "/reply/structuredContent/declared/facts"
+        ]
       }
     },
     {
@@ -760,6 +941,94 @@
           "isError": false,
           "structuredContent": {
             "objects": []
+          }
+        },
+        "external_intents": []
+      }
+    },
+    {
+      "input": {
+        "kind": "first-start",
+        "evidence": {
+          "time": "2026-12-01T12:00:01Z",
+          "ids": []
+        },
+        "machine": {
+          "hostname": "moved.example",
+          "labels": {
+            "kubernetes.io/hostname": "moved.example",
+            "kubernetes.io/os": "linux",
+            "kubernetes.io/arch": "arm64"
+          },
+          "state": "reachable",
+          "conduitdVersion": "0.1.8"
+        },
+        "trustDomain": "vectors-040.example"
+      },
+      "expect": {
+        "reply": {
+          "started": false
+        },
+        "records": [],
+        "external_intents": [],
+        "required_promises": [
+          "FST-001",
+          "FST-007",
+          "MCH-021"
+        ],
+        "stateUnchanged": true
+      }
+    },
+    {
+      "input": {
+        "kind": "invoke",
+        "evidence": {
+          "time": "2026-12-01T12:00:02Z",
+          "ids": [
+            "00000000-0000-4000-b013-000003000001",
+            "00000000-0000-4000-b013-000003000002",
+            "00000000-0000-4000-b013-000003000003",
+            "00000000-0000-4000-b013-000003000004",
+            "00000000-0000-4000-b013-000003000005",
+            "00000000-0000-4000-b013-000003000006",
+            "00000000-0000-4000-b013-000003000007",
+            "00000000-0000-4000-b013-000003000008"
+          ]
+        },
+        "request": {
+          "identity": {
+            "kind": "object",
+            "id": "00000000-0000-4000-8000-000000000005"
+          },
+          "tool": "management.inspect.v1",
+          "arguments": {
+            "object": {
+              "kind": "Machine",
+              "name": "workbench"
+            }
+          }
+        }
+      },
+      "expect": {
+        "reply": {
+          "isError": false,
+          "structuredContent": {
+            "id": "00000000-0000-4000-8000-000000000002",
+            "declared": {
+              "platform": "darwin/arm64",
+              "lease": "12m"
+            },
+            "status": {
+              "state": "ready",
+              "available": false,
+              "facts": {
+                "hostname": "moved.example",
+                "os": "linux",
+                "arch": "arm64",
+                "reachable": true,
+                "conduitdVersion": "0.1.8"
+              }
+            }
           }
         },
         "external_intents": []

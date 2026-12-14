@@ -657,16 +657,16 @@ mod tests {
 
     #[test]
     fn inspection_history_is_separate_and_requires_successful_inspection() {
-        let object = json!({"kind":"Agent","name":"a","id":"a","past_conditions":[{"condition":{"reason":"RunStopped"},"endedAt":"2026-11-10T00:00:01Z"}]});
+        let object = json!({"kind":"Agent","name":"a","id":"a","past_conditions":[{"condition":{"reason":"run-stopped"},"endedAt":"2026-11-10T00:00:01Z"}]});
         let row = inspection_row(
             &[],
             &object,
-            json!({"isError":false,"structuredContent":{"status":{"conditions":[{"reason":"RunRunning"}]}}}),
+            json!({"isError":false,"structuredContent":{"status":{"conditions":[{"reason":"run-running"}]}}}),
         );
         assert_eq!(row["pastConditions"], object["past_conditions"]);
         assert_eq!(
             row["result"]["structuredContent"]["status"]["conditions"][0]["reason"],
-            "RunRunning"
+            "run-running"
         );
         let refused = inspection_row(&[], &object, json!({"isError":true}));
         assert!(refused.get("pastConditions").is_none());

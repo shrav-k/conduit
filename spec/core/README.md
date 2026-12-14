@@ -118,6 +118,19 @@ objects placed on it that the caller can inspect independently (ACC-033, OPS-036
 For `register.v1` and `set-up.v1`, the Machine supplies additional placement authority.
 The request still goes through the target in ACC-033.
 
+A Machine's `state` records its lifecycle. Check `available` before setup. When a host
+blocks a guest, inspect the guest's `status.cause` and then the host, if authorized.
+`under` shows the position of a hostless Machine and confers no control. A host's
+`blocking` and each Machine's `resources` include only independently inspectable objects.
+
+A Machine's declared `exclusive` mark and its Type's `isolation` describe intent and
+isolation. An admitted isolated Machine's `sharing` summarizes the observed neighbors and
+socket holders. Their full lists belong to `status.facts`. Unknown means no current
+observation. A socket holder alone says nothing about the number of neighbors. A neighbor
+neither grants access nor prevents setup. Before admission only reachability and a
+platform mismatch flag can disclose anything about a report. Neither report input is
+an operation. The admission decisions remain staged.
+
 | Operation | Included in | `revision` input | `deduplicates` | Reserved to `root` | Promise |
 | --- | --- | --- | --- | --- | --- |
 | `register.v1` | `object-management.v1`, `pool-management.v1`, `fleet-management.v1`, `machine-placement.v1` | — | yes | — | SUB-006, ACC-033, PKG-006, MAN-015, MAN-018, MCH-023 |
@@ -215,7 +228,7 @@ ENR-008).
   outcome alone: a further setup makes the object ready, and `open.v1` sent again opens the
   Conduit. Recording that a retirement or a close occurred confirms the shutdown, and the
   object is removed (LIF-028, LIF-035). An actor tells whether a run is running from
-  the object's condition `Running` (PRV-009). A control's stored configuration and
+  the object's condition `running` (PRV-009). A control's stored configuration and
   revision are unchanged, and its settings stay reported unknown (REV-009, REV-010).
   A request with `occurred: false` reports invalid (OPS-014). A request with
   `occurred: true` that names an invocation whose outcome is not unknown reports conflict
@@ -392,7 +405,7 @@ implementation that applies it, named by its qualified reference; for a requirem
 core package that is `github.com/shrav-k/conduit/core#controller` (ACC-038). The status holds
 the lifecycle state, the shutdown of a retired object (LIF-014, LIF-024) and `conditions`,
 each in the shape of Kubernetes `metav1.Condition`, `condition.v1` (LIF-011, OBS-002,
-OBS-003), among them the condition `Running` of an object whose item is run (PRV-009), and
+OBS-003), among them the condition `running` of an object whose item is run (PRV-009), and
 `unreconciled`, the controller's ID for each invocation whose outcome is unknown and that was
 dispatched to the object or names it (LIF-013). `settings` holds each setting a control
 left unknown, by its JSON Pointer, with the control and the invocation, until a later

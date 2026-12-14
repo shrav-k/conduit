@@ -3651,6 +3651,12 @@ pub(crate) fn prepare(
         .collect::<Vec<_>>();
     let authored_count = registered.len();
     for (i, target) in targets.iter().enumerate() {
+        if target["kind"] == "Machine" {
+            b.state.machine_reports.insert(
+                target["id"].as_str().unwrap().into(),
+                crate::machines::Report::registered(&evidence.time),
+            );
+        }
         let template_name = if target["kind"] == "Pool" {
             "root-pool"
         } else if target["kind"] == "Fleet" {

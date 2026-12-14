@@ -6,9 +6,9 @@
 # the core schema `evidence-item.v1`.
 # Reading note: in v0 the machine role of the controller's Machine runs inside the controller's
 # process (INST-007).
-# Open issue: admission and a Machine's facts are V-13b's; loss and retirement beyond MCH-006,
-# V-13c's; Instances, V-16a's; the machine role, V-16b's; joins, the network stage's. PLC-012
-# is V-14's.
+# Open issues include admission and notices (V-13d), provider discovery (V-22), loss and
+# retirement beyond MCH-006 (V-13c), Instances (V-16a) and joins (the network stage).
+# PLC-012 is V-14's.
 # This file carries no change narrative; the reasons are in the records listed in
 # spec/README.md, 'Where the reasons are'.
 
@@ -126,8 +126,9 @@
   observable: >-
     The object keeps the state it had, no provider call is made for it, and no Instance is made.
     The diagnostic names the Machine and why it is not ready: not yet admitted, its host not
-    ready (MCH-025), its reported platform or runtime identity not the admitted one (MCH-021,
-    MCH-026).
+    ready (MCH-025), reported not reachable or disconnected, itself or through its host
+    (MCH-011, MCH-025), or its reported platform or runtime identity not the admitted one
+    (MCH-021, MCH-026).
 
 - id: MCH-010
   layer: convention
@@ -307,13 +308,18 @@
     provider can read: OS and architecture, the runtime and its version, capacity, whether the
     Machine is reachable, the runtime's own identity where it has one, `providerId` where the
     provider has its own ID for the Machine (INST-017), and for a computer its `conduitd`
-    version. A Linux system inside another OS reports `linux`. A reported platform other than
-    the Machine document's `platform` leaves the Machine not ready, with a condition naming
-    both. The controller acts only on reachability (MCH-011), the platform and the runtime's
-    identity (MCH-026); every other fact is shown, never acted on. A report that gives one fact
-    twice is not used and counts as not received.
+    version. A Linux system inside another OS reports `linux`. The hostname the provider reads
+    is distinct from the declared name. A reported platform that differs from a declared
+    `platform` leaves the Machine unavailable until a matching report. The controller acts
+    only on reachability (MCH-011), the platform and the runtime's identity (MCH-026).
+    No other fact decides access or placement. A report that gives one fact twice, even with
+    the same value, counts as not received. A report never admits a Machine.
   observable: >-
-    Inspecting the Machine shows each fact with when it was observed and its source.
+    Inspection shows each current fact in `status.facts`, with its time and source in its
+    condition (OBS-002, OBS-003). Before admission, tools and exports withhold every reported
+    value except reachability, and the mismatch condition names only the declared platform.
+    After admission it names both platforms. Inspection and listing give effective readiness
+    as `available`, keeping the lifecycle `state` (MCH-025).
 
 - id: MCH-022
   layer: convention
@@ -411,7 +417,7 @@
     holder, and never starts, stops or places a neighbor or grants it anything. An unmarked
     Machine's neighbors raise no action (MCH-028).
   observable: >-
-    Inspection of the Machine shows each neighbor and socket holder.
+    Inspection of an admitted Machine shows each neighbor and socket holder (MCH-021).
 
 - id: MCH-028
   layer: convention

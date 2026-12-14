@@ -181,13 +181,13 @@ fn agent_package_templates_resolve_through_the_controller() {
         let mut objects = json!({
             "apiVersion":api,"fleet":"operators",
             "agents":{
-                "turn-agent":{"type":qualified_type,"config":config,"operator":{"from":format!("{contracts}#turn")}},
-                "conversation-agent":{"type":qualified_type,"config":config,"operator":{"from":format!("{contracts}#conversation")}}
+                "turn-agent":{"type":qualified_type,"machine":"local","config":config,"operator":{"from":format!("{contracts}#turn")}},
+                "conversation-agent":{"type":qualified_type,"machine":"local","config":config,"operator":{"from":format!("{contracts}#conversation")}}
             }
         });
         if codex {
             objects["pools"] = json!({"logins":{"type":"github.com/shrav-k/conduit/core#pool.v1"}});
-            objects["resources"] = json!({"login":{"type":format!("{address}#codex-login.v1"),"owner":"logins","config":{"account":"account-a"}}});
+            objects["resources"] = json!({"login":{"type":format!("{address}#codex-login.v1"),"machine":"local","owner":"logins","config":{"account":"account-a"}}});
         }
         fs::write(
             project_dir.join("agents.json"),
@@ -371,7 +371,7 @@ fn setup_s1(parent: &Path) -> (Arc<Shell>, PathBuf, Duration) {
         "spec":{"type":"example.org/conduit/agent-codex#codex-login.v1","config":{"account":"fixture-account"}}}));
     project.documents.push(
         json!({"apiVersion":api,"kind":"Resource","metadata":{"name":"login"},
-        "from":"codex-login","owner":"workspace"}),
+        "from":"codex-login","machine":"local","owner":"workspace"}),
     );
     let mut snapshots = common::snapshots(&root).unwrap();
     let item = &mut snapshots
@@ -883,13 +883,13 @@ fn codex_login_resource_registers_through_the_controller() {
                 "pools": {"logins": {"type": "github.com/shrav-k/conduit/core#pool.v1"}},
                 "resources": {
                     "login": {
-                        "type": format!("{address}#codex-login.v1"),
+                        "type": format!("{address}#codex-login.v1"), "machine":"local",
                         "owner": "logins", "config": {"account": "account-a"}
                     }
                 },
                 "agents": {
-                    "agent-a": {"type": format!("{address}#codex.v1"), "config": {"login": "login"}},
-                    "agent-b": {"type": format!("{address}#codex.v1"), "config": {"login": "login"}}
+                    "agent-a": {"type": format!("{address}#codex.v1"), "machine":"local", "config": {"login": "login"}},
+                    "agent-b": {"type": format!("{address}#codex.v1"), "machine":"local", "config": {"login": "login"}}
                 }
             }),
         ),
@@ -986,13 +986,13 @@ fn claude_account_home_registers_through_the_controller() {
                 "pools": {"logins": {"type": "github.com/shrav-k/conduit/core#pool.v1"}},
                 "resources": {
                     "login": {
-                        "type": format!("{address}#account-home.v1"),
+                        "type": format!("{address}#account-home.v1"), "machine":"local",
                         "owner": "logins", "config": {"account": "account-a"}
                     }
                 },
                 "agents": {
-                    "agent-a": {"type": format!("{address}#claude-code.v3"), "config": {"login": "login"}},
-                    "agent-b": {"type": format!("{address}#claude-code.v3"), "config": {"login": "login"}}
+                    "agent-a": {"type": format!("{address}#claude-code.v3"), "machine":"local", "config": {"login": "login"}},
+                    "agent-b": {"type": format!("{address}#claude-code.v3"), "machine":"local", "config": {"login": "login"}}
                 }
             }),
         ),
@@ -1090,13 +1090,13 @@ fn codex_roles_register_through_the_controller() {
                 "pools": {"logins": {"type": "github.com/shrav-k/conduit/core#pool.v1"}},
                 "resources": {
                     "login": {
-                        "type": format!("{address}#codex-login.v1"),
+                        "type": format!("{address}#codex-login.v1"), "machine":"local",
                         "owner": "logins", "config": {"account": "account-a"}
                     }
                 },
                 "agents": {
-                    "agent-a": {"type": format!("{address}#codex.v1"), "config": {"login": "login", "instructions": "Report the result.", "outputSchema": "{\"type\":\"object\"}"}},
-                    "agent-b": {"type": format!("{address}#codex.v1"), "config": {"login": "login"}}
+                    "agent-a": {"type": format!("{address}#codex.v1"), "machine":"local", "config": {"login": "login", "instructions": "Report the result.", "outputSchema": "{\"type\":\"object\"}"}},
+                    "agent-b": {"type": format!("{address}#codex.v1"), "machine":"local", "config": {"login": "login"}}
                 }
             }),
         ),
@@ -1200,13 +1200,13 @@ fn claude_code_v4_registers_through_the_controller() {
                 "pools": {"logins": {"type": "github.com/shrav-k/conduit/core#pool.v1"}},
                 "resources": {
                     "login": {
-                        "type": format!("{address}#account-home.v1"),
+                        "type": format!("{address}#account-home.v1"), "machine":"local",
                         "owner": "logins", "config": {"account": "account-a"}
                     }
                 },
                 "agents": {
-                    "agent-a": {"type": format!("{address}#claude-code.v4"), "config": {"login": "login", "instructions": "Report the result.", "outputSchema": "{\"type\":\"object\"}"}},
-                    "agent-b": {"type": format!("{address}#claude-code.v4"), "config": {"login": "login"}}
+                    "agent-a": {"type": format!("{address}#claude-code.v4"), "machine":"local", "config": {"login": "login", "instructions": "Report the result.", "outputSchema": "{\"type\":\"object\"}"}},
+                    "agent-b": {"type": format!("{address}#claude-code.v4"), "machine":"local", "config": {"login": "login"}}
                 }
             }),
         ),
@@ -1310,12 +1310,12 @@ fn claude_code_v5_registers_through_the_controller() {
                 "pools": {"logins": {"type": "github.com/shrav-k/conduit/core#pool.v1"}},
                 "resources": {
                     "login": {
-                        "type": format!("{address}#account-home.v1"),
+                        "type": format!("{address}#account-home.v1"), "machine":"local",
                         "owner": "logins", "config": {"account": "account-a"}
                     }
                 },
                 "agents": {
-                    "agent-a": {"type": format!("{address}#claude-code.v5"), "config": {"login": "login"}},
+                    "agent-a": {"type": format!("{address}#claude-code.v5"), "machine":"local", "config": {"login": "login"}},
                 }
             }),
         ),
@@ -1420,12 +1420,12 @@ fn claude_account_home_v2_registers_through_the_controller() {
                     "pools": {"logins": {"type": "github.com/shrav-k/conduit/core#pool.v1"}},
                     "resources": {
                         "login": {
-                            "type": format!("{address}#account-home.v2"),
+                            "type": format!("{address}#account-home.v2"), "machine":"local",
                             "owner": "logins", "config": {"account": "", "guard": levers}
                         }
                     },
                     "agents": if scenario == "agent" {json!({
-                        "agent": {"type": format!("{address}#claude-code.v5"), "config": {"login": "login"}}
+                        "agent": {"type": format!("{address}#claude-code.v5"), "machine":"local", "config": {"login": "login"}}
                     })} else {json!({})}
                 }),
             ),

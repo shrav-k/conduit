@@ -4,17 +4,17 @@
 # Promises encoded:
 #   object-document.v1            OBJ-013 (`from`, the standard arguments of the family as top-level
 #                          keys, and `arguments` and `values`; `owner`, `consumer` and `target` are
-#                          required, and `placement` and `runtime` may be left out), TPL-101
+#                          required, and `machine` and `runtime` may be left out), TPL-101
 #                          (no `spec`), OBJ-018, OBJ-004, POOL-001 (a Resource states its
-#                          `owner`), MCH-003 (no `placement` on an Interface, a Pool or a
-#                          Conduit), PRV-006 (`runtime` on an Agent or a Resource alone),
+#                          `owner`), MCH-003 (no `machine` on an Interface, Pool, Fleet,
+#                          Machine or Conduit), PRV-006 (`runtime` on an Agent or a Resource alone),
 #                          CON-001 (a Conduit states one `consumer` and one `target`),
 #                          OBJ-006 (`consumer` and `target` are written with their kind),
 #                          CON-027
 #   template-reference.v1  TPL-125 (the four forms of `from`, which is not a selection),
 #                          TPL-102, OBJ-006, NAM-002, NAM-003, NAM-022, FST-005
 #   declared-conduit.v1    OBJ-014 (no `consumer`), OBJ-015
-#   pool-entry.v1          OBJ-014 (no `owner`, no `placement` and no `runtime`), POOL-009,
+#   pool-entry.v1          OBJ-014 (no `owner` and no `runtime`), MCH-002,
 #                          POOL-012, OBJ-015
 #   value-entries.v1       TPL-103, OBJ-009 (input names mapped to `{kind: Resource, name}`;
 #                          the controller checks the input and resolves the value Resource)
@@ -27,7 +27,7 @@
 # declaration leaves out is present and empty, as a `config` that is not written is, so an
 # input's destination may lie inside it (TPL-111).
 #
-# `owner`, `placement`, `runtime`, `consumer` and `target` are governed by the core package's
+# `owner`, `machine`, `runtime`, `consumer` and `target` are governed by the core package's
 # reference schemas, which also accept the resolved form `{kind, id}`. Only the controller writes
 # that form: it stores it in the place of a reference when the object is made, and a
 # submitted document that writes it is rejected by the controller (OBJ-009). A request that an
@@ -39,8 +39,8 @@
 # (FST-006); that the inputs supplied under `arguments` and `values` fit the template
 # (TPL-103 to TPL-105, TPL-109) and the resulting configuration fits its type (TPL-114);
 # that a reference resolves (OBJ-009), and to an object of an accepted kind (CON-027); that
-# `runtime` names a runtime provider (PRV-006), and that a provider is given no other placement
-# and no `runtime` (MCH-019); placement (MCH-001, PLC-002, MCH-004, MCH-008, PRV-015); that the
+# `runtime` names a runtime provider (PRV-006), and that an object names a Machine where
+# required by its Type (MCH-001, MCH-004, MCH-008); that the
 # target offers the capability (CON-021); the shared-host requirement and filters (PLC-013,
 # CON-022); that a Conduit whose template applies the bound of a right to open has `access`
 # as its target (CON-028); retired ends (CON-025); tool names (IFC-014); and that `{entry: name}`
@@ -53,7 +53,7 @@ apiVersion: github.com/shrav-k/conduit/v0
 kind: Schema
 metadata:
   name: object-document.v1
-  description: An object document of any of the six families.
+  description: An object document of any of the seven families.
 spec:
   anyOf:
   - $ref: '#/$defs/interface'
@@ -62,10 +62,12 @@ spec:
   - $ref: '#/$defs/pool'
   - $ref: '#/$defs/conduit'
   - $ref: '#/$defs/fleet'
+  - $ref: '#/$defs/machine'
   $defs:
     interface:
       type: object
       properties:
+        machine: false
         apiVersion:
           $ref: github.com/shrav-k/conduit/core#api-version.v1
         kind:
@@ -94,8 +96,8 @@ spec:
           $ref: github.com/shrav-k/conduit/core#object-metadata.v1
         from:
           $ref: github.com/shrav-k/conduit/core#template-reference.v1
-        placement:
-          $ref: github.com/shrav-k/conduit/core#resource-reference.v1
+        machine:
+          $ref: github.com/shrav-k/conduit/core#machine-reference.v1
         runtime:
           $ref: github.com/shrav-k/conduit/core#resource-reference.v1
         arguments:
@@ -123,8 +125,8 @@ spec:
           $ref: github.com/shrav-k/conduit/core#template-reference.v1
         owner:
           $ref: github.com/shrav-k/conduit/core#pool-reference.v1
-        placement:
-          $ref: github.com/shrav-k/conduit/core#resource-reference.v1
+        machine:
+          $ref: github.com/shrav-k/conduit/core#machine-reference.v1
         runtime:
           $ref: github.com/shrav-k/conduit/core#resource-reference.v1
         arguments:
@@ -140,6 +142,7 @@ spec:
     pool:
       type: object
       properties:
+        machine: false
         apiVersion:
           $ref: github.com/shrav-k/conduit/core#api-version.v1
         kind:
@@ -160,6 +163,7 @@ spec:
     conduit:
       type: object
       properties:
+        machine: false
         apiVersion:
           $ref: github.com/shrav-k/conduit/core#api-version.v1
         kind:
@@ -188,6 +192,7 @@ spec:
     fleet:
       type: object
       properties:
+        machine: false
         apiVersion:
           $ref: github.com/shrav-k/conduit/core#api-version.v1
         kind:
@@ -196,6 +201,35 @@ spec:
           $ref: github.com/shrav-k/conduit/core#object-metadata.v1
         from:
           const: github.com/shrav-k/conduit/core#fleet
+      required:
+      - apiVersion
+      - kind
+      - from
+      additionalProperties: false
+    machine:
+      type: object
+      properties:
+        owner: false
+        arguments: false
+        values: false
+        machine: false
+        apiVersion:
+          $ref: github.com/shrav-k/conduit/core#api-version.v1
+        kind:
+          const: Machine
+        metadata:
+          $ref: github.com/shrav-k/conduit/core#object-metadata.v1
+        from:
+          $ref: github.com/shrav-k/conduit/core#template-reference.v1
+        host:
+          $ref: github.com/shrav-k/conduit/core#machine-reference.v1
+        platform:
+          type: string
+        lease:
+          type: string
+          pattern: ^[1-9][0-9]*[smh]$
+        exclusive:
+          type: boolean
       required:
       - apiVersion
       - kind
@@ -228,6 +262,7 @@ spec:
         - Pool
         - Fleet
         - Conduit
+        - Machine
       name:
         $ref: github.com/shrav-k/conduit/core#name.v1
     required:
@@ -263,9 +298,9 @@ metadata:
   name: pool-entry.v1
   description: >-
     One member of the `entries` of a Pool template: a Resource made from its
-    template. Its owner is the Pool, and an input of the Pool's template supplies its
-    placement and its runtime provider, where one does. An `arguments` map that is left out
-    is present and empty.
+    template. Its owner is the Pool. It may name its Machine under MCH-002's entry exception.
+    An input of the Pool's template may supply its Machine or its runtime provider.
+    An `arguments` map that is left out is present and empty.
 spec:
   type: object
   properties:
@@ -273,6 +308,7 @@ spec:
     arguments: {type: object}
     values: {$ref: github.com/shrav-k/conduit/core#value-entries.v1}
     optional: {type: boolean}
+    machine: {$ref: github.com/shrav-k/conduit/core#machine-reference.v1}
   required: [from]
   additionalProperties: false
 ---

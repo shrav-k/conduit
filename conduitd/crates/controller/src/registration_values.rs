@@ -177,6 +177,55 @@ impl RestrictedSubmission {
     }
 }
 
+/// ACC-056 group 4 / OPS-023. Read only the placements this submission makes.
+/// An unrelated bad argument must not preempt a Machine refusal. A template
+/// alone makes no entries, and looking it up must not run input validation.
+pub(crate) fn placement_references<'a>(
+    state: &'a State,
+    documents: &'a [Value],
+    manifest: Option<&'a Value>,
+    snapshots: &'a [Snapshot],
+    context: &'a Context,
+) -> Vec<&'a Value> {
+    let lookup = TemplateLookup {
+        state,
+        documents,
+        manifest,
+        snapshots,
+        context,
+    };
+    let mut references = Vec::new();
+    for document in documents {
+        let Some(from) = document.get("from") else {
+            continue;
+        };
+        match document["kind"].as_str() {
+            Some("Agent" | "Resource") => references.extend(document.get("machine")),
+            Some("Pool") => {
+                let Some(pool) = lookup.definition("Pool", from, None, None) else {
+                    continue;
+                };
+                let Some(entries) = pool.spec["entries"].as_object() else {
+                    continue;
+                };
+                references.extend(entries.values().filter_map(|entry| entry.get("machine")));
+                for (name, input) in items(pool.spec, "inputs") {
+                    if let Some(value) = document["arguments"].get(&name)
+                        && list(&input, "to").iter().any(|pointer| matches!(
+                            tokens(pointer).as_slice(),
+                            [slot, entry, field] if slot == "entries" && entries.contains_key(entry) && field == "machine"
+                        ))
+                    {
+                        references.push(value);
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    references
+}
+
 pub(crate) fn restricted_submission(
     state: &State,
     documents: &[Value],
@@ -194,7 +243,7 @@ pub(crate) fn restricted_submission(
     documents.iter().enumerate().find_map(|(index, document)| {
         let from = document.get("from")?;
         let suffix = match document["kind"].as_str()? {
-            "Agent" => {
+            "Agent" | "Machine" => {
                 return Some(RestrictedSubmission {
                     index,
                     suffix: String::new(),
@@ -251,7 +300,7 @@ pub(super) type ValueOrigins = BTreeMap<String, ValueOrigin>;
 #[derive(Clone, Serialize, Deserialize)]
 pub(super) struct ValueOrigin {
     id: Value,
-    node: Option<Value>,
+    machine: Option<Value>,
     place: DocumentPlace,
     name: String,
 }
@@ -281,37 +330,49 @@ impl ValueOrigin {
         failure
     }
 
+    // expand_project_objects orders each submitted value before its consumers.
+    // Use the source's resolved ID, including for origins kept by nested objects.
+    // A rejected source already reports its own fault at the authored tie.
+    pub(super) fn bind_submitted_machine(&mut self, resolved: &[Value]) {
+        if let Some(source) = resolved.iter().find(|object| object["id"] == self.id) {
+            self.machine = source["config"].get("machine").cloned();
+        }
+    }
+
     pub(super) fn check_placement(
         &self,
-        placement: Option<&Value>,
+        placed_on: Option<&Value>,
         objects: &[Value],
     ) -> Checked<()> {
-        if let Some(node) = &self.node
-            && placement != Some(node)
+        if let Some(machine) = &self.machine
+            && placed_on != Some(machine)
         {
-            fn name<'a>(node: &'a Value, objects: &'a [Value]) -> &'a str {
+            fn name<'a>(machine: &'a Value, objects: &'a [Value]) -> &'a str {
                 objects
                     .iter()
-                    .find(|object| object["id"] == node["id"])
+                    .find(|object| object["id"] == machine["id"])
                     .and_then(|object| object["name"].as_str())
-                    .or_else(|| node["id"].as_str())
+                    .or_else(|| machine["id"].as_str())
                     .unwrap_or("unknown")
             }
-            let node = name(node, objects);
-            let (detail, receiving) = if let Some(placement) = placement {
+            let machine = name(machine, objects);
+            let (detail, receiving) = if let Some(placed_on) = placed_on {
                 (
-                    format!("the object is placed on node {}", name(placement, objects)),
-                    Some("/placement"),
+                    format!(
+                        "the object is placed on Machine {}",
+                        name(placed_on, objects)
+                    ),
+                    Some("/machine"),
                 )
             } else {
                 (
-                    "an Interface, a Pool or a Conduit takes no value tied to a node".into(),
+                    "an object naming no Machine takes no value tied to a Machine".into(),
                     None,
                 )
             };
             return Err(self.failure(
                 "OBJ-009",
-                &format!("the value Resource is tied to node {node}; {detail}"),
+                &format!("the value Resource is tied to Machine {machine}; {detail}"),
                 receiving,
             ));
         }
@@ -384,10 +445,10 @@ pub(super) struct AppliedInputs {
     pub(super) values: ValueOrigins,
     pub(super) destinations: ValueOrigins,
     pub(super) arguments: Value,
-    pub(super) node_written: Option<WrittenNode>,
+    pub(super) machine_written: Option<WrittenMachine>,
 }
 
-pub(super) struct WrittenNode {
+pub(super) struct WrittenMachine {
     reference: Value,
     pub(super) place: DocumentPlace,
 }
@@ -453,50 +514,59 @@ pub(super) fn validate_owner(
     Ok(())
 }
 
-fn value_node(
+fn value_machine(
     reference: &Value,
     written: &Value,
     refs: &References<'_>,
     entry_pool: Option<&Value>,
     authored: bool,
 ) -> Checked<Value> {
-    let invalid = || {
-        let mut failure = fault(
-            "OBJ-009",
-            format!(
-                "/config/node {written}: the reference must resolve to a Resource of the core Type node.v1"
-            ),
-        );
-        failure.pointer = Some(FaultPointer::ValueNode);
+    let located = |mut failure: Fault| {
+        failure.pointer = Some(FaultPointer::ValueMachine);
         failure
     };
     let resolved = refs
-        .resolve(reference, Some("Resource"), entry_pool, authored)
-        .map_err(|_| invalid())?;
-    if !refs.objects.iter().any(|object| {
-        object["id"] == resolved["id"]
-            && object["kind"] == "Resource"
-            && object["type"] == format!("{}#node.v1", refs.core)
-    }) {
-        return Err(invalid());
+        .resolve(reference, Some("Machine"), entry_pool, authored)
+        .map_err(|mut failure| {
+            failure.text = match failure.rule {
+                "OBJ-007" => format!(
+                    "/config/machine: {} is a template. A Machine object is required.",
+                    written.get("name").unwrap_or(written)
+                ),
+                "OBJ-009" if written.get("id").is_some() => format!(
+                    "/config/machine {written}: name a Machine object instead of supplying a resolved ID."
+                ),
+                _ => format!("/config/machine {written}: the reference must resolve to a Machine"),
+            };
+            located(failure)
+        })?;
+    if !refs
+        .objects
+        .iter()
+        .any(|object| object["id"] == resolved["id"] && object["kind"] == "Machine")
+    {
+        return Err(located(fault(
+            "OBJ-009",
+            format!("/config/machine {written}: the reference must resolve to a Machine"),
+        )));
     }
     Ok(resolved)
 }
 
-pub(super) fn validate_node(
+pub(super) fn validate_machine(
     object: &Value,
     config: &Value,
     refs: &References<'_>,
     entry_pool: Option<&Value>,
     authored: bool,
-    node_written: Option<&WrittenNode>,
+    machine_written: Option<&WrittenMachine>,
 ) -> Checked<()> {
     if is_value_resource(object, refs.core)
-        && let Some(node) = config.get("node")
+        && let Some(machine) = config.get("machine")
     {
-        value_node(
-            node,
-            node_written.map_or(node, |written| &written.reference),
+        value_machine(
+            machine,
+            machine_written.map_or(machine, |written| &written.reference),
             refs,
             entry_pool,
             authored,
@@ -593,7 +663,7 @@ impl Builder<'_> {
         let name = entry["name"].as_str().unwrap_or("");
         let mut origin = ValueOrigin {
             id: Value::Null,
-            node: None,
+            machine: None,
             place,
             name: name.into(),
         };
@@ -638,8 +708,8 @@ impl Builder<'_> {
             .objects
             .iter()
             .any(|object| object["id"] == source["id"]);
-        // Successful value sources are owned by the existing first-start Pool. Nodes are
-        // already enrolled or made at first start, so no staged object can supply either.
+        // Only the existing first-start Pool may own a value. A submitted
+        // Machine, however, may still be waiting for expansion (SUB-002).
         let refs = References {
             objects: &self.state.objects,
             core: &self.context.core_package,
@@ -659,14 +729,11 @@ impl Builder<'_> {
                 None,
             ));
         }
-        if let Some(node) = source["config"].get("node") {
-            origin.node = Some(value_node(node, node, &refs, None, !stored).map_err(|_| {
-                origin.failure(
-                    "OBJ-009",
-                    "the value Resource's node must resolve to a node",
-                    None,
-                )
-            })?);
+        if stored && let Some(machine) = source["config"].get("machine") {
+            origin.machine = Some(
+                value_machine(machine, machine, &refs, None, false)
+                    .map_err(|failure| origin.failure(failure.rule, &failure.text, None))?,
+            );
         }
         let scalar = &source["config"]["value"];
         if !(scalar.is_string() || scalar.is_number() || scalar.is_boolean()) {
@@ -738,8 +805,7 @@ impl Builder<'_> {
             }
         }
         for (name, _) in items(document, "arguments") {
-            if ["owner", "placement", "runtime", "consumer", "target", "as"]
-                .contains(&name.as_str())
+            if ["owner", "machine", "runtime", "consumer", "target", "as"].contains(&name.as_str())
             {
                 return Err(fault(
                     "OBJ-013",
@@ -779,15 +845,16 @@ impl Builder<'_> {
         };
         let mut result = AppliedInputs {
             arguments: json!({}),
-            node_written: value_resource
+            machine_written: value_resource
                 .then(|| {
-                    spec.pointer("/config/node").map(|node| WrittenNode {
-                        reference: node.clone(),
-                        place: DocumentPlace {
-                            name: definition.name.clone(),
-                            pointer: format!("{}/config/node", definition.pointer),
-                        },
-                    })
+                    spec.pointer("/config/machine")
+                        .map(|machine| WrittenMachine {
+                            reference: machine.clone(),
+                            place: DocumentPlace {
+                                name: definition.name.clone(),
+                                pointer: format!("{}/config/machine", definition.pointer),
+                            },
+                        })
                 })
                 .flatten(),
             ..AppliedInputs::default()
@@ -866,8 +933,7 @@ impl Builder<'_> {
             for pointer in list(&input, "to") {
                 let tokens = tokens(&pointer);
                 if let [section, _, field] = tokens.as_slice()
-                    && ((section == "entries"
-                        && ["placement", "runtime"].contains(&field.as_str()))
+                    && ((section == "entries" && ["machine", "runtime"].contains(&field.as_str()))
                         || (section == "conduits" && field == "target"))
                     && let Some(origin) = origins.values().next()
                 {
@@ -912,15 +978,15 @@ impl Builder<'_> {
                     .destinations
                     .extend(rebase(&origins, &input_at, &pointer));
                 if value_resource {
-                    let node = "/config/node";
-                    let (reference, suffix) = if let Some(suffix) = below(node, &pointer) {
+                    let machine = "/config/machine";
+                    let (reference, suffix) = if let Some(suffix) = below(machine, &pointer) {
                         (written.pointer(suffix), suffix)
-                    } else if below(&pointer, node).is_some() {
-                        (spec.pointer(node), "")
+                    } else if below(&pointer, machine).is_some() {
+                        (spec.pointer(machine), "")
                     } else {
                         continue;
                     };
-                    result.node_written = reference.map(|reference| {
+                    result.machine_written = reference.map(|reference| {
                         let place = if document["arguments"].get(&name).is_some() {
                             entry_place(value_declaration, "arguments", &name)
                         } else {
@@ -929,7 +995,7 @@ impl Builder<'_> {
                                 pointer: format!("{}/inputs/{key}/default", definition.pointer),
                             }
                         };
-                        WrittenNode {
+                        WrittenMachine {
                             reference: reference.clone(),
                             place: DocumentPlace {
                                 pointer: format!("{}{suffix}", place.pointer),
@@ -1110,29 +1176,29 @@ mod tests {
     }
 
     #[test]
-    fn values_regression_node_uses_the_authored_configuration_or_default() {
+    fn values_regression_machine_uses_the_authored_configuration_or_default() {
         let (case, state, c) = case_context();
         let mut template = doc(
             "Resource",
-            "wrong-node-t",
+            "wrong-machine-t",
             json!({"spec":{
-                "type":type_reference(&c.core_package),"config":{"value":"synthetic-fixed","node":"management"}
+                "type":type_reference(&c.core_package),"config":{"value":"synthetic-fixed","machine":"management"}
             }}),
         );
         let object = doc(
             "Resource",
-            "wrong-node",
-            json!({"from":"#wrong-node-t","owner":"core"}),
+            "wrong-machine",
+            json!({"from":"#wrong-machine-t","owner":"core"}),
         );
         let result = submit(&case, &state, &c, json!([template, object]));
         let d = first_diagnostic(&result);
         assert_eq!(d["ruleId"], "OBJ-009");
         assert_eq!(
             location(d, 0),
-            "/objects/wrong-node-t/spec/config/node",
-            "locate the fixed node"
+            "/objects/wrong-machine-t/spec/config/machine",
+            "locate the fixed Machine"
         );
-        assert_eq!(location(d, 1), "/config/node");
+        assert_eq!(location(d, 1), "/config/machine");
         assert!(
             d["message"]["text"]
                 .as_str()
@@ -1143,19 +1209,161 @@ mod tests {
         template["spec"]["config"]
             .as_object_mut()
             .unwrap()
-            .remove("node");
-        template["spec"]["inputs"] = json!({"node":{
-            "schema":{"$ref":c.qualified("resource-reference.v1")},
-            "to":["/config/node"],"default":"management"
+            .remove("machine");
+        template["spec"]["inputs"] = json!({"on-machine":{
+            "schema":{"$ref":c.qualified("machine-reference.v1")},
+            "to":["/config/machine"],"default":"management"
         }});
         let result = submit(&case, &state, &c, json!([template, object]));
         let d = first_diagnostic(&result);
         assert_eq!(d["ruleId"], "OBJ-009");
         assert_eq!(
             location(d, 0),
-            "/objects/wrong-node-t/spec/inputs/node/default"
+            "/objects/wrong-machine-t/spec/inputs/on-machine/default"
         );
-        assert_eq!(location(d, 1), "/config/node");
+        assert_eq!(location(d, 1), "/config/machine");
+    }
+
+    #[test]
+    fn value_and_consumer_share_a_submitted_machine_in_either_order() {
+        let (case, state, c) = case_context();
+        let ty = doc(
+            "Type",
+            "reader.v1",
+            json!({"spec":{
+                "family":"Resource","machine":{"kinds":["computer"]},
+                "schema":{"type":"object"},"offers":[],"requires":[]
+            }}),
+        );
+        let template = doc(
+            "Resource",
+            "reader",
+            json!({"spec":{
+                "type":"#reader.v1",
+                "inputs":{"path":{"schema":{"type":"string"},"to":["/config/path"]}}
+            }}),
+        );
+        let machine = doc(
+            "Machine",
+            "lab-a",
+            json!({
+                "from":c.qualified("computer"),"platform":"darwin/arm64"
+            }),
+        );
+        let mut value = doc(
+            "Resource",
+            "path-value",
+            json!({
+                "from":c.qualified("value"),"owner":"core",
+                "arguments":{"value":"/work","on-machine":"lab-a"}
+            }),
+        );
+        let consumer = doc(
+            "Resource",
+            "on-a",
+            json!({
+                "from":"#reader","owner":"core","machine":"lab-a",
+                "values":{"path":source("path-value")}
+            }),
+        );
+        for tie in [json!("lab-a"), json!({"kind":"Machine","name":"lab-a"})] {
+            value["arguments"]["on-machine"] = tie;
+            let mut documents = json!([ty, template, machine, value, consumer]);
+            for _ in 0..2 {
+                let result = submit(&case, &state, &c, documents.clone());
+                assert_eq!(result.reply["isError"], false, "{}", result.reply);
+                let object = |name: &str| {
+                    result
+                        .state
+                        .objects
+                        .iter()
+                        .find(|o| o["name"] == name)
+                        .unwrap()
+                };
+                let expected = json!({"kind":"Machine","id":object("lab-a")["id"]});
+                assert_eq!(object("on-a")["machine"], expected);
+                assert_eq!(object("path-value")["config"]["machine"], expected);
+                assert_eq!(object("on-a")["config"]["path"], "/work");
+                documents.as_array_mut().unwrap().reverse();
+            }
+        }
+        value["arguments"]["on-machine"] = json!("local");
+        let result = submit(
+            &case,
+            &state,
+            &c,
+            json!([ty, template, machine, value, consumer]),
+        );
+        let d = first_diagnostic(&result);
+        assert_eq!(d["ruleId"], "OBJ-009", "{d}");
+        assert!(
+            d["message"]["text"]
+                .as_str()
+                .unwrap()
+                .contains("tied to Machine local")
+        );
+        assert_eq!(location(d, 0), "/objects/on-a/values/path");
+        assert_eq!(location(d, 1), "/objects/on-a/machine");
+        assert_eq!(result.state.objects, state.objects);
+
+        let mut local = consumer.clone();
+        local["machine"] = json!("local");
+        let result = submit(&case, &state, &c, json!([ty, template, value, local]));
+        assert_eq!(result.reply["isError"], false, "{}", result.reply);
+        value["arguments"]
+            .as_object_mut()
+            .unwrap()
+            .remove("on-machine");
+        let result = submit(
+            &case,
+            &state,
+            &c,
+            json!([ty, template, consumer, value, machine]),
+        );
+        assert_eq!(result.reply["isError"], false, "{}", result.reply);
+    }
+
+    #[test]
+    fn value_machine_keeps_reference_rule_and_both_locations() {
+        let (case, state, c) = case_context();
+        let template = doc(
+            "Machine",
+            "lab-t",
+            json!({"spec":{"type":c.qualified("computer.v1")}}),
+        );
+        for (reference, rule) in [
+            (json!("lab-t"), "OBJ-007"),
+            (
+                json!({"kind":"Machine","id":state.objects[1]["id"]}),
+                "OBJ-009",
+            ),
+        ] {
+            let value = doc(
+                "Resource",
+                "path-value",
+                json!({
+                    "from":c.qualified("value"), "owner":"core",
+                    "arguments":{"value":"/work","on-machine":reference}
+                }),
+            );
+            let result = submit(&case, &state, &c, json!([template, value]));
+            let d = first_diagnostic(&result);
+            assert_eq!(d["ruleId"], rule, "{d}");
+            assert_eq!(location(d, 0), "/objects/path-value/arguments/on-machine");
+            assert_eq!(location(d, 1), "/config/machine");
+            let text = d["message"]["text"].as_str().unwrap();
+            if rule == "OBJ-007" {
+                assert!(
+                    text.contains("lab-t")
+                        && text.contains("template")
+                        && text.contains("Machine object"),
+                    "{text}"
+                );
+            } else {
+                assert!(text.contains("resolved ID"), "{text}");
+            }
+            assert_eq!(result.state.objects, state.objects);
+        }
     }
 
     #[test]
@@ -1204,7 +1412,7 @@ mod tests {
             "no placement location for an Interface"
         );
         assert!(d["message"]["text"].as_str().unwrap().contains(
-            "the value Resource is tied to node local; an Interface, a Pool or a Conduit takes no value tied to a node"
+            "the value Resource is tied to Machine local; an object naming no Machine takes no value tied to a Machine"
         ));
 
         let mut second = state
@@ -1215,11 +1423,21 @@ mod tests {
             .clone();
         second["name"] = json!("elsewhere");
         second["id"] = json!("00000000-0000-4000-a288-990000000001");
+        let mut grant = state
+            .objects
+            .iter()
+            .find(|o| o["from"] == c.qualified("root-machine"))
+            .unwrap()
+            .clone();
+        grant["id"] = json!("00000000-0000-4000-a288-990000000002");
+        grant["target"] = second["id"].clone();
+        grant["local_name"] = second["name"].clone();
+        state.objects.push(grant);
         state.objects.push(second);
         let ty = doc(
             "Type",
             "placed.v1",
-            json!({"spec":{"family":"Resource","machine":"none",
+            json!({"spec":{"family":"Resource","machine":{"kinds":["computer"]},
                      "schema":{"type":"object","properties":{"setting":{"type":"string"}}}}}),
         );
         let template = doc(
@@ -1233,16 +1451,16 @@ mod tests {
             "Resource",
             "placed",
             json!({
-                "from":"#placed-t","owner":"core","placement":"elsewhere",
+                "from":"#placed-t","owner":"core","machine":"elsewhere",
                 "values":{"setting":source("local-only")}
             }),
         );
         let result = submit(&case, &state, &c, json!([ty, template, object]));
         let d = first_diagnostic(&result);
         assert_eq!(d["ruleId"], "OBJ-009");
-        assert_eq!(location(d, 1), "/objects/placed/placement");
+        assert_eq!(location(d, 1), "/objects/placed/machine");
         assert!(d["message"]["text"].as_str().unwrap().contains(
-            "the value Resource is tied to node local; the object is placed on node elsewhere"
+            "the value Resource is tied to Machine local; the object is placed on Machine elsewhere"
         ));
     }
 

@@ -31,6 +31,9 @@ pub(crate) fn prepare_run(
             "run.v2"
         }
         RunSelection::Refused(message) => return lifecycle::run_failed(t, a, c, i, message),
+        RunSelection::Unavailable(message) => {
+            return lifecycle::machine_run_unavailable(t, a, c, i, message);
+        }
     };
     let resources: BTreeSet<_> = bindings
         .as_object()
@@ -62,6 +65,7 @@ enum RunSelection<'a> {
         digest: &'a str,
     },
     Refused(String),
+    Unavailable(String),
 }
 
 fn run_selection<'a>(
@@ -71,6 +75,23 @@ fn run_selection<'a>(
     c: &Context,
 ) -> Result<RunSelection<'a>> {
     let Some(runtime) = object.get("runtime") else {
+        if let Some(machine) = access::object(state, &object["machine"])
+            && machine["first_start"] != true
+        {
+            let item = selected["selection"].as_str().unwrap_or("implementation");
+            if crate::selected_relative_program(object, selected)
+                && state.selected_package_item(object, selected).is_none()
+            {
+                return Ok(RunSelection::Refused(format!(
+                    "item {item} is a relative program outside an installed package on Machine {}; only the controller's Machine starts it (INST-001)",
+                    machine["name"]
+                )));
+            }
+            return Ok(RunSelection::Unavailable(format!(
+                "item {item}: no provider starts programs on Machine {} in this version (MCH-020)",
+                machine["name"]
+            )));
+        }
         return Ok(RunSelection::V1);
     };
     let packaged = state
@@ -106,28 +127,12 @@ fn run_selection<'a>(
             "the provider does not implement run.v2; its type does not list it under requires",
         );
     }
-    let node = access::object(state, &object["placement"]).ok_or("run node missing")?;
-    let platforms = crate::object_machine_platforms(object, c)?;
-    let pair = crate::platform_pair(&node["status"]["labels"]);
-    if !platforms.is_empty()
-        && !pair
-            .as_ref()
-            .is_some_and(|p| platforms.iter().any(|listed| listed == p))
-    {
-        return reject(&format!(
-            "MCH-004: {}",
-            crate::platform_mismatch_message(
-                object["type"].as_str().unwrap_or("unknown Type"),
-                node["name"].as_str().unwrap_or("unknown"),
-                pair.as_deref(),
-                &platforms,
-            )
-        ));
-    }
+    let machine = access::object(state, &object["machine"]).ok_or("run Machine missing")?;
+    let pair = machine["platform"].as_str().map(str::to_owned);
     let program = if let Some(form) = package.programs.get(item_name) {
         match form.path(
             item_name,
-            node["name"].as_str().unwrap_or("unknown"),
+            machine["name"].as_str().unwrap_or("unknown"),
             pair.as_deref(),
         ) {
             Ok(path) => path,
@@ -1051,5 +1056,34 @@ mod tests {
             "The controller reads a secret only through exactly one open Conduit of the object's own that lists it; more than one is open (SEC-007)."
         );
         assert_eq!(result["content"][0]["text"], diagnostic["message"]["text"]);
+    }
+}
+
+#[cfg(test)]
+mod machine_runner_tests {
+    use super::*;
+    use serde_json::json;
+    #[test]
+    fn own_runner_refuses_relative_program_else_reports_machine_unavailable() {
+        let c = crate::login_resource_tests::context();
+        let mut state = crate::State::default();
+        state.objects.push(json!({"id":"remote","kind":"Machine","name":"lab","state":"ready","platform":"darwin/arm64"}));
+        let object = json!({"machine":{"kind":"Machine","id":"remote"}});
+        for (program, relative) in [("./bin/task", true), ("/bin/task", false), ("task", false)] {
+            let mut object = object.clone();
+            object["held"]["contexts"]["project"]["relative_programs"] =
+                if relative { json!(["task"]) } else { json!([]) };
+            let selected =
+                json!({"selection":"#task","scope":"project","item":{"command":[program]}});
+            match run_selection(&state, &object, &selected, &c).unwrap() {
+                RunSelection::Refused(message) if relative => {
+                    assert!(message.contains("INST-001") && message.contains("task"))
+                }
+                RunSelection::Unavailable(message) if !relative => {
+                    assert!(message.contains("MCH-020") && message.contains("lab"))
+                }
+                _ => panic!("wrong Machine runner outcome for {program}"),
+            }
+        }
     }
 }

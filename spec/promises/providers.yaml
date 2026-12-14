@@ -29,25 +29,20 @@
     document that gives it rejected. An object that is given none runs on the controller's own
     runner.
   observable: >-
-    Resolving returns a diagnostic naming the object and its `runtime`. Inspecting the
-    object shows its `runtime` in the resolved form, and none where it was given none. A
-    runtime provider that is registered and not yet ready is accepted, as MCH-008 accepts a
-    node that is not ready, and INST-001 says what a setup then reports. A retired one is
-    rejected because it can never run or stop anything, so the shutdown of an object that
-    named it could never be confirmed, under LIF-024. The controller's own runner runs only on the
-    machine that `local` represents, under MCH-020 and INST-004, so an object that has an item
-    that is run and names no `runtime` is placed only where `local`'s hostname label matches,
-    under MCH-004, as a RuntimeClass's scheduling confines its Pods. An object names its
-    runtime provider as a Pod names its `runtimeClassName`, and an Interface, a Pool or a
-    Conduit gives no `runtime`, under OBJ-013. Running an object on another runtime provider
-    means instantiating another object, as for a placement under MCH-005. A runtime provider
-    whose contract says that it confines what it runs, so that it reaches targets only through
-    the controller, is picked in the same way, and only it could make a restriction enforced,
-    although this version reports every restriction as mediated, under INST-011. While an
-    object that exists names a runtime provider, that provider is not retired, under LGN-011.
-    A runtime provider whose contract confines what it runs is also the route by which an
-    Agent's own tools are confined.
-
+    Resolving returns a diagnostic naming the object and its `runtime`. Inspecting the object
+    shows its `runtime` in the resolved form, and none where it was given none. A runtime
+    provider that is registered and not yet ready is accepted, as MCH-008 accepts a Machine that
+    is not ready, and INST-001 says what a setup then reports. A retired one is rejected because
+    it can never run or stop anything, so the shutdown of an object that named it could never be
+    confirmed, under LIF-024. An object names its runtime provider as a Pod names its
+    `runtimeClassName`, and an Interface, a Pool or a Conduit gives no `runtime`, under OBJ-013.
+    Running an object on another runtime provider means instantiating another object, as for a
+    placement under MCH-005. A runtime provider whose contract says that it confines what it
+    runs, so that it reaches targets only through the controller, is picked in the same way, and
+    only it could make a restriction enforced, although this version reports every restriction
+    as mediated, under INST-011. While an object that exists names a runtime provider, that
+    provider is not retired, under LGN-011. A runtime provider whose contract confines what it
+    runs is also the route by which an Agent's own tools are confined.
 
 - id: PRV-009
   layer: convention
@@ -101,15 +96,13 @@
   observable: >-
     Resolving returns a diagnostic naming the Resource and, where another provider stands in
     the way, that provider, and the registration reports invalid under OBJ-023. To change
-    machine provider, an actor retires the one in force and registers another. Retiring it
-    retires no node, under PLC-026. While none is in force, the controller's own machine provider
+    machine provider, an actor retires the one in force and registers another.
+    While none is in force, the controller's own machine provider
     reports only the machine the controller runs on, under MCH-020, so every other node counts as
     omitted, under MCH-011. Retiring or replacing the provider closes its open enrollments
     refused, answers their actions refused and hides their join actions; answer records retain
-    the evidence shown and flag under MCH-022. No provider call is made by that closure. A
-    later provider does not inherit the earlier provider's ids or nodes: each non-local node
-    stays omitted until its machine is enrolled again, and a new admission makes a new node,
-    not a rebinding of the old one (PLC-026). An earlier node is retired by an actor once no
+    the evidence shown and flag under MCH-022. No provider call is made by that closure.
+    An earlier node is retired by an actor once no
     other object is placed on it (MCH-006), or declared lost by root (MCH-007). The schemes
     that a package-source provider claims never change, under PRV-016, so the check made when
     it is instantiated keeps one provider to a scheme at any time. A runtime provider is not
@@ -128,8 +121,7 @@
     selector of MCH-004, and the provider names by id one machine already represented by a
     node that it reports reachable and whose node's fixed labels match the selector.
     A pending machine is never
-    selected (MCH-015). The object's placement is the node that represents that machine
-    under PLC-026. Where the provider names none, the object is not instantiated, unless a
+    selected (MCH-015). Where the provider names none, the object is not instantiated, unless a
     node that is not retired, other than `local`, has labels that match the selector and its
     machine is reported unreachable or omitted. In that case, and where the machine provider is
     not ready, its call ends with no result, or it names a machine for which no node represents
@@ -150,8 +142,7 @@
     item names `kubernetes.io/hostname` with another value, no node matches, under MCH-004, so
     the provider is not asked, and the object is not instantiated, as where it names none. A
     provider of one machine, and the controller's own machine provider, name that machine or none.
-    The returned id identifies a machine only within the provider Resource in force (ENR-002,
-    PLC-026). Naming a pending or otherwise unrepresented id reports unavailable under this
+    Naming a pending or otherwise unrepresented id reports unavailable under this
     rule, with a diagnostic naming that cause.
 
 - id: PRV-016

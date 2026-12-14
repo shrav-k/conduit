@@ -1,0 +1,21 @@
+[
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Machine",
+    "metadata": {
+      "name": "viewer-computer"
+    },
+    "from": "github.com/shrav-k/conduit/core#computer",
+    "platform": "darwin/arm64"
+  },
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Resource",
+    "metadata": {
+      "name": "other"
+    },
+    "from": "resource",
+    "owner": "core",
+    "machine": "viewer-computer"
+  }
+]

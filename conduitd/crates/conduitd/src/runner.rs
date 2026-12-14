@@ -947,31 +947,9 @@ impl Inner {
                 .and_then(|s| s.rsplit_once('#'))
                 .map_or("implementation", |(_, n)| n);
             let local = state.objects.iter().find(|o| {
-                o["kind"] == "Resource" && o["name"] == "local" && o.get("spec").is_none()
+                o["kind"] == "Machine" && o["first_start"] == true && o.get("spec").is_none()
             });
-            let pair =
-                local.and_then(|o| conduit_controller::platform_pair(&o["status"]["labels"]));
-            if object.get("type").is_some()
-                && let Some(shell) = self.shell.upgrade()
-            {
-                let platforms =
-                    conduit_controller::object_machine_platforms(object, &shell.context)?;
-                if !platforms.is_empty()
-                    && !pair
-                        .as_ref()
-                        .is_some_and(|pair| platforms.iter().any(|p| p == pair))
-                {
-                    return Err(format!(
-                        "MCH-004: {}",
-                        conduit_controller::platform_mismatch_message(
-                            object["type"].as_str().unwrap_or("unknown Type"),
-                            "local",
-                            pair.as_deref(),
-                            &platforms
-                        )
-                    ));
-                }
-            }
+            let pair = local.and_then(|o| o["platform"].as_str().map(str::to_owned));
             let path = package
                 .programs
                 .get(item_name)

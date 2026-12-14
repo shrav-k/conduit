@@ -2,20 +2,19 @@
 # show what first start makes. A controller makes these objects itself at first start; it is not
 # handed this file, and what triggers first start is DL6 of the implementation-defined list.
 # Each document is valid against the schemas, and submitting them is rejected: an object
-# document made from the template `core`, `node`, `management`, `access` or `root` is
+# document made from the template `core`, `management`, `access` or `root` is
 # rejected under FST-006, and the five names are taken from first start under OBJ-002. They
 # refer only to the core package, so no manifest is needed (NAM-020).
 #
-# The three Conduits of FST-002 are not written here: they are the declared Conduits of the
+# The three declared Conduits of FST-002 are not written here: they belong to the
 # template `root`, and are made with it (CON-002): management from root-management,
 # access from root-access and core from root-pool, targeting Pool core. Their provenance
 # cause is first-start. Root has no cascade tool (FLEET-005).
 # The controller names a unique SPIFFE trust domain at first start and records trustDomain in
 # core status (FST-007); this is controller state, never a field of an object document.
 #
-# `local` is the node that represents the machine the controller runs on (PLC-026). A node has an
-# empty configuration and is its own placement (PLC-008): its labels are what the machine
-# provider reports for its machine, held in its status, and no document writes them.
+# `local` here is the controller's Machine, admitted by first start (MCH-023).
+# Root also holds its default Conduit to local from root-machine (FST-002).
 #
 # This file carries no change narrative; the reasons are in the records listed in spec/README.md, 'Where the reasons are'.
 
@@ -26,11 +25,11 @@ metadata:
 from: github.com/shrav-k/conduit/core#core
 ---
 apiVersion: github.com/shrav-k/conduit/v0
-kind: Resource
+kind: Machine
 metadata:
   name: local
-from: github.com/shrav-k/conduit/core#node
-owner: core
+from: github.com/shrav-k/conduit/core#computer
+platform: darwin/arm64
 ---
 apiVersion: github.com/shrav-k/conduit/v0
 kind: Resource

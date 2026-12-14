@@ -10,6 +10,7 @@ kind: Resource
 metadata:
   name: shared
 from: shared-directory
+machine: local
 owner: workspace
 arguments:
   root: /tmp/conduit-s1/shared
@@ -19,6 +20,7 @@ kind: Resource
 metadata:
   name: history
 from: message-history
+machine: local
 owner: workspace
 arguments:
   root: /tmp/conduit-s1/history
@@ -35,6 +37,7 @@ kind: Agent
 metadata:
   name: agent-b
 from: writer-agent
+machine: local
 owner: s1
 ---
 apiVersion: github.com/shrav-k/conduit/v0

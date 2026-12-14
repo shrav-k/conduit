@@ -1,0 +1,6 @@
+# An object from the protected root template is refused (FST-006).
+apiVersion: github.com/shrav-k/conduit/v0
+kind: Interface
+metadata:
+  name: root
+from: github.com/shrav-k/conduit/core#root

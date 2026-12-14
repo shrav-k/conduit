@@ -107,10 +107,10 @@ async fn inspect(controller: &Controller, name: &str) -> Value {
     .await
 }
 
-async fn register(controller: &Controller, name: &str, text: &str, node: Option<&str>) -> Value {
+async fn register(controller: &Controller, name: &str, text: &str, machine: Option<&str>) -> Value {
     let mut args = json!({"value":text});
-    if let Some(node) = node {
-        args["node"] = object(node);
+    if let Some(machine) = machine {
+        args["on-machine"] = json!({"kind":"Machine","name":machine});
     }
     call(controller, "management.register.v1", json!({"documents":[{
         "apiVersion":API,"kind":"Resource","metadata":{"name":name},"from":format!("{CORE}#value"),
@@ -391,7 +391,7 @@ async fn value_set_shows_the_value_echoes_it_and_saves_only_on_y() {
         [
             WARNING.into(),
             "Type the value of acct, then Enter: ".into(),
-            format!("acct = {} (not tied to a node)", json!(typed)),
+            format!("acct = {} (not tied to a Machine)", json!(typed)),
             format!(
                 "Save it as root in the controller at {}? [y/N] ",
                 url(&controller)
@@ -409,7 +409,7 @@ async fn value_set_shows_the_value_echoes_it_and_saves_only_on_y() {
     assert_eq!(
         output,
         format!(
-            "1 management.register.v1 Resource/acct outcome=succeeded\n2 core.set-up.v1 Resource/acct outcome=succeeded\nsaved Resource/acct id={id} node=-\n"
+            "1 management.register.v1 Resource/acct outcome=succeeded\n2 core.set-up.v1 Resource/acct outcome=succeeded\nsaved Resource/acct id={id} machine=-\n"
         )
     );
     assert!(!output.contains("quoted"));
@@ -438,14 +438,14 @@ async fn value_set_replaces_by_retire_lift_and_register() {
     assert_eq!(
         transcript[1],
         format!(
-            "acct holds {old_value} (not tied to a node) as Resource/acct id={old_id} and fills [Resource/worker /config/account]; each keeps {old_value} until it is replaced (OBJ-010)",
+            "acct holds {old_value} (not tied to a Machine) as Resource/acct id={old_id} and fills [Resource/worker /config/account]; each keeps {old_value} until it is replaced (OBJ-010)",
             old_value = json!(OLD)
         )
     );
     assert_eq!(
         transcript[3],
         format!(
-            "acct = {} (not tied to a node), replacing {} (not tied to a node)",
+            "acct = {} (not tied to a Machine), replacing {} (not tied to a Machine)",
             json!(NEW),
             json!(OLD)
         )
@@ -463,7 +463,7 @@ async fn value_set_replaces_by_retire_lift_and_register() {
     assert_eq!(
         output,
         format!(
-            "1 core.retire.v1 Resource/acct outcome=succeeded\n2 management.list.v1 Tombstone/acct outcome=succeeded\n3 access.lift.v1 Tombstone/acct outcome=succeeded\n4 management.register.v1 Resource/acct outcome=succeeded\n5 core.set-up.v1 Resource/acct outcome=succeeded\nsaved Resource/acct id={id} node=-\n"
+            "1 core.retire.v1 Resource/acct outcome=succeeded\n2 management.list.v1 Tombstone/acct outcome=succeeded\n3 access.lift.v1 Tombstone/acct outcome=succeeded\n4 management.register.v1 Resource/acct outcome=succeeded\n5 core.set-up.v1 Resource/acct outcome=succeeded\nsaved Resource/acct id={id} machine=-\n"
         )
     );
     no_values(&output);
@@ -484,7 +484,7 @@ async fn value_set_replaces_by_retire_lift_and_register() {
     assert_eq!(
         output,
         format!(
-            "unchanged Resource/acct id={id}: the controller holds this value and node; nothing was sent\n"
+            "unchanged Resource/acct id={id}: the controller holds this value and Machine; nothing was sent\n"
         )
     );
     no_values(&output);
@@ -509,7 +509,7 @@ async fn value_set_refuses_before_it_reads_a_value() {
     let before = controller.write_requests();
     for (args, terminal, wanted) in [
         (vec!["set","Bad"],true,"conduit value set: \"Bad\" is not a name.v1; nothing was read or sent".to_owned()),
-        (vec!["set","x","--node","missing"],true,"conduit value set: root sees no node named \"missing\"; its nodes are [local]; nothing was read or sent".into()),
+        (vec!["set","x","--machine","missing"],true,"conduit value set: root sees no Machine named \"missing\"; its Machines are [local]; nothing was read or sent".into()),
         (vec!["set","worker"],true,"conduit value set: Resource/worker exists with Type example.org/conformance/value-cli-worker#worker.v1, not value.v1; choose another name; nothing was read or sent".into()),
         (vec!["set","worker-t"],true,"conduit value set: Resource/worker-t exists with Type #worker.v1, not value.v1; choose another name; nothing was read or sent".into()),
         (vec!["set","value-t"],true,"conduit value set: Resource/value-t is a template, not a value object; choose another name; nothing was read or sent".into()),
@@ -586,14 +586,14 @@ async fn value_set_sets_up_a_registered_value_and_tells_a_failed_set_up() {
     assert_eq!(
         transcript.last().unwrap(),
         &format!(
-            "Resource/acct id={id} holds this value and node but is not set up; set it up as root in the controller at {}? [y/N] ",
+            "Resource/acct id={id} holds this value and Machine but is not set up; set it up as root in the controller at {}? [y/N] ",
             url(&controller)
         )
     );
     assert_eq!(
         output,
         format!(
-            "1 core.set-up.v1 Resource/acct outcome=succeeded\nsaved Resource/acct id={id} node=-\n"
+            "1 core.set-up.v1 Resource/acct outcome=succeeded\nsaved Resource/acct id={id} machine=-\n"
         )
     );
     no_values(&output);
@@ -602,7 +602,7 @@ async fn value_set_sets_up_a_registered_value_and_tells_a_failed_set_up() {
     assert_eq!(
         output,
         format!(
-            "unchanged Resource/acct id={id}: the controller holds this value and node; nothing was sent\n"
+            "unchanged Resource/acct id={id}: the controller holds this value and Machine; nothing was sent\n"
         )
     );
 
@@ -610,15 +610,15 @@ async fn value_set_sets_up_a_registered_value_and_tells_a_failed_set_up() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn value_list_names_nodes_and_fills_and_values_only_with_show() {
+async fn value_list_names_machines_and_fills_and_values_only_with_show() {
     let controller = Controller::start().await;
     let acct = register(&controller, "acct", OLD, None).await;
     let home = register(&controller, "home", HOME, Some("local")).await;
     worker(&controller, "acct").await;
     let fills = json!([{"kind":"Resource","name":"worker","place":"/config/account"}]);
     let rows = [
-        json!({"fills":fills,"id":acct,"live":true,"name":"acct","node":null}),
-        json!({"fills":[],"id":home,"live":true,"name":"home","node":"local"}),
+        json!({"fills":fills,"id":acct,"live":true,"name":"acct","machine":null}),
+        json!({"fills":[],"id":home,"live":true,"name":"home","machine":"local"}),
     ];
     for show in [false, true] {
         let arguments: &[&str] = if show {
@@ -656,8 +656,8 @@ async fn value_list_names_nodes_and_fills_and_values_only_with_show() {
         stdin_free(&output),
         format!(
             "{}\n{}\n{}\n",
-            json!({"fills":fills,"id":acct,"live":false,"name":null,"node":null}),
-            json!({"fills":[],"id":id,"live":true,"name":"acct","node":null}),
+            json!({"fills":fills,"id":acct,"live":false,"name":null,"machine":null}),
+            json!({"fills":[],"id":id,"live":true,"name":"acct","machine":null}),
             rows[1]
         )
     );
@@ -718,4 +718,21 @@ async fn value_unset_refuses_while_an_object_names_it() {
     );
     assert_eq!(controller.write_requests(), before);
     controller.close().await;
+}
+
+#[tokio::test]
+async fn value_set_machine_resolves_the_authored_name() {
+    let controller = Controller::start().await;
+    let (code, output, _, asks) = scripted(
+        &controller,
+        &["set", "path", "--machine", "local"],
+        true,
+        &["/work", "y"],
+    )
+    .await;
+    assert_eq!((code, asks), (0, 2), "{output}");
+    let held = inspect(&controller, "path").await;
+    assert_eq!(held["declared"]["config"]["machine"]["kind"], "Machine");
+    assert!(held["declared"]["config"]["machine"]["id"].is_string());
+    assert!(output.ends_with("machine=local\n"));
 }

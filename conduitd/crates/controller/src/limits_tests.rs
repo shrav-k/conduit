@@ -47,7 +47,7 @@ fn with_read(mut project: packages::Project) -> packages::Project {
         json!({"apiVersion":api,"kind":"Resource","metadata":{"name":"ordinary-t"},
                "spec":{"type":"#ordinary.v1","config":{}}}),
         json!({"apiVersion":api,"kind":"Resource","metadata":{"name":"ordinary"},
-               "from":"#ordinary-t","owner":"logins"}),
+               "from":"#ordinary-t","machine":"local","owner":"logins"}),
         json!({"apiVersion":api,"kind":"Conduit","metadata":{"name":"reading"},
                "spec":{"capability":"#reading.v1","operations":["#limits.v1"]}}),
         json!({"apiVersion":api,"kind":"Conduit","metadata":{"name":"read-login"},

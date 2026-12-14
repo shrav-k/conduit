@@ -1,0 +1,10 @@
+- Added: Machine documents and the `machines:` section, a guest's `host:`, and the core Type `computer.v1` (D-16, D-19).
+- Changed: an Agent or Resource names its Machine with `machine:`, checked against its Type's kinds and platforms; the controller never picks one (D-18, D-19).
+- Changed: first start makes the controller's own Machine from `conduitd.yaml`, and root holds a default Conduit to each Machine (D-19, D-33).
+- Changed: only computer Machine Types allow `isolation: none`, and they require it (D-20).
+- Changed: a Machine's Conduit can inspect that Machine and list its placed objects subject to their own inspection rules. Lists give each placed object's Machine ID (D-18, D-19).
+- Removed: PLC-002 → MCH-001 (D-16).
+- Removed: PLC-008 → MCH-023 (D-16).
+- Removed: PLC-015 → MCH-001 (D-19).
+- Removed: PLC-026 → FST-001 (D-16).
+- Removed: PLC-028; nothing replaces it (D-16).

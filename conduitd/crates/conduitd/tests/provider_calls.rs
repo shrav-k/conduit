@@ -928,7 +928,7 @@ fn runtime_provider_cancelled_setup_sends_nothing_and_starts_no_bridge() {
     let machine = &state
         .objects
         .iter()
-        .find(|o| o["kind"] == "Resource" && o["name"] == "local" && o.get("spec").is_none())
+        .find(|o| o["kind"] == "Machine" && o["name"] == "local" && o.get("spec").is_none())
         .unwrap()["status"];
     let schema = &fixture.shell.context.core_environment.scopes["core"].contracts["run.v1"]["spec"]
         ["inputSchema"]["properties"]["identity"]["properties"];

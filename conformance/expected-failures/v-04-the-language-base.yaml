@@ -1,8 +1,0 @@
-{
-  "cases": [
-    {
-      "id": "sectioned-machines-section",
-      "reason": "OBJ-029, SCT-018: the build has no Machine document or machines section; V-13 makes it pass and removes this entry"
-    }
-  ]
-}

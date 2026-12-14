@@ -263,6 +263,14 @@ pub struct Evidence {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Machine {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    #[serde(default, rename = "type", skip_serializing_if = "Option::is_none")]
+    pub machine_type: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub platform: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lease: Option<String>,
     pub hostname: String,
     pub labels: BTreeMap<String, String>,
     pub state: String,
@@ -566,7 +574,7 @@ pub fn object_machine_platforms(object: &Value, context: &Context) -> Result<Vec
 
 pub fn platform_mismatch_message(
     item: &str,
-    node: &str,
+    machine: &str,
     pair: Option<&str>,
     platforms: &[Value],
 ) -> String {
@@ -575,7 +583,7 @@ pub fn platform_mismatch_message(
         .filter_map(Value::as_str)
         .collect::<Vec<_>>();
     format!(
-        "{item} lists platforms {}; node {node} is {}",
+        "{item} lists platforms {}; Machine {machine} is {}",
         listed.join(", "),
         pair.unwrap_or("none")
     )
@@ -940,13 +948,19 @@ fn step_body(state: State, input: Input, context: &Context) -> Result<Transition
             builtin,
             project,
         } => {
-            let resolution = packages::Catalog::new(
-                builtin,
-                packages::catalog_entries(&transition.state, snapshots),
-                &context.core_package,
-            )?
-            .with_installed_packages(&transition.state.installed_packages)
-            .resolve(&project)?;
+            let snapshots = packages::catalog_entries(&transition.state, snapshots);
+            let mut resolution =
+                packages::Catalog::new(builtin.clone(), snapshots.clone(), &context.core_package)?
+                    .with_installed_packages(&transition.state.installed_packages)
+                    .resolve(&project)?;
+            registration::check_machine_documents(
+                &transition.state,
+                &builtin,
+                &snapshots,
+                &project,
+                &mut resolution,
+                context,
+            )?;
             transition.reply = resolution.reply;
             transition.decisions = resolution.decisions;
         }
@@ -1099,7 +1113,7 @@ fn step_body(state: State, input: Input, context: &Context) -> Result<Transition
                 transition.reply = json!({"reason":"refused","diagnostics":[diagnostic]});
                 return Ok(transition);
             }
-            let protected = ["core", "node", "management", "access", "root"];
+            let protected = ["core", "management", "access", "root"];
             let mut diagnostics = vec![];
             for (index, document) in documents.iter().enumerate() {
                 let from = document
@@ -1172,7 +1186,7 @@ fn step_body(state: State, input: Input, context: &Context) -> Result<Transition
                 && (["retire.v1", "unregister.v1"]
                     .iter()
                     .any(|op| request.operation == context.qualified(op))
-                    || named["from"] == context.qualified("node")
+                    || named["kind"] == "Machine"
                         && request.operation == context.qualified("declare-lost.v1"));
             if !refuse {
                 return Err("unsupported lifecycle request".into());
@@ -1203,6 +1217,95 @@ fn step_body(state: State, input: Input, context: &Context) -> Result<Transition
         stop::after(&mut transition, &evidence, context)?;
     }
     Ok(transition)
+}
+
+pub fn valid_machine_name(name: &str) -> bool {
+    !name.is_empty()
+        && name.len() <= 63
+        && name.as_bytes()[0].is_ascii_lowercase()
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+}
+
+pub fn valid_machine_lease(lease: &str) -> bool {
+    let Some((last, digits)) = lease.as_bytes().split_last() else {
+        return false;
+    };
+    b"smh".contains(last)
+        && !digits.is_empty()
+        && matches!(digits[0], b'1'..=b'9')
+        && digits.iter().all(u8::is_ascii_digit)
+}
+
+/// Declared first-start facts come only from the supplied report, never the ambient host.
+pub fn first_start_machine_declaration(
+    machine: &Machine,
+    context: &Context,
+) -> Result<(String, String, String)> {
+    let name = machine.name.as_deref().unwrap_or("local");
+    if !valid_machine_name(name) {
+        return Err(format!(
+            "machine.name {name:?} is not a name (OBJ-001); nothing changed"
+        ));
+    }
+    if ["management", "access", "core"].contains(&name) {
+        return Err(format!(
+            "machine.name {name}: management, access and core are root's local names (IFC-014); nothing changed"
+        ));
+    }
+    let accepted = context.qualified("computer.v1");
+    if machine
+        .machine_type
+        .as_ref()
+        .is_some_and(|ty| ty != &accepted)
+    {
+        return Err(format!(
+            "machine.type {}: only {accepted} is accepted (D-33); nothing changed",
+            machine.machine_type.as_ref().unwrap()
+        ));
+    }
+    let pair = format!(
+        "{}/{}",
+        machine
+            .labels
+            .get("kubernetes.io/os")
+            .map_or("", String::as_str),
+        machine
+            .labels
+            .get("kubernetes.io/arch")
+            .map_or("", String::as_str)
+    );
+    if machine.platform.as_ref().is_some_and(|p| p != &pair) {
+        return Err(format!(
+            "machine.platform {} differs from report platform {pair} (OBJ-029); nothing changed",
+            machine.platform.as_ref().unwrap()
+        ));
+    }
+    let platforms = context
+        .core_environment
+        .scopes
+        .get("core")
+        .and_then(|scope| scope.contracts.get("computer.v1"))
+        .and_then(|ty| ty["spec"]["platforms"].as_array())
+        .ok_or("the core Type computer.v1 lacks its platform list (CTR-019); nothing changed")?;
+    if !platforms.iter().any(|platform| platform == &pair) {
+        let listed = platforms
+            .iter()
+            .filter_map(Value::as_str)
+            .collect::<Vec<_>>()
+            .join(", ");
+        return Err(format!(
+            "machine.platform {pair}: computer.v1 lists {listed} (OBJ-029); nothing changed"
+        ));
+    }
+    let lease = machine.lease.as_deref().unwrap_or("5m");
+    if !valid_machine_lease(lease) {
+        return Err(format!(
+            "machine.lease {lease:?}: expected a positive whole number followed by s, m or h (OBJ-029); nothing changed"
+        ));
+    }
+    Ok((name.into(), pair, lease.into()))
 }
 
 fn first_start(
@@ -1253,9 +1356,10 @@ fn first_start(
     {
         return Err("invalid first-start machine evidence (MCH-021)".into());
     }
-    if evidence.revisions.len() != 8
+    let (machine_name, platform, lease) = first_start_machine_declaration(&machine, context)?;
+    if evidence.revisions.len() != 9
         || evidence.revisions.iter().any(String::is_empty)
-        || evidence.suffixes.len() != 3
+        || evidence.suffixes.len() != 4
         || evidence.suffixes.iter().any(|s| {
             s.len() != 5
                 || !s
@@ -1263,18 +1367,18 @@ fn first_start(
                     .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
         })
     {
-        return Err("first start needs eight revisions and three five-character suffixes".into());
+        return Err("first start needs nine revisions and four five-character suffixes".into());
     }
     let mut allocations = Allocation {
         evidence,
         cursor: 0,
     };
-    let ids = (0..8)
+    let mut ids = (0..8)
         .map(|_| allocations.next(&mut t.state))
         .collect::<Result<Vec<_>>>()?;
     let templates = [
         "core",
-        "node",
+        "computer",
         "management",
         "access",
         "root",
@@ -1284,7 +1388,7 @@ fn first_start(
     ];
     let names = [
         "core".into(),
-        "local".into(),
+        machine_name.clone(),
         "management".into(),
         "access".into(),
         "root".into(),
@@ -1302,14 +1406,15 @@ fn first_start(
         let mut promises = vec![
             "FST-001", "FST-002", "FST-003", "FST-005", "NAM-020", "REV-001",
         ];
-        if [1, 2, 3].contains(&i) {
+        if [2, 3].contains(&i) {
             object["owner"] = json!(ids[0]);
-            object["placement"] = json!(ids[1]);
-            promises.extend(["MCH-001", "PLC-002"]);
         }
         if i == 1 {
             object["status"] = json!({"hostname":hostname, "labels":machine.labels});
-            promises.extend(["PLC-008", "PLC-026", "MCH-021"]);
+            object["platform"] = json!(platform);
+            object["lease"] = json!(lease);
+            object["exclusive"] = json!(false);
+            promises.extend(["MCH-023", "MCH-021", "OBJ-029"]);
         }
         if i == 0 {
             object["status"] = json!({"trustDomain":trust_domain});
@@ -1359,6 +1464,29 @@ fn first_start(
             t.records.push(record);
         }
     }
+    // Preserve IDs 1..24: allocate root's Machine default only after all eight originals' records.
+    let template = context.template("root-machine")?;
+    let id = allocations.next(&mut t.state)?;
+    t.state.objects.push(json!({"id":id,"revision":evidence.revisions[8],"kind":"Conduit",
+        "name":format!("root-machine-{}", evidence.suffixes[3]),"from":context.qualified("root-machine"),
+        "state":"ready","first_start":false,"config":{},"consumer":ids[4],"target":ids[1],"local_name":machine_name,
+        "capability":template["spec"]["capability"],"operations":template["spec"]["operations"],
+        "open":true,"provenance":{"cause":"default"}}));
+    for (action, previous, state) in [
+        ("registered", Value::Null, "registered"),
+        ("lifecycle-changed", json!("registered"), "ready"),
+    ] {
+        t.records.push(allocations.record(&mut t.state, context, "object-change",
+            json!({"target":id,"cause":"default","action":action,"previous":previous,"state":state}))?);
+    }
+    t.decisions.push(decision(
+        "open-root-default",
+        &["FST-002", "FST-003", "CON-036", "OBJ-003", "CON-002"],
+        &["DL15"],
+        json!({"target":ids[1]}),
+        vec![id.clone()],
+    ));
+    ids.push(id);
     t.decisions.push(decision(
         "keep-first-start-records",
         &["REC-001", "REC-002", "REC-003", "REC-005"],
@@ -1462,3 +1590,6 @@ fn end_request(
     ));
     Ok(())
 }
+
+#[cfg(test)]
+mod machine_tests;

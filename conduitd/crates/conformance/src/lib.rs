@@ -403,6 +403,15 @@ pub fn run_matching_with_threads(
     })
 }
 
+/// Load the core contracts used by both portable cases and the boundary tests.
+#[doc(hidden)]
+pub fn core_environment(
+    repository: &Path,
+    spec: &Specification,
+) -> Result<conduit_controller::schemas::Environment> {
+    schemas::environment(repository, &json!({"environment":{"scopes":{}}}), spec)
+}
+
 fn case_context(
     repository: &Path,
     spec: &Specification,
@@ -418,11 +427,7 @@ fn case_context(
             .unwrap()
             .into(),
         templates: BTreeMap::new(),
-        core_environment: schemas::environment(
-            repository,
-            &json!({"environment":{"scopes":{}}}),
-            spec,
-        )?,
+        core_environment: core_environment(repository, spec)?,
         record_source: profile["DL8"]["source"]
             .as_str()
             .ok_or("profile needs DL8.source")?
@@ -731,6 +736,51 @@ mod explanation_regressions {
     };
 
     #[test]
+    fn type_default_registration_checks_the_retained_object_sequence() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
+        let spec = Specification::read(&root.join("spec")).unwrap();
+        let (_, context) = started();
+        let fixture =
+            read_value(&case_fixtures().join("language/registration/type-default/case.yaml"))
+                .unwrap();
+        let step = expand(&fixture["steps"][0], &BTreeMap::new(), &spec).unwrap();
+        let snapshot =
+            read_value(&root.join("conformance/fixtures/root-system-state.json")).unwrap();
+        let state: State =
+            serde_json::from_value(expand(&snapshot, &BTreeMap::new(), &spec).unwrap()).unwrap();
+        // The retained case supplies evidence and expectations. Recreate the framed
+        // project locally, with a Type default and a placed Agent in its new Fleet.
+        let api = &spec.names().api_version;
+        let project = conduit_controller::packages::Project {
+            manifest: Some(json!({"apiVersion":api,"address":"example.org/test/type-default"})),
+            documents: vec![
+                json!({"apiVersion":api,"kind":"Type","metadata":{"name":"test.v1"},
+                    "spec":{"family":"Agent","machine":{"kinds":["computer"]},"offers":[],"requires":[],
+                    "schema":{"type":"object","properties":{"value":{"type":"string","default":"type"}}}}}),
+                json!({"apiVersion":api,"kind":"Agent","metadata":{"name":"worker"},"spec":{"type":"#test.v1"}}),
+                json!({"apiVersion":api,"kind":"Agent","metadata":{"name":"a"},"from":"#worker","owner":"s1","machine":"local"}),
+                json!({"apiVersion":api,"kind":"Fleet","metadata":{"name":"s1"},"from":format!("{}#fleet", context.core_package)}),
+            ],
+            directory: None,
+        };
+        let input = Input::RegisterProject {
+            snapshots: vec![],
+            builtin: packages::builtin(&spec).unwrap(),
+            project,
+            evidence: serde_json::from_value(step["input"]["evidence"].clone()).unwrap(),
+            request: serde_json::from_value(step["input"]["request"].clone()).unwrap(),
+        };
+        let result = conduit_controller::step(&state, input, &context).unwrap();
+        assert_eq!(result.reply["accepted"], true, "{}", result.reply);
+        expect::projection(
+            &json!(result.state.objects),
+            &step["expect"]["state"]["objects"],
+            "/state/objects",
+        )
+        .unwrap();
+    }
+
+    #[test]
     fn equivalent_fails_on_a_differing_framed_project() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
         let spec = Specification::read(&root.join("spec")).unwrap();
@@ -801,12 +851,7 @@ mod explanation_regressions {
                 .unwrap()
                 .into(),
             templates: BTreeMap::new(),
-            core_environment: schemas::environment(
-                &root,
-                &json!({"environment":{"scopes":{}}}),
-                &spec,
-            )
-            .unwrap(),
+            core_environment: core_environment(&root, &spec).unwrap(),
             record_source: "urn:conduit:test".into(),
         };
         for doc in read_file(&root.join("spec/core/templates.yaml")).unwrap() {
@@ -872,13 +917,13 @@ mod explanation_regressions {
     }
 
     #[test]
-    fn root_declaring_first_start_node_lost_by_bare_name_reports_exists() {
+    fn root_declaring_first_start_machine_lost_by_bare_name_reports_exists() {
         let (state, context) = started();
         let result = call(
             &state,
             &context,
             "management.declare-lost.v1",
-            json!({"node":"local"}),
+            json!({"machine":"local"}),
             None,
         );
         let diagnostic = &result.reply["structuredContent"]["diagnostics"][0];
@@ -1675,10 +1720,11 @@ mod explanation_regressions {
             &state,
             &context,
             "management.register.v1",
-            json!({"documents":[
-                {"apiVersion":api,"kind":"Resource","metadata":{"name":"member-template"},"spec":{"type":format!("{core}#management.v1")}},
+            json!({"manifest":{"apiVersion":api,"address":"example.org/test/retirement"},"documents":[
+                {"apiVersion":api,"kind":"Type","metadata":{"name":"member.v1"},"spec":{"family":"Resource","machine":{"kinds":["computer"]}}},
+                {"apiVersion":api,"kind":"Resource","metadata":{"name":"member-template"},"spec":{"type":"#member.v1"}},
                 {"apiVersion":api,"kind":"Pool","metadata":{"name":"custom-template"},"spec":{
-                    "type":format!("{core}#pool.v1"),"entries":{"entry":{"from":"#member-template"}}}},
+                    "type":format!("{core}#pool.v1"),"entries":{"entry":{"from":"#member-template","machine":"local"}}}},
                 {"apiVersion":api,"kind":"Pool","metadata":{"name":"custom"},"from":"#custom-template"}
             ]}),
             None,
@@ -1710,15 +1756,16 @@ mod explanation_regressions {
             result.reply["structuredContent"]["diagnostics"][0]["ruleId"],
             "MCH-008"
         );
+        let message = "Machine local is retired. Name a live Machine.";
         assert_eq!(
             result.reply["structuredContent"]["diagnostics"][0]["message"]["text"],
-            "placement is retired"
+            message
         );
         assert!(
             result.reply["content"][0]["text"]
                 .as_str()
                 .unwrap()
-                .ends_with("placement is retired")
+                .ends_with(message)
         );
         let ended = result
             .records

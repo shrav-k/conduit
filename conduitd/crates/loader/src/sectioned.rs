@@ -4,12 +4,13 @@ use std::collections::{BTreeMap, btree_map::Entry};
 
 use crate::{Diagnostic, Document, Node, Specification, Value};
 
-const FAMILIES: [(&str, &str); 5] = [
+const FAMILIES: [(&str, &str); 6] = [
     ("interfaces", "Interface"),
     ("agents", "Agent"),
     ("resources", "Resource"),
     ("pools", "Pool"),
     ("conduits", "Conduit"),
+    ("machines", "Machine"),
 ];
 type Members = Vec<(String, Node)>;
 
@@ -497,7 +498,19 @@ impl Expansion<'_> {
         item: &Node,
         owners: &[FileOwner],
     ) {
-        let mut fields = copy(item, &["arguments", "owner", "placement", "runtime"]);
+        let mut fields = copy(
+            item,
+            &[
+                "arguments",
+                "owner",
+                "machine",
+                "runtime",
+                "host",
+                "platform",
+                "lease",
+                "exclusive",
+            ],
+        );
         let mut supplied_owner = None;
         if let Some(default) = owners
             .iter()
@@ -519,7 +532,14 @@ impl Expansion<'_> {
                 supplied_owner = Some(default.source.clone());
             }
         }
-        let origin = (place, "SCT-006");
+        let origin = (
+            place,
+            if family == "Machine" {
+                "SCT-018"
+            } else {
+                "SCT-006"
+            },
+        );
         let from = self.from(
             origin,
             family,

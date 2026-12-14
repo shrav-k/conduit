@@ -101,7 +101,8 @@
       "name": "repo"
     },
     "from": "repo-template",
-    "owner": "repos"
+    "owner": "repos",
+    "machine": "local"
   },
   {
     "apiVersion": "github.com/shrav-k/conduit/v0",

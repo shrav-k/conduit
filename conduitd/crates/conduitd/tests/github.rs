@@ -261,8 +261,8 @@ fn project(directory: &Path, marker_file: &Path, file: &str, github: &str) {
             "Pool",
             "pool",
             json!({"spec":{"type":format!("{CORE}#pool.v1"),"entries":{
-                "token":{"from":"file-token"},
-                "allowed":{"from":"repository","arguments":{"token":{"entry":"token"}}}
+                "token":{"from":"file-token","machine":"local"},
+                "allowed":{"from":"repository","machine":"local","arguments":{"token":{"entry":"token"}}}
             }}}),
         ),
         doc("Pool", "github-pool", json!({"from":"pool"})),
@@ -541,9 +541,9 @@ async fn pull_requests_through_roots_write_conduit() {
         .iter_mut()
         .find(|d| d["metadata"]["name"] == "pool")
         .unwrap();
-    pool["spec"]["entries"]["write-token"] = json!({"from":"write-file-token"});
+    pool["spec"]["entries"]["write-token"] = json!({"from":"write-file-token","machine":"local"});
     pool["spec"]["entries"]["writer"] =
-        json!({"from":"writer","arguments":{"token":{"entry":"write-token"}}});
+        json!({"from":"writer","machine":"local","arguments":{"token":{"entry":"write-token"}}});
     docs.extend([
         doc("Resource","write-file-token",json!({"spec":{
             "type":format!("{FILE}#file-secret.v1"),"config":{"path":files[1]}

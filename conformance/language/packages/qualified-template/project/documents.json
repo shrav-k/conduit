@@ -6,6 +6,7 @@
       "name": "from-p"
     },
     "owner": "owner",
-    "from": "example.org/test/p#directory-template"
+    "from": "example.org/test/p#directory-template",
+    "machine": "local"
   }
 ]

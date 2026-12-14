@@ -384,6 +384,11 @@ pub(crate) fn execute(
                         && object.get("spec").is_none()
                         && access::id(&object["owner"]) == &container["id"]
                 }
+                Some("Machine") => {
+                    matches!(object["kind"].as_str(), Some("Resource" | "Agent"))
+                        && object.get("spec").is_none()
+                        && access::id(&object["machine"]) == &container["id"]
+                }
                 _ => true,
             };
             if !candidate
@@ -396,12 +401,24 @@ pub(crate) fn execute(
             // OPS-036 / LIF-012: contracts are neither templates nor lifecycle objects.
             let family = matches!(
                 object["kind"].as_str(),
-                Some("Interface" | "Agent" | "Resource" | "Pool" | "Fleet" | "Conduit")
+                Some("Interface" | "Agent" | "Resource" | "Pool" | "Fleet" | "Conduit" | "Machine")
             );
             let template = family && object.get("spec").is_some();
             let mut item = json!({"kind":object["kind"],"name":object["name"],"id":object["id"],"template":template});
             if family && !template {
                 item["state"] = object["state"].clone();
+                if matches!(object["kind"].as_str(), Some("Resource" | "Agent"))
+                    && let Some(machine) = object.get("machine")
+                {
+                    item["machine"] = machine.clone();
+                }
+            }
+            if object["kind"] == "Machine" && !template {
+                for key in ["type", "host", "platform", "lease", "exclusive"] {
+                    if let Some(value) = object.get(key) {
+                        item[key] = value.clone();
+                    }
+                }
             }
             objects.push(item);
         }
@@ -479,7 +496,7 @@ pub(crate) fn execute(
         ] {
             declared.as_object_mut().unwrap().remove(field);
         }
-        for field in ["owner", "placement", "runtime", "consumer", "target"] {
+        for field in ["owner", "machine", "runtime", "consumer", "target", "host"] {
             if let Some(reference) = declared.get_mut(field)
                 && reference.is_string()
                 && let Some(object) = access::object(&t.state, reference)
@@ -680,6 +697,17 @@ pub(crate) fn execute(
             })
             .collect::<Result<_>>()?;
         outputs = json!({"id":o["id"],"revision":o["revision"],"packages":o.get("packages").cloned().unwrap_or_else(|| json!([{ "address":c.core_package,"version":c.builtin.as_ref().and_then(|b| b.manifest.as_ref()).map(|m|m["version"].clone()).unwrap_or(Value::Null)}])),"declared":declared,"status":status,"records":records,"recordGaps":t.state.record_gaps,"recordsComplete":t.state.record_gaps.is_empty()});
+        if o["kind"] == "Machine" {
+            outputs["kind"] = o["kind"].clone();
+            outputs["type"] = o["type"].clone();
+            if let Some(scope) = o["held"]["scope"].as_str()
+                && let Some(address) = o["held"]["environment"]["scopes"][scope]["address"].as_str()
+                && address != c.core_package
+                && let Some(ty) = o["type"].as_str().and_then(|ty| ty.strip_prefix(address))
+            {
+                outputs["type"] = json!(ty);
+            }
+        }
         registration::inspect_project_documents(&o, &mut outputs["packages"])?;
         if let Some(values) = o
             .get("_value_sources")
@@ -1179,9 +1207,9 @@ mod answer_tests {
         ];
         state.objects.extend([
             json!({"id":"shared","kind":"Resource","name":"shared","state":"ready","owner":"owners",
-                "type":c.qualified("type.v1"),"config":{},"placement":"node",
+                "type":c.qualified("type.v1"),"config":{},"machine":"machine",
                 "resolved_implementations":{"example.org/fixture#run.v1":{"item":{"command":["test"]}}}}),
-            json!({"id":"node","kind":"Resource","name":"node","state":"ready","status":{}}),
+            json!({"id":"machine","kind":"Machine","name":"machine","state":"ready","status":{}}),
             json!({"id":"to-shared","kind":"Conduit","name":"to-shared","state":"ready",
                 "open":true,"consumer":"agent","target":"shared"}),
             json!({"id":"other-pool","kind":"Conduit","name":"other-pool","local_name":"pool",

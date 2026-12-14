@@ -1,0 +1,26 @@
+[
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Pool",
+    "metadata": {
+      "name": "trial-t"
+    },
+    "spec": {
+      "type": "github.com/shrav-k/conduit/core#pool.v1",
+      "entries": {
+        "seat": {
+          "from": "resource",
+          "machine": "lab-guest"
+        }
+      }
+    }
+  },
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Pool",
+    "metadata": {
+      "name": "trial"
+    },
+    "from": "trial-t"
+  }
+]

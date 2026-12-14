@@ -526,9 +526,9 @@ fn serve_failed_setups(parent: &Path, store: &Path) -> Server {
         {"apiVersion":api,"kind":"Pool","metadata":{"name":"workspace"},"from":"test-pool"},
         {"apiVersion":api,"kind":"Fleet","metadata":{"name":"crew"},"from":format!("{core}#fleet")},
         {"apiVersion":api,"kind":"Resource","metadata":{"name":"failing-template"},"spec":{"type":"#empty.v1","config":{},"implementation":{hook:"#local"}}},
-        {"apiVersion":api,"kind":"Resource","metadata":{"name":"failing"},"from":"failing-template","owner":"workspace"},
+        {"apiVersion":api,"kind":"Resource","metadata":{"name":"failing"},"from":"failing-template","machine":"local","owner":"workspace"},
         {"apiVersion":api,"kind":"Agent","metadata":{"name":"worker-template"},"spec":{"type":"#worker.v1","config":{},"implementation":{hook:"#local"}}},
-        {"apiVersion":api,"kind":"Agent","metadata":{"name":"worker"},"from":"worker-template","owner":"crew"}
+        {"apiVersion":api,"kind":"Agent","metadata":{"name":"worker"},"from":"worker-template","machine":"local","owner":"crew"}
     ]);
     fs::write(project.join("conduit.json"), manifest.to_string()).unwrap();
     fs::write(project.join("documents.json"), documents.to_string()).unwrap();
@@ -1158,7 +1158,7 @@ fn pending_and_answer_list_and_dismiss_a_failed_setup() {
         {"apiVersion":api,"kind":"Pool","metadata":{"name":"test-pool"},"spec":{"type":format!("{core}#pool.v1")}},
         {"apiVersion":api,"kind":"Pool","metadata":{"name":"workspace"},"from":"test-pool"},
         {"apiVersion":api,"kind":"Resource","metadata":{"name":"failing-template"},"spec":{"type":"#empty.v1","config":{},"implementation":{hook:"#local"}}},
-        {"apiVersion":api,"kind":"Resource","metadata":{"name":"failing"},"from":"failing-template","owner":"workspace"}
+        {"apiVersion":api,"kind":"Resource","metadata":{"name":"failing"},"from":"failing-template","machine":"local","owner":"workspace"}
     ]);
     fs::write(project.join("conduit.json"), manifest.to_string()).unwrap();
     fs::write(project.join("documents.json"), documents.to_string()).unwrap();

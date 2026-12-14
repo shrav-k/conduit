@@ -16,6 +16,23 @@
       ]
     },
     {
+      "id": "machines-placed-objects",
+      "case": "conventions/machines/placed-objects/case.yaml",
+      "promises": [
+        "MCH-001",
+        "MCH-005",
+        "MCH-006",
+        "MCH-008",
+        "MCH-009",
+        "CON-036",
+        "ACC-056",
+        "ACC-033",
+        "OPS-036",
+        "LIF-031",
+        "ACC-057"
+      ]
+    },
+    {
       "id": "machines-registered-not-ready",
       "case": "conventions/machines/registered-not-ready/case.yaml",
       "promises": [

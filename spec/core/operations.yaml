@@ -116,13 +116,13 @@ metadata:
     objects are added to the objects that exist, registering an object document makes an object
     from its template, and contracts and implementations are made available to the project. No
     submitted object is set up and no submitted Conduit is opened; the controller opens only the
-    root defaults required by FLEET-005. Authorized against `management`; registering a Resource
+    root defaults required by FLEET-005 and CON-036. Authorized against `management`; registering a Resource
     into a Pool that already exists also needs an open Conduit to that Pool that lists this
     operation. `objects` lists every template and object the request added, nested objects among
     them, and says of each nested object which declared Conduit or Pool entry made it. Each item
     also gives `revision`, the revision of that object as the request leaves it, the one
     `inspect.v1` then shows for it (REV-001), for a template, an object, a nested object and a
-    default Conduit of FLEET-005 alike. A repeat that OPS-009 answers changes nothing and gives
+    default Conduit of FLEET-005 or CON-036 alike. A repeat that OPS-009 answers changes nothing and gives
     the items of the invocation it repeats, with the revisions that invocation left; where a
     later change has advanced one (REV-003), `inspect.v1` shows the newer. Except for LGN-012's
     client-ID conflict, a registration that is rejected is not dispatched, reports invalid, and
@@ -134,26 +134,23 @@ metadata:
     a value, with no directory, so an item of `packages` whose `fetch` is a relative reference,
     and an implementation item whose program is a relative path, are rejected. A Resource whose
     owner is a retired Pool, or an Agent whose owner is a retired Fleet, is rejected, and so is
-    an object document whose `runtime` names a retired runtime provider. Where the machine
-    provider is to place an object that the request would make and cannot place it now, as when
-    it is not ready or a node that matches represents a machine reported unreachable or omitted,
-    the registration is not dispatched and reports unavailable; for want of a machine it is
-    rejected where no node matches, and where the provider names none, unless a node other than
-    `local` that is not retired and matches represents a machine reported unreachable or
-    omitted. A template is rejected where an item selected for it binds, in its `environment`, a
-    variable that `identity` carries in `run.v1` (MAN-018).
+    an object document whose `runtime` names a retired runtime provider. An Agent or Resource
+    whose Type states a map under `machine` names a Machine of a listed kind and, where
+    required, platform. A retired Machine is rejected. The registrant needs an open Conduit
+    to it listing `register.v1` (CON-036). A template is rejected where an item selected for
+    it binds, in its `environment`, a variable that `identity` carries in `run.v1` (MAN-018).
 
     ACC-033 authorizes registration through management and each live owning Pool or Fleet not
     registered in this submission. An Agent requires its Fleet owner and only root may submit an
-    Agent or a value Resource on its own behalf (ACC-057). Only root registers root-consumed
+    Agent, Machine or value Resource on its own behalf (ACC-057). Only root registers root-consumed
     Conduits (ACC-054). No Conduit that lists an operation reserved to root is registered for
-    another consumer (ACC-032). Registering a Pool or Fleet also makes and opens root's default
-    Conduit (FLEET-005), reported among objects. A matching tombstone reports conflict after
-    access and invalid checks (LIF-041). A submitted project's Type whose login states a client
-    ID also stated by a Type held at another address reports conflict under LGN-012, after
-    access and validity in OPS-023's order and before dispatch. This includes installed packages
-    and submissions a template or object holds; no confirmation is accepted. The diagnostic
-    names LGN-012, the shared client ID and both Types.
+    another consumer (ACC-032). Registering a Pool, Fleet or Machine also makes and opens
+    root's default Conduit (FLEET-005, CON-036), reported among objects. A matching tombstone
+    reports conflict after access and invalid checks (LIF-041). A submitted project's Type
+    whose login states a client ID also stated by a Type held at another address reports
+    conflict under LGN-012, after access and validity in OPS-023's order and before dispatch.
+    This includes installed packages and submissions a template or object holds. No
+    confirmation is accepted. The diagnostic names LGN-012, the shared client ID and both Types.
 spec:
   inputSchema:
     type: object
@@ -286,8 +283,9 @@ metadata:
     Read a template or an object: what was declared, its status and the records about it.
     Inspecting a Resource is authorized against the Pool that owns it, or against `management`
     where that Pool is retired; inspecting an Agent uses its owning Fleet, or `management` where
-    that Fleet is retired; inspecting anything else uses `management`. A request that names an
-    object that does not exist is authorized against `management` alone: it has no owning Pool.
+    that Fleet is retired. Inspecting a Machine object uses that Machine or `management`.
+    Everything else uses `management`. A request that names an object that does not exist is
+    authorized against `management` alone. It has no owning Pool.
     With that authority it reports invalid; a caller with only a Pool's authority reports
     refused, before any diagnostic, and learns nothing of whether it existed, under OPS-023.
     `packages` lists the packages the object holds: each package it refers to, directly or
@@ -309,15 +307,14 @@ metadata:
     `values` is present for an object whose source map still has entries. It shows that map,
     each place a JSON Pointer into `declared`, with its value Resource in the resolved form. The
     value fills its place in `declared` when the object is made, as an argument does. A value
-    Resource's `declared` shows its `value` and its `node` when given (TPL-113). Inspecting an
+    Resource's `declared` shows its `value` and its `machine` when given (TPL-113). Inspecting an
     open Conduit shows, under each requirement it applies, the implementation that applies it,
     named by its qualified reference. The status holds the lifecycle state and the shutdown of a
     retired object. In `conditions` it holds the further conditions of the object and what was
     observed of it, except for `limits` (OBS-002). The state of its run is among its conditions.
     In `unreconciled` it holds the controller's ID for each invocation whose outcome is unknown
     and that was dispatched to the object or names it in an input or as its target. No purge
-    shortens that list. The status of a node holds fixed labels and, after admission, its
-    machine binding and enrollment (PLC-008, PLC-026, ENR-010). The status of an object holds,
+    shortens that list. The status of an object holds,
     in `settings`, each setting that a control whose outcome is unknown addressed (REV-009),
     under its JSON Pointer: `state` `unknown`, the control's qualified reference as `control`
     and the controller's ID for the invocation as `invocation`, and no value. A setting stays
@@ -730,12 +727,10 @@ metadata:
     the `objects` of `register.v1` does. A request for a new object that a rule on making an
     object does not make reports invalid, as the registration of a document that the rule
     rejects does: one for a declared Conduit whose target is retired, for example, for a new
-    Resource whose `runtime` names a retired runtime provider, or for one for which no node
-    matches. Where the machine provider cannot place the new Resource now, as when it is not
-    ready or a node that matches represents a machine reported unreachable or omitted, the
-    request reports unavailable.
+    Resource whose `runtime` names a retired runtime provider, or for one that names a
+    retired Machine.
 
-    Only root on its own behalf may submit an Agent or a value Resource, or register a
+    Only root on its own behalf may submit an Agent, Machine or value Resource, or register a
     root-consumed Conduit (ACC-057, ACC-054). No Conduit that lists an operation reserved to
     root is registered for another consumer (ACC-032). Replacement lifts no tombstone: a
     matching tombstone reports conflict under LIF-041.
@@ -842,20 +837,21 @@ kind: Operation
 metadata:
   name: declare-lost.v1
   description: >-
-    Retire a node and every object placed on it, without their shutdown being confirmed. A
-    node that a request has already retired is declared lost in the same way, and a request for
-    a node that was already declared lost changes nothing and succeeds. The controller declares a
-    node lost in the same way, with no request, when the machine provider reports its machine
+    Retire a Machine and every object placed on it, without their shutdown being confirmed. A
+    Machine that a request has already retired is declared lost in the same way, and a request for
+    a Machine that was already declared lost changes nothing and succeeds. The controller declares a
+    Machine lost in the same way, with no request, when the machine provider reports its machine
     gone. If its machine is still reported other than gone, root gets a machine-removal
-    question (ENR-012); this operation removes nothing at the provider. Reserved to the root Interface, and authorized against `management`.
+    question (ENR-012). This operation removes nothing at the provider. Only the root Interface
+    may ask, through `management`.
 spec:
   inputSchema:
     type: object
     properties:
-      node: {$ref: github.com/shrav-k/conduit/core#resource-reference.v1}
-    required: [node]
+      machine: {$ref: github.com/shrav-k/conduit/core#machine-reference.v1}
+    required: [machine]
   effect: >-
-    Retires the node and every object placed on it, and closes the Conduits of which any
+    Retires the Machine and every object placed on it, and closes the Conduits of which any
     of them is an end.
   deduplicates: true
   reservedToRoot: true
@@ -1059,7 +1055,7 @@ metadata:
     retried once that stop is carried out (INST-004, INST-005). `item` is the implementation
     item, reached by `command` or `package`, and never a `command` item whose program is a
     relative path, which only the controller's own runner runs, or, for an installed package's
-    item, a provider asked with `run.v2` (INST-001). `packageArguments` and `environment`
+    item, a provider asked with `run.v2` (CTR-016). `packageArguments` and `environment`
     hold, under the names the item gives, the values that its `packageArguments` and
     `environment` take from the object's configuration, each as a string: a string as it is,
     a number in the form RFC 8785 gives it, and a boolean as `true` or `false`; a place that
@@ -1087,7 +1083,7 @@ metadata:
     authenticates that machine and keeps them confidential, which its contract names; it
     delivers and keeps `identity` as it does the values of `secrets`, and its gate may use what
     `identity` holds for its means and for nothing else. `machine` is the hostname and the
-    labels of the machine the object's node represents, on which the provider runs the item,
+    labels of the object's Machine, on which the provider runs the item,
     and on no other. `url` is the Streamable HTTP URL at which the controller then reaches the
     server, behind the provider's gate, which admits only the proof of an enforcement point, and
     every runtime provider returns it; the controller sends nothing there until what answers has
@@ -1169,8 +1165,8 @@ metadata:
     inputs, call and result apply here, except that `item` is a `command` item whose program
     is a relative path. `program` is the path from the archive's root to the program: the
     item's path or, in the per-platform form, `platforms/<os>/<arch>/` followed by it for the
-    node's pair. `archive` gives the `digest`, `size` in bytes and `urls` of the
-    package's archive as the controller keeps it, with the kept copy's `file` URL first (INST-001).
+    Machine's platform. `archive` gives the `digest`, `size` in bytes and `urls` of the
+    package's archive as the controller keeps it, with the kept copy's `file` URL first (CTR-016).
     For a new start, the provider checks the archive on the run's machine before each
     unpacking, first its byte length and then its SHA-256. On a mismatch it runs nothing and
     the run ends failed, naming the length or digest given and the one found (INST-004).
@@ -1256,8 +1252,8 @@ metadata:
   name: stop.v1
   description: >-
     Stop the run that the object's ID names, on the machine given in `machine`: the hostname
-    and the labels of the machine that the object's node represents, as `run.v1` gives them,
-    those last reported where the node is retired, so that a provider that keeps no state of
+    and the labels of the object's Machine, as `run.v1` gives them,
+    those last reported where the Machine is retired, so that a provider that keeps no state of
     its own finds the run. Stopping a run that is not running succeeds. A stop succeeds only
     once no process of a run of the ID still runs in the unit by which the provider stops it,
     under INST-010, and no run is still being started under an earlier `run.v1`, which the
@@ -1433,18 +1429,19 @@ kind: Operation
 metadata:
   name: list.v1
   description: >-
-    List through management, a Pool or a Fleet (OPS-036, ACC-033 row 15). management lists objects
-    of every kind, templates included, installed packages and tombstones; a Pool lists its Resources
-    and a Fleet its Agents. Only items the actor may inspect through any open Conduit it holds are
+    List through management, a Pool, a Fleet or a Machine (OPS-036, ACC-033 row 15). management
+    lists templates and objects of every kind, installed packages and tombstones. A Pool lists
+    its Resources, a Fleet its Agents and a Machine the Agents and Resources placed on it.
+    Only items the actor may inspect through any open Conduit it holds are
     shown. Installed packages require inspection authority on management; tombstones follow LIF-040
     and are shown in full. kind optionally narrows object kinds. Templates have no lifecycle state.
     No count, total, cursor or position discloses omitted items. This operation grants no inspection
-    authority. For each object (an Interface, Agent, Resource, Pool, Fleet or Conduit with
+    authority. For each object (an Interface, Agent, Resource, Pool, Fleet, Machine or Conduit with
     template false), owner names its owning Pool or Fleet exactly when it has one (a Resource's
-    Pool or an Agent's Fleet), placement gives its node where placed, revision gives its current
+    Pool or an Agent's Fleet), machine gives its Machine where placed, revision gives its current
     revision, and running gives its Running condition, all from the same state inspect.v1 reads,
-    absent for templates and adding no authority. placement is {kind: Resource, id}, as
-    inspect.v1's declared gives it; a client gets the node's name from that node's own list item
+    absent for templates and adding no authority. machine is {kind: Machine, id}, as
+    inspect.v1's declared gives it; a client gets the Machine's name from that Machine's own list item
     where the actor may list it, or from inspect.v1 where the actor may inspect it.
     running is present exactly for an object whose selected implementation item is run
     (PRV-009): its Running condition's status, Unknown with no lastHeartbeatTime until the
@@ -1461,6 +1458,7 @@ spec:
         - Resource
         - Pool
         - Fleet
+        - Machine
         - Conduit
         - Type
         - Capability
@@ -1486,6 +1484,7 @@ spec:
               - Resource
               - Pool
               - Fleet
+              - Machine
               - Conduit
               - Type
               - Capability
@@ -1510,8 +1509,16 @@ spec:
               - properties:
                   kind:
                     enum: [Pool, Fleet]
-            placement:
-              $ref: github.com/shrav-k/conduit/core#resource-reference.v1
+            type: {type: string}
+            host:
+              $ref: github.com/shrav-k/conduit/core#machine-reference.v1
+              type: object
+              required: [kind, id]
+            platform: {type: string}
+            lease: {type: string, pattern: '^[1-9][0-9]*[smh]$'}
+            exclusive: {type: boolean}
+            machine:
+              $ref: github.com/shrav-k/conduit/core#machine-reference.v1
               type: object
               required: [kind, id]
             revision:
@@ -1539,6 +1546,7 @@ spec:
                 - Resource
                 - Pool
                 - Fleet
+                - Machine
                 - Conduit
           then:
             required:
@@ -1548,7 +1556,7 @@ spec:
               anyOf:
               - required: [state]
               - required: [owner]
-              - required: [placement]
+              - required: [machine]
               - required: [revision]
               - required: [running]
       packages:

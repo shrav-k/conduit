@@ -171,7 +171,8 @@
       "name": "copy"
     },
     "from": "shared-copy",
-    "owner": "copies"
+    "owner": "copies",
+    "machine": "local"
   },
   {
     "apiVersion": "github.com/shrav-k/conduit/v0",
@@ -180,7 +181,8 @@
       "name": "other"
     },
     "from": "shared-copy",
-    "owner": "copies"
+    "owner": "copies",
+    "machine": "local"
   },
   {
     "apiVersion": "github.com/shrav-k/conduit/v0",
@@ -202,7 +204,8 @@
       "name": "a"
     },
     "from": "a-template",
-    "owner": "workers"
+    "owner": "workers",
+    "machine": "local"
   },
   {
     "apiVersion": "github.com/shrav-k/conduit/v0",
@@ -224,7 +227,8 @@
       "name": "b"
     },
     "from": "b-template",
-    "owner": "workers"
+    "owner": "workers",
+    "machine": "local"
   },
   {
     "apiVersion": "github.com/shrav-k/conduit/v0",
@@ -246,7 +250,8 @@
       "name": "c"
     },
     "from": "c-template",
-    "owner": "workers"
+    "owner": "workers",
+    "machine": "local"
   },
   {
     "apiVersion": "github.com/shrav-k/conduit/v0",

@@ -191,6 +191,16 @@
       "reason": "Rewritten by V-08a for the Instance's gate that a Machine's provider starts beside a program that is not native, admitting the enforcement point's proof, which the build has only as the kit's gate before a run."
     },
     {
+      "id": "MCH-019",
+      "kind": "unbuilt",
+      "reason": "No case cited it before V-03a, and no reason in the retired S1 inventory or code `ruleId` shows it built; build it or show it built, and write a case of its `then`. Re-pointed by V-13, which built Machine documents and explicit placement and not this; V-16b owes its case."
+    },
+    {
+      "id": "MCH-020",
+      "kind": "unbuilt",
+      "reason": "V-05 rewrote it for Machines: a `computer` Machine whose provider is the machine role, its Instances native, is unbuilt; the build has the controller's own runner and machine provider. Its case comes with the Machine family. Re-pointed by V-13, which built Machine documents and explicit placement and not this; V-16b owes its case."
+    },
+    {
       "id": "MCH-031",
       "kind": "unbuilt",
       "reason": "The lease handed to a machine role, renewed by heartbeats and measured on a clock that counts sleep, is unbuilt; V-16b builds the lease fields in the machine role, and its case comes with them."

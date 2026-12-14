@@ -106,11 +106,6 @@
       "reason": "Its cases were retired by V-03a: access-client-admitted, access-client-removed, access-reserved-package-operation, access-root-local-lost, access-routing, records-purge-nonroot."
     },
     {
-      "id": "ACC-033",
-      "kind": "unbuilt",
-      "reason": "Its cases were retired by V-03a: access-entry-authority, access-fixed-kind-references, access-reserved-package-operation, access-root-local-lost, access-routing, access-s1-pool-authority, e4-inventory-pool-holder, e4-pool-administrators, e4-reconcile-open-replaced-subject, first-start-lifecycle-pool-target, first-start-lifecycle-protected, first-start-protected, first-start-protected-authorized, first-start-protected-without-pool, fleet-object, fleets-agent-template-lifecycle, fleets-bound-fleet-target, fleets-list-fleet, fleets-list-pool, fleets-manages-agent-own-fleet, fleets-ownership-permits-nothing, fleets-partial-authority-no-count, fleets-reconcile-control, fleets-retire-conflict, fleets-retire-with-agents, fleets-retire-with-agents-authority, fleets-retire-with-agents-partial, fleets-retire-with-resources, fleets-routing, fleets-routing-retired, fleets-setup-registered, list-from-first-start, list-kind-filter, list-management, list-object-details, list-onward-caller, list-refused-without-list, records-expected-id, records-replay-register, records-replay-replace, requests-reconcile-false, requests-reconcile-invalid, requests-reconcile-true, setup-sender, setup-sender-no-access, setup-sender-onward. V-06 rewrote it for v0's protocols and placement; it is not built yet."
-    },
-    {
       "id": "ACC-034",
       "kind": "uncased",
       "reason": "Its cases were retired by V-03a: access-s1-plain-filter, setup-close-in-flight."
@@ -159,11 +154,6 @@
       "id": "ACC-056",
       "kind": "ahead-of-build",
       "reason": "V-06 rewrote its order and table: its citing explain cases check neither CON-036 in group 4, nor PROTO-013, PROTO-006 and PROTO-008 in group 7, nor a refusal in git's report; V-14 rechecks them, with REFUSAL_CAUSES and ACC-024's and ACC-057's rows."
-    },
-    {
-      "id": "ACC-057",
-      "kind": "unbuilt",
-      "reason": "Its cases were retired by V-03a: access-value-resource-root-only, register-agent-non-root. V-06 rewrote it for v0's protocols and placement; it is not built yet."
     },
     {
       "id": "CON-001",
@@ -292,13 +282,23 @@
     },
     {
       "id": "CON-036",
-      "kind": "unbuilt",
-      "reason": "V-14 builds the placer's Conduit; its cases show a registration that names a Machine refused without an open Conduit to it listing `register.v1`, root's default Conduit made, opened and listed when a Machine is registered, no registration or start on a false `when:` or spent `rate:` despite an open grant, and one controller placement check on restart after an onward setup ends."
+      "kind": "ahead-of-build",
+      "reason": "The machines-placed-objects case checks the registration grant and root's default Conduit. V-14 must show that the controller refuses registration and start despite an open grant if `when:` is false or `rate:` is spent, that on restart after an onward setup ends it checks placement exactly once through that setup sender's current Conduit, and that root may close that default Conduit, stopping new placements until it opens another."
+    },
+    {
+      "id": "FST-002",
+      "kind": "ahead-of-build",
+      "reason": "first-start-controller-machine checks the four Conduits. V-14 must show root closing its default Conduit to the controller's Machine on its own behalf, which the build still refuses under ACC-024."
     },
     {
       "id": "LIF-034",
       "kind": "ahead-of-build",
       "reason": "The citing case explain-refusal-tiers checks refusal to retire the Pool `core`. V-14 must also check that root acting on its own behalf may close its default Conduit to a Machine while ACC-024 protects its declared first-start Conduits and defaults under FLEET-005."
+    },
+    {
+      "id": "MCH-010",
+      "kind": "unbuilt",
+      "reason": "S1 retains absolute root strings; actual interpretation on the Machine is implementation work. The owing order must qualify the unchanged filesystem server and its MCP Roots behavior. Re-pointed by V-13, which built Machine documents and explicit placement and not this; V-14 owes its case."
     },
     {
       "id": "NAM-016",
@@ -309,6 +309,11 @@
       "id": "OBJ-013",
       "kind": "unbuilt",
       "reason": "Its cases were retired by V-03a: agent-owner, as-declared, conduit-as, conduit-as-invalid, registration-standard-argument-consumer, registration-standard-argument-owner, registration-standard-argument-placement, registration-standard-argument-runtime, registration-standard-argument-target, registration-values-resolved, root-consumer-register, root-consumer-register-invalid. V-06 rewrote it for v0's protocols and placement; it is not built yet."
+    },
+    {
+      "id": "PLC-012",
+      "kind": "uncased",
+      "reason": "A/B colocation granted no extra directory write in s1-whole, which V-03a retired, and no dedicated no-Conduit colocated consumer case exists. Add it. Re-pointed by V-13, which built Machine documents and explicit placement and not this; V-14 owes its case."
     },
     {
       "id": "PROTO-001",

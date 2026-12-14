@@ -397,7 +397,7 @@ fn guard_checked_at_registration_and_replacement() {
         .iter_mut()
         .find(|d| d["metadata"]["name"] == "login-pool")
         .unwrap();
-    pool["spec"]["entries"] = json!({"seat":{"from":"login-holder"}});
+    pool["spec"]["entries"] = json!({"seat":{"from":"login-holder","machine":"local"}});
     let worker = p
         .documents
         .iter_mut()
@@ -1002,8 +1002,14 @@ fn guard_status_shows_the_login_or_not_checked() {
     assert_eq!(inspected["report"], report);
     assert!(inspected["invocation"].is_null());
     assert!(
-        s.inspect("2026-11-21T13:01:00Z", "root", "core", "Resource", "local")
-            .is_null()
+        s.inspect(
+            "2026-11-21T13:01:00Z",
+            "root",
+            "management",
+            "Machine",
+            "local"
+        )
+        .is_null()
     );
     assert!(
         s.inspect(

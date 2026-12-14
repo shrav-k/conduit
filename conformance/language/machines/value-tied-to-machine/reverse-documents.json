@@ -1,0 +1,83 @@
+[
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Resource",
+    "metadata": {
+      "name": "on-reverse"
+    },
+    "from": "#receiver-reverse",
+    "owner": "core",
+    "machine": "lab-reverse",
+    "values": {
+      "path": {
+        "kind": "Resource",
+        "name": "path-reverse"
+      }
+    }
+  },
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Resource",
+    "metadata": {
+      "name": "path-reverse"
+    },
+    "from": "github.com/shrav-k/conduit/core#value",
+    "owner": "core",
+    "arguments": {
+      "value": "/work",
+      "on-machine": {
+        "kind": "Machine",
+        "name": "lab-reverse"
+      }
+    }
+  },
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Machine",
+    "metadata": {
+      "name": "lab-reverse"
+    },
+    "from": "github.com/shrav-k/conduit/core#computer",
+    "platform": "darwin/arm64"
+  },
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Resource",
+    "metadata": {
+      "name": "receiver-reverse"
+    },
+    "spec": {
+      "type": "#receiver-reverse.v1",
+      "inputs": {
+        "path": {
+          "schema": {
+            "type": "string"
+          },
+          "to": [
+            "/config/path"
+          ]
+        }
+      }
+    }
+  },
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Type",
+    "metadata": {
+      "name": "receiver-reverse.v1"
+    },
+    "spec": {
+      "family": "Resource",
+      "machine": {
+        "kinds": [
+          "computer"
+        ]
+      },
+      "schema": {
+        "type": "object"
+      },
+      "offers": [],
+      "requires": []
+    }
+  }
+]

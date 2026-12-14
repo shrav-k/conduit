@@ -32,9 +32,7 @@ fn fixture() -> (Context, Value) {
                 .into(),
             templates,
             record_source: "urn:conduit:first-build".into(),
-            core_environment: conduit_controller::schemas::Environment {
-                scopes: BTreeMap::new(),
-            },
+            core_environment: conduit_conformance::core_environment(&root, &specification).unwrap(),
         },
         input,
     )
@@ -130,7 +128,8 @@ fn registration_requires_both_open_conduits_listing_the_operation() {
         "capability":format!("{}#pool-management.v1", context.core_package),
         "operations":[operation]});
     state.objects.retain(|o| o["local_name"] != "core");
-    state.objects.push(grant.clone());
+    let grant_index = state.objects.len();
+    state.objects.push(grant);
     let request = Request {
         sender: root.clone(),
         caller: root,
@@ -140,7 +139,7 @@ fn registration_requires_both_open_conduits_listing_the_operation() {
     };
     let documents = read_file(
         &conduit_conformance::case_fixtures()
-            .join("language/first-start/protected/project/node.yaml"),
+            .join("language/first-start/protected/project/management.yaml"),
     )
     .unwrap()
     .into_iter()
@@ -163,11 +162,15 @@ fn registration_requires_both_open_conduits_listing_the_operation() {
             "missing" => {
                 initial.objects.pop();
             }
-            "closed" => initial.objects[7]["open"] = json!(false),
-            "not-ready" => initial.objects[7]["state"] = json!("registered"),
-            "unlisted" => initial.objects[7]["operations"] = json!([]),
-            "other-consumer" => initial.objects[7]["consumer"] = initial.objects[3]["id"].clone(),
-            "other-target" => initial.objects[7]["target"] = initial.objects[3]["id"].clone(),
+            "closed" => initial.objects[grant_index]["open"] = json!(false),
+            "not-ready" => initial.objects[grant_index]["state"] = json!("registered"),
+            "unlisted" => initial.objects[grant_index]["operations"] = json!([]),
+            "other-consumer" => {
+                initial.objects[grant_index]["consumer"] = initial.objects[3]["id"].clone()
+            }
+            "other-target" => {
+                initial.objects[grant_index]["target"] = initial.objects[3]["id"].clone()
+            }
             "management-closed" => initial.objects[5]["open"] = json!(false),
             "management-unlisted" => initial.objects[5]["operations"] = json!([]),
             _ => unreachable!(),

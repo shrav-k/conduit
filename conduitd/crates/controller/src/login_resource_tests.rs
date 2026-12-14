@@ -398,7 +398,7 @@ fn login_resource_pool_authority_refuses_registration_without_the_grant() {
     candidate.documents.retain(packages::contract);
     candidate.documents.push(json!({
         "apiVersion":"github.com/shrav-k/conduit/v0","kind":"Agent",
-        "metadata":{"name":"candidate"},"from":"worker","owner":"workers"
+        "metadata":{"name":"candidate"},"from":"worker","machine":"local","owner":"workers"
     }));
     let refused = register(&state, candidate.clone(), 51, &c);
     assert_eq!(
@@ -449,7 +449,7 @@ fn login_resource_run_binding() {
         ("agent-runtime", "the Agent names a runtime"),
         ("resource-runtime", "the Resource names a runtime"),
         (
-            "different-node",
+            "different-machine",
             "the Agent and the Resource have different placements",
         ),
     ] {
@@ -466,8 +466,8 @@ fn login_resource_run_binding() {
             ),
             _ => (
                 &agent["id"],
-                "placement",
-                json!({"kind":"Resource","id":"other-node"}),
+                "machine",
+                json!({"kind":"Machine","id":"other-machine"}),
             ),
         };
         let mut state = base.state.clone();

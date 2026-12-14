@@ -988,8 +988,8 @@ pub(crate) fn relay_request(message: &str, url: &str) -> Value {
     json!({"method":"elicitation/create","params":{"mode":"url","message":message,"url":url}})
 }
 
-pub(crate) fn login_meta(login: &Value, node: &Value, accepts: bool) -> Value {
-    json!({"name":login["name"],"return":login["return"],"node":node,"acceptsReturn":accepts})
+pub(crate) fn login_meta(login: &Value, machine: &Value, accepts: bool) -> Value {
+    json!({"name":login["name"],"return":login["return"],"machine":machine,"acceptsReturn":accepts})
 }
 
 pub(crate) struct RelayFacts<'a> {
@@ -997,7 +997,7 @@ pub(crate) struct RelayFacts<'a> {
     pub name: &'a str,
     pub type_name: &'a str,
     pub package: &'a str,
-    pub node: &'a str,
+    pub machine: &'a str,
     pub host: &'a str,
     pub account: &'a str,
     pub login: &'a Value,
@@ -1011,7 +1011,7 @@ pub(crate) fn relay_message(f: &RelayFacts<'_>) -> String {
         name,
         type_name,
         package,
-        node,
+        machine,
         host,
         account,
         login,
@@ -1032,7 +1032,7 @@ pub(crate) fn relay_message(f: &RelayFacts<'_>) -> String {
             let rhost = login["redirect"]["host"].as_str().unwrap_or_default();
             let rpath = login["redirect"]["path"].as_str().unwrap_or_default();
             format!(
-                "After you sign in, the browser is sent to an address on {rhost} with the path {rpath}. Where the browser runs on the node {node}'s machine, the login completes there; elsewhere, that address is what you bring back, and your Interface carries it or asks you to paste it."
+                "After you sign in, the browser is sent to an address on {rhost} with the path {rpath}. Where the browser runs on Machine {machine}, the login completes there; elsewhere, that address is what you bring back, and your Interface carries it or asks you to paste it."
             )
         }
         Some("page") if *accepts => {
@@ -1042,14 +1042,14 @@ pub(crate) fn relay_message(f: &RelayFacts<'_>) -> String {
             )
         }
         _ => format!(
-            "Nothing comes back through this Interface: complete the login on the node {node}'s machine, at it or over a connection Conduit manages."
+            "Nothing comes back through this Interface: complete the login on Machine {machine}, at it or over a connection Conduit manages."
         ),
     };
     let check = check
         .map(|check| format!("The last account check ended {check}, so whether the account is signed in is not known; it counts as no account yet (LGN-005). "))
         .unwrap_or_default();
     format!(
-        "Sign in the {kind} {name} (Type {type_name}, package {package}) on the node {node} at {host}, as the account {account}. {check}{ending}"
+        "Sign in the {kind} {name} (Type {type_name}, package {package}) on Machine {machine} at {host}, as the account {account}. {check}{ending}"
     )
 }
 
@@ -1083,8 +1083,8 @@ pub(crate) fn relay_output(
         .as_array()
         .and_then(|logins| logins.iter().find(|login| login["name"] == login_name))
         .ok_or("sign-in login missing")?;
-    let node = inventory::object(
-        access::object(&t.state, &object["placement"]).ok_or("sign-in node missing")?,
+    let machine = inventory::object(
+        access::object(&t.state, &object["machine"]).ok_or("sign-in Machine missing")?,
     );
     let parsed = Url::parse(url).map_err(|_| "sign-in URL did not parse")?;
     let host = parsed.host_str().ok_or("sign-in URL host missing")?;
@@ -1095,7 +1095,7 @@ pub(crate) fn relay_output(
         .or_else(|| wait_end(time))
         .ok_or("sign-in expiry could not be determined")?;
     let attempt = v["attempt"].as_u64().ok_or("sign-in attempt missing")?;
-    let meta = login_meta(login, &node, accepts);
+    let meta = login_meta(login, &machine, accepts);
     let check = v["sign_in"]["check"].as_str().map(str::to_owned);
     let message = relay_message(&RelayFacts {
         kind: object["kind"]
@@ -1108,7 +1108,7 @@ pub(crate) fn relay_output(
             .as_str()
             .ok_or("sign-in Type name missing")?,
         package: &package,
-        node: node["name"].as_str().ok_or("sign-in node missing")?,
+        machine: machine["name"].as_str().ok_or("sign-in Machine missing")?,
         host,
         account,
         login,
@@ -2091,27 +2091,27 @@ mod tests {
             (
                 browser,
                 true,
-                "Sign in the Agent signed (Type signed-agent.v1, package example.org/sign-in-lapse) on the node local at example.org, as the account primary-account. After you sign in, the browser is sent to an address on 127.0.0.1 with the path /callback. Where the browser runs on the node local's machine, the login completes there; elsewhere, that address is what you bring back, and your Interface carries it or asks you to paste it.",
+                "Sign in the Agent signed (Type signed-agent.v1, package example.org/sign-in-lapse) on Machine local at example.org, as the account primary-account. After you sign in, the browser is sent to an address on 127.0.0.1 with the path /callback. Where the browser runs on Machine local, the login completes there; elsewhere, that address is what you bring back, and your Interface carries it or asks you to paste it.",
             ),
             (
                 browser,
                 false,
-                "Sign in the Agent signed (Type signed-agent.v1, package example.org/sign-in-lapse) on the node local at example.org, as the account primary-account. Nothing comes back through this Interface: complete the login on the node local's machine, at it or over a connection Conduit manages.",
+                "Sign in the Agent signed (Type signed-agent.v1, package example.org/sign-in-lapse) on Machine local at example.org, as the account primary-account. Nothing comes back through this Interface: complete the login on Machine local, at it or over a connection Conduit manages.",
             ),
             (
                 &page,
                 true,
-                "Sign in the Agent signed (Type signed-agent.v1, package example.org/sign-in-lapse) on the node local at example.org, as the account primary-account. After you sign in, the page https://example.org/code shows a code: that code is what you bring back, and you paste it into your Interface.",
+                "Sign in the Agent signed (Type signed-agent.v1, package example.org/sign-in-lapse) on Machine local at example.org, as the account primary-account. After you sign in, the page https://example.org/code shows a code: that code is what you bring back, and you paste it into your Interface.",
             ),
             (
                 device,
                 false,
-                "Sign in the Agent signed (Type signed-agent.v1, package example.org/sign-in-lapse) on the node local at example.org, as the account primary-account. The code to enter at example.org is shown in the controller's panel, never here; nothing comes back through this Interface.",
+                "Sign in the Agent signed (Type signed-agent.v1, package example.org/sign-in-lapse) on Machine local at example.org, as the account primary-account. The code to enter at example.org is shown in the controller's panel, never here; nothing comes back through this Interface.",
             ),
             (
                 &service,
                 false,
-                "Sign in the Agent signed (Type signed-agent.v1, package example.org/sign-in-lapse) on the node local at example.org, as the account primary-account. The service's own page https://example.org/done receives the login's return, so nothing comes back through this Interface.",
+                "Sign in the Agent signed (Type signed-agent.v1, package example.org/sign-in-lapse) on Machine local at example.org, as the account primary-account. The service's own page https://example.org/done receives the login's return, so nothing comes back through this Interface.",
             ),
         ] {
             let actual = relay_message(&RelayFacts {
@@ -2119,7 +2119,7 @@ mod tests {
                 name: "signed",
                 type_name: "signed-agent.v1",
                 package: "example.org/sign-in-lapse",
-                node: "local",
+                machine: "local",
                 host: "example.org",
                 account: "primary-account",
                 login,
@@ -2135,23 +2135,23 @@ mod tests {
                 name: "signed",
                 type_name: "signed-agent.v1",
                 package: "example.org/sign-in-lapse",
-                node: "local",
+                machine: "local",
                 host: "example.org",
                 account: "primary-account",
                 login: device,
                 accepts: false,
                 check: Some("failed"),
             }),
-            "Sign in the Agent signed (Type signed-agent.v1, package example.org/sign-in-lapse) on the node local at example.org, as the account primary-account. The last account check ended failed, so whether the account is signed in is not known; it counts as no account yet (LGN-005). The code to enter at example.org is shown in the controller's panel, never here; nothing comes back through this Interface."
+            "Sign in the Agent signed (Type signed-agent.v1, package example.org/sign-in-lapse) on Machine local at example.org, as the account primary-account. The last account check ended failed, so whether the account is signed in is not known; it counts as no account yet (LGN-005). The code to enter at example.org is shown in the controller's panel, never here; nothing comes back through this Interface."
         );
         assert_eq!(
             relay_request("M", "https://example.org/x"),
             json!({"method":"elicitation/create","params":{"mode":"url","message":"M","url":"https://example.org/x"}})
         );
-        let node = json!({"kind":"Resource","name":"local","id":"n1"});
+        let machine = json!({"kind":"Machine","name":"local","id":"n1"});
         assert_eq!(
-            login_meta(browser, &node, true),
-            json!({"name":"browser","return":"redirect","node":{"kind":"Resource","name":"local","id":"n1"},"acceptsReturn":true})
+            login_meta(browser, &machine, true),
+            json!({"name":"browser","return":"redirect","machine":{"kind":"Machine","name":"local","id":"n1"},"acceptsReturn":true})
         );
         assert_eq!(
             wait_end("2026-11-12T12:00:00Z").as_deref(),
@@ -2602,7 +2602,7 @@ mod tests {
                 "spec":{"effect":"Sign out the account"}}),
         );
         let indexes = json!({"core":contracts});
-        let object = json!({"id":"s1","name":"s1","kind":"Agent","owner":"f","placement":"n1",
+        let object = json!({"id":"s1","name":"s1","kind":"Agent","owner":"f","machine":{"kind":"Machine","id":"n1"},
             "type":c.qualified("type.v1"),
             "held":{"environment":environment,"indexes":indexes,"contexts":{},"scope":"core"},
             "config":{"account":"primary-account"}});
@@ -2626,7 +2626,7 @@ mod tests {
             objects: vec![
                 json!({"id":"r","kind":"Interface","from":c.qualified("root")}),
                 object,
-                json!({"id":"n1","kind":"Resource","name":"local"}),
+                json!({"id":"n1","kind":"Machine","name":"local"}),
             ],
             invocations: vec![parent, part],
             ..State::default()
@@ -2653,13 +2653,13 @@ mod tests {
             entry.request["params"],
             json!({
                 "mode":"url",
-                "message":"Sign in the Agent s1 (Type type.v1, package test.core) on the node local at example.org, as the account primary-account. The code to enter at example.org is shown in the controller's panel, never here; nothing comes back through this Interface.",
+                "message":"Sign in the Agent s1 (Type type.v1, package test.core) on Machine local at example.org, as the account primary-account. The code to enter at example.org is shown in the controller's panel, never here; nothing comes back through this Interface.",
                 "url":"https://example.org/device"
             })
         );
         assert_eq!(
             entry.meta[format!("{}signInLogin", c.meta_prefix)],
-            json!({"name":"device","return":"device","node":{"kind":"Resource","name":"local","id":"n1"},"acceptsReturn":false})
+            json!({"name":"device","return":"device","machine":{"kind":"Machine","name":"local","id":"n1"},"acceptsReturn":false})
         );
         assert_hook_input_private(t);
         let entry = serde_json::to_string(entry).unwrap();

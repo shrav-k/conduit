@@ -186,7 +186,7 @@
     whose selecting Types differ in whether they list platforms is rejected, naming the item and
     the Types. A bare command is found as the Machine's provider that starts it finds
     executables. Only the machine role of the controller's Machine runs a relative executable
-    outside an installed package.
+    outside an installed package (INST-001).
   observable: >-
     An invalid value is rejected, naming the item and key. A per-platform archive is checked
     under MAN-013. Package pins cover the artifact, not its dependencies; a command pins no

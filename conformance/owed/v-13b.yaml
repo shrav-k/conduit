@@ -1,6 +1,26 @@
 {
   "promises": [
     {
+      "id": "MCH-016",
+      "kind": "unbuilt",
+      "reason": "No case cited it before V-03a, and no reason in the retired S1 inventory or code `ruleId` shows it built; build it or show it built, and write a case of its `then`. Re-pointed by V-13, which built Machine documents and explicit placement and not this; V-13b owes its case."
+    },
+    {
+      "id": "MCH-018",
+      "kind": "unbuilt",
+      "reason": "No case cited it before V-03a, and no reason in the retired S1 inventory or code `ruleId` shows it built; build it or show it built, and write a case of its `then`. Re-pointed by V-13, which built Machine documents and explicit placement and not this; V-13b owes its case."
+    },
+    {
+      "id": "MCH-021",
+      "kind": "unbuilt",
+      "reason": "V-05 rewrote it for Machines: a Machine's status report, with its platform, runtime identity and `providerId`, is unbuilt; the build lists machines with Kubernetes labels. Its case comes with the Machine family. Re-pointed by V-13, which built Machine documents and explicit placement and not this; V-13b owes its case."
+    },
+    {
+      "id": "MCH-022",
+      "kind": "unbuilt",
+      "reason": "No case cited it before V-03a, and no reason in the retired S1 inventory or code `ruleId` shows it built; build it or show it built, and write a case of its `then`. Re-pointed by V-13, which built Machine documents and explicit placement and not this; V-13b owes its case."
+    },
+    {
       "id": "MCH-026",
       "kind": "unbuilt",
       "reason": "A guest's admission by root's confirmation, with its runtime's identity pinned, is unbuilt; no case input supplies a provider's report of a runtime's identity until V-13b builds admission as a pending action, and its case comes with it."

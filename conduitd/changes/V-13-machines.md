@@ -1,0 +1,3 @@
+- Changed: the controller registers Machines, checks each object's Machine, makes its own Machine at first start from `conduitd.yaml`, and refuses older file and SQLite stores before recovery, including on CLI reads (D-16, D-19, D-36).
+- Changed: only computer Machine Types allow `isolation: none`, and they require it (D-20).
+- Changed: a Machine's Conduit can inspect that Machine and list its placed objects subject to their own inspection rules. Lists give each placed object's Machine ID (D-18, D-19).

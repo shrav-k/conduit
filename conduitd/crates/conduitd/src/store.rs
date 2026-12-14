@@ -868,13 +868,14 @@ impl Store {
             // An existing controller still serves its committed snapshot if the disk
             // becomes unreadable. Preserve the lease refusal that lets clients reach it,
             // without creating a writer lock for a store whose wrapper is refused.
-            if let Ok(cleanup) = CleanupDirectory::open(&directory)
+            if matches!(error, backend::ReadError::Unreadable(_))
+                && let Ok(cleanup) = CleanupDirectory::open(&directory)
                 && let Ok(lease) = cleanup.open_at(c"writer.lock", libc::O_RDWR)
                 && lease.try_lock_exclusive().is_err()
             {
                 "store already has an active shell".to_string()
             } else {
-                error
+                String::from(error)
             }
         })?;
         private_directory(&directory)?;
@@ -1130,7 +1131,8 @@ mod backend_tests {
         for header in [
             json!({"version":1}),
             json!({"format":"foreign/1","epoch":1}),
-            json!({"format":"conduit-store-file/1","epoch":2}),
+            json!({"format":"conduit-store-file/1","epoch":1}),
+            json!({"format":"conduit-store-file/2","epoch":2}),
         ] {
             let directory = tempfile::tempdir().unwrap();
             fs::set_permissions(directory.path(), fs::Permissions::from_mode(0o700)).unwrap();
@@ -1143,7 +1145,7 @@ mod backend_tests {
                 .err()
                 .unwrap();
             assert!(error.contains(&directory.path().display().to_string()));
-            assert!(error.contains("found") && error.contains("conduit-store-file/1"));
+            assert!(error.contains("found") && error.contains("conduit-store-file/2"));
             assert!(error.contains("Nothing was opened or changed") && error.contains("D-07"));
             assert!(error.contains("conduitd controller init"));
             assert_eq!(
@@ -1151,6 +1153,22 @@ mod backend_tests {
                 bytes
             );
             assert!(!directory.path().join("writer.lock").exists());
+            let lease = OpenOptions::new()
+                .create_new(true)
+                .mode(0o600)
+                .read(true)
+                .write(true)
+                .open(directory.path().join("writer.lock"))
+                .unwrap();
+            lease.try_lock_exclusive().unwrap();
+            let held = Store::open(directory.path(), Backend::File, Marker::of(Backend::File))
+                .err()
+                .unwrap();
+            assert_eq!(held, error);
+            assert_eq!(
+                fs::read(directory.path().join("state.json")).unwrap(),
+                bytes
+            );
         }
     }
 
@@ -1158,8 +1176,8 @@ mod backend_tests {
     fn a_damaged_current_store_is_not_reported_as_foreign() {
         for bytes in [
             b"invalid JSON".to_vec(),
-            br#"{"format":"conduit-store-file/1","epoch":1,"state":{},"output_times":[]}"#.to_vec(),
-            br#"{"format":"conduit-store-file/1","epoch":1,"output_times":{}}"#.to_vec(),
+            br#"{"format":"conduit-store-file/2","epoch":1,"state":{},"output_times":[]}"#.to_vec(),
+            br#"{"format":"conduit-store-file/2","epoch":1,"output_times":{}}"#.to_vec(),
         ] {
             let directory = tempfile::tempdir().unwrap();
             fs::set_permissions(directory.path(), fs::Permissions::from_mode(0o700)).unwrap();
@@ -1264,7 +1282,7 @@ mod backend_tests {
         let disk: Value =
             serde_json::from_slice(&fs::read(directory.path().join("state.json")).unwrap())
                 .unwrap();
-        assert_eq!(disk["format"], "conduit-store-file/1");
+        assert_eq!(disk["format"], "conduit-store-file/2");
         assert_eq!(disk["epoch"], 1);
         assert!(disk.get("version").is_none());
         drop(store);
@@ -1393,6 +1411,14 @@ mod backend_tests {
             (
                 "tests/init_and_run.rs",
                 "damaged_sqlite_stores_are_refused_by_name",
+            ),
+            (
+                "tests/init_and_run.rs",
+                "sqlite_requires_the_machine_document_version",
+            ),
+            (
+                "tests/init_and_run.rs",
+                "old_file_marker_is_refused_even_with_a_writer",
             ),
             ("tests/init_and_run.rs", "run_refuses_before_opening"),
             ("tests/init_and_run.rs", "the_selector_picks_the_test_store"),

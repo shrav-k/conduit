@@ -1,45 +1,9 @@
-# Placement: where an Agent or Resource runs.
-# A node represents an admitted machine (MCH-018), or local at first start.
-# Platforms come from the Type (CTR-017); placement checks the fixed pair (MCH-004, ENR-010).
+# Placement clauses still owed: PLC-012 to V-14; PLC-013 and PLC-024 to V-13r.
+# Objects name Machines under MCH-001 to MCH-009.
 # Standing: draft specification; see spec/README.md for status and coverage.
 #
-# This file carries no change narrative; the reasons are in the records listed in spec/README.md, 'Where the reasons are'.
-
-- id: PLC-002
-  layer: convention
-  level: must
-  when: >-
-    An Agent or a Resource is instantiated with no placement given: its object document gives
-    none or, for the Resource of a Pool's entry, no input of the Pool's template supplies one,
-    under POOL-016.
-  then: >-
-    Where no item that is run is selected for it, its placement is `local`, and no machine
-    provider is asked. Otherwise its placement is the node that represents the machine that the
-    machine provider names for it under PRV-015; where no machine provider exists that is not
-    retired, the controller's own machine provider serves under MCH-020, and that node is
-    `local`.
-  observable: >-
-    The resolved object holds the placement's ID. A provider's placement follows MCH-019;
-    retired placements are excluded under PLC-026. Placement is fixed under MCH-005. An object
-    selecting no program runs nothing, and a Machine reported unreachable or gone makes it
-    neither unavailable nor retired (MCH-011, PLC-024).
-
-- id: PLC-008
-  layer: language
-  level: must
-  when: >-
-    A node exists.
-  then: >-
-    It is a Resource of the core type node.v1, owned by core, and is its own placement. Its
-    configuration is empty. The controller makes local at first start and every other node on
-    admission (MCH-018, PLC-026); no object document makes one (FST-006, PLC-028).
-  observable: >-
-    Inspecting a node shows kind Resource, type node.v1, core as owner, its own ID as
-    placement and empty configuration. Status holds its labels fixed under ENR-010, and for an
-    admitted node machine {provider, id, hostname} and enrollment, identifying the provider
-    Resource, its machine and the enrollment that admitted it. local represents the controller's
-    hostname alone. node.v1 offers no capability and lists no control; no operation changes
-    its binding or labels after it is made.
+# This file carries no change narrative; the reasons are in the records listed in
+# spec/README.md, 'Where the reasons are'.
 
 - id: PLC-012
   layer: convention
@@ -70,30 +34,16 @@
     again. The requirement is applied by the controller itself and is never sent to an
     implementation.
 
-- id: PLC-015
-  layer: language
-  level: must
-  when: >-
-    An object is placed on a node.
-  then: >-
-    It depends on the node through its placement alone. No Conduit to the node is
-    needed or instantiated for that.
-  observable: >-
-    Resolving the object yields no Conduit whose target is its node. This is one of the
-    three ways a node differs from other Resources; the others are PLC-008 and MCH-006.
-
-
-
 - id: PLC-024
   layer: convention
   level: must
   when: >-
     The machine provider reports a machine gone, other than the one that `local` represents.
   then: >-
-    The controller declares the node that represents it lost, with the effect that MCH-007 states
-    where the root Interface declares a node lost: the node and every object placed on it are
-    retired. The status of each, and the record of each retirement, state that the machine
-    provider reported the machine gone.
+    The controller declares the node that represents it lost, with the effect that MCH-007
+    states where the root Interface declares a node lost: the node and every object placed on
+    it are retired. The status of each, and the record of each retirement, state that the
+    machine provider reported the machine gone.
   observable: >-
     No actor asks for it, and no request is made. It takes effect at once and dispatches
     nothing, as the root Interface's declaration does under MCH-007, so REV-012 does not hold
@@ -102,57 +52,10 @@
     LIF-017, as where the root Interface declares a node lost. Where no node represents the
     machine, nothing is retired. A machine that the provider later reports again needs a new
     enrollment and admission under MCH-017 and MCH-018 before a new node represents it: a
-    retired node is never brought back (LIF-006). A node made by the controller gets no tombstone
-    (LIF-040), so the new node may take its hostname again. A report of gone raises no
+    retired node is never brought back (LIF-006). A node made by the controller gets no
+    tombstone (LIF-040), so the new node may take its hostname again. A report of gone raises no
     machine-removal question (ENR-012). A machine reported unreachable retires nothing, under
     MCH-011. A report that the machine that `local` represents is gone retires nothing: the
-    controller runs on that machine, so no first-start object and no provider other than a secret
-    Resource is retired by a report. A further retirement of an object left on the node
+    controller runs on that machine, so no first-start object and no provider other than a
+    secret Resource is retired by a report. A further retirement of an object left on the node
     dispatches no retire hook and asks for no run, under MCH-012.
-
-
-- id: PLC-026
-  layer: convention
-  level: must
-  when: >-
-    The controller makes a node, local at first start or another node on admission under MCH-018.
-  then: >-
-    It registers the node from core node, owned by core, and sets it up. An admitted node
-    represents the triple of provider Resource, machine id and hostname until it is retired.
-    Its status holds machine {provider, id, hostname}, enrollment and the labels fixed under
-    ENR-010. It is named by the part of the hostname before the first dot if that is valid
-    under OBJ-001 and unused by any existing Resource under OBJ-002, otherwise under OBJ-003.
-    Hostnames are compared in canonical form, trimmed and lowercased. local represents only
-    the controller's hostname, the operating system's unless configured otherwise (DL5); no other
-    node represents it, and local is never pending.
-  observable: >-
-    A report alone never makes a node. A retired node represents no machine; a new admission
-    is required to make another, which may take the hostname again because controller-made nodes
-    get no tombstone (LIF-040). A report of a hostname under another id, an id under another
-    hostname or by another provider Resource leaves the node omitted and adds a condition
-    (MCH-011). Retiring or replacing the provider retires no node, but closes open enrollments
-    and leaves every non-local node omitted until its machine is enrolled again (PRV-013). The
-    controller makes the node itself, with no object document; registration and lifecycle states
-    are recorded (REC-001). Its setup dispatches nothing and succeeds at once. With no
-    registered provider the controller's own provider reports only local's machine (MCH-020). A
-    controller that restarts on another machine or runs as several parts runs only on machines
-    taking its hostname (DL17), so local and its node-tied values keep their meaning
-    (MCH-010).
-
-
-
-- id: PLC-028
-  layer: language
-  level: must
-  when: >-
-    A template is registered whose `type` is the core package's `node.v1`, and it is not
-    the core package's template `node`.
-  then: >-
-    The template is rejected.
-  observable: >-
-    Resolving returns a diagnostic naming the template and the type. Every node is made by the
-    controller from the core package's template `node`, under PLC-008 and PLC-026, and no object
-    document is made from that template, under FST-006, so no actor registers a node, through
-    that template or through one of its own. A Pool's entry is made from a template too, so no
-    entry makes a node either. The controller makes local at first start and every other node only
-    on admission (MCH-018).

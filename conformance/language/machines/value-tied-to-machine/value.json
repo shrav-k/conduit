@@ -1,0 +1,10 @@
+{
+  "snapshots": [],
+  "project": {
+    "files": {
+      "conduit.json": "value-manifest.json",
+      "documents.json": "value-documents.json"
+    },
+    "directory": null
+  }
+}

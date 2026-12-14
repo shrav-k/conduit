@@ -34,13 +34,12 @@
 - id: DL5
   subject: Reports of providers
   document: >-
-    How often the controller asks the machine provider for its report under MCH-021, and how long it
-    waits for one before every machine but the one that `local` represents counts as omitted,
-    under MCH-011; how it learns its own hostname, which is the operating system's unless the
-    controller is configured with another, as the kubelet takes `--hostname-override`, under
-    PLC-026, and which it keeps across a move to another machine, under DL17; and how often it
-    asks a runtime provider for the state of a run with `inspect-run.v1` of its own accord,
-    under PRV-009. What a request reports meanwhile, to an object placed on a machine reported
+    How often the controller asks the machine provider for its report under MCH-021, and how
+    long it waits before counting every Machine except the controller's own as omitted, under
+    MCH-011; how it learns its own hostname for its Machine's reported status (MCH-021);
+    and how often it asks a runtime provider for the state of a run with `inspect-run.v1` of
+    its own accord, under PRV-009.
+    What a request reports meanwhile, to an object placed on a machine reported
     unreachable or omitted, is MCH-011. The longest an enrollment may last (MCH-013), beside
     how reports are timed; every enrollment has an expiry, and exceeding that maximum is
     invalid. Expiry dispatches nothing (ENR-009).
@@ -125,7 +124,7 @@
     names its holder by the SPIFFE IDs fixed by FST-007 in the controller's unique trust domain:
     `spiffe://<trust-domain>/conduit/controller` and
     `spiffe://<trust-domain>/conduit/object/<id>`. How an object's ID fits the
-    characters that the SPIFFE path allows. `/conduit/node/<id>` is reserved. A gate admits
+    characters that the SPIFFE path allows. `/conduit/machine/<id>` is reserved. A gate admits
     the controller's ID in `controller-id`, under IFC-059. The mechanism issues a credential
     that names the controller's credential ID, a certificate that names the host of the
     controller's address, and a token whose audience is anything but the controller's address or
@@ -236,20 +235,17 @@
     of providers holds of the whole: the processes of that runner run on one machine at a
     time; each server of a provider is held
     by one part at a time; and one run serves one object, under INST-001, so the runs of the
-    objects on `local`, whichever runtime provider made them, the processes of its own runner
-    among them, are on one machine at a time: before the controller asks for the run of any such
-    object on another machine, or stops, inspects or reaches one there, every run on the
-    machine that held them has ended, as Kubernetes has a node that stopped answering shut down
-    before it is marked out of service and its Pods are made again elsewhere. The controller's own
+    objects on the controller's configured Machine, whichever runtime provider made them,
+    including the processes of its own runner, are on one machine at a time:
+    before the controller asks for the run of any such object on another machine, or stops,
+    inspects or reaches one there, every run on the machine that held them has ended, as
+    Kubernetes has a node that stopped answering shut down before it is marked out of
+    service and its Pods are made again elsewhere. The controller's own
     fetching of a `file:` URL, under MCH-020, reads one file whichever part makes it: every
     machine that may run the controller holds each file that an install names, or one part alone
     fetches them. The controller's address in `identity` keeps reaching a controller after a move, as a
     Pod reaches the Kubernetes API server at `kubernetes.default.svc`. The signing keys of DL13
-    survive the move, and so do the stops that a runtime provider owes, under INST-005. `local`
-    keeps representing one hostname, under PLC-026: the controller moves only to a machine that
-    takes its hostname, under DL5, and that holds what the objects on `local` need of their
-    machine, such as the providers' own configuration and every file that such an object
-    names, under MCH-010; no other node represents those machines.
+    survive the move, and so do the stops that a runtime provider owes, under INST-005.
 
 - id: DL18
   subject: A URL action's wait

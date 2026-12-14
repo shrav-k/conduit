@@ -186,11 +186,6 @@
       "reason": "Its cases were retired by V-03a: e4-reconcile-open-records-only, e4-reconcile-open-retired-consumer, e4-reconcile-setup-records-only, e4-retirement-lift-reconcile-cause."
     },
     {
-      "id": "LIF-031",
-      "kind": "uncased",
-      "reason": "Its cases were retired by V-03a: records-expected-id."
-    },
-    {
       "id": "LIF-032",
       "kind": "uncased",
       "reason": "Its cases were retired by V-03a: fleets-agent-template-lifecycle. No dedicated actor request targets both a template and a Conduit with set-up/retire. Add the four rejection cases."
@@ -369,11 +364,6 @@
       "id": "OBJ-006",
       "kind": "uncased",
       "reason": "Its cases were retired by V-03a: access-fixed-kind-references."
-    },
-    {
-      "id": "OBJ-007",
-      "kind": "uncased",
-      "reason": "Its cases were retired by V-03a: registration-reference-template."
     },
     {
       "id": "OBJ-008",
@@ -601,11 +591,6 @@
       "reason": "Its cases were retired by V-03a: requests-declared-outputs, requests-plain-content."
     },
     {
-      "id": "OPS-036",
-      "kind": "uncased",
-      "reason": "Its cases were retired by V-03a: e4-tombstone-replaced-owner, e4-tombstone-visibility, fleets-list-fleet, fleets-list-pool, fleets-partial-authority-no-count, list-from-first-start, list-kind-filter, list-management, list-object-details, list-onward-caller, list-refused-without-list."
-    },
-    {
       "id": "OPS-037",
       "kind": "uncased",
       "reason": "Its cases were retired by V-03a: requests-stop-grace-period-ends, requests-stop-takes-no-new-request."
@@ -704,6 +689,11 @@
       "id": "POOL-001",
       "kind": "ahead-of-build",
       "reason": "V-04b reworded its when, \"is instantiated\" becoming \"is made\", wording only; its citing case checks the same rule; recheck it."
+    },
+    {
+      "id": "POOL-004",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: registration-owner, registration-owner-retired. Re-pointed by V-13, which built Machine documents and explicit placement and not this; V-39 owes its case."
     },
     {
       "id": "REC-001",
@@ -859,11 +849,6 @@
       "id": "SCT-017",
       "kind": "ahead-of-build",
       "reason": "V-04b cut the sentence on a Pool's entries, which the removal of Pool entries left (D-49); its citing cases check the same rule; recheck them."
-    },
-    {
-      "id": "SUB-002",
-      "kind": "uncased",
-      "reason": "Its cases were retired by V-03a: registration-live-agents, registration-owner, registration-reference-config, registration-s1, registration-s1-orders, registration-s1-reverse, registration-template-project-local, s1-whole."
     },
     {
       "id": "SUB-006",

@@ -63,7 +63,7 @@ PKG-004-manifest-digest-in-uppercase.yaml schema
 PKG-020-manifest-attributed-not-plain.yaml schema
 PKG-020-manifest-keyed-not-plain.yaml schema
 PKG-020-manifest-plain-with-supports.yaml schema
-MCH-003-placement-on-a-pool.yaml schema
+MCH-003-machine-on-a-pool.yaml schema
 POOL-001-resource-without-owner.yaml schema
 SCH-002-keyword-outside-the-profile.yaml schema
 SCH-003-format-outside-the-profile.yaml schema

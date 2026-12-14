@@ -516,7 +516,7 @@
   level: must
   when: >-
     An actor asks for an operation that is reserved to the root Interface, such as
-    declaring a node lost, or asks to open or to register a Conduit that lists such an
+    declaring a Machine lost, or asks to open or to register a Conduit that lists such an
     operation and whose consumer is not the root Interface.
   then: >-
     A request for a reserved operation is dispatched only if the actor is the root
@@ -572,8 +572,8 @@
     (5) Setting up or retiring an Interface, Pool or Fleet: `management`.
     (6) Inspecting a Resource: its owning Pool, or `management` where that Pool is retired.
     (6A) Inspecting an Agent: its owning Fleet, or `management` where that Fleet is retired.
-    (7) Inspecting any other template or object, an Interface, Pool, Fleet, Conduit or template:
-    `management`.
+    (7) Inspecting a Machine object: that Machine or `management`. Inspecting any other
+    object or any template: `management`.
     (9) Installing a package, or an operation of the core package reserved to root under
     ACC-032: `management`.
     (10) Opening or closing a Conduit, or lifting a tombstone, or asking for access or
@@ -590,7 +590,7 @@
     (14A) Reconciling any other invocation dispatched to an Agent: its owning Fleet, or
     `management` where that Fleet is retired. ACC-055 adds a condition for a holder other than
     root.
-    (15) Listing with `list.v1`: the container, `management`, a Pool or a Fleet (OPS-036).
+    (15) Listing with `list.v1`: `management`, a Pool, a Fleet or a Machine (OPS-036).
     (16) Signing in with sign-in.v1: the subject Agent's owning Fleet or the subject
     Resource's owning Pool, with the Interface-only and scoped limits of LGN-004.
     (17) Answering with answer.v1: the target authorizing inspection of the subject,
@@ -601,9 +601,10 @@
     Registering an object whose `machine:` names a Machine also needs CON-036's Conduit to
     that Machine; each start of its Instance needs the placer's, as CON-036 states.
     A registration is reconciled through `management`,
-    whether or not registering also needed an owning Pool or Fleet. Except for a control, a
-    Conduit to the template or object itself or to another target permits nothing; an actor
-    without the Conduits its row names reports refused. An operation that another package
+    whether or not registering also needed an owning Pool or Fleet. Except for a control
+    or a Machine read under row 7 or 15, a Conduit to the template or object itself or to
+    another target permits nothing. An actor without the Conduits its row names reports
+    refused. An operation that another package
     reserves to root (CTR-009) is in no row: it is authorized as any operation of its target is,
     by an open Conduit to that target listing it (ACC-001), and ACC-032 lets only the root
     Interface's own such Conduit be registered or opened. A template's or object's inventory is
@@ -618,7 +619,6 @@
     An actor with the listed Conduits is permitted, subject to the further conditions of
     ACC-024, ACC-054, ACC-055, ACC-057 and CON-036; any other actor reports refused, with
     ACC-056's diagnostic.
-
 
 - id: ACC-034
   layer: convention
@@ -646,8 +646,6 @@
     onward request refused in the same way from the moment the consumer of that Conduit is
     retired, before the Conduit is closed, unless the invocation that the request serves belongs
     to that consumer's own retirement.
-
-
 
 - id: ACC-036
   layer: convention
@@ -727,8 +725,6 @@
   observable: >-
     For a native Instance the result names the enforcing Machine and classifies each restriction
     under the same tests.
-
-
 
 - id: ACC-039
   layer: convention
@@ -926,7 +922,7 @@
     | ACC-053 | Lifting needs access listing lift and a bound covering the kept IDs and operations. |
     | ACC-054 | Only root on its own behalf opens or registers a Conduit whose consumer is root. |
     | ACC-055 | Reconciliation is limited by the bound or to invocations the holder sent. |
-    | ACC-057 | Only root on its own behalf registers a submission containing an Agent or a value Resource. |
+    | ACC-057 | Only root acting for itself registers an Agent, Machine or value Resource. |
     | ACC-058 | Only an Agent asks or withdraws its own ask, through its own asking Conduit; nothing is asked for that no Agent's Conduit may list, get-secret.v1 or install.v1, nor on `management` or `access`; nothing was raised. |
     | CON-008 | Requests need an open Conduit; retirement closes target Conduits (ACC-001, ACC-011). |
     | CON-031 | Explicit open still needs ordinary authority (ACC-006); it is not implied by registration. |
@@ -963,6 +959,8 @@
   observable: >-
     A submission that holds such an object, sent by another actor or by an onward request that
     serves root, reports refused, and no object of it exists afterwards.
+    This includes an Agent whose Fleet or Machine is in that submission. Having both Conduits
+    in ACC-033 row 1 or 1A is insufficient for another actor or an onward request serving root.
 
 - id: ACC-058
   layer: convention

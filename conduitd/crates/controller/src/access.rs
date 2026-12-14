@@ -580,6 +580,9 @@ pub(crate) fn may_inspect_packages(
         &context.qualified("inspect.v1"),
     ))
 }
+fn machine_object(item: &Value) -> bool {
+    item["kind"] == "Machine" && item.get("spec").is_none()
+}
 /// OPS-036 / ACC-033: listing never supplies inspection authority of its own.
 pub(crate) fn may_inspect(
     state: &State,
@@ -592,7 +595,8 @@ pub(crate) fn may_inspect(
         actor,
         inspection_route(state, item, context)?,
         &context.qualified("inspect.v1"),
-    ))
+    ) || (machine_object(item)
+        && current_path(state, actor, item, &context.qualified("inspect.v1"))))
 }
 pub(crate) fn inspection_route<'a>(
     state: &'a State,
@@ -653,7 +657,7 @@ pub(crate) fn may_inspect_unfiltered(
         actor,
         inspection_route(state, item, context)?,
         context,
-    ))
+    ) || (machine_object(item) && unfiltered_inspection_path(state, actor, item, context)))
 }
 pub(crate) fn may_inspect_missing(state: &State, actor: &Value, context: &Context) -> Result<bool> {
     Ok(unfiltered_inspection_path(
@@ -707,7 +711,7 @@ pub(crate) fn routing<'a>(
             view.object(&args["object"])?
         }
         Some("open.v1" | "close.v1") => view.fixed(&args["conduit"], "Conduit")?,
-        Some("declare-lost.v1") => view.fixed(&args["node"], "Resource")?,
+        Some("declare-lost.v1") => view.fixed(&args["machine"], "Machine")?,
         _ => None,
     };
     let route = match core_op {
@@ -715,6 +719,7 @@ pub(crate) fn routing<'a>(
             o["from"] == context.qualified("management")
                 || o["kind"] == "Pool"
                 || o["kind"] == "Fleet"
+                || machine_object(o)
         }),
         Some(
             "register.v1"
@@ -736,6 +741,13 @@ pub(crate) fn routing<'a>(
             _ => Some(mgmt),
         },
         Some("inspect.v1") => match named {
+            Some(o)
+                if machine_object(o)
+                    && o["state"] != "retired"
+                    && id(&path["target"]) == &o["id"] =>
+            {
+                Some(o)
+            }
             Some(o)
                 if (o["kind"] == "Resource" || o["kind"] == "Agent") && o.get("spec").is_none() =>
             {
@@ -1050,6 +1062,26 @@ fn evaluate_path(
                 return Ok(Verdict::reason("refused", "ACC-033"));
             }
         }
+        // ACC-056 group 4: check all Pool owners before any placement.
+        for reference in crate::registration::placement_references(
+            state,
+            request.arguments["documents"]
+                .as_array()
+                .map_or(&[][..], Vec::as_slice),
+            request.arguments.get("manifest"),
+            &state.preinstalled_snapshots,
+            context,
+        ) {
+            if let Some(machine) = view.fixed(reference, "Machine")?
+                && machine_object(machine)
+                && machine["state"] != "retired"
+                && !view.current_path(&object["id"], machine, op)?
+            {
+                let mut verdict = Verdict::reason("refused", "CON-036");
+                verdict.route = json!({"consumer":object["id"],"caller":caller,"conduit":path["id"],"target":path["target"],"operation":op,"deniedMachine":machine["name"]});
+                return Ok(verdict);
+            }
+        }
     }
     if op == context.qualified("register-replacement.v1")
         && let Some(pool) = named.filter(|p| p["kind"] == "Pool" && p["state"] != "retired")
@@ -1188,7 +1220,7 @@ fn evaluate_path(
             && (["retire.v1", "unregister.v1"]
                 .iter()
                 .any(|name| op == context.qualified(name))
-                || op == context.qualified("declare-lost.v1") && o["name"] == "local")
+                || op == context.qualified("declare-lost.v1") && o["kind"] == "Machine")
     }) {
         return Ok(Verdict::reason("refused", "LIF-034"));
     }
@@ -1260,6 +1292,34 @@ fn evaluate_path(
     if publication["reason"] == "invalid" {
         return Ok(Verdict::reason("invalid", "TPL-013"));
     }
+    // An authored replacement cannot move an existing object or change a guest's host.
+    // These invalid requests keep the fixed-identity rule even though replace accepts templates.
+    if op == context.qualified("replace.v1") {
+        let document = &request.arguments["template"];
+        if document.get("from").is_some()
+            && let Some(old) = state.objects.iter().find(|o| {
+                o.get("spec").is_none()
+                    && o["kind"] == document["kind"]
+                    && o["name"] == document["metadata"]["name"]
+            })
+        {
+            for (key, rule) in [("machine", "MCH-005"), ("host", "MCH-024")] {
+                let old_id = old.get(key).map(id);
+                let proposed = document.get(key).map(|reference| {
+                    let reference = reference
+                        .as_str()
+                        .map(|name| json!({"kind":"Machine","name":name}))
+                        .unwrap_or_else(|| reference.clone());
+                    self::object(state, &reference)
+                        .map(|o| o["id"].clone())
+                        .unwrap_or(reference)
+                });
+                if old_id != proposed.as_ref() {
+                    return Ok(Verdict::reason("invalid", rule));
+                }
+            }
+        }
+    }
     let schema = contract["spec"]
         .get("inputSchema")
         .cloned()
@@ -1304,6 +1364,22 @@ fn evaluate_path(
         }
         return Ok(Verdict::reason("invalid", "SCH-001"));
     }
+    // LIF-031 applies to the caller's reference input. Authored references inside
+    // registration documents are checked separately under OBJ-009.
+    if request.serving.is_none()
+        && schema["properties"].as_object().is_some_and(|properties| {
+            properties.iter().any(|(key, input)| {
+                let value = &request.arguments[key];
+                value.get("id").is_some()
+                    && (input["$ref"] == context.qualified("machine-reference.v1")
+                        || (value["kind"] == "Machine"
+                            && (input["$ref"] == context.qualified("reference.v1")
+                                || input["$ref"] == context.qualified("target-reference.v1"))))
+            })
+        })
+    {
+        return Ok(Verdict::reason("invalid", "LIF-031"));
+    }
     if [
         "inspect.v1",
         "set-up.v1",
@@ -1335,7 +1411,7 @@ fn evaluate_path(
     }
     if registration
         && values(&request.arguments, "documents").any(|d| {
-            ["root", "core", "node", "management", "access"]
+            ["root", "core", "management", "access"]
                 .iter()
                 .any(|n| d["from"] == context.qualified(n))
         })
@@ -1429,7 +1505,7 @@ pub(crate) fn decide(
                     route["operation"] = verdict.route["operation"].clone();
                 }
                 // Keep the verdict's explanation facts on decision-only refusals too.
-                for field in ["guardControl", "rootLoginNotice"] {
+                for field in ["guardControl", "rootLoginNotice", "deniedMachine"] {
                     if let Some(value) = verdict.route.get(field) {
                         route[field] = value.clone();
                     }

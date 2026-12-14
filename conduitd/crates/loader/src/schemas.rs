@@ -60,7 +60,15 @@ pub enum Role {
 }
 
 /// The six families and the five kinds of contract (OBJ-020).
-const FAMILIES: [&str; 6] = ["Interface", "Agent", "Resource", "Pool", "Fleet", "Conduit"];
+const FAMILIES: [&str; 7] = [
+    "Interface",
+    "Agent",
+    "Resource",
+    "Pool",
+    "Fleet",
+    "Conduit",
+    "Machine",
+];
 const CONTRACTS: [&str; 5] = ["Type", "Capability", "Operation", "Requirement", "Schema"];
 
 /// The schemas of the specification, read and bundled, with a validator for each schema that
@@ -212,7 +220,10 @@ impl Specification {
                 Some(first_failure(narrow, &instance).unwrap_or(found))
             }),
         };
-        failure.map_or(Ok(()), |failure| {
+        failure.map_or(Ok(()), |mut failure| {
+            if let Some(repair) = machine_type_repair(&instance, &failure) {
+                failure.message.push_str(&repair);
+            }
             Err(schema_diagnostic(document, failure, false))
         })
     }
@@ -266,6 +277,57 @@ impl Specification {
             Err(Diagnostics(diagnostics))
         }
     }
+}
+
+// CTR-019 supplements the schema error. SUB-005 keeps the rejecting
+// contract, authored pointer and keyword locations as supplied.
+fn machine_type_repair(instance: &Json, failure: &Failure) -> Option<String> {
+    let spec = &instance["spec"];
+    if instance["kind"] != "Type" || spec["family"] != "Machine" {
+        return None;
+    }
+    let name = instance["metadata"]["name"].as_str()?;
+    let kind = spec["kind"].as_str().unwrap_or("missing or invalid");
+    // A dependent schema can reject the whole spec or its family. Its
+    // required member may be absent, so use the authored key that triggered it.
+    let dependency = failure
+        .keyword_location
+        .split_once("/dependentSchemas/")
+        .and_then(|(_, branch)| branch.split('/').next())
+        .filter(|key| spec.get(*key).is_some());
+    let key = match failure.instance_path.as_str() {
+        "/spec" => dependency.or(failure.member.as_deref()).or_else(|| {
+            // The printer/cloud prohibition uses 'not', which has no member.
+            ["isolation", "platforms"]
+                .into_iter()
+                .find(|key| spec.get(key).is_some())
+        })?,
+        "/spec/family" => dependency?,
+        // A failure within an authored property names that property, even
+        // when a dependency on another key supplied its validator.
+        path => path.strip_prefix("/spec/")?.split('/').next()?,
+    };
+    let isolation = match kind {
+        "computer" => "A computer requires isolation: none.",
+        "container-host" | "vm" | "sandbox" => {
+            "A container-host, vm or sandbox requires isolation: container or isolation: vm."
+        }
+        "printer" | "cloud" => "Omit isolation and platforms.",
+        _ => {
+            "Choose computer (isolation: none), container-host, vm or sandbox (isolation: container or vm), or printer or cloud (omit isolation and platforms)."
+        }
+    };
+    let repair = match key {
+        "platforms" | "isolation" if matches!(kind, "printer" | "cloud") => String::new(),
+        "platforms" => "Supply platforms as a nonempty list of unique os/arch pairs. ".into(),
+        "kind" | "isolation" => String::new(),
+        "schema" => "Set schema to a boolean or an object that satisfies schema.v1. ".into(),
+        _ if spec.get(key).is_some() => format!("Remove the forbidden key {key}. "),
+        _ => return None,
+    };
+    Some(format!(
+        ". Type {name} has kind {kind} (CTR-019). {repair}{isolation}"
+    ))
 }
 
 fn schema_diagnostic(document: &Document, failure: Failure, authored_member: bool) -> Diagnostic {
@@ -581,21 +643,17 @@ fn sectioned_failures(error: &jsonschema::ValidationError<'_>, failures: &mut Ve
         }
         return;
     }
-    let mut failure = describe(error);
-    match error.kind() {
-        ValidationErrorKind::AdditionalProperties { unexpected } if unexpected.len() > 1 => {
-            for member in unexpected {
-                let mut fault = failure.clone();
-                fault.member = Some(member.clone());
-                fault.message = format!("additional property {member:?} is not allowed");
-                failures.push(fault);
-            }
-            return;
+    let failure = describe(error);
+    if let ValidationErrorKind::AdditionalProperties { unexpected } = error.kind()
+        && unexpected.len() > 1
+    {
+        for member in unexpected {
+            let mut fault = failure.clone();
+            fault.member = Some(member.clone());
+            fault.message = format!("additional property {member:?} is not allowed");
+            failures.push(fault);
         }
-        ValidationErrorKind::Required { property } if !failure.instance_path.is_empty() => {
-            failure.member = property.as_str().map(str::to_owned);
-        }
-        _ => {}
+        return;
     }
     failures.push(failure);
 }
@@ -621,6 +679,9 @@ fn describe(error: &jsonschema::ValidationError<'_>) -> Failure {
     Failure {
         instance_path: parent.to_string(),
         member: match error.kind() {
+            ValidationErrorKind::Required { property } if !parent.is_empty() => {
+                property.as_str().map(str::to_owned)
+            }
             ValidationErrorKind::AdditionalProperties { unexpected } => unexpected.first().cloned(),
             ValidationErrorKind::PropertyNames { error } => {
                 error.instance().as_str().map(str::to_owned)
@@ -689,6 +750,162 @@ mod tests {
                 protected
             );
         }
+    }
+
+    fn machine_type_error(spec: &Specification, kind: &str, fields: Json) -> Json {
+        use crate::{diagnostic_result, read_archive_files, read_submitted_files};
+        use serde_json::json;
+
+        let mut ty = json!({
+            "apiVersion": spec.names().api_version,
+            "kind": "Type",
+            "metadata": {"name": "lab.v1"},
+            "spec": fields
+        });
+        ty["spec"]["family"] = json!("Machine");
+        ty["spec"]["kind"] = json!(kind);
+        if !matches!(kind, "printer" | "cloud") {
+            ty["spec"]["platforms"] = json!(["linux/arm64"]);
+            ty["spec"]["isolation"] = if kind == "computer" {
+                json!("none")
+            } else {
+                json!("vm")
+            };
+        }
+        let files = [("machine.json".into(), serde_json::to_vec(&ty).unwrap())];
+        let one = |errors: Diagnostics| {
+            assert_eq!(errors.0.len(), 1, "{ty}: {errors}");
+            diagnostic_result(&errors.0[0])
+        };
+        let submitted = one(read_submitted_files(&files, spec).unwrap_err());
+        let archived = one(read_archive_files(&files, spec).unwrap_err());
+        assert_eq!(submitted, archived, "{ty}");
+        assert_eq!(submitted["ruleId"], "SUB-005");
+        submitted
+    }
+
+    #[test]
+    fn machine_type_repairs_at_archive_and_submission_load() {
+        use serde_json::json;
+
+        let spec =
+            Specification::read(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../spec"))
+                .unwrap();
+        for kind in [
+            "computer",
+            "container-host",
+            "vm",
+            "sandbox",
+            "printer",
+            "cloud",
+        ] {
+            for (key, value, pointer) in [
+                ("machine", json!("none"), "/spec/family"),
+                ("protocols", json!({"mcp": {}}), "/spec/family"),
+                ("machine", json!({}), "/spec/machine"),
+                ("protocols", json!({}), "/spec/family"),
+                ("offers", json!("bad"), "/spec/offers"),
+                ("offers", json!([42]), "/spec/offers/0"),
+                ("schema", json!("bad"), "/spec/schema"),
+                ("guard", json!({"loginTypes": ["#sample.v1"]}), "/spec"),
+                (
+                    "guard",
+                    json!({"levers": "/x", "control": "#sample.v1"}),
+                    "/spec/guard",
+                ),
+                ("login", json!({"place": "/x"}), "/spec/family"),
+            ] {
+                let error = machine_type_error(&spec, kind, json!({(key): value}));
+                assert_eq!(
+                    error["locations"][0]["logicalLocations"][0]["fullyQualifiedName"], pointer,
+                    "{error}"
+                );
+                let message = error["message"]["text"].as_str().unwrap();
+                assert!(
+                    message.contains(&format!("Type lab.v1 has kind {kind}")),
+                    "{message}"
+                );
+                let rule = match kind {
+                    "computer" => "isolation: none",
+                    "printer" | "cloud" => "Omit isolation and platforms",
+                    _ => "isolation: container or isolation: vm",
+                };
+                assert!(message.contains(rule), "{message}");
+                if key == "schema" {
+                    assert!(
+                        message.contains("not valid against `schema.v1`"),
+                        "{message}"
+                    );
+                    assert!(
+                        message.contains("Set schema to a boolean or an object"),
+                        "{message}"
+                    );
+                    assert!(!message.contains("Remove the forbidden key"), "{message}");
+                } else {
+                    assert!(
+                        message.contains(&format!("Remove the forbidden key {key}")),
+                        "{message}"
+                    );
+                    if key == "guard" && pointer == "/spec" {
+                        assert!(
+                            message.contains(r#""login" is a required property"#),
+                            "{message}"
+                        );
+                        assert!(
+                            !message.contains("Remove the forbidden key login"),
+                            "{message}"
+                        );
+                    }
+                }
+            }
+
+            // The signIn dependency rejects an authored requires list directly.
+            let error = machine_type_error(
+                &spec,
+                kind,
+                json!({
+                    "signIn": {
+                        "modelAccount": "/x",
+                        "logins": [{
+                            "name": "test", "return": "device",
+                            "authorization": "https://unit.invalid/", "clientId": "fake"
+                        }]
+                    },
+                    "requires": []
+                }),
+            );
+            assert_eq!(
+                error["locations"][0]["logicalLocations"][0]["fullyQualifiedName"],
+                "/spec/requires"
+            );
+            assert!(
+                error["properties"]["keywordLocation"]
+                    .as_str()
+                    .unwrap()
+                    .contains("/dependentSchemas/signIn/")
+            );
+            assert!(
+                error["message"]["text"]
+                    .as_str()
+                    .unwrap()
+                    .contains("Remove the forbidden key requires"),
+                "{error}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_bundled_machine_type_has_no_absolute_keyword_location() {
+        let spec =
+            Specification::read(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../spec"))
+                .unwrap();
+        let error = machine_type_error(&spec, "computer", serde_json::json!({"machine":"none"}));
+        let properties = &error["properties"];
+        assert_eq!(
+            properties["keywordLocation"],
+            "/$ref/anyOf/0/$ref/properties/spec/$ref/dependentSchemas/machine/properties/family/enum"
+        );
+        assert!(properties.get("absoluteKeywordLocation").is_none());
     }
 
     #[test]

@@ -6,9 +6,7 @@
 #   pool.v1         the basic Pool type (TPL-002), and the type of `core` (FST-001);
 #                   ACC-028, ACC-033 (a Pool's own operations); CTR-004 (a Type of the family
 #                   Pool offers `pool-management.v1`)
-#   node.v1         the type of every node (PLC-008): a node has an empty configuration,
-#                   offers no capability and lists no control; its labels are fixed at admission
-#                   (ENR-010, PLC-026), and the controller alone makes one (FST-006)
+#   computer.v1     the computer Machine Type (MCH-023, CTR-019)
 #   value.v1        one system value, named under `values` (OBJ-009, TPL-113, ACC-057)
 #   management.v1   the type of `management` (FST-001, ACC-033, OPS-019)
 #   access.v1       the type of `access` (FST-001, ACC-006, ACC-012); it requires
@@ -66,17 +64,16 @@ spec:
 apiVersion: github.com/shrav-k/conduit/v0
 kind: Type
 metadata:
-  name: node.v1
-  description: >-
-    The type of every node: one machine the person controls. The controller makes local at first
-    start and other nodes only on admission (MCH-018). An admitted node represents the triple
-    of provider Resource, opaque machine id and hostname (PLC-026). Retiring or replacing the
-    provider retires no node but leaves it omitted. It is a Resource owned by core, its own
-    placement, with empty configuration and labels fixed under ENR-010. It offers no capability
-    and lists no control.
+  name: computer.v1
+  description: A computer Machine whose Instances are native (MCH-020, CTR-019).
 spec:
-  family: Resource
-  machine: none
+  family: Machine
+  kind: computer
+  platforms:
+  - darwin/arm64
+  - linux/amd64
+  - linux/arm64
+  isolation: none
   schema:
     type: object
     additionalProperties: false
@@ -86,17 +83,17 @@ kind: Type
 metadata:
   name: value.v1
   description: >-
-    One system value, such as an account, that a document using it names under `values`
+    One system value, such as a directory path, that a document using it names under `values`
     and never holds (OBJ-009). The `core` Pool owns it and root alone registers it (ACC-057).
     It runs nothing, offers no capability, requires no operation and lists no control. It holds
     an uninterpreted scalar, changed only by retiring the Resource and registering a new one.
-    The optional `node` constrains the placement of objects that take the value (OBJ-009).
+    The optional `machine` constrains the placement of objects that take the value (OBJ-009).
     MCH-010 governs interpretation at a receiving object's placement. A value is not secret.
     A secret stays on a secret Resource.
 
-    If `node` is given and does not resolve to a Resource of the core Type `node.v1`, the
+    If `machine` is given and does not resolve to a Machine, the
     document is rejected under OBJ-023 and registration reports invalid. The diagnostic names
-    the document, `/config/node`, the authored place that supplies it and the reference as
+    the document, `/config/machine`, the authored place that supplies it and the reference as
     written. An owner other than the `core` Pool also makes the document rejected under
     OBJ-023. Its diagnostic names the document, `/owner` and the owner as supplied, or the
     nested entry and its owning Pool where ownership comes from nesting.
@@ -108,8 +105,8 @@ spec:
     properties:
       value:
         type: [string, number, boolean]
-      node:
-        $ref: github.com/shrav-k/conduit/core#resource-reference.v1
+      machine:
+        $ref: github.com/shrav-k/conduit/core#machine-reference.v1
     required: [value]
     additionalProperties: false
   offers: []

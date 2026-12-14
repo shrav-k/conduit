@@ -1472,8 +1472,8 @@ fn missing(intent: &Value, context: &Context) -> Result<Execution> {
 }
 
 fn evidence(kind: &str, time: &str, supply: usize) -> Result<Value> {
-    let revisions = if kind == "first-start" { 8 } else { supply };
-    let suffixes = if kind == "first-start" { 3 } else { supply };
+    let revisions = if kind == "first-start" { 9 } else { supply };
+    let suffixes = if kind == "first-start" { 4 } else { supply };
     Ok(
         json!({"time":time,"ids":(0..supply).map(|_|Uuid::new_v4().to_string()).collect::<Vec<_>>(),
         "revisions":(0..revisions).map(|_|Uuid::new_v4().to_string()).collect::<Vec<_>>(),

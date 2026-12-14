@@ -104,5 +104,4 @@
     A report of gone raises no removal question. Repeated retirement or declaration raises
     no duplicate unanswered action. Expiry answers expired and removes nothing (PND-003).
     A retired or replaced provider is never called and a new provider is never given the old
-    id (ENR-008, PRV-013). A node that the controller made gets no tombstone (LIF-040), so a new
-    admission can take its hostname again, under PLC-026.
+    id (ENR-008, PRV-013).

@@ -17,10 +17,9 @@ pub(crate) fn endpoint(s: &State, r: &Value) -> Value {
     }
     end
 }
-pub(crate) fn controller_made(o: &Value, c: &Context) -> bool {
+pub(crate) fn controller_made(o: &Value, _c: &Context) -> bool {
     o["first_start"] == true
         || o["controller_made"] == true
-        || o["type"] == c.qualified("node.v1")
         || matches!(
             o["provenance"]["cause"].as_str(),
             Some("default" | "first-start")

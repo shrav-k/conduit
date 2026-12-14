@@ -30,7 +30,7 @@ fn fixture() -> (State, Context) {
         json!({"apiVersion":api,"kind":"Type","metadata":{"name":"worker.v1"},"spec":{"family":"Agent","machine":{"kinds":["computer"],"platforms":["darwin/arm64","linux/amd64","linux/arm64"]},"schema":{"type":"object"},"offers":[],"requires":[]}}),
         json!({"apiVersion":api,"kind":"Agent","metadata":{"name":"worker-template"},"spec":{"type":"#worker.v1","config":{},"conduits":{"repo":{"from":"repo-status","target":{"kind":"Resource","name":"repo"}}}}}),
         json!({"apiVersion":api,"kind":"Fleet","metadata":{"name":"workers"},"from":c.qualified("fleet")}),
-        json!({"apiVersion":api,"kind":"Agent","metadata":{"name":"worker"},"from":"worker-template","owner":"workers"}),
+        json!({"apiVersion":api,"kind":"Agent","metadata":{"name":"worker"},"from":"worker-template","machine":"local","owner":"workers"}),
     ]);
     for doc in &mut project.documents {
         if doc["metadata"]["name"] == "repo-access.v1" {
@@ -153,7 +153,7 @@ fn reserved_sibling_entry_refused_before_duplicate_documents() {
             "conduits":{"commit":{"from":"repo-commit"}}}});
     let pool = json!({"apiVersion":api,"kind":"Pool","metadata":{"name":"sibling-pool"},
         "spec":{"type":c.qualified("pool.v1"),"config":{},"entries":{
-            "repo":{"from":"repo-template"},"client":{"from":"sibling-client","arguments":{"peer":{"entry":"repo"}}}}}});
+            "repo":{"from":"repo-template","machine":"local"},"client":{"from":"sibling-client","arguments":{"peer":{"entry":"repo"}}}}}});
     let object = json!({"apiVersion":api,"kind":"Pool","metadata":{"name":"siblings"},"from":"sibling-pool"});
     let duplicate = json!({"apiVersion":api,"kind":"Interface","metadata":{"name":"unrelated"},"from":c.qualified("interface")});
     let t = root_call(

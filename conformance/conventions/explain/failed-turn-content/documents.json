@@ -89,7 +89,8 @@
       "name": "agent"
     },
     "from": "agent-template",
-    "owner": "fleet"
+    "owner": "fleet",
+    "machine": "local"
   },
   {
     "apiVersion": "github.com/shrav-k/conduit/v0",

@@ -121,6 +121,12 @@ spec:
           - root
       additionalProperties:
         $ref: github.com/shrav-k/conduit/core#sectioned-conduit.v1
+    machines:
+      type: object
+      propertyNames:
+        $ref: github.com/shrav-k/conduit/core#name.v1
+      additionalProperties:
+        $ref: github.com/shrav-k/conduit/core#sectioned-machine.v1
   additionalProperties: false
   anyOf:
   - required:
@@ -139,6 +145,8 @@ spec:
     - pools
   - required:
     - conduits
+  - required:
+    - machines
 ---
 apiVersion: github.com/shrav-k/conduit/v0
 kind: Schema
@@ -429,7 +437,7 @@ spec:
           items:
             type: string
             allOf:
-            - pattern: ^/(entries/[a-z][a-z0-9-]{0,62}/(placement|runtime)|(config|entries/[a-z][a-z0-9-]{0,62}/arguments)(/([^/~]|~[01])*)*)$
+            - pattern: ^/(entries/[a-z][a-z0-9-]{0,62}/(machine|runtime)|(config|entries/[a-z][a-z0-9-]{0,62}/arguments)(/([^/~]|~[01])*)*)$
             - not:
                 pattern: /-(/|$)
     conduits-reaches:
@@ -552,8 +560,8 @@ spec:
           type: string
       owner:
         $ref: github.com/shrav-k/conduit/core#name.v1
-      placement:
-        $ref: github.com/shrav-k/conduit/core#resource-reference.v1
+      machine:
+        $ref: github.com/shrav-k/conduit/core#machine-reference.v1
       runtime:
         $ref: github.com/shrav-k/conduit/core#resource-reference.v1
       consumes:
@@ -587,8 +595,8 @@ spec:
           type: string
       owner:
         $ref: github.com/shrav-k/conduit/core#name.v1
-      placement:
-        $ref: github.com/shrav-k/conduit/core#resource-reference.v1
+      machine:
+        $ref: github.com/shrav-k/conduit/core#machine-reference.v1
       runtime:
         $ref: github.com/shrav-k/conduit/core#resource-reference.v1
       consumes:
@@ -641,8 +649,8 @@ spec:
           type: string
       owner:
         $ref: github.com/shrav-k/conduit/core#name.v1
-      placement:
-        $ref: github.com/shrav-k/conduit/core#resource-reference.v1
+      machine:
+        $ref: github.com/shrav-k/conduit/core#machine-reference.v1
       runtime:
         $ref: github.com/shrav-k/conduit/core#resource-reference.v1
       consumes:
@@ -676,8 +684,8 @@ spec:
           type: string
       owner:
         $ref: github.com/shrav-k/conduit/core#name.v1
-      placement:
-        $ref: github.com/shrav-k/conduit/core#resource-reference.v1
+      machine:
+        $ref: github.com/shrav-k/conduit/core#machine-reference.v1
       runtime:
         $ref: github.com/shrav-k/conduit/core#resource-reference.v1
       consumes:
@@ -893,3 +901,35 @@ spec:
     required:
     - from
     additionalProperties: false
+
+---
+apiVersion: github.com/shrav-k/conduit/v0
+kind: Schema
+metadata:
+  name: sectioned-machine.v1
+  description: An inline Machine definition (SCT-018).
+spec:
+  type: object
+  properties:
+    host:
+      $ref: github.com/shrav-k/conduit/core#machine-reference.v1
+    platform:
+      type: string
+    lease:
+      type: string
+      pattern: ^[1-9][0-9]*[smh]$
+    exclusive:
+      type: boolean
+    type:
+      $ref: github.com/shrav-k/conduit/core#selection.v1
+    config:
+      type: object
+    description:
+      type: string
+    annotations:
+      type: object
+      additionalProperties:
+        type: string
+  required:
+  - type
+  additionalProperties: false

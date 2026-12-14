@@ -26,7 +26,7 @@ impl Lab {
         let store = temp.path().join("store");
         let secrets = temp.path().join("secrets");
         let kind = conduitd::store_checks::kind().name();
-        let config = json!({"role":"controller","store":kind,"storeDirectory":store,"secretsDirectory":secrets});
+        let config = json!({"role":"controller","machine":{"name":"local"},"store":kind,"storeDirectory":store,"secretsDirectory":secrets});
         let lab = Self {
             temp,
             file,
@@ -52,6 +52,24 @@ impl Lab {
     }
     fn init(&self) -> Output {
         self.command(&["controller", "init"]).output().unwrap()
+    }
+    fn controller_machine(&self) -> Value {
+        conduitd::store_checks::committed_document(&self.store)["objects"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|o| o["kind"] == "Machine" && o["first_start"] == true)
+            .unwrap()
+            .clone()
+    }
+    fn hold_writer_lease(&self) -> fs::File {
+        let lease = fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .open(self.store.join("writer.lock"))
+            .unwrap();
+        lease.try_lock_exclusive().unwrap();
+        lease
     }
     fn initialized(&self) -> Value {
         let output = self.init();
@@ -162,7 +180,8 @@ fn init_makes_a_new_store_and_generates_its_trust_domain() {
         );
         let (format, epoch) = conduitd::store_checks::marker(&lab.store);
         let kind = conduitd::store_checks::kind().name();
-        assert_eq!(format, format!("conduit-store-{kind}/1"));
+        let version = if kind == "file" { 2 } else { 1 };
+        assert_eq!(format, format!("conduit-store-{kind}/{version}"));
         assert_eq!(epoch, 1);
         let disk = conduitd::store_checks::committed_document(&lab.store);
         assert!(disk.get("version").is_none());
@@ -284,12 +303,7 @@ fn run_refuses_before_opening() {
     let mut lab = Lab::new();
     let initialized = lab.initialized();
     let base = lab.config.clone();
-    let lease = fs::OpenOptions::new()
-        .read(true)
-        .write(true)
-        .open(lab.store.join("writer.lock"))
-        .unwrap();
-    lease.try_lock_exclusive().unwrap();
+    let _lease = lab.hold_writer_lease();
     // The kind the Lab did not name: refused before opening, by name (D-36).
     let other = match conduitd::store_checks::kind() {
         conduitd::StoreKind::File => conduitd::StoreKind::Sqlite,
@@ -466,6 +480,10 @@ fn run_serves_with_its_identity_pinned() {
     lab.write();
     let initialized = lab.initialized();
     lab.config["identity"] = initialized["identity"].clone();
+    let machine = lab.controller_machine();
+    for key in ["lease", "platform", "type"] {
+        lab.config["machine"][key] = machine[key].clone();
+    }
     lab.config.as_object_mut().unwrap().remove("listen");
     lab.write();
     let mut server = Server(
@@ -556,14 +574,31 @@ impl Lab {
         assert!(ready.contains("\"ready\""), "{ready}");
         server
     }
-    fn tools(&self) -> Output {
+    fn cli(&self, command: &str) -> Output {
         Command::new(env!("CARGO_BIN_EXE_conduit"))
-            .args(["tools", "--store"])
+            .args([command, "--store"])
             .arg(&self.store)
             .env("HOME", self.temp.path())
             .env("CONDUIT_CONFIG_DIR", self.temp.path().join("client"))
             .output()
             .unwrap()
+    }
+    fn assert_marker_refusal(&self, path: &Path, words: &[&str]) {
+        let bytes = fs::read(path).unwrap();
+        for held in [false, true] {
+            let _lease = held.then(|| self.hold_writer_lease());
+            // records opens a writer and can fall back to a serving controller.
+            // tools reads the snapshot directly, without the lease.
+            for output in [
+                self.command(&["run"]).output().unwrap(),
+                self.cli("records"),
+                self.cli("tools"),
+            ] {
+                refusal(&output, words);
+                assert!(output.stdout.is_empty());
+            }
+            assert_eq!(fs::read(path).unwrap(), bytes);
+        }
     }
 }
 
@@ -669,7 +704,7 @@ fn init_and_run_serve_a_sqlite_store() {
     assert!(!lab.store.join(FILE_STORE).exists());
     for round in 0..2 {
         let mut server = lab.serve();
-        let output = lab.tools();
+        let output = lab.cli("tools");
         assert!(
             output.status.success(),
             "{}",
@@ -724,7 +759,7 @@ fn readers_leave_a_sqlite_store_unchanged() {
     let mut server = lab.serve();
     let bytes = fs::read(&database).unwrap();
     let before = sorted(names());
-    let output = lab.tools();
+    let output = lab.cli("tools");
     assert!(
         output.status.success(),
         "{}",
@@ -775,7 +810,10 @@ fn damaged_sqlite_stores_are_refused_by_name() {
             ["cannot be read", "D-36", "restore it from a backup"]
         } else {
             // A store made through the crate, whose marker says epoch 2.
-            let marker = vec![("epoch".to_owned(), "2".to_owned())];
+            let marker = vec![
+                ("epoch".to_owned(), "2".to_owned()),
+                ("controllerDocumentVersion".to_owned(), "2".to_owned()),
+            ];
             let mut store = conduit_store_sqlite::Store::open(&lab.store, marker).unwrap();
             store
                 .commit(br#"{"started":true}"#, &BTreeMap::new())
@@ -796,6 +834,75 @@ fn damaged_sqlite_stores_are_refused_by_name() {
         );
         assert_eq!(fs::read(&database).unwrap(), bytes);
     }
+}
+
+#[test]
+fn old_file_marker_is_refused_even_with_a_writer() {
+    let mut lab = Lab::new();
+    lab.config["store"] = json!(conduitd::StoreKind::File.name());
+    lab.listening();
+    lab.initialized();
+    let path = lab.store.join(FILE_STORE);
+    let mut wrapper: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    assert_eq!(wrapper["format"], "conduit-store-file/2");
+    wrapper["format"] = json!("conduit-store-file/1");
+    fs::write(&path, serde_json::to_vec(&wrapper).unwrap()).unwrap();
+    lab.assert_marker_refusal(
+        &path,
+        &[
+            path.to_str().unwrap(),
+            r#"found format: "conduit-store-file/1""#,
+            "conduit-store-file/2",
+            "D-07",
+            "Nothing was opened or changed",
+            "conduitd controller init",
+        ],
+    );
+}
+
+#[test]
+fn sqlite_requires_the_machine_document_version() {
+    let mut lab = Lab::new();
+    lab.config["store"] = json!(conduitd::StoreKind::Sqlite.name());
+    lab.listening();
+    lab.initialized();
+    let read = conduit_store_sqlite::read_only(&lab.store)
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        read.marker,
+        [
+            ("epoch".into(), "1".into()),
+            ("controllerDocumentVersion".into(), "2".into())
+        ]
+    );
+    let output = lab.cli("records");
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert!(!output.stdout.is_empty());
+
+    // Recreate the same document with the epoch-only marker. Its contents cannot
+    // excuse the missing version, even when the CLI reads without the writer lease.
+    let database = lab.store.join(SQLITE_STORE);
+    fs::remove_file(&database).unwrap();
+    let marker = vec![("epoch".to_owned(), "1".to_owned())];
+    let mut store = conduit_store_sqlite::Store::open(&lab.store, marker).unwrap();
+    store
+        .commit(&read.committed.document, &read.committed.output_times)
+        .unwrap();
+    drop(store);
+    let words = [
+        database.to_str().unwrap(),
+        "found epoch: 1",
+        "controllerDocumentVersion: 2",
+        "D-07",
+        "state.db is unchanged",
+        "conduitd controller init",
+    ];
+    lab.assert_marker_refusal(&database, &words);
 }
 
 #[test]
@@ -846,4 +953,148 @@ fn selector_child() {
     {
         panic!("{error}");
     }
+}
+
+fn machine_refusal(lab: &Lab, words: &[&str]) {
+    // A first SQLite read may create its sidecars. Check the cold directory
+    // before mark reads anything, then compare the complete warm snapshot.
+    let cold = snapshot(&lab.store);
+    let output = lab.command(&["run"]).output().unwrap();
+    refusal(&output, words);
+    let mut after = snapshot(&lab.store);
+    if lab.store.join(SQLITE_STORE).is_file() {
+        refusal(
+            &output,
+            &[
+                "committed store is unchanged",
+                "state.db-wal",
+                "state.db-shm",
+            ],
+        );
+        for suffix in ["-wal", "-shm"] {
+            let path = lab.store.join(format!("{SQLITE_STORE}{suffix}"));
+            if !cold.contains_key(&path) && after.remove(&path).is_some() {
+                assert!(fs::symlink_metadata(&path).unwrap().is_file());
+                if suffix == "-wal" {
+                    assert_eq!(fs::metadata(&path).unwrap().len(), 0);
+                }
+            }
+        }
+    } else {
+        refusal(&output, &["nothing changed"]);
+    }
+    assert_eq!(after, cold);
+    let committed = conduitd::store_checks::mark(&lab.store);
+    let before = snapshot(&lab.store);
+    refusal(&lab.command(&["run"]).output().unwrap(), words);
+    assert_eq!(snapshot(&lab.store), before);
+    assert_eq!(conduitd::store_checks::mark(&lab.store), committed);
+}
+
+#[test]
+fn run_refuses_changes_to_the_controller_machine_declaration() {
+    let mut lab = Lab::new();
+    lab.initialized();
+    let machine = lab.controller_machine();
+    // A regression must fail the test rather than start a server.
+    let _lease = lab.hold_writer_lease();
+    for (key, changed) in [("lease", "1h"), ("platform", "other/arch")] {
+        let stored = machine[key].as_str().unwrap();
+        lab.config["machine"][key] = json!(changed);
+        lab.write();
+        machine_refusal(
+            &lab,
+            &[
+                &format!("machine.{key} {changed}"),
+                &format!("Set machine.{key} to {stored}"),
+                "D-33",
+                "make a new store with conduitd controller init",
+            ],
+        );
+        lab.config["machine"].as_object_mut().unwrap().remove(key);
+    }
+    // An unsupported Type is rejected while parsing, before the first store read.
+    lab.config["machine"]["type"] = json!("example.org/types#other.v1");
+    lab.write();
+    let before = snapshot(&lab.store);
+    refusal(
+        &lab.command(&["run"]).output().unwrap(),
+        &[
+            "example.org/types#other.v1",
+            &format!("Set machine.type to {}", machine["type"].as_str().unwrap()),
+            "D-33",
+            "nothing changed",
+        ],
+    );
+    assert_eq!(snapshot(&lab.store), before);
+}
+
+#[test]
+fn init_and_run_check_the_controller_machine_name() {
+    let mut lab = Lab::new();
+    for name in ["management", "access", "core"] {
+        lab.config["machine"]["name"] = json!(name);
+        lab.write();
+        refusal(
+            &lab.init(),
+            &[
+                "machine.name",
+                name,
+                "management",
+                "access",
+                "core",
+                "IFC-014",
+                "nothing changed",
+            ],
+        );
+        assert!(!lab.store.exists());
+    }
+    lab.config["machine"]["name"] = json!("workbench");
+    lab.write();
+    lab.initialized();
+    lab.config["machine"]["name"] = json!("elsewhere");
+    lab.write();
+    machine_refusal(
+        &lab,
+        &[
+            "machine.name",
+            "workbench",
+            "elsewhere",
+            "Set machine.name to workbench",
+            "select the store matching elsewhere",
+            "D-33",
+        ],
+    );
+
+    let mut document = conduitd::store_checks::committed_document(&lab.store);
+    document["objects"]
+        .as_array_mut()
+        .unwrap()
+        .retain(|o| o["kind"] != "Machine");
+    let path = lab.store.join(FILE_STORE);
+    if path.is_file() {
+        let mut disk: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+        disk["state"] = document;
+        fs::write(path, serde_json::to_vec(&disk).unwrap()).unwrap();
+    } else {
+        let read = conduit_store_sqlite::read_only(&lab.store)
+            .unwrap()
+            .unwrap();
+        let mut store = conduit_store_sqlite::Store::open(&lab.store, read.marker).unwrap();
+        store
+            .commit(
+                &serde_json::to_vec(&document).unwrap(),
+                &read.committed.output_times,
+            )
+            .unwrap();
+    }
+    machine_refusal(
+        &lab,
+        &[
+            "no controller Machine",
+            "D-33",
+            "compatible store",
+            "restore a compatible backup",
+        ],
+    );
 }

@@ -54,6 +54,7 @@
       "name": "new-worker"
     },
     "from": "candidate",
-    "owner": "workers"
+    "owner": "workers",
+    "machine": "local"
   }
 ]

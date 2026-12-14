@@ -1,0 +1,18 @@
+{
+  "cases": [
+    {
+      "id": "first-start-controller-machine",
+      "case": "conventions/first-start/controller-machine/case.yaml",
+      "promises": [
+        "FST-001",
+        "FST-002",
+        "FST-003",
+        "FST-005",
+        "MCH-023",
+        "LIF-034",
+        "ACC-033",
+        "OPS-036"
+      ]
+    }
+  ]
+}

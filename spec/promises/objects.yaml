@@ -122,9 +122,9 @@
     configuration still satisfies the schema of the object's type, and a submitted document that
     writes it is rejected with a diagnostic naming where it is written. What a request that
     writes it reports is LIF-031. A `values` entry must name a Resource of the core Type
-    `value.v1` that `core` owns and that is not retired. Where that Resource states a `node`,
-    its resolved node must be the placement of each object whose input the value supplies. An
-    object with no placement takes no value tied to a node. The value must satisfy the input's
+    `value.v1` that `core` owns and that is not retired. Where that Resource states a `machine`,
+    its resolved Machine must be the Machine of each object whose input the value supplies. An
+    object with no Machine takes no value tied to a Machine. The value must satisfy the input's
     schema (TPL-105). No reference schema may govern any input or place the value fills
     (OBJ-021), so a value never stands for a template or object or a secret, whose place takes a
     reference to a secret Resource alone (SEC-001). This check follows the value through every
@@ -219,13 +219,13 @@
     Machine (CON-035, CON-036). `as` is its local name, a name under OBJ-022.
   observable: >-
     Leaving out `arguments` supplies no arguments, as an empty map does. Leaving out `metadata`
-    gives no name and OBJ-003 names the object. A standard argument is accepted whatever
-    inputs the template declares. A standard argument under `arguments`, a standard argument of
-    another family, such as `as` on a Resource or `machine` on a Fleet, a template input at top
-    level, or values under `inputs`, are each rejected with a diagnostic naming the key.
-    `consumer` and `target` each state their kind under OBJ-006. A declared Conduit's local name
-    stays its key; `as` is for a Conduit made on its own. Without `as` its local name is its own
-    name (IFC-012). What `from` may be is TPL-125.
+    gives no name and OBJ-003 names the object. A standard argument is accepted whatever inputs
+    the template declares. A standard argument under `arguments`, a standard argument of another
+    family, such as `as` on a Resource or `machine` on a Fleet, a template input at top level,
+    or values under `inputs`, are each rejected with a diagnostic naming the key. `consumer` and
+    `target` each state their kind under OBJ-006. A declared Conduit's local name stays its key;
+    `as` is for a Conduit made on its own. Without `as` its local name is its own name
+    (IFC-012). What `from` may be is TPL-125.
 
 - id: OBJ-014
   layer: language

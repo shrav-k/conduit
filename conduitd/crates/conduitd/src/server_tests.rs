@@ -1238,7 +1238,7 @@ fn assert_keyed_sign_in_prompt(reply: &Value, login_key: &str) {
     let login = &reply["_meta"][login_key];
     assert!(login["name"] == "browser");
     assert!(login["return"] == "redirect");
-    assert!(login.get("node").is_some());
+    assert!(login.get("machine").is_some());
     assert!(login["acceptsReturn"] == true);
     assert!(login.get("returned").is_none());
 }

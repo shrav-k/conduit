@@ -21,7 +21,7 @@ pub fn command(store: &Path, verb: &str, extra: &[&str]) -> Command {
         } else {
             conduitd::store_checks::kind().name()
         };
-        let mut config = json!({"role":"controller", "store":kind, "storeDirectory":store, "secretsDirectory":secrets});
+        let mut config = json!({"role":"controller","machine":{"name":"local"}, "store":kind, "storeDirectory":store, "secretsDirectory":secrets});
         for pair in extra.chunks_exact(2) {
             let number = || {
                 pair[1]

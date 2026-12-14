@@ -59,6 +59,19 @@
             "reachable",
             "unreachable"
           ]
+        },
+        "name": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string"
+        },
+        "platform": {
+          "type": "string"
+        },
+        "lease": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]*[smh]$"
         }
       },
       "required": [

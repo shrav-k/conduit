@@ -36,11 +36,6 @@
       "reason": "No case cited it before V-03a, and no reason in the retired S1 inventory or code `ruleId` shows it built; build it or show it built, and write a case of its `then`."
     },
     {
-      "id": "PRV-015",
-      "kind": "unbuilt",
-      "reason": "No case cited it before V-03a, and no reason in the retired S1 inventory or code `ruleId` shows it built; build it or show it built, and write a case of its `then`."
-    },
-    {
       "id": "PRV-016",
       "kind": "uncased",
       "reason": "No case cited it before V-03a, though code cites it as a `ruleId`; a case of its `then` is owed."

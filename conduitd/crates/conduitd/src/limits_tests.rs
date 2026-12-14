@@ -69,18 +69,23 @@ fn a_secret_read_ignores_its_limits_in_its_invocation_end() {
             .unwrap();
         assert_eq!(register["isError"], false);
 
-        let reply = shell
-            .submit(
-                json!({"kind":"invoke","request":{
-                    "identity":{"kind":"object","id":root},"tool":"management.set-up.v1",
-                    "arguments":{"object":{"kind":"Pool","name":"demo"}}
-                }}),
-                &StoreServer {
-                    shell: &shell,
-                    member,
-                },
-            )
-            .unwrap();
+        let server = StoreServer {
+            shell: &shell,
+            member,
+        };
+        let setup = |name: &str| {
+            shell
+                .submit(
+                    json!({"kind":"invoke","request":{
+                        "identity":{"kind":"object","id":root},"tool":"demo.set-up.v1",
+                        "arguments":{"object":{"kind":"Resource","name":name}}
+                    }}),
+                    &server,
+                )
+                .unwrap()
+        };
+        assert_eq!(setup("fixture-secret")["isError"], false);
+        let reply = setup("consumer");
         assert_eq!(
             reply["_meta"][format!("{}outcome", shell.context.meta_prefix)],
             "succeeded"

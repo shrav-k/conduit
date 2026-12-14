@@ -291,7 +291,7 @@ metadata:
   name: pool
   description: >-
     The Pool template used by a documents file's `pool` key (SCT-017). It has no
-    inputs, entries or declared Conduits, and any project may make a Pool from it.
+    inputs or declared Conduits, and any project may make a Pool from it.
 spec:
   type: github.com/shrav-k/conduit/core#pool.v1
 ---

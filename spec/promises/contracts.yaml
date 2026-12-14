@@ -143,8 +143,8 @@
     A Requirement contract whose `spec` holds a key that this promise does not name, such as
     `appliesTo`, `narrows`, `obliges`, `constituents` or `schema`, is rejected when its
     package is installed or its project is submitted, by `requirement-spec.v1`, under SUB-005,
-    as OBJ-019 requires for an undefined key. The requirements of the core package are
-    `bound.v1`, under ACC-029, and `shared-host.v1`, under PLC-013. The implementations that
+    as OBJ-019 requires for an undefined key. The core package defines `bound.v1`
+    (ACC-029). The implementations that
     the target of a Conduit has selected for the operations the Conduit lists must state a
     filter's requirement in `supports`, as CON-022 states, and they are sent it under IFC-018.
     Where several requirements apply to one Conduit, each is an item of its template's

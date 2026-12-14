@@ -31,7 +31,7 @@ fn every_rewritten_pattern_keeps_its_verdict() {
         (
             "pool-template-spec.v1",
             "/$defs/reaches/properties/to/items",
-            r###"^/(entries/[a-z][a-z0-9-]{0,62}/(machine|runtime)|(config|entries/[a-z][a-z0-9-]{0,62}/arguments)(/(?!-(/|$))([^/~]|~[01])*)*)$"###,
+            r###"^/config(/(?!-(/|$))([^/~]|~[01])*)*$"###,
         ),
         (
             "conduit-template-spec.v1",
@@ -221,4 +221,71 @@ fn every_rewritten_pattern_keeps_its_verdict() {
             "{name}: vacuous comparison"
         );
     }
+}
+
+#[test]
+fn pools_accept_only_config_destinations_and_no_entries() {
+    use serde_json::json;
+    let load = |document: Json| submit(&[("pool.json", &document.to_string())]);
+    let spec = json!({"type":format!("{}#pool.v1",core())});
+    let framed = |spec: &Json| json!({"apiVersion":api(),"kind":"Pool","metadata":{"name":"workspace"},"spec":spec});
+    let templates =
+        |spec: &Json| json!({"apiVersion":api(),"templates":{"pools":{"workspace":spec}}});
+    let inline = |spec: &Json| json!({"apiVersion":api(),"pools":{"workspace":spec}});
+    for (shape, location) in [
+        (&framed as &dyn Fn(&Json) -> Json, "/spec"),
+        (&templates, "/templates/pools/workspace/entries"),
+        (&inline, "/pools/workspace/entries"),
+    ] {
+        load(shape(&spec)).unwrap();
+        for entries in [json!({}), json!({"x":{"from":"directory"}})] {
+            let mut pool = spec.clone();
+            pool["entries"] = entries;
+            let errors = load(shape(&pool)).unwrap_err();
+            assert_eq!(errors.rules(), ["SUB-005"]);
+            assert_eq!(errors.0[0].pointer.as_deref(), Some(location), "{errors}");
+            assert!(errors.to_string().contains("entries"), "{errors}");
+        }
+    }
+    for pointer in ["/config", "/config/entry/a~1b/~0", "/config/--"] {
+        let mut pool = spec.clone();
+        pool["inputs"] = json!({"item":{"schema":{"type":"string"},"to":[pointer]}});
+        load(framed(&pool)).unwrap();
+        load(templates(&pool)).unwrap();
+    }
+    for pointer in [
+        "/entries/x/machine",
+        "/entries/x/runtime",
+        "/entries/x/arguments",
+        "/entries/x/arguments/item",
+        "/config/-/a",
+        "/config/-",
+        "/config/~2",
+        "/config/~",
+    ] {
+        let mut pool = spec.clone();
+        pool["inputs"] = json!({"item":{"schema":{"type":"string"},"to":[pointer]}});
+        for document in [framed(&pool), templates(&pool)] {
+            let errors = load(document).unwrap_err();
+            assert_eq!(errors.rules(), ["SUB-005"]);
+            assert!(
+                errors.0.iter().any(|d| d
+                    .pointer
+                    .as_deref()
+                    .is_some_and(|p| p.ends_with("/inputs/item/to/0"))),
+                "{errors}"
+            );
+        }
+    }
+}
+
+#[test]
+fn resource_example_fails_only_on_depends_on() {
+    let file = "OBJ-019-depends-on-in-snake-case.yaml";
+    let text = std::fs::read_to_string(examples().join("invalid").join(file)).unwrap();
+    let errors = submit(&[(file, &text)]).unwrap_err();
+    assert_eq!(errors.rules(), ["SUB-005"]);
+    assert_eq!(errors.0[0].pointer.as_deref(), Some(""));
+    assert!(errors.to_string().contains("depends_on"), "{errors}");
+    submit(&[(file, &text.replace("depends_on: [cache]", ""))]).unwrap();
 }

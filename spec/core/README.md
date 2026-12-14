@@ -21,7 +21,7 @@ everything the promises say it exports, and everything first start needs.
 | [operations.yaml](operations.yaml) | The Operation contracts: every management verb, the setup, retire and sign-in hooks and the guard hook, the operations that the controller invokes by provider calls, and the one operation of a secret Resource |
 | [capabilities.yaml](capabilities.yaml) | The Capability contracts: what `management`, `access`, Pools and Fleets offer, and the four provider capabilities: a runtime provider, the machine provider, a package-source provider and a secret Resource |
 | [types.yaml](types.yaml) | The Type contracts: the basic Interface, Pool and Fleet types, and the types of a computer, of a value, of `management` and of `access` |
-| [requirements.yaml](requirements.yaml) | The Requirement contracts: the bound of a right to open, and the shared-host requirement |
+| [requirements.yaml](requirements.yaml) | The bound of a right to open |
 | [references.yaml](references.yaml) | The reference schemas: the Schema contracts that make a value a reference (OBJ-021), a secret reference among them (SEC-001). Each also accepts the resolved form `{kind, id}`, which only the controller writes |
 | [results.yaml](results.yaml) | Schema contracts: an object as a result names it, a diagnostic, a condition, a record, a call's usage, a call's limits, an object's limits, a login's guard report, why a call on a login was held, a login's guard state, an inventory, a tombstone, opening provenance and a trust domain |
 | [templates.yaml](templates.yaml) | The templates: first-start objects and Conduits, file Pools, defaults, scoped administration, explicit cascades and a value Resource |
@@ -57,7 +57,7 @@ The sign-in build handoff for 048a is also under
 
 Export names follow NAM-004, and each becomes a tool's name under IFC-012, so they are short.
 The convention, which follows the names the promises already use (`local-directory.v1`,
-`shared-host.v1`, `computer`):
+`bound.v1`, `computer`):
 
 | Kind | Named as | Example |
 | --- | --- | --- |
@@ -102,11 +102,10 @@ a Conduit to any other target reports refused.
 
 An object is set up by one invocation of `set-up.v1` and retired by one of `retire.v1`,
 requested of the target ACC-033 names, with the object as an input. The controller implements
-both, and neither is selected in an `implementation` map (LIF-042). What a setup does is
-LIF-044: it opens the object's declared Conduits, or for a Pool sets up the Resources of its
-entries (CON-004); then it asks for the object's run (INST-001); then it dispatches the setup hook (LIF-045). A setup that succeeds
-names in `objects` each nested object of its first part, each entry Resource's declared
-Conduits among them, with its lifecycle state and revision. Where the request's target holds
+both, and neither is selected in an `implementation` map (LIF-042). Under
+LIF-044, the controller opens the object's declared Conduits (CON-004), asks for its run
+(INST-001) and dispatches the setup hook (LIF-045). A successful setup lists the declared Conduits in
+`objects` with their lifecycle states and revisions. Where the request's target holds
 a core release from before this change, its contract declares no outputs and the result gives
 no `objects` until that object is replaced onto a release whose contract declares them. What a
 retirement does is LIF-043: the retire hook (LIF-046), then the stop of the run (INST-002). A
@@ -128,7 +127,7 @@ The request still goes through the target in ACC-033.
 | `set-up.v1` | `object-management.v1`, `pool-management.v1`, `fleet-management.v1`, `machine-placement.v1` | — | no | — | LIF-003, LIF-044, MCH-023 |
 | `retire.v1` | `object-management.v1`, `pool-management.v1`, `fleet-management.v1` | — | no | — | LIF-005, LIF-043, LIF-037 |
 | `reconcile.v1` | `object-management.v1`, `pool-management.v1`, `fleet-management.v1`, `access-control.v1` | — | yes | — | OPS-014, ACC-033, LIF-028, REV-010 |
-| `register-replacement.v1` | `object-management.v1`, `pool-management.v1` | — | yes | — | LIF-009, POOL-003 |
+| `register-replacement.v1` | `object-management.v1`, `pool-management.v1` | — | yes | — | OPS-029, LIF-031 |
 | `install.v1` | `object-management.v1` | — | yes | — | ACC-033, OPS-019, PRV-017 |
 | `declare-lost.v1` | `object-management.v1` | — | yes | yes | MCH-007, ACC-032 |
 | `purge.v1` | `object-management.v1` | — | yes | yes | REC-004 |
@@ -163,7 +162,6 @@ The request still goes through the target in ACC-033.
 | `stop.v1` | `runtime-provider.v1` | The controller, by a provider call | INST-002, INST-005, INST-008, LIF-036 |
 | `inspect-run.v1` | `runtime-provider.v1` | The controller, by a provider call | PRV-009, INST-008, IFC-060, IFC-017 |
 | `list-machines.v1` | `machine-provider.v1` | The controller, by a provider call | MCH-021 |
-| `place.v1` | `machine-provider.v1` | The controller, by a provider call | PRV-015 |
 | `enroll.v1` | No active capability; binding staged for 049b | The controller, by provider call within root's enrollment | ENR-002, IFC-055 |
 | `accept-machine.v1` | No active capability; binding staged for 049b | The controller, by provider call within root's admission | MCH-018, IFC-055 |
 | `remove-machine.v1` | No active capability; binding staged for 049b | The controller, by provider call within root's refusal | ENR-008, ENR-012, IFC-055 |
@@ -252,8 +250,8 @@ ENR-008).
   `preconditions.uid`: it names nothing and grants nothing, and where the reference resolves to
   an object with another ID, as after a name is given to another object (LIF-035), the request
   reports conflict and changes nothing (LIF-037).
-  `register-replacement.v1` names the object that holds a declared Conduit or Pool entry in
-  `object`, and the name of the declared Conduit or the entry in `nested` (LIF-009, LIF-033).
+  `register-replacement.v1` names the consumer in `object` and its declared Conduit in
+  `nested`. A Pool holds no such declaration.
 - **The resolved form of a reference.** Where a value is a reference, the object stores
   `{kind: <Kind>, id: <ID>}` in its place (OBJ-009, OBJ-021). Every reference schema accepts
   that form, and only the controller writes it. An implementation receives it in its `arguments`,
@@ -299,7 +297,7 @@ ENR-008).
   `address#name` with the address its manifest states (ACC-029, SUB-008, MAN-015). It is
   compared as a name, so it covers the operation of that name in every submission at that
   address, and in a package installed there once no submission at it is held (PKG-029). The
-  controller applies a bound itself and never sends it, as it does the shared-host requirement
+  controller applies a bound itself and never sends it
   (CTR-005, CON-018). A right to open trusts its consumer with every operation the bound names
   on every target it covers (ACC-030).
 - No operation of the core package starts model work (IMP-002), so none carries `startsModelWork`. No
@@ -405,8 +403,8 @@ fields of a record (REC-002).
 
 A provider is a Resource whose type offers one of the four provider capabilities, and no other
 of them (CTR-016): `runtime-provider.v1` runs an object's implementation item, stops it and
-reports its state; `machine-provider.v1` reports the machines, their labels and their states,
-and places objects; `package-source.v1` fetches archives for the URL schemes it claims; and
+reports its state. `machine-provider.v1` reports Machines, their labels and their states.
+`package-source.v1` fetches archives for the URL schemes it claims, and
 `secret.v1`, which the type of a secret Resource offers, gives the value of the secret
 that the Resource's locator names. The user picks one by registering a
 Resource of its type. An Agent or a Resource names the runtime provider that runs it in its
@@ -529,8 +527,6 @@ The template `root` declares three Conduits under FST-002, named locally `manage
 `access` and `core`. The fourth, from `root-machine`, takes the configured Machine name.
 For a controller Machine named `workbench`, root's tools include `workbench.inspect.v1`
 and `workbench.list.v1` alongside `management.register.v1` and `access.open.v1`. `root-access` applies no bound, which is what ACC-022 requires.
-`management` and `access` are not entries of the `core` Pool's template: an entry's Resource
-gets a generated name (OBJ-003), and FST-001 fixes these two names.
 
 The first-start objects are identified by their IDs, and a name is fixed once its object is
 made (OBJ-011). No object document is made from the templates `core`,
@@ -564,7 +560,7 @@ Every Machine offers `machine-placement.v1` (MCH-023).
 | `access-control.v1` | Capability | OPS-019, ACC-006, ACC-012, ACC-033 |
 | `pool-management.v1` | Capability | OPS-019, ACC-033, ACC-028, CTR-004 |
 | `runtime-provider.v1` | Capability | CTR-016, PRV-006, INST-001 |
-| `machine-provider.v1` | Capability | CTR-016, PRV-013, MCH-021, PRV-015 |
+| `machine-provider.v1` | Capability | CTR-016, PRV-013, MCH-021 |
 | `package-source.v1` | Capability | CTR-016, PRV-016, PRV-017 |
 | `secret.v1` | Capability | SEC-002, SEC-005, SEC-022, CTR-016 |
 | `register.v1` | Operation | OPS-019, ACC-033, SUB-006 |
@@ -574,7 +570,7 @@ Every Machine offers `machine-placement.v1` (MCH-023).
 | `set-up.v1` | Operation | OPS-019, ACC-033, LIF-003, LIF-044 |
 | `retire.v1` | Operation | OPS-019, ACC-033, LIF-005, LIF-043, LIF-037 |
 | `reconcile.v1` | Operation | OPS-014, REV-010 |
-| `register-replacement.v1` | Operation | LIF-009, POOL-003 |
+| `register-replacement.v1` | Operation | OPS-029, LIF-031 |
 | `install.v1` | Operation | OPS-019, ACC-033 |
 | `declare-lost.v1` | Operation | MCH-007, ACC-032 |
 | `purge.v1` | Operation | REC-004 |
@@ -588,24 +584,20 @@ Every Machine offers `machine-placement.v1` (MCH-023).
 | `stop.v1` | Operation | INST-002, INST-005, INST-008, LIF-036 |
 | `inspect-run.v1` | Operation | PRV-009, INST-008, IFC-017 |
 | `list-machines.v1` | Operation | MCH-021 |
-| `place.v1` | Operation | PRV-015 |
 | `fetch-package.v1` | Operation | PRV-017 |
 | `get-secret.v1` | Operation | SEC-005, SEC-006, SEC-010, INST-007 |
 | `bound.v1` | Requirement | ACC-029, ACC-030, CON-028 |
-| `shared-host.v1` | Requirement | PLC-013, CON-006 |
 | `reference.v1` | Schema, a reference schema | OBJ-021, OBJ-006 |
 | `interface-reference.v1` | Schema, a reference schema | OBJ-021, OBJ-006 |
 | `agent-reference.v1` | Schema, a reference schema | OBJ-021, OBJ-006 |
-| `resource-reference.v1` | Schema, a reference schema | OBJ-021, OBJ-006, POOL-005, POOL-014 |
+| `resource-reference.v1` | Schema, a reference schema | OBJ-021, OBJ-006 |
 | `pool-reference.v1` | Schema, a reference schema | OBJ-021, OBJ-006, POOL-001 |
 | `conduit-reference.v1` | Schema, a reference schema | OBJ-021, OBJ-006 |
 | `actor-reference.v1` | Schema, a reference schema | OBJ-021 |
 | `consumer-reference.v1` | Schema, a reference schema | OBJ-021, OBJ-013, CON-027 |
 | `target-reference.v1` | Schema, a reference schema | OBJ-021, OBJ-013, CON-027 |
-| `entry-reference.v1` | Schema, a reference schema | OBJ-021, POOL-005 |
-| `pool-entry-reference.v1` | Schema, a reference schema | OBJ-021, POOL-014 |
 | `secret-reference.v1` | Schema, a reference schema | OBJ-021, SEC-001, SEC-002 |
-| `object.v1` | Schema | OBJ-003: a result names each object made, and says which declared Conduit or Pool entry made a nested one. Its shape is a choice |
+| `object.v1` | Schema | OBJ-003: a result names each object made, and says which declared Conduit made a nested one. Its shape is a choice |
 | `answer.v1` | Operation | PND-009, MCH-022, ACC-033: dismiss setup, acknowledge notice or keep a machine, as an Interface |
 | `sign-in.v1` | Operation | LGN-004, LGN-005, IFC-049: sign in and check the expected account |
 | `sign-in-hook.v1` | Operation | LGN-001: begin login, as a part only |
@@ -646,7 +638,7 @@ Every Machine offers `machine-placement.v1` (MCH-023).
 | `contract-metadata.v1` | Schema of a document's part | OBJ-018, CTR-001 |
 | `template.v1` | Schema of a document | OBJ-012 |
 | `template-spec.v1` | Schema of a document's part | TPL-001, TPL-112 |
-| `pool-template-spec.v1` | Schema of a document's part | TPL-001, TPL-112, POOL-009 |
+| `pool-template-spec.v1` | Schema of a document's part | TPL-001, TPL-112 |
 | `conduit-template-spec.v1` | Schema of a document's part | CON-016, TPL-112 |
 | `template-input.v1` | Schema of a document's part | TPL-121 |
 | `implementation-map.v1` | Schema of a document's part | TPL-003 |
@@ -654,7 +646,6 @@ Every Machine offers `machine-placement.v1` (MCH-023).
 | `object-document.v1` | Schema of a document | OBJ-013, PRV-006 |
 | `template-reference.v1` | Schema of a document's part | TPL-125, TPL-102, FST-005 |
 | `declared-conduit.v1` | Schema of a document's part | OBJ-014 |
-| `pool-entry.v1` | Schema of a document's part | OBJ-014, POOL-009 |
 | `value-entries.v1` | Schema of a document's part | TPL-103, OBJ-009 |
 | `contract.v1` | Schema of a document | CTR-001 |
 | `type-spec.v1` | Schema of a document's part | CTR-004; `signIn`, its logins and its three hooks, LGN-001; Agent `login` with exactly one required `place` pointer, never beside `signIn`, LGN-001; `guard`, a login's levers and control or an Agent's login Types, LGN-002 |
@@ -678,7 +669,7 @@ Every Machine offers `machine-placement.v1` (MCH-023).
 | `sectioned-operator.v1` | Schema, sectioned documents | SCT-001, SCT-003 |
 | `fleet-management.v1` | Capability | FLEET-001, FLEET-004, ACC-033, OPS-019 |
 | `provenance.v1` | Schema | ACC-044, REC-004 |
-| `tombstone.v1` | Schema | LIF-040, LIF-041, ACC-053, PLC-024 |
+| `tombstone.v1` | Schema | LIF-040, LIF-041, ACC-053 |
 | `inventory.v1` | Schema | LIF-013, ACC-044, LIF-040 |
 | `trust-domain.v1` | Schema | FST-007 |
 | `list.v1` | Operation | OPS-036, ACC-033, LIF-040 |
@@ -733,5 +724,5 @@ Every Machine offers `machine-placement.v1` (MCH-023).
 
 No contract of the core package states `records`, and no core type offers a provider
 capability or declares a run of its own: the controller's own runner, machine provider and fetching
-are part of the controller (MCH-020). `bound.v1` and `shared-host.v1` are applied by the controller
-itself and never sent, so no implementation states either in `supports` (CTR-005, CON-022).
+are part of the controller (MCH-020). The controller applies `bound.v1` itself and never
+sends it. No implementation states it in `supports` (CTR-005, CON-022).

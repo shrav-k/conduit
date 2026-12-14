@@ -53,7 +53,6 @@ OBJ-004-controller-owned-field.yaml schema
 OBJ-012-template-with-extra-top-level-key.yaml schema
 OBJ-013-consumer-as-bare-name.yaml schema
 OBJ-013-runtime-on-a-pool.yaml schema
-OBJ-014-entry-with-owner.yaml schema
 OBJ-015-input-marked-required.yaml schema
 OBJ-017-no-api-version.yaml schema
 OBJ-018-unknown-metadata-key.yaml schema

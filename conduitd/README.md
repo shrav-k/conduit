@@ -690,8 +690,8 @@ Missing object references reject; missing template references are reported as no
 An omitted Type schema is unconstrained (CTR-004). Applied requirement arguments are checked,
 default-filled and resolved through the Requirement's own context (CON-033, OBJ-009/021).
 Instantiation checks retained package identities against the supplied installed catalog without
-changing the frozen context (PKG-007). Supplied entry `machine` and `runtime` references are retained
-by ID; entry lookup excludes retired Resources (POOL-014/016). Standard argument names are
+changing the frozen context (PKG-007). An object's `machine` and `runtime` references are
+retained by ID. Standard argument names are
 rejected under `arguments` even if the template declares an input of that name (OBJ-013).
 
 S1 registers nine templates, six named objects and four nested Conduits. Objects are
@@ -758,8 +758,8 @@ records the admin’s narrowing of header repair and the return-review regressio
 
 I2-07 adds the pure `lifecycle` module. `invoke` now carries out `set-up.v1`,
 `open.v1`, `close.v1` and `register-replacement.v1` through the same access and
-invocation index. Setup stores its parts with its invocation. Declared opens and Pool
-entry setups are separate invocations, with the sending object's authority and the
+invocation index. Setup stores its parts with its invocation. Declared opens are
+separate invocations, with the sending object's authority and the
 original caller; runner actions are intents, not requests through invented Conduits.
 A failed required part stops later parts and leaves successful earlier parts in place.
 
@@ -782,8 +782,7 @@ lifecycle reconciliation were outside I2-07's setup/open/close slice; as of 2026
 [Change a serving project](#change-a-serving-project) describes the public retirement paths
 added by order 025. Lifecycle reconciliation remains unfinished.
 
-Order 016's return review adds reference dependency scheduling for Pool entries, propagation
-of hook reasons and cancelled entry outcomes, and collection of every dispatched setup part
+Setup propagates hook reasons and cancellation outcomes and collects every dispatched part
 after retirement. Required parts prevented by retirement count as unsuccessful; no later
 part starts. Running observations upsert complete `condition.v1` values and retain transition
 times until status changes. Selected runtime calls reject retained relative-program

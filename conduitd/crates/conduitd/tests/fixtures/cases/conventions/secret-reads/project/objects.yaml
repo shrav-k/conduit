@@ -3,3 +3,21 @@ kind: Pool
 metadata:
   name: demo
 from: secret-pool
+---
+apiVersion: github.com/shrav-k/conduit/v0
+kind: Resource
+metadata:
+  name: fixture-secret
+from: fixture-secret-t
+owner: demo
+machine: local
+---
+apiVersion: github.com/shrav-k/conduit/v0
+kind: Resource
+metadata:
+  name: consumer
+from: consumer-t
+owner: demo
+machine: local
+arguments:
+  source: {kind: Resource, name: fixture-secret}

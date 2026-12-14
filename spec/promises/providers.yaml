@@ -1,7 +1,7 @@
 # Providers: what the controller reaches behind a contract that the user picks.
 # A provider is a Resource whose type offers one of the core package's provider capabilities:
 # `runtime-provider.v1`, which runs an object's implementation, stops it and reports its
-# state; `machine-provider.v1`, which reports the machines and places objects on them;
+# state; `machine-provider.v1`, which reports Machines and their status;
 # `package-source.v1`, which fetches a package's archive for the URL schemes it claims; and
 # `secret.v1`, offered by a secret Resource, whose promises are in secrets.yaml. The
 # user picks one by registering a Resource of its type, configured as it needs. The controller's own
@@ -19,9 +19,8 @@
   layer: language
   level: must
   when: >-
-    An Agent or a Resource is given `runtime`, the standard argument that names its runtime
-    provider: by its object document or, for the Resource of a Pool's entry, by an input under
-    POOL-009.
+    An Agent or Resource object document gives `runtime`, the standard argument that names
+    its runtime provider.
   then: >-
     It is a reference to a Resource whose type offers `runtime-provider.v1`, which the object
     holds in the resolved form of OBJ-009 for its whole life, and no operation changes it. A
@@ -108,42 +107,6 @@
     it is instantiated keeps one provider to a scheme at any time. A runtime provider is not
     limited in this way: several may exist, owned by any Pool, and each object names its own
     under PRV-006.
-
-- id: PRV-015
-  layer: convention
-  level: must
-  when: >-
-    An Agent or a Resource for which an item that is run is selected is instantiated with no
-    placement given, other than one that MCH-019 places on `local`: its object document gives
-    none or, for the Resource of a Pool's entry, no input supplies one.
-  then: >-
-    The controller asks the machine provider with `place.v1`, giving the object's ID and the label
-    selector of MCH-004, and the provider names by id one machine already represented by a
-    node that it reports reachable and whose node's fixed labels match the selector.
-    A pending machine is never
-    selected (MCH-015). Where the provider names none, the object is not instantiated, unless a
-    node that is not retired, other than `local`, has labels that match the selector and its
-    machine is reported unreachable or omitted. In that case, and where the machine provider is
-    not ready, its call ends with no result, or it names a machine for which no node represents
-    yet, the request that would instantiate the object is not dispatched and reports
-    unavailable.
-  observable: >-
-    The call is a provider call under IFC-055, made while the controller decides the request that
-    would instantiate the object, before it is dispatched. Where the object is not
-    instantiated, the document that would make it is rejected, and a request under LIF-009 for
-    a replacement reports invalid. Unavailable is reported as PKG-024 has a request to install
-    report it where a package-source provider is not ready, and as the Kubernetes scheduler
-    keeps a Pod pending until it can place it: the same request made later is decided as any
-    other. The provider places only on a machine it has reported, as the Kubernetes scheduler
-    places a Pod only on a Node that has registered. The placement is then checked under
-    MCH-004 as any other is, and is fixed for life, under MCH-005. For an object that has an
-    item that is run and names no `runtime`, the selector holds the hostname of the machine
-    that `local` represents, so the provider names that machine or none; where the type or an
-    item names `kubernetes.io/hostname` with another value, no node matches, under MCH-004, so
-    the provider is not asked, and the object is not instantiated, as where it names none. A
-    provider of one machine, and the controller's own machine provider, name that machine or none.
-    Naming a pending or otherwise unrepresented id reports unavailable under this
-    rule, with a diagnostic naming that cause.
 
 - id: PRV-016
   layer: language

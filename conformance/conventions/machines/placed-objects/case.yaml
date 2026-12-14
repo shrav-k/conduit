@@ -25,14 +25,14 @@
     "placed": "placed.json",
     "placed-documents.json": "placed-documents.json",
     "placed-manifest.json": "placed-manifest.json",
-    "entry-documents.json": "entry-documents.json",
-    "entry": "entry.json",
-    "entry-invalid-documents.json": "entry-invalid-documents.json",
-    "entry-invalid": "entry-invalid.json",
-    "input-invalid-documents.json": "input-invalid-documents.json",
-    "input-invalid": "input-invalid.json",
     "viewer-machine-documents.json": "viewer-machine-documents.json",
-    "viewer-machine": "viewer-machine.json"
+    "viewer-machine": "viewer-machine.json",
+    "owned": "owned.json",
+    "owned-documents.json": "owned-documents.json",
+    "unknown": "unknown.json",
+    "unknown-documents.json": "unknown-documents.json",
+    "mistyped": "mistyped.json",
+    "mistyped-documents.json": "mistyped-documents.json"
   },
   "steps": [
     {
@@ -1858,27 +1858,74 @@
                 "apiVersion": "github.com/shrav-k/conduit/v0",
                 "kind": "Pool",
                 "metadata": {
-                  "name": "trial-t"
+                  "name": "trial"
+                },
+                "from": "github.com/shrav-k/conduit/core#pool"
+              },
+              {
+                "apiVersion": "github.com/shrav-k/conduit/v0",
+                "kind": "Type",
+                "metadata": {
+                  "name": "seat.v1"
                 },
                 "spec": {
-                  "type": "github.com/shrav-k/conduit/core#pool.v1",
-                  "entries": {
-                    "seat": {
-                      "from": "resource",
-                      "machine": "lab-guest"
+                  "family": "Resource",
+                  "machine": {
+                    "kinds": [
+                      "computer"
+                    ]
+                  },
+                  "schema": {
+                    "type": "object",
+                    "properties": {
+                      "label": {
+                        "type": "string"
+                      }
                     }
                   }
                 }
               },
               {
                 "apiVersion": "github.com/shrav-k/conduit/v0",
-                "kind": "Pool",
+                "kind": "Resource",
                 "metadata": {
-                  "name": "trial"
+                  "name": "seat-t"
                 },
-                "from": "trial-t"
+                "spec": {
+                  "type": "#seat.v1",
+                  "inputs": {
+                    "label": {
+                      "schema": {
+                        "type": "string"
+                      },
+                      "to": [
+                        "/config/label"
+                      ]
+                    }
+                  }
+                }
+              },
+              {
+                "apiVersion": "github.com/shrav-k/conduit/v0",
+                "kind": "Resource",
+                "metadata": {
+                  "name": "seat"
+                },
+                "from": "#seat-t",
+                "machine": {
+                  "kind": "Machine",
+                  "name": "lab-guest"
+                },
+                "owner": "trial",
+                "arguments": {
+                  "label": "valid"
+                }
               }
-            ]
+            ],
+            "manifest": {
+              "apiVersion": "github.com/shrav-k/conduit/v0",
+              "address": "example.org/conformance/v13"
+            }
           }
         }
       },
@@ -1908,7 +1955,7 @@
     {
       "input": {
         "kind": "register-project",
-        "file": "entry",
+        "file": "owned",
         "evidence": {
           "time": "2026-12-01T12:00:00Z",
           "ids": [
@@ -2149,16 +2196,28 @@
                 "apiVersion": "github.com/shrav-k/conduit/v0",
                 "kind": "Pool",
                 "metadata": {
-                  "name": "trial-t"
+                  "name": "trial"
+                },
+                "from": "github.com/shrav-k/conduit/core#pool"
+              },
+              {
+                "apiVersion": "github.com/shrav-k/conduit/v0",
+                "kind": "Type",
+                "metadata": {
+                  "name": "seat.v1"
                 },
                 "spec": {
-                  "type": "github.com/shrav-k/conduit/core#pool.v1",
-                  "entries": {
-                    "seat": {
-                      "from": "resource",
-                      "machine": "lab-guest",
-                      "arguments": {
-                        "bogus": true
+                  "family": "Resource",
+                  "machine": {
+                    "kinds": [
+                      "computer"
+                    ]
+                  },
+                  "schema": {
+                    "type": "object",
+                    "properties": {
+                      "label": {
+                        "type": "string"
                       }
                     }
                   }
@@ -2166,13 +2225,45 @@
               },
               {
                 "apiVersion": "github.com/shrav-k/conduit/v0",
-                "kind": "Pool",
+                "kind": "Resource",
                 "metadata": {
-                  "name": "trial"
+                  "name": "seat-t"
                 },
-                "from": "trial-t"
+                "spec": {
+                  "type": "#seat.v1",
+                  "inputs": {
+                    "label": {
+                      "schema": {
+                        "type": "string"
+                      },
+                      "to": [
+                        "/config/label"
+                      ]
+                    }
+                  }
+                }
+              },
+              {
+                "apiVersion": "github.com/shrav-k/conduit/v0",
+                "kind": "Resource",
+                "metadata": {
+                  "name": "seat"
+                },
+                "from": "#seat-t",
+                "machine": {
+                  "kind": "Machine",
+                  "name": "lab-guest"
+                },
+                "owner": "trial",
+                "arguments": {
+                  "bogus": true
+                }
               }
-            ]
+            ],
+            "manifest": {
+              "apiVersion": "github.com/shrav-k/conduit/v0",
+              "address": "example.org/conformance/v13"
+            }
           }
         }
       },
@@ -2202,7 +2293,7 @@
     {
       "input": {
         "kind": "register-project",
-        "file": "entry-invalid",
+        "file": "unknown",
         "evidence": {
           "time": "2026-12-01T12:00:00Z",
           "ids": [
@@ -2443,25 +2534,48 @@
                 "apiVersion": "github.com/shrav-k/conduit/v0",
                 "kind": "Pool",
                 "metadata": {
-                  "name": "trial-t"
+                  "name": "trial"
+                },
+                "from": "github.com/shrav-k/conduit/core#pool"
+              },
+              {
+                "apiVersion": "github.com/shrav-k/conduit/v0",
+                "kind": "Type",
+                "metadata": {
+                  "name": "seat.v1"
                 },
                 "spec": {
-                  "type": "github.com/shrav-k/conduit/core#pool.v1",
-                  "entries": {
-                    "seat": {
-                      "from": "resource",
-                      "arguments": {
-                        "bogus": true
+                  "family": "Resource",
+                  "machine": {
+                    "kinds": [
+                      "computer"
+                    ]
+                  },
+                  "schema": {
+                    "type": "object",
+                    "properties": {
+                      "label": {
+                        "type": "string"
                       }
                     }
-                  },
+                  }
+                }
+              },
+              {
+                "apiVersion": "github.com/shrav-k/conduit/v0",
+                "kind": "Resource",
+                "metadata": {
+                  "name": "seat-t"
+                },
+                "spec": {
+                  "type": "#seat.v1",
                   "inputs": {
-                    "seat-machine": {
+                    "label": {
                       "schema": {
-                        "$ref": "github.com/shrav-k/conduit/core#machine-reference.v1"
+                        "type": "string"
                       },
                       "to": [
-                        "/entries/seat/machine"
+                        "/config/label"
                       ]
                     }
                   }
@@ -2469,19 +2583,25 @@
               },
               {
                 "apiVersion": "github.com/shrav-k/conduit/v0",
-                "kind": "Pool",
+                "kind": "Resource",
                 "metadata": {
-                  "name": "trial"
+                  "name": "seat"
                 },
-                "from": "trial-t",
+                "from": "#seat-t",
+                "machine": {
+                  "kind": "Machine",
+                  "name": "lab-guest"
+                },
+                "owner": "trial",
                 "arguments": {
-                  "seat-machine": {
-                    "kind": "Machine",
-                    "name": "lab-guest"
-                  }
+                  "label": true
                 }
               }
-            ]
+            ],
+            "manifest": {
+              "apiVersion": "github.com/shrav-k/conduit/v0",
+              "address": "example.org/conformance/v13"
+            }
           }
         }
       },
@@ -2511,7 +2631,7 @@
     {
       "input": {
         "kind": "register-project",
-        "file": "input-invalid",
+        "file": "mistyped",
         "evidence": {
           "time": "2026-12-01T12:00:00Z",
           "ids": [
@@ -2888,6 +3008,626 @@
           "OPS-023"
         ],
         "record_facts": []
+      }
+    },
+    {
+      "input": {
+        "kind": "invoke",
+        "evidence": {
+          "time": "2026-12-01T12:00:00Z",
+          "ids": [
+            "00000000-0000-4000-d013-000042000001",
+            "00000000-0000-4000-d013-000042000002",
+            "00000000-0000-4000-d013-000042000003",
+            "00000000-0000-4000-d013-000042000004",
+            "00000000-0000-4000-d013-000042000005",
+            "00000000-0000-4000-d013-000042000006",
+            "00000000-0000-4000-d013-000042000007",
+            "00000000-0000-4000-d013-000042000008",
+            "00000000-0000-4000-d013-000042000009",
+            "00000000-0000-4000-d013-000042000010",
+            "00000000-0000-4000-d013-000042000011",
+            "00000000-0000-4000-d013-000042000012",
+            "00000000-0000-4000-d013-000042000013",
+            "00000000-0000-4000-d013-000042000014",
+            "00000000-0000-4000-d013-000042000015",
+            "00000000-0000-4000-d013-000042000016",
+            "00000000-0000-4000-d013-000042000017",
+            "00000000-0000-4000-d013-000042000018",
+            "00000000-0000-4000-d013-000042000019",
+            "00000000-0000-4000-d013-000042000020",
+            "00000000-0000-4000-d013-000042000021",
+            "00000000-0000-4000-d013-000042000022",
+            "00000000-0000-4000-d013-000042000023",
+            "00000000-0000-4000-d013-000042000024"
+          ],
+          "revisions": [
+            "control-0",
+            "control-1",
+            "control-2",
+            "control-3",
+            "control-4",
+            "control-5"
+          ],
+          "suffixes": [
+            "11000"
+          ]
+        },
+        "request": {
+          "identity": {
+            "kind": "object",
+            "id": "00000000-0000-4000-8000-000000000005"
+          },
+          "tool": "management.register.v1",
+          "arguments": {
+            "documents": [
+              {
+                "apiVersion": "github.com/shrav-k/conduit/v0",
+                "kind": "Pool",
+                "metadata": {
+                  "name": "trial"
+                },
+                "from": "github.com/shrav-k/conduit/core#pool"
+              },
+              {
+                "apiVersion": "github.com/shrav-k/conduit/v0",
+                "kind": "Type",
+                "metadata": {
+                  "name": "seat.v1"
+                },
+                "spec": {
+                  "family": "Resource",
+                  "machine": {
+                    "kinds": [
+                      "computer"
+                    ]
+                  },
+                  "schema": {
+                    "type": "object",
+                    "properties": {
+                      "label": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              },
+              {
+                "apiVersion": "github.com/shrav-k/conduit/v0",
+                "kind": "Resource",
+                "metadata": {
+                  "name": "seat-t"
+                },
+                "spec": {
+                  "type": "#seat.v1",
+                  "inputs": {
+                    "label": {
+                      "schema": {
+                        "type": "string"
+                      },
+                      "to": [
+                        "/config/label"
+                      ]
+                    }
+                  }
+                }
+              },
+              {
+                "apiVersion": "github.com/shrav-k/conduit/v0",
+                "kind": "Resource",
+                "metadata": {
+                  "name": "seat"
+                },
+                "from": "#seat-t",
+                "machine": {
+                  "kind": "Machine",
+                  "name": "lab-guest"
+                },
+                "owner": "trial",
+                "arguments": {
+                  "bogus": true
+                }
+              }
+            ],
+            "manifest": {
+              "apiVersion": "github.com/shrav-k/conduit/v0",
+              "address": "example.org/conformance/v13"
+            }
+          }
+        }
+      },
+      "expect": {
+        "reply": {
+          "isError": true,
+          "_meta": {
+            "io.github.shrav-k.conduit/reason": "invalid"
+          },
+          "structuredContent": {
+            "diagnostics": [
+              {
+                "ruleId": "TPL-103"
+              }
+            ]
+          }
+        },
+        "external_intents": []
+      }
+    },
+    {
+      "input": {
+        "kind": "register-project",
+        "file": "unknown",
+        "evidence": {
+          "time": "2026-12-01T12:00:00Z",
+          "ids": [
+            "00000000-0000-4000-d013-000043000001",
+            "00000000-0000-4000-d013-000043000002",
+            "00000000-0000-4000-d013-000043000003",
+            "00000000-0000-4000-d013-000043000004",
+            "00000000-0000-4000-d013-000043000005",
+            "00000000-0000-4000-d013-000043000006",
+            "00000000-0000-4000-d013-000043000007",
+            "00000000-0000-4000-d013-000043000008",
+            "00000000-0000-4000-d013-000043000009",
+            "00000000-0000-4000-d013-000043000010",
+            "00000000-0000-4000-d013-000043000011",
+            "00000000-0000-4000-d013-000043000012",
+            "00000000-0000-4000-d013-000043000013",
+            "00000000-0000-4000-d013-000043000014",
+            "00000000-0000-4000-d013-000043000015",
+            "00000000-0000-4000-d013-000043000016",
+            "00000000-0000-4000-d013-000043000017",
+            "00000000-0000-4000-d013-000043000018",
+            "00000000-0000-4000-d013-000043000019",
+            "00000000-0000-4000-d013-000043000020",
+            "00000000-0000-4000-d013-000043000021",
+            "00000000-0000-4000-d013-000043000022",
+            "00000000-0000-4000-d013-000043000023",
+            "00000000-0000-4000-d013-000043000024"
+          ],
+          "revisions": [
+            "control-0",
+            "control-1",
+            "control-2",
+            "control-3",
+            "control-4",
+            "control-5"
+          ],
+          "suffixes": [
+            "11100"
+          ]
+        },
+        "request": {
+          "sender": "00000000-0000-4000-8000-000000000005",
+          "caller": "00000000-0000-4000-8000-000000000005",
+          "conduit": "00000000-0000-4000-8000-000000000006",
+          "target": "00000000-0000-4000-8000-000000000003",
+          "operation": "@core#register.v1"
+        }
+      },
+      "expect": {
+        "reply": {
+          "accepted": false,
+          "diagnostics": [
+            {
+              "ruleId": "TPL-103"
+            }
+          ],
+          "reason": "invalid"
+        },
+        "stateUnchanged": true,
+        "external_intents": [],
+        "required_promises": [],
+        "record_facts": []
+      }
+    },
+    {
+      "input": {
+        "kind": "invoke",
+        "evidence": {
+          "time": "2026-12-01T12:00:00Z",
+          "ids": [
+            "00000000-0000-4000-d013-000044000001",
+            "00000000-0000-4000-d013-000044000002",
+            "00000000-0000-4000-d013-000044000003",
+            "00000000-0000-4000-d013-000044000004",
+            "00000000-0000-4000-d013-000044000005",
+            "00000000-0000-4000-d013-000044000006",
+            "00000000-0000-4000-d013-000044000007",
+            "00000000-0000-4000-d013-000044000008",
+            "00000000-0000-4000-d013-000044000009",
+            "00000000-0000-4000-d013-000044000010",
+            "00000000-0000-4000-d013-000044000011",
+            "00000000-0000-4000-d013-000044000012",
+            "00000000-0000-4000-d013-000044000013",
+            "00000000-0000-4000-d013-000044000014",
+            "00000000-0000-4000-d013-000044000015",
+            "00000000-0000-4000-d013-000044000016",
+            "00000000-0000-4000-d013-000044000017",
+            "00000000-0000-4000-d013-000044000018",
+            "00000000-0000-4000-d013-000044000019",
+            "00000000-0000-4000-d013-000044000020",
+            "00000000-0000-4000-d013-000044000021",
+            "00000000-0000-4000-d013-000044000022",
+            "00000000-0000-4000-d013-000044000023",
+            "00000000-0000-4000-d013-000044000024"
+          ],
+          "revisions": [
+            "control-0",
+            "control-1",
+            "control-2",
+            "control-3",
+            "control-4",
+            "control-5"
+          ],
+          "suffixes": [
+            "12000"
+          ]
+        },
+        "request": {
+          "identity": {
+            "kind": "object",
+            "id": "00000000-0000-4000-8000-000000000005"
+          },
+          "tool": "management.register.v1",
+          "arguments": {
+            "documents": [
+              {
+                "apiVersion": "github.com/shrav-k/conduit/v0",
+                "kind": "Pool",
+                "metadata": {
+                  "name": "trial"
+                },
+                "from": "github.com/shrav-k/conduit/core#pool"
+              },
+              {
+                "apiVersion": "github.com/shrav-k/conduit/v0",
+                "kind": "Type",
+                "metadata": {
+                  "name": "seat.v1"
+                },
+                "spec": {
+                  "family": "Resource",
+                  "machine": {
+                    "kinds": [
+                      "computer"
+                    ]
+                  },
+                  "schema": {
+                    "type": "object",
+                    "properties": {
+                      "label": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              },
+              {
+                "apiVersion": "github.com/shrav-k/conduit/v0",
+                "kind": "Resource",
+                "metadata": {
+                  "name": "seat-t"
+                },
+                "spec": {
+                  "type": "#seat.v1",
+                  "inputs": {
+                    "label": {
+                      "schema": {
+                        "type": "string"
+                      },
+                      "to": [
+                        "/config/label"
+                      ]
+                    }
+                  }
+                }
+              },
+              {
+                "apiVersion": "github.com/shrav-k/conduit/v0",
+                "kind": "Resource",
+                "metadata": {
+                  "name": "seat"
+                },
+                "from": "#seat-t",
+                "machine": {
+                  "kind": "Machine",
+                  "name": "lab-guest"
+                },
+                "owner": "trial",
+                "arguments": {
+                  "label": true
+                }
+              }
+            ],
+            "manifest": {
+              "apiVersion": "github.com/shrav-k/conduit/v0",
+              "address": "example.org/conformance/v13"
+            }
+          }
+        }
+      },
+      "expect": {
+        "reply": {
+          "isError": true,
+          "_meta": {
+            "io.github.shrav-k.conduit/reason": "invalid"
+          },
+          "structuredContent": {
+            "diagnostics": [
+              {
+                "ruleId": "TPL-105"
+              }
+            ]
+          }
+        },
+        "external_intents": []
+      }
+    },
+    {
+      "input": {
+        "kind": "register-project",
+        "file": "mistyped",
+        "evidence": {
+          "time": "2026-12-01T12:00:00Z",
+          "ids": [
+            "00000000-0000-4000-d013-000045000001",
+            "00000000-0000-4000-d013-000045000002",
+            "00000000-0000-4000-d013-000045000003",
+            "00000000-0000-4000-d013-000045000004",
+            "00000000-0000-4000-d013-000045000005",
+            "00000000-0000-4000-d013-000045000006",
+            "00000000-0000-4000-d013-000045000007",
+            "00000000-0000-4000-d013-000045000008",
+            "00000000-0000-4000-d013-000045000009",
+            "00000000-0000-4000-d013-000045000010",
+            "00000000-0000-4000-d013-000045000011",
+            "00000000-0000-4000-d013-000045000012",
+            "00000000-0000-4000-d013-000045000013",
+            "00000000-0000-4000-d013-000045000014",
+            "00000000-0000-4000-d013-000045000015",
+            "00000000-0000-4000-d013-000045000016",
+            "00000000-0000-4000-d013-000045000017",
+            "00000000-0000-4000-d013-000045000018",
+            "00000000-0000-4000-d013-000045000019",
+            "00000000-0000-4000-d013-000045000020",
+            "00000000-0000-4000-d013-000045000021",
+            "00000000-0000-4000-d013-000045000022",
+            "00000000-0000-4000-d013-000045000023",
+            "00000000-0000-4000-d013-000045000024"
+          ],
+          "revisions": [
+            "control-0",
+            "control-1",
+            "control-2",
+            "control-3",
+            "control-4",
+            "control-5"
+          ],
+          "suffixes": [
+            "12100"
+          ]
+        },
+        "request": {
+          "sender": "00000000-0000-4000-8000-000000000005",
+          "caller": "00000000-0000-4000-8000-000000000005",
+          "conduit": "00000000-0000-4000-8000-000000000006",
+          "target": "00000000-0000-4000-8000-000000000003",
+          "operation": "@core#register.v1"
+        }
+      },
+      "expect": {
+        "reply": {
+          "accepted": false,
+          "diagnostics": [
+            {
+              "ruleId": "TPL-105"
+            }
+          ],
+          "reason": "invalid"
+        },
+        "stateUnchanged": true,
+        "external_intents": [],
+        "required_promises": [],
+        "record_facts": []
+      }
+    },
+    {
+      "input": {
+        "kind": "invoke",
+        "evidence": {
+          "time": "2026-12-01T12:00:00Z",
+          "ids": [
+            "00000000-0000-4000-d013-000040000001",
+            "00000000-0000-4000-d013-000040000002",
+            "00000000-0000-4000-d013-000040000003",
+            "00000000-0000-4000-d013-000040000004",
+            "00000000-0000-4000-d013-000040000005",
+            "00000000-0000-4000-d013-000040000006",
+            "00000000-0000-4000-d013-000040000007",
+            "00000000-0000-4000-d013-000040000008",
+            "00000000-0000-4000-d013-000040000009",
+            "00000000-0000-4000-d013-000040000010",
+            "00000000-0000-4000-d013-000040000011",
+            "00000000-0000-4000-d013-000040000012",
+            "00000000-0000-4000-d013-000040000013",
+            "00000000-0000-4000-d013-000040000014",
+            "00000000-0000-4000-d013-000040000015",
+            "00000000-0000-4000-d013-000040000016",
+            "00000000-0000-4000-d013-000040000017",
+            "00000000-0000-4000-d013-000040000018",
+            "00000000-0000-4000-d013-000040000019",
+            "00000000-0000-4000-d013-000040000020",
+            "00000000-0000-4000-d013-000040000021",
+            "00000000-0000-4000-d013-000040000022",
+            "00000000-0000-4000-d013-000040000023",
+            "00000000-0000-4000-d013-000040000024"
+          ],
+          "revisions": [
+            "control-0",
+            "control-1",
+            "control-2",
+            "control-3",
+            "control-4",
+            "control-5"
+          ],
+          "suffixes": [
+            "10000"
+          ]
+        },
+        "request": {
+          "identity": {
+            "kind": "object",
+            "id": "00000000-0000-4000-8000-000000000005"
+          },
+          "tool": "management.register.v1",
+          "arguments": {
+            "documents": [
+              {
+                "apiVersion": "github.com/shrav-k/conduit/v0",
+                "kind": "Pool",
+                "metadata": {
+                  "name": "trial-wire"
+                },
+                "from": "github.com/shrav-k/conduit/core#pool"
+              },
+              {
+                "apiVersion": "github.com/shrav-k/conduit/v0",
+                "kind": "Type",
+                "metadata": {
+                  "name": "seat.v1"
+                },
+                "spec": {
+                  "family": "Resource",
+                  "machine": {
+                    "kinds": [
+                      "computer"
+                    ]
+                  },
+                  "schema": {
+                    "type": "object",
+                    "properties": {
+                      "label": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              },
+              {
+                "apiVersion": "github.com/shrav-k/conduit/v0",
+                "kind": "Resource",
+                "metadata": {
+                  "name": "wire-t"
+                },
+                "spec": {
+                  "type": "#seat.v1",
+                  "inputs": {
+                    "label": {
+                      "schema": {
+                        "type": "string"
+                      },
+                      "to": [
+                        "/config/label"
+                      ]
+                    }
+                  }
+                }
+              },
+              {
+                "apiVersion": "github.com/shrav-k/conduit/v0",
+                "kind": "Resource",
+                "metadata": {
+                  "name": "seat-wire"
+                },
+                "from": "#wire-t",
+                "machine": {
+                  "kind": "Machine",
+                  "name": "lab-guest"
+                },
+                "owner": "trial-wire",
+                "arguments": {
+                  "label": "valid"
+                }
+              }
+            ],
+            "manifest": {
+              "apiVersion": "github.com/shrav-k/conduit/v0",
+              "address": "example.org/conformance/v13"
+            }
+          }
+        }
+      },
+      "expect": {
+        "reply": {
+          "isError": false
+        },
+        "external_intents": []
+      }
+    },
+    {
+      "input": {
+        "kind": "register-project",
+        "file": "owned",
+        "evidence": {
+          "time": "2026-12-01T12:00:00Z",
+          "ids": [
+            "00000000-0000-4000-d013-000041000001",
+            "00000000-0000-4000-d013-000041000002",
+            "00000000-0000-4000-d013-000041000003",
+            "00000000-0000-4000-d013-000041000004",
+            "00000000-0000-4000-d013-000041000005",
+            "00000000-0000-4000-d013-000041000006",
+            "00000000-0000-4000-d013-000041000007",
+            "00000000-0000-4000-d013-000041000008",
+            "00000000-0000-4000-d013-000041000009",
+            "00000000-0000-4000-d013-000041000010",
+            "00000000-0000-4000-d013-000041000011",
+            "00000000-0000-4000-d013-000041000012",
+            "00000000-0000-4000-d013-000041000013",
+            "00000000-0000-4000-d013-000041000014",
+            "00000000-0000-4000-d013-000041000015",
+            "00000000-0000-4000-d013-000041000016",
+            "00000000-0000-4000-d013-000041000017",
+            "00000000-0000-4000-d013-000041000018",
+            "00000000-0000-4000-d013-000041000019",
+            "00000000-0000-4000-d013-000041000020",
+            "00000000-0000-4000-d013-000041000021",
+            "00000000-0000-4000-d013-000041000022",
+            "00000000-0000-4000-d013-000041000023",
+            "00000000-0000-4000-d013-000041000024"
+          ],
+          "revisions": [
+            "control-0",
+            "control-1",
+            "control-2",
+            "control-3",
+            "control-4",
+            "control-5"
+          ],
+          "suffixes": [
+            "10100"
+          ]
+        },
+        "request": {
+          "sender": "00000000-0000-4000-8000-000000000005",
+          "caller": "00000000-0000-4000-8000-000000000005",
+          "conduit": "00000000-0000-4000-8000-000000000006",
+          "target": "00000000-0000-4000-8000-000000000003",
+          "operation": "@core#register.v1"
+        }
+      },
+      "expect": {
+        "reply": {
+          "accepted": true,
+          "diagnostics": []
+        },
+        "external_intents": [],
+        "required_promises": [],
+        "record_facts": [],
+        "state": {
+          "started": true
+        }
       }
     }
   ]

@@ -320,6 +320,51 @@ fn stop_takes_the_work_in_progress_and_its_repeats() {
 }
 
 #[test]
+fn stop_takes_control_repeats_with_a_template_default() {
+    let (state, c) = crate::reserved_tests::control_fixture(
+        json!({"type":"object"}),
+        json!({"type":"object","properties":{"mode":{"default":"read"}}}),
+    );
+    let root = &subject(&state, "Interface", "root")["id"];
+    let revision = &subject(&state, "Resource", "repo")["revision"];
+    let request = |peer: Value| {
+        json!({
+            "kind":"invoke","key":"peer-key","request":{
+                "identity":{"kind":"object","id":root},"tool":"root-repo.status.v1",
+                "arguments":{"peer":peer,"revision":revision}
+            }
+        })
+    };
+    let started = input(&state, &c, 920, request(json!({})));
+    assert_eq!(started.external_intents.len(), 1);
+    assert_eq!(
+        running(&started.state)["arguments"]["peer"],
+        json!({"mode":"read"})
+    );
+    let stopped = ask(&started.state, &c);
+    assert_eq!(stopped.reply, json!({"stopping":true}));
+    let ordinary = input(&started.state, &c, 921, request(json!({})));
+    assert_eq!(
+        ordinary.reply["structuredContent"]["diagnostics"][0]["ruleId"],
+        "OPS-032"
+    );
+    for peer in [json!({}), json!({"mode":"read"})] {
+        let repeat = input(&stopped.state, &c, 921, request(peer));
+        assert_eq!(repeat.reply, ordinary.reply);
+        assert!(repeat.external_intents.is_empty());
+        assert!(
+            !repeat
+                .records
+                .iter()
+                .any(|r| r["type"] == "invocation-dispatched")
+        );
+        assert_eq!(repeat.state.invocations, stopped.state.invocations);
+    }
+    let different = input(&stopped.state, &c, 922, request(json!({"mode":"write"})));
+    unavailable(&different, &c);
+}
+
+#[test]
 fn stop_ends_when_the_last_call_ends() {
     let (state, c) = case_state(14);
     let a = subject(&state, "Agent", "agent-a")["id"].clone();

@@ -1616,16 +1616,10 @@ pub fn selections_document(
             Ok(())
         })?;
     }
-    for key in ["conduits", "entries"] {
-        for (_, nested) in items(&d["spec"], key) {
-            let mut nested = nested.clone();
-            nested["kind"] = json!(if key == "conduits" {
-                "Conduit"
-            } else {
-                "Resource"
-            });
-            selections_document(&nested, packaged, out)?;
-        }
+    for (_, nested) in items(&d["spec"], "conduits") {
+        let mut nested = nested.clone();
+        nested["kind"] = json!("Conduit");
+        selections_document(&nested, packaged, out)?;
     }
     Ok(())
 }

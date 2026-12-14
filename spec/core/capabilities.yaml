@@ -21,8 +21,7 @@
 #                         every Pool offers it)
 #   runtime-provider.v1   CTR-016, PRV-006 to INST-003 (run, stop and the state of a run),
 #                         IFC-059 (the gate in front of every run's server)
-#   machine-provider.v1   CTR-016, PRV-013 to PRV-015 (the machines, their labels and their
-#                         states, and placing an object)
+#   machine-provider.v1   CTR-016, PRV-013 (Machines, labels and status)
 #   package-source.v1     CTR-016, PRV-013, PRV-016, PRV-017 (fetching an archive for the
 #                         schemes the provider claims, which no control changes)
 #   secret.v1    SEC-002, SEC-005 (the shared contract of every secret Resource; a
@@ -53,8 +52,7 @@
 # Pool: `retire-with-resources.v1`, which is in `pool-management.v1` alone and has no input,
 # is not asked of one, and a retired Pool whose shutdown is not confirmed is retired again
 # with `retire.v1` through `management` (LIF-026). No Resource is registered into a retired
-# Pool, and none for one of its entries: the document is rejected (POOL-004), and either
-# request reports invalid (OBJ-023, POOL-017).
+# Pool. The document is rejected (POOL-004) and registration reports invalid (OBJ-023).
 # Standing: draft specification; see spec/README.md for status and coverage.
 #
 # This file carries no change narrative; the reasons are in the records listed in spec/README.md, 'Where the reasons are'.
@@ -65,7 +63,7 @@ metadata:
   name: object-management.v1
   description: >-
     What the `management` Resource offers: registering, replacing and unregistering objects;
-    asking for a new object for a declared Conduit or Pool entry whose object is retired or has
+    asking for a new declared Conduit whose object is retired or has
     been removed; inspecting what is not a Resource, or is a Resource whose Pool is retired;
     setting up and retiring what is not a Resource; reconciling an invocation that it
     authorized, an invocation of an operation of an Agent, an Interface or a Pool, an invocation
@@ -120,8 +118,8 @@ kind: Capability
 metadata:
   name: pool-management.v1
   description: >-
-    What every Pool offers: registering a Resource into it, and asking for a new Resource for one
-    of its entries; inspecting, setting up and retiring the Resources it owns; reconciling an invocation
+    What every Pool offers: registering a Resource into it; inspecting, setting up and
+    retiring the Resources it owns; reconciling an invocation
     that it authorized, or an invocation of an operation of a Resource it owns, a control among them;
     and retiring it together with those Resources. A Type of the family Pool that does not list this
     capability under `offers` is rejected when its package is installed or its project is submitted.
@@ -169,15 +167,13 @@ kind: Capability
 metadata:
   name: machine-provider.v1
   description: >-
-    What the machine provider offers: reporting the machines, their labels and whether each
-    is reachable, unreachable or gone, and placing an object on one of them. At most one
-    machine provider, owned by `core`, is not retired; with none, the controller's own machine
-    provider reports one machine, the one the controller runs on. No Conduit lists these
-    operations: the controller alone invokes them.
+    The machine provider reports Machines, their labels and whether each is reachable,
+    unreachable or gone. At most one machine provider, owned by `core`, is not retired.
+    With none, the controller reports its own Machine. Only the controller invokes
+    `list-machines.v1`. No Conduit lists it.
 spec:
   operations:
     - github.com/shrav-k/conduit/core#list-machines.v1
-    - github.com/shrav-k/conduit/core#place.v1
 ---
 apiVersion: github.com/shrav-k/conduit/v0
 kind: Capability

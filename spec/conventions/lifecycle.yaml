@@ -244,11 +244,10 @@
   observable: >-
     After a request to unregister a registered or ready object, the object still exists. A
     retired object that still exists is one whose shutdown is pending or unknown, under
-    LIF-035: a retirement of it failed or ended unknown, or its node was declared lost, under
-    MCH-007, as the controller declares lost a node whose machine the machine provider reported
-    gone, under PLC-024. The request asserts that the shutdown is settled in another way, as
-    removing a finalizer by hand does, under MCH-012: no retire hook is dispatched, and before
-    the object is removed the controller asks its runtime provider once more to stop its run,
+    LIF-035. A retirement failed or ended unknown, or the object's Machine was declared lost
+    (MCH-007). The request asserts that shutdown is settled another way (MCH-012).
+    Before removal, the controller dispatches no retire hook and asks the runtime provider
+    once more to stop the run,
     under LIF-036. Once it is removed, the Conduits of which it was the consumer are closed,
     under CON-008. A request made while a retirement of the object has not ended reports
     conflict, under REV-014. An object whose shutdown is confirmed has been removed already,
@@ -322,18 +321,13 @@
   layer: convention
   level: must not
   when: >-
-    No actor has asked for the retirement of an object, and the object is none of these: a
-    Conduit whose consumer or target is retired or declared lost, under CON-008; a node declared
-    lost, or an object placed on one, under MCH-007 or PLC-024.
+    No actor has asked for the object's retirement. Neither close under CON-008 nor
+    retirement under MCH-007 applies.
   then: >-
     The object is retired.
   observable: >-
-    Those are the only retirements without a request naming the object: the controller declares a
-    node lost, with no request, where the machine provider reports its machine gone, under
-    PLC-024. Nothing is collected for being unused, unreferenced or old. The removal of an
-    object whose shutdown is confirmed is LIF-035, and is not a retirement.
-
-
+    Nothing is collected for being unused, unreferenced or old. Removal after confirmed
+    shutdown is governed by LIF-035.
 
 - id: LIF-024
   layer: convention
@@ -346,8 +340,8 @@
     `retire.v1` for it has succeeded, and at once for an object for which no setup was ever
     dispatched, under LIF-025. A shutdown that is not confirmed is unknown where the outcome of
     the latest invocation of `retire.v1` for the object is unknown, and for an object for
-    which a setup was dispatched and whose node was declared lost, under MCH-007, or whose
-    machine the machine provider reported gone, under PLC-024. It is pending otherwise.
+    which a setup was dispatched and whose Machine was declared lost (MCH-007).
+    It is pending otherwise.
   observable: >-
     The status reports pending while the latest invocation of `retire.v1` has not ended and
     after it failed. An object may be retired more than once, under LIF-026, and it is the
@@ -600,8 +594,8 @@
     operations. Optional `within` is absent in this version and means the controller.
   observable: >-
     The cause is the invocation that closed or retired the object. For a Conduit closed because
-    an end was retired it names that end's tombstone; for loss it keeps the cause under PLC-024,
-    and a tombstone is made only once for an object's retirement. Matching uses names, so
+    an end was retired it names that end's tombstone. A retirement makes only one tombstone.
+    Matching uses names, so
     replacing either end under a stable name does not escape it (LIF-041); visibility and bound
     coverage use the kept IDs (ACC-053). A retired object's tombstone is shown in full to
     whoever may inspect through its kept owning Pool or Fleet, or through `management` where
@@ -706,17 +700,13 @@
     The model account check waits for the run, any undo waits for the check, and the setup hook
     waits for those parts. No model account, a different model account, or a model account check
     that failed or ended unknown raises the sign-in action under LGN-003; setup does not wait
-    for
-    the person to sign in, and OPS-022 counts such a check as succeeded. A run is asked for only
-    once the declared
-    Conduits are open, so the
-    reads it needs go through Conduits that are open. Where the object is retired during its
-    setup, under MCH-007 or
-    PLC-024, the parts already dispatched end as they end, the setup's outcome is OPS-022's and
-    the object stays retired, under LIF-006 and LIF-028, as the kubelet starts no new
-    container of a Pod that is terminating; a run that such a part started is stopped by a
-    further retirement, under LIF-026, or by the stop that LIF-036 asks for when the object is
-    unregistered. An object whose selected implementations include no item that is run, whose
+    for the person to sign in, and OPS-022 counts such a check as succeeded. A run is asked
+    for only once the declared Conduits are open, so the reads it needs go through open
+    Conduits. If the object is retired during setup (MCH-007), dispatched parts finish and
+    OPS-022 determines the outcome. The object stays retired (LIF-006, LIF-028). Any run
+    those parts started is stopped by a further retirement (LIF-026) or by the stop that
+    LIF-036 requests on unregistration. An object whose selected implementations include
+    no item that is run, whose
     template selects no setup hook, and for which no model account check applies under LGN-001,
     dispatches nothing in its setup beyond the first part. A further setup leaves an open
     Conduit and a running run as they are, under CON-004 and INST-001, and dispatches the hook

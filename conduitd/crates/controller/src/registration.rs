@@ -13,9 +13,7 @@ use std::collections::{BTreeMap, BTreeSet};
 #[path = "registration_values.rs"]
 mod installation_values;
 use installation_values::{ValueOrigins, ValueTrace};
-pub(crate) use installation_values::{
-    placement_references, restricted_replacement, restricted_submission,
-};
+pub(crate) use installation_values::{placement_references, restricted_submission};
 
 #[path = "registration_machines.rs"]
 mod machines;
@@ -446,7 +444,7 @@ fn implicit(spec: &mut Value, kind: &str) {
     if kind != "Conduit" && spec.get("config").is_none() {
         spec["config"] = json!({});
     }
-    for key in ["conduits", "entries", "requirements"] {
+    for key in ["conduits", "requirements"] {
         if let Some(map) = spec.get_mut(key).and_then(Value::as_object_mut) {
             for declaration in map.values_mut() {
                 if declaration.get("arguments").is_none() {
@@ -468,9 +466,8 @@ fn destination(kind: &str, t: &[String]) -> bool {
     match t {
         [a, ..] if a == "config" => kind != "Conduit",
         [a] if a == "operations" => kind == "Conduit",
-        [a, _, b, ..] if a == "conduits" => b == "arguments" || (b == "target" && t.len() == 3),
-        [a, _, b, ..] if a == "entries" => {
-            b == "arguments" || (["machine", "runtime"].contains(&b.as_str()) && t.len() == 3)
+        [a, _, b, ..] if a == "conduits" && matches!(kind, "Interface" | "Agent" | "Resource") => {
+            b == "arguments" || (b == "target" && t.len() == 3)
         }
         [a, _, b, ..] if a == "requirements" => kind == "Conduit" && b == "arguments",
         _ => false,
@@ -499,21 +496,6 @@ fn check_destinations(spec: &Value, kind: &str) -> Checked<()> {
                 .is_some_and(|p| p.is_object() || p.is_array())
             {
                 return Err(fault("TPL-111", format!("{input}: absent parent of {p}")));
-            }
-            if t.len() == 3
-                && t[0] == "entries"
-                && ["machine", "runtime"].contains(&t[2].as_str())
-                && value.get("default").is_some()
-            {
-                let repair = if t[2] == "machine" {
-                    "Remove the default; name the Machine in the entry or supply it through the Pool's argument."
-                } else {
-                    "Remove the default and supply the entry’s runtime explicitly."
-                };
-                return Err(fault(
-                    "MCH-002",
-                    format!("Input {input} sets a default for {p}. {repair}"),
-                ));
             }
             for (other, previous) in &seen {
                 if previous.starts_with(&t) || t.starts_with(previous) {
@@ -1183,21 +1165,9 @@ impl Builder<'_> {
             object["local_name"] = document.get("as").cloned().unwrap_or(json!(name));
         }
         if let Some((owner, slot, local)) = parent {
-            object[if slot == "entries" {
-                "owner"
-            } else {
-                "consumer"
-            }] = json!({"kind":owner["kind"],"id":owner["id"]});
+            object["consumer"] = json!({"kind":owner["kind"],"id":owner["id"]});
             object["nested"] = json!({"parent":owner["id"],"slot":slot,"name":local});
-            if slot == "conduits" {
-                object["local_name"] = json!(local); // IFC-012: the declaration supplies the name.
-            }
-            if slot == "entries" {
-                object["entry_pool"] = owner["id"].clone();
-            } else if let Some(pool) = owner.get("entry_pool") {
-                // A Pool entry can pass its sibling reference into a declared Conduit.
-                object["entry_pool"] = pool.clone();
-            }
+            object["local_name"] = json!(local); // IFC-012
         }
         let position = self.objects.len();
         self.objects.push(object.clone());
@@ -1214,16 +1184,15 @@ impl Builder<'_> {
         position: usize,
         depth: usize,
     ) -> Result<()> {
-        for (slot, family) in [("conduits", "Conduit"), ("entries", "Resource")] {
-            for (local, mut nested) in items(object, slot) {
-                // Optional declarations are still instantiated; the mark changes setup failure only.
-                nested["kind"] = json!(family);
-                let before = self.objects.len();
-                self.expand(&nested, held, Some((object, slot, &local)), depth + 1)?;
-                if let Some(child) = self.objects.get(before) {
-                    self.objects[position]["slots"][slot][&local] =
-                        json!({"kind":family,"id":child["id"]});
-                }
+        let (slot, family) = ("conduits", "Conduit");
+        for (local, mut nested) in items(object, slot) {
+            // Optional declarations are still instantiated; the mark changes setup failure only.
+            nested["kind"] = json!(family);
+            let before = self.objects.len();
+            self.expand(&nested, held, Some((object, slot, &local)), depth + 1)?;
+            if let Some(child) = self.objects.get(before) {
+                self.objects[position]["slots"][slot][&local] =
+                    json!({"kind":family,"id":child["id"]});
             }
         }
         Ok(())
@@ -1287,7 +1256,6 @@ struct References<'a> {
     objects: &'a [Value],
     core: &'a str,
     unresolved: Option<&'a RefCell<Vec<Fault>>>,
-    template_entries: Option<&'a BTreeSet<String>>,
     collected: Option<&'a RefCell<BTreeSet<String>>>,
 }
 // Schemas may govern one value through several applicable branches. Apply only
@@ -1317,14 +1285,58 @@ fn overlay(current: &mut Value, original: &Value, resolved: Value) {
         (current, _, resolved) => *current = resolved,
     }
 }
+/// LIF-031 follows the same applicable branches as OBJ-021. Ordinary maps,
+/// including those whose keys happen to be kind and id, remain user data.
+pub(crate) fn request_has_id(
+    env: &Environment,
+    scope: &str,
+    schema: &Value,
+    supplied: &Value,
+    filled: &Value,
+    core: &str,
+) -> Result<bool> {
+    fn candidate(v: &Value) -> bool {
+        match v {
+            Value::Object(m) => {
+                m.contains_key("id") && m.contains_key("kind") || m.values().any(candidate)
+            }
+            Value::Array(a) => a.iter().any(candidate),
+            _ => false,
+        }
+    }
+    if !candidate(filled) {
+        return Ok(false);
+    }
+    let held = Held {
+        environment: env.clone(),
+        scope: scope.into(),
+        indexes: BTreeMap::new(),
+        contexts: json!({}),
+        object_inputs: BTreeMap::new(),
+    };
+    let references = References {
+        objects: &[],
+        core,
+        unresolved: None,
+        collected: None,
+    };
+    match references.schema_with_trace(
+        &held,
+        schema,
+        schema,
+        filled,
+        false,
+        0,
+        ValueTrace::Request(Some(supplied)),
+    ) {
+        Ok(_) => Ok(false),
+        Err(f) if f.rule == "LIF-031" => Ok(true),
+        Err(f) => Err(f.text),
+    }
+}
+
 impl References<'_> {
-    fn resolve(
-        &self,
-        value: &Value,
-        kind: Option<&str>,
-        entry_pool: Option<&Value>,
-        authored: bool,
-    ) -> Checked<Value> {
+    fn resolve(&self, value: &Value, kind: Option<&str>, authored: bool) -> Checked<Value> {
         if value.get("id").is_some() {
             if authored {
                 return Err(fault("OBJ-009", "authored resolved reference"));
@@ -1332,50 +1344,22 @@ impl References<'_> {
             return Ok(value.clone());
         }
         let kind = value["kind"].as_str().or(kind);
-        if let Some(entry) = value["entry"].as_str()
-            && value.get("name").is_none()
-            && let Some(entries) = self.template_entries
+        if value
+            .as_object()
+            .is_some_and(|fields| fields.len() != 2 || !fields.contains_key("kind"))
         {
-            return if entries.contains(entry) {
-                Ok(value.clone())
-            } else {
-                Err(fault("POOL-005", format!("no entry {entry}")))
-            };
+            return Err(fault("OBJ-006", "a reference needs only kind and name"));
         }
-        let found = if let Some(entry) = value["entry"].as_str() {
-            let pool = if value.get("name").is_some() {
-                Some(
-                    self.resolve(
-                        &json!({"kind":"Pool","name":value["name"]}),
-                        Some("Pool"),
-                        None,
-                        authored,
-                    )?["id"]
-                        .clone(),
-                )
-            } else {
-                entry_pool.cloned()
-            };
-            let pool =
-                pool.ok_or_else(|| fault("POOL-005", "entry reference outside a Pool entry"))?;
-            self.objects.iter().find(|o| {
-                o["kind"] == "Resource"
-                    && o["state"] != "retired"
-                    && o["nested"]["parent"] == pool
-                    && o["nested"]["slot"] == "entries"
-                    && o["nested"]["name"] == entry
-            })
-        } else {
-            let name = value
-                .as_str()
-                .or_else(|| value["name"].as_str())
-                .ok_or_else(|| fault("OBJ-006", "reference needs kind and name"))?;
-            let kind = kind.ok_or_else(|| fault("OBJ-006", "reference needs kind"))?;
-            self.objects
-                .iter()
-                .find(|o| o["kind"] == kind && o["name"] == name)
-        }
-        .ok_or_else(|| fault("OBJ-009", format!("unresolved reference {value}")))?;
+        let name = value
+            .as_str()
+            .or_else(|| value["name"].as_str())
+            .ok_or_else(|| fault("OBJ-006", "reference needs kind and name"))?;
+        let kind = kind.ok_or_else(|| fault("OBJ-006", "reference needs kind"))?;
+        let found = self
+            .objects
+            .iter()
+            .find(|o| o["kind"] == kind && o["name"] == name)
+            .ok_or_else(|| fault("OBJ-009", format!("unresolved reference {value}")))?;
         if found.get("spec").is_some() {
             return Err(fault(
                 "OBJ-007",
@@ -1384,14 +1368,12 @@ impl References<'_> {
         }
         Ok(json!({"kind":found["kind"],"id":found["id"]}))
     }
-    #[allow(clippy::too_many_arguments)]
     fn schema(
         &self,
         h: &Held,
         root: &Value,
         schema: &Value,
         value: &Value,
-        pool: Option<&Value>,
         authored: bool,
         depth: usize,
     ) -> Checked<Value> {
@@ -1400,7 +1382,6 @@ impl References<'_> {
             root,
             schema,
             value,
-            pool,
             authored,
             depth,
             ValueTrace::default(),
@@ -1423,10 +1404,9 @@ impl References<'_> {
             schema,
             schema,
             value,
-            None,
             false,
             0,
-            ValueTrace::at(origins, at),
+            ValueTrace::Installation(origins, at.into()),
         )
         .map(|_| ())
         .map_err(|failure| {
@@ -1452,7 +1432,6 @@ impl References<'_> {
         root: &Value,
         schema: &Value,
         value: &Value,
-        pool: Option<&Value>,
         authored: bool,
         depth: usize,
         trace: ValueTrace<'_>,
@@ -1472,22 +1451,20 @@ impl References<'_> {
                 if trace.check_reference()? {
                     return Ok(result);
                 }
-                let resolution = self
-                    .resolve(value, fixed_kind(name), pool, authored)
-                    .map_err(|mut fault| {
-                        if name == "secret-reference.v1" {
-                            let withheld = conduit_loader::secret::WITHHELD_VALUE;
-                            if fault.text.starts_with("unresolved reference ") {
-                                // The unresolved-reference note keeps its existing classification.
-                                fault.text = format!("unresolved reference: {withheld}");
-                            } else if fault.text.starts_with("reference ")
-                                || fault.text.starts_with("no entry ")
-                            {
-                                fault.text = withheld.into();
+                let resolution =
+                    self.resolve(value, fixed_kind(name), authored)
+                        .map_err(|mut fault| {
+                            if name == "secret-reference.v1" {
+                                let withheld = conduit_loader::secret::WITHHELD_VALUE;
+                                if fault.text.starts_with("unresolved reference ") {
+                                    // The unresolved-reference note keeps its existing classification.
+                                    fault.text = format!("unresolved reference: {withheld}");
+                                } else if fault.text.starts_with("reference ") {
+                                    fault.text = withheld.into();
+                                }
                             }
-                        }
-                        fault
-                    });
+                            fault
+                        });
                 let resolved = match resolution {
                     Err(f)
                         if f.rule == "OBJ-009"
@@ -1522,7 +1499,6 @@ impl References<'_> {
                 },
                 &s,
                 value,
-                pool,
                 authored,
                 depth + 1,
                 trace.clone(),
@@ -1541,7 +1517,6 @@ impl References<'_> {
                         root,
                         branch,
                         value,
-                        pool,
                         authored,
                         depth + 1,
                         trace.clone(),
@@ -1560,7 +1535,6 @@ impl References<'_> {
                     root,
                     condition,
                     value,
-                    pool,
                     authored,
                     depth + 1,
                     trace.clone(),
@@ -1573,7 +1547,6 @@ impl References<'_> {
                     root,
                     branch,
                     value,
-                    pool,
                     authored,
                     depth + 1,
                     trace.clone(),
@@ -1588,7 +1561,6 @@ impl References<'_> {
                     root,
                     &branch,
                     value,
-                    pool,
                     authored,
                     depth + 1,
                     trace.clone(),
@@ -1600,16 +1572,7 @@ impl References<'_> {
             for (key, sub) in items(schema, "properties") {
                 if let Some(v) = value.get(&key) {
                     let resolved = self
-                        .schema_with_trace(
-                            h,
-                            root,
-                            &sub,
-                            v,
-                            pool,
-                            authored,
-                            depth + 1,
-                            trace.child(&key),
-                        )
+                        .schema_with_trace(h, root, &sub, v, authored, depth + 1, trace.child(&key))
                         .map_err(|mut f| {
                             if !matches!(f.pointer, Some(FaultPointer::Authored(..))) {
                                 f.text = format!("/{key}: {}", f.text);
@@ -1634,7 +1597,6 @@ impl References<'_> {
                                 root,
                                 &sub,
                                 original,
-                                pool,
                                 authored,
                                 depth + 1,
                                 trace.child(key),
@@ -1655,7 +1617,6 @@ impl References<'_> {
                             root,
                             sub,
                             original,
-                            pool,
                             authored,
                             depth + 1,
                             trace.child(key),
@@ -1680,10 +1641,9 @@ impl References<'_> {
                         root,
                         sub,
                         original,
-                        pool,
                         authored,
                         depth + 1,
-                        trace.child(&index.to_string()),
+                        trace.child(index),
                     )?;
                     overlay(current, original, resolved);
                 }
@@ -1696,10 +1656,9 @@ impl References<'_> {
                         root,
                         sub,
                         original,
-                        pool,
                         authored,
                         depth + 1,
-                        trace.child(&index.to_string()),
+                        trace.child(index),
                     )?;
                     overlay(current, original, resolved);
                 }
@@ -1961,18 +1920,15 @@ fn resolve_object(
         objects: all,
         core,
         unresolved: None,
-        template_entries: None,
         collected: None,
     };
     let kind = o["kind"].as_str().unwrap_or("").to_owned();
     let slot = o["nested"]["slot"].as_str().unwrap_or("").to_owned();
-    let pool_value = o.get("entry_pool").cloned();
-    let entry_pool = pool_value.as_ref();
     let supplied_runtime = o.get("runtime").cloned();
     let empty = ValueOrigins::new();
     let destinations = source.map_or(&empty, |source| &source.destinations);
     let input_values = source.map_or(&empty, |source| &source.input_values);
-    let placed = machines::placed(state, &o, &h, &refs, entry_pool, trusted)?;
+    let placed = machines::placed(state, &o, &h, &refs, trusted)?;
     for source in input_values.values() {
         source.check_placement(placed.as_ref(), all)?;
     }
@@ -1997,10 +1953,9 @@ fn resolve_object(
         standards.extend([("consumer", None), ("target", None)]);
     }
     for (key, k) in standards {
-        let implicit =
-            (key == "owner" && slot == "entries") || (key == "consumer" && slot == "conduits");
+        let implicit = key == "consumer" && slot == "conduits";
         o[key] = refs
-            .resolve(&o[key], k, entry_pool, !implicit && !trusted)
+            .resolve(&o[key], k, !implicit && !trusted)
             .map_err(|f| {
                 let fault = if kind == "Agent" && key == "owner" {
                     fault("FLEET-002", format!("owner must name a Fleet: {}", f.text))
@@ -2066,7 +2021,6 @@ fn resolve_object(
             &o,
             &config,
             &refs,
-            entry_pool,
             !trusted,
             source.and_then(|source| source.value_machine_written.as_ref()),
         )?;
@@ -2121,7 +2075,7 @@ fn resolve_object(
             )
             .at_configuration(&failure.instance_pointer));
         }
-        o["config"] = refs.schema(&th, schema, schema, &config, entry_pool, !trusted, 0)?;
+        o["config"] = refs.schema(&th, schema, schema, &config, !trusted, 0)?;
         if kind == "Agent"
             && let Some(place) = ty["spec"]["login"].get("place")
         {
@@ -2228,15 +2182,8 @@ fn resolve_object(
                     format!("requirement {name}, input {key}: {failure}"),
                 ));
             }
-            arguments[&key] = refs.schema(
-                &rh,
-                &input["schema"],
-                &input["schema"],
-                &value,
-                entry_pool,
-                !trusted,
-                0,
-            )?;
+            arguments[&key] =
+                refs.schema(&rh, &input["schema"], &input["schema"], &value, !trusted, 0)?;
         }
         applied["requirement"] = json!(qualified);
         applied["arguments"] = arguments;
@@ -2246,26 +2193,10 @@ fn resolve_object(
         let input = o["_inputs"][&name].clone();
         // Reject authored IDs using the original schema-governed value. A Type may
         // already have resolved the destination, so the second pass accepts stored IDs.
-        refs.schema(
-            &h,
-            &input["schema"],
-            &input["schema"],
-            &value,
-            entry_pool,
-            !trusted,
-            0,
-        )?;
+        refs.schema(&h, &input["schema"], &input["schema"], &value, !trusted, 0)?;
         for pointer in list(&input, "to") {
             if let Some(value) = o.pointer(&pointer) {
-                let value = refs.schema(
-                    &h,
-                    &input["schema"],
-                    &input["schema"],
-                    value,
-                    entry_pool,
-                    false,
-                    0,
-                )?;
+                let value = refs.schema(&h, &input["schema"], &input["schema"], value, false, 0)?;
                 assign(&mut o, &pointer, value)?;
             }
         }
@@ -2292,8 +2223,7 @@ fn resolve_object(
     // Resolve the retained nested declarations as well as the instantiated children.
     for (local, mut declaration) in items(&o, "conduits") {
         if let Some(target) = declaration.get("target") {
-            declaration["target"] =
-                refs.resolve(target, None, entry_pool, target.get("id").is_none())?;
+            declaration["target"] = refs.resolve(target, None, target.get("id").is_none())?;
         }
         o["conduits"][&local] = declaration;
     }
@@ -2301,7 +2231,7 @@ fn resolve_object(
         && let Some(runtime) = &supplied_runtime
     {
         let runtime = refs
-            .resolve(runtime, Some("Resource"), entry_pool, !trusted)
+            .resolve(runtime, Some("Resource"), !trusted)
             .map_err(|fault| fault.at_argument("runtime"))?;
         let provider = all
             .iter()
@@ -2350,7 +2280,6 @@ fn resolve_object(
         o["capability"] = json!(q);
         o["operations"] = json!(operations);
     }
-    o.as_object_mut().unwrap().remove("entry_pool");
     o.as_object_mut().unwrap().remove("_inputs");
     o.as_object_mut().unwrap().remove("_argument_values");
     if !destinations.is_empty() {
@@ -2420,20 +2349,15 @@ fn template_diagnostics(
     };
     // Continue after each unresolved leaf, so a single missing name cannot hide
     // other names in an array, map, or another applicable schema branch.
-    let entries: BTreeSet<_> = items(&template["spec"], "entries")
-        .into_iter()
-        .map(|(name, _)| name)
-        .collect();
-    let mut inspect = |scope: &Held, schema: &Value, value: &Value, path: &str, in_entry: bool| {
+    let mut inspect = |scope: &Held, schema: &Value, value: &Value, path: &str| {
         let unresolved = RefCell::new(vec![]);
         let refs = References {
             objects: references.objects,
             core,
             unresolved: Some(&unresolved),
-            template_entries: in_entry.then_some(&entries),
             collected: None,
         };
-        if let Err(f) = refs.schema(scope, schema, schema, value, None, true, 0) {
+        if let Err(f) = refs.schema(scope, schema, schema, value, true, 0) {
             report(path, f);
         }
         for f in unresolved.into_inner() {
@@ -2451,18 +2375,11 @@ fn template_diagnostics(
             ty["spec"].get("schema").unwrap_or(&unconstrained),
             &spec["config"],
             "",
-            false,
         );
     }
     for (input, declaration) in items(spec, "inputs") {
         if let Some(value) = declaration.get("default") {
-            inspect(
-                h,
-                &declaration["schema"],
-                value,
-                &format!("input {input}"),
-                false,
-            );
+            inspect(h, &declaration["schema"], value, &format!("input {input}"));
         }
     }
     for (local, applied) in items(spec, "requirements") {
@@ -2481,53 +2398,41 @@ fn template_diagnostics(
                         &declaration["schema"],
                         value,
                         &format!("requirements/{local}/arguments/{input}"),
-                        false,
                     );
                 }
             }
         }
     }
-    for (slot, family) in [("conduits", "Conduit"), ("entries", "Resource")] {
-        for (local, declaration) in items(spec, slot) {
-            for key in ["target", "machine", "runtime"] {
-                if let Some(value) = declaration.get(key) {
-                    let schema = json!({"$ref": format!("{core}#{}-reference.v1", if key == "target" { "target" } else if key == "machine" { "machine" } else { "resource" })});
-                    inspect(
-                        h,
-                        &schema,
-                        value,
-                        &format!("{slot}/{local}/{key}"),
-                        slot == "entries",
-                    );
-                }
-            }
-            match builder.template(&declaration["from"], family, h, false) {
-                Ok((child, ch, _)) => {
-                    for (input, definition) in items(&child["spec"], "inputs") {
-                        if let Some(value) = declaration["arguments"].get(&input) {
-                            inspect(
-                                &ch,
-                                &definition["schema"],
-                                value,
-                                &format!("{slot}/{local}/arguments/{input}"),
-                                slot == "entries",
-                            );
-                        }
+    let (slot, family) = ("conduits", "Conduit");
+    for (local, declaration) in items(spec, slot) {
+        if let Some(value) = declaration.get("target") {
+            let schema = json!({"$ref": format!("{core}#target-reference.v1")});
+            inspect(h, &schema, value, &format!("conduits/{local}/target"));
+        }
+        match builder.template(&declaration["from"], family, h, false) {
+            Ok((child, ch, _)) => {
+                for (input, definition) in items(&child["spec"], "inputs") {
+                    if let Some(value) = declaration["arguments"].get(&input) {
+                        inspect(
+                            &ch,
+                            &definition["schema"],
+                            value,
+                            &format!("{slot}/{local}/arguments/{input}"),
+                        );
                     }
                 }
-                Err(f) => missing_templates.push((
-                    format!("{slot}/{local}/from"),
-                    if f.rule == "TPL-102" && f.text.starts_with(&format!("no {family} template "))
-                    {
-                        fault(
-                            "OBJ-009",
-                            format!("unresolved reference {}", declaration["from"]),
-                        )
-                    } else {
-                        f
-                    },
-                )),
             }
+            Err(f) => missing_templates.push((
+                format!("{slot}/{local}/from"),
+                if f.rule == "TPL-102" && f.text.starts_with(&format!("no {family} template ")) {
+                    fault(
+                        "OBJ-009",
+                        format!("unresolved reference {}", declaration["from"]),
+                    )
+                } else {
+                    f
+                },
+            )),
         }
     }
     for (path, f) in missing_templates {
@@ -2602,15 +2507,8 @@ pub(crate) fn register(
         })
         .flatten();
     let denied_machine = if permitted && restricted.is_none() && pool_authority {
-        placement_references(
-            &t.state,
-            &project.documents,
-            project.manifest.as_ref(),
-            &snapshots,
-            context,
-        )
-        .into_iter()
-        .find_map(|reference| denied_machine(&t.state, reference, request).cloned())
+        placement_references(&project.documents)
+            .find_map(|reference| denied_machine(&t.state, reference, request).cloned())
     } else {
         None
     };
@@ -2732,80 +2630,42 @@ impl Builder<'_> {
                 spec[key] = value.clone();
             }
         }
-        if let Some((parent, slot, local)) = parent {
+        if let Some((parent, _, _)) = parent {
             let reference = if parent["id"].is_string() {
                 json!({"kind":parent["kind"],"id":parent["id"]})
             } else {
                 json!({"kind":parent["kind"],"name":parent["name"]})
             };
-            spec[if slot == "entries" {
-                "owner"
-            } else {
-                "consumer"
-            }] = reference.clone();
-            // Match instantiation's entry_pool: a declared Conduit of a Pool entry
-            // resolves {entry: name} in that entry's enclosing Pool.
-            if slot == "entries" {
-                spec["reservation_entry_pool"] = reference.clone();
-            } else if let Some(pool) = parent.get("reservation_entry_pool") {
-                spec["reservation_entry_pool"] = pool.clone();
-            } else if parent["nested"]["slot"] == "entries" {
-                // A replacement can start from an already registered Pool entry.
-                spec["reservation_entry_pool"] =
-                    json!({"kind":"Pool","id":parent["nested"]["parent"]});
-            }
-            spec["reservation_parent"] = reference;
-            spec["reservation_slot"] = json!(slot);
-            spec["reservation_name"] = json!(local);
+            spec["consumer"] = reference;
         }
         candidates.push((spec.clone(), place));
-        for (slot, family) in [("conduits", "Conduit"), ("entries", "Resource")] {
-            for (local, mut nested) in items(&spec, slot) {
-                if !nested.is_object() {
-                    continue;
-                }
-                nested["kind"] = json!(family);
-                self.reservation_candidates(
-                    &nested,
-                    &h,
-                    Some((&spec, slot, &local)),
-                    DocumentPlace {
-                        name: definition.name.clone(),
-                        pointer: format!("/{slot}/{}", crate::schemas::token(&local)),
-                    },
-                    candidates,
-                    depth + 1,
-                );
+        let (slot, family) = ("conduits", "Conduit");
+        for (local, mut nested) in items(&spec, slot) {
+            if !nested.is_object() {
+                continue;
             }
+            nested["kind"] = json!(family);
+            self.reservation_candidates(
+                &nested,
+                &h,
+                Some((&spec, slot, &local)),
+                DocumentPlace {
+                    name: definition.name.clone(),
+                    pointer: format!("/{slot}/{}", crate::schemas::token(&local)),
+                },
+                candidates,
+                depth + 1,
+            );
         }
     }
 }
 
-fn reservation_object<'a>(
-    objects: &'a [Value],
-    reference: &Value,
-    entry_pool: Option<&Value>,
-) -> Option<&'a Value> {
+fn reservation_object<'a>(objects: &'a [Value], reference: &Value) -> Option<&'a Value> {
     if reference.is_null() {
         return None;
     }
-    if let Some(entry) = reference.get("entry") {
-        let pool_reference = reference
-            .get("name")
-            .map(|name| json!({"kind":"Pool","name":name}));
-        let pool = reservation_object(objects, pool_reference.as_ref().or(entry_pool)?, None)?;
-        return objects.iter().find(|object| {
-            object["kind"] == "Resource"
-                && object["state"] != "retired"
-                && ((object["nested"]["slot"] == "entries"
-                    && object["nested"]["name"] == *entry
-                    && pool["id"].is_string()
-                    && object["nested"]["parent"] == pool["id"])
-                    || (object["reservation_slot"] == "entries"
-                        && object["reservation_name"] == *entry
-                        && reservation_object(objects, &object["reservation_parent"], None)
-                            .is_some_and(|parent| std::ptr::eq(parent, pool))))
-        });
+    if !crate::access::reference_fields(reference) {
+        return None;
     }
     objects.iter().find(|object| {
         object.get("spec").is_none()
@@ -2826,16 +2686,12 @@ fn reserved_conduit(object: &Value, objects: &[Value], context: &Context) -> boo
     if object["kind"] != "Conduit" {
         return false;
     }
-    if reservation_object(objects, &object["consumer"], None)
+    if reservation_object(objects, &object["consumer"])
         .is_some_and(|consumer| consumer["from"] == context.qualified("root"))
     {
         return false;
     }
-    let Some(target) = reservation_object(
-        objects,
-        &object["target"],
-        object.get("reservation_entry_pool"),
-    ) else {
+    let Some(target) = reservation_object(objects, &object["target"]) else {
         return false;
     };
     // Read the target's contract scope without publishing its other operations:
@@ -2911,20 +2767,15 @@ fn registration_restriction(
     };
     let mut candidates = vec![];
     if let Some((parent, name)) = replacement {
-        let slot = if parent["kind"] == "Pool" {
-            "entries"
-        } else {
-            "conduits"
-        };
+        if parent["kind"] == "Pool" {
+            return None;
+        }
+        let slot = "conduits";
         let mut document = parent[slot][name].clone();
         if !document.is_object() {
             return None;
         }
-        document["kind"] = json!(if slot == "entries" {
-            "Resource"
-        } else {
-            "Conduit"
-        });
+        document["kind"] = json!("Conduit");
         let held = serde_json::from_value(parent["held"].clone()).ok()?;
         b.reservation_candidates(
             &document,
@@ -2961,7 +2812,7 @@ fn registration_restriction(
     if !root_own
         && let Some((_, place)) = candidates.iter().find(|(object, _)| {
             object["kind"] == "Conduit"
-                && reservation_object(&objects, &object["consumer"], None)
+                && reservation_object(&objects, &object["consumer"])
                     .is_some_and(|consumer| consumer["from"] == context.qualified("root"))
         })
     {
@@ -3175,11 +3026,9 @@ fn diagnostic_documents(
                 *config = json!(conduit_loader::secret::WITHHELD_VALUE);
             }
         }
-        for (slot, family) in [("entries", "Resource"), ("conduits", "Conduit")] {
-            if let Some(members) = spec.get_mut(slot).and_then(Value::as_object_mut) {
-                for object in members.values_mut() {
-                    redact_arguments(object, family);
-                }
+        if let Some(members) = spec.get_mut("conduits").and_then(Value::as_object_mut) {
+            for object in members.values_mut() {
+                redact_arguments(object, "Conduit");
             }
         }
         if let Some(requirements) = spec.get_mut("requirements").and_then(Value::as_object_mut) {
@@ -3496,7 +3345,6 @@ pub(crate) fn prepare(
         objects: &all,
         core: &context.core_package,
         unresolved: None,
-        template_entries: None,
         collected: None,
     };
     for template in &b.templates {
@@ -3903,7 +3751,6 @@ pub(crate) fn prepare(
             "MCH-024",
             "OBJ-029",
             "POOL-001",
-            "POOL-002",
             "CON-002",
             "ACC-033",
             "REC-001",
@@ -3919,9 +3766,6 @@ pub(crate) fn prepare(
             "SCH-009",
             "MCH-002",
             "PKG-007",
-            "POOL-009",
-            "POOL-014",
-            "POOL-016",
             "PRV-006",
             "IFC-012",
             "IFC-014",
@@ -4028,7 +3872,6 @@ pub(crate) fn config_references(
         objects: all,
         core: &context.core_package,
         unresolved: None,
-        template_entries: None,
         collected: Some(&collected),
     };
     let published = publication_object(object, context)?;
@@ -4049,7 +3892,6 @@ pub(crate) fn config_references(
         &ty["spec"]["schema"],
         &ty["spec"]["schema"],
         &object["config"],
-        None,
         false,
         0,
     )
@@ -4069,11 +3911,10 @@ pub(crate) fn object_references(
         objects: all,
         core: &context.core_package,
         unresolved: None,
-        template_entries: None,
         collected: Some(&collected),
     };
     let inspect = |h: &Held, schema: &Value, value: &Value| -> Result<()> {
-        refs.schema(h, schema, schema, value, None, false, 0)
+        refs.schema(h, schema, schema, value, false, 0)
             .map(|_| ())
             .map_err(|f| f.text)
     };
@@ -4368,35 +4209,15 @@ fn keep_nested_inputs(
             serde_json::from_value(child["held"].clone()).map_err(|e| e.to_string())?;
         for (name, value) in items(child, "_argument_values") {
             let schema = &child["_inputs"][&name]["schema"];
-            match references.schema(
-                &child_held,
-                schema,
-                schema,
-                &value,
-                child.get("entry_pool"),
-                true,
-                0,
-            ) {
+            match references.schema(&child_held, schema, schema, &value, true, 0) {
                 Ok(value) => parent[slot][local]["arguments"][&name] = value,
                 Err(f) => b.diagnostics.push(b.object_diagnostic(child, f)),
             }
         }
-        if slot == "conduits"
-            && let Some(target) = child.get("target")
-            && let Ok(value) = references.resolve(target, None, child.get("entry_pool"), true)
+        if let Some(target) = child.get("target")
+            && let Ok(value) = references.resolve(target, None, true)
         {
             parent[slot][local]["target"] = value;
-        }
-        if slot == "entries"
-            && let Some(child) = resolved_child
-        {
-            for key in ["machine", "runtime"] {
-                if parent[slot][local].get(key).is_some()
-                    && let Some(value) = child.get(key)
-                {
-                    parent[slot][local][key] = value.clone();
-                }
-            }
         }
     }
     Ok(())
@@ -4411,18 +4232,10 @@ pub(crate) fn replacement(
     parent: &Value,
     name: &Value,
 ) -> Result<Value> {
-    let slot = if parent["kind"] == "Pool" {
-        "entries"
-    } else {
-        "conduits"
-    };
+    let slot = "conduits";
     let name = name.as_str().ok_or("replacement slot is not a name")?;
     let mut doc = parent[slot][name].clone();
-    doc["kind"] = json!(if slot == "entries" {
-        "Resource"
-    } else {
-        "Conduit"
-    });
+    doc["kind"] = json!("Conduit");
     let held: Held = serde_json::from_value(parent["held"].clone()).map_err(|e| e.to_string())?;
     let mut b = Builder {
         context,
@@ -4508,7 +4321,6 @@ pub(crate) fn replacement(
         objects: &all,
         core: &context.core_package,
         unresolved: None,
-        template_entries: None,
         collected: None,
     };
     keep_nested_inputs(&mut b, &mut resolved, &references)?;
@@ -4521,26 +4333,6 @@ pub(crate) fn replacement(
     for o in resolved.iter().filter(|o| o["kind"] == "Conduit") {
         if let Some((rule, message)) = check_conduit(o, &all, context)? {
             return Ok(json!({"rule":rule,"message":message}));
-        }
-    }
-    // LGN-002 / LIF-009: current Agents retain the replaced Resource's ID.
-    if slot == "entries"
-        && let Some(resource) = resolved.first()
-    {
-        let replaced = crate::access::id(&parent["slots"][slot][name]);
-        for agent in b.state.objects.iter().filter(|o| {
-            o["kind"] == "Agent"
-                && o["state"] != "retired"
-                && crate::login_resource::id(o).is_some_and(|id| id == replaced)
-        }) {
-            if let Some(failure) =
-                guard_login_fault(agent, resource, context).map_err(|failure| failure.text)?
-            {
-                let d = b.object_diagnostic(agent, failure);
-                return Ok(
-                    json!({"rule":d.rule,"message":d["message"]["text"],"diagnostics":[d.diagnostic]}),
-                );
-            }
         }
     }
     let mut matching_state = b.state.clone();
@@ -4607,14 +4399,12 @@ mod explanation_record_tests {
 mod value_replacement_tests;
 
 #[test]
-fn machine_entry_inputs_may_write_placement_without_a_default() {
-    let mut spec = json!({"entries":{"one":{}},"inputs":{"where":{"to":["/entries/one/machine"]}}});
-    assert!(check_destinations(&spec, "Pool").is_ok());
-    spec["inputs"]["where"]["default"] = json!("local");
-    let error = check_destinations(&spec, "Pool").unwrap_err();
-    assert_eq!(error.rule, "MCH-002");
-    assert_eq!(
-        error.text,
-        "Input where sets a default for /entries/one/machine. Remove the default; name the Machine in the entry or supply it through the Pool's argument."
-    );
+fn pool_inputs_may_only_write_config() {
+    for destination in ["/machine", "/entries/one/machine", "/conduits/one/target"] {
+        let spec = json!({"inputs":{"where":{"to":[destination],"default":"local"}}});
+        assert_eq!(
+            check_destinations(&spec, "Pool").unwrap_err().rule,
+            "TPL-112"
+        );
+    }
 }

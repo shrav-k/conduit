@@ -1712,8 +1712,10 @@ mod explanation_regressions {
         assert_eq!(ended["data"]["ruleId"], "PKG-026");
     }
     #[test]
-    fn replacement_rejection_preserves_retired_placement_fault_message() {
-        let (state, context) = started();
+    fn registration_preserves_retired_placement_fault_message() {
+        let (mut state, context) = started();
+        let local = |o: &&mut Value| o["kind"] == "Machine" && o["name"] == "local";
+        state.objects.iter_mut().find(local).unwrap()["state"] = json!("registered");
         let api = context.builtin.as_ref().unwrap().documents[0]["apiVersion"].clone();
         let core = &context.core_package;
         let result = call(
@@ -1724,8 +1726,9 @@ mod explanation_regressions {
                 {"apiVersion":api,"kind":"Type","metadata":{"name":"member.v1"},"spec":{"family":"Resource","machine":{"kinds":["computer"]}}},
                 {"apiVersion":api,"kind":"Resource","metadata":{"name":"member-template"},"spec":{"type":"#member.v1"}},
                 {"apiVersion":api,"kind":"Pool","metadata":{"name":"custom-template"},"spec":{
-                    "type":format!("{core}#pool.v1"),"entries":{"entry":{"from":"#member-template","machine":"local"}}}},
-                {"apiVersion":api,"kind":"Pool","metadata":{"name":"custom"},"from":"#custom-template"}
+                    "type":format!("{core}#pool.v1")}},
+                {"apiVersion":api,"kind":"Pool","metadata":{"name":"custom"},"from":"#custom-template"},
+                {"apiVersion":api,"kind":"Resource","metadata":{"name":"first"},"owner":"custom","from":"#member-template","machine":"local"}
             ]}),
             None,
         );
@@ -1736,16 +1739,18 @@ mod explanation_regressions {
             result.reply
         );
         let mut state = result.state;
-        for object in &mut state.objects {
-            if object["nested"]["slot"] == "entries" || object["name"] == "local" {
-                object["state"] = json!("retired");
-            }
-        }
+        assert!(
+            state
+                .objects
+                .iter()
+                .any(|o| o["name"] == "first" && o["state"] == "registered")
+        );
+        state.objects.iter_mut().find(local).unwrap()["state"] = json!("retired");
         let result = call(
             &state,
             &context,
-            "management.register-replacement.v1",
-            json!({"object":{"kind":"Pool","name":"custom"},"nested":"entry"}),
+            "management.register.v1",
+            json!({"documents":[{"apiVersion":api,"kind":"Resource","metadata":{"name":"second"},"owner":"custom","from":"member-template","machine":"local"}]}),
             None,
         );
         assert_eq!(
@@ -1756,7 +1761,7 @@ mod explanation_regressions {
             result.reply["structuredContent"]["diagnostics"][0]["ruleId"],
             "MCH-008"
         );
-        let message = "Machine local is retired. Name a live Machine.";
+        let message = "second: Machine local is retired. Name a live Machine.";
         assert_eq!(
             result.reply["structuredContent"]["diagnostics"][0]["message"]["text"],
             message
@@ -1773,6 +1778,8 @@ mod explanation_regressions {
             .find(|r| r["type"] == "request-ended")
             .unwrap();
         assert_eq!(ended["data"]["ruleId"], "MCH-008");
+        assert_eq!(state.objects, result.state.objects);
+        assert_eq!(state.invocations, result.state.invocations);
         assert!(result.external_intents.is_empty());
     }
 }

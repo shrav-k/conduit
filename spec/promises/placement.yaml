@@ -1,4 +1,4 @@
-# Placement clauses still owed: PLC-012 to V-14; PLC-013 and PLC-024 to V-13r.
+# PLC-012 covers placement and access.
 # Objects name Machines under MCH-001 to MCH-009.
 # Standing: draft specification; see spec/README.md for status and coverage.
 #
@@ -15,47 +15,3 @@
   observable: >-
     A request between them reports refused unless an open Conduit lists the operation, exactly
     as for objects on different nodes.
-
-- id: PLC-013
-  layer: language
-  level: must
-  when: >-
-    A Conduit is instantiated that applies `shared-host.v1`, and the `kubernetes.io/hostname`
-    labels fixed for its consumer's node and for its target's node are not equal, or
-    either is absent.
-  then: >-
-    The Conduit is not instantiated.
-  observable: >-
-    Resolving returns a diagnostic naming the Conduit, the requirement and the two nodes. A
-    Conduit one of whose ends has no placement, or is one for which no item that is run is
-    selected, is rejected under CON-006. It is decided once: a
-    node represents one machine, which its hostname names, and a placement never changes,
-    under MCH-005, so neither the opening of the Conduit nor a request through it is checked
-    again. The requirement is applied by the controller itself and is never sent to an
-    implementation.
-
-- id: PLC-024
-  layer: convention
-  level: must
-  when: >-
-    The machine provider reports a machine gone, other than the one that `local` represents.
-  then: >-
-    The controller declares the node that represents it lost, with the effect that MCH-007
-    states where the root Interface declares a node lost: the node and every object placed on
-    it are retired. The status of each, and the record of each retirement, state that the
-    machine provider reported the machine gone.
-  observable: >-
-    No actor asks for it, and no request is made. It takes effect at once and dispatches
-    nothing, as the root Interface's declaration does under MCH-007, so REV-012 does not hold
-    it back. The Conduits of which any of them is an end are closed under CON-008, and an
-    object whose shutdown is unknown is removed by a request to unregister it, under
-    LIF-017, as where the root Interface declares a node lost. Where no node represents the
-    machine, nothing is retired. A machine that the provider later reports again needs a new
-    enrollment and admission under MCH-017 and MCH-018 before a new node represents it: a
-    retired node is never brought back (LIF-006). A node made by the controller gets no
-    tombstone (LIF-040), so the new node may take its hostname again. A report of gone raises no
-    machine-removal question (ENR-012). A machine reported unreachable retires nothing, under
-    MCH-011. A report that the machine that `local` represents is gone retires nothing: the
-    controller runs on that machine, so no first-start object and no provider other than a
-    secret Resource is retired by a report. A further retirement of an object left on the node
-    dispatches no retire hook and asks for no run, under MCH-012.

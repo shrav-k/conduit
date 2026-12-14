@@ -7,9 +7,9 @@
 #   evidence-item.v1  PND-004, MCH-016 (all fields required; fingerprint is 6 to 8 characters)
 #   pending-action.v1 MCH-022 (enrollment subjects and root-only machine evidence)
 #   object.v1      OBJ-003 (a generated name is learned from the result), TPL-116 (the nested
-#                  objects are made with the object), LIF-009 (`nested` names the
-#                  declared Conduit or Pool entry that made a nested object, by the object that
-#                  holds it and its name, which `register-replacement.v1` takes)
+#                  objects are made with the object). `nested` names the
+#                  declared Conduit that made a nested object, by the object that
+#                  holds it and its name, which `register-replacement.v1` takes.
 #   diagnostic.v1  IFC-025 (a result that reports invalid or conflict carries an error
 #                  diagnostic whose `ruleId` is the ID of the promise that decided it), OBJ-008,
 #                  OBJ-023, PKG-006, LIF-020, SEC-003 (a diagnostic names the place by its JSON
@@ -45,9 +45,8 @@ metadata:
   name: object.v1
   description: >-
     How a result names an object, by its kind, its name and its ID. For an object made from a
-    declared Conduit or Pool entry, `nested` names that declaration: `object` is the ID of the
-    object that holds it, the consumer of a declared Conduit or the Pool of an entry, and `name`
-    is the name of the declared Conduit or of the entry.
+    declared Conduit, `nested` names that declaration. Its `object` is the ID of the
+    consumer and `name` is the name of the declared Conduit.
 spec:
   type: object
   properties:
@@ -984,8 +983,8 @@ metadata:
     and both ends of a Conduit keep kind, name and ID. owner, where applicable, is the owning Pool
     or Fleet at closing or retirement, also by kind, name and ID. by is the actor that closed or retired
     it where one exists; provenance retains the opening provenance of a Conduit that was opened. cause
-    names the closing or retiring invocation, the end tombstone that caused a closing, or the node
-    whose loss closed it under PLC-024. Controller-made objects get no tombstone. within is absent in
+    names the closing or retiring invocation or the end tombstone that caused a closing.
+    Controller-made objects get no tombstone. within is absent in
     this version, meaning the controller. Visibility and lift coverage use the kept IDs, while matching
     uses names. Every permitted viewer sees the full tombstone, including by and provenance; there
     are no hidden counts. Resource and Agent tombstones require owner of kind Pool and Fleet,

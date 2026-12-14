@@ -9,9 +9,7 @@
 #   interface-reference.v1, agent-reference.v1, pool-reference.v1, conduit-reference.v1
 #                            OBJ-006 (where the kind is fixed, the name alone may be written)
 #   machine-reference.v1     OBJ-006 (a Machine by name or by kind and name)
-#   resource-reference.v1    OBJ-006, POOL-014, POOL-005
-#   pool-entry-reference.v1  POOL-014 (`{kind: Pool, name: <pool>, entry: <entry>}`)
-#   entry-reference.v1       POOL-005 (`{entry: name}`)
+#   resource-reference.v1    OBJ-006
 #   actor-reference.v1       the definition of actor: an Interface or an Agent
 #   consumer-reference.v1    OBJ-013, CON-027 (an Interface, an Agent or a Resource)
 #   target-reference.v1      OBJ-013, CON-027 (an Interface, an Agent, a Resource, a Pool,
@@ -20,29 +18,21 @@
 #                            never a bare name or a literal), SEC-002, OBJ-021
 #   every one of them        OBJ-009, OBJ-021 (the resolved form)
 #
-# A reference that accepts a Resource also accepts the two forms that name the Resource of a
-# Pool's entry. A bare name is accepted only where one kind is accepted (OBJ-006), and never
+# A bare name is accepted only where one kind is accepted (OBJ-006), and never
 # by `secret-reference.v1`, which accepts one kind and no bare name: at a place it governs
 # a string is a literal, which SEC-001 rejects.
 #
-# The resolved form. Where a
-# value is a reference, the object stores `{kind: <Kind>, id: <ID>}` in its place when it
+# Where a value is a reference, the object stores `{kind: <Kind>, id: <ID>}` in its place when it
 # is made (OBJ-009, OBJ-021), with the kind and the ID of the object the reference resolved
 # to. Every schema below accepts that form as its last branch, with the kinds it accepts, so
 # the stored configuration still satisfies the schema of the type that TPL-114 checked it
 # against. Only the controller writes the form. An implementation receives it in its
 # `arguments`, in the filters it is sent and in the configuration that every request to
 # it carries (IFC-006), and `inspect.v1` shows it under `declared`.
-# A reference to the Resource of a Pool's entry, in either of its two forms, is stored as
-# `{kind: Resource, id: <ID>}`.
 #
 # Not expressed here, and checked by the controller: that the object exists (OBJ-008, OBJ-009),
-# that it is a template or an object as the place expects (OBJ-007), and that
-# `{entry: name}` is written inside an entry of a Pool template and names another entry of
-# the same Pool. Written anywhere else it is rejected (POOL-005). These schemas accept it
-# wherever a Resource is accepted, because an entry's argument is checked against the
-# schema of the Resource template's input. Nor do they express that a document or a request
-# never writes the resolved form: a submitted document that writes `{kind, id}` is rejected
+# and that it is a template or an object as the place expects (OBJ-007). A submitted document
+# that writes the resolved form `{kind, id}` is rejected
 # by the controller (OBJ-009), and a request that an actor makes on its own behalf names an
 # object by a reference and never by an ID, so one that holds the form reports invalid
 # (LIF-031). An onward request may hold it, because the controller handed it to the object that
@@ -56,52 +46,6 @@
 #
 # This file carries no change narrative; the reasons are in the records listed in spec/README.md, 'Where the reasons are'.
 
-apiVersion: github.com/shrav-k/conduit/v0
-kind: Schema
-metadata:
-  name: entry-reference.v1
-  description: >-
-    One entry's reference to another entry of the same Pool template. It resolves to the
-    Resource made from that entry. The controller stores `{kind: Resource, id}` in its
-    place, the resolved form, which only the controller writes.
-spec:
-  anyOf:
-    - type: object
-      properties:
-        entry: {$ref: github.com/shrav-k/conduit/core#name.v1}
-      required: [entry]
-      additionalProperties: false
-    - type: object
-      properties:
-        kind: {const: Resource}
-        id: {$ref: github.com/shrav-k/conduit/core#id.v1}
-      required: [kind, id]
-      additionalProperties: false
----
-apiVersion: github.com/shrav-k/conduit/v0
-kind: Schema
-metadata:
-  name: pool-entry-reference.v1
-  description: >-
-    A reference, from outside a Pool's template, to the Resource of one of that Pool's
-    entries. It resolves to the Resource of that entry that is not retired. The controller stores
-    `{kind: Resource, id}` in its place, the resolved form, which only the controller writes.
-spec:
-  anyOf:
-    - type: object
-      properties:
-        kind: {const: Pool}
-        name: {$ref: github.com/shrav-k/conduit/core#name.v1}
-        entry: {$ref: github.com/shrav-k/conduit/core#name.v1}
-      required: [kind, name, entry]
-      additionalProperties: false
-    - type: object
-      properties:
-        kind: {const: Resource}
-        id: {$ref: github.com/shrav-k/conduit/core#id.v1}
-      required: [kind, id]
-      additionalProperties: false
----
 apiVersion: github.com/shrav-k/conduit/v0
 kind: Schema
 metadata:
@@ -128,8 +72,6 @@ spec:
     - kind
     - name
     additionalProperties: false
-  - $ref: github.com/shrav-k/conduit/core#pool-entry-reference.v1
-  - $ref: github.com/shrav-k/conduit/core#entry-reference.v1
   - type: object
     properties:
       kind:
@@ -199,8 +141,7 @@ kind: Schema
 metadata:
   name: resource-reference.v1
   description: >-
-    A reference to a Resource. The name alone, the kind and the name, or one of the two forms
-    that name the Resource of a Pool's entry.
+    A reference to a Resource, written as the name alone or with its kind.
     The controller stores `{kind: Resource, id}` in its place, the resolved form, which
     only the controller writes.
 spec:
@@ -212,8 +153,6 @@ spec:
         name: {$ref: github.com/shrav-k/conduit/core#name.v1}
       required: [kind, name]
       additionalProperties: false
-    - $ref: github.com/shrav-k/conduit/core#pool-entry-reference.v1
-    - $ref: github.com/shrav-k/conduit/core#entry-reference.v1
     - type: object
       properties:
         kind: {const: Resource}
@@ -305,8 +244,6 @@ spec:
         name: {$ref: github.com/shrav-k/conduit/core#name.v1}
       required: [kind, name]
       additionalProperties: false
-    - $ref: github.com/shrav-k/conduit/core#pool-entry-reference.v1
-    - $ref: github.com/shrav-k/conduit/core#entry-reference.v1
     - type: object
       properties:
         kind: {enum: [Interface, Agent, Resource]}
@@ -340,8 +277,6 @@ spec:
     - kind
     - name
     additionalProperties: false
-  - $ref: github.com/shrav-k/conduit/core#pool-entry-reference.v1
-  - $ref: github.com/shrav-k/conduit/core#entry-reference.v1
   - type: object
     properties:
       kind:
@@ -365,8 +300,7 @@ metadata:
   name: secret-reference.v1
   description: >-
     A secret reference: a reference to a secret Resource, a Resource whose type offers
-    `secret.v1`, written with its kind or as one of the two forms that name the
-    Resource of a Pool's entry, and never as a bare name. A place that this schema governs
+    `secret.v1`, written with its kind and never as a bare name. A place that this schema governs
     holds the reference and never the secret itself. The controller stores
     `{kind: Resource, id}` in its place, the resolved form, which only the controller writes.
 spec:
@@ -377,8 +311,6 @@ spec:
         name: {$ref: github.com/shrav-k/conduit/core#name.v1}
       required: [kind, name]
       additionalProperties: false
-    - $ref: github.com/shrav-k/conduit/core#pool-entry-reference.v1
-    - $ref: github.com/shrav-k/conduit/core#entry-reference.v1
     - type: object
       properties:
         kind: {const: Resource}

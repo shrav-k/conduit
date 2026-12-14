@@ -10,7 +10,7 @@
     "TPL-104",
     "TPL-113"
   ],
-  "title": "System values reach nested configuration and keep their source",
+  "title": "System values reach an owned Resource and keep their sources",
   "profile": "first-build",
   "initial": {
     "recipe": "empty"
@@ -257,29 +257,7 @@
                   "name": "team-t"
                 },
                 "spec": {
-                  "type": "github.com/shrav-k/conduit/core#pool.v1",
-                  "inputs": {
-                    "account": {
-                      "schema": {
-                        "type": "string"
-                      },
-                      "to": [
-                        "/entries/worker/arguments/account"
-                      ]
-                    }
-                  },
-                  "entries": {
-                    "worker": {
-                      "from": "#worker-t",
-                      "values": {
-                        "home": {
-                          "kind": "Resource",
-                          "name": "home"
-                        }
-                      },
-                      "machine": "local"
-                    }
-                  }
+                  "type": "github.com/shrav-k/conduit/core#pool.v1"
                 }
               },
               {
@@ -288,13 +266,27 @@
                 "metadata": {
                   "name": "team"
                 },
-                "from": "#team-t",
+                "from": "#team-t"
+              },
+              {
+                "apiVersion": "github.com/shrav-k/conduit/v0",
+                "kind": "Resource",
+                "metadata": {
+                  "name": "worker"
+                },
+                "owner": "team",
+                "from": "#worker-t",
                 "values": {
+                  "home": {
+                    "kind": "Resource",
+                    "name": "home"
+                  },
                   "account": {
                     "kind": "Resource",
                     "name": "acct"
                   }
-                }
+                },
+                "machine": "local"
               }
             ],
             "manifest": {
@@ -603,29 +595,12 @@
           "isError": false,
           "structuredContent": {
             "declared": {
-              "entries": {
-                "worker": {
-                  "arguments": {
-                    "account": "synthetic-installation-label",
-                    "home": "/example/install-value-directory"
-                  }
-                }
-              }
-            },
-            "values": {
-              "/entries/worker/arguments/account": {
-                "kind": "Resource",
-                "id": "$acct"
-              },
-              "/entries/worker/arguments/home": {
-                "kind": "Resource",
-                "id": "$home"
-              }
+              "config": {}
             }
           }
         },
         "absent": [
-          "/reply/structuredContent/declared/entries/worker/values"
+          "/reply/structuredContent/values"
         ]
       }
     },
@@ -702,7 +677,7 @@
           "arguments": {
             "object": {
               "kind": "Resource",
-              "name": "worker-t-00100"
+              "name": "worker"
             }
           }
         }

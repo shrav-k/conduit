@@ -964,11 +964,7 @@ fn named_reference(operation: &Value, arguments: &Value, c: &Context) -> Option<
         .or_else(|| reference["name"].as_str())
         .or_else(|| reference["metadata"]["name"].as_str())
         .or_else(|| reference["id"].as_str())?;
-    let mut label = format!("{kind}/{name}");
-    if let Some(entry) = reference["entry"].as_str() {
-        label.push_str(&format!(" (entry {entry})"));
-    }
-    Some(label)
+    Some(format!("{kind}/{name}"))
 }
 /// The call for a request's or a hook's dispatch. IFC-045: it declares URL elicitation only toward
 /// an object whose Type states signIn, whatever its account holds.

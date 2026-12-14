@@ -6,7 +6,7 @@ use crate::{
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 
 #[derive(Clone, Debug, Deserialize)]
 #[serde(tag = "kind", rename_all = "kebab-case", deny_unknown_fields)]
@@ -171,29 +171,21 @@ pub(crate) fn preflight(
         return Ok(Some(("conflict", "CON-031")));
     }
     if op == c.qualified("register-replacement.v1") {
-        let slot = if o["kind"] == "Pool" {
-            "entries"
-        } else {
-            "conduits"
-        };
         let n = route["arguments"]["nested"].as_str().unwrap_or("");
-        if o["first_start"] == true || o.get("spec").is_some() || o[slot].get(n).is_none() {
+        if o["kind"] == "Pool"
+            || o["first_start"] == true
+            || o.get("spec").is_some()
+            || o["conduits"].get(n).is_none()
+        {
             return Ok(Some(("invalid", "LIF-009")));
         }
         if s.objects.iter().any(|v| {
             v["nested"]["parent"] == o["id"]
-                && v["nested"]["slot"] == slot
+                && v["nested"]["slot"] == "conduits"
                 && v["nested"]["name"] == n
                 && v["state"] != "retired"
         }) {
-            return Ok(Some((
-                "conflict",
-                if slot == "entries" {
-                    "POOL-003"
-                } else {
-                    "LIF-029"
-                },
-            )));
+            return Ok(Some(("conflict", "LIF-029")));
         }
     }
     if retire || op == c.qualified("unregister.v1") {
@@ -426,14 +418,10 @@ pub(crate) fn report_sign_in_undone(
 }
 
 fn setup_outputs(state: &State, object: &Value) -> Value {
-    fn children<'a>(
-        state: &'a State,
-        parent: &'a Value,
-        slot: &'static str,
-    ) -> impl Iterator<Item = &'a Value> {
+    fn children<'a>(state: &'a State, parent: &'a Value) -> impl Iterator<Item = &'a Value> {
         state.objects.iter().filter(move |child| {
             child["nested"]["parent"] == *parent
-                && child["nested"]["slot"] == slot
+                && child["nested"]["slot"] == "conduits"
                 && child["state"] != "retired"
         })
     }
@@ -452,17 +440,7 @@ fn setup_outputs(state: &State, object: &Value) -> Value {
         })
     }
 
-    let mut objects = Vec::new();
-    if let Some(parent) = access::object(state, object) {
-        if parent["kind"] == "Pool" {
-            for entry in children(state, object, "entries") {
-                objects.push(item(entry));
-                objects.extend(children(state, &entry["id"], "conduits").map(item));
-            }
-        } else {
-            objects.extend(children(state, object, "conduits").map(item));
-        }
-    }
+    let objects: Vec<_> = children(state, object).map(item).collect();
     json!({"objects": objects})
 }
 
@@ -585,69 +563,15 @@ fn request_for(
     }
     Ok(refused)
 }
-// POOL-006 / POOL-013: references are frozen Resource IDs, including those
-// introduced by the Resource template's configuration or declared Conduits.
-fn entry_dependencies(s: &State, o: &Value, name: &str, declaration: &Value) -> BTreeSet<String> {
-    fn collect(v: &Value, ids: &BTreeMap<String, String>, out: &mut BTreeSet<String>) {
-        match v {
-            Value::Object(m) => {
-                if v["kind"] == "Resource"
-                    && let Some(name) = v["id"].as_str().and_then(|id| ids.get(id))
-                {
-                    out.insert(name.clone());
-                }
-                for value in m.values() {
-                    collect(value, ids, out);
-                }
-            }
-            Value::Array(values) => {
-                for value in values {
-                    collect(value, ids, out);
-                }
-            }
-            _ => {}
-        }
-    }
-    let ids = o["slots"]["entries"]
+fn declarations(o: &Value) -> Vec<(String, Value)> {
+    let mut parts: Vec<_> = o["conduits"]
         .as_object()
         .into_iter()
         .flatten()
-        .filter_map(|(name, r)| r["id"].as_str().map(|id| (id.into(), name.clone())))
+        .map(|(name, declaration)| (name.clone(), declaration.clone()))
         .collect();
-    let mut out = BTreeSet::new();
-    collect(declaration, &ids, &mut out);
-    if let Some(child) = s.objects.iter().find(|ch| {
-        ch["nested"]["parent"] == o["id"]
-            && ch["nested"]["name"] == name
-            && ch["nested"]["slot"] == "entries"
-            && ch["state"] != "retired"
-    }) {
-        for key in ["config", "conduits", "requirements", "machine", "runtime"] {
-            collect(&child[key], &ids, &mut out);
-        }
-    }
-    out
-}
-fn declarations(s: &State, o: &Value, slot: &str) -> Result<Vec<(String, Value)>> {
-    let mut remaining: BTreeMap<_, _> = o[slot]
-        .as_object()
-        .into_iter()
-        .flatten()
-        .map(|(n, d)| (n.clone(), d.clone()))
-        .collect();
-    let mut ordered = vec![];
-    let mut done = BTreeSet::new();
-    while !remaining.is_empty() {
-        let name = remaining
-            .iter()
-            .find(|(n, d)| slot != "entries" || entry_dependencies(s, o, n, d).is_subset(&done))
-            .map(|(n, _)| n.clone())
-            .ok_or("POOL-011: cyclic entry dependencies")?;
-        done.insert(name.clone());
-        let declaration = remaining.remove(&name).unwrap();
-        ordered.push((name, declaration));
-    }
-    Ok(ordered)
+    parts.sort_by(|a, b| a.0.cmp(&b.0));
+    parts
 }
 fn advance(t: &mut Transition, a: &mut Allocation<'_>, c: &Context, i: usize) -> Result<()> {
     let v = t.state.invocations[i].clone();
@@ -685,13 +609,8 @@ fn advance(t: &mut Transition, a: &mut Allocation<'_>, c: &Context, i: usize) ->
             .into_iter()
             .flat_map(|m| m.values())
             .any(|x| x["item"].get("command").is_some() || x["item"].get("package").is_some());
-        let slot = if o["kind"] == "Pool" {
-            "entries"
-        } else {
-            "conduits"
-        };
         let declarations_left = phase == "declarations"
-            && declarations(&t.state, &o, slot)?
+            && declarations(&o)
                 .iter()
                 .skip(v["setup"]["cursor"].as_u64().unwrap_or(0) as usize)
                 .any(|(_, d)| d["optional"] != true);
@@ -725,12 +644,7 @@ fn advance(t: &mut Transition, a: &mut Allocation<'_>, c: &Context, i: usize) ->
         return settle(t, a, c, i);
     }
     if v["setup"]["phase"] == "declarations" {
-        let slot = if o["kind"] == "Pool" {
-            "entries"
-        } else {
-            "conduits"
-        };
-        let declarations = declarations(&t.state, &o, slot)?;
+        let declarations = declarations(&o);
         let cursor = v["setup"]["cursor"].as_u64().unwrap() as usize;
         for (n, (name, d)) in declarations.into_iter().enumerate().skip(cursor) {
             let child = t
@@ -739,7 +653,7 @@ fn advance(t: &mut Transition, a: &mut Allocation<'_>, c: &Context, i: usize) ->
                 .iter()
                 .find(|ch| {
                     ch["nested"]["parent"] == o["id"]
-                        && ch["nested"]["slot"] == slot
+                        && ch["nested"]["slot"] == "conduits"
                         && ch["nested"]["name"] == name
                         && ch["state"] != "retired"
                 })
@@ -749,50 +663,19 @@ fn advance(t: &mut Transition, a: &mut Allocation<'_>, c: &Context, i: usize) ->
             let mut part_diagnostics = Value::Null;
             let mut outcome = "conflict".to_owned();
             let mut id = Value::Null;
-            let mut waiting_for = Vec::new();
-            if slot == "entries" {
-                let parts = t.state.invocations[i]["setup"]["parts"].as_array().unwrap();
-                waiting_for.extend(
-                    entry_dependencies(&t.state, &o, &name, &d)
-                        .into_iter()
-                        .filter(|dependency| {
-                            !parts
-                                .iter()
-                                .any(|p| p["name"] == *dependency && p["outcome"] == "succeeded")
-                        }),
-                );
-            }
-            if !waiting_for.is_empty() {
-                outcome = "unavailable".into();
-                let entries = waiting_for.join(", ");
-                part_diagnostics = json!([{
-                    "ruleId":"POOL-013","level":"error",
-                    "message":{"text":format!("Setup part {name} was held back pending successful setup of {entries}.")}
-                }]);
-            } else if let Some(child) = child {
+            if let Some(child) = child {
                 if child["state"] == "ready" {
                     outcome = "succeeded".into();
                 } else {
-                    let (target, op, args) = if slot == "conduits" {
-                        let target = t
-                            .state
-                            .objects
-                            .iter()
-                            .find(|o| o["from"] == c.qualified("access"))
-                            .ok_or("access absent")?["id"]
-                            .clone();
-                        (
-                            target,
-                            c.qualified("open.v1"),
-                            json!({"conduit":child["name"]}),
-                        )
-                    } else {
-                        (
-                            access::id(&child["owner"]).clone(),
-                            c.qualified("set-up.v1"),
-                            json!({"object":{"kind":"Resource","name":child["name"]}}),
-                        )
-                    };
+                    let target = t
+                        .state
+                        .objects
+                        .iter()
+                        .find(|o| o["from"] == c.qualified("access"))
+                        .ok_or("access absent")?["id"]
+                        .clone();
+                    let op = c.qualified("open.v1");
+                    let args = json!({"conduit":child["name"]});
                     if let Some(request) = request_for(t, &v, &target, &op, args.clone(), c)? {
                         requests::invoke_part(t, a, &request, None, c, Some(&v))?;
                         id = t
@@ -855,20 +738,18 @@ fn advance(t: &mut Transition, a: &mut Allocation<'_>, c: &Context, i: usize) ->
                 .as_array_mut()
                 .and_then(|v| v.last_mut())
             {
-                last["object"] = o["slots"][slot][&name].clone();
+                last["object"] = o["slots"]["conduits"][&name].clone();
                 if part_diagnostics.is_array() {
                     last["diagnostics"] = part_diagnostics;
                 } else if outcome == "conflict" {
-                    last["diagnostics"] = json!([{"ruleId":"CON-004","level":"error","message":{"text":format!("The nested object {} is missing or retired.",o["slots"][slot][&name]["id"])}}]);
+                    last["diagnostics"] = json!([{"ruleId":"CON-004","level":"error","message":{"text":format!("The nested object {} is missing or retired.",o["slots"]["conduits"][&name]["id"])}}]);
                 }
             }
 
             cite(
                 t,
                 "setup-declaration",
-                &[
-                    "CON-004", "ACC-005", "ACC-006", "LIF-008", "POOL-013", "POOL-015",
-                ],
+                &["CON-004", "ACC-005", "ACC-006", "LIF-008"],
                 &o["id"],
             );
             if outcome != "succeeded" && !optional {
@@ -2091,6 +1972,7 @@ mod explanation_tests {
         explain::tests::{assert_cause, evidence, fixture, transition},
         step,
     };
+    use std::collections::BTreeMap;
 
     fn setup_fixture(phase: &str) -> (State, Context) {
         let (mut state, c) = fixture();
@@ -2255,9 +2137,15 @@ mod explanation_tests {
             .find(|o| o["id"] == "agent-management")
             .unwrap();
         path["capability"] = json!(c.qualified("capability.v1"));
-        state.objects[5]["name"] = json!("resolved-pool");
-        state.objects[5]["entries"] = json!({"missing":{}});
-        state.objects[1]["config"]["pool"] = json!({"kind":"Pool","id":"owners"});
+        let holder = state
+            .objects
+            .iter_mut()
+            .find(|o| o["id"] == "other")
+            .unwrap();
+        holder["name"] = json!("resolved-interface");
+        holder["state"] = json!("registered");
+        holder["conduits"] = json!({"missing":{}});
+        state.objects[1]["config"]["holder"] = json!({"kind":"Interface","id":"other"});
         state.invocations.push(json!({
             "id":"serving-hook","state":"in-progress","target":"agent",
             "caller":"root","hook":true
@@ -2273,7 +2161,7 @@ mod explanation_tests {
                         client: None,
                     },
                     tool: "management.set-up.v1".into(),
-                    arguments: json!({"object":state.objects[1]["config"]["pool"]}),
+                    arguments: json!({"object":state.objects[1]["config"]["holder"]}),
                     serving: Some("serving-hook".into()),
                     readable: true,
                     authority_readable: true,
@@ -2290,9 +2178,9 @@ mod explanation_tests {
         assert_cause(
             &ended.reply,
             "OPS-022",
-            "test.core#set-up.v1 for Pool/owners via tool management.set-up.v1 ended failed under OPS-022: Required part missing ended conflict.",
+            "test.core#set-up.v1 for Interface/other via tool management.set-up.v1 ended failed under OPS-022: Required part missing ended conflict.",
         );
-        assert!(!ended.reply.to_string().contains("resolved-pool"));
+        assert!(!ended.reply.to_string().contains("resolved-interface"));
     }
 
     #[test]
@@ -2319,19 +2207,25 @@ mod explanation_tests {
     }
 
     #[test]
-    fn held_back_pool_part_names_only_its_unmet_dependencies() {
+    fn optional_declared_conduit_failure_keeps_the_other_parts() {
         let (mut state, c) = setup_fixture("declarations");
-        let pool = &mut state.objects[5];
-        pool["entries"] = json!({
-            "base-a":{"optional":true},
-            "base-b":{"optional":true},
-            "dependent":{"references":[{"kind":"Resource","id":"a"},{"kind":"Resource","id":"b"}]}
-        });
-        pool["slots"]["entries"] = json!({"base-a":{"id":"a"},"base-b":{"id":"b"}});
-        state.objects.push(json!({
-            "kind":"Resource","id":"a","name":"base-a","state":"ready",
-            "nested":{"parent":"owners","slot":"entries","name":"base-a"}
-        }));
+        state.invocations[0]["object"] = json!("other");
+        let holder = state
+            .objects
+            .iter_mut()
+            .find(|o| o["id"] == "other")
+            .unwrap();
+        holder["conduits"] =
+            json!({"base":{},"missing":{"optional":true},"spare":{"optional":true}});
+        holder["slots"]["conduits"] =
+            json!({"base":{"id":"a"},"missing":{"id":"b"},"spare":{"id":"c"}});
+        for (id, name, status) in [("a", "base", "ready"), ("c", "spare", "registered")] {
+            state
+                .objects
+                .push(json!({"kind":"Conduit","id":id,"name":name,"state":status,
+                "revision":"original","nested":{"parent":"other","slot":"conduits","name":name}}));
+        }
+        state.objects.retain(|o| o["id"] != "root-access");
         let mut t = transition(state);
         let evidence = evidence();
         let mut a = Allocation {
@@ -2342,32 +2236,88 @@ mod explanation_tests {
         let parts = &t.state.invocations[0]["setup"]["parts"];
         assert_eq!(parts[0]["outcome"], "succeeded");
         assert_eq!(parts[1]["diagnostics"][0]["ruleId"], "CON-004");
-        assert_eq!(parts[2]["outcome"], "unavailable");
+        assert_eq!(parts[2]["name"], "spare");
+        assert_eq!(parts[2]["outcome"], "refused");
         assert_eq!(
-            parts[2]["diagnostics"],
-            json!([{
-                "ruleId":"POOL-013","level":"error",
-                "message":{"text":"Setup part dependent was held back pending successful setup of base-b."}
-            }])
+            *parts,
+            access::object(&t.state, &json!("other")).unwrap()["status"]["setup"]["parts"]
         );
-        assert_eq!(*parts, t.state.objects[5]["status"]["setup"]["parts"]);
+        assert_eq!(t.state.invocations[0]["state"], "succeeded");
+        let objects = &t.state.invocations[0]["retained"]["outputs"]["objects"];
+        assert_eq!(
+            *objects,
+            json!([
+                {"kind":"Conduit","id":"a","name":"base","state":"ready","revision":"original","nested":{"object":"other","name":"base"}},
+                {"kind":"Conduit","id":"c","name":"spare","state":"registered","revision":"original","nested":{"object":"other","name":"spare"}}
+            ])
+        );
         assert!(t.reply["structuredContent"].get("parts").is_none());
     }
 
     #[test]
-    fn pool_setup_names_each_entry_and_its_declared_conduits() {
+    fn pending_declared_open_resumes_once_or_ends_unknown_on_restart() {
+        let (mut state, c) = setup_fixture("entry");
+        let holder = state
+            .objects
+            .iter_mut()
+            .find(|o| o["id"] == "other")
+            .unwrap();
+        holder["conduits"] = json!({"channel":{}});
+        holder["state"] = json!("registered");
+        state.invocations[0]["object"] = json!("other");
+        state.invocations[0]["setup"]["cursor"] = json!(1);
+        state.invocations[0]["setup"]["waiting"] =
+            json!({"id":"opening","name":"channel","optional":false});
+        state.invocations.push(json!({"id":"opening","state":"in-progress","target":"access",
+            "object":"channel-id","attempt":1,"setup_parent":"setup","caller":"root","sender":"root","operation":c.qualified("open.v1")}));
+        state.objects.push(
+            json!({"id":"channel-id","kind":"Conduit","name":"channel","revision":"first",
+            "state":"registered","nested":{"parent":"other","slot":"conduits","name":"channel"}}),
+        );
+        let saved = serde_json::to_vec(&state).unwrap();
+        let mut t = transition(serde_json::from_slice(&saved).unwrap());
+        let proof = evidence();
+        let mut allocation = Allocation {
+            evidence: &proof,
+            cursor: 0,
+        };
+        t.state.invocations[1]["state"] = json!("succeeded");
+        t.state.objects.last_mut().unwrap()["state"] = json!("ready");
+        child_ended(&mut t, &mut allocation, &c, 1).unwrap();
+        child_ended(&mut t, &mut allocation, &c, 1).unwrap();
+        let setup = &t.state.invocations[0];
+        assert_eq!(setup["state"], "succeeded");
+        assert_eq!(setup["setup"]["parts"].as_array().unwrap().len(), 1);
+        assert_eq!(setup["setup"]["parts"][0]["name"], "channel");
+        assert_eq!(t.state.invocations.len(), 2);
+        assert!(t.external_intents.is_empty());
+        let mut interrupted = transition(serde_json::from_slice(&saved).unwrap());
+        for _ in 0..2 {
+            crate::requests::recover(&mut interrupted, &proof, &c).unwrap();
+            assert_eq!(interrupted.state.invocations.len(), 2);
+            assert!(
+                interrupted
+                    .state
+                    .invocations
+                    .iter()
+                    .all(|v| v["state"] == "unknown")
+            );
+            assert_eq!(
+                access::object(&interrupted.state, &json!("channel-id")).unwrap()["state"],
+                "registered"
+            );
+            assert!(interrupted.external_intents.is_empty());
+        }
+    }
+
+    #[test]
+    fn pool_setup_leaves_owned_resources_and_their_conduits_alone() {
         let (mut state, c) = setup_fixture("declarations");
-        let pool = &mut state.objects[5];
-        pool["entries"] = json!({"base":{},"spare":{"optional":true}});
-        pool["slots"]["entries"] = json!({
-            "base":{"kind":"Resource","id":"base-resource"},
-            "spare":{"kind":"Resource","id":"spare-resource"},
-        });
         state.objects.extend([
             json!({
                 "kind":"Resource","id":"base-resource","name":"base-resource",
                 "state":"ready","revision":"base-revision",
-                "nested":{"parent":"owners","slot":"entries","name":"base"},
+                "owner":{"kind":"Pool","id":"owners"},
                 "conduits":{"link":{}},
                 "slots":{"conduits":{"link":{"kind":"Conduit","id":"base-link"}}},
             }),
@@ -2379,7 +2329,6 @@ mod explanation_tests {
             json!({
                 "kind":"Resource","id":"spare-resource","name":"spare-resource",
                 "state":"registered","revision":"spare-revision","owner":{"kind":"Pool","id":"owners"},
-                "nested":{"parent":"owners","slot":"entries","name":"spare"},
             }),
         ]);
         let mut t = transition(state);
@@ -2392,22 +2341,13 @@ mod explanation_tests {
 
         let setup = &t.state.invocations[0];
         assert_eq!(setup["state"], "succeeded");
-        assert_eq!(setup["setup"]["parts"][1]["name"], "spare");
-        assert_eq!(setup["setup"]["parts"][1]["outcome"], "refused");
+        assert_eq!(setup["setup"]["parts"], json!([]));
+        assert_eq!(setup["retained"]["outputs"]["objects"], json!([]));
         assert_eq!(
-            setup["retained"]["outputs"]["objects"],
-            json!([
-                {"kind":"Resource","id":"base-resource","name":"base-resource",
-                 "state":"ready","revision":"base-revision",
-                 "nested":{"object":"owners","name":"base"}},
-                {"kind":"Conduit","id":"base-link","name":"base-link",
-                 "state":"ready","revision":"link-revision",
-                 "nested":{"object":"base-resource","name":"link"}},
-                {"kind":"Resource","id":"spare-resource","name":"spare-resource",
-                 "state":"registered","revision":"spare-revision",
-                 "nested":{"object":"owners","name":"spare"}},
-            ])
+            access::object(&t.state, &json!("spare-resource")).unwrap()["state"],
+            "registered"
         );
+        assert!(t.external_intents.is_empty());
     }
 
     #[test]

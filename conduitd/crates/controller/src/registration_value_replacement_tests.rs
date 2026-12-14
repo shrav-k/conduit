@@ -40,34 +40,34 @@ fn object<'a>(state: &'a State, name: &str) -> &'a Value {
 }
 
 fn call(state: &State, c: &Context, serial: usize, tool: &str, args: Value) -> Transition {
-    crate::step(
-        state,
-        serde_json::from_value(json!({
-            "kind":"invoke",
-            "request":{
-                "identity":{"kind":"object","id":"00000000-0000-4000-8000-000000000005"},
-                "tool":tool,"arguments":args
-            },
-            "evidence":{
-                "time":"2026-11-23T12:00:00Z",
-                "ids":(1..100).map(|i| format!("00000000-0000-4000-b297-{serial:06}{i:06}")).collect::<Vec<_>>(),
-                "revisions":vec!["replacement-revision";40],
-                "suffixes":(0..10).map(|i| format!("{serial:03}{i:02}")).collect::<Vec<_>>()
-            }
-        }))
-        .unwrap(),
-        c,
-    )
+    crate::step(state, invocation(serial, tool, args), c).unwrap()
+}
+
+fn invocation(serial: usize, tool: &str, args: Value) -> crate::Input {
+    serde_json::from_value(json!({
+        "kind":"invoke",
+        "request":{
+            "identity":{"kind":"object","id":"00000000-0000-4000-8000-000000000005"},
+            "tool":tool,"arguments":args
+        },
+        "evidence":{
+            "time":"2026-11-23T12:00:00Z",
+            "ids":(1..100).map(|i| format!("00000000-0000-4000-b297-{serial:06}{i:06}")).collect::<Vec<_>>(),
+            "revisions":vec!["replacement-revision";40],
+            "suffixes":(0..10).map(|i| format!("{serial:03}{i:02}")).collect::<Vec<_>>()
+        }
+    }))
     .unwrap()
 }
 
-fn retire_nested(state: &mut State, holder: &str, slot: &str) {
+fn remove_closed_conduit(state: &mut State, holder: &str, slot: &str) {
     let id = object(state, holder)["id"].clone();
-    for o in &mut state.objects {
-        if o["nested"]["parent"] == id && o["nested"]["name"] == slot {
-            o["state"] = json!("retired");
-        }
-    }
+    // A closed Conduit is removed at once (CON-008).
+    let before = state.objects.len();
+    state.objects.retain(|o| {
+        !(o["nested"]["parent"] == id && o["nested"]["name"] == slot && o["kind"] == "Conduit")
+    });
+    assert_eq!(state.objects.len() + 1, before);
 }
 
 fn replace(state: &State, c: &Context, serial: usize, holder: &str, slot: &str) -> Transition {
@@ -117,11 +117,12 @@ fn assert_holder_kept(before: &State, after: &State, name: &str) {
 }
 
 fn assert_refusal(before: &State, t: &Transition, rule: &str) {
+    assert_rejection(before, t, "invalid", rule);
+}
+
+fn assert_rejection(before: &State, t: &Transition, reason: &str, rule: &str) {
     assert_eq!(t.reply["isError"], true);
-    assert_eq!(
-        t.reply["_meta"]["io.github.shrav-k.conduit/reason"],
-        "invalid"
-    );
+    assert_eq!(t.reply["_meta"]["io.github.shrav-k.conduit/reason"], reason);
     let diagnostics = t.reply["structuredContent"]["diagnostics"]
         .as_array()
         .unwrap();
@@ -147,41 +148,150 @@ fn assert_refusal(before: &State, t: &Transition, rule: &str) {
     }
 }
 
-#[test]
-fn value_replacement_machine_constraint() {
-    let (mut state, c) = fixture(|_, _| {});
-    retire_nested(&mut state, "team", "worker");
-    // Core fixture: public controls do not store a new held placement on this base.
-    let mut other_machine = object(&state, "local").clone();
-    other_machine["id"] = json!("00000000-0000-4000-a297-999999999999");
-    other_machine["name"] = json!("other-machine");
-    other_machine["metadata"]["name"] = json!("other-machine");
-    state.objects.push(other_machine.clone());
-    let parent = state
-        .objects
+fn document<'a>(docs: &'a mut [Value], kind: &str, name: &str) -> &'a mut Value {
+    let mut found = docs
         .iter_mut()
-        .find(|o| o["name"] == "team")
+        .filter(|d| d["kind"] == kind && d["metadata"]["name"] == name);
+    let doc = found.next().unwrap();
+    assert!(found.next().is_none());
+    doc
+}
+
+fn worker(state: &State, name: &str) -> Value {
+    let mut case: Value = serde_json::from_str(RESOLVED).unwrap();
+    let docs = case["steps"][1]["input"]["request"]["arguments"]["documents"]
+        .as_array_mut()
         .unwrap();
-    parent["entries"]["worker"]["machine"] = json!({"kind":"Machine","id":other_machine["id"]});
-    let t = replace(&state, &c, 1, "team", "worker");
-    assert_refusal(&state, &t, "OBJ-009");
+    let mut worker = document(docs, "Resource", "worker").clone();
+    worker["metadata"]["name"] = json!(name);
     assert_eq!(
-        t.reply["structuredContent"]["diagnostics"],
-        json!([{
-            "ruleId":"OBJ-009","level":"error",
-            "message":{"text":"team-t: /spec/entries/worker/values/home names {kind: Resource, name: home}: the value Resource is tied to Machine local; the object is placed on Machine other-machine; the replacement takes the value held at registration: replace worker-t so it accepts it, or register team again to resolve its values anew"},
-            "locations":[
-                {"logicalLocations":[{"fullyQualifiedName":"/objects/team-t/spec/entries/worker/values/home"}]},
-                {"logicalLocations":[{"fullyQualifiedName":"/objects/team/entries/worker/machine"}]}
-            ]
-        }])
+        object(state, "worker")["owner"]["id"],
+        object(state, "team")["id"]
+    );
+    worker
+}
+
+#[test]
+fn owned_resource_is_not_a_replacement_declaration() {
+    let (state, c) = fixture(|_, _| {});
+    let t = replace(&state, &c, 1, "team", "worker");
+    assert_refusal(&state, &t, "LIF-009");
+    assert!(
+        t.reply["structuredContent"]["diagnostics"][0]["message"]["text"]
+            .as_str()
+            .unwrap()
+            .contains("nested")
+    );
+    assert!(t.records.iter().any(|r| r["type"] == "request-ended"
+        && r["data"]["ruleId"] == "LIF-009"
+        && r["data"]["reason"] == "invalid"
+        && r["data"].get("invocation").is_none()));
+    assert!(
+        !t.records
+            .iter()
+            .any(|r| r["type"] == "invocation-dispatched")
+    );
+    let path = state
+        .objects
+        .iter()
+        .find(|p| p["kind"] == "Conduit" && p["local_name"] == "team")
+        .unwrap();
+    let expected = [
+        "register.v1",
+        "register-replacement.v1",
+        "inspect.v1",
+        "list.v1",
+        "set-up.v1",
+        "retire.v1",
+        "reconcile.v1",
+        "sign-in.v1",
+        "answer.v1",
+    ]
+    .map(|op| c.qualified(op));
+    assert_eq!(path["operations"], json!(expected));
+    assert_eq!(
+        crate::access::id(&path["target"]),
+        &object(&state, "team")["id"]
+    );
+    assert_eq!(path["open"], true);
+    let via_pool = call(
+        &state,
+        &c,
+        3,
+        "team.register-replacement.v1",
+        json!({"object":{"kind":"Pool","name":"team"},"nested":"worker"}),
+    );
+    assert_rejection(&state, &via_pool, "refused", "ACC-033");
+    assert!(
+        via_pool.reply["structuredContent"]["diagnostics"][0]["properties"]["refusal"]["cause"]
+            .as_str()
+            .unwrap()
+            .contains("management")
+    );
+    assert!(
+        !via_pool
+            .records
+            .iter()
+            .any(|r| r["type"] == "invocation-dispatched")
+    );
+    assert_eq!(object(&via_pool.state, "worker"), object(&state, "worker"));
+    assert_eq!(object(&state, "worker")["state"], "registered");
+    let setup = call(
+        &state,
+        &c,
+        2,
+        "management.set-up.v1",
+        json!({"object":{"kind":"Pool","name":"team"}}),
+    );
+    assert_eq!(setup.reply["isError"], false);
+    assert_eq!(object(&setup.state, "worker"), object(&state, "worker"));
+    assert!(setup.external_intents.is_empty());
+}
+
+#[test]
+fn value_registration_machine_constraint() {
+    let (state, c) = fixture(|_, _| {});
+    let mut doc = worker(&state, "misplaced");
+    doc["machine"] = json!("other-machine");
+    let machine = json!({"apiVersion":doc["apiVersion"],"kind":"Machine","metadata":{"name":"other-machine"},"from":c.qualified("computer"),"platform":"darwin/arm64"});
+    let t = call(
+        &state,
+        &c,
+        1,
+        "management.register.v1",
+        json!({"documents":[machine,doc]}),
+    );
+    assert_refusal(&state, &t, "OBJ-009");
+    let diagnostic = &t.reply["structuredContent"]["diagnostics"][0];
+    assert!(diagnostic["message"]["text"].as_str().unwrap().contains("the value Resource is tied to Machine local; the object is placed on Machine other-machine"),"{diagnostic}");
+    assert_eq!(
+        diagnostic["locations"],
+        json!([
+            {"logicalLocations":[{"fullyQualifiedName":"/objects/misplaced/values/home"}]},
+            {"logicalLocations":[{"fullyQualifiedName":"/objects/misplaced/machine"}]}
+        ])
+    );
+    let bad = json!({"apiVersion":doc["apiVersion"],"kind":"Resource","metadata":{"name":"bad-owner"},"from":c.qualified("value"),"owner":"team","arguments":{"value":"label"}});
+    let t = call(
+        &state,
+        &c,
+        2,
+        "management.register.v1",
+        json!({"documents":[bad]}),
+    );
+    assert_refusal(&state, &t, "OBJ-009");
+    assert!(
+        t.reply["structuredContent"]["diagnostics"][0]["message"]["text"]
+            .as_str()
+            .unwrap()
+            .contains("must be owned by core")
     );
 }
 
 #[test]
 fn value_replacement_declared_conduit() {
     let (mut state, c) = fixture(|docs, c| {
-        let api = docs[0]["apiVersion"].clone();
+        let api = document(docs, "Resource", "worker-t")["apiVersion"].clone();
         docs.extend([
             json!({"apiVersion":api,"kind":"Requirement","metadata":{"name":"marker.v1"},
                 "spec":{"inputs":{"tag":{"schema":{"type":"string"}}}}}),
@@ -196,11 +306,7 @@ fn value_replacement_declared_conduit() {
             json!({"apiVersion":api,"kind":"Interface","metadata":{"name":"console"},"from":"#console-t"}),
         ]);
     });
-    retire_nested(&mut state, "console", "channel");
-    // Closing a declared Conduit removes it; a replacement does not reopen it.
-    state
-        .objects
-        .retain(|o| !(o["kind"] == "Conduit" && o["state"] == "retired"));
+    remove_closed_conduit(&mut state, "console", "channel");
     let source = object(&state, "acct")["id"].clone();
     state.objects.retain(|o| o["id"] != source);
     let t = replace(&state, &c, 2, "console", "channel");
@@ -220,44 +326,47 @@ fn value_replacement_declared_conduit() {
 
 #[test]
 fn value_replacement_equal_held_sources() {
-    let (mut state, c) = fixture(|_, _| {});
-    retire_nested(&mut state, "team", "worker");
-    let first = replace(&state, &c, 3, "team", "worker");
-    let second = replace(&state, &c, 4, "team", "worker");
+    let (mut state, c) = fixture(forward);
+    remove_closed_conduit(&mut state, "worker", "channel");
+    let first = replace(&state, &c, 3, "worker", "channel");
+    let second = replace(&state, &c, 4, "worker", "channel");
     assert!(
         normalized(replacement_object(&first)) == normalized(replacement_object(&second)),
         "normalized replacement objects differ"
     );
-    assert_holder_kept(&state, &first.state, "team");
-    assert_holder_kept(&state, &second.state, "team");
+    assert_holder_kept(&state, &first.state, "worker");
+    assert_holder_kept(&state, &second.state, "worker");
 }
 
 #[test]
 fn value_replacement_different_held_source() {
     fn scenario(alternative: bool) -> (State, Context) {
-        fixture(|docs, _| {
-            let mut other = docs[0].clone();
+        fixture(|docs, c| {
+            forward(docs, c);
+            let mut other = document(docs, "Resource", "acct").clone();
             other["metadata"]["name"] = json!("other-acct");
             docs.push(other);
             if alternative {
-                docs[5]["values"]["account"]["name"] = json!("other-acct");
+                document(docs, "Resource", "worker")["values"]["account"]["name"] =
+                    json!("other-acct");
             }
         })
     }
     let (mut left, c) = scenario(false);
     let (mut right, _) = scenario(true);
-    retire_nested(&mut left, "team", "worker");
-    retire_nested(&mut right, "team", "worker");
-    let first = replace(&left, &c, 5, "team", "worker");
-    let second = replace(&right, &c, 6, "team", "worker");
+    remove_closed_conduit(&mut left, "worker", "channel");
+    remove_closed_conduit(&mut right, "worker", "channel");
+    let first = replace(&left, &c, 5, "worker", "channel");
+    let second = replace(&right, &c, 6, "worker", "channel");
     let mut a = normalized(replacement_object(&first));
     let b = normalized(replacement_object(&second));
-    assert_eq!(a["config"], b["config"]);
+    assert_eq!(a["requirements"], b["requirements"]);
     assert_ne!(
-        a["_value_sources"]["/config/account"],
-        b["_value_sources"]["/config/account"]
+        a["_value_sources"]["/requirements/tagged/arguments/tag"],
+        b["_value_sources"]["/requirements/tagged/arguments/tag"]
     );
-    a["_value_sources"]["/config/account"] = b["_value_sources"]["/config/account"].clone();
+    a["_value_sources"]["/requirements/tagged/arguments/tag"] =
+        b["_value_sources"]["/requirements/tagged/arguments/tag"].clone();
     assert_eq!(
         a["_value_sources"], b["_value_sources"],
         "only that source map entry differs"
@@ -286,7 +395,7 @@ fn value_replacement_current_template_checks() {
     let mut state = State::default();
     let mut captures = BTreeMap::new();
     let mut refusals = 0;
-    for step in case["steps"].as_array().unwrap() {
+    for (i, step) in case["steps"].as_array().unwrap().iter().enumerate() {
         let mut input = step["input"].clone();
         substitute(&mut input, &captures);
         let t = crate::step(&state, serde_json::from_value(input).unwrap(), &c).unwrap();
@@ -297,10 +406,26 @@ fn value_replacement_current_template_checks() {
             refusals += 1;
         } else if step["expect"]["reply"]["isError"] == false {
             assert_eq!(
-                t.reply["isError"], false,
-                "{}",
+                t.reply["isError"],
+                false,
+                "step {}: {}",
+                i + 1,
                 t.reply["structuredContent"]["diagnostics"]
             );
+            if let Some(expected) = step["expect"]["reply"].get("structuredContent") {
+                let mut expected = expected.clone();
+                substitute(&mut expected, &captures);
+                let actual = &t.reply["structuredContent"];
+                assert_eq!(actual["values"], expected["values"]);
+                assert_eq!(
+                    actual["declared"]["conduits"]["worker"]["arguments"],
+                    expected["declared"]["conduits"]["worker"]["arguments"]
+                );
+                assert_eq!(
+                    actual["declared"]["requirements"]["fields"]["arguments"],
+                    expected["declared"]["requirements"]["fields"]["arguments"]
+                );
+            }
         }
         if let Some(map) = step["capture"].as_object() {
             for (name, pointer) in map {
@@ -314,12 +439,12 @@ fn value_replacement_current_template_checks() {
 }
 
 #[test]
-fn value_replacement_type_schema() {
-    let (mut state, c) = fixture(|_, _| {});
-    retire_nested(&mut state, "team", "worker");
+fn value_registration_type_schema() {
+    let (state, c) = fixture(|_, _| {});
     let case: Value = serde_json::from_str(RESOLVED).unwrap();
     let args = &case["steps"][1]["input"]["request"]["arguments"];
-    let mut ty = args["documents"][2].clone();
+    let mut docs = args["documents"].as_array().unwrap().clone();
+    let mut ty = document(&mut docs, "Type", "worker.v1").clone();
     ty["spec"]["schema"]["properties"]["account"] = json!({"type":"integer"});
     let updated = call(
         &state,
@@ -327,17 +452,26 @@ fn value_replacement_type_schema() {
         7,
         "management.replace.v1",
         json!({
-            "template":args["documents"][3],"contracts":[ty],"manifest":args["manifest"],
+            "template":document(&mut docs,"Resource","worker-t"),"contracts":[ty],"manifest":args["manifest"],
             "revision":object(&state,"worker-t")["revision"]
         }),
     );
     assert_eq!(updated.reply["isError"], false);
-    let t = replace(&updated.state, &c, 8, "team", "worker");
+    let t = call(
+        &updated.state,
+        &c,
+        8,
+        "management.register.v1",
+        json!({"documents":[worker(&state,"changed")]}),
+    );
     assert_refusal(&updated.state, &t, "TPL-114");
     let d = &t.reply["structuredContent"]["diagnostics"][0];
-    assert_eq!(
-        d["message"]["text"],
-        "team: /values/account names {kind: Resource, name: acct}: the receiving Type schema failed (/properties/account/type) (destination /config/account in template worker-t); the replacement takes the value held at registration: replace worker-t so it accepts it, or register team again to resolve its values anew"
+    assert!(
+        d["message"]["text"]
+            .as_str()
+            .unwrap()
+            .contains("the receiving Type schema failed (/properties/account/type)"),
+        "{d}"
     );
     assert_eq!(
         d["locations"][1]["logicalLocations"][0]["fullyQualifiedName"],
@@ -345,16 +479,15 @@ fn value_replacement_type_schema() {
     );
 }
 
-#[test]
-fn value_replacement_forwarded_sources() {
-    let (mut state, c) = fixture(|docs, c| {
-        let api = docs[0]["apiVersion"].clone();
-        docs[3]["spec"]["inputs"]["account"]["to"] =
-            json!(["/config/account", "/conduits/channel/arguments/tag"]);
-        docs[3]["spec"]["conduits"] = json!({"channel":{
-            "from":"#forwarded-t","target":{"kind":"Resource","name":"access"}
-        }});
-        docs.extend([
+fn forward(docs: &mut Vec<Value>, c: &Context) {
+    let api = document(docs, "Resource", "worker-t")["apiVersion"].clone();
+    let template = document(docs, "Resource", "worker-t");
+    template["spec"]["inputs"]["account"]["to"] =
+        json!(["/config/account", "/conduits/channel/arguments/tag"]);
+    template["spec"]["conduits"] = json!({"channel":{
+        "from":"#forwarded-t","target":{"kind":"Resource","name":"access"}
+    }});
+    docs.extend([
             json!({"apiVersion":api,"kind":"Requirement","metadata":{"name":"tagged.v1"},
                 "spec":{"inputs":{"tag":{"schema":{"type":"string"}}}}}),
             json!({"apiVersion":api,"kind":"Conduit","metadata":{"name":"forwarded-t"},
@@ -362,14 +495,16 @@ fn value_replacement_forwarded_sources() {
                     "inputs":{"tag":{"schema":{"type":"string"},"to":["/requirements/tagged/arguments/tag"]}},
                     "requirements":{"tagged":{"requirement":"#tagged.v1"}}}}),
         ]);
-    });
-    retire_nested(&mut state, "team", "worker");
+}
+
+#[test]
+fn value_replacement_forwarded_sources() {
+    let (mut state, c) = fixture(forward);
     let source = object(&state, "acct")["id"].clone();
     state
         .objects
         .retain(|o| o["name"] != "acct" && o["name"] != "home");
-    let first = replace(&state, &c, 9, "team", "worker");
-    let worker = replacement_object(&first);
+    let worker = object(&state, "worker");
     let held_at = "/conduits/channel/arguments/tag";
     assert_eq!(
         worker["_value_sources"][held_at],
@@ -377,12 +512,12 @@ fn value_replacement_forwarded_sources() {
     );
     assert_eq!(
         worker["_value_origins"][held_at]["place"],
-        json!({"name":"team","pointer":"/values/account"})
+        json!({"name":"worker","pointer":"/values/account"})
     );
     assert!(worker["conduits"]["channel"].get("values").is_none());
     let name = worker["name"].as_str().unwrap().to_owned();
     let worker_id = worker["id"].clone();
-    let mut next = first.state;
+    let mut next = state;
     next.objects.retain(|o| o["nested"]["parent"] != worker_id);
     let second = replace(&next, &c, 10, &name, "channel");
     let conduit = replacement_object(&second);
@@ -419,21 +554,258 @@ fn value_replacement_forwarded_sources() {
         "{}",
         updated.reply["structuredContent"]["diagnostics"]
     );
-    let mut forwarded = updated.state.clone();
-    retire_nested(&mut forwarded, "team", "worker");
-    let refused = replace(&forwarded, &c, 12, "team", "worker");
-    assert_refusal(&forwarded, &refused, "OBJ-009");
     let refused = replace(&updated.state, &c, 13, &name, "channel");
     assert_refusal(&updated.state, &refused, "OBJ-009");
     let diagnostic = &refused.reply["structuredContent"]["diagnostics"][0];
     assert_eq!(
         diagnostic["message"]["text"],
         format!(
-            "team: /values/account names {{kind: Resource, name: acct}}: a reference schema governs this place (input tag in template forwarded-t); the replacement takes the value held at registration: replace forwarded-t so it accepts it, or register {name} again to resolve its values anew"
+            "worker: /values/account names {{kind: Resource, name: acct}}: a reference schema governs this place (input tag in template forwarded-t); the replacement takes the value held at registration: replace forwarded-t so it accepts it, or register {name} again to resolve its values anew"
         )
     );
     assert_eq!(
         diagnostic["locations"][1]["logicalLocations"][0]["fullyQualifiedName"],
         "/objects/forwarded-t/spec/inputs/tag"
     );
+}
+
+fn core_scope(c: &Context) -> &str {
+    c.core_environment
+        .scopes
+        .iter()
+        .find(|(_, scope)| scope.address == c.core_package)
+        .unwrap()
+        .0
+}
+
+#[test]
+fn references_in_closed_requests_and_open_arguments() {
+    let (state, c) = fixture(|_, _| {});
+    let api = &c.templates["pool"]["apiVersion"];
+    let peer = json!({"kind":"Resource","name":"worker"});
+    let held = json!({"kind":"Resource","id":object(&state,"worker")["id"]});
+    let pool = json!({"kind":"Pool","name":"team"});
+    let inspect = |reference: Value| {
+        call(
+            &state,
+            &c,
+            10,
+            "management.inspect.v1",
+            json!({"object":reference}),
+        )
+    };
+    assert_eq!(inspect(pool.clone()).reply["isError"], false);
+    assert_refusal(
+        &state,
+        &inspect(json!({"kind":"Pool","id":object(&state,"team")["id"]})),
+        "LIF-031",
+    );
+    let schema = json!({"type":"object","properties":{
+        "links":{"type":"array","items":{"$ref":c.qualified("resource-reference.v1")}},
+        "data":{"type":"object"}
+    }});
+    let scope = core_scope(&c);
+    for (links, expected) in [(json!([peer]), false), (json!([held]), true)] {
+        let args = json!({"links":links,"data":held});
+        assert_eq!(
+            request_has_id(
+                &c.core_environment,
+                scope,
+                &schema,
+                &args,
+                &args,
+                &c.core_package
+            )
+            .unwrap(),
+            expected
+        );
+    }
+    let submit = |reference: Value, owner: Value| {
+        let schema = json!({"$ref":c.qualified("resource-reference.v1")});
+        call(
+            &state,
+            &c,
+            11,
+            "management.register.v1",
+            json!({
+                "manifest":{"apiVersion":api,"address":"example.org/test/ordinary"},
+                "documents":[
+                    {"apiVersion":api,"kind":"Type","metadata":{"name":"reader.v1"},"spec":{
+                        "family":"Resource","machine":"none","schema":{"type":"object","properties":{"peer":schema,"entry":{"type":"string"}}}}},
+                    {"apiVersion":api,"kind":"Resource","metadata":{"name":"reader-t"},"spec":{
+                        "type":"#reader.v1","config":{"entry":"ordinary"},
+                        "inputs":{"peer":{"schema":schema,"to":["/config/peer"]}}}},
+                    {"apiVersion":api,"kind":"Resource","metadata":{"name":"reader"},"from":"#reader-t","owner":owner,"arguments":{"peer":reference}}
+                ]
+            }),
+        )
+    };
+    for (reference, owner) in [(peer, json!("team")), (json!("worker"), pool)] {
+        let result = submit(reference, owner);
+        assert_eq!(
+            result.reply["isError"], false,
+            "{}",
+            result.reply["structuredContent"]["diagnostics"]
+        );
+        let reader = object(&result.state, "reader");
+        assert_eq!(reader["owner"]["id"], object(&state, "team")["id"]);
+        assert_eq!(reader["config"], json!({"entry":"ordinary","peer":held}));
+        assert!(reader.get("nested").is_none());
+        assert_eq!(reader["state"], "registered");
+        assert_eq!(result.state.objects.len(), state.objects.len() + 2);
+        assert!(result.external_intents.is_empty());
+    }
+    for old in [
+        json!({"entry":"worker"}),
+        json!({"kind":"Pool","name":"team","entry":"worker"}),
+    ] {
+        assert!(crate::access::object(&state, &old).is_none());
+        assert_refusal(&state, &inspect(old.clone()), "OPS-033");
+        assert_refusal(&state, &submit(old, json!("team")), "TPL-105");
+    }
+    assert_refusal(&state, &submit(held, json!("team")), "OBJ-009");
+}
+
+#[test]
+fn defaulted_references_are_not_caller_supplied() {
+    let (state, c) = fixture(|_, _| {});
+    let peer = json!({"kind":"Resource","id":object(&state,"worker")["id"]});
+    let schema = json!({"type":"object","properties":{
+        "rows":{"type":"array","items":{"type":"object","properties":{
+            "peer":{"$ref":c.qualified("resource-reference.v1"),"default":peer},
+            "data":{"type":"object"}
+        }}}
+    }});
+    let supplied = json!({"rows":[{"data":peer}]});
+    let env = &c.core_environment;
+    let scope = core_scope(&c);
+    let filled = env
+        .fill(scope, &schema, &supplied, true, &c.core_package)
+        .unwrap();
+    assert_eq!(filled["rows"][0]["peer"], peer);
+    for (original, expected) in [(&supplied, false), (&filled, true)] {
+        assert_eq!(
+            request_has_id(env, scope, &schema, original, &filled, &c.core_package).unwrap(),
+            expected
+        );
+    }
+}
+
+#[test]
+fn value_operations_pin_the_named_object() {
+    let (state, c) = fixture(|_, _| {});
+    let stale = &object(&state, "home")["id"];
+    for (tool, kind, name) in [
+        ("management.inspect.v1", "Pool", "core"),
+        ("core.inspect.v1", "Resource", "acct"),
+        ("core.set-up.v1", "Resource", "acct"),
+        ("core.retire.v1", "Resource", "acct"),
+    ] {
+        let id = &object(&state, name)["id"];
+        let resolved = call(&state, &c, 1, tool, json!({"object":{"kind":kind,"id":id}}));
+        assert_refusal(&state, &resolved, "LIF-031");
+
+        let pinned = |expected: &Value| {
+            call(
+                &state,
+                &c,
+                2,
+                tool,
+                json!({"object":{"kind":kind,"name":name},"expectedId":expected}),
+            )
+        };
+        let success = pinned(id);
+        assert_eq!(success.reply["isError"], false, "{tool}");
+        if tool.ends_with(".inspect.v1") {
+            assert_eq!(success.reply["structuredContent"]["id"], *id);
+        }
+
+        let conflict = pinned(stale);
+        assert_eq!(conflict.reply["isError"], true, "{tool}");
+        assert_eq!(
+            conflict.reply["_meta"]["io.github.shrav-k.conduit/reason"],
+            "conflict"
+        );
+        let diagnostic = &conflict.reply["structuredContent"]["diagnostics"][0];
+        assert_eq!(
+            diagnostic["properties"],
+            json!({"expectedId":stale,"actualId":id})
+        );
+        assert!(conflict.records.iter().any(|r| r["type"] == "request-ended"
+            && r["data"]["reason"] == "conflict"
+            && r["data"]["ruleId"] == diagnostic["ruleId"]
+            && r["data"].get("invocation").is_none()));
+        assert!(state.objects == conflict.state.objects);
+        assert!(state.tombstones == conflict.state.tombstones);
+        assert_eq!(state.invocations, conflict.state.invocations);
+        assert!(conflict.external_intents.is_empty());
+    }
+}
+
+#[test]
+fn own_and_onward_typed_inspection() {
+    let (mut state, c) = fixture(|_, _| {});
+    let root = &object(&state, "root")["id"];
+    let core = object(&state, "core")["id"].clone();
+    let serving = "00000000-0000-4000-8000-000000003000";
+    state.invocations.push(json!({
+        "id":serving,"state":"in-progress","target":root,"caller":root,"hook":true,
+        "arguments":{"pool":{"kind":"Pool","id":core}}
+    }));
+    let args = json!({"object":state.invocations.last().unwrap()["arguments"]["pool"]});
+    let own = call(&state, &c, 130, "management.inspect.v1", args.clone());
+    assert_refusal(&state, &own, "LIF-031");
+    assert!(
+        !own.records
+            .iter()
+            .any(|r| r["type"] == "invocation-dispatched")
+    );
+
+    let mut input = invocation(131, "management.inspect.v1", args);
+    let crate::Input::Invoke { request, .. } = &mut input else {
+        unreachable!()
+    };
+    request.serving = Some(serving.into());
+    let onward = crate::step(&state, input, &c).unwrap();
+    assert_eq!(onward.reply["isError"], false);
+    assert_eq!(onward.reply["structuredContent"]["id"], core);
+    assert!(
+        onward
+            .records
+            .iter()
+            .any(|r| r["type"] == "invocation-dispatched")
+    );
+}
+
+#[test]
+fn missing_requirement_reports_the_contract_location() {
+    let (state, c) = fixture(|_, _| {});
+    let api = &c.templates["pool"]["apiVersion"];
+    let submit = |requirements: Value| {
+        call(
+            &state,
+            &c,
+            12,
+            "management.register.v1",
+            json!({"documents":[
+                {"apiVersion":api,"kind":"Conduit","metadata":{"name":"channel-t"},"spec":{
+                    "capability":c.qualified("access-control.v1"),"operations":[],"requirements":requirements}}
+            ]}),
+        )
+    };
+    assert_eq!(submit(json!({})).reply["isError"], false);
+    let result = submit(json!({"near":{"requirement":c.qualified("shared-host.v1")}}));
+    let diagnostic = &result.reply["structuredContent"]["diagnostics"][0];
+    assert_eq!(
+        diagnostic["locations"],
+        json!([{"logicalLocations":[{"fullyQualifiedName":"/objects/channel-t"}]}])
+    );
+    assert_eq!(
+        diagnostic["message"]["text"],
+        format!(
+            "submitted project: unresolved {}",
+            c.qualified("shared-host.v1")
+        )
+    );
+    assert_refusal(&state, &result, "NAM-028");
 }

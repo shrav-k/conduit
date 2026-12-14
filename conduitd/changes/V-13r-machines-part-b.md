@@ -1,0 +1,3 @@
+- Removed: Registering and setting up Resources through Pool entries (D-49).
+- Changed: an actor's own request that gives an object's ID in place of a reference, in any input a reference schema governs, reports invalid (LIF-031).
+- Changed: `conduit value` names each object by kind and name and pins it with `expectedId` (LIF-031).

@@ -545,14 +545,7 @@ impl Expansion<'_> {
             family,
             name,
             item,
-            &[
-                "type",
-                "config",
-                "implementation",
-                "controls",
-                "conduits",
-                "entries",
-            ],
+            &["type", "config", "implementation", "controls", "conduits"],
         );
         fields.push(("from".into(), from));
         if let Some(translation) = self.emit(origin, family, name, Some(item), fields) {

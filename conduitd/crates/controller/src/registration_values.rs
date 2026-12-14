@@ -14,48 +14,18 @@ struct TemplateLookup<'a> {
     context: &'a Context,
 }
 
-struct Definition<'a> {
-    spec: &'a Value,
-    package: Option<&'a Project>,
-    stored: Option<&'a Value>,
-}
-
 impl<'a> TemplateLookup<'a> {
-    fn in_project(project: &'a Project, kind: &str, name: &str) -> Option<Definition<'a>> {
+    fn in_project(project: &'a Project, kind: &str, name: &str) -> Option<&'a Value> {
         project
             .documents
             .iter()
             .find(|document| document["kind"] == kind && document["metadata"]["name"] == name)
-            .and_then(|document| {
-                Some(Definition {
-                    spec: document.get("spec")?,
-                    package: Some(project),
-                    stored: None,
-                })
-            })
+            .and_then(|document| document.get("spec"))
     }
 
-    fn definition(
-        &self,
-        kind: &str,
-        from: &Value,
-        package: Option<&'a Project>,
-        held_by: Option<&Value>,
-    ) -> Option<Definition<'a>> {
+    fn definition(&self, kind: &str, from: &Value) -> Option<&'a Value> {
         if from.get("kind").is_some_and(|family| family != kind) {
             return None;
-        }
-        if let Some(id) = from.get("id").filter(|_| held_by.is_some()) {
-            let object = self
-                .state
-                .objects
-                .iter()
-                .find(|object| object["id"] == *id && object["kind"] == kind)?;
-            return Some(Definition {
-                spec: object.get("spec")?,
-                package: None,
-                stored: Some(object),
-            });
         }
         let spelling = from.as_str().or_else(|| from["name"].as_str())?;
         if let Some((address, name)) = spelling.split_once('#') {
@@ -65,38 +35,14 @@ impl<'a> TemplateLookup<'a> {
                     .templates
                     .get(name)
                     .filter(|object| object["kind"] == kind)
-                    .and_then(|object| {
-                        Some(Definition {
-                            spec: object.get("spec")?,
-                            package: None,
-                            stored: None,
-                        })
-                    });
-            }
-            if let Some(package) = package
-                && (address.is_empty()
-                    || package
-                        .manifest
-                        .as_ref()
-                        .is_some_and(|m| m["address"] == address))
-            {
-                return Self::in_project(package, kind, name);
+                    .and_then(|object| object.get("spec"));
             }
             if !address.is_empty()
                 && self
                     .manifest
                     .is_none_or(|manifest| manifest["address"] != address)
             {
-                let pin = package
-                    .and_then(|package| package.manifest.as_ref())
-                    .or(self.manifest)
-                    .and_then(|manifest| manifest["packages"].get(address));
-                let retained = held_by.and_then(|holder| holder["packages"].as_array());
-                let pin = pin.or_else(|| {
-                    retained?
-                        .iter()
-                        .find(|package| package["address"] == address)
-                })?;
+                let pin = self.manifest?["packages"].get(address)?;
                 for snapshot in self
                     .state
                     .installed_packages
@@ -136,40 +82,28 @@ impl<'a> TemplateLookup<'a> {
                     object["kind"] == kind && object["name"] == name && object.get("spec").is_some()
                 })
             })?;
-        Some(Definition {
-            spec: object.get("spec")?,
-            package: None,
-            stored: object.get("held").map(|_| object),
-        })
+        object.get("spec")
     }
 
-    fn makes_value(
-        &self,
-        from: &Value,
-        package: Option<&'a Project>,
-        held_by: Option<&Value>,
-    ) -> bool {
-        self.definition("Resource", from, package, held_by)
-            .is_some_and(|definition| {
-                definition.spec["type"] == type_reference(&self.context.core_package)
-            })
+    fn makes_value(&self, from: &Value) -> bool {
+        self.definition("Resource", from)
+            .is_some_and(|spec| spec["type"] == type_reference(&self.context.core_package))
     }
 }
 
 pub(crate) struct RestrictedSubmission {
     pub(crate) index: usize,
-    pub(crate) suffix: String,
     pub(crate) value_resource: bool,
 }
 
 impl RestrictedSubmission {
     pub(crate) fn wire_location(&self) -> String {
-        format!("/documents/{}{}", self.index, self.suffix)
+        format!("/documents/{}", self.index)
     }
 
     pub(super) fn locate(&self, diagnostic: &mut Value, documents: &[Value]) {
         if let Some(name) = documents[self.index]["metadata"]["name"].as_str() {
-            packages::object_location(diagnostic, name, &self.suffix);
+            packages::object_location(diagnostic, name, "");
         } else if self.value_resource {
             diagnostic["locations"] =
                 json!([{"logicalLocations":[{"fullyQualifiedName":self.wire_location()}]}]);
@@ -178,52 +112,14 @@ impl RestrictedSubmission {
 }
 
 /// ACC-056 group 4 / OPS-023. Read only the placements this submission makes.
-/// An unrelated bad argument must not preempt a Machine refusal. A template
-/// alone makes no entries, and looking it up must not run input validation.
-pub(crate) fn placement_references<'a>(
-    state: &'a State,
-    documents: &'a [Value],
-    manifest: Option<&'a Value>,
-    snapshots: &'a [Snapshot],
-    context: &'a Context,
-) -> Vec<&'a Value> {
-    let lookup = TemplateLookup {
-        state,
-        documents,
-        manifest,
-        snapshots,
-        context,
-    };
-    let mut references = Vec::new();
-    for document in documents {
-        let Some(from) = document.get("from") else {
-            continue;
-        };
-        match document["kind"].as_str() {
-            Some("Agent" | "Resource") => references.extend(document.get("machine")),
-            Some("Pool") => {
-                let Some(pool) = lookup.definition("Pool", from, None, None) else {
-                    continue;
-                };
-                let Some(entries) = pool.spec["entries"].as_object() else {
-                    continue;
-                };
-                references.extend(entries.values().filter_map(|entry| entry.get("machine")));
-                for (name, input) in items(pool.spec, "inputs") {
-                    if let Some(value) = document["arguments"].get(&name)
-                        && list(&input, "to").iter().any(|pointer| matches!(
-                            tokens(pointer).as_slice(),
-                            [slot, entry, field] if slot == "entries" && entries.contains_key(entry) && field == "machine"
-                        ))
-                    {
-                        references.push(value);
-                    }
-                }
-            }
-            _ => {}
-        }
-    }
-    references
+/// An unrelated bad argument must not preempt a Machine refusal.
+pub(crate) fn placement_references(documents: &[Value]) -> impl Iterator<Item = &Value> {
+    documents
+        .iter()
+        .filter(|d| {
+            d.get("from").is_some() && matches!(d["kind"].as_str(), Some("Agent" | "Resource"))
+        })
+        .filter_map(|d| d.get("machine"))
 }
 
 pub(crate) fn restricted_submission(
@@ -242,57 +138,16 @@ pub(crate) fn restricted_submission(
     };
     documents.iter().enumerate().find_map(|(index, document)| {
         let from = document.get("from")?;
-        let suffix = match document["kind"].as_str()? {
-            "Agent" | "Machine" => {
-                return Some(RestrictedSubmission {
-                    index,
-                    suffix: String::new(),
-                    value_resource: false,
-                });
-            }
-            "Resource" if lookup.makes_value(from, None, None) => String::new(),
-            "Pool" => {
-                let definition = lookup.definition("Pool", from, None, None)?;
-                let (name, _) =
-                    definition.spec["entries"]
-                        .as_object()?
-                        .iter()
-                        .find(|(_, entry)| {
-                            lookup.makes_value(
-                                &entry["from"],
-                                definition.package,
-                                definition.stored,
-                            )
-                        })?;
-                format!("/entries/{}", crate::schemas::token(name))
-            }
+        let value_resource = match document["kind"].as_str()? {
+            "Agent" | "Machine" => false,
+            "Resource" if lookup.makes_value(from) => true,
             _ => return None,
         };
         Some(RestrictedSubmission {
             index,
-            suffix,
-            value_resource: true,
+            value_resource,
         })
     })
-}
-
-pub(crate) fn restricted_replacement(state: &State, arguments: &Value, context: &Context) -> bool {
-    let Some(parent) = crate::access::object(state, &arguments["object"])
-        .filter(|parent| parent["kind"] == "Pool")
-    else {
-        return false;
-    };
-    let Some(name) = arguments["nested"].as_str() else {
-        return false;
-    };
-    let lookup = TemplateLookup {
-        state,
-        documents: &[],
-        manifest: None,
-        snapshots: &state.preinstalled_snapshots,
-        context,
-    };
-    lookup.makes_value(&parent["entries"][name]["from"], None, Some(parent))
 }
 
 pub(super) type ValueOrigins = BTreeMap<String, ValueOrigin>;
@@ -400,41 +255,59 @@ pub(super) fn affected<'a>(origins: &'a ValueOrigins, at: &str) -> Option<&'a Va
         .map(|(_, origin)| origin)
 }
 
-/// A second walk through the same schema branches before any reference rewrite.
-/// The tracked paths are scalar leaves, even when the argument has several members.
+/// Follow the same applicable schema branches for registration and requests.
+/// In a request the walk sees filled values, while the trace keeps the caller's
+/// original subtree. Missing subtrees came entirely from defaults.
 #[derive(Clone, Default)]
-pub(super) struct ValueTrace<'a>(Option<(&'a ValueOrigins, String)>);
+pub(super) enum ValueTrace<'a> {
+    #[default]
+    Untracked,
+    Installation(&'a ValueOrigins, String),
+    Request(Option<&'a Value>),
+}
 
 impl<'a> ValueTrace<'a> {
-    pub(super) fn at(origins: &'a ValueOrigins, pointer: &str) -> Self {
-        Self(Some((origins, pointer.into())))
-    }
-
-    pub(super) fn child(&self, key: &str) -> Self {
-        Self(self.0.as_ref().map(|(origins, pointer)| {
-            (
-                *origins,
-                format!("{pointer}/{}", crate::schemas::token(key)),
-            )
-        }))
+    pub(super) fn child(&self, key: impl serde_json::value::Index + ToString) -> Self {
+        match self {
+            Self::Untracked => Self::Untracked,
+            Self::Installation(origins, at) => Self::Installation(
+                origins,
+                format!("{at}/{}", crate::schemas::token(&key.to_string())),
+            ),
+            Self::Request(source) => Self::Request(source.and_then(|v| v.get(key))),
+        }
     }
 
     pub(super) fn skip_branch(&self) -> bool {
-        self.0.as_ref().is_some_and(|(origins, at)| {
-            !origins.keys().any(|pointer| below(pointer, at).is_some())
-        })
+        match self {
+            Self::Installation(origins, at) => {
+                !origins.keys().any(|pointer| below(pointer, at).is_some())
+            }
+            Self::Request(None) => true,
+            _ => false,
+        }
     }
 
     pub(super) fn check_reference(&self) -> Checked<bool> {
-        let Some((origins, at)) = &self.0 else {
-            return Ok(false);
-        };
-        if let Some(origin) = affected(origins, at) {
-            return Err(origin.failure(
-                "OBJ-009",
-                "a reference schema governs this place",
-                Some(at),
-            ));
+        match self {
+            Self::Untracked => return Ok(false),
+            Self::Installation(origins, at) => {
+                if let Some(origin) = affected(origins, at) {
+                    return Err(origin.failure(
+                        "OBJ-009",
+                        "a reference schema governs this place",
+                        Some(at),
+                    ));
+                }
+            }
+            Self::Request(source) => {
+                if source.is_some_and(|v| v.get("id").is_some()) {
+                    return Err(fault(
+                        "LIF-031",
+                        "an actor must name an object by reference",
+                    ));
+                }
+            }
         }
         Ok(true)
     }
@@ -495,21 +368,11 @@ pub(super) fn validate_owner(
     if is_value_resource(object, &context.core_package)
         && core_pool(all, context).as_ref() != object["owner"].get("id")
     {
-        let name = all.iter().find(|pool| pool["id"] == object["owner"]["id"]);
-        let message = if let Some(entry) = object["nested"]["name"].as_str() {
-            format!(
-                "entry {entry} belongs to Pool {}; a value Resource must be owned by core",
-                name.map(|pool| &pool["name"]).unwrap_or(written)
-            )
-        } else {
-            format!("/owner {written}: a value Resource must be owned by core")
-        };
-        let failure = fault("OBJ-009", message);
-        return Err(if object.get("nested").is_some() {
-            failure
-        } else {
-            failure.at_argument("owner")
-        });
+        return Err(fault(
+            "OBJ-009",
+            format!("/owner {written}: a value Resource must be owned by core"),
+        )
+        .at_argument("owner"));
     }
     Ok(())
 }
@@ -518,7 +381,6 @@ fn value_machine(
     reference: &Value,
     written: &Value,
     refs: &References<'_>,
-    entry_pool: Option<&Value>,
     authored: bool,
 ) -> Checked<Value> {
     let located = |mut failure: Fault| {
@@ -526,7 +388,7 @@ fn value_machine(
         failure
     };
     let resolved = refs
-        .resolve(reference, Some("Machine"), entry_pool, authored)
+        .resolve(reference, Some("Machine"), authored)
         .map_err(|mut failure| {
             failure.text = match failure.rule {
                 "OBJ-007" => format!(
@@ -557,7 +419,6 @@ pub(super) fn validate_machine(
     object: &Value,
     config: &Value,
     refs: &References<'_>,
-    entry_pool: Option<&Value>,
     authored: bool,
     machine_written: Option<&WrittenMachine>,
 ) -> Checked<()> {
@@ -568,7 +429,6 @@ pub(super) fn validate_machine(
             machine,
             machine_written.map_or(machine, |written| &written.reference),
             refs,
-            entry_pool,
             authored,
         )?;
     }
@@ -593,7 +453,7 @@ impl Builder<'_> {
                 if document["kind"] != "Resource" {
                     return None;
                 }
-                lookup.makes_value(from, None, None).then_some(i)
+                lookup.makes_value(from).then_some(i)
             })
             .collect();
         let sources = pending.clone();
@@ -714,12 +574,9 @@ impl Builder<'_> {
             objects: &self.state.objects,
             core: &self.context.core_package,
             unresolved: None,
-            template_entries: None,
             collected: None,
         };
-        let owner = refs
-            .resolve(&source["owner"], Some("Pool"), None, !stored)
-            .ok();
+        let owner = refs.resolve(&source["owner"], Some("Pool"), !stored).ok();
         if owner.as_ref().and_then(|owner| owner.get("id"))
             != core_pool(&self.state.objects, self.context).as_ref()
         {
@@ -731,7 +588,7 @@ impl Builder<'_> {
         }
         if stored && let Some(machine) = source["config"].get("machine") {
             origin.machine = Some(
-                value_machine(machine, machine, &refs, None, false)
+                value_machine(machine, machine, &refs, false)
                     .map_err(|failure| origin.failure(failure.rule, &failure.text, None))?,
             );
         }
@@ -840,7 +697,6 @@ impl Builder<'_> {
             objects: &[],
             core,
             unresolved: None,
-            template_entries: None,
             collected: None,
         };
         let mut result = AppliedInputs {
@@ -933,8 +789,8 @@ impl Builder<'_> {
             for pointer in list(&input, "to") {
                 let tokens = tokens(&pointer);
                 if let [section, _, field] = tokens.as_slice()
-                    && ((section == "entries" && ["machine", "runtime"].contains(&field.as_str()))
-                        || (section == "conduits" && field == "target"))
+                    && section == "conduits"
+                    && field == "target"
                     && let Some(origin) = origins.values().next()
                 {
                     return Err(origin.failure(
@@ -949,8 +805,7 @@ impl Builder<'_> {
                             Some("the receiving operations require a list")
                         }
                         [section, _, field]
-                            if ["conduits", "entries", "requirements"]
-                                .contains(&section.as_str())
+                            if ["conduits", "requirements"].contains(&section.as_str())
                                 && field == "arguments"
                                 && !value.is_object() =>
                         {
@@ -1367,19 +1222,39 @@ mod tests {
     }
 
     #[test]
-    fn values_regression_duplicate_points_to_the_forwarded_entry() {
+    fn forwarded_value_diagnostics_keep_both_locations() {
+        let (case, state, c) = case_context();
+        for i in [6, 8] {
+            let step = &case["steps"][i];
+            let result = crate::step(
+                &state,
+                serde_json::from_value(step["input"].clone()).unwrap(),
+                &c,
+            )
+            .unwrap();
+            assert_eq!(
+                result.reply["structuredContent"]["diagnostics"],
+                step["expect"]["reply"]["structuredContent"]["diagnostics"]
+            );
+            assert_eq!(result.state.objects, state.objects);
+            assert!(result.external_intents.is_empty());
+        }
+    }
+
+    #[test]
+    fn values_regression_duplicate_points_to_the_forwarded_value() {
         let (case, state, c) = case_context();
         let template = doc(
-            "Pool",
+            "Interface",
             "duplicate-t",
             json!({"spec":{
-                "type":c.qualified("pool.v1"),
-                "inputs":{"outer":{"schema":{"type":"string"},"to":["/entries/worker/arguments/setting"]}},
-                "entries":{"worker":{"from":"forwarded-t","values":{"setting":source("bad-scalar")}}}
+                "type":c.qualified("interface.v1"),
+                "inputs":{"outer":{"schema":{"type":"string"},"to":["/conduits/worker/arguments/setting"]}},
+                "conduits":{"worker":{"from":"filtered-t","target":{"kind":"Resource","name":"access"},"values":{"setting":source("bad-scalar")}}}
             }}),
         );
         let object = doc(
-            "Pool",
+            "Interface",
             "duplicate",
             json!({
                 "from":"#duplicate-t","values":{"outer":source("looks-like-reference")}
@@ -1390,7 +1265,7 @@ mod tests {
         assert_eq!(d["ruleId"], "TPL-103");
         assert_eq!(
             location(d, 0),
-            "/objects/duplicate-t/spec/entries/worker/values/setting"
+            "/objects/duplicate-t/spec/conduits/worker/values/setting"
         );
         assert_eq!(
             location(d, 1),
@@ -1529,31 +1404,10 @@ mod tests {
     }
 
     #[test]
-    fn acc057_uses_the_type_of_the_selected_template_and_of_a_held_entry() {
-        let context = Context {
-            builtin: None,
-            core_package: "github.com/shrav-k/conduit/core".into(),
-            meta_prefix: "io.github.shrav-k.conduit/".into(),
-            templates: BTreeMap::new(),
-            record_source: "urn:test".into(),
-            core_environment: Environment {
-                scopes: BTreeMap::new(),
-            },
-        };
-        let core_type = type_reference(&context.core_package);
-        let state = State {
-            objects: vec![
-                json!({"id":"entry-template","name":"entry-t","kind":"Resource","spec":{"type":core_type}}),
-                json!({"id":"owner","name":"owner","kind":"Pool","entries":{"entry":{"from":{"kind":"Resource","id":"entry-template"}}}}),
-            ],
-            ..State::default()
-        };
-        assert!(restricted_replacement(
-            &state,
-            &json!({"object":{"kind":"Pool","name":"owner"},"nested":"entry"}),
-            &context
-        ));
-        let definition = json!({"kind":"Pool","metadata":{"name":"owner-t"},"spec":{"entries":{"entry":{"from":"entry-t"}}}});
+    fn acc057_uses_the_type_of_the_selected_resource_template() {
+        let context = crate::login_resource_tests::context();
+        let state = State::default();
+        let definition = json!({"kind":"Resource","metadata":{"name":"selected"},"spec":{"type":type_reference(&context.core_package)}});
         assert!(
             restricted_submission(
                 &state,
@@ -1564,8 +1418,8 @@ mod tests {
             )
             .is_none()
         );
-        let documents = [definition, json!({"kind":"Pool","from":"#owner-t"})];
+        let documents = [definition, json!({"kind":"Resource","from":"#selected"})];
         let restriction = restricted_submission(&state, &documents, None, &[], &context).unwrap();
-        assert_eq!(restriction.wire_location(), "/documents/1/entries/entry");
+        assert_eq!(restriction.wire_location(), "/documents/1");
     }
 }

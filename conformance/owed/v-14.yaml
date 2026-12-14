@@ -171,11 +171,6 @@
       "reason": "Its cases were retired by V-03a: s1-whole, secret-reads-nonroot-optional, secret-reads-nonroot-required, secret-reads-rotate-close, secret-reads-two-conduits, setup-base, setup-children-returned, setup-optional, setup-restore, setup-restore-current-template, setup-sender, setup-sender-no-access, setup-sender-onward."
     },
     {
-      "id": "CON-006",
-      "kind": "unbuilt",
-      "reason": "No case cited it before V-03a, and no reason in the retired S1 inventory or code `ruleId` shows it built; build it or show it built, and write a case of its `then`."
-    },
-    {
       "id": "CON-007",
       "kind": "uncased",
       "reason": "No vector crashes a consumer while holding its Conduits open. Core observations must preserve them; add the explicit crash/unreachability observation case."

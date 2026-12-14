@@ -216,7 +216,17 @@ fn doc(kind: &str, name: &str, body: Value) -> Value {
     doc
 }
 
-fn project(directory: &Path, marker_file: &Path, file: &str, github: &str) {
+fn assert_setup(steps: &[Value], names: &[&str]) {
+    let mut steps = steps.iter();
+    for name in names {
+        assert!(
+            steps.any(|s| s["step"] == format!("setup {name}") && s["outcome"] == "succeeded"),
+            "missing setup for {name}"
+        );
+    }
+}
+
+fn project(directory: &Path, marker_file: &Path, file: &str, github: &str) -> Vec<Value> {
     fs::create_dir(directory).unwrap();
     fs::write(directory.join("conduit.yaml"),json!({
         "apiVersion":API,"address":"example.org/tests/github",
@@ -231,8 +241,8 @@ fn project(directory: &Path, marker_file: &Path, file: &str, github: &str) {
             }),
         )
     };
-    let allowed = json!({"kind":"Pool","name":"github-pool","entry":"allowed"});
-    let docs = [
+    let allowed = json!({"kind":"Resource","name":"allowed"});
+    vec![
         doc(
             "Resource",
             "file-token",
@@ -260,12 +270,19 @@ fn project(directory: &Path, marker_file: &Path, file: &str, github: &str) {
         doc(
             "Pool",
             "pool",
-            json!({"spec":{"type":format!("{CORE}#pool.v1"),"entries":{
-                "token":{"from":"file-token","machine":"local"},
-                "allowed":{"from":"repository","machine":"local","arguments":{"token":{"entry":"token"}}}
-            }}}),
+            json!({"spec":{"type":format!("{CORE}#pool.v1")}}),
         ),
         doc("Pool", "github-pool", json!({"from":"pool"})),
+        doc(
+            "Resource",
+            "token",
+            json!({"from":"file-token","owner":"github-pool","machine":"local"}),
+        ),
+        doc(
+            "Resource",
+            "allowed",
+            json!({"from":"repository","owner":"github-pool","machine":"local","arguments":{"token":{"kind":"Resource","name":"token"}}}),
+        ),
         doc(
             "Conduit",
             "pool-management",
@@ -292,15 +309,47 @@ fn project(directory: &Path, marker_file: &Path, file: &str, github: &str) {
             }}),
         ),
         reader("allowed-issues", "issues-only", allowed),
-    ];
-    fs::write(
-        directory.join("objects.yaml"),
-        docs.iter()
-            .map(Value::to_string)
-            .collect::<Vec<_>>()
-            .join("\n---\n"),
-    )
-    .unwrap();
+    ]
+}
+
+// Registration orders Resources by name. Submit the providers first so
+// "allowed" cannot try to read a secret before "token" is ready.
+async fn submit_project(
+    fixture: &Fixture<'_>,
+    directory: &Path,
+    docs: Vec<Value>,
+    markers: &[String],
+) -> Vec<Value> {
+    let (consumers, providers): (Vec<_>, Vec<_>) = docs.into_iter().partition(|d| {
+        d["kind"] == "Resource" && d["arguments"].get("token").is_some()
+            || d["kind"] == "Conduit" && d["target"]["kind"] == "Resource"
+    });
+    let mut steps = Vec::new();
+    for batch in [providers, consumers] {
+        fs::write(
+            directory.join("objects.yaml"),
+            batch
+                .iter()
+                .map(Value::to_string)
+                .collect::<Vec<_>>()
+                .join("\n---\n"),
+        )
+        .unwrap();
+        let output = fixture
+            .success("submit", &[directory.to_str().unwrap()])
+            .await;
+        for marker in markers {
+            no_marker(&output.stdout, marker);
+            no_marker(&output.stderr, marker);
+        }
+        steps.extend(
+            String::from_utf8(output.stdout)
+                .unwrap()
+                .lines()
+                .map(|line| serde_json::from_str::<Value>(line).unwrap()),
+        );
+    }
+    steps
 }
 
 fn reply(output: &Output) -> Value {
@@ -347,19 +396,11 @@ async fn github_through_the_controller() {
     fixture.success("install", &[&file]).await;
     fixture.success("install", &[&github]).await;
     let directory = root.join("project");
-    project(&directory, &marker_file, &file_digest, &github_digest);
-    let submitted = fixture
-        .success("submit", &[directory.to_str().unwrap()])
-        .await;
-    let steps: Vec<Value> = String::from_utf8(submitted.stdout)
-        .unwrap()
-        .lines()
-        .map(|line| serde_json::from_str(line).unwrap())
-        .collect();
-    assert!(
-        steps
-            .iter()
-            .any(|step| step["step"] == "setup Pool/github-pool" && step["outcome"] == "succeeded")
+    let docs = project(&directory, &marker_file, &file_digest, &github_digest);
+    let steps = submit_project(&fixture, &directory, docs, std::slice::from_ref(&marker)).await;
+    assert_setup(
+        &steps,
+        &["Pool/github-pool", "Resource/token", "Resource/allowed"],
     );
 
     assert!(
@@ -530,56 +571,34 @@ async fn pull_requests_through_roots_write_conduit() {
     fixture.success("install", &[&file]).await;
     fixture.success("install", &[&github]).await;
     let directory = root.join("project");
-    project(&directory, &files[0], &file_digest, &github_digest);
-    let objects = directory.join("objects.yaml");
-    let mut docs: Vec<Value> = fs::read_to_string(&objects)
-        .unwrap()
-        .split("\n---\n")
-        .map(|s| serde_json::from_str(s).unwrap())
-        .collect();
-    let pool = docs
-        .iter_mut()
-        .find(|d| d["metadata"]["name"] == "pool")
-        .unwrap();
-    pool["spec"]["entries"]["write-token"] = json!({"from":"write-file-token","machine":"local"});
-    pool["spec"]["entries"]["writer"] =
-        json!({"from":"writer","machine":"local","arguments":{"token":{"entry":"write-token"}}});
+    let mut docs = project(&directory, &files[0], &file_digest, &github_digest);
     docs.extend([
         doc("Resource","write-file-token",json!({"spec":{
             "type":format!("{FILE}#file-secret.v1"),"config":{"path":files[1]}
         }})),
-        doc("Resource","writer",json!({"spec":{
+        doc("Resource","writer-t",json!({"spec":{
             "type":format!("{GITHUB}#pull-requests.v1"),"config":{"repository":"octo/allowed","base":"main"},
             "inputs":{"token":{"schema":{"$ref":format!("{CORE}#secret-reference.v1")},
                 "to":["/config/token","/conduits/token/target"]}},
             "conduits":{"token":{"from":"use-token"}}
         }})),
+        doc("Resource","write-token",json!({"from":"write-file-token","owner":"github-pool","machine":"local"})),
+        doc("Resource","writer",json!({"from":"writer-t","owner":"github-pool","machine":"local","arguments":{"token":{"kind":"Resource","name":"write-token"}}})),
         doc("Conduit","allowed-write",json!({"from":format!("{GITHUB}#write"),
             "consumer":{"kind":"Interface","name":"root"},
-            "target":{"kind":"Pool","name":"github-pool","entry":"writer"}
+            "target":{"kind":"Resource","name":"writer"}
         })),
     ]);
-    fs::write(
-        objects,
-        docs.iter()
-            .map(Value::to_string)
-            .collect::<Vec<_>>()
-            .join("\n---\n"),
-    )
-    .unwrap();
-    let submitted = fixture
-        .success("submit", &[directory.to_str().unwrap()])
-        .await;
-    for marker in &markers {
-        no_marker(&submitted.stdout, marker);
-        no_marker(&submitted.stderr, marker);
-    }
-    assert!(
-        String::from_utf8(submitted.stdout)
-            .unwrap()
-            .lines()
-            .map(|s| serde_json::from_str::<Value>(s).unwrap())
-            .any(|s| s["step"] == "setup Pool/github-pool" && s["outcome"] == "succeeded")
+    let steps = submit_project(&fixture, &directory, docs, &markers).await;
+    assert_setup(
+        &steps,
+        &[
+            "Pool/github-pool",
+            "Resource/token",
+            "Resource/write-token",
+            "Resource/allowed",
+            "Resource/writer",
+        ],
     );
     let outputs = [
         json!({"number":1,"url":"https://github.com/octo/allowed/pull/1"}),

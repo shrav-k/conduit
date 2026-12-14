@@ -86,12 +86,10 @@ exports:
   - stop.v1
   - inspect-run.v1
   - list-machines.v1
-  - place.v1
   - fetch-package.v1
   - get-secret.v1
   # Requirements (requirements.yaml).
   - bound.v1
-  - shared-host.v1
   # Reference schemas (references.yaml).
   - reference.v1
   - interface-reference.v1
@@ -103,8 +101,6 @@ exports:
   - actor-reference.v1
   - consumer-reference.v1
   - target-reference.v1
-  - entry-reference.v1
-  - pool-entry-reference.v1
   - secret-reference.v1
   # Schemas of results, statuses and records (results.yaml).
   - object.v1
@@ -148,7 +144,6 @@ exports:
   - object-document.v1
   - template-reference.v1
   - declared-conduit.v1
-  - pool-entry.v1
   - value-entries.v1
   - contract.v1
   - type-spec.v1

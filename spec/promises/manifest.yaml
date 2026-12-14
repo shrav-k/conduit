@@ -242,9 +242,8 @@
     An item of any other package that states neither is rejected by `implementation-item.v1`,
     under SUB-005. The core package is built into the controller under NAM-020, so it has no
     archive and no digest, and its manifest lists no `packages`. What a template or an object
-    that refers to it then holds is NAM-009 and PKG-005. The controller applies the requirements
-    of the core package, `bound.v1` and `shared-host.v1`, itself and is sent none, under
-    CTR-005, so a request for an operation of the core package that carries a filter reports
+    that refers to it then holds is NAM-009 and PKG-005. The controller applies `bound.v1`
+    itself (CTR-005). A request for a core operation that carries a filter reports
     unavailable under ACC-015. Its items list no operation of a provider capability: the
     controller's own runner, machine provider and fetching serve under MCH-020 without being
     selected as an implementation, and no controller serves `get-secret.v1`, under SEC-020.

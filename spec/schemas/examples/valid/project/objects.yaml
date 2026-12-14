@@ -15,8 +15,27 @@ kind: Pool
 metadata:
   name: team
 from: workspace
+---
+apiVersion: github.com/shrav-k/conduit/v0
+kind: Resource
+metadata:
+  name: cache
+from: project-directory
+owner: team
+machine: local
 arguments:
-  on-machine: local
+  path: /var/cache/workspace
+---
+apiVersion: github.com/shrav-k/conduit/v0
+kind: Resource
+metadata:
+  name: checkout
+from: project-directory
+owner: team
+machine: local
+arguments:
+  path: /srv/checkout
+  cache: {kind: Resource, name: cache}
 ---
 # A Resource states its owner (POOL-001). The kind of `owner` and of `machine` is fixed, so
 # the name alone is written (OBJ-006).
@@ -24,7 +43,7 @@ apiVersion: github.com/shrav-k/conduit/v0
 kind: Resource
 metadata:
   name: scratch
-  description: A directory outside the entries of the Pool `team`, and owned by it (POOL-004).
+  description: A scratch directory owned by the Pool `team` (POOL-004).
 from: project-directory
 owner: team
 machine: local
@@ -42,9 +61,7 @@ machine: local
 arguments:
   context: desktop-linux
 ---
-# The reference to the Resource of a Pool's entry, from outside the Pool (POOL-014). The
-# Agent names the runtime provider that runs it, for its whole life (PRV-006); one that names
-# none runs on the controller's own runner.
+# The Agent names the runtime provider that runs it for its whole life (PRV-006).
 apiVersion: github.com/shrav-k/conduit/v0
 kind: Agent
 metadata:
@@ -54,7 +71,7 @@ owner: reviewers
 machine: {kind: Machine, name: local}
 runtime: docker
 arguments:
-  checkout: {kind: Pool, name: team, entry: checkout}
+  checkout: {kind: Resource, name: checkout}
 ---
 apiVersion: github.com/shrav-k/conduit/v0
 kind: Interface

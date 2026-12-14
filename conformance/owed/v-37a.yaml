@@ -1,0 +1,14 @@
+{
+  "promises": [
+    {
+      "id": "ACC-060",
+      "kind": "unbuilt",
+      "reason": "V-37a builds asks and expiry; its case shows a Conduit opened to answer an ask permitting nothing past its end and reading closed, its end recorded as the cause."
+    },
+    {
+      "id": "PROTO-010",
+      "kind": "unbuilt",
+      "reason": "V-37a builds asks and expiry; its case shows a `filesystem` Conduit past its end ending its consumer's Instance after the current invocation, cause `conduit-closed`, the consumer staying ready."
+    }
+  ]
+}

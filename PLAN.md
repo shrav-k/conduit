@@ -319,7 +319,7 @@ in steps of a twelfth of a day [estimate]:
 (#676, `fdfa9bb4`); V-03a merged (#677, `844714f7`); V-04 merged (#675, `ec4ce76f`);
 V-03t merged (#678, `26ac7344`); V-05 merged (#679, `4a18131c`); V-12 merged (#680, `1696f1b6`);
 V-04b merged (#682); V-07 merged (#683). V-08a merged (#685). V-11s-b merged (#686).
-V-12r merged (#687). V-28c merged (#689).
+V-12r merged (#687). V-28c merged (#689). V-06 merged (#690).
 The briefs for V-20a and V-22a are written. Every other order is not started.
 
 ### Before the switch
@@ -342,7 +342,7 @@ Rows marked **beside** are not switch inputs. Rows marked **may slip** may land 
 | V-04 | Spec, the language base: `machine:`, `protocols:`, `isolation`, "placed" and "runs", a Type "offers"; the casing rule (kinds PascalCase, keys camelCase, values lowercase with hyphens); the breaking-change rule binding from the switch | Claude | L (1.5) | V-02 | merged (#675) |
 | V-04b | Spec: what the purge's deletions of Pool entries, `remote` items and plan and apply's own rules leave behind, and the retired words V-04 does not reach (V-04's brief, Appendix C) | Claude | M | V-04 | merged (#682) |
 | V-05 | Spec, Machines and Instances: the neighbors mark; isolated, shared or native; the restart rule; Instance IDs and states; the lease; the epoch, raised at the first start on a moved (imported) store; end causes (`endCause`, `endMessage`, `exitCode`, `signal`; `stopped` to `proxy-exited`); the trust domain generated at first start | Claude | L | V-02; merges after V-03a | merged (#679) |
-| V-06 | Spec, Conduits and protocols: CEL `when:` and `rate:`; sampling and roots out of v0; reach, not flow, and the trifecta warning; the placer's Conduit to a Machine; a folder grant's end | Claude | L | V-04, V-05 | not started |
+| V-06 | Spec, Conduits and protocols: CEL `when:` and `rate:`; sampling and roots out of v0; reach, not flow, and the trifecta warning; the placer's Conduit to a Machine; a folder grant's end | Claude | L | V-04, V-05 | merged (#690) |
 | V-06p | Spec, peer systems, words only: core's `peer.v1` Resource; an Interface for the peer acting here; imported Resources (`import:` in place of `machine:`); what the owner's root Interface may do in the owner's other system; `pair` and the `peer` commands; first trust by a typed fingerprint. **May slip** past the switch, not past v0 | Claude | M | V-05, V-06, V-02b | not started |
 | V-07 | Spec: lifecycle, operations, records, pending actions, secrets; logins (one login volume per model account per Machine, signed in by device code); who may read a secret; the write behind `conduit secret set`; `condition.v1`'s values lowercase with hyphens (`sign-in-undone`; statuses `true`, `false`, `unknown` [default]); the request files' design rewrites go to V-07b | Claude | L (1.5) | V-04, V-05 | merged (#683) |
 | V-07b | The request files' design rewrites (V-07's brief, Appendix C). **May slip** | Claude | L | V-07 | not started |
@@ -406,6 +406,7 @@ dogfood.
 | V-31h | The gateway's guard, where the server gate meets the server: sampling and roots refused, older sessions' elicitations declined, each explicit and recorded | Codex | S | V-31g | not started |
 | V-31b | Limits: `when:` and `rate:`; elicitation to the owner's app, held and then handed back (`input_required` on 2026-07-28 sessions); `elicitation: agent` with its safety rule; a record before passing | Codex | L, may run XL | V-31a | not started |
 | V-31s | A stdio bridge for Codex workers; `MCP_PROTOCOL_NEGOTIATION=auto` for Claude Code Agents [default] | Codex | S | V-31g; the clients' container runs | not started |
+| V-23b | The git gateway's branch limits: each push's ref updates read; refs outside `refs/heads/`, updates failing `push`'s `when:`, and pushes it cannot read refused, failing closed; each update recorded with its Instance (PROTO-013) | Claude | S to M [estimate] | V-23, V-29; before a second team | not started |
 | V-32 | The merge gate as a Resource on `mac-docker`, and a darwin merge gate | Codex | M | V-29 | not started |
 | V-33 | `github`'s server Type; merges through root's Conduit with a repository-scoped token | Codex | M | V-25, V-30 | not started |
 | V-34b | The Claude Code reader as a container Agent under the controller | Codex | M [estimate] | V-29, V-34a | not started |

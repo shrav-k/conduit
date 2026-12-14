@@ -14,17 +14,18 @@
     A setup of an object that runs reaches the part that starts its program (LIF-044), or a
     retirement needs its program to serve its retire hook (LIF-046).
   then: >-
-    Where the setup's sender holds no open Conduit to the object's Machine, no start is asked
-    for. Where the Machine's provider reports an Instance of the object starting or running,
-    nothing is started and the part counts as succeeded; where it reports `unknown`, nothing is
-    started, the part reports unavailable, and no operation settles an Instance's state by
-    itself. Otherwise the controller asks the provider with `start-instance.v1`, giving the new
-    Instance's ID (INST-012), the object's ID, the program, and the arguments and environment
-    that the program's item takes from the object's configuration. The program is the item's one
-    program or, in the per-platform form, the one for the Machine's platform (MAN-013). One at a
-    relative path is started only on the controller's Machine, unless the item comes from an
-    installed package's archive, and elsewhere the part ends failed, naming the item. Secrets
-    and identity reach the Instance only by its launch message (SEC-025, IFC-057).
+    Where the sender of the setup or retirement holds no open Conduit to the object's Machine
+    listing `set-up.v1` (CON-036), no start is asked for. Where the Machine's provider reports
+    an Instance of the object starting or running, nothing is started and the part counts as
+    succeeded; where it reports `unknown`, nothing is started, the part reports unavailable, and
+    no operation settles an Instance's state by itself. Otherwise the controller asks the
+    provider with `start-instance.v1`, giving the new Instance's ID (INST-012), the object's ID,
+    the program, and the arguments and environment that the program's item takes from the
+    object's configuration. The program is the item's one program or, in the per-platform form,
+    the one for the Machine's platform (MAN-013). One at a relative path is started only on the
+    controller's Machine, unless the item comes from an installed package's archive, and
+    elsewhere the part ends failed, naming the item. Secrets and identity reach the Instance
+    only by its launch message (SEC-025, IFC-057).
   observable: >-
     Each value goes as a string: a string as it is, a number in RFC 8785's form, a boolean as
     `true` or `false`; a place that holds null gives no variable and no argument. A provider
@@ -128,10 +129,11 @@
     a process or container of one still there stops it, and no Instance is made for it. Unasked,
     the controller then makes one attempt to start a new Instance of each Resource that is not
     retired and whose Instance it so ended, reading again each secret it needs, for the caller
-    of the setup that last started it, whose Conduit to the Resource's Machine is checked as at
-    any start. Where the attempt, or a check or read it needs, does not succeed, the Resource
-    keeps its lifecycle state and nothing is retried by itself. An Agent gets no new Instance
-    this way: it waits for root to start it (`conduit instance start`, a setup).
+    of the setup that last started it. The open Conduit of the object that sent that setup is
+    checked as at any start (CON-036). Where the attempt, or a check or read it needs, does
+    not succeed, the Resource keeps its lifecycle state and nothing is retried by itself. An
+    Agent gets no new Instance this way: it waits for root to start it
+    (`conduit instance start`, a setup).
   observable: >-
     Inspecting each Instance so ended shows `ended` and `endCause: controller-restarted`, never
     `lost` (INST-014, INST-015), and each attempt is a provider call (IFC-055).
@@ -192,13 +194,13 @@
     listed as reaching the Machine's runtime, and no file of another Machine is mounted into the
     Instance; and `shared` where it is `container` or `vm` and a neighbor or a socket holder is
     listed (MCH-027), or its Machine's provider mounted into it a file of another Machine
-    outside every Conduit. A `shared` result names each neighbor and socket holder, and each
-    such file with its Machine and whether the mount is read-only. The restrictions on a native
-    Instance's Conduits read only recorded. The record of an Instance's start names each mount
-    of another Machine's file (REC-001).
+    outside every Conduit (PROTO-003). A `shared` result names each neighbor and socket holder,
+    and each such file with its Machine and whether the mount is read-only. The restrictions on
+    a native Instance's Conduits read only recorded. The record of an Instance's start names
+    each mount of another Machine's file (REC-001).
   observable: >-
     The inspection of each of its Conduits says which of its restrictions are enforced and which
-    only recorded.
+    only recorded (ACC-038).
 
 - id: INST-012
   layer: convention
@@ -207,13 +209,14 @@
     A setup of an object that runs has opened the object's declared Conduits and reaches the
     part that starts its program.
   then: >-
-    Where the setup's sender holds no open Conduit to the object's Machine, no Instance is made.
-    Otherwise the controller makes one Instance of the object on that Machine before it asks the
-    provider to start it (INST-001). The Instance has its own ID, opaque, sorted by the time it
-    was made and never reused, which names it in every provider call, record and status, and a
-    label of the form `<object>@<Machine>`, such as `worker-7@lab-containers`, which names the
-    object's current Instance and is the same for a later Instance of the object. An object
-    whose Type states `machine: none`, or whose Type has no program, never has an Instance.
+    Where the setup's sender lacks the open Conduit to the object's Machine that CON-036
+    requires, no Instance is made. Otherwise the controller makes one Instance of the object on
+    that Machine before it asks the provider to start it (INST-001). The Instance has its own
+    ID, opaque, sorted by the time it was made and never reused, which names it in every
+    provider call, record and status, and a label of the form `<object>@<Machine>`, such as
+    `worker-7@lab-containers`, which names the object's current Instance and is the same for a
+    later Instance of the object. An object whose Type states `machine: none`, or whose Type has
+    no program, never has an Instance.
   observable: >-
     Inspecting the object shows its current Instance's ID and label. How an ID is encoded is
     DL15.
@@ -240,8 +243,8 @@
   then: >-
     Its status and the record of its end hold exactly one `endCause`: `stopped` (root stopped
     it, INST-018), `exited` (its program ended by itself), `out-of-memory`, `conduit-closed` (a
-    Conduit it needed was closed, a folder grant's end included), `retired` (its object was
-    retired, INST-002), `machine-stopped` (its Machine's runtime stopped),
+    Conduit it needed was closed, a folder grant's end included, PROTO-010), `retired` (its
+    object was retired, INST-002), `machine-stopped` (its Machine's runtime stopped),
     `controller-restarted` (INST-007), `lease-ended` (MCH-033), `start-failed` (it never reached
     `running`, INST-003, INST-004), `expired` (it reached its maximum lifetime, INST-020) or
     `proxy-exited` (its egress proxy ended, INST-019). They also hold one `endMessage`, a
@@ -319,7 +322,7 @@
     An Instance's egress proxy ends while the Instance is starting or running.
   then: >-
     The Machine's provider stops the Instance, and it ends with cause `proxy-exited`. No
-    Instance goes on running without its proxy.
+    Instance goes on running without its proxy (PROTO-001).
   observable: >-
     The record of the end gives the proxy's own exit facts where the provider reports them.
 

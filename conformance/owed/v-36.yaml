@@ -1,0 +1,9 @@
+{
+  "promises": [
+    {
+      "id": "CON-037",
+      "kind": "unbuilt",
+      "reason": "V-36 builds the trifecta report with the app; its case inspects an Agent whose open Conduits reach a `private`, an `untrusted` and an `external` target and shows the report naming those Conduits."
+    }
+  ]
+}

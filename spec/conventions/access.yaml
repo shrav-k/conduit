@@ -26,15 +26,21 @@
   layer: convention
   level: must
   when: >-
-    A request reaches a target.
+    A request reaches a target or the controller gives a machine role a lease.
   then: >-
-    The controller's own access decision is made for the target before its implementation is
-    invoked.
+    The access decision for a request is made before the target's implementation is invoked.
+    The controller decides every request that changes the system's own objects, including
+    registration, setup, granting access and opening or closing a Conduit. For any other
+    request through an open Conduit, the consumer's enforcer decides from the lease given
+    to the machine role by the controller (PROTO-001). The controller serves a permitted
+    controller operation even when the enforcer made the decision. The controller holds
+    asks for root and keeps the records. The controller keeps every global limit.
+    With each lease it gives the role a share of each limit. These quota slices cover a
+    Conduit's `rate:` across Machines (PROTO-007), hook budgets and the usage guard. The role
+    stays within its share and asks the controller for more when that share runs out.
   observable: >-
     The record of the decision precedes any record of the implementation being invoked, and a
-    request that the controller's decision does not permit has no record of invocation. A
-    restriction that the implementation applies under IFC-019 is applied after that decision,
-    and a reason the implementation then gives under IFC-026 ends the request as IFC-027 states.
+    request that the decision does not permit has no record of invocation.
 
 - id: ACC-003
   layer: convention
@@ -43,17 +49,15 @@
     A Conduit is opened.
   then: >-
     It permits exactly the operations it lists, on its target, and no others, except that a
-    request for `get-secret.v1` that an actor makes on its own behalf, or that any object
-    makes as an onward request, is never dispatched through it, under SEC-007. A Conduit that
-    lists no operations permits nothing.
+    request for `get-secret.v1` that an actor makes on its own behalf, or that any object makes
+    as an onward request, is never dispatched through it, under SEC-007. A Conduit over
+    whole-host `http` lists no operations and reaches its target's hosts (PROTO-004); any other
+    Conduit that lists no operations permits nothing. A Conduit over `filesystem` that lists no
+    `write` only reads.
   observable: >-
     Inspecting the open Conduit shows the operations it lists. A request for any other operation
-    through it reports refused. A Conduit that lists none is ready once it is opened, and every
-    request through it reports refused. Through a Conduit that lists `get-secret.v1`, that
-    operation is requested only by the controller's read of a secret for the Conduit's consumer,
-    under SEC-010, and the controller presents the consumer no tool for it, under IFC-012. From the
-    moment its consumer is retired, an open Conduit permits less: only the requests of the
-    consumer's retirement, under ACC-039.
+    through it reports refused. A Conduit over a protocol other than whole-host `http` that
+    lists none is ready once it is opened, and every request through it reports refused.
 
 - id: ACC-005
   layer: convention
@@ -69,9 +73,7 @@
     whose bound covers the declared Conduit's target and the operations it lists, the part
     reports refused, the Conduit is not opened and its state is still registered. Where the
     request to set up was an onward request, the Conduit to `access` is one of the object that
-    sent it, and not one of the caller it serves. The same holds where the setup is itself a
-    part of a Pool's setup, under POOL-015: the parts of a setup are authorized as the request
-    to set up was, by the Conduits of the object that sent it. A declared Conduit that lists
+    sent it, and not one of the caller it serves. A declared Conduit that lists
     `get-secret.v1` is opened only where the root Interface sent the request to set up on its
     own behalf, under SEC-008: for any other object, and for an onward request of the root
     Interface, the part reports refused. ACC-054 also applies where the declared consumer is
@@ -118,30 +120,19 @@
     A request is made through a Conduit.
   then: >-
     It is permitted only if the Conduit lists the operation and every restriction that applies
-    permits it, except that a filter judges only a call: a repeat to which a filter applies and
-    that is not dispatched, under OPS-009, OPS-012, OPS-032 or OPS-034, is judged by no filter,
-    and gives only an outcome already recorded, or reports conflict. No restriction can permit
-    what the Conduit does not.
+    permits it: its filters, the bound of a Conduit to `access`, and the `when:` and `rate:` of
+    the operation, which the consumer's enforcer checks (PROTO-006, PROTO-007). A request that
+    one restriction forbids reports refused, or unavailable where a `rate:` holds it back, has
+    no outcome, and nothing of it is performed. For ACC-056's order, this promise decides a
+    filter refusal. A failed `when:` is decided by PROTO-006, and a push's ref checks by
+    PROTO-013. A filter or a bound that forbids the request is named in
+    `io.github.shrav-k.conduit/restriction`, whether the controller, the enforcer or the
+    implementation found it (IFC-025). A filter judges only a call. A repeat to which a filter
+    applies and that is not dispatched, under OPS-009, OPS-012, OPS-032 or OPS-034, is judged
+    by no filter, and gives only an outcome already recorded, or reports conflict. No
+    restriction can permit what the Conduit does not.
   observable: >-
-    Adding a restriction never makes a previously refused request succeed. A request that any
-    one applicable restriction forbids reports refused, has no outcome, and nothing of it is
-    performed. Whether the Conduit lists the operation is decided by the controller before any call
-    to the implementation, under ACC-002. The implementation applies the restrictions it is sent
-    under IFC-019, and where one of them forbids the request it performs nothing and answers
-    with the reason refused under IFC-026. The result names the restriction that forbade the
-    request in `io.github.shrav-k.conduit/restriction`, whether the controller or the implementation
-    found it, as IFC-025 states. A filter judges only a call that an implementation receives,
-    under IFC-019, so a repeat to which a filter applies and that is not dispatched gives no
-    outputs or plain content: one of an invocation that succeeded, of an operation that
-    declares no outputs and is not implemented by a plain server, is
-    answered from that outcome under OPS-009 even where the filter would forbid a call now, and
-    any other reports conflict, under OPS-032 or OPS-034, or is answered with the state unknown,
-    under OPS-012. A filtered repeat of a plain success reports conflict under OPS-034
-    before ACC-015's unavailability, in OPS-023's order, unless OPS-024 would dispatch it. A
-    repeat to which a filter applies, of an invocation that succeeded, of an
-    operation whose contract states no `effect`, that is not a control and whose contract is not
-    marked `startsModelWork: true`, is dispatched as a new attempt, under OPS-024, so that its
-    filters decide afresh.
+    Adding a restriction never makes a previously refused request succeed.
 
 - id: ACC-009
   layer: convention
@@ -190,9 +181,11 @@
     the consumer of an open Conduit to `access` that lists the operation and whose bound covers
     the target of the Conduit to be closed and every operation that Conduit lists. Where the
     Conduit to be closed is itself one to `access`, ACC-030 states the condition in place of
-    this one. ACC-024 adds the condition for a Conduit whose consumer is root: root may close
-    its own other Conduits on its own behalf, but no request closes its first-start or default
-    ones. CON-008 still closes one whose target is retired.
+    this one. Only a request from root on its own behalf may close a Conduit whose consumer
+    is root (ACC-024).
+    No request closes root's declared first-start Conduits or a default under FLEET-005.
+    Root may close its default Conduit to a Machine on its own behalf (CON-036). CON-008
+    still closes one whose target is retired.
   observable: >-
     An actor with such a Conduit to `access` can close a Conduit it did not open. Any other
     actor reports refused, and the Conduit is as it was. A closed Conduit no longer exists,
@@ -208,14 +201,20 @@
   when: >-
     A restriction applies to a request and cannot be evaluated for the requested operation.
   then: >-
-    The request reports unavailable, has no outcome, and nothing of it is performed.
+    The request has no outcome and nothing of it is performed. An expired lease under
+    ACC-036 closes access before any restriction is evaluated. Otherwise the request reports
+    unavailable, including where the enforcer holds no lease and can evaluate no restriction.
+    If the enforcer can evaluate conditions but this `when:` fails, the request reports
+    refused instead. Where the controller or enforcer finds the failure before any call,
+    the request is not dispatched. An implementation unable to apply a restriction it was
+    sent performs nothing and answers with the reason unavailable (IFC-026). Where access
+    state cannot be established, ACC-037 governs the diagnostic. A failed `when:` names its
+    clause under PROTO-006. Where access state is established, the record names the
+    restriction and states that it could not be evaluated, and for a filter or bound the
+    result names it in `io.github.shrav-k.conduit/restriction` (IFC-025).
   observable: >-
-    The record names the restriction and states that it could not be evaluated. Where the controller
-    finds this before any call, the request is not dispatched and the target's implementation
-    receives no call. Where the implementation finds that it cannot apply a restriction it was
-    sent, it performs nothing and answers with the reason unavailable under IFC-026. In both
-    cases the result names the restriction in `io.github.shrav-k.conduit/restriction`, as
-    IFC-025 states.
+    For a failure found before any call, the target's implementation receives no call. Where
+    access state is unknown, the diagnostic names ACC-037 alone.
 
 - id: ACC-015
   layer: convention
@@ -234,7 +233,7 @@
     carried or the implementation supports its requirement. An implementation supports a
     requirement where it states it in `supports`, under CON-022. An implementation marked
     `plain` states none, under PKG-020. The filters of a request's own Conduit need no such
-    check with each request: CON-022 made it when the Conduit was instantiated. A filter that an
+    check with each request: CON-022 made it when the Conduit was made. A filter that an
     onward request carries was never checked against the onward target, so it is checked here:
     an onward request that carries a filter to a target whose selected implementation is marked
     `plain` reports unavailable, although the Conduit it is made through carries no filter. The
@@ -315,8 +314,8 @@
     as ACC-014 states. An onward request that serves the hook is made through one of its
     object's own Conduits and is decided as any other onward request, under ACC-016 and
     ACC-017; during a retirement, ACC-039 permits it through a Conduit whose consumer is
-    retired. In this version no hook carries a filter: `set-up.v1`, `retire.v1` and
-    `retire-with-resources.v1` are implemented by `controller`, which states no `supports`, under
+    retired. In this version no hook carries a filter: `set-up.v1` and `retire.v1` are
+    implemented by `controller`, which states no `supports`, under
     MAN-012, so no Conduit through which they are requested applies a filter, under CON-022, and
     a request for one of them that carries a filter under ACC-017 is not dispatched, and reports
     unavailable, under ACC-015. The `io.github.shrav-k.conduit/filters` that a hook is sent
@@ -330,7 +329,9 @@
   then: >-
     The controller dispatches a request on its behalf: one that names it in
     `io.github.shrav-k.conduit/serving`, or one that the controller makes itself because of work
-    that the invocation's operation arranged, other than the read of a secret for a Resource's
+    that the invocation's operation arranged,
+    other than the controller's placement request for the one restart attempt
+    under INST-007 (CON-036) or the read of a secret for a Resource's
     run that INST-007 asks for again once the
     controller has restarted, or the part of it that held that run has stopped, for the caller of
     the setup that last asked for that run.
@@ -340,7 +341,8 @@
     `io.github.shrav-k.conduit/serving` is not dispatched and reports refused, as IFC-028
     states, whatever Conduits are open then. A previously permitted request still waiting under
     LGN-006 when the invocation it serves ends instead reports unavailable at its dispatch
-    check, with no second access-decision record; it is not dispatched. The controller itself
+    check, with no second access-decision record; it is not dispatched.
+    Apart from that placement request and that read, the controller itself
     dispatches no request for the invocation or for its caller afterwards: no Operation contract
     carries a mark for work that
     is to start or to run later, under CTR-002, and the controller presents no tool with which an
@@ -350,12 +352,12 @@
     under REC-001. An object that is not an actor makes a request only to serve an invocation
     that is in progress, under IFC-021 and IFC-028, so it makes no other request once the
     invocations it serves have ended. The controller's read of a secret is made within the setup or
-    the retirement that asks for a run, under SEC-011, and after it only where a Resource's run
-    on the controller's
-    own runner ended with the controller, or with the part of it that held the run: INST-007 then
-    asks for the run anew, with reads for the caller of the setup that last asked for it,
-    decided by the object's own Conduit and its filters, under SEC-011. None is made when a
-    runtime provider
+    the retirement that asks for a run, under SEC-011, and after it only where a
+    Resource's run on the controller's own runner ended with the controller, or with the part
+    of it that held the run: INST-007 then asks for the run anew, with reads for the caller of
+    the setup that last asked for it, each decided when it is made by the object's own Conduit
+    to the secret Resource and the filters on it, under SEC-011, so closing that Conduit stops
+    it. None is made when a runtime provider
     restarts a run of its own accord, under PRV-010. An invocation that outlasts its call has
     not ended: IFC-016 says how its result is read, and until it ends its onward requests are
     decided under ACC-016 and ACC-017, like any other. A new attempt is dispatched only for a
@@ -379,7 +381,7 @@
   layer: convention
   level: must
   when: >-
-    An Interface other than the root Interface is instantiated.
+    An Interface other than the root Interface is made.
   then: >-
     It has no access until a Conduit of which it is the consumer is opened.
   observable: >-
@@ -397,9 +399,9 @@
     The Conduit is closed.
   observable: >-
     The request is not dispatched, reports refused under ACC-024, and the Conduit stays open.
-    Root may close its own other Conduits on its own behalf. CON-008 still closes a Conduit
-    whose target is retired. Root's unbounded Conduit to `access` stays open (ACC-022), so
-    closing its own other Conduit cannot remove its ability to open another.
+    Root may close its own other Conduits on its own behalf, its default Conduit to a Machine
+    among them. Closing that default stops new placements on that Machine until root opens
+    another Conduit to it. The close ends no Instance (CON-036).
 
 - id: ACC-028
   layer: convention
@@ -420,7 +422,7 @@
   then: >-
     The bound is a restriction, which the controller applies itself. It names Pools, in `pools`,
     individual targets, in `targets`, and operations. Naming a Pool in `pools` covers the Pool
-    itself and every Resource that Pool owns, including those instantiated after the Conduit that
+    itself and every Resource that Pool owns, including those made after the Conduit that
     carries the bound was opened. An individual target is covered when `targets` names it. A Pool
     named in `targets` is an individual target: it covers that Pool alone and none of its Resources,
     as a Fleet named there covers that Fleet alone. A request to open or to close that is made
@@ -432,7 +434,7 @@
     repeats, as OPS-009 and OPS-032 state.
   observable: >-
     The consumer of a Conduit to `access` whose bound names a Pool in `pools` can open a Conduit to
-    that Pool, and to a Resource instantiated in that Pool afterwards, and reports refused for a
+    that Pool, and to a Resource made in that Pool afterwards, and reports refused for a
     Resource that another Pool owns unless the bound names that Resource, or names its Pool in
     `pools`. The bound is written as the core package's requirement `bound.v1`, applied in the
     `requirements` of the Conduit's template with the arguments `pools`, `targets` and `operations`,
@@ -535,7 +537,7 @@
     when each registration, open or request is decided (ACC-036), so an operation of
     another package that shares a core export name is reserved only if its own contract is
     marked. A Conduit that a registration would make is checked as it would be
-    instantiated (LIF-002), one whose `operations` an input fills (CON-016) included, and
+    made (LIF-002), one whose `operations` an input fills (CON-016) included, and
     a refused registration makes nothing, as ACC-054's does; a template that declares such
     a Conduit is registered, and each registration of an object made from it is refused.
     A request to open one registered before its operation was marked, by `open.v1` or a
@@ -548,25 +550,21 @@
   layer: convention
   level: must
   when: >-
-    An actor asks to register, replace, inspect, set up or retire a template or object; unregister a
-    template or retired object; retire a Pool with its Resources or a Fleet with its
-    Agents; install a package; perform an operation of the core package reserved to root;
-    reconcile an invocation; open or close a Conduit; lift a tombstone; ask for access or
-    withdraw an ask; list templates or objects; or use a control.
+    An actor asks to register, replace, inspect, set up or retire a template or object;
+    unregister a template or retired object; install a package; perform an operation of the core
+    package reserved to root; reconcile an invocation; open or close a Conduit; lift a
+    tombstone; ask for access or withdraw an ask; list templates or objects; or use a control.
   then: >-
     The request is authorized by an open Conduit from the actor listing the operation to the
-    target named by the first fitting row. Each row gives the request, the template's or object's family and
-    state, and the authorizing target.
+    target named by the first fitting row. Each row gives the request, the template's or
+    object's family and state, and the authorizing target.
     (1) Registering a Resource whose owner is a live existing Pool, with `register.v1`:
     `management` and that Pool, each listing `register.v1`.
     (1A) Registering an Agent whose owner is a live existing Fleet, with `register.v1`:
     `management` and that Fleet, each listing `register.v1`; ACC-057 also applies.
-    (2) Registering any other template or object, including a Resource or Agent whose owner is retired or is
-    in the same submission, and a Pool's own entries; replacing with `replace.v1`; or
-    unregistering with `unregister.v1`: `management`.
-    (3) A new object for a nested instantiation under LIF-009, with `register-replacement.v1`:
-    the targets given by row 1 or 2 for registering that object, each listing
-    `register-replacement.v1` instead of `register.v1`.
+    (2) Registering any other template or object, including a Resource or Agent whose owner is
+    retired or is in the same submission; replacing with `replace.v1`; or unregistering with
+    `unregister.v1`: `management`.
     (4) Setting up or retiring a Resource, naming it in `object`: its owning Pool, and none
     where that Pool is retired.
     (4A) Setting up or retiring an Agent, naming it in `object`: its owning Fleet, and none
@@ -576,12 +574,10 @@
     (6A) Inspecting an Agent: its owning Fleet, or `management` where that Fleet is retired.
     (7) Inspecting any other template or object, an Interface, Pool, Fleet, Conduit or template:
     `management`.
-    (8) Retiring a Pool with its Resources, with `retire-with-resources.v1`: that Pool.
-    (8A) Retiring a Fleet with its Agents, with `retire-with-agents.v1`: that Fleet.
     (9) Installing a package, or an operation of the core package reserved to root under
     ACC-032: `management`.
-    (10) Opening or closing a Conduit, or lifting a tombstone, or asking for access or withdrawing
-    an ask: `access` (ACC-006, ACC-012, ACC-053, ACC-058).
+    (10) Opening or closing a Conduit, or lifting a tombstone, or asking for access or
+    withdrawing an ask: `access` (ACC-006, ACC-012, ACC-053, ACC-058).
     (11) A control: the object itself.
     (12) Reconciling an invocation whose dispatched-to object, or the object a management
     verb named, no longer exists: `management`; it records the outcome and stores nothing.
@@ -599,48 +595,29 @@
     Resource's owning Pool, with the Interface-only and scoped limits of LGN-004.
     (17) Answering with answer.v1: the target authorizing inspection of the subject,
     under rows 6, 6A and 7, including their retired-owner fallback (PND-009).
-    Registering an Agent whose login place refers to a Resource (LGN-001), under row 1A, 2
-    or 3, also needs that Resource's owning Pool, listing the row's operation, unless that
+    Registering an Agent whose login place refers to a Resource (LGN-001), under row 1A or
+    2, also needs that Resource's owning Pool, listing the row's operation, unless that
     Pool is in the same submission.
+    Registering an object whose `machine:` names a Machine also needs CON-036's Conduit to
+    that Machine; each start of its Instance needs the placer's, as CON-036 states.
+    A registration is reconciled through `management`,
+    whether or not registering also needed an owning Pool or Fleet. Except for a control, a
+    Conduit to the template or object itself or to another target permits nothing; an actor
+    without the Conduits its row names reports refused. An operation that another package
+    reserves to root (CTR-009) is in no row: it is authorized as any operation of its target is,
+    by an open Conduit to that target listing it (ACC-001), and ACC-032 lets only the root
+    Interface's own such Conduit be registered or opened. A template's or object's inventory is
+    part of its inspection: no separate Conduit authorizes inspecting each Conduit shown there
+    (LIF-013). A template or object that does not exist has no owning Pool or Fleet, and
+    authority to inspect it or act on it by a stale reference is `management`'s alone. Exactly
+    one target authorizes a reconciliation at any moment. Until a Pool or Fleet is retired,
+    `management` permits no reconciliation of its members' invocations, their setups and
+    retirements included.
     No request is authorized against a retired Pool or Fleet.
   observable: >-
-    An actor with the listed Conduits is permitted, subject to further conditions such as
-    ACC-024, ACC-054, ACC-055 and ACC-057; any other actor reports refused. Except for a
-    control, a Conduit to the template or object itself or another target permits nothing. An
-    operation that another package reserves to root (CTR-009) is in no row: it is
-    authorized as any operation of its target is, by an open Conduit to that target
-    listing it (ACC-001), and ACC-032 lets only the root Interface's own such Conduit be
-    registered or opened. Registration into a live existing owner needs both Conduits: one
-    to `management` alone is insufficient. Registration into a retired owner needs only
-    `management` and reports invalid under POOL-004 or FLEET-003; a replacement for an
-    entry of a retired Pool reports invalid under POOL-017. A registration is reconciled
-    through `management`, whether or not registering also needed an owning Pool or Fleet.
-    A cascade needs only its own operation listed, under LIF-021. Setup, retirement and
-    ordinary invocations of a Resource are reconciled through its Pool, and those of an
-    Agent through its Fleet; those of Interfaces, Pools and Fleets through `management`.
-    Opening, closing and lifting are reconciled through `access`. Hooks are dispatched to
-    their own object under ACC-018 and reconciled as ordinary invocations of that
-    object. Only the management capabilities `object-management.v1`,
-    `pool-management.v1`, `fleet-management.v1` and `access-control.v1` need list
-    `reconcile.v1` (OPS-019). An onward request uses the sending object's Conduit, not
-    that of the caller it serves (ACC-016). Every Conduit to a retired Pool or Fleet is
-    closed under CON-008. Inspection of its remaining members and reconciliation of their
-    invocations, their setups and retirements included, go through `management`. The
-    cascade and the retirement it dispatched for its container are reconciled there too,
-    because the container is retired when its retirement is dispatched. Before then
-    `management` permits none of those reconciliations; exactly one target authorizes a
-    request at any moment. Other requests assigned to that owner, including setup or
-    retirement of a member and the cascade, report refused through its closed Conduit, and
-    through `management` too. A retired container with shutdown unconfirmed is retired
-    again through `management` (LIF-026). A reconciliation whose object no longer exists
-    records succeeded under OPS-014. A template or object that does not exist has no owning Pool or
-    Fleet. Authority to inspect it or act on it by a stale reference is `management`'s
-    alone. With that authority the request reports invalid under OPS-029. A caller with
-    only an owner's authority reports refused under OPS-023, with ACC-056's diagnostic and
-    only the disclosure its tier permits. A template's or object's inventory is part of its inspection:
-    no separate Conduit authorizes inspecting each Conduit shown there (LIF-013).
-    Tombstone inspection follows LIF-040; listing never supplies additional inspection
-    authority (OPS-036).
+    An actor with the listed Conduits is permitted, subject to the further conditions of
+    ACC-024, ACC-054, ACC-055, ACC-057 and CON-036; any other actor reports refused, with
+    ACC-056's diagnostic.
 
 
 - id: ACC-034
@@ -676,15 +653,25 @@
   layer: convention
   level: must
   when: >-
-    A request is decided.
+    A request is decided, a Conduit is closed or a machine role's lease expires while the
+    controller is unreachable.
   then: >-
-    The access decision is made anew for that request, from the Conduits as they stand when it
-    is made. No earlier decision is reused.
+    The access decision is made anew for each request, from the Conduits as they stand
+    where and when it is made. No earlier decision is reused.
+    The controller pushes a close to the enforcing machine role at once and shows the
+    Conduit closed at once. The role stops passing requests through that Conduit as soon
+    as it hears of the close and no later than the end of its lease (MCH-034).
+    While disconnected it decides only requests covered by the lease it holds (ACC-002,
+    MCH-032).
+    If the lease expires while the controller is unreachable, the role stops passing requests
+    through every Conduit it enforces (MCH-033). This is not a close: the Conduits stay as the
+    controller holds them, and ACC-011 does not apply. Until renewal the role refuses every
+    request through them under ACC-001, and the diagnostic names the expired lease (ACC-056).
   observable: >-
-    A request that was permitted a moment ago reports refused once its Conduit is closed, and
-    the reverse holds once a Conduit that lists the operation is opened. Each request has its
-    own record of an access decision under REC-001. No decision is kept to stand in for a later
-    one.
+    A request that was permitted a moment ago reports refused once its Conduit's close
+    takes effect where the request is decided. The reverse holds once a Conduit that lists
+    the operation is opened. Each request has its own record of an access decision under
+    REC-001. No decision is kept to stand in for a later one.
 
 - id: ACC-037
   layer: convention
@@ -712,20 +699,34 @@
   when: >-
     An open Conduit is inspected.
   then: >-
-    For each requirement the Conduit applies, the result names, under that requirement, the
-    implementation that applies it: for a filter, each implementation that the target has
-    selected for the operations the Conduit lists; for a requirement of the core package, the
-    controller, `github.com/shrav-k/conduit/core#controller`. Each is named by its qualified reference,
+    The result names the Machine whose machine role enforces the Conduit (PROTO-001). For a
+    consumer with no Instance it names the enforcing role under PROTO-001. The result states
+    that a close takes effect on that Machine as soon as the role hears of it and gives the
+    lease's end as the latest time it can take effect (ACC-036, MCH-034).
+    The result classifies each restriction separately, using the isolation of the consumer's
+    Instance (INST-011).
+    A restriction reads `enforced` when Conduit enforces it and no party outside Conduit can
+    bypass it. An `isolated` Instance's restrictions read `enforced`. A `shared` Instance's
+    restriction reads `enforced` only where the sharing allows no bypass of that restriction.
+    A restriction reads `conditional` when the container or VM enforces it but parties outside
+    Conduit could bypass it. The result always lists every such party, including each such
+    runtime socket holder and neighbor workload, and each file mounted from another Machine
+    that allows the bypass (MCH-027, INST-011).
+    A restriction reads `advisory` when and only when native or shared isolation prevents
+    Conduit from enforcing it. Conduit states it but neither enforces it nor observes
+    compliance. It binds only a cooperating workload. A failure to enforce is always an error
+    and never makes a restriction `advisory`. A bound the controller applies under ACC-029 is
+    checked even for a native Instance.
+    For each requirement the Conduit applies, the result names,
+    under that requirement, the implementation that applies it: for a filter, each
+    implementation that the target has selected for the operations the Conduit lists; for a
+    requirement of the core package, the controller,
+    `github.com/shrav-k/conduit/core#controller`. Each is named by its qualified reference,
     which for an implementation that the manifest of a submitted project lists is
     `address#name`, with the address that manifest states.
   observable: >-
-    The implementations named for a filter are those that must support its requirement under
-    CON-022: they are sent the filter under IFC-018 and apply it under IFC-019. Where there is
-    more than one, each is named. The controller is named for the shared-host requirement, which it
-    decides when the Conduit is instantiated, under PLC-013, and for a bound, which it applies
-    to each request through a Conduit to `access`, under ACC-029. The address that names an
-    implementation of a submitted project is the one its manifest states under MAN-015, as
-    SUB-008 names the project's contracts outside its own documents.
+    For a native Instance the result names the enforcing Machine and classifies each restriction
+    under the same tests.
 
 
 
@@ -828,8 +829,8 @@
     opening leaves the Conduit registered; a refused registration makes nothing. This also
     applies to a declared Conduit or nested replacement in a submission and a setup part under
     ACC-005. With ACC-024, every requested opening, registration and closing of root's Conduits
-    is root's own act. Controller-made first-start and default Conduits follow FST-002 and
-    FLEET-005.
+    is root's own act. Controller-made first-start and default Conduits follow FST-002,
+    FLEET-005 and CON-036.
 
 - id: ACC-055
   layer: convention
@@ -855,98 +856,72 @@
     through `management` have no additional condition under this promise. A Fleet is never a
     sender in this version (FLEET-004).
 
-- id: ACC-057
-  layer: convention
-  level: must
-  when: >-
-    A registration or `register-replacement.v1` would make an Agent, or a Resource of the core
-    Type `value.v1`.
-  then: >-
-    It is dispatched only where root sends it on its own behalf, in SEC-008's form;
-    otherwise it is not dispatched and reports refused.
-  observable: >-
-    This applies to every Agent and every such Resource in a submission, including an Agent
-    whose Fleet is in that submission. Having both Conduits in ACC-033 row 1 or 1A is
-    insufficient for another actor or an onward request serving root. A refused submission
-    registers nothing. Root still needs the authorizing Conduits in ACC-033.
-
 - id: ACC-056
   layer: convention
   level: must
   when: >-
-    A request reports refused, whether the controller decides it or an implementation gives the reason
-    under IFC-026.
+    A request reports refused, whether the controller refuses it, the consumer's enforcer
+    refuses it or an implementation gives the reason under IFC-026.
   then: >-
     Its result carries one error diagnostic, whose ruleId is the refusing promise and whose
-    properties.refusal has the form refusal.v1. Where more than one rule would refuse the
-    request, the refusing promise is the first that refuses in this order: (1) who is
-    asking: IFC-032 and IFC-022, where the request establishes no object, then the sender
-    and the invocations it serves, under IFC-021, IFC-028, IFC-016, ACC-019, ACC-034,
+    properties.refusal has the form refusal.v1. Over `git`, the refusing promise and its cause
+    go in git's report of the operation and in the record instead. For a lease expiry under
+    ACC-036 the cause also names the expired lease. Where more than one rule would refuse
+    the request, the refusing promise is the first that refuses in this order:
+    (1) who is asking: IFC-032 and IFC-022, where the request establishes no object, then the
+    sender and the invocations it serves, under IFC-021, IFC-028, IFC-016, ACC-019, ACC-034,
     ACC-039 and IMP-008; (2) ACC-001, then SEC-010 where the controller's read of a secret finds
     more than one open Conduit from the object to the secret Resource that lists
-    `get-secret.v1`; (3) the rules on the caller and the operation it asks for alone:
-    ACC-032 on an operation reserved to root, ACC-057, ACC-058, LGN-012 and SEC-007, and
-    PND-009 and LGN-004 on who may answer or sign in; (4) ACC-033; (5) the bound: ACC-029,
-    ACC-030, ACC-053 and ACC-055; (6) the rules that read the template or object the request names:
-    ACC-054, SEC-008, ACC-024 and LIF-034, and ACC-032, ACC-058, LGN-002, PND-009 and
+    `get-secret.v1`; (3) the rules on the caller and the operation it asks for alone: ACC-032 on
+    an operation reserved to root, ACC-057, ACC-058, LGN-012 and SEC-007, and PND-009 and
+    LGN-004 on who may answer or sign in; (4) ACC-033, then CON-036; (5) the bound: ACC-029,
+    ACC-030, ACC-053 and ACC-055; (6) the rules that read the template or object the request
+    names: ACC-054, SEC-008, ACC-024 and LIF-034, and ACC-032, ACC-058, LGN-002, PND-009 and
     LGN-004 on a Conduit to be opened, and ACC-032 on one to be registered, that lists an
-    operation they restrict; (7) last, the filter: ACC-008. A promise that this order does
-    not name restates a refusal and is never the refusing promise. Tier 1 is given to every
-    caller, an Agent's model among them: the qualified operation, the tool and local Conduit
-    name and template or object references as the request named them, and a cause: a non-empty sentence,
-    in the controller's own words, that conveys the refusing rule's row below. The
-    no-open-Conduit statement belongs to ACC-001. Nothing in tier 1 depends on a fact
-    outside both what the caller may inspect and what the bound of its Conduit to `access`
-    covers, where the request is made through one; one with no bound covers every target
-    (ACC-029), but an asking Conduit's missing bound covers none (ACC-058). The one
-    exception is ACC-058's row for a login's guard control, which also depends on
-    whether a Type of an installed package or of a submitted project names the asked
-    operation as its `guard.control` (LGN-002). Within them, tier 1 may depend on the
-    named Conduit and on the chain of invocations the caller serves. Tier 2 is always given
-    to root. Another caller gets it only where it may inspect the authorizing target under
-    ACC-033 and every template or object the request names, through open Conduits with no filter. For an
-    operation that ACC-033 does not route, the authorizing target is the request's target;
-    for a request that a Pool or a Fleet authorizes, no caller but root and a holder of
-    `inspect.v1` on `management` meets that condition. Tier 2 adds the resolved target and
-    the caller's Conduits to it, each with its name, local name, state and operations, or
-    states that the named template or object does not exist.
+    operation they restrict; (7) last, the restrictions: ACC-008, PROTO-013, PROTO-006, then
+    PROTO-008 for a question held past its bound. A promise that this order does not name
+    restates a refusal and is never the refusing promise. Tier 1 is given to every caller, an
+    Agent's model among them: the qualified operation, the tool and local Conduit name and
+    template or object references as the request named them, and a cause: a non-empty sentence,
+    in the controller's own words, that conveys the refusing rule's row below. Nothing in tier 1
+    depends on a fact outside both what the caller may inspect and what the bound of its Conduit
+    to `access` covers, where the request is made through one; one with no bound covers every
+    target (ACC-029), but an asking Conduit's missing bound covers none (ACC-058).
+    There are two exceptions. ACC-058's row for a login's guard control also depends on whether
+    a Type of an installed package or of a submitted project names the asked operation as its
+    `guard.control` (LGN-002). A refusal after a lease expiry under ACC-036 names that expired
+    lease. Within them, tier 1 may depend on the named Conduit and on the
+    chain of invocations the caller serves. A target inferred from an owner is described by its
+    ACC-033 row in tier 1, never by a newly resolved name, and a cause never discloses an
+    inferred owner, retirement state or chain beyond what the caller may learn. Where an unknown
+    tool spelling cannot identify an operation or local Conduit name, named.tool and operation
+    echo that spelling, the explanation states that no presented tool has it, and no past tool
+    list or hidden object is disclosed to reconstruct the name. Tier 2 is always given to root.
+    Another caller gets it only where it may inspect the authorizing target under ACC-033 and
+    every template or object the request names, through open Conduits with no filter. For an
+    operation that ACC-033 does not route, the authorizing target is the request's target. Tier
+    2 adds the resolved target and the caller's Conduits to it, each with its name, local name,
+    state and operations, or states that the named template or object does not exist; those
+    Conduits include open ones, registered ones not yet open and closed ones whose tombstones
+    remain (LIF-040). The record states the refusing rule and tier, never the tier-2 list.
   observable: |-
-    The Conduits in tier 2 include open ones, registered ones not yet open and closed ones
-    whose tombstones remain (LIF-040). An inventory supplies its own disclosure under
-    LIF-013. Without that inspection authority the diagnostic is identical whether a name
-    exists or not, apart from the references the caller wrote, except where the `then` lets
-    tier 1 depend on a named template or object within the caller's bound or, for ACC-058's row for a
-    login's guard control, on the Types the controller holds. A target inferred from an
-    owner is described by its ACC-033 row in tier 1, never by a newly resolved name. The
-    first text block of IFC-025 and the message of IFC-012's error repeat the diagnostic's
-    explanation. The record states the refusing rule and tier, never the tier-2 list. The
-    rows below give the causes. They describe requirements, not hidden facts about a named
-    template's or object's state at tier 1. Promises that restate a refusal reuse the deciding access
-    rule's cause; the ruleId remains the deciding rule. A cause never discloses an inferred
-    owner, retirement state or chain beyond what the caller may learn.
+    Without that inspection authority the diagnostic is identical whether a name exists or not,
+    apart from the references the caller wrote, except where the `then` lets tier 1 depend on a
+    named template or object within the caller's bound or, for ACC-058's row for a login's guard
+    control, on the Types the controller holds. The rows below give the causes. They describe
+    requirements, not hidden facts about a named template's or object's state at tier 1.
 
     | Rule | Cause |
     | --- | --- |
     | ACC-001 | No open Conduit from the caller to the target as named lists the operation. |
-    | ACC-003 | Managed access needs an open Conduit; a secret is read only by the controller. |
-    | ACC-005 | Each setup part needs the sending object's own authority. |
-    | ACC-006 | Opening needs the sending object's own Conduit to access listing open within its bound. |
     | ACC-008 | The named restriction forbids the request; restriction is carried in the result. |
-    | ACC-011 | A request needs an open Conduit, regardless of earlier permission. |
-    | ACC-012 | Closing needs access listing close within its bound; protected Conduits cannot close. |
-    | ACC-016 | An onward request needs the sending object's own Conduit. |
-    | ACC-018 | A hook's onward request needs its object's authority and all carried restrictions. |
     | ACC-019 | Nothing is dispatched for an invocation that has ended. |
-    | ACC-023 | Root authority is ordinary Conduits, never an implicit bypass (ACC-001). |
     | ACC-024 | Root may close its own Conduits except first-start and default Conduits. |
-    | ACC-028 | Ownership gives no permission; an open Conduit listing the operation is required (ACC-001). |
     | ACC-029 | The bound does not cover the request; restriction names it. |
     | ACC-030 | Passing on access may not exceed the sender's bound; restriction names it. |
     | ACC-032 | Reserved to root acting on its own behalf: only root's own request is dispatched, and no Conduit whose consumer is not root that lists it is registered or opened. If your task needs it, say so in your reply. |
     | ACC-033 | The request needs the target described by its first fitting row. Tier 1 names it only if the request itself did, otherwise it describes that row without resolving an owner name. |
     | ACC-034 | An onward request cannot proceed after a Conduit in its served chain closes. |
-    | ACC-036 | Every request needs authority now, regardless of a previous decision. |
-    | ACC-038 | The named restriction must be applied by its stated enforcement point. |
     | ACC-039 | A retired consumer can send only requests of its own retirement; this cause does not reveal whether a named object is retired at tier 1. |
     | ACC-053 | Lifting needs access listing lift and a bound covering the kept IDs and operations. |
     | ACC-054 | Only root on its own behalf opens or registers a Conduit whose consumer is root. |
@@ -955,44 +930,39 @@
     | ACC-058 | Only an Agent asks or withdraws its own ask, through its own asking Conduit; nothing is asked for that no Agent's Conduit may list, get-secret.v1 or install.v1, nor on `management` or `access`; nothing was raised. |
     | CON-008 | Requests need an open Conduit; retirement closes target Conduits (ACC-001, ACC-011). |
     | CON-031 | Explicit open still needs ordinary authority (ACC-006); it is not implied by registration. |
+    | CON-036 | Placing on a Machine needs an open Conduit to it listing the operation. |
     | LGN-012 | Only root may confirm a shared client ID in install.v1's confirmClientIds. |
     | LGN-002 | No Conduit whose consumer is an Agent may be opened listing a login's guard control; an Interface's client tunes the levers. |
-    | FLEET-004 | Fleet ownership gives no permission (ACC-001, ACC-033). |
-    | IFC-012 | No tool of that spelling is presented; no open Conduit permits this call. |
-    | IFC-013 | No open Conduit permits this call, as IFC-012 states. |
     | IFC-016 | Task access needs the originating object and its currently open Conduit. |
-    | IFC-019 | The implementation's named restriction forbids the call. |
     | IFC-021 | A Resource makes requests only for an invocation it serves. |
     | IFC-022 | No object was established by the presented proof. |
-    | IFC-025 | Use the refusing access rule and its cause; this promise gives the wire form only. |
     | IFC-026 | The implementation refused under the named restriction. |
-    | IFC-027 | Only the named restriction can justify an implementation refusal (IFC-026). |
     | IFC-028 | The sender must serve the named invocation while it is in progress. |
     | IFC-032 | No object was established. |
-    | IFC-033 | Presentation gives no extra permission (ACC-001, IFC-012). |
-    | IFC-049 | A URL action needs its originating Interface's current authority (IFC-016). |
     | IMP-008 | An onward request may start model work only when the operation of the invocation it serves permits model work. |
     | LIF-034 | First-start objects are protected against retirement and unregistration. |
-    | LIF-037 | expectedId gives no authority; use ACC-033 or ACC-001 before comparing it. |
-    | OPS-005 | Use the deciding access rule; this promise gives the form of a reason. |
-    | OPS-023 | Use the deciding access rule; no other applicable reason is disclosed. |
-    | OPS-024 | A repeat still needs current permission (ACC-001). |
-    | OPS-029 | The request needs ACC-033 authority before existence is examined. |
-    | OPS-036 | Listing supplies no inspection authority (ACC-033). |
-    | PND-003 | An answer needs the answering operation's current authority (PND-009, LGN-004). |
-    | PND-007 | Notice delivery grants no answering authority (PND-009). |
     | PND-009 | Only an Interface acting on its own behalf may answer an action raised there, with the required Conduit; other consumers may not open a Conduit listing answer. |
     | LGN-004 | Only an Interface acting on its own behalf may sign in with the required Conduit; a scoped Interface signs in only Agents of its scoped Fleets, and Resources remain root's; other consumers may not open a Conduit listing sign-in. |
-    | LGN-005 | An account check grants no request authority (ACC-001). |
-    | IFC-059 | Only an authenticated enforcement point may reach a provider run gate (IFC-022). |
-    | REC-004 | Purging records is reserved to root acting on its own behalf (ACC-032). |
     | SEC-007 | get-secret is never dispatched for an object request; the controller alone reads it. |
     | SEC-008 | Only root on its own behalf opens a secret Conduit, for a Resource or Agent consumer. |
     | SEC-010 | The controller reads a secret only through exactly one open Conduit of the object's own that lists it; more than one is open (SEC-007). |
+    | PROTO-006 | The operation's when: condition does not hold for this request. |
+    | PROTO-008 | The question waited past its bound on a session that cannot hold it. |
+    | PROTO-013 | Each update a push carries must be readable and under refs/heads/. |
 
-    Where an unknown tool spelling cannot identify an operation or local Conduit name,
-    named.tool and operation echo that spelling; the explanation states that no presented
-    tool has it; no past tool list or hidden object is disclosed to reconstruct the name.
+- id: ACC-057
+  layer: convention
+  level: must
+  when: >-
+    A registration would make an Agent, a Machine, or a Resource of the core Type `value.v1`.
+  then: >-
+    It is dispatched only where root sends it on its own behalf, in SEC-008's form; otherwise it
+    is not dispatched and reports refused, and the submission registers nothing. This holds for
+    each such object in a submission, an Agent whose Fleet is in that submission included. Root
+    still needs the Conduits ACC-033 names.
+  observable: >-
+    A submission that holds such an object, sent by another actor or by an onward request that
+    serves root, reports refused, and no object of it exists afterwards.
 
 - id: ACC-058
   layer: convention
@@ -1068,3 +1038,20 @@
     | get-secret | no object's request for it is ever dispatched (SEC-007); the controller alone reads a secret, into a run, through a Conduit only root opens (SEC-008). | If your task needs a secret, say so in your reply. |
     | install | root gives it only in its own documents. | If your task needs a package, say so in your reply. |
     | a login's guard control | it changes a login's usage levers, which only an Interface's client tunes. No Conduit whose consumer is an Agent may list it (LGN-002). | If a login's levers hold your work, say so in your reply; an Interface tunes them. |
+
+- id: ACC-060
+  layer: convention
+  level: must
+  when: >-
+    A Conduit is opened to answer an ask (ACC-058).
+  then: >-
+    It has an end time: the shorter of the ask's duration and 24 hours, or an end root sets
+    between 10 minutes and 14 days. Past it the Conduit permits nothing and the end is recorded
+    as the cause. Passing its end alone does not retire or remove the Conduit. Until removal,
+    inspection reports access closed and names the end as the cause. From its end the Conduit no
+    longer counts as open for access decisions, tool presentation or asks (ACC-001, ACC-058).
+    The end is checked at each request, and only a `filesystem` Conduit's end acts on a running
+    Instance (PROTO-010).
+  observable: >-
+    A request through the Conduit after its end reports refused (ACC-001). After removal,
+    inspection reports invalid (ACC-011).

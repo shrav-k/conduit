@@ -1,0 +1,9 @@
+{
+  "promises": [
+    {
+      "id": "PROTO-009",
+      "kind": "unbuilt",
+      "reason": "V-31h builds the replies of the server gate and the native stream holder. Its case shows the server receiving a protocol error naming PROTO-009 outside the access-refusal order, an older session's elicitation declined and both recorded."
+    }
+  ]
+}

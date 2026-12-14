@@ -1,6 +1,16 @@
 {
   "promises": [
     {
+      "id": "PROTO-011",
+      "kind": "unbuilt",
+      "reason": "V-31g builds the gate as a program and a library; its case runs the same requests against both forms and shows the same results."
+    },
+    {
+      "id": "PROTO-012",
+      "kind": "unbuilt",
+      "reason": "V-31g fixes the gate; its case shows two consumers' calls in flight on one server Instance each completing with its own result over one shared session."
+    },
+    {
       "id": "SCH-014",
       "kind": "unbuilt",
       "reason": "No actual MCP server catalog is ingested yet. The owing order must accept unchanged server schemas outside the authored Conduit profile at conduitd's edge."

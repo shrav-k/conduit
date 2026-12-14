@@ -6,11 +6,11 @@ use std::{
     sync::atomic::{AtomicBool, Ordering},
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
-use tokio::{sync::OnceCell, time::Instant};
+use tokio::sync::Mutex;
 
 use crate::{
     AppServerDeadline, ClientTree, Config, Mode, RETIRED_REFUSAL, ReadTimedOut, client_home,
-    read_app_server, resolve_client_home, usage,
+    client_version, read_app_server, resolve_client_home, usage,
 };
 
 pub const LIMITS_MEMBER: &str = "io.github.shrav-k.conduit/limits";
@@ -24,12 +24,11 @@ const WINDOW_IDS: [&str; 4] = [
     "codex/codex-other/60m",
 ];
 
-/// A run's reader shares only lifecycle state and its one version probe, never policy input.
 pub struct Guard {
     config: Config,
     tree: ClientTree,
     retired: AtomicBool,
-    version: OnceCell<Option<String>>,
+    reader: client_version::Cache,
 }
 
 impl Guard {
@@ -38,12 +37,15 @@ impl Guard {
             config,
             tree,
             retired: AtomicBool::new(false),
-            version: OnceCell::new(),
+            reader: Mutex::new(None),
         }
     }
 
     pub(crate) fn retire(&self) {
         self.retired.store(true, Ordering::SeqCst);
+        if let Ok(mut cached) = self.reader.try_lock() {
+            *cached = None;
+        }
     }
 
     pub async fn ask(&self, arguments: &Map<String, Value>) -> Result<Value> {
@@ -56,9 +58,19 @@ impl Guard {
         arguments: &Map<String, Value>,
         budget: Duration,
     ) -> Result<Value> {
+        self.ask_with_budgets(arguments, budget, None).await
+    }
+
+    /// A separate request budget lets the tests wait for process startup and initialization.
+    pub async fn ask_with_budgets(
+        &self,
+        arguments: &Map<String, Value>,
+        budget: Duration,
+        request: Option<Duration>,
+    ) -> Result<Value> {
         ensure!(!self.retired.load(Ordering::SeqCst), "{RETIRED_REFUSAL}");
         ensure!(
-            self.config.v2 && self.config.mode == Mode::LoginResource,
+            self.config.mode == Mode::LoginResource,
             "guard hook (configuration): a login Resource is required"
         );
         ensure!(
@@ -76,23 +88,23 @@ impl Guard {
         }
         let home = client_home(&self.config)?;
         let budget = budget.min(Duration::from_secs(15));
-        let until = Instant::now() + budget;
-        let version = self
-            .version
-            .get_or_init(|| usage::version(&self.config, until));
-        let read = read_app_server(
-            &self.config,
-            &home,
-            &self.tree,
-            AppServerDeadline::Guard(budget),
-            METHOD,
-            json!({"excludeResetCreditDetails":true}),
-            |answer| map_limits(answer, now()),
-        );
-        let (version, read) = tokio::join!(version, read);
+        let mut version = None;
+        let read = if budget.is_zero() {
+            Err(ReadTimedOut.into())
+        } else {
+            read_app_server(
+                &self.config,
+                &home,
+                &self.tree,
+                AppServerDeadline::Guard(budget, request, &self.reader, &mut version),
+                METHOD,
+                json!({"excludeResetCreditDetails":true}),
+                |answer| map_limits(answer, now()),
+            )
+            .await
+        };
         let client = version
-            .as_ref()
-            .map(|version| json!({"name":"codex","version":version}))
+            .map(|v| json!({"name":"codex","version":v}))
             .unwrap_or(Value::Null);
         let (mut limits, failed) = match read {
             Ok(limits) => (Some(limits), None),
@@ -109,9 +121,17 @@ impl Guard {
         if client.is_null() {
             limits = None;
         } else if let Some(limits) = &mut limits {
-            limits["client"] = client;
+            limits["client"] = client.clone();
         }
-        Ok(result(report, limits))
+        let mut answer = result(report, limits);
+        if failed == Some("read-failed") && client.is_null() {
+            answer["content"][0]["text"] = format!(
+                "Guard read failed before a verified client was available. {}.",
+                client_version::RULE
+            )
+            .into();
+        }
+        Ok(answer)
     }
 }
 

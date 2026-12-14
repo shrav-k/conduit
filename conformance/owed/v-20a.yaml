@@ -1,9 +1,0 @@
-{
-  "promises": [
-    {
-      "id": "IMP-001",
-      "kind": "unbuilt",
-      "reason": "Base Agent types offer no model-work operation and launch no wrapper. The owing order must register real wrapper contracts and show explicit authorized turns only."
-    }
-  ]
-}

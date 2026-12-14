@@ -6,3 +6,4 @@ provides:
 - example.org/conduit/agent-codex
 dependsOn:
 - core-package
+- example.org/conduit/agent

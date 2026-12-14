@@ -76,6 +76,11 @@
       "reason": "Its cases were retired by V-03a: fleet-names, fleet-register-name-clash."
     },
     {
+      "id": "IMP-001",
+      "kind": "uncased",
+      "reason": "The agent packages' turns start model work through an open Conduit, and conduitd's S1 run checks their records; a portable case is owed."
+    },
+    {
       "id": "IMP-002",
       "kind": "uncased",
       "reason": "Its cases were retired by V-03a: s1-whole, setup-base, setup-hook-failed, setup-hook-succeeded, setup-hook-unknown."

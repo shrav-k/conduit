@@ -3,110 +3,62 @@ kind: Type
 metadata:
   name: codex.v1
   description: >-
-    Runs an explicit native-client conversation. The client's own account services,
-    messaging and machine tools are off by default: shell, code execution, browser,
-    other-Agent, hook and plugin reach is disabled. Access through Conduit is mediated,
-    not OS isolation. accountServices enables apps alone; machine features stay off.
-    apply_patch in the read-only sandbox and requests for user input remain available.
-spec:
-  family: Agent
-  machine: {kinds: [computer], platforms: [darwin/arm64, linux/amd64, linux/arm64]}
-  schema:
-    type: object
-    properties:
-      accountServices: {type: boolean}
-      peerMessaging: {type: boolean}
-      model: {type: string, default: ''}
-    required: [accountServices, peerMessaging, model]
-    additionalProperties: false
-  offers: ['#conversation.v1']
-  requires: []
-  implementation:
-    '#turn.v1': '#wrapper'
-    '#new-conversation.v1': '#wrapper'
-  records:
-    inputs: false
-    outputs: false
----
-apiVersion: github.com/shrav-k/conduit/v0
-kind: Capability
-metadata:
-  name: conversation.v1
-spec:
-  operations: ['#turn.v1', '#new-conversation.v1']
----
-apiVersion: github.com/shrav-k/conduit/v0
-kind: Operation
-metadata:
-  name: turn.v1
-spec:
-  startsModelWork: true
-  inputSchema:
-    type: object
-    properties:
-      message: {type: string}
-    required: [message]
-    additionalProperties: false
-  outputSchema:
-    type: object
-    properties:
-      text: {type: string}
-      clientTools:
-        type: object
-        properties:
-          status: {type: string, enum: [reported, not_reported, unavailable]}
-          observations:
-            type: array
-            items:
-              type: object
-              properties:
-                event: {type: integer}
-                pointer: {type: string}
-                freshness: {type: string, enum: [current, session_init_unverified]}
-                reportedNames:
-                  type: array
-                  items: {type: string}
-                names:
-                  type: array
-                  items: {type: string}
-              required: [event, pointer, names, reportedNames, freshness]
-              additionalProperties: false
-        required: [status, observations]
-        additionalProperties: false
-      structured: {type: object}
-    required: [text, clientTools]
-    additionalProperties: false
----
-apiVersion: github.com/shrav-k/conduit/v0
-kind: Type
-metadata:
-  name: codex.v2
-  description: >-
-    Runs an explicit native-client conversation in the directory that `directory` names, or in
-    a private directory of the run's own when it is null. When the configuration names a directory,
-    the client's own tools are on: shell, code execution, file edits and network, with the
-    client's sandbox and approval prompts off. On the controller's own runner, they run as the
-    controller's operating-system user and nothing confines them in v0. They reach every file,
-    process, network address, credential and
-    signed-in account that user can reach: the controller's store, root's client token, this run's
-    token, the user's git and cloud credentials, and the user's own client logins with their
-    connectors and apps. That reach does not pass through Conduit: no Conduit grants, limits or
-    records it (ruling 70). Under another runtime provider, these tools run on the machine of
-    the object's node, as the operating-system user and with the limits that its contract
-    states. The client's own browser, desktop-control, goal, image-generation,
-    hook and plugin tools stay off, and so do its multi-agent features, although Codex
-    still offers its collaboration tools. Apps follow accountServices, and so does hosted
-    search when a directory is named. The shell can still reach the same services and the user's
-    browser and desktop, so accountServices false shapes only the client's tool list. With
-    directory null the client has codex.v1's tools and sandbox. Limits on this reach, such as
-    allowed hosts or a read-only directory, will come from a confining runtime provider chosen
-    with `runtime:` (ruling 75, B2). A turn longer than
-    turnDeadlineSeconds fails and ends the conversation, and the controller's call timeout
-    (`conduit serve --call-timeout-seconds`) must be longer. When the Agent is retired, its retire
-    hook signs the client out of the login it keeps for this Agent's own home, wherever the client
-    keeps that login for that directory, and then empties that home.
-    Without a login asked for by name, its sign-in starts the client's browser login; the Type
-    also states the client's device login.
+    Accepts stable Codex 0.177.x in the named directory or a private work folder.
+    Vendor updates stay on. The client check requires a trusted user and
+    installation. Use a standalone native build or an npm layout with one resolvable
+    platform payload. The wrapper bypasses the launcher, checks the installed file
+    and version, and launches that file directly. At spawn the client can see the
+    developer instructions, output schema path and resume identifier when supplied.
+    The wrapper confirms the running file before sending the turn.v1 message.
+    On macOS the identity check is enforced. It requires process and file ID access,
+    OpenAI Developer ID team 2DC432GLL2 and signing identifier codex on both the
+    installed file and the running process. On native Linux the check is conditional.
+    It requires procfs and rejects vendor updates outside the tested range, wrong or
+    ambiguous layouts and off-layout links. There is no vendor signature on Linux.
+    Anyone who can write the installation can substitute a crafted program that
+    passes the check. Each native Linux turn records unverified provenance.
+    The planned Linux container image digest will bind the binary for an enforced
+    guarantee in V-20b.
+    A failed check permits a retry after installing a supported vendor build.
+    Test before widening the range. The payload must run by file identity, including
+    the probe and usage-limit read. Installation metadata stays in place. Loader paths
+    can differ and sibling lookup can fail. Sibling scripts and loader layouts
+    requiring relative libraries or custom search paths are unsupported.
+    Use a standalone build in that case.
+    This check cannot protect against a hostile process running as the same user.
+    The worker holds an open file through cleanup. Exit releases it and leaves no
+    executable copy. The private client home keeps version and signature until retirement.
+    Only a container turns off the client's sandbox. The container supplies the boundary and the wrapper
+    configures no outbound MCP server there. Native runs are unsupervised. They use
+    workspace-write with the network always on. With a named directory the shell runs
+    as the runner's operating-system user. The sandbox limits its writes to that
+    directory and temporary folders. It leaves reads and network access unrestricted.
+    The shell can read every file and local socket that user can reach, among them
+    the controller's store, this run's identity files, the user's git and cloud
+    credentials and the user's own client logins, and send them anywhere.
+    No Conduit grants, limits or records that reach.
+    In a VM the same settings apply with a named directory, and the sandbox is
+    read-only otherwise. Outside a container the client connects to the controller.
+    Every turn disables approval prompts.
+    A named directory enables the shell, code execution and image viewing. Apps follow
+    accountServices, as does hosted search with a named directory. The client's browser,
+    desktop control, goals, image generation, memories, hooks, plugins and multi-agent
+    features stay off.
+    A turn longer than turnDeadlineSeconds fails and ends the conversation. Set the
+    controller's runner.callTimeoutSeconds in conduitd.yaml above that deadline.
+    On the login Resource's Machine the runner supplies both homes (INST-009).
+    Its login is its login Resource's, linked into the Agent's own client home.
+    The wrapper keeps each turn's message, final text, invocation, caller and times, with
+    its index and state, in the Agent's home until the retire hook removes the history.
+    Configuration refusals, including the home and login-directory checks, and turns after
+    the retire hook leave no entry. History keeps the message and final text as written.
+    It keeps no separate tool calls or results, file reads or their contents, reasoning, usage,
+    usage limits, failure text, other client output, credentials, environment or configuration
+    values, or paths.
+    The retire hook stops the client, removes the history and empties the home without logging out.
+    The wrapper adds instructions to the client's own as developer instructions.
+    outputSchema is the JSON text of a JSON Schema whose type is object, constrains the final
+    response, and the turn returns the parsed object in structured.
 spec:
   family: Agent
   machine: {kinds: [computer], platforms: [darwin/arm64, linux/amd64, linux/arm64]}
@@ -118,94 +70,30 @@ spec:
       effort: {type: string, default: ''}
       accountServices: {type: boolean, default: false}
       model: {type: string, default: ''}
-      account: {type: [string, 'null']}
-    required: [directory, turnDeadlineSeconds, effort, accountServices, model, account]
+      login: {$ref: github.com/shrav-k/conduit/core#resource-reference.v1}
+      instructions: {type: [string, 'null'], minLength: 1, maxLength: 21841, default: null}
+      outputSchema: {type: [string, 'null'], minLength: 1, maxLength: 32762, default: null}
+    required: [directory, turnDeadlineSeconds, effort, accountServices, model, login, instructions, outputSchema]
     additionalProperties: false
-  signIn:
-    modelAccount: /account
-    logins:
-    - name: browser
-      return: redirect
-      authorization: 'https://auth.openai.com/oauth/authorize'
-      clientId: 'app_EMoamEEZ73f0CkXaXp7hrann'
-      redirect: {host: 127.0.0.1, ports: [1455, 1457], path: '/auth/callback'}
-      carried: true
-      issuer: 'https://auth.openai.com'
-    - name: device
-      return: device
-      authorization: 'https://auth.openai.com/codex/device'
-      clientId: 'app_EMoamEEZ73f0CkXaXp7hrann'
-  offers: ['#conversation.v1']
+  login: {place: /login}
+  offers: ['example.org/conduit/agent#conversation.v1', 'example.org/conduit/agent#history-reading.v1']
   requires:
-  - 'github.com/shrav-k/conduit/core#sign-in-hook.v1'
-  - 'github.com/shrav-k/conduit/core#model-account-hook.v1'
-  - 'github.com/shrav-k/conduit/core#sign-out-hook.v1'
+  - 'github.com/shrav-k/conduit/core#setup-hook.v1'
   - 'github.com/shrav-k/conduit/core#retire-hook.v1'
   implementation:
-    '#turn.v1': '#wrapper-v2'
-    '#new-conversation.v1': '#wrapper-v2'
-    'github.com/shrav-k/conduit/core#retire-hook.v1': '#wrapper-v2'
-    'github.com/shrav-k/conduit/core#model-account-hook.v1': '#wrapper-v2'
-    'github.com/shrav-k/conduit/core#sign-out-hook.v1': '#wrapper-v2'
-    'github.com/shrav-k/conduit/core#sign-in-hook.v1': '#wrapper-v2'
+    'example.org/conduit/agent#turn.v1': '#worker'
+    'example.org/conduit/agent#new-conversation.v1': '#worker'
+    'github.com/shrav-k/conduit/core#setup-hook.v1': '#worker'
+    'github.com/shrav-k/conduit/core#retire-hook.v1': '#worker'
+    'example.org/conduit/agent#history.v1': '#worker'
   records: {inputs: false, outputs: false}
----
-apiVersion: github.com/shrav-k/conduit/v0
-kind: Operation
-metadata:
-  name: new-conversation.v1
-spec:
-  effect: >-
-    Ends the Agent's conversation and stops its client, as a failed turn does, and starts a new
-    one: the next turn.v1 starts the client with no conversation of the turns before it: it
-    resumes no thread or session. Files in the Agent's directory and home stay. The Agent's run
-    goes on.
-  startsModelWork: false
-  destructiveHint: true
-  inputSchema:
-    type: object
-    properties: {}
-    additionalProperties: false
-  outputSchema:
-    type: object
-    properties:
-      conversation: {type: integer, minimum: 2}
-      ended:
-        type: object
-        properties:
-          turns: {type: integer, minimum: 0}
-          failed: {type: boolean}
-          survivors:
-            type: array
-            items: {type: integer}
-          stopConfirmed: {type: boolean}
-        required: [turns, failed, survivors, stopConfirmed]
-        additionalProperties: false
-    required: [conversation, ended]
-    additionalProperties: false
----
-apiVersion: github.com/shrav-k/conduit/v0
-kind: Conduit
-metadata:
-  name: turn
-spec:
-  capability: '#conversation.v1'
-  operations: ['#turn.v1']
----
-apiVersion: github.com/shrav-k/conduit/v0
-kind: Conduit
-metadata:
-  name: conversation
-spec:
-  capability: '#conversation.v1'
-  operations: ['#turn.v1', '#new-conversation.v1']
 ---
 apiVersion: github.com/shrav-k/conduit/v0
 kind: Type
 metadata:
   name: codex-login.v1
   description: >-
-    Keeps one account's Codex login on one machine in the Resource's state directory, for
+    Keeps one model account's Codex login on one Machine in the Resource's home, for
     its Agents on any plan. Only the Resource's own hooks sign it in and out.
 spec:
   family: Resource
@@ -241,351 +129,3 @@ spec:
     'github.com/shrav-k/conduit/core#sign-out-hook.v1': '#login'
     'github.com/shrav-k/conduit/core#retire-hook.v1': '#login'
   records: {inputs: false, outputs: false}
----
-apiVersion: github.com/shrav-k/conduit/v0
-kind: Type
-metadata:
-  name: codex.v3
-  description: >-
-    Runs an explicit native-client conversation in the directory that `directory` names, or in
-    a private directory of the run's own when it is null. When the configuration names a directory,
-    the client's own tools are on: shell, code execution, file edits and network, with the
-    client's sandbox and approval prompts off. On the controller's own runner, they run as the
-    controller's operating-system user and nothing confines them in v0. They reach every file,
-    process, network address, credential and
-    signed-in account that user can reach: the controller's store, root's client token, this run's
-    token, the user's git and cloud credentials, and the user's own client logins with their
-    connectors and apps. That reach does not pass through Conduit: no Conduit grants, limits or
-    records it (ruling 70). On the login Resource's node, the controller's own runner supplies
-    the Agent's state directory and the login Resource's directory (INST-009).
-    The client's own browser, desktop-control, goal, image-generation,
-    hook and plugin tools stay off, and so do its multi-agent features, although Codex
-    still offers its collaboration tools. Apps follow accountServices, and so does hosted
-    search when a directory is named. The shell can still reach the same services and the user's
-    browser and desktop, so accountServices false shapes only the client's tool list. With
-    directory null the client has codex.v1's tools and sandbox. A turn longer than
-    turnDeadlineSeconds fails and ends the conversation, and the controller's call timeout
-    (`conduit serve --call-timeout-seconds`) must be longer.
-    Its login is its login Resource's, linked into the Agent's own state directory.
-    The retire hook stops the client and empties the Agent's home without logging out.
-spec:
-  family: Agent
-  machine: {kinds: [computer], platforms: [darwin/arm64, linux/amd64, linux/arm64]}
-  schema:
-    type: object
-    properties:
-      directory: {type: [string, 'null'], default: null}
-      turnDeadlineSeconds: {type: integer, minimum: 1, maximum: 604800, default: 180}
-      effort: {type: string, default: ''}
-      accountServices: {type: boolean, default: false}
-      model: {type: string, default: ''}
-      login: {$ref: github.com/shrav-k/conduit/core#resource-reference.v1}
-    required: [directory, turnDeadlineSeconds, effort, accountServices, model, login]
-    additionalProperties: false
-  login: {place: /login}
-  offers: ['#conversation.v1']
-  requires:
-  - 'github.com/shrav-k/conduit/core#setup-hook.v1'
-  - 'github.com/shrav-k/conduit/core#retire-hook.v1'
-  implementation:
-    '#turn.v1': '#wrapper-v3'
-    '#new-conversation.v1': '#wrapper-v3'
-    'github.com/shrav-k/conduit/core#setup-hook.v1': '#wrapper-v3'
-    'github.com/shrav-k/conduit/core#retire-hook.v1': '#wrapper-v3'
-  records: {inputs: false, outputs: false}
----
-apiVersion: github.com/shrav-k/conduit/v0
-kind: Type
-metadata:
-  name: codex.v4
-  description: >-
-    Runs an explicit native-client conversation in the directory that `directory` names, or in
-    a private directory of the run's own when it is null. When the configuration names a directory,
-    the client's own tools are on: shell, code execution, file edits and network, with the
-    client's sandbox and approval prompts off. On the controller's own runner, they run as the
-    controller's operating-system user and nothing confines them in v0. They reach every file,
-    process, network address, credential and
-    signed-in account that user can reach: the controller's store, root's client token, this run's
-    token, the user's git and cloud credentials, and the user's own client logins with their
-    connectors and apps. That reach does not pass through Conduit: no Conduit grants, limits or
-    records it (ruling 70). On the login Resource's node, the controller's own runner supplies
-    the Agent's state directory and the login Resource's directory (INST-009).
-    The client's own browser, desktop-control, goal, image-generation,
-    hook and plugin tools stay off, and so do its multi-agent features, although Codex
-    still offers its collaboration tools. Apps follow accountServices, and so does hosted
-    search when a directory is named. The shell can still reach the same services and the user's
-    browser and desktop, so accountServices false shapes only the client's tool list. With
-    directory null the client has codex.v1's tools and sandbox. A turn longer than
-    turnDeadlineSeconds fails and ends the conversation, and the controller's call timeout
-    (`conduit serve --call-timeout-seconds`) must be longer.
-    Its login is its login Resource's, linked into the Agent's own state directory.
-    The retire hook stops the client and empties the Agent's home without logging out.
-    The wrapper adds instructions to the client's own as developer instructions.
-    outputSchema is the JSON text of a JSON Schema whose type is object, constrains the final
-    response, and the turn returns the parsed object in structured.
-spec:
-  family: Agent
-  machine: {kinds: [computer], platforms: [darwin/arm64, linux/amd64, linux/arm64]}
-  schema:
-    type: object
-    properties:
-      directory: {type: [string, 'null'], default: null}
-      turnDeadlineSeconds: {type: integer, minimum: 1, maximum: 604800, default: 180}
-      effort: {type: string, default: ''}
-      accountServices: {type: boolean, default: false}
-      model: {type: string, default: ''}
-      login: {$ref: github.com/shrav-k/conduit/core#resource-reference.v1}
-      instructions: {type: [string, 'null'], minLength: 1, maxLength: 21841, default: null}
-      outputSchema: {type: [string, 'null'], minLength: 1, maxLength: 32762, default: null}
-    required: [directory, turnDeadlineSeconds, effort, accountServices, model, login, instructions, outputSchema]
-    additionalProperties: false
-  login: {place: /login}
-  offers: ['#conversation.v1']
-  requires:
-  - 'github.com/shrav-k/conduit/core#setup-hook.v1'
-  - 'github.com/shrav-k/conduit/core#retire-hook.v1'
-  implementation:
-    '#turn.v1': '#wrapper-v4'
-    '#new-conversation.v1': '#wrapper-v4'
-    'github.com/shrav-k/conduit/core#setup-hook.v1': '#wrapper-v4'
-    'github.com/shrav-k/conduit/core#retire-hook.v1': '#wrapper-v4'
-  records: {inputs: false, outputs: false}
----
-apiVersion: github.com/shrav-k/conduit/v0
-kind: Type
-metadata:
-  name: codex.v5
-  description: >-
-    Runs an explicit native-client conversation in the directory that `directory` names, or in
-    a private directory of the run's own when it is null. When the configuration names a directory,
-    the client's own tools are on: shell, code execution, file edits and network, with the
-    client's sandbox and approval prompts off. On the controller's own runner, they run as the
-    controller's operating-system user and nothing confines them in v0. They reach every file,
-    process, network address, credential and
-    signed-in account that user can reach: the controller's store, root's client token, this run's
-    token, the user's git and cloud credentials, and the user's own client logins with their
-    connectors and apps. That reach does not pass through Conduit: no Conduit grants, limits or
-    records it (ruling 70). On the login Resource's node, the controller's own runner supplies
-    the Agent's state directory and the login Resource's directory (INST-009).
-    The client's own browser, desktop-control, goal, image-generation,
-    hook and plugin tools stay off, and so do its multi-agent features, although Codex
-    still offers its collaboration tools. Apps follow accountServices, and so does hosted
-    search when a directory is named. The shell can still reach the same services and the user's
-    browser and desktop, so accountServices false shapes only the client's tool list. With
-    directory null the client has codex.v1's tools and sandbox. A turn longer than
-    turnDeadlineSeconds fails and ends the conversation, and the controller's call timeout
-    (`conduit serve --call-timeout-seconds`) must be longer.
-    Its login is its login Resource's, linked into the Agent's own state directory.
-    The wrapper keeps each turn's message, final text, invocation, caller and times, with
-    its index and state, in the state directory until the retire hook removes the history.
-    Configuration refusals, including the home and login-directory checks, and turns after
-    the retire hook leave no entry. History keeps the message and final text as written.
-    It keeps no separate tool calls or results, file reads or their contents, reasoning, usage,
-    usage limits, failure text, other client output, credentials, environment or configuration
-    values, or paths.
-    The retire hook stops the client, removes the history and empties the home without logging out.
-    The wrapper adds instructions to the client's own as developer instructions.
-    outputSchema is the JSON text of a JSON Schema whose type is object, constrains the final
-    response, and the turn returns the parsed object in structured.
-spec:
-  family: Agent
-  machine: {kinds: [computer], platforms: [darwin/arm64, linux/amd64, linux/arm64]}
-  schema:
-    type: object
-    properties:
-      directory: {type: [string, 'null'], default: null}
-      turnDeadlineSeconds: {type: integer, minimum: 1, maximum: 604800, default: 180}
-      effort: {type: string, default: ''}
-      accountServices: {type: boolean, default: false}
-      model: {type: string, default: ''}
-      login: {$ref: github.com/shrav-k/conduit/core#resource-reference.v1}
-      instructions: {type: [string, 'null'], minLength: 1, maxLength: 21841, default: null}
-      outputSchema: {type: [string, 'null'], minLength: 1, maxLength: 32762, default: null}
-    required: [directory, turnDeadlineSeconds, effort, accountServices, model, login, instructions, outputSchema]
-    additionalProperties: false
-  login: {place: /login}
-  offers: ['#conversation.v1', '#history-reading.v1']
-  requires:
-  - 'github.com/shrav-k/conduit/core#setup-hook.v1'
-  - 'github.com/shrav-k/conduit/core#retire-hook.v1'
-  implementation:
-    '#turn.v1': '#wrapper-v5'
-    '#new-conversation.v1': '#wrapper-v5'
-    'github.com/shrav-k/conduit/core#setup-hook.v1': '#wrapper-v5'
-    'github.com/shrav-k/conduit/core#retire-hook.v1': '#wrapper-v5'
-    '#history.v1': '#wrapper-v5'
-  records: {inputs: false, outputs: false}
----
-apiVersion: github.com/shrav-k/conduit/v0
-kind: Capability
-metadata:
-  name: history-reading.v1
-spec:
-  operations: ['#history.v1']
----
-apiVersion: github.com/shrav-k/conduit/v0
-kind: Operation
-metadata:
-  name: history.v1
-  description: >-
-    Read this Agent's recorded turns, oldest first, without starting a client or model work.
-    History keeps the caller's message and final text as written. It discards tool calls,
-    tool results, file reads and their contents, and usage limits even when the client stream
-    carries them.
-    since excludes indices through that value and defaults to 0. count limits the page to
-    1 through 50 turns and defaults to 20. latest is the highest index kept, or 0 when there
-    are no turns. A turn is running while this run serves it, completed when it returns final
-    text, failed for any other reply, or interrupted if its end was not kept and this run is
-    no longer serving it. To read a running entry again, set since to one below its index.
-spec:
-  startsModelWork: false
-  inputSchema:
-    type: object
-    properties:
-      since: {type: integer, minimum: 0, default: 0}
-      count: {type: integer, minimum: 1, maximum: 50, default: 20}
-    required: []
-    additionalProperties: false
-  outputSchema:
-    type: object
-    properties:
-      turns:
-        type: array
-        maxItems: 50
-        items:
-          type: object
-          properties:
-            index: {type: integer, minimum: 1}
-            invocation: {type: [string, 'null']}
-            caller: {type: [string, 'null']}
-            message: {type: string}
-            text: {type: [string, 'null']}
-            state: {type: string, enum: [running, completed, failed, interrupted]}
-            startedAt: {type: string, format: date-time}
-            endedAt: {type: [string, 'null'], format: date-time}
-          required: [index, invocation, caller, message, text, state, startedAt, endedAt]
-          additionalProperties: false
-      latest: {type: integer, minimum: 0}
-    required: [turns, latest]
-    additionalProperties: false
----
-apiVersion: github.com/shrav-k/conduit/v0
-kind: Conduit
-metadata:
-  name: history
-spec:
-  capability: '#history-reading.v1'
-  operations: ['#history.v1']
----
-apiVersion: github.com/shrav-k/conduit/v0
-kind: Type
-metadata:
-  name: codex-login.v2
-  description: >-
-    Keeps one account's Codex login on one machine in the Resource's state directory, for
-    its Agents on any plan. Only the Resource's own hooks sign it in and out.
-    Its guard hook answers from the login's kept limits, or reads the account's usage
-    through the client with refresh blocked when they are older than staleAfterMinutes.
-    No lever is an amount. Only an Interface's client tunes the levers, never an Agent
-    (DEC-119). No Agent Type of this release lists this Type, so no Agent of it can name
-    such a login (LGN-002).
-spec:
-  family: Resource
-  machine: {kinds: [computer], platforms: [darwin/arm64, linux/amd64, linux/arm64]}
-  protocols: {mcp: {}}
-  schema:
-    type: object
-    properties:
-      account: {type: string}
-      guard:
-        type: object
-        properties:
-          billing: {enum: [included, paid-from-first-token]}
-          paidUsage: {enum: [allow, refuse, refuse-if-possible]}
-          whenUnknown: {enum: [hold, one-trial, allow]}
-          staleAfterMinutes: {type: integer, minimum: 1, maximum: 1440}
-          windows:
-            type: object
-            propertyNames:
-              pattern: '^(default|codex/(codex/(300m|10080m|15m)|codex-other/60m)|codex/\*|codex/(codex|codex-other)/\*)$'
-            additionalProperties:
-              type: object
-              properties:
-                refuseAt: {type: number, exclusiveMinimum: 0, maximum: 100}
-                warnAt: {type: number, exclusiveMinimum: 0, maximum: 100}
-              minProperties: 1
-              additionalProperties: false
-        required: [billing, paidUsage, whenUnknown, staleAfterMinutes, windows]
-        additionalProperties: false
-        if:
-          properties:
-            whenUnknown: {const: allow}
-          required: [whenUnknown]
-        then:
-          properties:
-            paidUsage: {enum: [allow]}
-    required: [account, guard]
-    additionalProperties: false
-  guard: {levers: /guard, control: '#set-guard.v1'}
-  controls: ['#set-guard.v1']
-  offers: ['#login-guard.v1']
-  signIn:
-    modelAccount: /account
-    logins:
-    - name: browser
-      return: redirect
-      authorization: 'https://auth.openai.com/oauth/authorize'
-      clientId: 'app_EMoamEEZ73f0CkXaXp7hrann'
-      redirect: {host: 127.0.0.1, ports: [1455, 1457], path: '/auth/callback'}
-      carried: true
-      issuer: 'https://auth.openai.com'
-    - name: device
-      return: device
-      authorization: 'https://auth.openai.com/codex/device'
-      clientId: 'app_EMoamEEZ73f0CkXaXp7hrann'
-  requires:
-  - 'github.com/shrav-k/conduit/core#sign-in-hook.v1'
-  - 'github.com/shrav-k/conduit/core#model-account-hook.v1'
-  - 'github.com/shrav-k/conduit/core#sign-out-hook.v1'
-  - 'github.com/shrav-k/conduit/core#retire-hook.v1'
-  - 'github.com/shrav-k/conduit/core#guard-hook.v1'
-  implementation:
-    'github.com/shrav-k/conduit/core#sign-in-hook.v1': '#login-v2'
-    'github.com/shrav-k/conduit/core#model-account-hook.v1': '#login-v2'
-    'github.com/shrav-k/conduit/core#sign-out-hook.v1': '#login-v2'
-    'github.com/shrav-k/conduit/core#retire-hook.v1': '#login-v2'
-    'github.com/shrav-k/conduit/core#guard-hook.v1': '#login-v2'
-    '#set-guard.v1': '#login-v2'
-  records: {inputs: false, outputs: false}
----
-apiVersion: github.com/shrav-k/conduit/v0
-kind: Operation
-metadata:
-  name: set-guard.v1
-  description: Accept the login's guard levers for the controller to store.
-spec:
-  changes: {levers: /guard}
-  startsModelWork: false
-  effect: Sets the levers the login's next guard ask reads.
-  inputSchema:
-    type: object
-    properties:
-      levers: {type: object}
-      revision: {$ref: github.com/shrav-k/conduit/core#revision.v1}
-    required: [revision]
-    additionalProperties: false
----
-apiVersion: github.com/shrav-k/conduit/v0
-kind: Capability
-metadata:
-  name: login-guard.v1
-spec:
-  operations: ['#set-guard.v1']
----
-apiVersion: github.com/shrav-k/conduit/v0
-kind: Conduit
-metadata:
-  name: guard
-spec:
-  capability: '#login-guard.v1'
-  operations: ['#set-guard.v1']

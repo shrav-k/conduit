@@ -20,7 +20,7 @@ slow-timeout = { period = "60s" }
 retries = 0
 fail-fast = false
 
-# agents.rs packs agent-claude-code and agent-codex.
+# agents.rs packs agent, agent-claude-code and agent-codex.
 [[profile.default.overrides]]
 filter = 'package(conduitd) & binary(=agents)'
 test-group = "archives-agents"

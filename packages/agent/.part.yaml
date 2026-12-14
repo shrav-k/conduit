@@ -1,0 +1,7 @@
+name: agent
+kind: package
+owner: packages
+status: built
+provides:
+- example.org/conduit/agent
+dependsOn: []

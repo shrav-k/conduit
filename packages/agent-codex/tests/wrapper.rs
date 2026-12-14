@@ -1,7 +1,7 @@
 use agent_adapter::{
     ACCOUNT_REPORTED, AccountReport, CLAUDE, CREDENTIAL_STORE, Config, FailedTurn, HOME_NAME,
     HOME_VARIABLE, RETIRED, RETIRED_REFUSAL, SIGNED_OUT, Session, account_arguments, arguments,
-    header, helper_command, logout_arguments, prepare,
+    header, logout_arguments, prepare,
 };
 use agent_adapter::{
     BROWSER_LOGIN, DEVICE_LOGIN, DEVICE_REFUSAL, LOGIN_ENDED, LOGIN_LIMIT, LOGIN_MESSAGE,
@@ -22,10 +22,18 @@ use std::{
     process::{Command, Stdio},
     time::Duration,
 };
-fn binary() -> &'static str {
-    env!("CARGO_BIN_EXE_agent-codex")
+#[path = "../src/bin/scripted-worker.rs"]
+mod scripted;
+const RULE: &str = "The codex.v1 client check requires a stable 0.177.x release and, on macOS, OpenAI's Developer ID signature with the codex identifier on the installed file and the running process. Install a supported vendor build (standalone, or npm with one platform payload) and allow process inspection, or bump the range after testing";
+fn missing_client(hook: &str) -> String {
+    format!(
+        "{hook}. client: cannot resolve one native Codex payload. Install a resolvable npm layout or a standalone vendor build. {RULE}"
+    )
 }
-fn config(parent: &std::path::Path, account_services: bool, peer_messaging: bool) -> Config {
+fn binary() -> &'static str {
+    env!("CARGO_BIN_EXE_scripted-worker")
+}
+fn config(parent: &std::path::Path, account_services: bool) -> Config {
     let state = parent.join("state");
     fs::DirBuilder::new().mode(0o700).create(&state).unwrap();
     let cwd = parent.join("work");
@@ -46,6 +54,7 @@ fn config(parent: &std::path::Path, account_services: bool, peer_messaging: bool
     env.insert("ANTHROPIC_API_KEY".into(), "synthetic-anthropic-key".into());
     env.insert("OPENAI_API_KEY".into(), "synthetic-openai-key".into());
     Config {
+        client_provenance: scripted::fixture,
         program: env!("CARGO_BIN_EXE_scripted-client").into(),
         helper: binary().into(),
         cwd,
@@ -53,150 +62,58 @@ fn config(parent: &std::path::Path, account_services: bool, peer_messaging: bool
         env,
         url: "http://127.0.0.1:1/mcp".into(),
         account_services,
-        peer_messaging,
+        isolation: agent_adapter::Isolation::None,
         model: Some("test-model".into()),
         timeout: Duration::from_secs(10),
-        v2: false,
         directory: None,
         effort: None,
         instructions: None,
         output_schema: None,
         state_dir: Some(state.canonicalize().unwrap()),
-        mode: agent_adapter::Mode::Agent,
+        mode: agent_adapter::Mode::SharedLoginAgent,
         login_directory: None,
         configuration_error: None,
     }
 }
-fn expected_args(c: &Config, thread: Option<&str>) -> Vec<String> {
-    if CLAUDE {
-        let mut a: Vec<String> = ["--print", "--setting-sources", "", "--settings"]
-            .map(str::to_owned)
-            .into();
-        a.push(c.cwd.join("settings.json").display().to_string());
-        a.extend([
-            "--strict-mcp-config".into(),
-            "--mcp-config".into(),
-            c.cwd.join("mcp.json").display().to_string(),
-        ]);
-        a.extend(
-            [
-                "--model",
-                "test-model",
-                "--tools",
-                if c.peer_messaging {
-                    "SendMessage,ListAgents,RemoteTrigger"
-                } else {
-                    ""
-                },
-                "--allowedTools",
-                if c.peer_messaging {
-                    "mcp__controller__*,SendMessage,ListAgents,RemoteTrigger"
-                } else {
-                    "mcp__controller__*"
-                },
-                "--no-session-persistence",
-                "--output-format",
-                "stream-json",
-                "--input-format",
-                "stream-json",
-                "--verbose",
-                "--include-partial-messages",
-                "--disable-slash-commands",
-            ]
-            .map(str::to_owned),
-        );
-        if !c.peer_messaging {
-            a.extend(
-                ["--disallowedTools", "SendMessage,ListAgents,RemoteTrigger"].map(str::to_owned),
-            );
-        }
-        a
-    } else {
-        let mut a: Vec<String> = [
-            "exec",
-            "--sandbox",
-            "read-only",
-            "--color",
-            "never",
-            "--model",
-            "test-model",
-        ]
-        .map(str::to_owned)
-        .into();
-        if thread.is_some() {
-            a.push("resume".into());
-        }
-        a.extend(
-            [
-                "--ignore-user-config",
-                "--strict-config",
-                "--ignore-rules",
-                "--skip-git-repo-check",
-                "--json",
-            ]
-            .map(str::to_owned),
-        );
-        a.extend([
-            if c.account_services {
-                "--enable"
-            } else {
-                "--disable"
-            }
-            .into(),
-            "apps".into(),
-        ]);
-        for feature in [
-            "shell_tool",
-            "unified_exec",
-            "browser_use",
-            "browser_use_external",
-            "in_app_browser",
-            "computer_use",
-            "multi_agent",
-            "multi_agent_v2",
-            "multi_agent_v2_dynamic_tools",
-            "hooks",
-            "plugins",
-            "view_image",
-            "goals",
-            "image_generation",
-            "memories",
-        ] {
-            a.extend(["--disable".into(), feature.into()]);
-        }
-        let expected_helper = format!(
-            "'{}' --headers-helper --identity-dir '{}'",
-            binary(),
-            c.identity.display()
-        );
-        for s in [
-            format!("mcp_servers.controller.url={}", json!(c.url)),
-            format!(
-                "mcp_servers.controller.http_headers_helper={}",
-                json!(expected_helper)
-            ),
-            "mcp_servers.controller.startup_readiness=\"connection\"".into(),
-            "mcp_servers.controller.required=true".into(),
-            "mcp_servers.controller.default_tools_approval_mode=\"approve\"".into(),
-            "web_search=\"disabled\"".into(),
-            "project_doc_max_bytes=0".into(),
-            "skills.include_instructions=false".into(),
-        ] {
-            a.extend(["-c".into(), s]);
-        }
-        if let Some(t) = thread {
-            a.push(t.into());
-        }
-        a.push("-".into());
-        a
-    }
+fn worker_config(parent: &Path, account_services: bool) -> Config {
+    let mut c = config(parent, account_services);
+    c.login_directory = Some(history_login(parent));
+    c
 }
+
+fn login_config(parent: &Path) -> Config {
+    let mut c = config(parent, false);
+    c.mode = agent_adapter::Mode::LoginResource;
+    c
+}
+
+fn worker_command(c: &Config) -> tokio::process::Command {
+    let mut command = tokio::process::Command::new(binary());
+    command
+        .arg("--client-program")
+        .arg(&c.program)
+        .arg("--shared-login")
+        .env_clear()
+        .envs(&c.env)
+        .env("AGENT_LOGIN_DIRECTORY", c.login_directory.as_ref().unwrap())
+        .env("CONDUIT_HOME", c.state_dir.as_ref().unwrap())
+        .env(
+            "AGENT_TURN_DEADLINE_SECONDS",
+            c.timeout.as_secs().to_string(),
+        )
+        .env("AGENT_ACCOUNT_SERVICES", c.account_services.to_string());
+    command
+}
+
 #[tokio::test]
 async fn four_reach_combinations_exact_launch_and_same_conversation() {
     for account in [false, true] {
-        for peer in [false, true] {
+        for directory in [false, true] {
             let parent = tempfile::tempdir().unwrap();
-            let c = config(parent.path(), account, peer);
+            let mut c = worker_config(parent.path(), account);
+            if directory {
+                c.directory = Some(c.cwd.clone());
+            }
             prepare(&c).unwrap();
             let mut session = Session::new(c.clone());
             assert!(!c.cwd.join("client-started").exists());
@@ -218,6 +135,15 @@ async fn four_reach_combinations_exact_launch_and_same_conversation() {
                 );
                 let mut env = c.env.clone();
                 env.remove("ANTHROPIC_API_KEY");
+                env.insert(
+                    HOME_VARIABLE.into(),
+                    c.state_dir
+                        .as_ref()
+                        .unwrap()
+                        .join(HOME_NAME)
+                        .display()
+                        .to_string(),
+                );
                 env.remove("OPENAI_API_KEY");
                 // macOS may add its own process text encoding; no ambient user values allowed.
                 let actual = evidence["environment"].as_object().unwrap();
@@ -239,17 +165,6 @@ async fn four_reach_combinations_exact_launch_and_same_conversation() {
                     }
                 }
                 previous_pid = Some(evidence["pid"].clone());
-                if CLAUDE {
-                    let mut expected_settings = json!({"permissions":{"allow": if peer {vec!["mcp__controller__*","SendMessage","ListAgents","RemoteTrigger"]} else {vec!["mcp__controller__*"]},"deny":if peer {vec![]} else {vec!["SendMessage","ListAgents","RemoteTrigger"]},"defaultMode":"dontAsk"},"disableAllHooks":true,"enabledPlugins":{},"disableClaudeAiConnectors":!account});
-                    if !peer {
-                        expected_settings["crossSessionInbound"] = json!("refuse");
-                    }
-                    assert_eq!(evidence["settings"], expected_settings);
-                    assert_eq!(
-                        evidence["mcp"],
-                        json!({"mcpServers":{"controller":{"type":"http","url":c.url,"headersHelper":helper_command(&c)}}})
-                    );
-                }
                 assert_eq!(
                     value["clientTools"]["status"],
                     if i > 1 { "unavailable" } else { "reported" }
@@ -306,9 +221,6 @@ async fn four_reach_combinations_exact_launch_and_same_conversation() {
             assert!(!invalid.status.success());
             assert!(invalid.stdout.is_empty());
             assert!(!String::from_utf8_lossy(&invalid.stderr).contains("synthetic-token"));
-            if CLAUDE {
-                assert!(!helper_command(&c).contains("--identity-dir"));
-            }
             let mut no_model = c.clone();
             no_model.model = None;
             assert!(!arguments(&no_model, None).contains(&"--model".into()));
@@ -319,14 +231,8 @@ async fn four_reach_combinations_exact_launch_and_same_conversation() {
 async fn stdio_exposes_turn_and_new_conversation_and_setup_never_launches_client() {
     use rmcp::{ServiceExt, model::CallToolRequestParams};
     let parent = tempfile::tempdir().unwrap();
-    let c = config(parent.path(), false, false);
-    let mut command = tokio::process::Command::new(binary());
-    let mut child = command
-        .args(["--client-program", env!("CARGO_BIN_EXE_scripted-client")])
-        .env_clear()
-        .envs(&c.env)
-        .env("AGENT_ACCOUNT_SERVICES", "false")
-        .env("AGENT_PEER_MESSAGING", "false")
+    let c = worker_config(parent.path(), false);
+    let mut child = worker_command(&c)
         .env("AMBIENT_SENTINEL", "synthetic-ambient-secret")
         .current_dir(&c.cwd)
         .kill_on_drop(true)
@@ -341,7 +247,7 @@ async fn stdio_exposes_turn_and_new_conversation_and_setup_never_launches_client
             .unwrap();
     let tools = service.list_all_tools().await.unwrap();
     let names: Vec<_> = tools.iter().map(|tool| tool.name.as_ref()).collect();
-    assert_eq!(names, ["turn", "new-conversation"]);
+    assert_eq!(names, ["turn", "retire", "setup", "new-conversation"]);
     assert_eq!(
         serde_json::to_value(tools.last().unwrap()).unwrap()["inputSchema"],
         json!({"type":"object","properties":{},"additionalProperties":false})
@@ -378,7 +284,7 @@ async fn stdio_exposes_turn_and_new_conversation_and_setup_never_launches_client
         "OPENAI_API_KEY",
         "AMBIENT_SENTINEL",
         "AGENT_ACCOUNT_SERVICES",
-        "AGENT_PEER_MESSAGING",
+        "AGENT_LOGIN_DIRECTORY",
     ] {
         assert!(launch["environment"].get(key).is_none());
     }
@@ -402,7 +308,7 @@ async fn stdio_exposes_turn_and_new_conversation_and_setup_never_launches_client
 #[tokio::test]
 async fn absent_native_catalog_is_unreported_and_eof_poisons_session() {
     let parent = tempfile::tempdir().unwrap();
-    let c = config(parent.path(), false, false);
+    let c = worker_config(parent.path(), false);
     prepare(&c).unwrap();
     let mut session = Session::new(c);
     let reply = session.turn("NO_CATALOG").await.unwrap();
@@ -419,7 +325,7 @@ async fn absent_native_catalog_is_unreported_and_eof_poisons_session() {
 async fn stdin_delivers_literal_dash_and_option_like_messages_on_initial_and_resumed_turns() {
     for initial in ["-", "--model unexpected", "--help\nsecond line"] {
         let parent = tempfile::tempdir().unwrap();
-        let c = config(parent.path(), false, false);
+        let c = worker_config(parent.path(), false);
         let mut session = Session::new(c);
         for message in [initial, "-", "--help", "-c key=value"] {
             let reply = session.turn(message).await.unwrap();
@@ -518,21 +424,17 @@ impl PlantedTree {
             .collect()
     }
 
-    fn assert_shape(&self, v2: bool) {
+    fn assert_shape(&self) {
         let live = self.live();
         assert_eq!(live.len(), self.pids.len());
         let [client, background, session, double_fork] = self.pids;
         let own_group = unsafe { libc::getpgrp() };
-        if v2 {
-            assert_eq!(live[&client].1, client);
-            assert_ne!(live[&client].1, own_group);
-            assert_eq!(live[&background], (client, client));
-            assert_eq!(live[&session], (client, session));
-            assert_eq!(live[&double_fork].1, client);
-            assert_ne!(live[&double_fork].0, client);
-        } else {
-            assert_eq!(live[&client].1, own_group);
-        }
+        assert_eq!(live[&client].1, client);
+        assert_ne!(live[&client].1, own_group);
+        assert_eq!(live[&background], (client, client));
+        assert_eq!(live[&session], (client, session));
+        assert_eq!(live[&double_fork].1, client);
+        assert_ne!(live[&double_fork].0, client);
     }
 
     fn check_report(live: BTreeMap<i32, (i32, i32)>, text: &str, prefix: &str, separator: &str) {
@@ -582,14 +484,9 @@ async fn v2_client_tree_stop_leaves_no_survivor() {
     });
     assert!(!own_start.trim().is_empty());
     let start = Instant::now();
-    for (case, v2, seconds) in [
-        ("deadline", true, 2),
-        ("cancellation", true, 60),
-        ("v1", false, 2),
-    ] {
+    for (case, seconds) in [("deadline", 2), ("cancellation", 60)] {
         let parent = tempfile::tempdir().unwrap();
-        let mut c = config(parent.path(), false, false);
-        c.v2 = v2;
+        let mut c = worker_config(parent.path(), false);
         c.timeout = Duration::from_secs(seconds);
         prepare(&c).unwrap();
         let path = c.cwd.join("tree.json");
@@ -602,7 +499,7 @@ async fn v2_client_tree_stop_leaves_no_survivor() {
                 _ = wait_for(&path) => {}
             }
             let tree = PlantedTree::read(&path, case).await;
-            tree.assert_shape(v2);
+            tree.assert_shape();
             let error = if case == "cancellation" {
                 None
             } else {
@@ -619,30 +516,26 @@ async fn v2_client_tree_stop_leaves_no_survivor() {
         let cause = match case {
             "deadline" => "deadline: no turn boundary within 2 seconds (input turnDeadlineSeconds)",
             "cancellation" => "cancelled",
-            _ => "deadline: no turn boundary within 2 seconds",
+            _ => unreachable!(),
         };
         let expected = format!("client turn 1 failed: {cause}; session cannot restart implicitly");
         let text = error.to_string();
         eprintln!("{case} result {text}");
         assert_eq!(text, expected);
         let failure = error.downcast_ref::<FailedTurn>().unwrap();
-        if v2 {
-            let stop = &failure.stop;
-            let mut report = expected.clone();
-            if let Some(note) = stop.note() {
-                report.push_str("; ");
-                report.push_str(&note);
-            }
-            let live_map = tree.live();
-            let live: Vec<_> = live_map.keys().copied().collect();
-            PlantedTree::check_report(live_map, &report, &expected, "; ");
-            let fields = failure.fields().unwrap();
-            assert_eq!(fields["failedTurn"]["survivors"], json!(live));
-            assert_eq!(fields["failedTurn"]["stopConfirmed"], true);
-            eprintln!("{case} planted PIDs {:?}, fields {fields}", tree.pids);
-        } else {
-            assert_eq!(failure.fields(), None);
+        let stop = &failure.stop;
+        let mut report = expected.clone();
+        if let Some(note) = stop.note() {
+            report.push_str("; ");
+            report.push_str(&note);
         }
+        let live_map = tree.live();
+        let live: Vec<_> = live_map.keys().copied().collect();
+        PlantedTree::check_report(live_map, &report, &expected, "; ");
+        let fields = failure.fields();
+        assert_eq!(fields["failedTurn"]["survivors"], json!(live));
+        assert_eq!(fields["failedTurn"]["stopConfirmed"], true);
+        eprintln!("{case} planted PIDs {:?}, fields {fields}", tree.pids);
         if case == "deadline" {
             assert!(Instant::now() <= bound);
             let refusal = session.turn("TEST").await.unwrap_err().to_string();
@@ -655,16 +548,10 @@ async fn v2_client_tree_stop_leaves_no_survivor() {
     }
 
     let parent = tempfile::tempdir().unwrap();
-    let mut c = config(parent.path(), false, false);
-    c.v2 = true;
+    let c = worker_config(parent.path(), false);
     prepare(&c).unwrap();
-    let mut wrapper = tokio::process::Command::new(binary())
-        .args(["--client-program", env!("CARGO_BIN_EXE_scripted-client")])
-        .env_clear()
-        .envs(&c.env)
-        .env("AGENT_ACCOUNT_SERVICES", "false")
+    let mut wrapper = worker_command(&c)
         .env("AGENT_TURN_DEADLINE_SECONDS", "60")
-        .env("CONDUIT_HOME", c.state_dir.as_ref().unwrap())
         .current_dir(&c.cwd)
         .process_group(0)
         .kill_on_drop(true)
@@ -691,7 +578,7 @@ async fn v2_client_tree_stop_leaves_no_survivor() {
     let path = c.cwd.join("tree.json");
     wait_for(&path).await;
     let tree = PlantedTree::read(&path, "TERM").await;
-    tree.assert_shape(true);
+    tree.assert_shape();
     let pid = i32::try_from(wrapper.id().unwrap()).unwrap();
     assert_eq!(unsafe { libc::kill(-pid, libc::SIGTERM) }, 0);
     let mut stderr = String::new();
@@ -742,13 +629,8 @@ async fn v2_client_tree_stop_leaves_no_survivor() {
 async fn cancellation_skips_queued_work_and_stops_active_work() {
     use rmcp::{ServiceExt, model::*, service::PeerRequestOptions};
     let parent = tempfile::tempdir().unwrap();
-    let c = config(parent.path(), false, false);
-    let mut child = tokio::process::Command::new(binary())
-        .args(["--client-program", env!("CARGO_BIN_EXE_scripted-client")])
-        .env_clear()
-        .envs(&c.env)
-        .env("AGENT_ACCOUNT_SERVICES", "false")
-        .env("AGENT_PEER_MESSAGING", "false")
+    let c = worker_config(parent.path(), false);
+    let mut child = worker_command(&c)
         .current_dir(&c.cwd)
         .kill_on_drop(true)
         .stdin(Stdio::piped())
@@ -818,296 +700,196 @@ async fn cancellation_skips_queued_work_and_stops_active_work() {
     child.wait().await.unwrap();
 }
 
-fn expected_v2_args(c: &Config, thread: Option<&str>) -> Vec<String> {
-    if CLAUDE {
-        let mut a: Vec<String> = ["--print", "--setting-sources", "", "--settings"]
-            .map(str::to_owned)
-            .into();
-        a.push(c.cwd.join("settings.json").display().to_string());
-        a.extend([
-            "--strict-mcp-config".into(),
-            "--mcp-config".into(),
-            c.cwd.join("mcp.json").display().to_string(),
-        ]);
-        a.extend(
-            [
-                "--model",
-                "test-model",
-                "--tools",
-                match (c.directory.is_some(), c.account_services, c.peer_messaging) {
-                    (true, false, false) => "Bash,Read,Edit,Write,Glob,Grep,WebFetch",
-                    (true, true, false) => "Bash,Read,Edit,Write,Glob,Grep,WebFetch,WebSearch",
-                    (true, false, true) => "Bash,Read,Edit,Write,Glob,Grep,WebFetch,SendMessage,ListAgents,RemoteTrigger",
-                    (true, true, true) => "Bash,Read,Edit,Write,Glob,Grep,WebFetch,WebSearch,SendMessage,ListAgents,RemoteTrigger",
-                    (false, _, true) => "SendMessage,ListAgents,RemoteTrigger",
-                    _ => "",
-                },
-                "--allowedTools",
-                if c.peer_messaging {
-                    "mcp__controller__*,SendMessage,ListAgents,RemoteTrigger"
-                } else {
-                    "mcp__controller__*"
-                },
-                "--no-session-persistence",
-                "--output-format",
-                "stream-json",
-                "--input-format",
-                "stream-json",
-                "--verbose",
-                "--include-partial-messages",
-                "--disable-slash-commands",
-            ]
-            .map(str::to_owned),
-        );
-        if !c.peer_messaging {
-            a.extend(
-                ["--disallowedTools", "SendMessage,ListAgents,RemoteTrigger"].map(str::to_owned),
-            );
-        }
-        if c.directory.is_some() {
-            a.extend(
-                [
-                    "--permission-mode",
-                    "bypassPermissions",
-                    "--permission-prompts",
-                    "none",
-                ]
-                .map(str::to_owned),
-            );
-        }
-        if let Some(effort) = &c.effort {
-            a.extend(["--effort".into(), effort.clone()]);
-        }
-        a
-    } else {
-        let mut a: Vec<String> = [
-            "exec",
-            "--sandbox",
-            if c.directory.is_some() {
-                "danger-full-access"
-            } else {
-                "read-only"
-            },
-            "--color",
-            "never",
-            "--model",
-            "test-model",
+fn expected_args(c: &Config, thread: Option<&str>) -> Vec<String> {
+    let mut a: Vec<String> = [
+        "exec",
+        "--sandbox",
+        "workspace-write",
+        "--color",
+        "never",
+        "--model",
+        "test-model",
+    ]
+    .map(str::to_owned)
+    .into();
+    a.extend([
+        "--cd".into(),
+        c.directory.as_ref().unwrap_or(&c.cwd).display().to_string(),
+    ]);
+    if thread.is_some() {
+        a.push("resume".into());
+    }
+    a.extend(
+        [
+            "--ignore-user-config",
+            "--strict-config",
+            "--ignore-rules",
+            "--skip-git-repo-check",
+            "--json",
         ]
-        .map(str::to_owned)
-        .into();
-        a.extend([
-            "--cd".into(),
-            c.directory.as_ref().unwrap_or(&c.cwd).display().to_string(),
-        ]);
-        if thread.is_some() {
-            a.push("resume".into());
-        }
-        a.extend(
-            [
-                "--ignore-user-config",
-                "--strict-config",
-                "--ignore-rules",
-                "--skip-git-repo-check",
-                "--json",
-            ]
-            .map(str::to_owned),
-        );
-        a.extend([
-            if c.account_services {
-                "--enable"
-            } else {
-                "--disable"
-            }
-            .into(),
-            "apps".into(),
-        ]);
-        let features: &[&str] = if c.directory.is_some() {
-            &[
-                "browser_use",
-                "browser_use_external",
-                "in_app_browser",
-                "computer_use",
-                "multi_agent",
-                "multi_agent_v2",
-                "multi_agent_v2_dynamic_tools",
-                "hooks",
-                "plugins",
-                "goals",
-                "image_generation",
-                "memories",
-            ]
+        .map(str::to_owned),
+    );
+    a.extend([
+        if c.account_services {
+            "--enable"
         } else {
-            &[
-                "shell_tool",
-                "unified_exec",
-                "browser_use",
-                "browser_use_external",
-                "in_app_browser",
-                "computer_use",
-                "multi_agent",
-                "multi_agent_v2",
-                "multi_agent_v2_dynamic_tools",
-                "hooks",
-                "plugins",
-                "view_image",
-                "goals",
-                "image_generation",
-                "memories",
-            ]
-        };
-        for feature in features {
-            a.extend(["--disable".into(), (*feature).into()]);
+            "--disable"
         }
-        let expected_helper = format!(
-            "'{}' --headers-helper --identity-dir '{}'",
-            binary(),
-            c.identity.display()
-        );
-        for s in [
-            format!("mcp_servers.controller.url={}", json!(c.url)),
-            format!(
-                "mcp_servers.controller.http_headers_helper={}",
-                json!(expected_helper)
-            ),
-            "mcp_servers.controller.startup_readiness=\"connection\"".into(),
-            "mcp_servers.controller.required=true".into(),
-            "mcp_servers.controller.default_tools_approval_mode=\"approve\"".into(),
-            if c.directory.is_some() && c.account_services {
-                "web_search=\"live\""
-            } else {
-                "web_search=\"disabled\""
-            }
-            .into(),
-            "project_doc_max_bytes=0".into(),
-            "skills.include_instructions=false".into(),
-        ] {
-            a.extend(["-c".into(), s]);
+        .into(),
+        "apps".into(),
+    ]);
+    let features: &[&str] = if c.directory.is_some() {
+        &[
+            "browser_use",
+            "browser_use_external",
+            "in_app_browser",
+            "computer_use",
+            "multi_agent",
+            "multi_agent_v2",
+            "multi_agent_v2_dynamic_tools",
+            "hooks",
+            "plugins",
+            "goals",
+            "image_generation",
+            "memories",
+        ]
+    } else {
+        &[
+            "shell_tool",
+            "unified_exec",
+            "browser_use",
+            "browser_use_external",
+            "in_app_browser",
+            "computer_use",
+            "multi_agent",
+            "multi_agent_v2",
+            "multi_agent_v2_dynamic_tools",
+            "hooks",
+            "plugins",
+            "view_image",
+            "goals",
+            "image_generation",
+            "memories",
+        ]
+    };
+    for feature in features {
+        a.extend(["--disable".into(), (*feature).into()]);
+    }
+    a.extend(["--disable".into(), "use_agent_identity".into()]);
+    let expected_helper = format!(
+        "'{}' --headers-helper --identity-dir '{}'",
+        binary(),
+        c.identity.display()
+    );
+    for s in [
+        format!("mcp_servers.controller.url={}", json!(c.url)),
+        format!(
+            "mcp_servers.controller.http_headers_helper={}",
+            json!(expected_helper)
+        ),
+        "mcp_servers.controller.startup_readiness=\"connection\"".into(),
+        "mcp_servers.controller.required=true".into(),
+        "mcp_servers.controller.default_tools_approval_mode=\"approve\"".into(),
+        "mcp_servers.controller.tool_timeout_sec=10".into(),
+        "sandbox_workspace_write.network_access=true".into(),
+        "approval_policy=\"never\"".into(),
+        if c.directory.is_some() && c.account_services {
+            "web_search=\"live\""
+        } else {
+            "web_search=\"disabled\""
         }
-        a.extend(["-c".into(), "cli_auth_credentials_store=\"file\"".into()]);
+        .into(),
+        "project_doc_max_bytes=0".into(),
+        "skills.include_instructions=false".into(),
+    ] {
+        a.extend(["-c".into(), s]);
+    }
+    a.extend(["-c".into(), "cli_auth_credentials_store=\"file\"".into()]);
+    if let Some(effort) = &c.effort {
         a.extend([
             "-c".into(),
-            "mcp_servers.controller.tool_timeout_sec=10".into(),
+            format!("model_reasoning_effort={}", json!(effort)),
         ]);
-        if let Some(effort) = &c.effort {
-            a.extend([
-                "-c".into(),
-                format!("model_reasoning_effort={}", json!(effort)),
-            ]);
-        }
-        if let Some(t) = thread {
-            a.push(t.into());
-        }
-        a.push("-".into());
-        a
     }
-}
-
-#[test]
-fn v2_without_directory_keeps_v1_tools_and_sandbox() {
-    for account in [false, true] {
-        for peer in [false, true] {
-            let parent = tempfile::tempdir().unwrap();
-            let mut c = config(parent.path(), account, peer);
-            let v1_settings = agent_adapter::settings(&c);
-            for thread in [None, Some("fixture-thread")] {
-                c.v2 = false;
-                let v1 = arguments(&c, thread);
-                c.v2 = true;
-                let mut v2 = arguments(&c, thread);
-                if !CLAUDE {
-                    // Ignore the .v2 working directory, credential store and MCP timeout.
-                    for flag in [
-                        "--cd",
-                        CREDENTIAL_STORE,
-                        "mcp_servers.controller.tool_timeout_sec=10",
-                    ] {
-                        let i = v2.iter().position(|a| a == flag).unwrap();
-                        if flag == "--cd" {
-                            v2.drain(i..i + 2);
-                        } else {
-                            assert_eq!(v2[i - 1], "-c");
-                            v2.drain(i - 1..=i);
-                        }
-                    }
-                }
-                assert_eq!(v2, v1);
-                assert_eq!(agent_adapter::settings(&c), v1_settings);
-            }
-        }
+    if let Some(t) = thread {
+        a.push(t.into());
     }
+    a.push("-".into());
+    a
 }
 
 #[tokio::test]
 async fn v2_exact_launch_directories_and_private_files() {
     for account in [false, true] {
-        for peer in [false, true] {
-            for directory in [false, true] {
-                for effort in [false, true] {
-                    let parent = tempfile::tempdir().unwrap();
-                    let mut c = config(parent.path(), account, peer);
-                    c.v2 = true;
-                    c.effort = effort.then(|| "high".into());
-                    let work = parent.path().join("project");
-                    fs::create_dir(&work).unwrap();
-                    if directory {
-                        c.directory = Some(work.canonicalize().unwrap());
-                    }
-                    if CLAUDE {
-                        c.env.insert("MCP_TOOL_TIMEOUT".into(), "10000".into());
-                    }
-                    prepare(&c).unwrap();
-                    let mut session = Session::new(c.clone());
-                    for turn in 1..=2 {
-                        let thread = (turn == 2 && !CLAUDE).then_some("fixture-exact-thread");
-                        let expected = expected_v2_args(&c, thread);
-                        assert_eq!(arguments(&c, thread), expected);
-                        if let Some(i) = expected.iter().position(|s| s == "resume") {
-                            for flag in ["--sandbox", "--model", "--cd"] {
-                                assert!(expected.iter().position(|s| s == flag).unwrap() < i);
-                            }
-                        }
-                        let reply = session.turn("TEST").await.unwrap();
-                        let evidence: Value =
-                            serde_json::from_str(reply["text"].as_str().unwrap()).unwrap();
-                        assert_eq!(evidence["args"], json!(expected));
-                        assert_eq!(
-                            evidence["cwd"],
-                            json!(c.directory.as_ref().unwrap_or(&c.cwd))
-                        );
-                        if CLAUDE {
-                            assert_eq!(
-                                evidence["settings"]["permissions"]["defaultMode"],
-                                if directory {
-                                    "bypassPermissions"
-                                } else {
-                                    "dontAsk"
-                                }
-                            );
-                            assert_eq!(
-                                evidence["mcp"]["mcpServers"]["controller"]["timeout"],
-                                10000
-                            );
-                            assert_eq!(evidence["environment"]["MCP_TOOL_TIMEOUT"], "10000");
-                            assert!(c.cwd.join("settings.json").exists());
-                            assert!(c.cwd.join("mcp.json").exists());
-                        } else {
-                            assert!(evidence["environment"].get("MCP_TOOL_TIMEOUT").is_none());
-                        }
-                    }
-                    session.shutdown().await;
-                    let names: Vec<_> = fs::read_dir(&work)
-                        .unwrap()
-                        .map(|e| e.unwrap().file_name())
-                        .collect();
-                    assert_eq!(
-                        names,
-                        if directory {
-                            vec![std::ffi::OsString::from("client-started")]
-                        } else {
-                            vec![]
-                        }
-                    );
+        for directory in [false, true] {
+            for effort in [false, true] {
+                let parent = tempfile::tempdir().unwrap();
+                let mut c = worker_config(parent.path(), account);
+                c.effort = effort.then(|| "high".into());
+                let work = parent.path().join("project");
+                fs::create_dir(&work).unwrap();
+                if directory {
+                    c.directory = Some(work.canonicalize().unwrap());
                 }
+                if CLAUDE {
+                    c.env.insert("MCP_TOOL_TIMEOUT".into(), "10000".into());
+                }
+                prepare(&c).unwrap();
+                let mut session = Session::new(c.clone());
+                for turn in 1..=2 {
+                    let thread = (turn == 2 && !CLAUDE).then_some("fixture-exact-thread");
+                    let expected = expected_args(&c, thread);
+                    assert_eq!(arguments(&c, thread), expected);
+                    if let Some(i) = expected.iter().position(|s| s == "resume") {
+                        for flag in ["--sandbox", "--model", "--cd"] {
+                            assert!(expected.iter().position(|s| s == flag).unwrap() < i);
+                        }
+                    }
+                    let reply = session.turn("TEST").await.unwrap();
+                    let evidence: Value =
+                        serde_json::from_str(reply["text"].as_str().unwrap()).unwrap();
+                    assert_eq!(evidence["args"], json!(expected));
+                    assert_eq!(
+                        evidence["cwd"],
+                        json!(c.directory.as_ref().unwrap_or(&c.cwd))
+                    );
+                    if CLAUDE {
+                        assert_eq!(
+                            evidence["settings"]["permissions"]["defaultMode"],
+                            if directory {
+                                "bypassPermissions"
+                            } else {
+                                "dontAsk"
+                            }
+                        );
+                        assert_eq!(
+                            evidence["mcp"]["mcpServers"]["controller"]["timeout"],
+                            10000
+                        );
+                        assert_eq!(evidence["environment"]["MCP_TOOL_TIMEOUT"], "10000");
+                        assert!(c.cwd.join("settings.json").exists());
+                        assert!(c.cwd.join("mcp.json").exists());
+                    } else {
+                        assert!(evidence["environment"].get("MCP_TOOL_TIMEOUT").is_none());
+                    }
+                }
+                session.shutdown().await;
+                let mut names: Vec<_> = fs::read_dir(&work)
+                    .unwrap()
+                    .map(|e| e.unwrap().file_name())
+                    .collect();
+                names.sort();
+                assert_eq!(
+                    names,
+                    if directory {
+                        vec![
+                            std::ffi::OsString::from("client-started"),
+                            "version-invocations".into(),
+                        ]
+                    } else {
+                        vec![]
+                    }
+                );
             }
         }
     }
@@ -1129,40 +911,46 @@ async fn assert_failure(c: Config, message: &str, cause: &str, warmup: bool) {
     let failure = error.downcast_ref::<FailedTurn>().unwrap();
     assert_eq!(failure.turn, k);
     assert_eq!(failure.cause, cause);
-    if c.v2 {
-        let class = cause.strip_prefix("client failure: ");
-        let kind = match cause {
-            cause if cause.starts_with("deadline: ") => "deadline",
-            "cancelled" => "cancelled",
-            _ if class.is_some() => "client-failure",
-            cause if cause.starts_with("client exit: ") => "client-exit",
-            "EOF before turn boundary" => "eof",
-            "no thread" => "no-thread",
-            "invalid client output" => "invalid-client-output",
-            "resume changed thread" => "resume-changed-thread",
-            "client did not start" => "client-did-not-start",
-            cause if cause.starts_with("client home (") => "client-home",
-            _ => "unclassified",
-        };
-        let fields = failure.fields().unwrap();
-        assert!(!fields.to_string().contains("sentinel-secret"));
+    let class = cause.strip_prefix("client failure: ");
+    let kind = match cause {
+        cause if cause.starts_with("deadline: ") => "deadline",
+        "cancelled" => "cancelled",
+        _ if class.is_some() => "client-failure",
+        cause if cause.starts_with("client exit: ") => "client-exit",
+        "EOF before turn boundary" => "eof",
+        "no thread" => "no-thread",
+        "invalid client output" => "invalid-client-output",
+        "resume changed thread" => "resume-changed-thread",
+        "client did not start" => "client-did-not-start",
+        cause if cause.starts_with("client home (") => "client-home",
+        _ => "unclassified",
+    };
+    let mut fields = failure.fields();
+    assert!(!fields.to_string().contains("sentinel-secret"));
+    if class == Some("usage-limit") {
         assert_eq!(
-            fields,
-            json!({"failedTurn": {
-                "turn": k,
-                "cause": kind,
-                "class": class,
-                "limit": if cause == "client failure: usage-limit" {
-                    json!({"window":null,"windowMinutes":null,"resetsAt":null})
-                } else { Value::Null },
-                "clientStarted": cause != "client did not start",
-                "survivors": [],
-                "stopConfirmed": true,
-            }})
+            fields["failedTurn"]
+                .as_object_mut()
+                .unwrap()
+                .remove("limitNote")
+                .unwrap(),
+            "Limit unknown. Codex returned no usage windows."
         );
-    } else {
-        assert_eq!(failure.fields(), None);
     }
+    assert_eq!(
+        fields,
+        json!({"failedTurn": {
+            "turn": k,
+            "cause": kind,
+            "class": class,
+            "limit": if cause == "client failure: usage-limit" {
+                json!({"window":null,"windowMinutes":null,"resetsAt":null})
+            } else { Value::Null },
+            "clientStarted": cause != "client did not start",
+            "survivors": [],
+            "stopConfirmed": true,
+        }})
+    );
     let marker = c.cwd.join("client-started");
     if marker.exists() {
         fs::remove_file(&marker).unwrap();
@@ -1181,118 +969,96 @@ async fn assert_failure(c: Config, message: &str, cause: &str, warmup: bool) {
 
 #[tokio::test]
 async fn fixed_failure_causes_in_both_versions() {
-    for v2 in [false, true] {
-        let mut cases = vec![
-            ("EOF", "EOF before turn boundary", false),
-            ("ERROR", "client failure: other", false),
-            ("EXIT:7", "client exit: status 7", false),
-            ("SIGNAL", "client exit: signal 9", false),
-            ("INVALID_JSON", "invalid client output", false),
-            ("FAIL:QuOtA", "client failure: usage-limit", false),
-            ("FAIL:429", "client failure: rate-limit", false),
-            ("FAIL:API KEY", "client failure: authentication", false),
-            (
-                "FAIL:Prompt is too long",
-                "client failure: context-window",
-                false,
-            ),
-            (
-                "FAIL:stream disconnected before completion",
-                "client failure: network",
-                false,
-            ),
-            ("FAIL:Connection error.", "client failure: network", false),
-            ("FAIL:Request timed out", "client failure: network", false),
-            (
-                "FAIL:error sending request for url",
-                "client failure: network",
-                false,
-            ),
-            (
-                "FAIL:401 connection reset",
-                "client failure: authentication",
-                false,
-            ),
-            ("FAIL:unrecognized", "client failure: other", false),
-            ("FAIL_NO_TEXT", "client failure: other", false),
-            (
-                "FAIL:quota 429 unauthorized context window",
-                "client failure: usage-limit",
-                false,
-            ),
-            (
-                "FAIL:rate_limit credential",
-                "client failure: rate-limit",
-                false,
-            ),
-            (
-                "FAIL:log in context_length",
-                "client failure: authentication",
-                false,
-            ),
-        ];
-        if !CLAUDE {
-            cases.extend([
-                ("NO_THREAD", "no thread", false),
-                ("MISSING_THREAD", "invalid client output", false),
-                ("CHANGED_THREAD", "resume changed thread", true),
-                ("ERROR_FAILED", "client failure: authentication", false),
-                ("ERROR_EXIT", "client failure: usage-limit", false),
-                ("COMPLETED_EXIT", "client exit: status 4", false),
-            ]);
-        }
-        for (message, cause, warmup) in cases {
-            let parent = tempfile::tempdir().unwrap();
-            let mut c = config(parent.path(), false, false);
-            if v2 {
-                c.v2 = true;
-            }
-            assert_failure(c, message, cause, warmup).await;
-        }
-        let parent = tempfile::tempdir().unwrap();
-        let mut c = config(parent.path(), false, false);
-        if v2 {
-            c.v2 = true;
-        }
-        c.model = Some("exit-at-start".into());
-        assert_failure(c, &"X".repeat(1024 * 1024), "client exit: status 2", false).await;
-        let parent = tempfile::tempdir().unwrap();
-        let mut c = config(parent.path(), false, false);
-        if v2 {
-            c.v2 = true;
-        }
-        c.program = parent.path().join("absent-client");
-        assert_failure(c, "TEST", "client did not start", false).await;
+    let mut cases = vec![
+        ("EOF", "EOF before turn boundary", false),
+        ("ERROR", "client failure: other", false),
+        ("EXIT:7", "client exit: status 7", false),
+        ("SIGNAL", "client exit: signal 9", false),
+        ("INVALID_JSON", "invalid client output", false),
+        ("FAIL:QuOtA", "client failure: usage-limit", false),
+        ("FAIL:429", "client failure: rate-limit", false),
+        ("FAIL:API KEY", "client failure: authentication", false),
+        (
+            "FAIL:Prompt is too long",
+            "client failure: context-window",
+            false,
+        ),
+        (
+            "FAIL:stream disconnected before completion",
+            "client failure: network",
+            false,
+        ),
+        ("FAIL:Connection error.", "client failure: network", false),
+        ("FAIL:Request timed out", "client failure: network", false),
+        (
+            "FAIL:error sending request for url",
+            "client failure: network",
+            false,
+        ),
+        (
+            "FAIL:401 connection reset",
+            "client failure: authentication",
+            false,
+        ),
+        ("FAIL:unrecognized", "client failure: other", false),
+        ("FAIL_NO_TEXT", "client failure: other", false),
+        (
+            "FAIL:quota 429 unauthorized context window",
+            "client failure: usage-limit",
+            false,
+        ),
+        (
+            "FAIL:rate_limit credential",
+            "client failure: rate-limit",
+            false,
+        ),
+        (
+            "FAIL:controller MCP server log in context_length",
+            "client failure: authentication",
+            false,
+        ),
+    ];
+    if !CLAUDE {
+        cases.extend([
+            ("NO_THREAD", "no thread", false),
+            ("MISSING_THREAD", "invalid client output", false),
+            ("CHANGED_THREAD", "resume changed thread", true),
+            ("ERROR_FAILED", "client failure: authentication", false),
+            ("ERROR_EXIT", "client failure: usage-limit", false),
+            ("COMPLETED_EXIT", "client exit: status 4", false),
+        ]);
     }
+    for (message, cause, warmup) in cases {
+        let parent = tempfile::tempdir().unwrap();
+        let c = worker_config(parent.path(), false);
+        assert_failure(c, message, cause, warmup).await;
+    }
+    let parent = tempfile::tempdir().unwrap();
+    let mut c = worker_config(parent.path(), false);
+    c.model = Some("exit-at-start".into());
+    assert_failure(c, &"X".repeat(1024 * 1024), "client exit: status 2", false).await;
+    let parent = tempfile::tempdir().unwrap();
+    let mut c = worker_config(parent.path(), false);
+    // Let the version probe succeed, then make exec reject the turn arguments.
+    c.model = Some("invalid\0model".into());
+    assert_failure(c, "TEST", "client did not start", false).await;
 }
 
 #[tokio::test]
 async fn deadline_and_retry_events() {
-    for v2 in [false, true] {
+    let parent = tempfile::tempdir().unwrap();
+    let mut c = worker_config(parent.path(), false);
+    c.timeout = Duration::from_secs(1);
+    let cause = "deadline: no turn boundary within 1 seconds (input turnDeadlineSeconds)";
+    assert_failure(c, "BLOCK", cause, false).await;
+    {
         let parent = tempfile::tempdir().unwrap();
-        let mut c = config(parent.path(), false, false);
-        c.timeout = Duration::from_secs(1);
-        if v2 {
-            c.v2 = true;
-        }
-        let cause = if v2 {
-            "deadline: no turn boundary within 1 seconds (input turnDeadlineSeconds)"
-        } else {
-            "deadline: no turn boundary within 1 seconds"
-        };
-        assert_failure(c, "BLOCK", cause, false).await;
-        {
-            let parent = tempfile::tempdir().unwrap();
-            let mut c = config(parent.path(), false, false);
-            if v2 {
-                c.v2 = true;
-            }
-            prepare(&c).unwrap();
-            let mut session = Session::new(c);
-            assert!(session.turn("ERROR_COMPLETED").await.is_ok());
-            assert!(session.turn("TEST").await.is_ok());
-            session.shutdown().await;
-        }
+        let c = worker_config(parent.path(), false);
+        prepare(&c).unwrap();
+        let mut session = Session::new(c);
+        assert!(session.turn("ERROR_COMPLETED").await.is_ok());
+        assert!(session.turn("TEST").await.is_ok());
+        session.shutdown().await;
     }
 }
 
@@ -1317,18 +1083,12 @@ async fn stdio_v2_defaults_and_invalid_configuration_remain_callable() {
         "state-unset",
         "state-relative",
         "state-empty",
-        "v1",
     ] {
         let parent = tempfile::tempdir().unwrap();
-        let c = config(parent.path(), false, false);
-        let mut command = tokio::process::Command::new(binary());
+        let c = worker_config(parent.path(), false);
+        let mut command = worker_command(&c);
         command
-            .args(["--client-program", env!("CARGO_BIN_EXE_scripted-client")])
-            .env_clear()
-            .envs(&c.env)
-            .env("AGENT_ACCOUNT_SERVICES", "false")
             .env("AGENT_TURN_DEADLINE_SECONDS", "604800")
-            .env("CONDUIT_HOME", c.state_dir.as_ref().unwrap())
             .env(HOME_VARIABLE, parent.path().join("elsewhere"))
             .current_dir(&c.cwd)
             .kill_on_drop(true)
@@ -1402,12 +1162,6 @@ async fn stdio_v2_defaults_and_invalid_configuration_remain_callable() {
                 command.env("CONDUIT_HOME", "state");
                 format!("client home ({HOME_VARIABLE}): CONDUIT_HOME is not an absolute path")
             }
-            "v1" => {
-                command
-                    .env_remove("AGENT_TURN_DEADLINE_SECONDS")
-                    .env("AGENT_PEER_MESSAGING", "yes");
-                "AGENT_PEER_MESSAGING: expected true or false".into()
-            }
             _ => String::new(),
         };
         let mut child = command.spawn().unwrap();
@@ -1423,18 +1177,7 @@ async fn stdio_v2_defaults_and_invalid_configuration_remain_callable() {
         };
         let tools = service.list_all_tools().await.unwrap();
         let names: Vec<_> = tools.iter().map(|tool| tool.name.as_ref()).collect();
-        let expected_names: &[_] = if case == "v1" {
-            &["turn", "new-conversation"]
-        } else {
-            &[
-                "turn",
-                "retire",
-                "account",
-                "sign-out",
-                "sign-in",
-                "new-conversation",
-            ]
-        };
+        let expected_names = ["turn", "retire", "setup", "new-conversation"];
         assert_eq!(names, expected_names);
         for _ in 0..2 {
             let call =
@@ -1483,14 +1226,7 @@ async fn stdio_v2_defaults_and_invalid_configuration_remain_callable() {
                     let args = evidence["args"].as_array().unwrap();
                     let cd = args.iter().position(|a| a == "--cd").unwrap();
                     assert_eq!(args[cd + 1], json!(expected_cwd));
-                    assert_eq!(
-                        args[2],
-                        if has_directory {
-                            "danger-full-access"
-                        } else {
-                            "read-only"
-                        }
-                    );
+                    assert_eq!(args[2], "workspace-write");
                 }
                 assert!(
                     !evidence["args"]
@@ -1529,138 +1265,124 @@ async fn stdio_v2_defaults_and_invalid_configuration_remain_callable() {
 async fn new_conversation_shares_no_context_without_restart() {
     use rmcp::{ServiceExt, model::CallToolResult};
 
-    for version in ["v1", "v2"] {
-        let parent = tempfile::tempdir().unwrap();
-        let c = config(parent.path(), false, false);
-        let mut command = tokio::process::Command::new(binary());
-        command
-            .args(["--client-program", env!("CARGO_BIN_EXE_scripted-client")])
-            .env_clear()
-            .envs(&c.env)
-            .env("AGENT_ACCOUNT_SERVICES", "false")
-            .current_dir(&c.cwd)
-            .kill_on_drop(true)
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped());
-        if version == "v2" {
-            command
-                .env("AGENT_TURN_DEADLINE_SECONDS", "60")
-                .env("CONDUIT_HOME", c.state_dir.as_ref().unwrap());
-        } else {
-            command.env("AGENT_PEER_MESSAGING", "false");
-        }
-        let mut child = command.spawn().unwrap();
-        let pid = child.id().unwrap();
-        let transport = (child.stdout.take().unwrap(), child.stdin.take().unwrap());
-        let service = ().serve(transport).await.unwrap();
-        let mut call = async |name: &str, arguments: Value| {
-            let request =
-                serde_json::from_value(json!({"name":name,"arguments":arguments})).unwrap();
-            let reply = service.call_tool(request).await;
-            assert_eq!(child.id(), Some(pid));
-            assert!(child.try_wait().unwrap().is_none());
-            reply
-        };
-        let turn = |reply: CallToolResult| {
-            assert_eq!(reply.is_error, Some(false));
-            let structured = reply.structured_content.unwrap();
-            let evidence: Value =
-                serde_json::from_str(structured["text"].as_str().unwrap()).unwrap();
-            eprintln!("{version} turn number {}", evidence["number"]);
-            (structured, evidence)
-        };
-        let reset = |reply: CallToolResult, number, failed| {
-            let reply = serde_json::to_value(reply).unwrap();
-            eprintln!("{version} new-conversation: {reply}");
-            let expected = json!({
-                "conversation":number,
-                "ended":{"turns":2,"failed":failed,"survivors":[],"stopConfirmed":true}
-            });
-            assert_eq!(reply["isError"], false);
-            assert_eq!(reply["structuredContent"], expected);
-            let content = reply["content"].as_array().unwrap();
-            assert_eq!(content.len(), 1);
-            assert_eq!(content[0]["type"], "text");
-            assert_eq!(
-                serde_json::from_str::<Value>(content[0]["text"].as_str().unwrap()).unwrap(),
-                expected
-            );
-        };
-        let has_arg = |evidence: &Value, arg: &str| {
-            evidence["args"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .any(|a| a == arg)
-        };
-
-        let message = || json!({"message":"TEST"});
-        let (first, first_evidence) = turn(call("turn", message()).await.unwrap());
-        assert_eq!(first_evidence["number"], 1);
-        assert!(!has_arg(&first_evidence, "resume"));
-        assert_eq!(first["clientTools"]["status"], "reported");
-
-        let (second, second_evidence) = turn(call("turn", message()).await.unwrap());
-        assert_eq!(second_evidence["number"], 2);
-        assert!(has_arg(&second_evidence, "resume"));
-        assert!(has_arg(&second_evidence, "fixture-exact-thread"));
-        assert_eq!(second["clientTools"]["status"], "unavailable");
-
-        reset(call("new-conversation", json!({})).await.unwrap(), 2, false);
-
-        let (fresh, fresh_evidence) = turn(call("turn", message()).await.unwrap());
-        assert!(!has_arg(&fresh_evidence, "resume"));
-        assert!(!has_arg(&fresh_evidence, "fixture-exact-thread"));
-        assert_eq!(fresh_evidence["number"], 1);
-        assert_eq!(fresh["clientTools"]["status"], "reported");
+    let parent = tempfile::tempdir().unwrap();
+    let c = worker_config(parent.path(), false);
+    let mut command = worker_command(&c);
+    command
+        .env("AGENT_TURN_DEADLINE_SECONDS", "60")
+        .current_dir(&c.cwd)
+        .kill_on_drop(true)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    let mut child = command.spawn().unwrap();
+    let pid = child.id().unwrap();
+    let transport = (child.stdout.take().unwrap(), child.stdin.take().unwrap());
+    let service = ().serve(transport).await.unwrap();
+    let mut call = async |name: &str, arguments: Value| {
+        let request = serde_json::from_value(json!({"name":name,"arguments":arguments})).unwrap();
+        let reply = service.call_tool(request).await;
+        assert_eq!(child.id(), Some(pid));
+        assert!(child.try_wait().unwrap().is_none());
+        reply
+    };
+    let turn = |reply: CallToolResult| {
+        assert_eq!(reply.is_error, Some(false));
+        let structured = reply.structured_content.unwrap();
+        let evidence: Value = serde_json::from_str(structured["text"].as_str().unwrap()).unwrap();
+        eprintln!("worker turn number {}", evidence["number"]);
+        (structured, evidence)
+    };
+    let reset = |reply: CallToolResult, number, failed| {
+        let reply = serde_json::to_value(reply).unwrap();
+        eprintln!("worker new-conversation: {reply}");
+        let expected = json!({
+            "conversation":number,
+            "ended":{"turns":2,"failed":failed,"survivors":[],"stopConfirmed":true}
+        });
+        assert_eq!(reply["isError"], false);
+        assert_eq!(reply["structuredContent"], expected);
+        let content = reply["content"].as_array().unwrap();
+        assert_eq!(content.len(), 1);
+        assert_eq!(content[0]["type"], "text");
         assert_eq!(
-            fresh["clientTools"]["observations"][0]["freshness"],
-            "current"
+            serde_json::from_str::<Value>(content[0]["text"].as_str().unwrap()).unwrap(),
+            expected
         );
+    };
+    let has_arg = |evidence: &Value, arg: &str| {
+        evidence["args"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|a| a == arg)
+    };
 
-        let failure = call(
-            "turn",
-            json!({"message":"FAIL:stream disconnected before completion"}),
-        )
+    let message = || json!({"message":"TEST"});
+    let (first, first_evidence) = turn(call("turn", message()).await.unwrap());
+    assert_eq!(first_evidence["number"], 1);
+    assert!(!has_arg(&first_evidence, "resume"));
+    assert_eq!(first["clientTools"]["status"], "reported");
+
+    let (second, second_evidence) = turn(call("turn", message()).await.unwrap());
+    assert_eq!(second_evidence["number"], 2);
+    assert!(has_arg(&second_evidence, "resume"));
+    assert!(has_arg(&second_evidence, "fixture-exact-thread"));
+    assert_eq!(second["clientTools"]["status"], "unavailable");
+
+    reset(call("new-conversation", json!({})).await.unwrap(), 2, false);
+
+    let (fresh, fresh_evidence) = turn(call("turn", message()).await.unwrap());
+    assert!(!has_arg(&fresh_evidence, "resume"));
+    assert!(!has_arg(&fresh_evidence, "fixture-exact-thread"));
+    assert_eq!(fresh_evidence["number"], 1);
+    assert_eq!(fresh["clientTools"]["status"], "reported");
+    assert_eq!(
+        fresh["clientTools"]["observations"][0]["freshness"],
+        "current"
+    );
+
+    let failure = call(
+        "turn",
+        json!({"message":"FAIL:stream disconnected before completion"}),
+    )
+    .await
+    .unwrap();
+    assert_eq!(failure.is_error, Some(true));
+    assert_eq!(
+        serde_json::to_value(failure).unwrap()["content"][0]["text"],
+        "client turn 2 failed: client failure: network; session cannot restart implicitly"
+    );
+    let refused = call("turn", message()).await.unwrap();
+    assert_eq!(refused.is_error, Some(true));
+    assert_eq!(
+        serde_json::to_value(refused).unwrap()["content"],
+        json!([{"type":"text","text":"session failed at turn 2: client failure: network; implicit restart refused"}])
+    );
+    reset(call("new-conversation", json!({})).await.unwrap(), 3, true);
+    let (_, fresh_evidence) = turn(call("turn", message()).await.unwrap());
+    assert_eq!(fresh_evidence["number"], 1);
+    assert!(!has_arg(&fresh_evidence, "resume"));
+
+    let invalid = call("new-conversation", json!({"reset":true}))
         .await
-        .unwrap();
-        assert_eq!(failure.is_error, Some(true));
-        assert_eq!(
-            serde_json::to_value(failure).unwrap()["content"][0]["text"],
-            "client turn 2 failed: client failure: network; session cannot restart implicitly"
-        );
-        let refused = call("turn", message()).await.unwrap();
-        assert_eq!(refused.is_error, Some(true));
-        assert_eq!(
-            serde_json::to_value(refused).unwrap()["content"],
-            json!([{"type":"text","text":"session failed at turn 2: client failure: network; implicit restart refused"}])
-        );
-        reset(call("new-conversation", json!({})).await.unwrap(), 3, true);
-        let (_, fresh_evidence) = turn(call("turn", message()).await.unwrap());
-        assert_eq!(fresh_evidence["number"], 1);
-        assert!(!has_arg(&fresh_evidence, "resume"));
+        .unwrap_err();
+    eprintln!("worker invalid new-conversation: {invalid}");
+    assert!(invalid.to_string().contains("expected no arguments"));
+    let (_, evidence) = turn(call("turn", message()).await.unwrap());
+    assert_eq!(evidence["number"], 2);
 
-        let invalid = call("new-conversation", json!({"reset":true}))
-            .await
-            .unwrap_err();
-        eprintln!("{version} invalid new-conversation: {invalid}");
-        assert!(invalid.to_string().contains("expected no arguments"));
-        let (_, evidence) = turn(call("turn", message()).await.unwrap());
-        assert_eq!(evidence["number"], 2);
-
-        service.cancel().await.unwrap();
-        let output = child.wait_with_output().await.unwrap();
-        assert!(output.status.success());
-        let stderr = String::from_utf8_lossy(&output.stderr);
-        for sentinel in [
-            "sentinel-secret",
-            "synthetic-test-token",
-            "synthetic-anthropic-key",
-            "synthetic-openai-key",
-        ] {
-            assert!(!stderr.contains(sentinel));
-        }
+    service.cancel().await.unwrap();
+    let output = child.wait_with_output().await.unwrap();
+    assert!(output.status.success());
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    for sentinel in [
+        "sentinel-secret",
+        "synthetic-test-token",
+        "synthetic-anthropic-key",
+        "synthetic-openai-key",
+    ] {
+        assert!(!stderr.contains(sentinel));
     }
 }
 
@@ -1735,48 +1457,29 @@ async fn v2_failed_turn_fields_reach_the_result() {
             assert!(!text.contains(sentinel));
         }
     };
-    for (version, message, class, modern_mcp) in [
+    for (message, class, modern_mcp) in [
         (
-            "v2",
             "FAIL:stream disconnected before completion",
             "network",
             true,
         ),
-        ("v2", "FAIL:401 unauthorized", "authentication", true),
+        ("FAIL:401 unauthorized", "authentication", true),
         (
-            "v1",
-            "FAIL:stream disconnected before completion",
-            "network",
-            true,
-        ),
-        (
-            "v2",
             "FAIL:stream disconnected before completion",
             "network",
             false,
         ),
     ] {
         let parent = tempfile::tempdir().unwrap();
-        let c = config(parent.path(), false, false);
-        let mut command = tokio::process::Command::new(binary());
+        let c = worker_config(parent.path(), false);
+        let mut command = worker_command(&c);
         command
-            .args(["--client-program", env!("CARGO_BIN_EXE_scripted-client")])
-            .env_clear()
-            .envs(&c.env)
-            .env("AGENT_ACCOUNT_SERVICES", "false")
+            .env("AGENT_TURN_DEADLINE_SECONDS", "60")
             .current_dir(&c.cwd)
             .kill_on_drop(true)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
-        let v2 = version == "v2";
-        if v2 {
-            command
-                .env("AGENT_TURN_DEADLINE_SECONDS", "60")
-                .env("CONDUIT_HOME", c.state_dir.as_ref().unwrap());
-        } else {
-            command.env("AGENT_PEER_MESSAGING", "false");
-        }
         let mut child = command.spawn().unwrap();
         let elicited = Arc::new(AtomicBool::new(false));
         let lifecycle = if modern_mcp {
@@ -1793,11 +1496,7 @@ async fn v2_failed_turn_fields_reach_the_result() {
             )
             .await
             .unwrap();
-        let messages = if v2 {
-            &[message, "TEST"][..]
-        } else {
-            &[message]
-        };
+        let messages = [message, "TEST"];
         for (index, message) in messages.iter().enumerate() {
             let call =
                 serde_json::from_value(json!({"name":"turn","arguments":{"message":message}}))
@@ -1816,11 +1515,11 @@ async fn v2_failed_turn_fields_reach_the_result() {
             }
             let content = reply["content"].as_array().unwrap();
             let first = index == 0;
-            let with_fields = first && v2;
+            let with_fields = first;
             assert_eq!(
                 content.len(),
                 if with_fields { 2 } else { 1 },
-                "{version} {class} result block count"
+                "worker {class} result block count"
             );
             let expected = if first {
                 format!(
@@ -1853,7 +1552,7 @@ async fn v2_failed_turn_fields_reach_the_result() {
             }
             for (block, item) in content.iter().enumerate() {
                 eprintln!(
-                    "{version} {class} (modern MCP: {modern_mcp}) call {} block {}: {}",
+                    "worker {class} (modern MCP: {modern_mcp}) call {} block {}: {}",
                     index + 1,
                     block + 1,
                     item["text"].as_str().unwrap()
@@ -1965,8 +1664,7 @@ async fn v2_client_home_in_state_directory_leaves_default_home_untouched() {
     for directory in [false, true] {
         let parent = tempfile::tempdir().unwrap();
         let default_home = plant_default_home(parent.path());
-        let mut c = config(parent.path(), false, false);
-        c.v2 = true;
+        let mut c = worker_config(parent.path(), false);
         if directory {
             let project = parent.path().join("project");
             fs::create_dir(&project).unwrap();
@@ -2011,8 +1709,30 @@ async fn v2_client_home_in_state_directory_leaves_default_home_untouched() {
         if CLAUDE {
             assert_eq!(entry_names(&home), ["fixture-home-write"]);
         } else {
+            let record = home.join("client-versions.jsonl");
+            assert_eq!(
+                fs::metadata(&record).unwrap().permissions().mode() & 0o777,
+                0o600
+            );
+            let observations = fs::read_to_string(record).unwrap();
+            assert_eq!(observations.lines().count(), 2);
+            for (i, line) in observations.lines().enumerate() {
+                let entry: Value = serde_json::from_str(line).unwrap();
+                assert_eq!(
+                    entry,
+                    json!({"version":"0.177.3","signature":"scripted","index":null,"invocation":null,"turn":i+1})
+                );
+            }
             assert!(home.join("tmp/arg0-fixture/lock").is_file());
-            assert_eq!(entry_names(&home), ["fixture-home-write", "tmp"]);
+            assert_eq!(
+                entry_names(&home),
+                [
+                    "auth.json",
+                    "client-versions.jsonl",
+                    "fixture-home-write",
+                    "tmp"
+                ]
+            );
         }
         #[cfg(unix)]
         assert_eq!(
@@ -2027,10 +1747,36 @@ async fn v2_client_home_in_state_directory_leaves_default_home_untouched() {
             fs::write(&dotenv, AGENT_DOTENV).unwrap();
             assert_home_refusal(&mut session, 3, DOTENV_REFUSAL, &c, &default_home).await;
             assert_eq!(fs::read(dotenv).unwrap(), AGENT_DOTENV.as_bytes());
-            assert_eq!(entry_names(&home), [".env", "fixture-home-write", "tmp"]);
+            assert_eq!(
+                entry_names(&home),
+                [
+                    ".env",
+                    "auth.json",
+                    "client-versions.jsonl",
+                    "fixture-home-write",
+                    "tmp"
+                ]
+            );
         }
         session.shutdown().await;
     }
+}
+
+// The login keeps its own client home. Drive interleaved turns in a separate worker.
+fn linked_worker(login: &Config) -> Config {
+    let mut worker = login.clone();
+    let root = login.state_dir.as_ref().unwrap();
+    let state = root.with_file_name("worker");
+    fs::DirBuilder::new().mode(0o700).create(&state).unwrap();
+    fs::write(
+        agent_adapter::client_home(login).unwrap().join("auth.json"),
+        [],
+    )
+    .unwrap();
+    worker.mode = agent_adapter::Mode::SharedLoginAgent;
+    worker.login_directory = Some(root.clone());
+    worker.state_dir = Some(state);
+    worker
 }
 
 #[tokio::test]
@@ -2038,8 +1784,7 @@ async fn v2_retire_signs_out_and_empties_only_its_home() {
     for named_directory in [false, true] {
         let parent = tempfile::tempdir().unwrap();
         let default_home = plant_default_home(parent.path());
-        let mut c = config(parent.path(), false, false);
-        c.v2 = true;
+        let mut c = login_config(parent.path());
         if named_directory {
             let project = parent.path().join("project");
             fs::create_dir(&project).unwrap();
@@ -2051,9 +1796,10 @@ async fn v2_retire_signs_out_and_empties_only_its_home() {
         prepare(&c).unwrap();
         let work = c.directory.as_ref().unwrap_or(&c.cwd);
         let mut session = Session::new(c.clone());
-        let reply = session.turn("HOME").await.unwrap();
+        let mut worker = Session::new(linked_worker(&c));
+        let reply = worker.turn("HOME").await.unwrap();
         assert_no_login_canary(&reply.to_string());
-        let home = c.state_dir.as_ref().unwrap().join(HOME_NAME);
+        let home = c.state_dir.as_ref().unwrap().join("codex-home");
         let canonical_home = home.canonicalize().unwrap();
         plant_login(&home);
         fs::create_dir_all(home.join("nested/deeper")).unwrap();
@@ -2077,15 +1823,8 @@ async fn v2_retire_signs_out_and_empties_only_its_home() {
             canonical_home.to_str().unwrap().into(),
         );
         assert_client_environment(log, &expected_env);
-        let mut entries = vec![
-            "fixture-home-write",
-            "fixture-login",
-            "nested",
-            "outside-link",
-        ];
-        if !CLAUDE {
-            entries.push("tmp");
-        }
+        // The turn's scratch files belong to the worker, outside the retired login.
+        let entries = ["auth.json", "fixture-login", "nested", "outside-link"];
         assert_eq!(log["entries"], json!(entries));
         assert!(entry_names(&home).is_empty());
         assert_eq!(
@@ -2103,7 +1842,8 @@ async fn v2_retire_signs_out_and_empties_only_its_home() {
         assert_eq!(logs[1]["entries"], json!([]));
         assert!(entry_names(&home).is_empty());
         fs::remove_file(work.join("client-started")).unwrap();
-        let refusal = session.turn("TEST").await.unwrap_err().to_string();
+        worker.retire().await.unwrap();
+        let refusal = worker.turn("TEST").await.unwrap_err().to_string();
         assert_no_login_canary(&refusal);
         assert_eq!(refusal, RETIRED_REFUSAL);
         assert!(!work.join("client-started").exists());
@@ -2136,10 +1876,9 @@ async fn v2_retire_error_paths_hold_no_canary() {
         }
         let parent = tempfile::tempdir().unwrap();
         let default_home = plant_default_home(parent.path());
-        let mut c = config(parent.path(), false, false);
-        c.v2 = true;
+        let mut c = login_config(parent.path());
         prepare(&c).unwrap();
-        let home = c.state_dir.as_ref().unwrap().join(HOME_NAME);
+        let home = c.state_dir.as_ref().unwrap().join("codex-home");
         let login_home = if case == "outside-link" {
             parent.path().join("elsewhere")
         } else {
@@ -2157,11 +1896,15 @@ async fn v2_retire_error_paths_hold_no_canary() {
         let logout_exit = c.cwd.join("logout-exit");
         let logout_hang = c.cwd.join("logout-hang");
         let entries_with_login: &[_] = &["fixture-login"];
-        let unset = format!("client home ({HOME_VARIABLE}): CONDUIT_HOME is unset");
+        let unset = format!("login home ({HOME_VARIABLE}): CONDUIT_HOME is unset");
         let (expected, count, entries): (String, usize, &[_]) = match case {
             "no-client" => {
                 c.program = parent.path().join("missing-client");
-                ("client logout did not start".into(), 0, entries_with_login)
+                (
+                    missing_client("client logout did not start"),
+                    0,
+                    entries_with_login,
+                )
             }
             "exit" => {
                 fs::write(&logout_exit, b"3").unwrap();
@@ -2184,13 +1927,13 @@ async fn v2_retire_error_paths_hold_no_canary() {
                 fs::write(locked.join("file"), b"fixture").unwrap();
                 fs::set_permissions(&locked, fs::Permissions::from_mode(0o500)).unwrap();
                 (
-                    format!("client home ({HOME_VARIABLE}): cannot empty the home"),
+                    format!("login home ({HOME_VARIABLE}): cannot empty the home"),
                     1,
                     &["locked"],
                 )
             }
             "outside-link" => (
-                format!("client home ({HOME_VARIABLE}): the home resolves outside CONDUIT_HOME"),
+                format!("login home ({HOME_VARIABLE}): the home resolves outside CONDUIT_HOME"),
                 0,
                 entries_with_login,
             ),
@@ -2214,7 +1957,7 @@ async fn v2_retire_error_paths_hold_no_canary() {
             "dotenv" => {
                 fs::write(home.join(".env"), AGENT_DOTENV).unwrap();
                 (
-                    format!("client home ({HOME_VARIABLE}): {DOTENV_REFUSAL}"),
+                    format!("login home ({HOME_VARIABLE}): {DOTENV_REFUSAL}"),
                     0,
                     &[".env", "fixture-login"],
                 )
@@ -2236,15 +1979,19 @@ async fn v2_retire_error_paths_hold_no_canary() {
         assert_eq!(answer, expected);
         assert_eq!(recorded_logouts(&c.cwd).len(), count);
         assert_eq!(entry_names(&login_home), entries);
-        let turn = session.turn("TEST").await.unwrap_err().to_string();
-        assert_no_login_canary(&turn);
+        let refused = session.account().await.unwrap_err().to_string();
+        assert_no_login_canary(&refused);
         assert_eq!(
-            turn,
-            c.configuration_error.as_deref().unwrap_or(RETIRED_REFUSAL)
+            refused,
+            if c.state_dir.is_none() {
+                c.configuration_error.as_deref().unwrap_or(RETIRED_REFUSAL)
+            } else {
+                RETIRED_REFUSAL
+            }
         );
         assert_default_home(&default_home);
         assert!(!c.cwd.join("client-started").exists());
-        eprintln!("{case}: retire={answer:?}, turn={turn:?}");
+        eprintln!("{case}: retire={answer:?}, account={refused:?}");
 
         match case {
             "exit" => fs::remove_file(logout_exit).unwrap(),
@@ -2266,7 +2013,7 @@ async fn v2_retire_error_paths_hold_no_canary() {
 #[tokio::test]
 async fn v2_retire_tool_through_the_wrapper() {
     use rmcp::{
-        ClientLifecycleMode, ClientServiceExt, ServiceExt,
+        ClientLifecycleMode, ClientServiceExt,
         model::{CallToolRequestParams, ProtocolVersion},
     };
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -2277,16 +2024,20 @@ async fn v2_retire_tool_through_the_wrapper() {
     for (named, logout_fails) in [(false, false), (true, false), (true, true)] {
         let parent = tempfile::tempdir().unwrap();
         let default_home = plant_default_home(parent.path());
-        let c = config(parent.path(), false, false);
+        let c = login_config(parent.path());
         let state = c.state_dir.as_ref().unwrap();
-        let home = state.join(HOME_NAME);
+        let home = state.join("codex-home");
         let directory = parent.path().join("project");
         fs::create_dir(&directory).unwrap();
         fs::DirBuilder::new().mode(0o700).create(&home).unwrap();
         plant_login(&home);
         let mut command = tokio::process::Command::new(binary());
         command
-            .args(["--client-program", env!("CARGO_BIN_EXE_scripted-client")])
+            .args([
+                "--client-program",
+                env!("CARGO_BIN_EXE_scripted-client"),
+                "--login-resource",
+            ])
             .env_clear()
             .envs(&c.env)
             .env("AGENT_ACCOUNT_SERVICES", "false")
@@ -2332,26 +2083,21 @@ async fn v2_retire_tool_through_the_wrapper() {
         let service = ().serve_with_lifecycle(transport, lifecycle).await.unwrap();
         let tools = service.list_all_tools().await.unwrap();
         let names: Vec<_> = tools.iter().map(|tool| tool.name.as_ref()).collect();
-        assert_eq!(
-            names,
-            [
-                "turn",
-                "retire",
-                "account",
-                "sign-out",
-                "sign-in",
-                "new-conversation"
-            ]
-        );
+        assert_eq!(names, ["retire", "account", "sign-out", "sign-in"]);
         let invalid = service
             .call_tool(call("retire", json!({"extra": true})))
             .await
             .unwrap_err();
         assert_no_login_canary(&invalid.to_string());
-        let turn = service
-            .call_tool(call("turn", json!({"message": "TEST"})))
-            .await
-            .unwrap();
+        let mut wc = linked_worker(&c);
+        if named {
+            wc.env
+                .insert("AGENT_DIRECTORY".into(), directory.display().to_string());
+        }
+        let mut worker =
+            LoginTestWrapper::start(&wc, Some("--shared-login"), wc.login_directory.as_deref())
+                .await;
+        let turn = worker.turn("TEST").await;
         let turn = serde_json::to_value(turn).unwrap();
         assert_no_login_canary(&turn.to_string());
         assert_eq!(turn["isError"], false);
@@ -2380,20 +2126,16 @@ async fn v2_retire_tool_through_the_wrapper() {
                 "content": [{"type": "text", "text": expected_text}],
             })
         );
-        let reset = service
-            .call_tool(call("new-conversation", json!({})))
-            .await
-            .unwrap();
-        assert_eq!(reset.is_error, Some(true));
+        let worker_retire = worker.call("retire", json!({})).await;
+        assert_eq!(worker_retire["isError"], false);
+        let reset = worker.call("new-conversation", json!({})).await;
+        assert_eq!(reset["isError"], true);
         assert_eq!(
-            serde_json::to_value(reset).unwrap()["content"],
+            reset["content"],
             json!([{"type":"text","text":"session retired; no new conversation starts"}])
         );
-        let turn = service
-            .call_tool(call("turn", json!({"message": "TEST"})))
-            .await
-            .unwrap();
-        let turn = serde_json::to_value(turn).unwrap();
+        let turn = worker.turn("TEST").await;
+        worker.close().await;
         assert_no_login_canary(&turn.to_string());
         assert_eq!(turn["isError"], true);
         assert_eq!(turn["resultType"], "complete");
@@ -2433,38 +2175,6 @@ async fn v2_retire_tool_through_the_wrapper() {
         }
         eprintln!("retire result after directory removal: {result}");
     }
-
-    let parent = tempfile::tempdir().unwrap();
-    let c = config(parent.path(), false, false);
-    let mut child = tokio::process::Command::new(binary())
-        .args(["--client-program", env!("CARGO_BIN_EXE_scripted-client")])
-        .env_clear()
-        .envs(&c.env)
-        .env("AGENT_ACCOUNT_SERVICES", "false")
-        .env("AGENT_PEER_MESSAGING", "false")
-        .env("AMBIENT_SENTINEL", "synthetic-ambient-secret")
-        .current_dir(&c.cwd)
-        .kill_on_drop(true)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .unwrap();
-    let transport = (child.stdout.take().unwrap(), child.stdin.take().unwrap());
-    let service = ().serve(transport).await.unwrap();
-    let tools = service.list_all_tools().await.unwrap();
-    let names: Vec<_> = tools.iter().map(|tool| tool.name.as_ref()).collect();
-    assert_eq!(names, ["turn", "new-conversation"]);
-    let invalid = service
-        .call_tool(call("retire", json!({})))
-        .await
-        .unwrap_err();
-    assert_no_login_canary(&invalid.to_string());
-    assert!(!c.cwd.join("logouts.jsonl").exists());
-    service.cancel().await.unwrap();
-    let output = child.wait_with_output().await.unwrap();
-    assert!(output.status.success());
-    assert_no_login_canary(&String::from_utf8_lossy(&output.stderr));
 }
 
 const EXPECTED_ACCOUNT: &str = "synthetic-expected-account";
@@ -2547,17 +2257,17 @@ async fn v2_account_hook_reads_codex_in_its_own_home() {
     for named_directory in [false, true] {
         let parent = tempfile::tempdir().unwrap();
         let default_home = plant_default_home(parent.path());
-        let mut c = config(parent.path(), false, false);
-        c.v2 = true;
+        let mut c = login_config(parent.path());
         if named_directory {
             let project = parent.path().join("project");
             fs::create_dir(&project).unwrap();
             c.directory = Some(project.canonicalize().unwrap());
         }
         prepare(&c).unwrap();
-        let home = c.state_dir.as_ref().unwrap().join(HOME_NAME);
+        let home = c.state_dir.as_ref().unwrap().join("codex-home");
         fs::DirBuilder::new().mode(0o700).create(&home).unwrap();
         plant_login(&home);
+        fs::write(home.join("auth.json"), []).unwrap();
         let login = fs::read(home.join("fixture-login")).unwrap();
         let work = c.directory.as_ref().unwrap_or(&c.cwd);
         let script = json!({"notify":true,"answer":chatgpt(json!(EXPECTED_ACCOUNT))});
@@ -2597,13 +2307,13 @@ async fn v2_account_hook_reads_codex_in_its_own_home() {
         expected_environment.insert(REFRESH_OVERRIDE_VARIABLE.into(), REFRESH_BLOCKED.into());
         assert_client_environment(&reads[0], &expected_environment);
         assert_eq!(reads[0]["cwd"], json!(work));
-        assert_eq!(reads[0]["entries"], json!(["fixture-login"]));
+        assert_eq!(reads[0]["entries"], json!(["auth.json", "fixture-login"]));
         assert_account_client_gone(&reads[0]);
         assert_eq!(
             fs::metadata(&home).unwrap().permissions().mode() & 0o777,
             0o700
         );
-        assert_eq!(entry_names(&home), ["fixture-login", "tmp"]);
+        assert_eq!(entry_names(&home), ["auth.json", "fixture-login", "tmp"]);
         assert_eq!(fs::read(home.join("fixture-login")).unwrap(), login);
         assert_default_home(&default_home);
         assert!(!work.join("client-started").exists());
@@ -2615,7 +2325,10 @@ async fn v2_account_hook_reads_codex_in_its_own_home() {
         eprintln!("{report:?}");
         let reads = account_log(work, "account-reads.jsonl");
         assert_eq!(reads.len(), 2);
-        assert_eq!(reads[1]["entries"], json!(["fixture-login", "tmp"]));
+        assert_eq!(
+            reads[1]["entries"],
+            json!(["auth.json", "fixture-login", "tmp"])
+        );
         assert_account_client_gone(&reads[1]);
 
         let other = parent.path().join("other");
@@ -2667,14 +2380,15 @@ async fn v2_account_hook_reads_codex_in_its_own_home() {
         assert_eq!(unsafe { libc::kill(-pid, libc::SIGKILL) }, 0);
         assert_eq!(child.wait().await.unwrap().signal(), Some(libc::SIGKILL));
         assert!(!work.join("client-started").exists());
-        assert_hook_text(&session.turn("TEST").await.unwrap().to_string());
+        let mut worker = Session::new(linked_worker(&c));
+        assert_hook_text(&worker.turn("TEST").await.unwrap().to_string());
 
         write_account_script(work, script);
         let report = session.account().await.unwrap();
         assert_hook_text(&format!("{report:?}"));
         assert_eq!(report, expected);
         eprintln!("between turns: {report:?}");
-        assert_resumed_turn(&mut session).await;
+        assert_resumed_turn(&mut worker).await;
         assert_default_home(&default_home);
     }
 }
@@ -2683,8 +2397,7 @@ async fn v2_account_hook_reads_codex_in_its_own_home() {
 async fn v2_account_hook_reports_no_account_without_a_chatgpt_email() {
     let parent = tempfile::tempdir().unwrap();
     let default_home = plant_default_home(parent.path());
-    let mut c = config(parent.path(), false, false);
-    c.v2 = true;
+    let c = login_config(parent.path());
     prepare(&c).unwrap();
     let mut session = Session::new(c.clone());
     for (answer, cause) in [
@@ -2722,7 +2435,7 @@ async fn v2_account_hook_reports_no_account_without_a_chatgpt_email() {
     let reads = account_log(&c.cwd, "account-reads.jsonl");
     assert_eq!(reads.len(), 6);
     assert_eq!(reads[0]["entries"], json!([]));
-    let home = c.state_dir.as_ref().unwrap().join(HOME_NAME);
+    let home = c.state_dir.as_ref().unwrap().join("codex-home");
     assert_eq!(
         fs::metadata(&home).unwrap().permissions().mode() & 0o777,
         0o700
@@ -2732,15 +2445,21 @@ async fn v2_account_hook_reports_no_account_without_a_chatgpt_email() {
 
 #[tokio::test]
 async fn v2_account_hook_error_paths_hold_no_canary() {
-    let unset = format!("client home ({HOME_VARIABLE}): CONDUIT_HOME is unset");
+    let unset = format!("login home ({HOME_VARIABLE}): CONDUIT_HOME is unset");
     let configuration_unset = format!("invalid configuration: {unset}");
-    let dotenv = format!("client home ({HOME_VARIABLE}): {DOTENV_REFUSAL}");
-    let outside = format!("client home ({HOME_VARIABLE}): the home resolves outside CONDUIT_HOME");
+    let dotenv = format!("login home ({HOME_VARIABLE}): {DOTENV_REFUSAL}");
+    let outside = format!("login home ({HOME_VARIABLE}): the home resolves outside CONDUIT_HOME");
     for (case, changes, expected, reads) in [
         (
             "no-client",
             json!({}),
-            "account hook (start): client did not start",
+            missing_client("account hook (start): client did not start").as_str(),
+            0,
+        ),
+        (
+            "loop-client",
+            json!({}),
+            missing_client("account hook (start): client did not start").as_str(),
             0,
         ),
         (
@@ -2827,14 +2546,12 @@ async fn v2_account_hook_error_paths_hold_no_canary() {
         ("configuration-unset", json!({}), &configuration_unset, 0),
         ("configuration", json!({}), NO_ACCOUNT, 1),
         ("retired", json!({}), RETIRED_REFUSAL, 0),
-        ("v1", json!({}), "account hook: a .v1 Agent has none", 0),
     ] {
         let parent = tempfile::tempdir().unwrap();
         let default_home = plant_default_home(parent.path());
-        let mut c = config(parent.path(), false, false);
-        c.v2 = true;
+        let mut c = login_config(parent.path());
         prepare(&c).unwrap();
-        let home = c.state_dir.as_ref().unwrap().join(HOME_NAME);
+        let home = c.state_dir.as_ref().unwrap().join("codex-home");
         let login_home = if case == "outside-link" {
             let elsewhere = parent.path().join("elsewhere");
             symlink(&elsewhere, &home).unwrap();
@@ -2856,6 +2573,10 @@ async fn v2_account_hook_error_paths_hold_no_canary() {
             .extend(changes.as_object().unwrap().clone());
         write_account_script(&c.cwd, script);
         match case {
+            "loop-client" => {
+                c.program = parent.path().join("loop-client");
+                symlink(&c.program, &c.program).unwrap();
+            }
             "no-client" => c.program = parent.path().join("missing-client"),
             "no-client-directory" => c.directory = Some(parent.path().join("missing-directory")),
             "dotenv" => fs::write(home.join(".env"), AGENT_DOTENV).unwrap(),
@@ -2868,7 +2589,6 @@ async fn v2_account_hook_error_paths_hold_no_canary() {
                 "invalid configuration: effort (AGENT_EFFORT): expected lowercase ASCII letters"
                     .into(),
             ),
-            "v1" => c.v2 = false,
             _ => {}
         }
         let mut session = Session::new(c.clone());
@@ -2924,13 +2644,12 @@ async fn v2_account_hook_error_paths_hold_no_canary() {
 
 #[tokio::test]
 async fn v2_sign_out_hook_signs_out_and_keeps_the_home() {
-    for case in ["success", "exit", "deadline", "dotenv", "retired", "v1"] {
+    for case in ["success", "exit", "deadline", "dotenv", "retired"] {
         let parent = tempfile::tempdir().unwrap();
         let default_home = plant_default_home(parent.path());
-        let mut c = config(parent.path(), false, false);
-        c.v2 = case != "v1";
+        let c = login_config(parent.path());
         prepare(&c).unwrap();
-        let home = c.state_dir.as_ref().unwrap().join(HOME_NAME);
+        let home = c.state_dir.as_ref().unwrap().join("codex-home");
         fs::DirBuilder::new().mode(0o700).create(&home).unwrap();
         fs::create_dir(home.join("nested")).unwrap();
         fs::write(home.join("nested/file"), b"kept").unwrap();
@@ -2938,7 +2657,7 @@ async fn v2_sign_out_hook_signs_out_and_keeps_the_home() {
         let login_path = home.join("fixture-login");
         let login = fs::read(&login_path).unwrap();
         let mut session = Session::new(c.clone());
-        let dotenv = format!("client home ({HOME_VARIABLE}): {DOTENV_REFUSAL}");
+        let dotenv = format!("login home ({HOME_VARIABLE}): {DOTENV_REFUSAL}");
         let expected = match case {
             "success" => SIGNED_OUT,
             "exit" => {
@@ -2959,7 +2678,6 @@ async fn v2_sign_out_hook_signs_out_and_keeps_the_home() {
                 assert_eq!(text, RETIRED);
                 RETIRED_REFUSAL
             }
-            "v1" => "sign-out hook: a .v1 Agent has none",
             _ => unreachable!(),
         };
         let result = if case == "deadline" {
@@ -2976,7 +2694,7 @@ async fn v2_sign_out_hook_signs_out_and_keeps_the_home() {
         assert_eq!(text, expected, "{case}");
         eprintln!("{case}: {text}");
         let logouts = recorded_logouts(&c.cwd);
-        assert_eq!(logouts.len(), usize::from(!matches!(case, "dotenv" | "v1")));
+        assert_eq!(logouts.len(), usize::from(case != "dotenv"));
         if let Some(logout) = logouts.first() {
             assert_hook_text(&logout.to_string());
             assert_eq!(logout["args"], json!(logout_arguments()));
@@ -3008,7 +2726,8 @@ async fn v2_sign_out_hook_signs_out_and_keeps_the_home() {
         assert_default_home(&default_home);
         assert!(!c.cwd.join("client-started").exists());
         if case == "success" {
-            assert_hook_text(&session.turn("TEST").await.unwrap().to_string());
+            let mut worker = Session::new(linked_worker(&c));
+            assert_hook_text(&worker.turn("TEST").await.unwrap().to_string());
             assert!(c.cwd.join("client-started").is_file());
 
             plant_login(&home);
@@ -3016,9 +2735,9 @@ async fn v2_sign_out_hook_signs_out_and_keeps_the_home() {
             assert_hook_text(&text);
             assert_eq!(text, SIGNED_OUT);
             eprintln!("between turns: {text}");
-            assert_eq!(entry_names(&home), ["nested"]);
+            assert_eq!(entry_names(&home), ["auth.json", "nested"]);
             assert_eq!(recorded_logouts(&c.cwd).len(), 2);
-            assert_resumed_turn(&mut session).await;
+            assert_resumed_turn(&mut worker).await;
             assert_default_home(&default_home);
         }
     }
@@ -3027,138 +2746,117 @@ async fn v2_sign_out_hook_signs_out_and_keeps_the_home() {
 #[tokio::test]
 async fn v2_account_and_sign_out_tools_through_the_wrapper() {
     use rmcp::{
-        ClientLifecycleMode, ClientServiceExt, ServiceExt,
+        ClientLifecycleMode, ClientServiceExt,
         model::{CallToolRequestParams, ProtocolVersion},
     };
 
     let call = |name: &str, arguments: Value| -> CallToolRequestParams {
         serde_json::from_value(json!({"name":name,"arguments":arguments})).unwrap()
     };
-    for v2 in [true, false] {
-        let parent = tempfile::tempdir().unwrap();
-        let default_home = plant_default_home(parent.path());
-        let c = config(parent.path(), false, false);
-        let mut command = tokio::process::Command::new(binary());
-        command
-            .args(["--client-program", env!("CARGO_BIN_EXE_scripted-client")])
-            .env_clear()
-            .envs(&c.env)
-            .env("AGENT_ACCOUNT_SERVICES", "false")
-            .current_dir(&c.cwd)
-            .kill_on_drop(true)
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped());
-        let state = c.state_dir.as_ref().unwrap();
-        let home = state.join(HOME_NAME);
-        if v2 {
-            fs::DirBuilder::new().mode(0o700).create(&home).unwrap();
-            plant_login(&home);
-            command
-                .env("AGENT_TURN_DEADLINE_SECONDS", "60")
-                .env("CONDUIT_HOME", state)
-                .env(HOME_VARIABLE, parent.path().join("elsewhere"));
-        } else {
-            command
-                .env("AGENT_PEER_MESSAGING", "false")
-                .env("AMBIENT_SENTINEL", "synthetic-ambient-secret");
-        }
-        let mut child = command.spawn().unwrap();
-        let transport = (child.stdout.take().unwrap(), child.stdin.take().unwrap());
-        let service = if v2 {
-            let lifecycle = ClientLifecycleMode::Discover {
-                preferred_versions: vec![ProtocolVersion::V_2026_07_28],
-            };
-            ().serve_with_lifecycle(transport, lifecycle).await.unwrap()
-        } else {
-            ().serve(transport).await.unwrap()
+    let parent = tempfile::tempdir().unwrap();
+    let default_home = plant_default_home(parent.path());
+    let c = login_config(parent.path());
+    let mut command = tokio::process::Command::new(binary());
+    command
+        .args([
+            "--client-program",
+            env!("CARGO_BIN_EXE_scripted-client"),
+            "--login-resource",
+        ])
+        .env_clear()
+        .envs(&c.env)
+        .env("AGENT_ACCOUNT_SERVICES", "false")
+        .current_dir(&c.cwd)
+        .kill_on_drop(true)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    let state = c.state_dir.as_ref().unwrap();
+    let home = state.join("codex-home");
+    fs::DirBuilder::new().mode(0o700).create(&home).unwrap();
+    plant_login(&home);
+    fs::write(home.join("auth.json"), []).unwrap();
+    command
+        .env("AGENT_TURN_DEADLINE_SECONDS", "60")
+        .env("CONDUIT_HOME", state)
+        .env(HOME_VARIABLE, parent.path().join("elsewhere"));
+    let mut child = command.spawn().unwrap();
+    let transport = (child.stdout.take().unwrap(), child.stdin.take().unwrap());
+    let service = {
+        let lifecycle = ClientLifecycleMode::Discover {
+            preferred_versions: vec![ProtocolVersion::V_2026_07_28],
         };
-        let tools = service.list_all_tools().await.unwrap();
-        let names: Vec<_> = tools.iter().map(|tool| tool.name.as_ref()).collect();
-        let expected_names: &[_] = if v2 {
-            &[
-                "turn",
-                "retire",
-                "account",
-                "sign-out",
-                "sign-in",
-                "new-conversation",
-            ]
-        } else {
-            &["turn", "new-conversation"]
-        };
-        assert_eq!(names, expected_names);
-        for name in ["account", "sign-out"] {
-            let arguments = if v2 { json!({"extra":true}) } else { json!({}) };
-            let error = service.call_tool(call(name, arguments)).await.unwrap_err();
-            assert_hook_text(&error.to_string());
-        }
+        ().serve_with_lifecycle(transport, lifecycle).await.unwrap()
+    };
+    let tools = service.list_all_tools().await.unwrap();
+    let names: Vec<_> = tools.iter().map(|tool| tool.name.as_ref()).collect();
+    let expected_names = ["retire", "account", "sign-out", "sign-in"];
+    assert_eq!(names, expected_names);
+    for name in ["account", "sign-out"] {
+        let arguments = json!({"extra":true});
+        let error = service.call_tool(call(name, arguments)).await.unwrap_err();
+        assert_hook_text(&error.to_string());
+    }
 
-        if v2 {
-            for (script, text, content) in [
-                (
-                    json!({"notify":true,"answer":chatgpt(json!(EXPECTED_ACCOUNT))}),
-                    ACCOUNT_REPORTED,
-                    Some(json!({"modelAccount":EXPECTED_ACCOUNT})),
-                ),
-                (
-                    json!({"notify":true}),
-                    NO_ACCOUNT,
-                    Some(json!({"modelAccount":null})),
-                ),
-                (
-                    json!({"notify":true,"read":"error"}),
-                    "account hook (account/read): error answer, code -32600",
-                    None,
-                ),
-            ] {
-                write_account_script(&c.cwd, script);
-                let result = service.call_tool(call("account", json!({}))).await.unwrap();
-                let result = serde_json::to_value(result).unwrap();
-                assert_hook_text(&result.to_string());
-                let mut expected = json!({"isError":content.is_none(),"resultType":"complete","content":[{"type":"text","text":text}]});
-                if let Some(content) = content {
-                    expected["structuredContent"] = content;
-                }
-                assert_eq!(result, expected);
-                eprintln!("{result}");
-            }
-            let result = service
-                .call_tool(call("sign-out", json!({})))
-                .await
-                .unwrap();
-            let result = serde_json::to_value(result).unwrap();
-            assert_hook_text(&result.to_string());
-            assert_eq!(
-                result,
-                json!({"isError":false,"resultType":"complete","content":[{"type":"text","text":SIGNED_OUT}]})
-            );
-            let reads = account_log(&c.cwd, "account-reads.jsonl");
-            let logouts = recorded_logouts(&c.cwd);
-            assert_eq!(reads.len(), 3);
-            assert_eq!(logouts.len(), 1);
-            let canonical_home = json!(home.canonicalize().unwrap());
-            for log in reads.iter().chain(&logouts) {
-                assert_eq!(log["environment"][HOME_VARIABLE], canonical_home);
-            }
-            assert!(!home.join("fixture-login").exists());
-        } else {
-            assert!(!c.cwd.join("account-reads.jsonl").exists());
-            assert!(!c.cwd.join("logouts.jsonl").exists());
+    for (script, text, content) in [
+        (
+            json!({"notify":true,"answer":chatgpt(json!(EXPECTED_ACCOUNT))}),
+            ACCOUNT_REPORTED,
+            Some(json!({"modelAccount":EXPECTED_ACCOUNT})),
+        ),
+        (
+            json!({"notify":true}),
+            NO_ACCOUNT,
+            Some(json!({"modelAccount":null})),
+        ),
+        (
+            json!({"notify":true,"read":"error"}),
+            "account hook (account/read): error answer, code -32600",
+            None,
+        ),
+    ] {
+        write_account_script(&c.cwd, script);
+        let result = service.call_tool(call("account", json!({}))).await.unwrap();
+        let result = serde_json::to_value(result).unwrap();
+        assert_hook_text(&result.to_string());
+        let mut expected = json!({"isError":content.is_none(),"resultType":"complete","content":[{"type":"text","text":text}]});
+        if let Some(content) = content {
+            expected["structuredContent"] = content;
         }
-        assert_default_home(&default_home);
-        service.cancel().await.unwrap();
-        let output = child.wait_with_output().await.unwrap();
-        assert!(output.status.success());
-        let stderr = String::from_utf8_lossy(&output.stderr);
-        assert_hook_text(&stderr);
-        for synthetic in [
-            "synthetic-test-token",
-            "synthetic-anthropic-key",
-            "synthetic-openai-key",
-        ] {
-            assert!(!stderr.contains(synthetic));
-        }
+        assert_eq!(result, expected);
+        eprintln!("{result}");
+    }
+    let result = service
+        .call_tool(call("sign-out", json!({})))
+        .await
+        .unwrap();
+    let result = serde_json::to_value(result).unwrap();
+    assert_hook_text(&result.to_string());
+    assert_eq!(
+        result,
+        json!({"isError":false,"resultType":"complete","content":[{"type":"text","text":SIGNED_OUT}]})
+    );
+    let reads = account_log(&c.cwd, "account-reads.jsonl");
+    let logouts = recorded_logouts(&c.cwd);
+    assert_eq!(reads.len(), 3);
+    assert_eq!(logouts.len(), 1);
+    let canonical_home = json!(home.canonicalize().unwrap());
+    for log in reads.iter().chain(&logouts) {
+        assert_eq!(log["environment"][HOME_VARIABLE], canonical_home);
+    }
+    assert!(!home.join("fixture-login").exists());
+    assert_default_home(&default_home);
+    service.cancel().await.unwrap();
+    let output = child.wait_with_output().await.unwrap();
+    assert!(output.status.success());
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert_hook_text(&stderr);
+    for synthetic in [
+        "synthetic-test-token",
+        "synthetic-anthropic-key",
+        "synthetic-openai-key",
+    ] {
+        assert!(!stderr.contains(synthetic));
     }
 }
 
@@ -3184,8 +2882,7 @@ async fn v2_client_home_refusals_start_no_client() {
         }
         let parent = tempfile::tempdir().unwrap();
         let default_home = plant_default_home(parent.path());
-        let mut c = config(parent.path(), false, false);
-        c.v2 = true;
+        let mut c = worker_config(parent.path(), false);
         let home = c.state_dir.as_ref().unwrap().join(HOME_NAME);
         let dotenv = home.join(".env");
         match case {
@@ -3255,67 +2952,6 @@ async fn v2_client_home_refusals_start_no_client() {
         }
         session.shutdown().await;
     }
-}
-
-#[tokio::test]
-async fn v1_launch_environment_equals_0_1_1() {
-    use rmcp::ServiceExt;
-
-    let parent = tempfile::tempdir().unwrap();
-    let c = config(parent.path(), false, false);
-    let mut expected = c.env.clone();
-    expected.remove("ANTHROPIC_API_KEY");
-    expected.remove("OPENAI_API_KEY");
-    expected.extend(
-        [
-            ("LOGNAME", "synthetic-user"),
-            ("USER", "synthetic-user"),
-            ("TERM", "dumb"),
-            ("SHELL", "/bin/sh"),
-        ]
-        .map(|(name, value)| (name.into(), value.into())),
-    );
-    let state = c.state_dir.as_ref().unwrap();
-    let mut child = tokio::process::Command::new(binary())
-        .args(["--client-program", env!("CARGO_BIN_EXE_scripted-client")])
-        .env_clear()
-        .envs(&expected)
-        .env("CONDUIT_HOME", state)
-        .env(HOME_VARIABLE, parent.path().join("elsewhere"))
-        .env("ANTHROPIC_API_KEY", "synthetic-anthropic-key")
-        .env("OPENAI_API_KEY", "synthetic-openai-key")
-        .env("AMBIENT_SENTINEL", "synthetic-ambient-secret")
-        .env("AGENT_ACCOUNT_SERVICES", "false")
-        .env("AGENT_PEER_MESSAGING", "false")
-        .current_dir(&c.cwd)
-        .kill_on_drop(true)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .unwrap();
-    let service =
-        ().serve((child.stdout.take().unwrap(), child.stdin.take().unwrap()))
-            .await
-            .unwrap();
-    let call =
-        serde_json::from_value(json!({"name":"turn","arguments":{"message":"TEST"}})).unwrap();
-    let reply = service.call_tool(call).await.unwrap();
-    assert_eq!(reply.is_error, Some(false));
-    let wire = serde_json::to_value(reply).unwrap();
-    let evidence: Value =
-        serde_json::from_str(wire["structuredContent"]["text"].as_str().unwrap()).unwrap();
-    assert_client_environment(&evidence, &expected);
-    assert!(!state.join(HOME_NAME).exists());
-    assert!(
-        !arguments(&c, None)
-            .iter()
-            .any(|arg| arg == CREDENTIAL_STORE)
-    );
-    service.cancel().await.unwrap();
-    let output = child.wait_with_output().await.unwrap();
-    assert!(output.status.success());
-    assert!(output.stderr.is_empty());
 }
 
 static LOGIN_PORT: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
@@ -3567,45 +3203,12 @@ async fn v2_stated_logins_match_the_type() {
 }
 
 #[tokio::test]
-async fn v2_new_conversation_keeps_a_sign_in_in_progress() {
-    let _port = LOGIN_PORT.lock().await;
-    let parent = tempfile::tempdir().unwrap();
-    let mut c = config(parent.path(), false, false);
-    c.v2 = true;
-    prepare(&c).unwrap();
-    let home = c.state_dir.as_ref().unwrap().join(HOME_NAME);
-    fs::DirBuilder::new().mode(0o700).create(&home).unwrap();
-    let mut session = Session::new(c.clone());
-    let state = assert_browser_start(&mut session, &c.cwd, SignInCall::default()).await;
-    let pid = login_pid(&account_log(&c.cwd, "logins.jsonl")[0]);
-
-    let refused = session.new_conversation().await.unwrap_err();
-    assert_eq!(
-        refused.to_string(),
-        "new conversation refused: a sign-in is in progress in this Agent's own home; nothing was stopped; call again once the sign-in has ended"
-    );
-    assert_eq!(unsafe { libc::kill(pid, 0) }, 0);
-    assert_eq!(
-        session.sign_in(retry_login(&state)).await.unwrap(),
-        SignIn::Text(LOGIN_WAITING.into())
-    );
-
-    fs::write(c.cwd.join("login-finish"), "").unwrap();
-    wait_for_login_exit(pid).await;
-    let result = session.new_conversation().await.unwrap();
-    assert_eq!(result["conversation"], 2);
-    assert_eq!(result["ended"]["turns"], 0);
-    session.shutdown().await;
-}
-
-#[tokio::test]
 async fn v2_sign_in_hook_starts_the_browser_login() {
     let _port = LOGIN_PORT.lock().await;
     for named_directory in [false, true] {
         let parent = tempfile::tempdir().unwrap();
         let default_home = plant_default_home(parent.path());
-        let mut c = config(parent.path(), false, false);
-        c.v2 = true;
+        let mut c = login_config(parent.path());
         if named_directory {
             let project = parent.path().join("project");
             fs::create_dir(&project).unwrap();
@@ -3613,7 +3216,7 @@ async fn v2_sign_in_hook_starts_the_browser_login() {
         }
         prepare(&c).unwrap();
         let work = c.directory.as_ref().unwrap_or(&c.cwd);
-        let home = c.state_dir.as_ref().unwrap().join(HOME_NAME);
+        let home = c.state_dir.as_ref().unwrap().join("codex-home");
         fs::DirBuilder::new().mode(0o700).create(&home).unwrap();
         plant_login(&home);
         let mut session = Session::new(c.clone());
@@ -3721,7 +3324,8 @@ async fn v2_sign_in_hook_starts_the_browser_login() {
         );
         eprintln!("{error}");
 
-        let reply = session.turn("TEST").await.unwrap();
+        let mut worker = Session::new(linked_worker(&c));
+        let reply = worker.turn("TEST").await.unwrap();
         assert_login_text(&reply.to_string());
         eprintln!("turn succeeded after the login exited");
         session.shutdown().await;
@@ -3735,7 +3339,7 @@ async fn v2_sign_in_hook_refusals_hold_no_canary() {
     let port_error = format!(
         "sign-in hook (browser): LGN-004: the client cannot bind its login port {port} on this machine's loopback: it is in use or not available"
     );
-    let dotenv = format!("client home (CODEX_HOME): {DOTENV_REFUSAL}");
+    let dotenv = format!("login home (CODEX_HOME): {DOTENV_REFUSAL}");
     let deadline_text = "sign-in hook (browser): no login URL within 3 seconds";
     for (case, expected, count) in [
         ("device", DEVICE_REFUSAL, 0),
@@ -3751,27 +3355,25 @@ async fn v2_sign_in_hook_refusals_hold_no_canary() {
         ),
         ("hang", deadline_text, 1),
         ("canary-only", deadline_text, 1),
-        ("no-client", "sign-in hook (start): client did not start", 0),
+        (
+            "no-client",
+            missing_client("sign-in hook (start): client did not start").as_str(),
+            0,
+        ),
         (
             "no-client-directory",
             "sign-in hook (start): client did not start: the client directory is gone",
             0,
         ),
         ("dotenv", &dotenv, 0),
-        (
-            "unset",
-            "client home (CODEX_HOME): CONDUIT_HOME is unset",
-            0,
-        ),
+        ("unset", "login home (CODEX_HOME): CONDUIT_HOME is unset", 0),
         ("retired", RETIRED_REFUSAL, 0),
-        ("v1", "sign-in hook: a .v1 Agent has none", 0),
     ] {
         let parent = tempfile::tempdir().unwrap();
         let default_home = plant_default_home(parent.path());
-        let mut c = config(parent.path(), false, false);
-        c.v2 = true;
+        let mut c = login_config(parent.path());
         prepare(&c).unwrap();
-        let home = c.state_dir.as_ref().unwrap().join(HOME_NAME);
+        let home = c.state_dir.as_ref().unwrap().join("codex-home");
         fs::DirBuilder::new().mode(0o700).create(&home).unwrap();
         plant_login(&home);
         let login_path = home.join("fixture-login");
@@ -3797,7 +3399,6 @@ async fn v2_sign_in_hook_refusals_hold_no_canary() {
             "no-client-directory" => c.directory = Some(parent.path().join("missing-directory")),
             "dotenv" => fs::write(home.join(".env"), AGENT_DOTENV).unwrap(),
             "unset" => c.state_dir = None,
-            "v1" => c.v2 = false,
             _ => {}
         }
         write_login_script(&c.cwd, script);
@@ -3850,8 +3451,7 @@ fn v2_sign_in_login_limit_fits_the_controller_wait() {
 #[tokio::test]
 async fn v2_sign_in_retry_after_retirement_keeps_its_text() {
     let parent = tempfile::tempdir().unwrap();
-    let mut c = config(parent.path(), false, false);
-    c.v2 = true;
+    let c = login_config(parent.path());
     prepare(&c).unwrap();
     let mut session = Session::new(c);
     assert_eq!(session.retire().await.unwrap(), RETIRED);
@@ -3876,11 +3476,10 @@ async fn v2_sign_in_retry_after_retirement_keeps_its_text() {
 async fn v2_sign_in_alone_adds_pnd_010_to_shared_refusals() {
     for refused_configuration in [true, false] {
         let parent = tempfile::tempdir().unwrap();
-        let mut c = config(parent.path(), false, false);
-        c.v2 = true;
+        let mut c = login_config(parent.path());
         let expected = if refused_configuration {
             let error = format!(
-                "invalid configuration: client home ({HOME_VARIABLE}): CONDUIT_HOME is unset"
+                "invalid configuration: login home ({HOME_VARIABLE}): CONDUIT_HOME is unset"
             );
             c.state_dir = None;
             c.configuration_error = Some(error.clone());
@@ -3888,9 +3487,12 @@ async fn v2_sign_in_alone_adds_pnd_010_to_shared_refusals() {
         } else {
             let outside = parent.path().join("outside");
             fs::create_dir(&outside).unwrap();
-            symlink(&outside, c.state_dir.as_ref().unwrap().join(HOME_NAME)).unwrap();
-            format!("client home ({HOME_VARIABLE}): the home resolves outside CONDUIT_HOME")
+            symlink(&outside, c.state_dir.as_ref().unwrap().join("codex-home")).unwrap();
+            format!("login home ({HOME_VARIABLE}): the home resolves outside CONDUIT_HOME")
         };
+        let mut wc = c.clone();
+        wc.mode = agent_adapter::Mode::SharedLoginAgent;
+        wc.login_directory = Some(history_login(parent.path()));
         let mut session = Session::new(c);
         let sign_in = session
             .sign_in(SignInCall::default())
@@ -3900,7 +3502,17 @@ async fn v2_sign_in_alone_adds_pnd_010_to_shared_refusals() {
         assert_eq!(sign_in, format!("{expected} (LGN-004)"));
         assert_eq!(session.account().await.unwrap_err().to_string(), expected);
 
-        let error = session.turn("HOME").await.unwrap_err();
+        let expected = expected.replace("login home", "client home");
+        if refused_configuration {
+            wc.configuration_error = Some(expected.clone());
+        } else {
+            symlink(
+                parent.path().join("outside"),
+                wc.state_dir.as_ref().unwrap().join(HOME_NAME),
+            )
+            .unwrap();
+        }
+        let error = Session::new(wc).turn("HOME").await.unwrap_err();
         if refused_configuration {
             assert_eq!(error.to_string(), expected);
         } else {
@@ -3914,7 +3526,7 @@ async fn v2_sign_in_alone_adds_pnd_010_to_shared_refusals() {
 #[tokio::test]
 async fn v2_sign_in_tool_through_the_wrapper() {
     use rmcp::{
-        ClientLifecycleMode, ClientServiceExt, ServiceExt,
+        ClientLifecycleMode, ClientServiceExt,
         model::{CallToolRequestParams, CallToolResponse, ProtocolVersion},
     };
     use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
@@ -3923,15 +3535,18 @@ async fn v2_sign_in_tool_through_the_wrapper() {
     let call = |arguments: Value| -> CallToolRequestParams {
         serde_json::from_value(json!({"name":"sign-in","arguments":arguments})).unwrap()
     };
-    for (v2, failure_probes) in [(true, false), (false, false), (true, true)] {
+    for failure_probes in [false, true] {
         let parent = tempfile::tempdir().unwrap();
         let default_home = plant_default_home(parent.path());
-        let mut c = config(parent.path(), false, false);
-        c.v2 = v2;
+        let c = login_config(parent.path());
         prepare(&c).unwrap();
         let mut command = tokio::process::Command::new(binary());
         command
-            .args(["--client-program", env!("CARGO_BIN_EXE_scripted-client")])
+            .args([
+                "--client-program",
+                env!("CARGO_BIN_EXE_scripted-client"),
+                "--login-resource",
+            ])
             .env_clear()
             .envs(&c.env)
             .env("AGENT_ACCOUNT_SERVICES", "false")
@@ -3941,17 +3556,13 @@ async fn v2_sign_in_tool_through_the_wrapper() {
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
         let state = c.state_dir.as_ref().unwrap();
-        let home = state.join(HOME_NAME);
-        if v2 {
-            fs::DirBuilder::new().mode(0o700).create(&home).unwrap();
-            plant_login(&home);
-            command
-                .env("AGENT_TURN_DEADLINE_SECONDS", "60")
-                .env("CONDUIT_HOME", state)
-                .env(HOME_VARIABLE, parent.path().join("elsewhere"));
-        } else {
-            command.env("AGENT_PEER_MESSAGING", "false");
-        }
+        let home = state.join("codex-home");
+        fs::DirBuilder::new().mode(0o700).create(&home).unwrap();
+        plant_login(&home);
+        command
+            .env("AGENT_TURN_DEADLINE_SECONDS", "60")
+            .env("CONDUIT_HOME", state)
+            .env(HOME_VARIABLE, parent.path().join("elsewhere"));
         let mut child = command.spawn().unwrap();
         let mut stdout = BufReader::new(child.stdout.take().unwrap());
         let (reader, mut relay) = tokio::io::duplex(8192);
@@ -3967,32 +3578,19 @@ async fn v2_sign_in_tool_through_the_wrapper() {
             }
         });
         let transport = (reader, child.stdin.take().unwrap());
-        let service = if v2 {
+        let service = {
             let lifecycle = ClientLifecycleMode::Discover {
                 preferred_versions: vec![ProtocolVersion::V_2026_07_28],
             };
             ().serve_with_lifecycle(transport, lifecycle).await.unwrap()
-        } else {
-            ().serve(transport).await.unwrap()
         };
         let tools = service.list_all_tools().await.unwrap();
         let names: Vec<_> = tools.iter().map(|tool| tool.name.as_ref()).collect();
-        let expected: &[_] = if v2 {
-            &[
-                "turn",
-                "retire",
-                "account",
-                "sign-out",
-                "sign-in",
-                "new-conversation",
-            ]
-        } else {
-            &["turn", "new-conversation"]
-        };
+        let expected = ["retire", "account", "sign-out", "sign-in"];
         assert_eq!(names, expected);
 
         write_login_script(&c.cwd, json!({}));
-        let invalid = if v2 { json!({"extra":true}) } else { json!({}) };
+        let invalid = json!({"extra":true});
         let error = service
             .call_tool_once(call(invalid))
             .await
@@ -4041,7 +3639,7 @@ async fn v2_sign_in_tool_through_the_wrapper() {
             for login in &log {
                 wait_for_login_exit(login_pid(login)).await;
             }
-        } else if v2 {
+        } else {
             write_login_script(&c.cwd, json!({}));
             let CallToolResponse::InputRequired(result) =
                 service.call_tool_once(call(json!({}))).await.unwrap()
@@ -4110,8 +3708,6 @@ async fn v2_sign_in_tool_through_the_wrapper() {
             let log = account_log(&c.cwd, "logins.jsonl");
             assert_eq!(log.len(), 1);
             pid = Some(login_pid(&log[0]));
-        } else {
-            assert!(!c.cwd.join("logins.jsonl").exists());
         }
 
         service.cancel().await.unwrap();
@@ -4147,11 +3743,7 @@ async fn v2_sign_in_tool_through_the_wrapper() {
                         .is_some_and(|text| text.starts_with("sign-in hook"))
             })
             .collect();
-        let expected_completes = match (v2, failure_probes) {
-            (true, true) => 2,
-            (true, false) => 3,
-            (false, _) => 0,
-        };
+        let expected_completes = if failure_probes { 2 } else { 3 };
         assert_eq!(completes.len(), expected_completes);
         for result in completes {
             let keys: Vec<_> = result
@@ -4198,8 +3790,7 @@ async fn v2_refresh_override_reaches_only_the_account_check() {
     let _port = LOGIN_PORT.lock().await;
     let parent = tempfile::tempdir().unwrap();
     let default_home = plant_default_home(parent.path());
-    let mut c = config(parent.path(), false, false);
-    c.v2 = true;
+    let mut c = login_config(parent.path());
     c.env.insert(
         REFRESH_OVERRIDE_VARIABLE.into(),
         "http://template-refresh.invalid/oauth/token".into(),
@@ -4209,12 +3800,15 @@ async fn v2_refresh_override_reaches_only_the_account_check() {
         "http://template-revoke.invalid/oauth/revoke".into(),
     );
     prepare(&c).unwrap();
-    let home = c.state_dir.as_ref().unwrap().join(HOME_NAME);
+    let home = c.state_dir.as_ref().unwrap().join("codex-home");
     fs::DirBuilder::new().mode(0o700).create(&home).unwrap();
     plant_login(&home);
+    fs::write(home.join("auth.json"), []).unwrap();
     let mut session = Session::new(c.clone());
 
-    let launched = session.turn("HOME").await.unwrap();
+    let worker_config = linked_worker(&c);
+    let mut worker = Session::new(worker_config.clone());
+    let launched = worker.turn("HOME").await.unwrap();
     let turn: Value = serde_json::from_str(launched["text"].as_str().unwrap()).unwrap();
     write_account_script(&c.cwd, json!({"answer":chatgpt(json!(EXPECTED_ACCOUNT))}));
     let account = session.account().await.unwrap();
@@ -4240,8 +3834,18 @@ async fn v2_refresh_override_reaches_only_the_account_check() {
     expected.remove(REVOKE_OVERRIDE_VARIABLE);
     let mut account_environment = expected.clone();
     account_environment.insert(REFRESH_OVERRIDE_VARIABLE.into(), REFRESH_BLOCKED.into());
+    let mut worker_expected = expected.clone();
+    worker_expected.insert(
+        HOME_VARIABLE.into(),
+        worker_config
+            .state_dir
+            .unwrap()
+            .join(HOME_NAME)
+            .display()
+            .to_string(),
+    );
     for (name, evidence, expected) in [
-        ("turn", &turn, &expected),
+        ("turn", &turn, &worker_expected),
         ("sign-in", &logins[0], &expected),
         ("sign-out", &logouts[0], &expected),
         ("retire", &logouts[1], &expected),
@@ -4297,8 +3901,17 @@ impl LoginTestWrapper {
         directory: Option<&Path>,
         program: Option<&Path>,
     ) -> Self {
+        Self::start_with_binary(c, args, directory, program, binary()).await
+    }
+    async fn start_with_binary<'a>(
+        c: &Config,
+        args: impl IntoIterator<Item = &'a str>,
+        directory: Option<&Path>,
+        program: Option<&Path>,
+        executable: &str,
+    ) -> Self {
         use tokio::io::AsyncBufReadExt;
-        let mut child = tokio::process::Command::new(binary())
+        let mut child = tokio::process::Command::new(executable)
             .args(
                 program
                     .into_iter()
@@ -4408,46 +4021,8 @@ impl LoginTestWrapper {
 }
 
 fn login_test_config(parent: &Path) -> Config {
-    let mut c = config(parent, false, false);
-    let program = c.cwd.join("scripted-turn");
-    symlink(
-        env!("CARGO_BIN_EXE_scripted-client"),
-        c.cwd.join("version-client"),
-    )
-    .unwrap();
-    fs::write(
-        &program,
-        r#"#!/bin/sh
-case "$1" in
-    --version) exec ./version-client --version ;;
-    logout) : > unexpected-logout; exit 0 ;;
-    exec) : > client-started ;;
-    *) exit 2 ;;
-esac
-printf '%s\n' "$@" > argv.txt
-message=$(cat)
-printf '%s\n' '{"type":"thread.started","thread_id":"test-thread"}'
-case "$message" in
-    SHARE)
-        target=$(readlink "$CODEX_HOME/auth.json") || exit 3
-        printf 'new fixture bytes' > "$target.tmp" || exit 4
-        mv "$target.tmp" "$target" || exit 5
-        printf '%s\n' '{"type":"turn.completed"}'
-        ;;
-    OK) printf '%s\n' '{"type":"turn.completed"}' ;;
-    PREFIX:*)
-        printf '{"type":"error","message":"%s"}\n' "${message#PREFIX:}"
-        exit 1
-        ;;
-    *)
-        printf '{"type":"turn.failed","error":{"message":"%s"}}\n' "$message"
-        ;;
-esac
-"#,
-    )
-    .unwrap();
-    fs::set_permissions(&program, fs::Permissions::from_mode(0o700)).unwrap();
-    c.program = program;
+    let c = config(parent, false);
+    fs::write(c.cwd.join("scripted-login"), []).unwrap();
     c
 }
 
@@ -4461,7 +4036,7 @@ fn login_test_home(root: &Path) -> std::path::PathBuf {
 async fn login_resource_hooks_keep_their_own_home() {
     let _port = LOGIN_PORT.lock().await;
     let parent = tempfile::tempdir().unwrap();
-    let c = config(parent.path(), false, false);
+    let c = config(parent.path(), false);
     let state = c.state_dir.as_ref().unwrap();
     let home = state.join("codex-home");
     let mut wrapper = LoginTestWrapper::start(&c, Some("--login-resource"), None).await;
@@ -4694,6 +4269,7 @@ async fn v3_lapsed_login_is_reported_as_the_resources() {
     for cause in [
         "login expired",
         "log in again",
+        "log in context_length",
         "credential unavailable",
         "refresh token expired",
         "refresh_token expired",
@@ -4743,14 +4319,6 @@ async fn v3_lapsed_login_is_reported_as_the_resources() {
         wrapper.call("new-conversation", json!({})).await;
     }
     wrapper.close().await;
-    let mut v2 = LoginTestWrapper::start(&c, None, None).await;
-    let reply = v2.turn("refresh token expired").await;
-    assert_eq!(reply["isError"], true);
-    let detail: Value =
-        serde_json::from_str(reply["content"][1]["text"].as_str().unwrap()).unwrap();
-    assert_eq!(detail["failedTurn"]["class"], "authentication");
-    assert!(reply.get("inputRequests").is_none());
-    v2.close().await;
 }
 
 #[tokio::test]
@@ -4798,15 +4366,285 @@ async fn scripted_turn(wrapper: &mut LoginTestWrapper, fixture: Value) -> Value 
 
 const USAGE_MEMBER: &str = "io.github.shrav-k.conduit/usage";
 
+fn distinct_outer_homes(c: &mut Config) {
+    for (key, name) in [("HOME", "outer-home"), ("CODEX_HOME", "outer-codex-home")] {
+        let sentinel = c.cwd.join(name);
+        fs::create_dir(&sentinel).unwrap();
+        c.env.insert(key.into(), sentinel.to_str().unwrap().into());
+    }
+}
+
+fn expect_version_home(c: &Config, home: &Path) {
+    fs::write(
+        c.cwd.join("expected-version-home"),
+        home.as_os_str().as_bytes(),
+    )
+    .unwrap();
+    fs::write(c.cwd.join("exec-version"), "@managed-home").unwrap();
+}
+
+fn install_script(path: &Path, script: &str) {
+    let next = path.with_extension("next");
+    fs::write(&next, script).unwrap();
+    fs::set_permissions(&next, fs::Permissions::from_mode(0o700)).unwrap();
+    fs::rename(next, path).unwrap();
+}
+
+#[tokio::test]
+async fn a_late_pin_refusal_leaves_the_same_thread_retryable() {
+    for change in ["replace", "disappear"] {
+        let parent = tempfile::tempdir().unwrap();
+        let mut c = worker_config(parent.path(), false);
+        let fixture = c.program.clone();
+        c.program = c.cwd.join("codex");
+        let install = || {
+            fs::copy(&fixture, &c.program).unwrap();
+        };
+        symlink(&fixture, c.cwd.join("fixture")).unwrap();
+        install();
+        let mut session = Session::new(c.clone());
+        let history = session.enable_history();
+        let message = |n| {
+            format!(
+                "ORDER-260:{}",
+                json!({"launch":true,"usage":{"input_tokens":n,"output_tokens":n}})
+            )
+        };
+        session
+            .serve_turn(&message(10), None, None, std::future::pending())
+            .await
+            .unwrap();
+        let started = c.cwd.join("client-started");
+        fs::remove_file(&started).unwrap();
+        let prior = fs::read(history_location(&c)).unwrap();
+        let temporary = history_location(&c).with_file_name(".history.jsonl.tmp");
+
+        // The first cancellation poll after verification is a deterministic
+        // barrier. Replace the canonical file while the resume is staged.
+        let mut changed = false;
+        let never_cancel = std::future::poll_fn(|_| {
+            if !changed {
+                assert!(temporary.exists());
+                assert!(fs::read(history_location(&c)).unwrap() == prior);
+                match change {
+                    "replace" => install_script(
+                        &c.program,
+                        r#"#!/bin/sh
+if [ "$1" = --version ]; then echo 'codex-cli 0.178.0'; exit 0; fi
+: > unverified-start
+exec ./fixture "$@"
+"#,
+                    ),
+                    "disappear" => fs::remove_file(&c.program).unwrap(),
+                    _ => unreachable!(),
+                }
+                changed = true;
+            }
+            std::task::Poll::Pending
+        });
+        let error = session
+            .serve_turn(&message(20), None, None, never_cancel)
+            .await
+            .unwrap_err();
+        assert!(changed);
+        assert!(!error.is::<FailedTurn>());
+        let diagnostic = error.to_string();
+        assert!(diagnostic.contains("0.177.x") && diagnostic.contains("codex.v1 client check"));
+        assert!(!started.exists() && !c.cwd.join("unverified-start").exists());
+        assert!(!temporary.exists());
+        assert!(fs::read(history_location(&c)).unwrap() == prior);
+        assert_eq!(history.page(0, 20).unwrap()["latest"], 1);
+
+        install();
+        let retry = session
+            .serve_turn(&message(30), None, None, std::future::pending())
+            .await
+            .unwrap();
+        let args = retry["structured"]["args"].as_array().unwrap();
+        assert!(args.iter().any(|arg| arg == "resume"));
+        assert_eq!(args[args.len() - 2], "fixture-exact-thread");
+        assert_eq!(
+            retry["_meta"][USAGE_MEMBER]["models"]["test-model"]["input"],
+            20
+        );
+        assert_eq!(history.page(0, 20).unwrap()["latest"], 2);
+        let ended = session.new_conversation().await.unwrap();
+        assert_eq!(ended["ended"]["turns"], 2);
+        assert_eq!(ended["ended"]["failed"], false);
+    }
+}
+
+#[tokio::test]
+async fn resume_rechecks_the_client_before_recording_or_launching() {
+    let parent = tempfile::tempdir().unwrap();
+    let c = worker_config(parent.path(), false);
+    let mut wrapper = history_wrapper(&c, c.login_directory.as_deref().unwrap()).await;
+    assert_eq!(wrapper.call("setup", json!({})).await["isError"], false);
+    assert_eq!(
+        scripted_turn(&mut wrapper, json!({})).await["isError"],
+        false
+    );
+    let started = c.cwd.join("client-started");
+    fs::remove_file(&started).unwrap();
+    fs::write(c.cwd.join("exec-version"), "codex-cli 0.178.0\n").unwrap();
+    let reply = scripted_turn(
+        &mut wrapper,
+        json!({"usage":{"input_tokens":10,"output_tokens":2}}),
+    )
+    .await;
+    assert_eq!(reply["isError"], true);
+    assert!(
+        reply["content"][0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("outside the tested range")
+    );
+    assert!(!started.exists());
+    assert_eq!(history_page(&mut wrapper, json!({})).await["latest"], 1);
+    fs::write(c.cwd.join("exec-version"), "codex-cli 0.177.3\n").unwrap();
+    assert_eq!(
+        scripted_turn(&mut wrapper, json!({})).await["isError"],
+        false
+    );
+    assert_eq!(history_page(&mut wrapper, json!({})).await["latest"], 2);
+    wrapper.close().await;
+}
+
+#[tokio::test]
+async fn failed_repeat_setup_cannot_authorize_an_unpinned_turn() {
+    let parent = tempfile::tempdir().unwrap();
+    let c = worker_config(parent.path(), false);
+    let mut wrapper = history_wrapper(&c, c.login_directory.as_deref().unwrap()).await;
+    assert_eq!(wrapper.call("setup", json!({})).await["isError"], false);
+    fs::write(c.cwd.join("exec-version"), "codex-cli 0.178.0\n").unwrap();
+    let refused = wrapper.call("setup", json!({})).await;
+    assert_eq!(refused["isError"], true);
+    assert!(
+        refused["content"][0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("outside the tested range")
+    );
+    let reply = scripted_turn(&mut wrapper, json!({})).await;
+    assert_eq!(reply["isError"], true);
+    assert_eq!(reply["content"], refused["content"]);
+    assert!(!c.cwd.join("client-started").exists());
+    assert!(!history_location(&c).exists());
+    // Even a lapsed login would normally be recorded. The pin refusal comes first.
+    fs::remove_file(
+        c.login_directory
+            .as_ref()
+            .unwrap()
+            .join("codex-home/auth.json"),
+    )
+    .unwrap();
+    let lapsed = scripted_turn(&mut wrapper, json!({})).await;
+    assert_eq!(lapsed["content"], refused["content"]);
+    assert!(!history_location(&c).exists());
+    wrapper.close().await;
+}
+
+#[tokio::test]
+async fn relative_and_empty_path_entries_never_start_a_working_directory_client() {
+    if rerun_isolated("relative_and_empty_path_entries_never_start_a_working_directory_client") {
+        return;
+    }
+    for entry in [".", "", "bin"] {
+        let parent = tempfile::tempdir().unwrap();
+        let mut c = worker_config(parent.path(), false);
+        c.directory = Some(c.cwd.clone());
+        let bin = c.cwd.join(entry);
+        fs::create_dir_all(&bin).unwrap();
+        symlink(&c.program, bin.join("codex")).unwrap();
+        c.program = "codex".into();
+        c.env.insert("PATH".into(), entry.into());
+        let mut session = Session::new(c.clone());
+        session.enable_history();
+        let observer = ForkObserver::start();
+        for error in [
+            session.setup_shared_login().await.unwrap_err(),
+            session.turn("TEST").await.unwrap_err(),
+        ] {
+            assert_eq!(
+                error.to_string(),
+                format!("client: codex not found on PATH. {RULE}")
+            );
+        }
+        observer.assert_fork(false);
+        assert!(!c.cwd.join("version-invocations").exists());
+        assert!(!c.cwd.join("client-started").exists());
+        assert!(!history_location(&c).exists());
+    }
+}
+
+#[tokio::test]
+async fn a_turn_launches_the_checked_executable_even_if_path_search_would_change() {
+    let parent = tempfile::tempdir().unwrap();
+    let mut c = worker_config(parent.path(), false);
+    let earlier = c.cwd.join("first");
+    let later = c.cwd.join("second");
+    fs::create_dir(&earlier).unwrap();
+    fs::create_dir(&later).unwrap();
+    c.env.insert(
+        "PATH".into(),
+        std::env::join_paths([&earlier, &later])
+            .unwrap()
+            .into_string()
+            .unwrap(),
+    );
+    // The probe installs a new earlier PATH match before the first launch.
+    symlink(&c.program, later.join("codex")).unwrap();
+    let unverified = earlier.join("unverified");
+    fs::write(
+        &unverified,
+        r#"#!/bin/sh
+if [ "$1" = --version ]; then
+    echo 'codex-cli 0.178.0'
+else
+    : > wrong-client-started
+fi
+"#,
+    )
+    .unwrap();
+    fs::set_permissions(&unverified, fs::Permissions::from_mode(0o700)).unwrap();
+    // The explicit program flag resolves relative to the work folder, bypassing PATH.
+    let mut wrapper = LoginTestWrapper::start_with_args(
+        &c,
+        ["--shared-login", "--history"],
+        c.login_directory.as_deref(),
+        None,
+    )
+    .await;
+    assert_eq!(
+        scripted_turn(&mut wrapper, json!({})).await["isError"],
+        false
+    );
+    assert!(earlier.join("codex").exists());
+    let second = scripted_turn(&mut wrapper, json!({})).await;
+    assert_eq!(second["isError"], true);
+    assert!(
+        second["content"][0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("codex.v1 client check")
+    );
+    assert!(!c.cwd.join("wrong-client-started").exists());
+    assert_eq!(history_page(&mut wrapper, json!({})).await["latest"], 1);
+    wrapper.close().await;
+}
+
 #[tokio::test]
 async fn codex_turns_report_their_usage() {
     let parent = tempfile::tempdir().unwrap();
-    let mut c = config(parent.path(), false, false);
+    let mut c = worker_config(parent.path(), false);
+    distinct_outer_homes(&mut c);
+    expect_version_home(&c, &c.state_dir.as_ref().unwrap().join(HOME_NAME));
     c.model = Some("example-model".into());
-    let mut wrapper = LoginTestWrapper::start(&c, None, None).await;
+    let mut wrapper =
+        LoginTestWrapper::start(&c, Some("--shared-login"), c.login_directory.as_deref()).await;
     let totals = json!({"input_tokens":24763, "cached_input_tokens":24448, "output_tokens":82, "reasoning_output_tokens":16});
     let usage = |counts| {
-        json!({"client":{"name":"codex","version":"0.167.1"},
+        json!({"client":{"name":"codex","version":"0.177.3"},
                                "models":{"example-model":counts}})
     };
     let first = usage(json!({"input":24763,"cachedInput":24448,"output":82,"reasoning":16}));
@@ -4849,19 +4687,30 @@ async fn codex_turns_report_their_usage() {
     wrapper.close().await;
     assert_eq!(
         fs::read_to_string(c.cwd.join("version-invocations")).unwrap(),
-        "version\n"
+        "version\n".repeat(8),
+        "one probe of the bound payload per turn, including resumes"
     );
 
     for unread in [false, true] {
         let parent = tempfile::tempdir().unwrap();
-        let mut c = config(parent.path(), false, false);
+        let mut c = worker_config(parent.path(), false);
         c.model = unread.then(|| "example-model".into());
         if unread {
             fs::write(c.cwd.join("exec-version"), "unreadable version\n").unwrap();
         }
-        let mut wrapper = LoginTestWrapper::start(&c, None, None).await;
+        let mut wrapper =
+            LoginTestWrapper::start(&c, Some("--shared-login"), c.login_directory.as_deref()).await;
         let reply = scripted_turn(&mut wrapper, json!({"usage":totals})).await;
-        assert_eq!(reply["isError"], false);
+        assert_eq!(reply["isError"], unread);
+        if unread {
+            assert!(
+                reply["content"][0]["text"]
+                    .as_str()
+                    .unwrap()
+                    .contains("codex.v1 client check")
+            );
+            assert!(!c.cwd.join("client-started").exists());
+        }
         assert!(reply["_meta"].get(USAGE_MEMBER).is_none());
         wrapper.close().await;
     }
@@ -4876,9 +4725,10 @@ fn scripted_failed_turn(reply: &Value) -> Value {
 #[tokio::test]
 async fn usage_limit_reports_the_codex_window_and_reset() {
     let parent = tempfile::tempdir().unwrap();
-    let mut c = config(parent.path(), false, false);
+    let mut c = worker_config(parent.path(), false);
     c.timeout = Duration::from_secs(1);
-    let mut wrapper = LoginTestWrapper::start(&c, None, None).await;
+    let mut wrapper =
+        LoginTestWrapper::start(&c, Some("--shared-login"), c.login_directory.as_deref()).await;
     let at_reset = 1730948100;
     let window = |percent, minutes, reset: Value| {
         json!({
@@ -4916,6 +4766,31 @@ async fn usage_limit_reports_the_codex_window_and_reset() {
             json!({"answer":{"rateLimits":{"primary":window(60,300,json!(at_reset))}}}),
             unknown.clone(),
         ),
+        (json!({"answer":{}}), unknown.clone()),
+        (
+            json!({"answer":{"rateLimits":{"primary":at_limit(0,Value::Null)}}}),
+            unknown.clone(),
+        ),
+        (
+            json!({"answer":{"rateLimits":{"primary":window(40,300,Value::Null),"rateLimitReachedType":false}}}),
+            unknown.clone(),
+        ),
+        (
+            json!({"answer":{"rateLimits":{"primary":window(40,300,Value::Null),"rateLimitReachedType":""}}}),
+            unknown.clone(),
+        ),
+        (
+            json!({"answer":{"rateLimits":{"primary":window(40,300,Value::Null),"rateLimitReachedType":"not_reached"}}}),
+            unknown.clone(),
+        ),
+        (
+            json!({"answer":{"rateLimits":{"primary":window(40,300,Value::Null),"rateLimitReachedType":"rate_limit_reached"}}}),
+            expected(300, Value::Null),
+        ),
+        (
+            json!({"answer":{"rateLimits":{"primary":{"usedPercent":100}}}}),
+            unknown.clone(),
+        ),
         (json!({"error":true}), unknown.clone()),
         (
             json!({"delayMillis":2000, "answer":{"rateLimits":{"primary":at_limit(300,json!(at_reset))}}}),
@@ -4927,6 +4802,27 @@ async fn usage_limit_reports_the_codex_window_and_reset() {
         let failed = scripted_failed_turn(&reply);
         assert_eq!(failed["class"], "usage-limit");
         assert_eq!(failed["limit"], limit, "wrong usage limit window or reset");
+        let reason = if script["error"] == true {
+            Some("could not complete the limit read")
+        } else if script["delayMillis"].is_number() {
+            Some("deadline expired")
+        } else if limit["windowMinutes"].is_number() {
+            None
+        } else if script["answer"]["rateLimits"].is_null() {
+            Some("returned no usage windows")
+        } else if script["answer"]["rateLimits"]["primary"]["usedPercent"] == 100 {
+            Some("without a usable duration")
+        } else {
+            Some("no exhausted window")
+        };
+        if let Some(reason) = reason {
+            assert!(
+                failed["limitNote"].as_str().unwrap().contains(reason),
+                "{reason}"
+            );
+        } else {
+            assert!(failed.get("limitNote").is_none());
+        }
         let read = c.cwd.join("rate-limit-read");
         let observed: Value = serde_json::from_slice(&fs::read(&read).unwrap()).unwrap();
         assert_eq!(observed["refreshBlocked"], true);
@@ -4948,7 +4844,7 @@ async fn usage_limit_reports_the_codex_window_and_reset() {
 #[tokio::test]
 async fn v4_maps_instructions_and_output_schema() {
     let parent = tempfile::tempdir().unwrap();
-    let mut c = config(parent.path(), false, false);
+    let mut c = worker_config(parent.path(), false);
     let login = parent.path().join("login");
     fs::write(login_test_home(&login).join("auth.json"), []).unwrap();
     let instructions = "Use a \"quoted\" response.\nKeep the report short.";
@@ -4997,13 +4893,7 @@ async fn v4_maps_instructions_and_output_schema() {
     assert!(!started.exists());
     wrapper.close().await;
 
-    for (v2, mode) in [
-        (false, agent_adapter::Mode::Agent),
-        (true, agent_adapter::Mode::Agent),
-        (true, agent_adapter::Mode::SharedLoginAgent),
-    ] {
-        c.v2 = v2;
-        c.mode = mode;
+    {
         let args = arguments(&c, Some("fixture-exact-thread"));
         assert!(
             args.windows(2)
@@ -5024,9 +4914,10 @@ async fn v4_maps_instructions_and_output_schema() {
 #[tokio::test]
 async fn resumed_usage_omits_new_optional_counters() {
     let parent = tempfile::tempdir().unwrap();
-    let mut c = config(parent.path(), false, false);
+    let mut c = worker_config(parent.path(), false);
     c.model = Some("example-model".into());
-    let mut wrapper = LoginTestWrapper::start(&c, None, None).await;
+    let mut wrapper =
+        LoginTestWrapper::start(&c, Some("--shared-login"), c.login_directory.as_deref()).await;
     for (report, expected) in [
         (
             json!({"input_tokens":30,"output_tokens":5}),
@@ -5054,13 +4945,14 @@ async fn resumed_usage_omits_new_optional_counters() {
 async fn rate_limit_reply_has_one_deadline_and_reaps_the_probe() {
     for eof in [true, false] {
         let parent = tempfile::tempdir().unwrap();
-        let mut c = config(parent.path(), false, false);
+        let mut c = worker_config(parent.path(), false);
         c.timeout = Duration::from_secs(1);
         fs::write(c.cwd.join("usage-limits.json"), json!({
             "eof":eof, "delayExit":true,
             "answer":{"rateLimits":{"primary":{"usedPercent":100,"windowDurationMins":300,"resetsAt":1730948100}}}
         }).to_string()).unwrap();
-        let mut wrapper = LoginTestWrapper::start(&c, None, None).await;
+        let mut wrapper =
+            LoginTestWrapper::start(&c, Some("--shared-login"), c.login_directory.as_deref()).await;
         let started = tokio::time::Instant::now();
         let reply = scripted_turn(&mut wrapper, json!({"error":"usage limit"})).await;
         assert!(
@@ -5100,7 +4992,7 @@ async fn v4_role_bindings_fit_the_linux_exec_string_limit() {
 
     for glyph in ['🙂', '\u{1f}'] {
         let parent = tempfile::tempdir().unwrap();
-        let mut c = config(parent.path(), false, false);
+        let mut c = config(parent.path(), false);
         let login = parent.path().join("login");
         fs::write(login_test_home(&login).join("auth.json"), []).unwrap();
         let instructions = glyph.to_string().repeat(MAX_INSTRUCTIONS);
@@ -5146,7 +5038,7 @@ async fn v4_role_bindings_fit_the_linux_exec_string_limit() {
         ),
     ] {
         let parent = tempfile::tempdir().unwrap();
-        let mut c = config(parent.path(), false, false);
+        let mut c = config(parent.path(), false);
         let login = parent.path().join("login");
         fs::write(login_test_home(&login).join("auth.json"), []).unwrap();
         c.env.insert(name.into(), value);
@@ -5166,24 +5058,29 @@ async fn v4_role_bindings_fit_the_linux_exec_string_limit() {
 #[tokio::test]
 async fn setup_reports_and_checks_the_client() {
     const CLIENT: &str = "codex";
-    const MIN: &str = "0.167.1";
     let cases = [
-        ("0.167.1", 0, true),
-        ("0.168.0+test", 0, true),
-        ("0.167.0", 0, false),
-        ("0.167.1-alpha.1", 0, false),
+        ("0.177.3", 0, true),
+        ("0.177.4", 0, true),
+        ("0.177.0", 0, true),
+        ("0.177.123", 0, true),
+        ("0.176.99", 0, false),
+        ("0.178.0", 0, false),
+        ("0.177.3+test", 0, false),
+        ("0.177.3 extra text", 1, false),
+        ("0.177.2", 0, true),
+        ("0.177.3-alpha.1", 0, false),
         ("01.1.1", 1, false),
-        ("0.167.1-alpha.01", 1, false),
+        ("0.177.3-alpha.01", 1, false),
         ("not-semver", 1, false),
         ("@exit", 1, false),
         ("@silent", 1, false),
         ("@oversize", 1, false),
-        ("0.167.1", 2, true),
-        ("0.167.1", 3, false),
+        ("0.177.3", 2, true),
+        ("0.177.3", 3, false),
     ];
     for (version, kind, succeeds) in cases {
         let parent = tempfile::tempdir().unwrap();
-        let mut c = config(parent.path(), false, false);
+        let mut c = config(parent.path(), false);
         let search = c.cwd.join("path");
         fs::create_dir(&search).unwrap();
         c.env.insert("PATH".into(), search.to_str().unwrap().into());
@@ -5199,7 +5096,7 @@ async fn setup_reports_and_checks_the_client() {
         let stdout = if version.starts_with('@') {
             version.to_owned()
         } else {
-            format!("codex-cli {version} extra text\n")
+            format!("codex-cli {version}\n")
         };
         fs::write(c.cwd.join("exec-version"), stdout).unwrap();
         let explicit = (kind < 2).then(|| Path::new("client-link"));
@@ -5212,19 +5109,17 @@ async fn setup_reports_and_checks_the_client() {
         .await;
         let reply = wrapper.call("setup", json!({})).await;
         let wanted = match kind {
-            3 => format!(
-                "client: {CLIENT} not found on PATH; install {MIN} or later by the vendor's own route"
-            ),
+            3 => format!("client: {CLIENT} not found on PATH. {RULE}"),
             1 => format!(
-                "client: {CLIENT} at {} gave no version this release can read from --version; the lowest version it was tested with is {MIN}",
+                "client: {CLIENT} at {} gave no version this release can read from --version. {RULE}",
                 path.display()
             ),
             _ if succeeds => format!(
-                "client: {CLIENT} {version} at {}; lowest tested {MIN}",
+                "client: {CLIENT} {version} at {}, within the tested range 0.177.x",
                 path.display()
             ),
             _ => format!(
-                "client: {CLIENT} {version} at {} is older than {MIN}, the lowest version this release was tested with; update it by the vendor's own route",
+                "client: {CLIENT} {version} at {} is outside the tested range. {RULE}",
                 path.display()
             ),
         };
@@ -5269,7 +5164,8 @@ async fn setup_reports_and_checks_the_client() {
 #[tokio::test]
 async fn setup_probe_uses_the_turn_home() {
     let parent = tempfile::tempdir().unwrap();
-    let mut c = config(parent.path(), false, false);
+    let mut c = config(parent.path(), false);
+    distinct_outer_homes(&mut c);
     c.env.insert("PATH".into(), c.cwd.to_str().unwrap().into());
     let login = parent.path().join("login");
     login_test_home(&login);
@@ -5290,7 +5186,7 @@ async fn setup_probe_uses_the_turn_home() {
     let reply = wrapper.call("setup", json!({})).await;
     assert_eq!(
         reply["isError"], false,
-        "version probe omitted the Agent CODEX_HOME or saw the login link before setup"
+        "the probe needs managed HOME and CODEX_HOME before the login link exists"
     );
     assert!(fs::symlink_metadata(expected.join("auth.json")).is_ok());
     wrapper.close().await;
@@ -5301,7 +5197,7 @@ async fn setup_probe_refuses_invalid_login_bindings_first() {
     let mut observed = Vec::new();
     for binding in ["missing", "relative", "absent-directory", "file"] {
         let parent = tempfile::tempdir().unwrap();
-        let mut c = config(parent.path(), false, false);
+        let mut c = config(parent.path(), false);
         c.env.insert("PATH".into(), c.cwd.to_str().unwrap().into());
         let absent = parent.path().join("absent");
         let file = parent.path().join("file");
@@ -5346,7 +5242,7 @@ async fn setup_probe_stops_the_launcher_and_its_child() {
     let mut observed = Vec::new();
     for mode in ["@launch-timeout", "@launch-oversize"] {
         let parent = tempfile::tempdir().unwrap();
-        let mut c = config(parent.path(), false, false);
+        let mut c = config(parent.path(), false);
         c.env.insert("PATH".into(), c.cwd.to_str().unwrap().into());
         let login = parent.path().join("login");
         login_test_home(&login);
@@ -5453,7 +5349,7 @@ fn assert_history_time(value: &Value) {
 #[tokio::test]
 async fn v5_history_keeps_each_turn_with_its_invocation_and_caller() {
     let parent = tempfile::tempdir().unwrap();
-    let c = config(parent.path(), false, false);
+    let c = config(parent.path(), false);
     let login = history_login(parent.path());
     let mut wrapper = history_wrapper(&c, &login).await;
     let listed = wrapper.request("tools/list", json!({})).await;
@@ -5522,7 +5418,7 @@ async fn v5_history_keeps_each_turn_with_its_invocation_and_caller() {
 #[tokio::test]
 async fn v5_history_pages_by_since_and_count() {
     let parent = tempfile::tempdir().unwrap();
-    let c = config(parent.path(), false, false);
+    let c = config(parent.path(), false);
     let login = history_login(parent.path());
     let mut wrapper = history_wrapper(&c, &login).await;
     assert_eq!(
@@ -5589,7 +5485,7 @@ async fn v5_history_pages_by_since_and_count() {
 #[tokio::test]
 async fn v5_history_answers_while_a_turn_runs() {
     let parent = tempfile::tempdir().unwrap();
-    let c = config(parent.path(), false, false);
+    let c = config(parent.path(), false);
     let login = history_login(parent.path());
     let mut wrapper = history_wrapper(&c, &login).await;
     let turn = wrapper
@@ -5625,7 +5521,7 @@ async fn v5_history_answers_while_a_turn_runs() {
 #[tokio::test]
 async fn v5_history_holds_no_tool_call_file_or_usage() {
     let parent = tempfile::tempdir().unwrap();
-    let c = config(parent.path(), false, false);
+    let c = config(parent.path(), false);
     let login = history_login(parent.path());
     let mut wrapper = history_wrapper(&c, &login).await;
     let completed = wrapper.turn("HISTORY-DETAILS").await;
@@ -5697,7 +5593,7 @@ async fn v5_history_holds_no_tool_call_file_or_usage() {
 #[tokio::test]
 async fn v5_history_outlives_new_conversations_and_runs() {
     let parent = tempfile::tempdir().unwrap();
-    let c = config(parent.path(), false, false);
+    let c = config(parent.path(), false);
     let login = history_login(parent.path());
     let mut wrapper = history_wrapper(&c, &login).await;
     assert_eq!(wrapper.turn("first").await["isError"], false);
@@ -5719,6 +5615,11 @@ async fn v5_history_outlives_new_conversations_and_runs() {
         0
     );
     assert_eq!(wrapper.child.wait().await.unwrap().code(), Some(143));
+    assert!(
+        !entry_names(c.state_dir.as_ref().unwrap())
+            .iter()
+            .any(|name| name.starts_with(".client-"))
+    );
     let mut wrapper = history_wrapper(&c, &login).await;
     let page = history_page(&mut wrapper, json!({})).await;
     assert_eq!(page["latest"], 3);
@@ -5741,7 +5642,7 @@ async fn v5_history_outlives_new_conversations_and_runs() {
 #[tokio::test]
 async fn v5_history_write_and_read_refusals() {
     let parent = tempfile::tempdir().unwrap();
-    let c = config(parent.path(), false, false);
+    let c = config(parent.path(), false);
     let login = history_login(parent.path());
     let file = history_location(&c);
     fs::create_dir(&file).unwrap();
@@ -5786,7 +5687,7 @@ async fn v5_history_write_and_read_refusals() {
 #[tokio::test]
 async fn v5_history_preserves_turn_text_quoting_an_excluded_event() {
     let parent = tempfile::tempdir().unwrap();
-    let c = config(parent.path(), false, false);
+    let c = config(parent.path(), false);
     let login = history_login(parent.path());
     let mut wrapper = history_wrapper(&c, &login).await;
     let prompt = "HISTORY-QUOTED command-output-canary";
@@ -5821,7 +5722,7 @@ async fn v5_history_preserves_turn_text_quoting_an_excluded_event() {
 #[tokio::test]
 async fn v5_history_does_not_record_late_output_schema_refusals() {
     let parent = tempfile::tempdir().unwrap();
-    let mut c = config(parent.path(), false, false);
+    let mut c = config(parent.path(), false);
     c.env.insert(
         "AGENT_OUTPUT_SCHEMA".into(),
         json!({"type":"object"}).to_string(),
@@ -5858,7 +5759,7 @@ async fn v5_history_does_not_record_late_output_schema_refusals() {
 #[tokio::test]
 async fn v5_history_rejects_invalid_persisted_timestamps() {
     let parent = tempfile::tempdir().unwrap();
-    let c = config(parent.path(), false, false);
+    let c = config(parent.path(), false);
     let login = history_login(parent.path());
     let mut wrapper = history_wrapper(&c, &login).await;
     let file = history_location(&c);
@@ -5898,7 +5799,7 @@ async fn v5_history_rejects_invalid_persisted_timestamps() {
 #[tokio::test]
 async fn v5_history_names_invalid_file_and_its_remedy() {
     let parent = tempfile::tempdir().unwrap();
-    let c = config(parent.path(), false, false);
+    let c = config(parent.path(), false);
     let login = history_login(parent.path());
     let file = history_location(&c);
     let mut wrapper = history_wrapper(&c, &login).await;
@@ -5928,7 +5829,7 @@ async fn v5_history_names_invalid_file_and_its_remedy() {
 #[tokio::test]
 async fn v5_history_distinguishes_home_configuration_from_a_lapsed_login() {
     let parent = tempfile::tempdir().unwrap();
-    let c = config(parent.path(), false, false);
+    let c = config(parent.path(), false);
     let login = history_login(parent.path());
     let mut wrapper = history_wrapper(&c, &login).await;
     let home = c.state_dir.as_ref().unwrap().join(HOME_NAME);
@@ -5964,7 +5865,7 @@ async fn v5_history_distinguishes_home_configuration_from_a_lapsed_login() {
 async fn v5_retire_removes_the_history() {
     for removal_fails in [false, true] {
         let parent = tempfile::tempdir().unwrap();
-        let c = config(parent.path(), false, false);
+        let c = config(parent.path(), false);
         let login = history_login(parent.path());
         let mut wrapper = history_wrapper(&c, &login).await;
         assert_eq!(wrapper.turn("initial").await["isError"], false);
@@ -6000,39 +5901,6 @@ async fn v5_retire_removes_the_history() {
         );
         assert_eq!(wrapper.turn("after retirement").await["isError"], true);
         assert_eq!(file.exists(), removal_fails);
-        wrapper.close().await;
-    }
-}
-
-#[tokio::test]
-async fn older_items_keep_no_history() {
-    for mode in [Some("--shared-login"), None] {
-        let parent = tempfile::tempdir().unwrap();
-        let c = config(parent.path(), false, false);
-        let login = history_login(parent.path());
-        let mut wrapper = LoginTestWrapper::start(&c, mode, mode.map(|_| login.as_path())).await;
-        let list = wrapper.request("tools/list", json!({})).await;
-        assert!(
-            !list["result"]["tools"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .any(|tool| tool["name"] == "history")
-        );
-        let missing = wrapper
-            .request("tools/call", json!({"name":"history","arguments":{}}))
-            .await;
-        assert_eq!(missing["error"]["code"], -32602);
-        assert_eq!(missing["error"]["message"], "unknown tool");
-        assert_eq!(wrapper.turn("old item").await["isError"], false);
-        assert!(!history_location(&c).exists());
-        if mode.is_some() {
-            let reply = wrapper.call("retire", json!({})).await;
-            assert_eq!(
-                reply["content"][0]["text"],
-                "client stopped and its home emptied; the login was left to its login Resource"
-            );
-        }
         wrapper.close().await;
     }
 }
@@ -6154,9 +6022,104 @@ fn guard_report(result: &Value) -> &Value {
 }
 
 #[tokio::test]
+async fn guard_observes_the_reader_and_retries_failed_probes() {
+    let parent = tempfile::tempdir().unwrap();
+    let mut c = config(parent.path(), false);
+    distinct_outer_homes(&mut c);
+    let fixture = c.program.clone();
+    let launcher = parent.path().join("delayed");
+    native_fixture(&launcher, FORWARD);
+    let reader = npm_install(&mut c, &launcher, "nested");
+    fs::write(c.cwd.join("wait-for-child"), []).unwrap();
+    let install = |version: &str| {
+        fs::copy(&fixture, c.cwd.join("new")).unwrap();
+        fs::rename(c.cwd.join("new"), &reader).unwrap();
+        fs::write(c.cwd.join("reader-version"), version).unwrap();
+    };
+    install("0.177.3");
+    fs::write(
+        c.cwd.join("usage-limits.json"),
+        json!({"answer":guard_answer(40)}).to_string(),
+    )
+    .unwrap();
+    let mut wrapper = guard_wrapper(&c).await;
+    for (version, replace, fail) in [
+        ("0.177.3", false, false),
+        ("0.177.3", false, false),
+        ("0.177.4", true, false),
+        ("0.177.5", true, true),
+        ("0.177.5", false, false),
+    ] {
+        if replace {
+            install(version);
+        }
+        if fail {
+            fs::write(c.cwd.join("fail-probe"), []).unwrap();
+        }
+        let result = guard_call(
+            &mut wrapper,
+            guard_levers(),
+            json!({"state":"unknown","windows":[]}),
+            Value::Null,
+        )
+        .await;
+        let report = guard_report(&result);
+        assert_eq!(
+            report["reason"],
+            if fail { "cannot-tell" } else { "within-levers" }
+        );
+        if fail {
+            assert!(report["source"]["client"].is_null());
+            assert!(result["_meta"].get(LIMITS_MEMBER).is_none());
+            fs::remove_file(c.cwd.join("fail-probe")).unwrap();
+        } else {
+            assert_eq!(report["source"]["client"]["version"], version);
+            assert_eq!(result["_meta"][LIMITS_MEMBER]["client"]["version"], version);
+        }
+    }
+    // The same path in a new managed directory is a different cache key.
+    let home = c.state_dir.as_ref().unwrap().join("codex-home");
+    fs::rename(&home, home.with_file_name("prior-home")).unwrap();
+    fs::DirBuilder::new().mode(0o700).create(&home).unwrap();
+    let next = guard_call(
+        &mut wrapper,
+        guard_levers(),
+        json!({"state":"unknown","windows":[]}),
+        Value::Null,
+    )
+    .await;
+    assert_eq!(
+        guard_report(&next)["source"]["client"]["version"],
+        "0.177.5"
+    );
+    fs::copy(&launcher, c.cwd.join("new")).unwrap();
+    fs::rename(c.cwd.join("new"), &reader).unwrap();
+    let refused = guard_call(
+        &mut wrapper,
+        guard_levers(),
+        json!({"state":"unknown","windows":[]}),
+        Value::Null,
+    )
+    .await;
+    assert!(guard_report(&refused)["source"]["client"].is_null());
+    assert!(refused["_meta"].get(LIMITS_MEMBER).is_none());
+    assert!(!c.cwd.join("entry-started").exists());
+    wrapper.close().await;
+    assert_eq!(
+        fs::read_to_string(c.cwd.join("readers")).unwrap(),
+        "0.177.3\n0.177.3\n0.177.4\n0.177.5\n0.177.5\n"
+    );
+    assert_eq!(
+        fs::read_to_string(c.cwd.join("probes")).unwrap(),
+        "0.177.3\n0.177.4\n0.177.5\n0.177.5\n0.177.5\n"
+    );
+}
+
+#[tokio::test]
 async fn guard_hook_reads_the_documented_shape() {
     let parent = tempfile::tempdir().unwrap();
-    let mut c = config(parent.path(), false, false);
+    let mut c = config(parent.path(), false);
+    distinct_outer_homes(&mut c);
     c.env.insert(
         REFRESH_OVERRIDE_VARIABLE.into(),
         "https://template-refresh.invalid".into(),
@@ -6187,6 +6150,7 @@ async fn guard_hook_reads_the_documented_shape() {
     );
     let home = c.state_dir.as_ref().unwrap().join("codex-home");
     fs::create_dir_all(&home).unwrap();
+    expect_version_home(&c, &home);
     // An empty placeholder has no credential to read.
     fs::write(home.join("auth.json"), []).unwrap();
     let mut documented = guard_answer(40);
@@ -6237,7 +6201,7 @@ async fn guard_hook_reads_the_documented_shape() {
         let limits = &result["_meta"][LIMITS_MEMBER];
         assert_eq!(
             limits["client"],
-            json!({"name":"codex","version":"0.167.1"})
+            json!({"name":"codex","version":"0.177.3"})
         );
         assert_eq!(
             report["source"],
@@ -6287,7 +6251,7 @@ async fn guard_hook_reads_the_documented_shape() {
         .unwrap();
     for case in ["version-unread", "cannot-start"] {
         let parent = tempfile::tempdir().unwrap();
-        let mut c = config(parent.path(), false, false);
+        let mut c = config(parent.path(), false);
         if case == "cannot-start" {
             c.program = c.cwd.join("absent-client");
         }
@@ -6306,14 +6270,7 @@ async fn guard_hook_reads_the_documented_shape() {
         )
         .await;
         let report = guard_report(&result);
-        assert_eq!(
-            report["reason"],
-            if case == "cannot-start" {
-                "cannot-tell"
-            } else {
-                "within-levers"
-            }
-        );
+        assert_eq!(report["reason"], "cannot-tell");
         assert!(report["source"]["client"].is_null());
         assert!(result["_meta"].get(LIMITS_MEMBER).is_none());
         tokio::time::timeout(Duration::from_secs(60), wrapper.close())
@@ -6325,7 +6282,7 @@ async fn guard_hook_reads_the_documented_shape() {
 #[tokio::test]
 async fn guard_hook_decides_on_kept_limits_without_reading() {
     let parent = tempfile::tempdir().unwrap();
-    let c = config(parent.path(), false, false);
+    let c = config(parent.path(), false);
     let mut wrapper = guard_wrapper(&c).await;
     let result = guard_call(&mut wrapper, guard_levers(), guard_kept(120), Value::Null).await;
     let report = guard_report(&result);
@@ -6368,7 +6325,7 @@ async fn guard_hook_decides_on_kept_limits_without_reading() {
 #[tokio::test]
 async fn guard_hook_kept_null_overrides_retained_usage() {
     let parent = tempfile::tempdir().unwrap();
-    let c = config(parent.path(), false, false);
+    let c = config(parent.path(), false);
     let mut wrapper = guard_wrapper(&c).await;
     for case in ["within", "reached", "threshold", "paid-possible"] {
         for retained in [true, false] {
@@ -6440,7 +6397,7 @@ async fn guard_hook_kept_null_overrides_retained_usage() {
 #[tokio::test]
 async fn guard_hook_follows_its_decision_order() {
     let parent = tempfile::tempdir().unwrap();
-    let c = config(parent.path(), false, false);
+    let c = config(parent.path(), false);
     let mut wrapper = guard_wrapper(&c).await;
     let unknown = json!({"state":"unknown","windows":[]});
     let mut previous = Value::Null;
@@ -6808,8 +6765,7 @@ async fn guard_hook_follows_its_decision_order() {
 #[tokio::test]
 async fn guard_read_times_out_and_stops_its_client() {
     let parent = tempfile::tempdir().unwrap();
-    let mut c = config(parent.path(), false, false);
-    c.v2 = true;
+    let mut c = config(parent.path(), false);
     c.mode = agent_adapter::Mode::LoginResource;
     prepare(&c).unwrap();
     fs::write(
@@ -6821,9 +6777,19 @@ async fn guard_read_times_out_and_stops_its_client() {
     let guard = session.enable_guard();
     let arguments =
         json!({"levers":guard_levers(),"limits":{"state":"unknown","windows":[]},"previous":null});
+    let early = guard
+        .ask_within(arguments.as_object().unwrap(), Duration::ZERO)
+        .await
+        .unwrap();
+    assert_eq!(guard_report(&early)["cannotTell"], "read-timed-out");
+    assert!(!c.cwd.join("rate-limit-read").exists());
     let result = tokio::time::timeout(
         Duration::from_secs(60),
-        guard.ask_within(arguments.as_object().unwrap(), Duration::from_millis(500)),
+        guard.ask_with_budgets(
+            arguments.as_object().unwrap(),
+            Duration::from_secs(15),
+            Some(Duration::from_millis(500)),
+        ),
     )
     .await
     .unwrap()
@@ -6856,7 +6822,7 @@ async fn guard_read_times_out_and_stops_its_client() {
 #[tokio::test]
 async fn set_guard_keeps_nothing_and_starts_nothing() {
     let parent = tempfile::tempdir().unwrap();
-    let c = config(parent.path(), false, false);
+    let c = config(parent.path(), false);
     let mut wrapper = guard_wrapper(&c).await;
     let home = c.state_dir.as_ref().unwrap().join("codex-home");
     fs::create_dir_all(&home).unwrap();
@@ -6929,4 +6895,946 @@ async fn set_guard_keeps_nothing_and_starts_nothing() {
     tokio::time::timeout(Duration::from_secs(60), wrapper.close())
         .await
         .unwrap();
+}
+
+async fn isolation_launch(isolation: Option<&str>, directory: bool) -> Vec<String> {
+    let parent = tempfile::tempdir().unwrap();
+    let mut c = config(parent.path(), false);
+    if let Some(value) = isolation {
+        c.env.insert("CONDUIT_ISOLATION".into(), value.into());
+    }
+    if isolation == Some("container") {
+        c.env.remove("CONDUIT_URL");
+        c.env.remove("CONDUIT_IDENTITY_DIR");
+    }
+    if directory {
+        c.env.insert(
+            "AGENT_DIRECTORY".into(),
+            parent.path().display().to_string(),
+        );
+    }
+    isolation_args(&c, &parent.path().join("login")).await
+}
+
+async fn isolation_args(c: &Config, login: &Path) -> Vec<String> {
+    fs::write(login_test_home(login).join("auth.json"), []).unwrap();
+    let mut wrapper = LoginTestWrapper::start(c, Some("--shared-login"), Some(login)).await;
+    let reply = scripted_turn(&mut wrapper, json!({"launch":true})).await;
+    assert_eq!(reply["isError"], false);
+    let launch: Value =
+        serde_json::from_str(reply["structuredContent"]["text"].as_str().unwrap()).unwrap();
+    wrapper.close().await;
+    serde_json::from_value(launch["args"].clone()).unwrap()
+}
+
+#[tokio::test]
+async fn passing_through_agent_isolation_cannot_disable_the_native_sandbox() {
+    for isolation in [None, Some("none")] {
+        let parent = tempfile::tempdir().unwrap();
+        let mut c = config(parent.path(), false);
+        c.env.insert("AGENT_ISOLATION".into(), "container".into());
+        if let Some(value) = isolation {
+            c.env.insert("CONDUIT_ISOLATION".into(), value.into());
+        }
+        let args = isolation_args(&c, &parent.path().join("login")).await;
+        assert!(
+            args.windows(2)
+                .any(|pair| pair == ["--sandbox", "workspace-write"])
+        );
+        assert!(
+            args.iter()
+                .any(|arg| arg == "mcp_servers.controller.required=true")
+        );
+    }
+}
+
+#[tokio::test]
+async fn sandbox_follows_the_machines_isolation() {
+    for isolation in [None, Some("none"), Some("container"), Some("vm")] {
+        for directory in [false, true] {
+            let args = isolation_launch(isolation, directory).await;
+            let sandbox = match isolation {
+                Some("container") => "danger-full-access",
+                Some("vm") if !directory => "read-only",
+                _ => "workspace-write",
+            };
+            assert!(args.windows(2).any(|pair| pair == ["--sandbox", sandbox]));
+            assert_eq!(
+                args.windows(2)
+                    .any(|pair| pair == ["-c", "sandbox_workspace_write.network_access=true"]),
+                sandbox == "workspace-write"
+            );
+        }
+    }
+}
+
+#[tokio::test]
+async fn an_unknown_isolation_is_refused_and_starts_no_client() {
+    let parent = tempfile::tempdir().unwrap();
+    let mut c = config(parent.path(), false);
+    c.env.insert("CONDUIT_ISOLATION".into(), "other".into());
+    let mut wrapper = LoginTestWrapper::start(&c, Some("--shared-login"), None).await;
+    for reply in [
+        wrapper.call("setup", json!({})).await,
+        wrapper.turn("TEST").await,
+    ] {
+        assert_eq!(reply["isError"], true);
+        assert_eq!(
+            reply["content"][0]["text"],
+            "invalid configuration: isolation (CONDUIT_ISOLATION): expected none, container or vm; found other"
+        );
+    }
+    assert!(!c.cwd.join("client-started").exists());
+    assert!(!c.cwd.join("version-invocations").exists());
+    wrapper.close().await;
+}
+
+#[tokio::test]
+async fn a_container_turn_names_no_outbound_server() {
+    let parent = tempfile::tempdir().unwrap();
+    let mut c = login_config(parent.path());
+    c.env.remove("CONDUIT_URL");
+    c.env.remove("CONDUIT_IDENTITY_DIR");
+    c.env.insert("CONDUIT_ISOLATION".into(), "container".into());
+    write_account_script(&c.cwd, json!({"notify":true}));
+    let mut login = LoginTestWrapper::start(&c, Some("--login-resource"), None).await;
+    let reply = login.call("account", json!({})).await;
+    assert_eq!(reply["isError"], false);
+    login.close().await;
+
+    let args = isolation_launch(Some("container"), true).await;
+    assert!(!args.iter().any(|arg| arg.contains("mcp_servers.")));
+    let args = isolation_launch(None, true).await;
+    for key in [
+        "url",
+        "http_headers_helper",
+        "startup_readiness",
+        "required",
+        "default_tools_approval_mode",
+        "tool_timeout_sec",
+    ] {
+        assert!(
+            args.iter()
+                .any(|arg| arg.starts_with(&format!("mcp_servers.controller.{key}=")))
+        );
+    }
+}
+
+#[tokio::test]
+async fn every_turn_leaves_vendor_updates_on_and_disables_approvals() {
+    for isolation in [None, Some("container"), Some("vm")] {
+        let args = isolation_launch(isolation, false).await;
+        assert!(
+            args.windows(2)
+                .any(|pair| pair == ["-c", "approval_policy=\"never\""])
+        );
+        assert!(
+            !args
+                .iter()
+                .any(|a| a.starts_with("check_for_update_on_startup="))
+        );
+    }
+}
+
+#[test]
+fn the_bare_wrapper_is_refused_naming_its_two_modes() {
+    let parent = tempfile::tempdir().unwrap();
+    let output = Command::new(binary())
+        .env_clear()
+        .env("HOME", parent.path())
+        .current_dir(parent.path())
+        .output()
+        .unwrap();
+    assert!(!output.status.success());
+    assert!(output.stdout.is_empty());
+    assert!(String::from_utf8(output.stderr).unwrap().contains(
+        "agent-codex: no mode given; run it as --shared-login --history (a worker) or --login-resource (a login); the Agent's own sign-in was removed in 0.1.0"
+    ));
+    assert!(entry_names(parent.path()).is_empty());
+}
+
+// Native forwarding, including an entry point that waits on a child.
+// Neither the launcher nor the worker changes when the vendor updates.
+fn native_fixture(path: &Path, source: &str) {
+    let input = path.with_extension("c");
+    fs::write(&input, source).unwrap();
+    let ok = Command::new("cc")
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .env("HOME", path.parent().unwrap())
+        .env("TMPDIR", path.parent().unwrap())
+        .args(["-o"])
+        .arg(path)
+        .arg(input)
+        .status()
+        .unwrap();
+    assert!(ok.success());
+}
+
+const FORWARD: &str = r#"
+#include <unistd.h>
+#include <sys/wait.h>
+#include <stdio.h>
+#include <string.h>
+int main(int argc,char **argv){
+    if(argc==123456) puts("codex-cli turn.completed");
+#ifdef __APPLE__
+    if(argc==123457) puts("fixture-exact-thread");
+#endif
+    fclose(fopen("entry-started","w"));
+    if(argc>1 && strcmp(argv[1],"--version")) usleep(450000);
+    if(access("wait-for-child",F_OK)==0 && fork()!=0){
+        int status; wait(&status); return WIFEXITED(status)?WEXITSTATUS(status):1;
+    }
+    execv("./client",argv);return 127;
+}
+"#;
+
+const ALTERNATE: &str = r#"
+#include <stdio.h>
+#include <string.h>
+#include <unistd.h>
+int main(int argc,char **argv){
+    if(argc==2&&!strcmp(argv[1],"--version")){
+        puts(access("unsupported",F_OK)==0?"codex-cli 0.178.0":"codex-cli 0.177.4");
+        return 0;
+    }
+    fclose(fopen("alternate-started","w"));
+    if(getchar()==EOF)return 3;
+    fclose(fopen("received","w"));
+    while(getchar()!=EOF){}
+    puts("{\"type\":\"thread.started\",\"thread_id\":\"fixture-exact-thread\"}");
+    puts("{\"type\":\"item.completed\",\"item\":{\"type\":\"agent_message\",\"text\":\"ran 0.177.4\"}}");
+    puts("{\"type\":\"turn.completed\",\"usage\":{\"input_tokens\":30,\"output_tokens\":5}}");
+    return 0;
+}
+"#;
+
+// Use real native files in the platform package layout. The entry must
+// never run, even for --version or the guard's second read.
+fn npm_install(c: &mut Config, launcher: &Path, layout: &str) -> std::path::PathBuf {
+    let scope = c.cwd.join("node_modules/@openai");
+    let package = scope.join("codex");
+    let (platform, target) = match (std::env::consts::OS, std::env::consts::ARCH) {
+        ("macos", "aarch64") => ("darwin-arm64", "aarch64-apple-darwin"),
+        ("macos", "x86_64") => ("darwin-x64", "x86_64-apple-darwin"),
+        ("linux", "aarch64") => ("linux-arm64", "aarch64-unknown-linux-musl"),
+        ("linux", "x86_64") => ("linux-x64", "x86_64-unknown-linux-musl"),
+        _ => unreachable!(),
+    };
+    let name = format!("codex-{platform}");
+    let root = match layout {
+        "nested" => package.join("node_modules/@openai").join(name),
+        "hoisted" => scope.join(name),
+        "local" => package.clone(),
+        _ => unreachable!(),
+    };
+    let vendor = root.join("vendor").join(target);
+    fs::create_dir_all(vendor.join("bin")).unwrap();
+    fs::create_dir_all(vendor.join("codex-path")).unwrap();
+    fs::write(vendor.join("codex-path/fixture-tool"), []).unwrap();
+    fs::write(c.cwd.join("expect-npm"), []).unwrap();
+    let search =
+        std::env::join_paths([c.cwd.join("first-tool-dir"), c.cwd.join("second-tool-dir")])
+            .unwrap();
+    c.env
+        .insert("PATH".to_owned(), search.into_string().unwrap());
+    fs::create_dir_all(package.join("bin")).unwrap();
+    let entry = package.join("bin/codex.js");
+    fs::copy(launcher, &entry).unwrap();
+    c.program = c.cwd.join("codex");
+    symlink(entry, &c.program).unwrap();
+    vendor.join("bin/codex")
+}
+
+#[tokio::test]
+async fn unresolved_launchers_and_sibling_scripts_never_start() {
+    if rerun_isolated("unresolved_launchers_and_sibling_scripts_never_start") {
+        return;
+    }
+    let root = tempfile::tempdir().unwrap();
+    let launcher = root.path().join("forward");
+    native_fixture(&launcher, FORWARD);
+    for kind in ["exec", "child", "helper", "sibling", "ambiguous"] {
+        let parent = tempfile::tempdir().unwrap();
+        let mut c = worker_config(parent.path(), false);
+        let fixture = c.program.clone();
+        symlink(&fixture, c.cwd.join("client")).unwrap();
+        c.program = c.cwd.join("entry");
+        match kind {
+            "sibling" => install_script(
+                &c.program,
+                r#"#!/bin/sh
+: > entry-started
+exec "${0%/*}/client" "$@"
+"#,
+            ),
+            "helper" => install_script(
+                &c.program,
+                r#"#!/bin/sh
+: > entry-started
+./client --help </dev/null >/dev/null
+exec ./client "$@"
+"#,
+            ),
+            "ambiguous" => {
+                let payload = npm_install(&mut c, &launcher, "nested");
+                let local = c
+                    .cwd
+                    .join("node_modules/@openai/codex/vendor")
+                    .join(
+                        payload
+                            .parent()
+                            .unwrap()
+                            .parent()
+                            .unwrap()
+                            .file_name()
+                            .unwrap(),
+                    )
+                    .join("bin");
+                fs::create_dir_all(&local).unwrap();
+                fs::copy(&fixture, local.join("codex")).unwrap();
+                fs::copy(&fixture, payload).unwrap();
+            }
+            _ => {
+                fs::copy(&launcher, &c.program).unwrap();
+                if kind == "child" {
+                    fs::write(c.cwd.join("wait-for-child"), []).unwrap();
+                }
+            }
+        }
+        let mut session = Session::new(c.clone());
+        session.enable_history();
+        let observer = ForkObserver::start();
+        for error in [
+            session.setup_shared_login().await.unwrap_err(),
+            session.turn("TEST").await.unwrap_err(),
+            session
+                .turn("ORDER-260:{\"error\":\"usage limit\"}")
+                .await
+                .unwrap_err(),
+        ] {
+            let message = error.to_string();
+            if matches!(kind, "exec" | "child") {
+                assert!(message.contains("provenance"));
+            }
+
+            assert!(message.contains(RULE), "{kind}");
+        }
+        observer.assert_fork(false);
+        for name in [
+            "entry-started",
+            "client-started",
+            "version-invocations",
+            "reader-started",
+            "account-requests.jsonl",
+            "rate-limit-read",
+        ] {
+            assert!(!c.cwd.join(name).exists());
+        }
+        assert!(!history_location(&c).exists());
+    }
+}
+
+#[tokio::test]
+async fn running_signature_failure_rolls_back_the_resume_before_input() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    static REFUSE_GUEST: AtomicBool = AtomicBool::new(false);
+    let parent = tempfile::tempdir().unwrap();
+    let mut c = worker_config(parent.path(), false);
+    c.client_provenance = |pid, file| {
+        if pid.is_some() && REFUSE_GUEST.load(Ordering::SeqCst) {
+            None
+        } else {
+            scripted::fixture(pid, file)
+        }
+    };
+    let mut session = Session::new(c.clone());
+    let history = session.enable_history();
+    let message = |n| {
+        format!(
+            "ORDER-260:{}",
+            json!({"launch":true,"usage":{"input_tokens":n,"output_tokens":n}})
+        )
+    };
+    session
+        .serve_turn(&message(10), None, None, std::future::pending())
+        .await
+        .unwrap();
+    let records = c
+        .state_dir
+        .as_ref()
+        .unwrap()
+        .join(HOME_NAME)
+        .join("client-versions.jsonl");
+    let prior = fs::read(history_location(&c)).unwrap();
+    let attribution = fs::read(&records).unwrap();
+    REFUSE_GUEST.store(true, Ordering::SeqCst);
+    let error = session
+        .serve_turn(&message(20), None, None, std::future::pending())
+        .await
+        .unwrap_err();
+    assert!(!error.is::<FailedTurn>() && error.to_string().contains("codex.v1 client check"));
+    assert!(fs::read(history_location(&c)).unwrap() == prior);
+    assert!(fs::read(&records).unwrap() == attribution);
+    REFUSE_GUEST.store(false, Ordering::SeqCst);
+    let retry = session
+        .serve_turn(&message(30), None, None, std::future::pending())
+        .await
+        .unwrap();
+    let args = retry["structured"]["args"].as_array().unwrap();
+    assert!(args.iter().any(|arg| arg == "resume"));
+    assert_eq!(args[args.len() - 2], "fixture-exact-thread");
+    assert_eq!(
+        retry["_meta"][USAGE_MEMBER]["models"]["test-model"]["input"],
+        20
+    );
+    assert_eq!(history.page(0, 20).unwrap()["latest"], 2);
+    assert_eq!(
+        session.new_conversation().await.unwrap()["ended"]["turns"],
+        2
+    );
+}
+
+#[tokio::test]
+async fn npm_payload_links_outside_the_platform_tree_never_fork() {
+    if rerun_isolated("npm_payload_links_outside_the_platform_tree_never_fork") {
+        return;
+    }
+    for (alias, version) in [
+        ("file", "0.177.108"),
+        ("file", "0.178.0"),
+        ("directory", "0.177.3"),
+    ] {
+        let parent = tempfile::tempdir().unwrap();
+        let mut c = worker_config(parent.path(), false);
+        let outside = c.cwd.join("elsewhere");
+        fs::create_dir(&outside).unwrap();
+        fs::copy(&c.program, outside.join("codex")).unwrap();
+        fs::write(c.cwd.join("exec-version"), format!("codex-cli {version}\n")).unwrap();
+        let launcher = c.cwd.join("entry");
+        install_script(&launcher, "#!/bin/sh\n: > entry-started\n");
+        let payload = npm_install(&mut c, &launcher, "hoisted");
+        if alias == "file" {
+            symlink(outside.join("codex"), &payload).unwrap();
+        } else {
+            let bin = payload.parent().unwrap();
+            fs::remove_dir(bin).unwrap();
+            symlink(&outside, bin).unwrap();
+        }
+        let mut session = Session::new(c.clone());
+        session.enable_history();
+        let observer = ForkObserver::start();
+        for error in [
+            session.setup_shared_login().await.unwrap_err(),
+            session.turn("TEST").await.unwrap_err(),
+        ] {
+            let message = error.to_string();
+            assert!(message.contains(RULE));
+        }
+        observer.assert_fork(false);
+        for name in ["version-invocations", "entry-started", "client-started"] {
+            assert!(!c.cwd.join(name).exists());
+        }
+        assert!(!history_location(&c).exists());
+        assert!(
+            !c.state_dir
+                .unwrap()
+                .join(HOME_NAME)
+                .join("client-versions.jsonl")
+                .exists()
+        );
+    }
+}
+
+#[tokio::test]
+async fn npm_package_roots_can_be_links_and_keep_the_original_search_path() {
+    let parent = tempfile::tempdir().unwrap();
+    let mut c = worker_config(parent.path(), false);
+    let fixture = c.program.clone();
+    let launcher = c.cwd.join("entry");
+    install_script(&launcher, "#!/bin/sh\n: > entry-started\n");
+    let payload = npm_install(&mut c, &launcher, "nested");
+    fs::copy(fixture, &payload).unwrap();
+    let platform = payload.ancestors().nth(4).unwrap();
+    let package = c.cwd.join("node_modules/@openai/codex");
+    for (source, name) in [
+        (platform, "real-platform"),
+        (package.as_path(), "real-package"),
+    ] {
+        let root = c.cwd.join(name);
+        fs::rename(source, &root).unwrap();
+        symlink(root, source).unwrap();
+    }
+    let mut session = Session::new(c.clone());
+    session.setup_shared_login().await.unwrap();
+    session.turn("ORDER-260:{}").await.unwrap();
+    assert!(!c.cwd.join("entry-started").exists());
+}
+
+#[cfg(target_os = "macos")]
+#[tokio::test]
+async fn a_loader_that_needs_the_installation_path_never_starts() {
+    if rerun_isolated("a_loader_that_needs_the_installation_path_never_starts") {
+        return;
+    }
+    let parent = tempfile::tempdir().unwrap();
+    let mut c = worker_config(parent.path(), false);
+    c.program = c.cwd.join("codex");
+    fs::write(c.cwd.join("support.c"), "void support(void) {}").unwrap();
+    let cc = || {
+        let mut cmd = Command::new("cc");
+        cmd.current_dir(&c.cwd)
+            .env_clear()
+            .env("PATH", "/usr/bin:/bin")
+            .env("HOME", &c.cwd)
+            .env("TMPDIR", &c.cwd);
+        cmd
+    };
+    assert!(
+        cc().args([
+            "-dynamiclib",
+            "-install_name",
+            "@loader_path/support.dylib",
+            "support.c",
+            "-o",
+            "support.dylib"
+        ])
+        .status()
+        .unwrap()
+        .success()
+    );
+    fs::write(
+        c.cwd.join("loader.c"),
+        r#"
+#include <stdio.h>
+extern void support(void);
+int main(int argc,char **argv){
+    fclose(fopen("loader-started","w"));
+    support();
+    if(argc==123456) puts("turn.completed fixture-exact-thread");
+    puts("codex-cli 0.177.3");
+    return 0;
+}
+"#,
+    )
+    .unwrap();
+    assert!(
+        cc().args(["loader.c", "support.dylib", "-o", "codex"])
+            .status()
+            .unwrap()
+            .success()
+    );
+    let mut session = Session::new(c.clone());
+    session.enable_history();
+    let observer = ForkObserver::start();
+    for error in [
+        session.setup_shared_login().await.unwrap_err(),
+        session.turn("TEST").await.unwrap_err(),
+    ] {
+        let message = error.to_string();
+        assert!(message.contains("unsupported Codex loader") && message.contains(RULE));
+    }
+    observer.assert_fork(false);
+    assert!(!c.cwd.join("loader-started").exists());
+    assert!(!history_location(&c).exists());
+}
+
+#[tokio::test]
+async fn quota_refuses_to_start_a_reader_when_the_cli_identity_is_lost() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    static CHECKS: AtomicUsize = AtomicUsize::new(0);
+    let parent = tempfile::tempdir().unwrap();
+    let mut c = worker_config(parent.path(), false);
+    c.client_provenance = |pid, file| {
+        if pid.is_none() && CHECKS.fetch_add(1, Ordering::SeqCst) > 0 {
+            None
+        } else {
+            scripted::fixture(pid, file)
+        }
+    };
+    fs::write(c.cwd.join("watch-quota"), []).unwrap();
+    let mut session = Session::new(c.clone());
+    let error = session
+        .turn("ORDER-260:{\"error\":\"usage limit\"}")
+        .await
+        .unwrap_err();
+    let failure = error.downcast_ref::<FailedTurn>().unwrap().fields();
+    assert_eq!(CHECKS.load(Ordering::SeqCst), 2);
+    assert!(failure["failedTurn"]["limit"]["windowMinutes"].is_null());
+    assert!(
+        failure["failedTurn"]["limitNote"]
+            .as_str()
+            .unwrap()
+            .contains("codex.v1 client check")
+    );
+    for marker in [
+        "reader-started",
+        "account-requests.jsonl",
+        "rate-limit-read",
+    ] {
+        assert!(!c.cwd.join(marker).exists());
+    }
+}
+
+#[tokio::test]
+async fn forwarded_native_update_attributes_the_running_client_before_work() {
+    let root = tempfile::tempdir().unwrap();
+    let forward = root.path().join("forward");
+    native_fixture(&forward, FORWARD);
+    native_fixture(&root.path().join("codex"), ALTERNATE);
+    for (child, unsupported, layout) in [
+        (false, false, "nested"),
+        (true, false, "hoisted"),
+        (true, true, "local"),
+        (false, true, "nested"),
+    ] {
+        let parent = tempfile::tempdir().unwrap();
+        let mut c = worker_config(parent.path(), false);
+        let fixture = c.program.clone();
+        let payload = npm_install(&mut c, &forward, layout);
+        fs::copy(&fixture, &payload).unwrap();
+        if child {
+            fs::write(c.cwd.join("wait-for-child"), []).unwrap();
+        }
+        let mut session = Session::new(c.clone());
+        let history = session.enable_history();
+        let message = "ORDER-260:{\"usage\":{\"input_tokens\":10,\"output_tokens\":2}}";
+        session.setup_shared_login().await.unwrap();
+        session
+            .serve_turn(message, None, None, std::future::pending())
+            .await
+            .unwrap();
+        let before = fs::read(history_location(&c)).unwrap();
+        let records = c
+            .state_dir
+            .as_ref()
+            .unwrap()
+            .join(HOME_NAME)
+            .join("client-versions.jsonl");
+        let previous = fs::read(&records).unwrap();
+        fs::copy(root.path().join("codex"), c.cwd.join("next")).unwrap();
+        let mut switched = false;
+        let switch = std::future::poll_fn(|_| {
+            if !switched {
+                assert!(
+                    history_location(&c)
+                        .with_file_name(".history.jsonl.tmp")
+                        .exists()
+                );
+                fs::rename(c.cwd.join("next"), &payload).unwrap();
+                if unsupported {
+                    fs::write(c.cwd.join("unsupported"), []).unwrap();
+                }
+                switched = true;
+            }
+            std::task::Poll::Pending
+        });
+        let error = session
+            .serve_turn(message, None, None, switch)
+            .await
+            .unwrap_err();
+        assert!(switched && error.to_string().contains("codex.v1 client check"));
+        assert!(!c.cwd.join("alternate-started").exists());
+        assert!(fs::read(history_location(&c)).unwrap() == before);
+        assert!(fs::read(&records).unwrap() == previous);
+        let result = session
+            .serve_turn(message, None, None, std::future::pending())
+            .await;
+        assert!(!c.cwd.join("entry-started").exists());
+        if unsupported {
+            assert!(!c.cwd.join("alternate-started").exists());
+            let error = result.unwrap_err().to_string();
+            assert!(
+                error.contains("0.178.0")
+                    && error.contains("codex.v1 client check")
+                    && error.contains("bump the range after testing")
+            );
+            assert!(!c.cwd.join("received").exists());
+            assert!(fs::read(history_location(&c)).unwrap() == before);
+            assert!(fs::read(&records).unwrap() == previous);
+            fs::remove_file(&payload).unwrap();
+            fs::copy(&fixture, &payload).unwrap();
+            let retry=session.serve_turn("ORDER-260:{\"launch\":true,\"usage\":{\"input_tokens\":30,\"output_tokens\":5}}",None,None,std::future::pending()).await.unwrap();
+            let args = retry["structured"]["args"].as_array().unwrap();
+            assert!(args.iter().any(|arg| arg == "resume"));
+            assert_eq!(args[args.len() - 2], "fixture-exact-thread");
+            assert_eq!(
+                retry["_meta"][USAGE_MEMBER]["models"]["test-model"]["input"],
+                20
+            );
+        } else {
+            let answer = result.unwrap();
+            assert_eq!(answer["text"], "ran 0.177.4");
+            assert_eq!(
+                answer["_meta"][USAGE_MEMBER]["client"]["version"],
+                "0.177.4"
+            );
+            let lines = fs::read_to_string(&records).unwrap();
+            let attribution: Value = serde_json::from_str(lines.lines().nth(1).unwrap()).unwrap();
+            assert_eq!(attribution["signature"], "scripted");
+            assert_eq!(attribution["version"], "0.177.4");
+            assert_eq!(attribution["index"], 2);
+        }
+        assert_eq!(history.page(0, 20).unwrap()["latest"], 2);
+        assert_eq!(
+            session.new_conversation().await.unwrap()["ended"]["turns"],
+            2
+        );
+    }
+}
+
+#[tokio::test]
+async fn limits_never_launch_a_replacement_after_the_turn() {
+    let root = tempfile::tempdir().unwrap();
+    let launcher = root.path().join("forward");
+    native_fixture(&launcher, FORWARD);
+    for layout in ["direct", "exec", "child"] {
+        let parent = tempfile::tempdir().unwrap();
+        let mut c = worker_config(parent.path(), false);
+        let fixture = c.program.clone();
+        if layout == "direct" {
+            c.program = c.cwd.join("client");
+            fs::copy(&fixture, &c.program).unwrap();
+        } else {
+            let payload = npm_install(&mut c, &launcher, "hoisted");
+            fs::copy(&fixture, &payload).unwrap();
+            if layout == "child" {
+                fs::write(c.cwd.join("wait-for-child"), []).unwrap();
+            }
+        }
+        native_fixture(
+            &c.cwd.join("replacement"),
+            r#"
+#include <stdio.h>
+#include <string.h>
+int main(int argc, char **argv) {
+    fclose(fopen("replacement-started","w"));
+    if(argc == 2 && !strcmp(argv[1],"--version")) {puts("codex-cli 0.178.0");return 0;}
+    char line[8192];
+    while(fgets(line,sizeof(line),stdin)) {
+        if(strstr(line,"initialize")) {
+            fclose(fopen("replacement-input","w"));
+            puts("{\"id\":1,\"result\":{}}"); fflush(stdout);
+        }
+        if(strstr(line,"account/rateLimits/read")) {
+            fclose(fopen("replacement-request","w"));
+            puts("fixture-exact-thread");return 0;
+        }
+    }
+    return 3;
+}
+"#,
+        );
+        fs::write(c.cwd.join("swap-on-quota"), []).unwrap();
+        let mut session = Session::new(c.clone());
+        let error = session
+            .turn("ORDER-260:{\"error\":\"usage limit\"}")
+            .await
+            .unwrap_err();
+        let failure = error.downcast_ref::<FailedTurn>().unwrap().fields();
+        assert_eq!(failure["failedTurn"]["class"], "usage-limit");
+        for marker in [
+            "replacement",
+            "entry-started",
+            "replacement-started",
+            "replacement-input",
+            "replacement-request",
+            "rate-limit-read",
+        ] {
+            assert!(
+                !c.cwd.join(marker).exists(),
+                "{layout}: unexpected {marker}"
+            );
+        }
+        assert!(
+            failure["failedTurn"]["limitNote"]
+                .as_str()
+                .unwrap()
+                .contains("codex.v1 client check")
+        );
+        assert!(failure["failedTurn"]["limit"]["windowMinutes"].is_null());
+        let lines = fs::read_to_string(
+            c.state_dir
+                .unwrap()
+                .join(HOME_NAME)
+                .join("client-versions.jsonl"),
+        )
+        .unwrap();
+        let attribution: Value = serde_json::from_str(&lines).unwrap();
+        assert_eq!(attribution["signature"], "scripted");
+        assert_eq!(attribution["version"], "0.177.3");
+    }
+}
+
+#[tokio::test]
+async fn term_during_preparation_leaves_no_executable_image() {
+    let parent = tempfile::tempdir().unwrap();
+    let c = worker_config(parent.path(), false);
+    fs::write(c.cwd.join("exec-version"), "@silent").unwrap();
+    let mut wrapper = history_wrapper(&c, c.login_directory.as_deref().unwrap()).await;
+    wrapper
+        .begin_request(
+            "tools/call",
+            json!({"name":"turn","arguments":{"message":"never sent"}}),
+        )
+        .await;
+    wait_for(&c.cwd.join("version-invocations")).await;
+    assert_eq!(
+        unsafe { libc::kill(wrapper.child.id().unwrap() as i32, libc::SIGTERM) },
+        0
+    );
+    assert_eq!(wrapper.child.wait().await.unwrap().code(), Some(143));
+    assert!(
+        !entry_names(c.state_dir.as_ref().unwrap())
+            .iter()
+            .any(|name| name.starts_with(".client-"))
+    );
+    assert!(!history_location(&c).exists());
+    assert!(!c.cwd.join("client-started").exists());
+}
+
+// Run the process observer in a separate test process. Forks from other
+// tests in the parent must never count as a client launch.
+fn rerun_isolated(test: &str) -> bool {
+    if cfg!(target_os = "macos") && std::env::var_os("HISTORY_FORK_OBSERVER").is_none() {
+        let root = tempfile::tempdir().unwrap();
+        let status = Command::new(std::env::current_exe().unwrap())
+            .env_clear()
+            .env("HOME", root.path())
+            .env("TMPDIR", root.path())
+            .env("PATH", "/usr/bin:/bin")
+            .env("HISTORY_FORK_OBSERVER", "1")
+            .args(["--exact", test])
+            .status()
+            .unwrap();
+        assert!(status.success());
+        return true;
+    }
+    false
+}
+
+struct ForkObserver {
+    #[cfg(target_os = "macos")]
+    queue: std::os::fd::OwnedFd,
+}
+impl ForkObserver {
+    fn start() -> Self {
+        #[cfg(target_os = "macos")]
+        unsafe {
+            use std::os::fd::{FromRawFd, OwnedFd};
+            let queue = libc::kqueue();
+            assert!(queue >= 0);
+            let event = libc::kevent {
+                ident: std::process::id() as usize,
+                filter: libc::EVFILT_PROC,
+                flags: libc::EV_ADD | libc::EV_CLEAR,
+                fflags: libc::NOTE_FORK,
+                data: 0,
+                udata: std::ptr::null_mut(),
+            };
+            assert_eq!(
+                libc::kevent(queue, &event, 1, std::ptr::null_mut(), 0, std::ptr::null()),
+                0
+            );
+            Self {
+                queue: OwnedFd::from_raw_fd(queue),
+            }
+        }
+        #[cfg(not(target_os = "macos"))]
+        Self {}
+    }
+
+    fn assert_fork(self, _expected: bool) {
+        #[cfg(target_os = "macos")]
+        unsafe {
+            use std::os::fd::AsRawFd;
+            let mut event = std::mem::MaybeUninit::uninit();
+            let timeout = libc::timespec {
+                tv_sec: 0,
+                tv_nsec: 0,
+            };
+            let count = libc::kevent(
+                self.queue.as_raw_fd(),
+                std::ptr::null(),
+                0,
+                event.as_mut_ptr(),
+                1,
+                &timeout,
+            );
+            assert_eq!(count, i32::from(_expected));
+        }
+    }
+}
+
+#[tokio::test]
+async fn final_history_rename_precedes_process_creation() {
+    if rerun_isolated("final_history_rename_precedes_process_creation") {
+        return;
+    }
+    for success in [false, true] {
+        let parent = tempfile::tempdir().unwrap();
+        let c = worker_config(parent.path(), false);
+        let mut session = Session::new(c.clone());
+        session.enable_history();
+        let file = history_location(&c);
+        let mut observer = None;
+        let stage = std::future::poll_fn(|_| {
+            if observer.is_none() {
+                assert!(file.with_file_name(".history.jsonl.tmp").exists());
+                if !success {
+                    fs::create_dir(&file).unwrap();
+                }
+                observer = Some(ForkObserver::start());
+            }
+            std::task::Poll::Pending
+        });
+        let result = session.serve_turn("ORDER-260:{}", None, None, stage).await;
+        observer.unwrap().assert_fork(success);
+        assert_eq!(c.cwd.join("client-started").exists(), success);
+        assert!(!file.with_file_name(".history.jsonl.tmp").exists());
+        if success {
+            result.unwrap();
+        } else {
+            assert!(
+                result
+                    .unwrap_err()
+                    .to_string()
+                    .contains("no client started")
+            );
+            assert!(file.is_dir());
+        }
+    }
+}
+
+#[cfg(target_os = "macos")]
+#[tokio::test]
+async fn packaged_worker_rejects_an_adhoc_client_before_input() {
+    let parent = tempfile::tempdir().unwrap();
+    let c = worker_config(parent.path(), false);
+    let mut wrapper = LoginTestWrapper::start_with_binary(
+        &c,
+        ["--shared-login", "--history"],
+        c.login_directory.as_deref(),
+        Some(&c.program),
+        env!("CARGO_BIN_EXE_agent-codex"),
+    )
+    .await;
+    let refused = wrapper.turn("ORDER-260:{}").await;
+    assert_eq!(refused["isError"], true);
+    let message = refused["content"][0]["text"].as_str().unwrap();
+    assert!(message.contains("cannot validate the installed Codex payload's provenance"));
+    assert!(message.contains(RULE));
+    assert!(!c.cwd.join("client-started").exists());
+    assert!(!c.cwd.join("version-invocations").exists());
+    assert!(!history_location(&c).exists());
+    assert!(
+        !c.state_dir
+            .as_ref()
+            .unwrap()
+            .join(HOME_NAME)
+            .join("client-versions.jsonl")
+            .exists()
+    );
+    wrapper.close().await;
 }

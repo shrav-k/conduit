@@ -437,3 +437,54 @@ fn trust_domain_is_validated_before_allocation_and_never_changes() {
         "tenant_1.example-domain"
     ));
 }
+
+#[test]
+fn condition_contract_and_first_start_observations_agree() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
+    let spec = Specification::read(&root.join("spec")).unwrap();
+    let schema = spec.contract_validator("condition.v1").unwrap();
+    let condition = json!({"type":"running","reason":"run-running","status":"true","message":"The run is running.","source":"urn:test","lastTransitionTime":"2026-12-01T12:00:00Z"});
+    assert!(schema.is_valid(&condition));
+    for (field, value) in [
+        ("status", json!("True")),
+        ("status", json!(false)),
+        ("reason", json!("BadReason")),
+        ("type", json!("Running")),
+    ] {
+        let mut bad = condition.clone();
+        bad[field] = value;
+        assert!(!schema.is_valid(&bad));
+    }
+    let mut missing = condition;
+    missing.as_object_mut().unwrap().remove("source");
+    assert!(!schema.is_valid(&missing));
+    let (c, input) = fixture();
+    let t = step(
+        &State::default(),
+        serde_json::from_value(input.clone()).unwrap(),
+        &c,
+    )
+    .unwrap();
+    let machine = t
+        .state
+        .objects
+        .iter()
+        .find(|o| o["kind"] == "Machine" && o["first_start"] == true)
+        .unwrap();
+    let mut marked = t
+        .records
+        .iter()
+        .filter(|r| r["data"].get("check").is_some());
+    let check = &marked.next().unwrap()["data"];
+    assert!(marked.next().is_none());
+    assert_eq!(check["check"], "first-start");
+    assert_eq!(check["target"], machine["id"]);
+    assert_eq!(t.state.allocated_ids.len(), 27);
+    let mut old = serde_json::to_value(t.state).unwrap();
+    old["objects"][0]["status"]["conditions"] = json!([{"type":"Running","reason":"RunStopped","status":"False"},{"type":"SignInUndone","reason":"SignOutFailed","status":"False"}]);
+    let loaded: State = serde_json::from_value(old).unwrap();
+    assert_eq!(
+        loaded.objects[0]["status"]["conditions"],
+        json!([{"type":"running","reason":"run-stopped","status":"false"},{"type":"sign-in-undone","reason":"sign-out-failed","status":"false"}])
+    );
+}

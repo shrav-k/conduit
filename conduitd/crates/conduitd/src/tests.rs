@@ -3614,3 +3614,511 @@ fn epoch_fences_both_kinds_and_is_durable_without_renewal_commits() {
     drop(runner);
     assert!(crate::runner::Runner::for_test(&shell, "no-guard".into()).is_err());
 }
+
+#[test]
+fn machine_reports_survive_reopen_without_upgrading_old_stores_or_grants() {
+    use conduit_controller::{Evidence, machines};
+    let temp = temporary();
+    let path = temp.path();
+    let shell = open(path);
+    let labels = json!({"kubernetes.io/hostname":"work.example","kubernetes.io/os":"darwin","kubernetes.io/arch":"arm64","example.org/extra":"kept"});
+    shell.submit(json!({"kind":"first-start","machine":{"hostname":"work.example","labels":labels,"state":"reachable"}}),&MissingExecutor).unwrap();
+    let local = actor(&shell, "local");
+    let root = actor(&shell, "root");
+    let invoke = |tool: &str, args: Value| json!({"kind":"invoke","request":{"identity":{"kind":"object","id":root},"tool":tool,"arguments":args}});
+    let result=shell.submit(invoke("management.register.v1",json!({"documents":[{"apiVersion":"github.com/shrav-k/conduit/v0","kind":"Machine","metadata":{"name":"other"},"from":format!("{}#computer",shell.context.core_package),"platform":"linux/arm64"}]})),&MissingExecutor).unwrap();
+    assert_eq!(result["isError"], false);
+    let other = actor(&shell, "other");
+    let marker = crate::store_checks::marker(path);
+    // Recreate a pre-report document at the current version with the old first-start status.
+    let original = {
+        let w = shell.writer.lock().unwrap();
+        let mut stored = w.store.read().unwrap();
+        let state = &mut stored.state;
+        state.machine_reports.clear();
+        state.objects.iter_mut().find(|o| o["id"] == local).unwrap()["status"] =
+            json!({"hostname":"work.example","labels":labels});
+        for r in &mut state.records {
+            r["data"].as_object_mut().unwrap().remove("check");
+        }
+        w.store.write(&stored).unwrap();
+        stored.state
+    };
+    drop(shell);
+    assert!(
+        crate::store_checks::committed_document(path)
+            .get("machine_reports")
+            .is_none()
+    );
+    let before = crate::store_checks::last_commit(path);
+    let shell = open(path);
+    assert_eq!(*shell.state().unwrap(), original);
+    assert_eq!(crate::store_checks::last_commit(path), before);
+    assert_eq!(crate::store_checks::marker(path), marker);
+    let view = shell
+        .submit(
+            invoke(
+                "management.inspect.v1",
+                json!({"object":{"kind":"Machine","name":"local"}}),
+            ),
+            &MissingExecutor,
+        )
+        .unwrap();
+    assert_eq!(
+        view["structuredContent"]["status"]["facts"]["hostname"],
+        "work.example"
+    );
+    assert!(view["structuredContent"]["status"].get("labels").is_none());
+    let status = &view["structuredContent"]["status"];
+    let facts = &status["facts"];
+    assert_eq!(
+        facts,
+        &json!({"hostname":"work.example","os":"darwin","arch":"arm64"})
+    );
+    let original_time = &original
+        .records
+        .iter()
+        .find(|r| r["data"]["target"] == local && r["data"]["cause"] == "first-start")
+        .unwrap()["time"];
+    for key in ["hostname", "os", "arch"] {
+        let condition = status["conditions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|c| c["type"] == format!("machine-{key}"))
+            .unwrap();
+        assert_eq!(condition["source"], "urn:conduit:first-start");
+        assert_eq!(&condition["lastHeartbeatTime"], original_time);
+    }
+    let purge = shell
+        .submit(
+            invoke(
+                "management.purge.v1",
+                json!({"before":"9999-01-01T00:00:00Z"}),
+            ),
+            &MissingExecutor,
+        )
+        .unwrap();
+    assert_eq!(purge["isError"], false);
+    assert!(
+        !shell
+            .state()
+            .unwrap()
+            .records
+            .iter()
+            .any(|r| r["data"]["cause"] == "first-start")
+    );
+    drop(shell);
+    let shell = open(path);
+    let again = shell
+        .submit(
+            invoke(
+                "management.inspect.v1",
+                json!({"object":{"kind":"Machine","name":"local"}}),
+            ),
+            &MissingExecutor,
+        )
+        .unwrap();
+    let after = &again["structuredContent"]["status"];
+    assert_eq!(&after["facts"], facts);
+    assert_eq!(after["conditions"], status["conditions"]);
+    let saved = crate::store_checks::committed_document(path);
+    assert_eq!(
+        saved["machine_reports"][&local]["legacy"],
+        json!({"hostname":"work.example","labels":labels})
+    );
+    let ev = Evidence {
+        time: "2026-12-01T12:00:00Z".into(),
+        ids: vec!["00000000-0000-4000-b13b-000000000177".into()],
+        revisions: vec![],
+        suffixes: vec![],
+    };
+    let ticket = {
+        let w = shell.writer.lock().unwrap();
+        let mut stored = w.store.read().unwrap();
+        let issued = machines::request_machine_observation(&stored.state, &other, &ev);
+        assert_eq!(issued.reply["provider"], local);
+        stored.state = issued.state;
+        w.store.write(&stored).unwrap();
+        serde_json::from_value(issued.reply["observation"].clone()).unwrap()
+    };
+    drop(shell);
+    let shell = open(path);
+    let accepted = {
+        let w = shell.writer.lock().unwrap();
+        let mut stored = w.store.read().unwrap();
+        let facts = [machines::Fact {
+            name: "runtimeIdentity".into(),
+            observed_at: ev.time.clone(),
+            value: json!("withheld-runtime"),
+        }];
+        let t =
+            machines::machine_report(&stored.state, &ticket, &local, &facts, &ev, &shell.context);
+        assert_eq!(t.reply["accepted"], true);
+        let previous = stored.state;
+        stored.state = t.state;
+        *w.store.fault.borrow_mut() = Some(store::WriteFault::Write);
+        assert!(w.store.write(&stored).is_err());
+        assert_eq!(w.store.read().unwrap().state, previous);
+        w.store.write(&stored).unwrap();
+        stored.state
+    };
+    drop(shell);
+    let shell = open(path);
+    let state = shell.state().unwrap();
+    assert_eq!(*state, accepted);
+    assert_eq!(state.objects, original.objects);
+    assert_eq!(crate::store_checks::marker(path), marker);
+    let replay = machines::machine_report(&state, &ticket, &local, &[], &ev, &shell.context);
+    assert_eq!(replay.reply["accepted"], false);
+    assert_eq!(replay.state, *state);
+    let result = shell
+        .submit(
+            invoke(
+                "management.inspect.v1",
+                json!({"object":{"kind":"Machine","name":"other"}}),
+            ),
+            &MissingExecutor,
+        )
+        .unwrap();
+    assert_eq!(result["structuredContent"]["status"]["available"], false);
+    assert!(!result.to_string().contains("withheld-runtime"));
+    let records = shell
+        .submit(json!({"kind":"export-records"}), &MissingExecutor)
+        .unwrap();
+    assert!(!records.to_string().contains("withheld-runtime"));
+}
+
+mod machine_history {
+    use super::*;
+    use conduit_controller::{Evidence, machines};
+
+    const REGISTERED: &str = "2026-11-21T12:00:00Z";
+
+    fn at(n: u8) -> String {
+        format!("2026-12-01T12:00:{n:02}Z")
+    }
+
+    fn call(shell: &Shell, time: &str, tool: &str, arguments: Value) -> Value {
+        shell
+            .evidence
+            .lock()
+            .unwrap()
+            .push_back(evidence("invoke", time, 64).unwrap());
+        let reply = shell.submit(json!({"kind":"invoke","request":{
+            "identity":{"kind":"object","id":actor(shell,"root")},"tool":tool,"arguments":arguments
+        }}),&MissingExecutor).unwrap();
+        assert_eq!(
+            reply["isError"], false,
+            "{}",
+            reply["structuredContent"]["diagnostics"]
+        );
+        reply["structuredContent"].clone()
+    }
+
+    fn register(shell: &Shell, time: &str) -> String {
+        call(
+            shell,
+            time,
+            "management.register.v1",
+            json!({"documents":[{
+                "apiVersion":"github.com/shrav-k/conduit/v0","kind":"Machine",
+                "metadata":{"name":"other"},"from":format!("{}#computer",shell.context.core_package),
+                "platform":"linux/arm64"
+            }]}),
+        );
+        actor(shell, "other")
+    }
+
+    fn start(path: &Path) -> Shell {
+        let shell = open(path);
+        shell
+            .evidence
+            .lock()
+            .unwrap()
+            .push_back(evidence("first-start", REGISTERED, 27).unwrap());
+        shell.submit(json!({"kind":"first-start","machine":{
+            "hostname":"work.example","state":"reachable","labels":{
+                "kubernetes.io/hostname":"work.example","kubernetes.io/os":"darwin","kubernetes.io/arch":"arm64"
+            }
+        }}),&MissingExecutor).unwrap();
+        register(&shell, REGISTERED);
+        shell
+    }
+
+    #[test]
+    fn repeated_start_refreshes_only_controller_observations_across_reopen() {
+        let temp = temporary();
+        let start_with = |shell: &Shell, n: u8, host: &str, os: &str, version: Option<&str>| {
+            let mut machine = json!({"hostname":host,"state":"reachable","labels":{
+                "kubernetes.io/hostname":host,"kubernetes.io/os":os,"kubernetes.io/arch":"arm64",
+                "example.org/extra":host
+            }});
+            if let Some(version) = version {
+                machine["conduitdVersion"] = json!(version);
+            }
+            let input = if n == 1 {
+                evidence("first-start", &at(n), 27).unwrap()
+            } else {
+                json!({"time":at(n),"ids":[]})
+            };
+            shell.evidence.lock().unwrap().push_back(input);
+            let reply = shell
+                .submit(
+                    json!({"kind":"first-start","machine":machine}),
+                    &MissingExecutor,
+                )
+                .unwrap();
+            assert_eq!(reply, json!({"started":n == 1}));
+        };
+        let shell = open(temp.path());
+        start_with(&shell, 1, "old.example", "darwin", Some("0.1.0"));
+        let id = actor(&shell, "local");
+        let before = shell.state().unwrap();
+        let marker = crate::store_checks::marker(temp.path());
+        drop(shell);
+
+        let shell = open(temp.path());
+        start_with(&shell, 2, "new.example", "linux", Some("0.2.0"));
+        drop(shell);
+        let shell = open(temp.path());
+        let mut after = (*shell.state().unwrap()).clone();
+        let report = serde_json::to_value(&after.machine_reports[&id]).unwrap();
+        let original = serde_json::to_value(&before.machine_reports[&id]).unwrap();
+        assert_eq!(report["legacy"], original["legacy"]);
+        assert_eq!(
+            report["legacy"]["labels"]["example.org/extra"],
+            "old.example"
+        );
+        after
+            .machine_reports
+            .insert(id.clone(), before.machine_reports[&id].clone());
+        assert_eq!(&after, before.as_ref());
+        assert_eq!(crate::store_checks::marker(temp.path()), marker);
+        let inspect = |shell: &Shell, n| {
+            call(
+                shell,
+                &at(n),
+                "management.inspect.v1",
+                json!({"object":{"kind":"Machine","name":"local"}}),
+            )["status"]
+                .clone()
+        };
+        let status = inspect(&shell, 3);
+        assert_eq!(status["facts"]["conduitdVersion"], "0.2.0");
+        assert_eq!(status["facts"]["hostname"], "new.example");
+        assert_eq!(status["facts"]["os"], "linux");
+        assert_eq!(status["available"], false);
+        let conditions = status["conditions"].as_array().unwrap();
+        let version = conditions
+            .iter()
+            .find(|v| v["type"] == "machine-conduitd-version")
+            .unwrap();
+        assert_eq!(version["lastHeartbeatTime"], at(2));
+        assert_eq!(version["lastTransitionTime"], at(1));
+        assert_eq!(version["source"], "urn:conduit:first-start");
+        let mismatch = conditions
+            .iter()
+            .find(|v| v["type"] == "machine-platform-mismatch")
+            .unwrap();
+        assert_eq!(
+            mismatch["message"],
+            "The provider reports linux/arm64 but the Machine declares darwin/arm64."
+        );
+        assert_eq!(mismatch["lastTransitionTime"], at(2));
+
+        start_with(&shell, 4, "new.example", "darwin", None);
+        drop(shell);
+        let shell = open(temp.path());
+        let recovered = inspect(&shell, 5);
+        assert_eq!(recovered["available"], true);
+        assert!(recovered["facts"].get("conduitdVersion").is_none());
+        let conditions = recovered["conditions"].as_array().unwrap();
+        assert!(
+            !conditions
+                .iter()
+                .any(|v| v["type"] == "machine-platform-mismatch")
+        );
+        let version = conditions
+            .iter()
+            .find(|v| v["type"] == "machine-conduitd-version")
+            .unwrap();
+        assert_eq!(version["status"], "unknown");
+        assert_eq!(version["lastHeartbeatTime"], at(2));
+        assert_eq!(version["lastTransitionTime"], at(4));
+        assert_eq!(actor(&shell, "local"), id);
+    }
+
+    fn reachability(shell: &Shell, n: u8) -> Value {
+        let view = call(
+            shell,
+            &at(n),
+            "management.inspect.v1",
+            json!({"object":{"kind":"Machine","name":"other"}}),
+        );
+        assert!(!view.to_string().contains("never-public.example"));
+        view["status"]["conditions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|c| c["type"] == "machine-reachable")
+            .unwrap()
+            .clone()
+    }
+
+    fn clock(n: u8) -> Evidence {
+        Evidence {
+            time: at(n),
+            ids: vec![Uuid::new_v4().to_string()],
+            revisions: vec![],
+            suffixes: vec![],
+        }
+    }
+
+    fn issue(shell: &Shell, n: u8) -> machines::Ticket {
+        let id = actor(shell, "other");
+        let w = shell.writer.lock().unwrap();
+        let mut stored = w.store.read().unwrap();
+        let t = machines::request_machine_observation(&stored.state, &id, &clock(n));
+        stored.state = t.state;
+        w.store.write(&stored).unwrap();
+        serde_json::from_value(t.reply["observation"].clone()).unwrap()
+    }
+
+    fn supply(shell: &Shell, n: u8, name: &str, value: Value) {
+        let ticket = issue(shell, n);
+        let provider = actor(shell, "local");
+        let w = shell.writer.lock().unwrap();
+        let mut stored = w.store.read().unwrap();
+        let facts = [machines::Fact {
+            name: name.into(),
+            value,
+            observed_at: at(n),
+        }];
+        let t = machines::machine_report(
+            &stored.state,
+            &ticket,
+            &provider,
+            &facts,
+            &clock(n + 1),
+            &shell.context,
+        );
+        assert_eq!(t.reply, json!({"accepted":true}));
+        stored.state = t.state;
+        w.store.write(&stored).unwrap();
+    }
+
+    fn check_unknown(shell: &Shell, n: u8) {
+        let c = reachability(shell, n);
+        assert_eq!(c["status"], "unknown");
+        assert!(c.get("lastHeartbeatTime").is_none());
+        assert_eq!(c["lastTransitionTime"], REGISTERED);
+    }
+
+    #[test]
+    fn partial_first_report_preserves_unknown_until_reachability_changes() {
+        let temp = temporary();
+        let shell = start(temp.path());
+        check_unknown(&shell, 3);
+        supply(&shell, 6, "hostname", json!("never-public.example"));
+        check_unknown(&shell, 8);
+        drop(shell);
+        let shell = open(temp.path());
+        check_unknown(&shell, 9);
+        for (n, value, transition) in [(10, false, 10), (13, false, 10), (16, true, 16)] {
+            supply(&shell, n, "reachable", json!(value));
+            let c = reachability(&shell, n + 2);
+            assert_eq!(c["status"], value.to_string());
+            assert_eq!(c["lastTransitionTime"], at(transition));
+            assert_eq!(c["lastHeartbeatTime"], at(n));
+        }
+        supply(&shell, 19, "hostname", json!("never-public.example"));
+        supply(&shell, 21, "hostname", json!("never-public.example"));
+        drop(shell);
+        let shell = open(temp.path());
+        let c = reachability(&shell, 23);
+        assert_eq!(c["status"], "unknown");
+        assert_eq!(c["lastTransitionTime"], at(20));
+        assert_eq!(c["lastHeartbeatTime"], at(16));
+    }
+
+    #[test]
+    fn purge_without_report_preserves_unknown_across_reads_and_reopen() {
+        let temp = temporary();
+        let shell = start(temp.path());
+        check_unknown(&shell, 3);
+        call(
+            &shell,
+            &at(10),
+            "management.purge.v1",
+            json!({"before":"2026-11-30T12:00:00Z"}),
+        );
+        assert!(
+            !shell
+                .state()
+                .unwrap()
+                .records
+                .iter()
+                .any(|r| r["time"] == REGISTERED)
+        );
+        check_unknown(&shell, 11);
+        check_unknown(&shell, 12);
+        drop(shell);
+        let shell = open(temp.path());
+        check_unknown(&shell, 13);
+        supply(&shell, 14, "reachable", json!(true));
+        let c = reachability(&shell, 16);
+        assert_eq!(c["status"], "true");
+        assert_eq!(c["lastTransitionTime"], at(14));
+        assert_eq!(c["lastHeartbeatTime"], at(14));
+    }
+
+    #[test]
+    fn final_removal_forgets_the_report_but_never_reuses_its_ids() {
+        let temp = temporary();
+        let shell = start(temp.path());
+        supply(&shell, 6, "hostname", json!("never-public.example"));
+        let ticket = issue(&shell, 8);
+        let old = &ticket.machine;
+        let ledger = shell.state().unwrap().allocated_ids.clone();
+        assert!(ledger.contains(old) && ledger.contains(&ticket.id));
+        call(
+            &shell,
+            &at(9),
+            "management.retire.v1",
+            json!({"object":{"kind":"Machine","name":"other"}}),
+        );
+        drop(shell);
+        let shell = open(temp.path());
+        let state = shell.state().unwrap();
+        assert!(state.objects.iter().all(|o| o["id"] != *old));
+        assert!(!state.machine_reports.contains_key(old));
+        assert!(ledger.is_subset(&state.allocated_ids));
+        assert!(
+            state
+                .records
+                .iter()
+                .any(|r| r["data"]["action"] == "removed" && r["data"]["target"] == *old)
+        );
+        let stone = state
+            .tombstones
+            .values()
+            .find(|s| s["object"]["id"] == *old)
+            .unwrap();
+        call(&shell, &at(10), "access.lift.v1", json!({"id":stone["id"]}));
+        let new = register(&shell, &at(11));
+        assert_ne!(&new, old);
+        let state = shell.state().unwrap();
+        let late = machines::machine_report(
+            &state,
+            &ticket,
+            &actor(&shell, "local"),
+            &[],
+            &clock(12),
+            &shell.context,
+        );
+        assert_eq!(late.reply["diagnostics"][0]["ruleId"], "MCH-021");
+        assert_eq!(late.state, *state);
+        assert_eq!(reachability(&shell, 13)["lastTransitionTime"], at(11));
+    }
+}

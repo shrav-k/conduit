@@ -1,0 +1,3 @@
+- Added: Machine reports, effective availability, host restrictions and observed sharing in list and inspect (D-16, D-19, D-20).
+- Added: the conformance runner checks a repeated Machine list against its retained result, even after removal (OPS-009, D-58).
+- Changed: starting the controller again refreshes its Machine's observed facts and checks the stored platform without changing admission or grants (D-16, D-33).

@@ -131,7 +131,7 @@ pub(crate) fn hold_work(
         } else {
             "Under LGN-005, "
         };
-        causes.push(format!("{prefix}SignInUndone is False for the Agent's login Resource {resource_label}, so the request was not dispatched. Send it again once an account check within sign-in.v1 or setup finds the expected account or none."));
+        causes.push(format!("{prefix}sign-in-undone is false for the Agent's login Resource {resource_label}, so the request was not dispatched. Send it again once an account check within sign-in.v1 or setup finds the expected account or none."));
     }
     if held || undone {
         actions.extend(

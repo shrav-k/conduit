@@ -6,9 +6,14 @@
       "reason": "A provider's maximum lifetime and the end cause `expired` are unbuilt; the docker provider's lifetime default builds them, and its case comes with it."
     },
     {
+      "id": "MCH-021",
+      "kind": "ahead-of-build",
+      "reason": "machines-reported-facts checks consumption of a supplied report and the mismatch flag. V-22 owes the real provider report and verification of both platforms on the authorized surface once disclosure is settled."
+    },
+    {
       "id": "MCH-027",
       "kind": "unbuilt",
-      "reason": "Neighbors and socket holders are unbuilt; no case input supplies a provider's report of what else reaches a runtime until the docker provider lists them, and its case comes with it."
+      "reason": "machines-reported-facts checks withholding of supplied neighbors and socket holders. V-22 owes proof that the real provider discovers the runtime and enumerates its neighbors and socket holders."
     }
   ]
 }

@@ -34,7 +34,7 @@ fn undone_condition(object: &Value) -> Option<usize> {
     object["status"]["conditions"]
         .as_array()?
         .iter()
-        .position(|condition| condition["type"] == "SignInUndone")
+        .position(|condition| condition["type"] == "sign-in-undone")
 }
 
 pub(crate) fn request_is_held_for_sign_in_undone(state: &State, target: &Value) -> bool {
@@ -42,7 +42,7 @@ pub(crate) fn request_is_held_for_sign_in_undone(state: &State, target: &Value) 
         matches!(object["kind"].as_str(), Some("Resource" | "Agent"))
             && object.get("spec").is_none()
             && undone_condition(object)
-                .is_some_and(|i| object["status"]["conditions"][i]["status"] == "False")
+                .is_some_and(|i| object["status"]["conditions"][i]["status"] == "false")
     })
 }
 
@@ -61,9 +61,9 @@ pub(crate) fn set_sign_in_undone_false(
         "setup's account check"
     };
     let condition = json!({
-        "type":"SignInUndone",
-        "status":"False",
-        "reason":if outcome == "failed" {"SignOutFailed"} else {"SignOutUnknown"},
+        "type":"sign-in-undone",
+        "status":"false",
+        "reason":if outcome == "failed" {"sign-out-failed"} else {"sign-out-unknown"},
         "message":format!(
             "The sign-out hook ended {outcome} after {check} found an account other than the expected one, so that account may still be signed in. {SIGN_IN_UNDONE_HOLD}"
         ),
@@ -78,11 +78,11 @@ pub(crate) fn clear_sign_in_undone(object: &mut Value, time: &str, within: &str)
         return false;
     };
     let old = &object["status"]["conditions"][i];
-    if old["status"] != "False" {
+    if old["status"] != "false" {
         return false;
     }
     let condition = json!({
-        "type":"SignInUndone","status":"True","reason":"AccountChecked",
+        "type":"sign-in-undone","status":"true","reason":"account-checked",
         "message":format!("An account check within {within} found the expected account or none."),
         "lastTransitionTime":time,"source":old["source"]
     });
@@ -446,9 +446,9 @@ fn poll_answered(
                 let check = part["id"].as_str().ok_or("account check has no ID")?;
                 let time = &a.evidence.time;
                 let condition = json!({
-                    "type":"SignInUndone",
-                    "status":"False",
-                    "reason":"CheckAfterWait",
+                    "type":"sign-in-undone",
+                    "status":"false",
+                    "reason":"check-after-wait",
                     "message":format!(
                         "An account check of sign-in.v1 reported another account after the sign-in's wait had ended, so no sign-out ran. {SIGN_IN_UNDONE_HOLD}"
                     ),
@@ -602,7 +602,7 @@ fn undo_part_answered(
         )
     } else {
         format!(
-            "While sign-in.v1 polled, the account check found the account {account}, which is neither the expected account {expected} nor the account its first check found, and the sign-out-hook.v1 part that was to sign it out ended {outcome}, so that account may still be signed in: SignInUndone is False, and requests to the object other than the parts of sign-in.v1, of a setup and of its retirement report unavailable until an account check finds the expected account or none."
+            "While sign-in.v1 polled, the account check found the account {account}, which is neither the expected account {expected} nor the account its first check found, and the sign-out-hook.v1 part that was to sign it out ended {outcome}, so that account may still be signed in: sign-in-undone is false, and requests to the object other than the parts of sign-in.v1, of a setup and of its retirement report unavailable until an account check finds the expected account or none."
         )
     };
     end_sign_in(t, a, c, i, "failed", "LGN-005", &cause)
@@ -2789,8 +2789,8 @@ mod tests {
             }
             if inflight == Some("u1") {
                 let condition = &t.state.objects[1]["status"]["conditions"][0];
-                assert_eq!(condition["status"], "False");
-                assert_eq!(condition["reason"], "SignOutUnknown");
+                assert_eq!(condition["status"], "false");
+                assert_eq!(condition["reason"], "sign-out-unknown");
                 let facts = &t.state.pending_actions["action"]["action"]["evidence"];
                 assert_eq!(facts[0]["value"], "g1");
                 assert_eq!(facts[1]["value"], "sign-out-unknown");
@@ -2844,8 +2844,8 @@ mod tests {
             assert_eq!(t.state.invocations[0]["sign_in"]["phase"], phase);
             if id == "u1" {
                 let condition = &t.state.objects[1]["status"]["conditions"][0];
-                assert_eq!(condition["status"], "False");
-                assert_eq!(condition["reason"], "SignOutUnknown");
+                assert_eq!(condition["status"], "false");
+                assert_eq!(condition["reason"], "sign-out-unknown");
             }
         }
     }
@@ -2914,8 +2914,8 @@ mod tests {
             assert_eq!(ended_part["outcome"], "unavailable");
             if id == "u1" {
                 let condition = &t.state.objects[1]["status"]["conditions"][0];
-                assert_eq!(condition["status"], "False");
-                assert_eq!(condition["reason"], "SignOutUnknown");
+                assert_eq!(condition["status"], "false");
+                assert_eq!(condition["reason"], "sign-out-unknown");
             }
         }
     }
@@ -3443,7 +3443,7 @@ mod tests {
     #[test]
     fn sign_in_undone_while_polling() {
         let time = "2026-11-12T12:00:00Z";
-        let running = json!({"type":"Running","status":"True"});
+        let running = json!({"type":"running","status":"true"});
         let mut state = State {
             objects: vec![
                 json!({"kind":"Agent","id":"s1","status":{"conditions":[running]}}),
@@ -3455,7 +3455,7 @@ mod tests {
         assert_eq!(
             state.objects[0]["status"]["conditions"],
             json!([running, {
-                "type":"SignInUndone","status":"False","reason":"SignOutFailed",
+                "type":"sign-in-undone","status":"false","reason":"sign-out-failed",
                 "message":"The sign-out hook ended failed after sign-in.v1's account check, while polling, found an account other than the expected one, so that account may still be signed in. Requests to the object other than the parts of sign-in.v1, of a setup and of its retirement report unavailable under LGN-005 until an account check finds the expected account or none.",
                 "lastTransitionTime":time,"source":"urn:uuid:h1"
             }])
@@ -3469,7 +3469,7 @@ mod tests {
         );
         set_sign_in_undone_false(&mut state.objects[1], "unknown", &json!("h2"), time, false);
         let condition = &state.objects[1]["status"]["conditions"][0];
-        assert_eq!(condition["reason"], "SignOutUnknown");
+        assert_eq!(condition["reason"], "sign-out-unknown");
         assert_eq!(
             condition["message"],
             "The sign-out hook ended unknown after setup's account check found an account other than the expected one, so that account may still be signed in. Requests to the object other than the parts of sign-in.v1, of a setup and of its retirement report unavailable under LGN-005 until an account check finds the expected account or none."
@@ -3955,10 +3955,10 @@ mod tests {
         assert!(late.external_intents.is_empty());
         assert_eq!(late.state.pending_actions, t.state.pending_actions);
         assert_eq!(late.state.sign_in_holds, t.state.sign_in_holds);
-        let condition = undone_condition(&late.state.objects[1]).expect("missing SignInUndone");
+        let condition = undone_condition(&late.state.objects[1]).expect("missing sign-in-undone");
         let condition = &late.state.objects[1]["status"]["conditions"][condition];
-        assert_eq!(condition["status"], "False");
-        assert_eq!(condition["reason"], "CheckAfterWait");
+        assert_eq!(condition["status"], "false");
+        assert_eq!(condition["reason"], "check-after-wait");
 
         let mut evidence = unused_evidence(&late);
         evidence.time = "2026-11-09T13:10:01Z".into();
@@ -3977,7 +3977,7 @@ mod tests {
         let diagnostic = &held.reply["structuredContent"]["diagnostics"][0];
         assert_eq!(diagnostic["ruleId"], "LGN-005");
         let text = diagnostic["message"]["text"].as_str().unwrap();
-        assert!(text.contains("SignInUndone is False"));
+        assert!(text.contains("sign-in-undone is false"));
         assert!(!text.contains("sign-out"));
         assert!(held.external_intents.is_empty());
     }
@@ -3987,7 +3987,7 @@ mod tests {
         let time = "2026-11-12T12:00:00Z";
         let later = "2026-11-12T12:00:01Z";
         let checked = "2026-11-12T12:00:02Z";
-        let running = json!({"type":"Running","status":"True"});
+        let running = json!({"type":"running","status":"true"});
         let mut state = State {
             objects: vec![
                 json!({"kind":"Agent","id":"s1","status":{"conditions":[running]}}),
@@ -4001,7 +4001,7 @@ mod tests {
         assert_eq!(
             state.objects[0]["status"]["conditions"],
             json!([running,{
-                "type":"SignInUndone","status":"False","reason":"SignOutFailed",
+                "type":"sign-in-undone","status":"false","reason":"sign-out-failed",
                 "message":"The sign-out hook ended failed after setup's account check found an account other than the expected one, so that account may still be signed in. Requests to the object other than the parts of sign-in.v1, of a setup and of its retirement report unavailable under LGN-005 until an account check finds the expected account or none.",
                 "lastTransitionTime":time,"source":"urn:uuid:h1"
             }])
@@ -4010,7 +4010,7 @@ mod tests {
         assert_eq!([held(&state, "s1"), held(&state, "s2")], [true, false]);
         set_sign_in_undone_false(&mut state.objects[0], "unknown", &json!("h2"), later, false);
         let unknown = state.objects[0]["status"]["conditions"][1].clone();
-        assert_eq!(unknown["reason"], "SignOutUnknown");
+        assert_eq!(unknown["reason"], "sign-out-unknown");
         assert_eq!(unknown["source"], "urn:uuid:h2");
         assert_eq!(unknown["lastTransitionTime"], time);
         assert_eq!(state.objects[0].get("past_conditions"), None);
@@ -4027,7 +4027,7 @@ mod tests {
         );
         assert_eq!(
             state.objects[0]["status"]["conditions"][1],
-            json!({"type":"SignInUndone","status":"True","reason":"AccountChecked",
+            json!({"type":"sign-in-undone","status":"true","reason":"account-checked",
                 "message":"An account check within setup found the expected account or none.",
                 "lastTransitionTime":checked,"source":"urn:uuid:h2"})
         );

@@ -6,7 +6,6 @@ use crate::{
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
-use std::collections::BTreeSet;
 
 #[derive(Clone, Debug, Deserialize)]
 #[serde(tag = "kind", rename_all = "kebab-case", deny_unknown_fields)]
@@ -90,25 +89,7 @@ fn named<'a>(s: &'a State, route: &Value, c: &Context) -> Option<&'a Value> {
     }
 }
 pub(crate) fn machine_unready(state: &State, object: &Value) -> Option<String> {
-    let mut machine = access::object(state, object.get("machine")?)?;
-    let placed = machine["name"].as_str().unwrap_or("unknown");
-    let mut seen = BTreeSet::new();
-    loop {
-        if !seen.insert(machine["id"].to_string()) {
-            return Some(format!("Machine {placed} has a host cycle"));
-        }
-        if machine["state"] != "ready" {
-            return Some(if machine["name"] == placed {
-                format!("Machine {placed} is not yet admitted")
-            } else {
-                format!(
-                    "Machine {placed} has host {} which is not ready",
-                    machine["name"]
-                )
-            });
-        }
-        machine = access::object(state, machine.get("host")?)?;
-    }
+    crate::machines::unready(state, object)
 }
 
 pub(crate) fn preflight(
@@ -501,7 +482,7 @@ fn settle(t: &mut Transition, a: &mut Allocation<'_>, c: &Context, i: usize) -> 
             &v,
             outcome,
             "LGN-005",
-            &format!("The sign-out hook ended {sign_out} after the account check found an account other than the expected one, so SignInUndone is False and requests to the object other than the parts of sign-in.v1, of a setup and of its retirement report unavailable until an account check finds the expected account or none."),
+            &format!("The sign-out hook ended {sign_out} after the account check found an account other than the expected one, so sign-in-undone is false and requests to the object other than the parts of sign-in.v1, of a setup and of its retirement report unavailable until an account check finds the expected account or none."),
         )?);
     }
     let outputs = if all {
@@ -876,9 +857,9 @@ pub(crate) fn emit(
     let o = access::object(&t.state, &v["object"])
         .ok_or("run subject missing")?
         .clone();
-    let machine = access::object(&t.state, &o["machine"])
-        .map(|n| n["status"].clone())
-        .ok_or("run Machine missing")?;
+    let machine =
+        access::object_by_id(&t.state, &o["machine"]).ok_or("run Machine missing (MCH-021)")?;
+    let machine = crate::machines::legacy(&t.state, machine)?;
     let mut inputs = json!({"object":o["id"],"machine":machine});
     inputs
         .as_object_mut()
@@ -1882,9 +1863,9 @@ pub(crate) fn cancel(
 // separately without extending the specification's current-condition schema.
 pub(crate) fn observe_run(object: &mut Value, state: &str, time: &str) -> Result<()> {
     let status = match state {
-        "running" => "True",
-        "stopped" => "False",
-        _ => "Unknown",
+        "running" => "true",
+        "stopped" => "false",
+        _ => "unknown",
     };
     let source = object
         .get("runtime")
@@ -1897,7 +1878,7 @@ pub(crate) fn observe_run(object: &mut Value, state: &str, time: &str) -> Result
         .as_array()
         .unwrap()
         .iter()
-        .position(|p| p["type"] == "Running");
+        .position(|p| p["type"] == "running");
     let old = previous
         .map(|p| object["status"]["conditions"][p].clone())
         .unwrap_or(Value::Null);
@@ -1916,7 +1897,7 @@ pub(crate) fn observe_run(object: &mut Value, state: &str, time: &str) -> Result
     } else {
         old["lastTransitionTime"].clone()
     };
-    let mut condition = json!({"type":"Running","status":status,"reason":match state {"running"=>"RunRunning","stopped"=>"RunStopped",_=>"RunUnknown"},"message":format!("The run is {state}."),"lastTransitionTime":transition,"source":source});
+    let mut condition = json!({"type":"running","status":status,"reason":match state {"running"=>"run-running","stopped"=>"run-stopped",_=>"run-unknown"},"message":format!("The run is {state}."),"lastTransitionTime":transition,"source":source});
     if state != "unknown" {
         condition["lastHeartbeatTime"] = json!(time);
     } else if let Some(time) = old.get("lastHeartbeatTime") {
@@ -1939,10 +1920,10 @@ mod observation_tests {
         let mut object = json!({"status":{},"state":"ready"});
         observe_run(&mut object, "stopped", "2026-11-10T00:00:00Z").unwrap();
         observe_run(&mut object, "running", "2026-11-10T00:00:01Z").unwrap();
-        assert_eq!(object["status"]["conditions"][0]["reason"], "RunRunning");
+        assert_eq!(object["status"]["conditions"][0]["reason"], "run-running");
         assert_eq!(
             object["past_conditions"][0]["condition"]["reason"],
-            "RunStopped"
+            "run-stopped"
         );
         assert_eq!(
             object["past_conditions"][0]["endedAt"],
@@ -1955,7 +1936,7 @@ mod observation_tests {
         );
         assert_eq!(object["past_conditions"].as_array().unwrap().len(), 1);
         observe_run(&mut object, "unknown", "2026-11-10T00:00:03Z").unwrap();
-        assert_eq!(object["status"]["conditions"][0]["status"], "Unknown");
+        assert_eq!(object["status"]["conditions"][0]["status"], "unknown");
         assert_eq!(
             object["status"]["conditions"][0]["lastHeartbeatTime"],
             "2026-11-10T00:00:02Z"
@@ -2446,6 +2427,7 @@ mod explanation_tests {
                 machine: crate::Machine {
                     name: None,
                     machine_type: None,
+                    conduitd_version: None,
                     platform: None,
                     lease: None,
                     hostname: "workstation.example".into(),

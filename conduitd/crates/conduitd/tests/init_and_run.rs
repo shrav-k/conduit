@@ -481,6 +481,11 @@ fn run_serves_with_its_identity_pinned() {
     let initialized = lab.initialized();
     lab.config["identity"] = initialized["identity"].clone();
     let machine = lab.controller_machine();
+    let report = || {
+        let document = conduitd::store_checks::committed_document(&lab.store);
+        document["machine_reports"][machine["id"].as_str().unwrap()].clone()
+    };
+    let initial = report();
     for key in ["lease", "platform", "type"] {
         lab.config["machine"][key] = machine[key].clone();
     }
@@ -517,6 +522,19 @@ fn run_serves_with_its_identity_pinned() {
     assert_eq!(
         serde_json::from_str::<Value>(&ready).unwrap(),
         json!({"ready":{"store":lab.store.canonicalize().unwrap(),"url":url}})
+    );
+    let refreshed = report();
+    assert_eq!(lab.controller_machine(), machine);
+    assert_eq!(refreshed["legacy"], initial["legacy"]);
+    let version = &refreshed["observed"]["conduitdVersion"];
+    assert_eq!(version["value"], env!("CARGO_PKG_VERSION"));
+    assert_ne!(
+        version["heartbeat"],
+        initial["observed"]["conduitdVersion"]["heartbeat"]
+    );
+    assert_eq!(
+        version["transition"],
+        initial["observed"]["conduitdVersion"]["transition"]
     );
     let output = Command::new(env!("CARGO_BIN_EXE_conduit"))
         .args(["tools", "--store"])

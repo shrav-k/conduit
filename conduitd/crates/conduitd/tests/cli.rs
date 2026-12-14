@@ -201,6 +201,24 @@ fn init_inspect_and_export() {
             .iter()
             .any(|v| v["object"]["name"] == "root" && v["result"]["isError"] == false)
     );
+    let machine = lines
+        .iter()
+        .find(|row| row["object"]["name"] == "local")
+        .unwrap();
+    let view = &machine["result"]["structuredContent"];
+    assert_eq!(view["status"]["available"], true);
+    assert_eq!(
+        view["status"]["facts"]["conduitdVersion"],
+        env!("CARGO_PKG_VERSION")
+    );
+    assert!(view["status"].get("labels").is_none());
+    assert!(
+        view["records"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|r| r["data"]["check"] == "first-start" && r["data"]["target"] == view["id"])
+    );
     let records = command(&store, "records", &[]);
     let exported: Vec<Value> = String::from_utf8(records.stdout)
         .unwrap()
@@ -775,6 +793,17 @@ fn root_defaults_allow_startup_setup_and_inspection_while_serving() {
             .map(|s| serde_json::from_str(s).unwrap())
             .collect()
     };
+    let listed = command(
+        &store,
+        "call",
+        &["management.list.v1", r#"{"kind":"Machine"}"#],
+    );
+    let result: Value = serde_json::from_slice(&listed.stdout).unwrap();
+    let machines = result["structuredContent"]["objects"].as_array().unwrap();
+    assert_eq!(machines.len(), 1);
+    assert_eq!(machines[0]["name"], "local");
+    assert_eq!(machines[0]["available"], true);
+    assert_eq!(machines[0]["isolation"], "none");
     let inspected = read_lines(command(&store, "inspect", &[]));
     let resource = inspected
         .iter()

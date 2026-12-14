@@ -53,7 +53,7 @@ The kebab-case tagged variants of `Input` are:
 
 | Input | Values besides kind | Purpose |
 | --- | --- | --- |
-| first-start | evidence, machine, trustDomain | Bootstrap once from supplied hostname/labels/state |
+| first-start | evidence, machine, trustDomain | Bootstrap once and refresh the controller Machine's observations on repeat |
 | resolve-project | snapshots, builtin, project | Resolve documents without registration/effects |
 | register-project | snapshots, builtin, project, evidence, request | Resolve and register atomically |
 | install-archive | archive, snapshots, builtin | Pure byte/hash/archive admission |
@@ -347,6 +347,44 @@ The library's existing HTTPS support remains for runtime-provider calls, but no 
 key or command-line option enables it in this build. A provider run that needs the HTTPS
 audience therefore fails without that audience.
 
+### Machine reports and readiness
+
+At initialization and on each `conduitd run`, the daemon trims and lowercases the OS
+hostname, normalizes the OS and architecture, and supplies its version and the observation
+time. Only the initial ready change records `check` as `first-start`. On restart, the
+controller compares the new observations with the stored declaration. A platform change
+can block setup until the reported platform matches again. The controller's own reported
+reachability does not block setup (MCH-011).
+
+A repeat keeps the original Machine, grants and runner inputs. Those inputs carry only
+the original hostname and labels, including extra labels supplied by an embedding. A
+missing input stops the instruction before launch. Reading a store alone does not refresh
+observations.
+
+Under DL5 the controller exposes two typed functions in `conduit_controller::machines`.
+`request_machine_observation` binds one fresh ID to the Machine, its revision and the
+provider's Machine. That provider runs on the declared host or, for another hostless
+Machine, on the controller's Machine. A later request supersedes the ticket. Only the
+embedding supplies the provider identity to `machine_report`. Neither function is a
+client operation. There is no poller, omission timer or live guest provider yet.
+
+A report is a snapshot. Each fact's time must fall between issue and receipt, inclusive.
+A duplicate name, invalid value, wrong provider or stale ticket leaves the last report
+intact. Use a fresh ticket after a revision change. The controller names the first-start
+source `urn:conduit:first-start` and other sources by the provider Machine ID. Each
+`machine-` condition gives a fact's status and last successful time, if any. Omitted
+facts become unknown and lose their current values. `capacity` maps measurement names to
+nonnegative numbers. `neighbors` and `socketHolders` list provider-local IDs with optional
+names. Neither sharing nor `providerId` decides placement or access.
+
+Use `management.list.v1` with `kind` set to `Machine` to check availability. Inspect
+the Machine through management or its own Conduit for the cause. A guest follows its
+declared host chain. Restore the host and correct any platform mismatch at its source.
+A subsequent matching report clears the mismatch. Retry setup explicitly. A registered
+Machine stays unavailable until admitted. Only first start admits a Machine here.
+Other reported values beyond reachability and the mismatch flag stay private before
+admission. The mark is declared now. Confirmation, the pin and notices are still pending.
+
 ### The built-in machine role
 
 Both `conduitd run` and local `conduit register` attach the
@@ -458,7 +496,7 @@ nothing at the loopback HTTP address. The supported choices and remaining bounda
 ## What increment 2 covers
 
 I2-01 implements deterministic first start: exactly five ready objects and four open
-Conduits for root. The controller's Machine keeps its reported labels and platform.
+Conduits for root. The controller's Machine keeps its declared platform and observed facts.
 The fourth Conduit is root's default to that Machine. `conduit-controller::step` takes immutable state, an input and a supplied context,
 and returns state, promise-citing decisions, records, external intents, a semantic reply and
 correlated final replies for dispatched request attempts.

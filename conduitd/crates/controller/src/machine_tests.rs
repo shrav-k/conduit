@@ -92,6 +92,29 @@ fn first_start_keeps_original_ids_and_appends_machine_default() {
     assert_eq!(t.state.objects[8]["provenance"]["cause"], "default");
 }
 #[test]
+fn controller_reachability_is_reported_but_does_not_block_its_own_setup() {
+    let c = context();
+    let fixture: Value = serde_json::from_str(include_str!(
+        "../../../../conformance/conventions/machines/registered-not-ready/case.yaml"
+    ))
+    .unwrap();
+    let mut input = fixture["steps"][0]["input"].clone();
+    input["machine"]["state"] = json!("unreachable");
+    let s = step(
+        &State::default(),
+        serde_json::from_value(input).unwrap(),
+        &c,
+    )
+    .unwrap()
+    .state;
+    let status = &inspect(&s, &c, "local")["status"];
+    assert_eq!(status["facts"]["reachable"], false);
+    assert_eq!(status["available"], true);
+    let placed = json!({"machine":{"kind":"Machine","id":controller_id(&s)}});
+    assert_eq!(lifecycle::machine_unready(&s, &placed), None);
+}
+
+#[test]
 fn first_start_validates_name_type_platform_and_lease() {
     let mut c = context();
     let fixture: Value = serde_json::from_str(include_str!(
@@ -162,6 +185,45 @@ fn machine_platform_is_required_listed_or_absent_by_type() {
     ];
     rule(&register(&s, &c, docs), "invalid", "OBJ-029");
 }
+#[test]
+fn machine_without_declared_isolation_omits_it_in_inspect_and_list() {
+    let c = context();
+    let t = register(
+        &start(&c).state,
+        &c,
+        vec![
+            doc(
+                "Type",
+                "printer.v1",
+                json!({"spec":{"family":"Machine","kind":"printer"}}),
+            ),
+            doc(
+                "Machine",
+                "printer-t",
+                json!({"spec":{"type":"#printer.v1"}}),
+            ),
+            doc("Machine", "printer", json!({"from":"#printer-t"})),
+        ],
+    );
+    assert_eq!(t.reply["isError"], false, "{}", t.reply);
+    let status = &inspect(&t.state, &c, "printer")["status"];
+    assert!(status.get("isolation").is_none());
+    let listed = call(
+        &t.state,
+        &c,
+        41,
+        "management.list.v1",
+        json!({"kind":"Machine"}),
+    );
+    let rows = listed.reply["structuredContent"]["objects"]
+        .as_array()
+        .unwrap();
+    let printer = rows.iter().find(|row| row["name"] == "printer").unwrap();
+    assert!(printer.get("isolation").is_none());
+    let local = rows.iter().find(|row| row["name"] == "local").unwrap();
+    assert_eq!(local["isolation"], "none");
+}
+
 #[test]
 fn machine_setup_is_invalid() {
     let c = context();
@@ -278,7 +340,7 @@ fn machine_explanations_have_the_required_sentences() {
         ),
         (
             "MCH-009",
-            "Setting up an object needs its Machine ready: admitted, with its host ready.",
+            "Setting up an object needs its Machine available: admitted, reachable, connected, on its declared platform, with its host chain available.",
         ),
         (
             "MCH-020",
@@ -579,4 +641,474 @@ fn resource_placement_refusal_precedes_bad_arguments_without_mutation() {
         assert_eq!(result.state.installed_packages, state.installed_packages);
         assert!(result.external_intents.is_empty());
     }
+}
+
+fn evidence(n: u64) -> Evidence {
+    Evidence {
+        time: format!("2026-12-01T12:00:{n:02}Z"),
+        ids: vec![format!("00000000-0000-4000-8000-9999999999{n:02}")],
+        revisions: vec![],
+        suffixes: vec![],
+    }
+}
+fn issue(s: &State, name: &str, n: u64) -> (State, machines::Ticket, String) {
+    let id = s.objects.iter().find(|o| o["name"] == name).unwrap()["id"]
+        .as_str()
+        .unwrap();
+    let t = machines::request_machine_observation(s, id, &evidence(n));
+    assert!(t.records.is_empty() && t.external_intents.is_empty());
+    (
+        t.state,
+        serde_json::from_value(t.reply["observation"].clone()).unwrap(),
+        t.reply["provider"].as_str().unwrap().into(),
+    )
+}
+
+fn fact(name: &str, value: Value, n: u64) -> machines::Fact {
+    machines::Fact {
+        name: name.into(),
+        value,
+        observed_at: evidence(n).time,
+    }
+}
+
+#[test]
+fn observation_is_bound_once_and_whole_or_inert() {
+    let c = context();
+    let s = register(&start(&c).state, &c, placed_project()).state;
+    let (s, old, provider) = issue(&s, "lab-guest", 1);
+    let (s, id, p) = issue(&s, "lab-guest", 2);
+    assert_eq!(provider, p);
+    let good = fact("reachable", json!(false), 2);
+    let rejected =
+        |s: &State, id: &machines::Ticket, p: &str, facts: &[machines::Fact], rule: &str| {
+            let t = machines::machine_report(s, id, p, facts, &evidence(3), &c);
+            assert_eq!(t.reply["diagnostics"][0]["ruleId"], rule, "{}", t.reply);
+            assert_eq!(&t.state, s);
+            assert!(t.records.is_empty() && t.external_intents.is_empty());
+        };
+    rejected(&s, &old, &p, &[], "MCH-021");
+    rejected(&s, &id, "foreign", &[], "MCH-021");
+    rejected(&s, &id, &p, &[good.clone(), good.clone()], "MCH-021");
+    rejected(
+        &s,
+        &id,
+        &p,
+        &[good.clone(), fact("capacity", json!(-1), 2)],
+        "MCH-021",
+    );
+    for n in [1, 4] {
+        rejected(&s, &id, &p, &[fact("reachable", json!(true), n)], "OBS-002");
+    }
+    let mut changed = s.clone();
+    let index = changed
+        .objects
+        .iter()
+        .position(|o| o["id"] == id.machine)
+        .unwrap();
+    changed.objects[index]["revision"] = json!("different");
+    rejected(&changed, &id, &p, &[], "OBS-001");
+    changed.objects[index]["state"] = json!("retired");
+    rejected(&changed, &id, &p, &[], "LIF-015");
+    changed.objects.remove(index);
+    rejected(&changed, &id, &p, &[], "MCH-021");
+    let t = machines::machine_report(
+        &s,
+        &id,
+        &p,
+        &[good, fact("hostname", json!("guest.example"), 3)],
+        &evidence(3),
+        &c,
+    );
+    assert_eq!(t.reply, json!({"accepted":true}));
+    assert_eq!(t.state.objects, s.objects);
+    assert_eq!(t.state.records, s.records);
+    assert!(t.state.pending_actions.is_empty());
+    rejected(&t.state, &id, &p, &[], "MCH-021");
+    rejected(&t.state, &old, &p, &[], "MCH-021");
+    let again = machines::request_machine_observation(&t.state, &id.machine, &evidence(2));
+    assert_eq!(again.state, t.state);
+    assert_eq!(again.reply["accepted"], false);
+    let e = json!({"time":evidence(1).time,"ids":evidence(1).ids});
+    for input in [
+        json!({"kind":"machine-observe","machine":id.machine,"evidence":e}),
+        json!({"kind":"machine-report","observation":{"id":id.id,"machine":id.machine},
+               "provider":p,"facts":[],"evidence":e}),
+    ] {
+        assert!(serde_json::from_value::<Input>(input).is_err());
+    }
+}
+
+fn supply(s: &State, c: &Context, name: &str, n: u64, facts: Vec<machines::Fact>) -> State {
+    let (s, ticket, provider) = issue(s, name, n);
+    let t = machines::machine_report(&s, &ticket, &provider, &facts, &evidence(n + 1), c);
+    assert_eq!(t.reply, json!({"accepted":true}));
+    assert!(t.records.is_empty() && t.external_intents.is_empty());
+    t.state
+}
+fn inspect(s: &State, c: &Context, name: &str) -> Value {
+    let t = call(
+        s,
+        c,
+        40,
+        "management.inspect.v1",
+        json!({"object":{"kind":"Machine","name":name}}),
+    );
+    assert_eq!(t.reply["isError"], false, "{}", t.reply);
+    t.reply["structuredContent"].clone()
+}
+fn named_mut<'a>(s: &'a mut State, name: &str) -> &'a mut Value {
+    s.objects.iter_mut().find(|o| o["name"] == name).unwrap()
+}
+
+#[test]
+fn nested_guest_recovers_only_the_inherited_restriction() {
+    let c = context();
+    let mut docs = placed_project();
+    docs[2]["host"] = json!("empty");
+    let mut s = register(&start(&c).state, &c, docs).state;
+    // Simulate existing ready lifecycle states without introducing an admission route.
+    for name in ["lab-guest", "lab-host", "empty"] {
+        named_mut(&mut s, name)["state"] = json!("ready");
+    }
+    s.objects.reverse();
+    let initial = inspect(&s, &c, "lab-guest");
+    assert_eq!(initial["status"]["available"], true);
+    assert_eq!(inspect(&s, &c, "empty")["status"]["under"]["name"], "local");
+    let s = supply(&s, &c, "empty", 1, vec![fact("reachable", json!(false), 1)]);
+    let view = inspect(&s, &c, "lab-guest");
+    assert_eq!(view["declared"], initial["declared"]);
+    assert_eq!(view["revision"], initial["revision"]);
+    assert_eq!(view["status"]["state"], "ready");
+    assert_eq!(view["status"]["available"], false);
+    assert_eq!(view["status"]["reachable"], false);
+    assert_eq!(view["status"]["cause"]["name"], "lab-host");
+    assert_eq!(
+        inspect(&s, &c, "lab-host")["status"]["blocking"][0]["name"],
+        "lab-guest"
+    );
+    let setup = call(
+        &s,
+        &c,
+        31,
+        "core.set-up.v1",
+        json!({"object":{"kind":"Resource","name":"worker"}}),
+    );
+    rule(&setup, "unavailable", "MCH-009");
+    assert_eq!(setup.state.objects, s.objects);
+    assert!(
+        setup.reply["structuredContent"]["diagnostics"][0]["message"]["text"]
+            .as_str()
+            .unwrap()
+            .contains("Machine lab-guest cannot be used while its host lab-host is unreachable.")
+    );
+    let s = supply(
+        &s,
+        &c,
+        "lab-guest",
+        3,
+        vec![
+            fact("os", json!("linux"), 3),
+            fact("arch", json!("arm64"), 4),
+        ],
+    );
+    let s = supply(&s, &c, "empty", 5, vec![fact("reachable", json!(true), 6)]);
+    let s = supply(
+        &s,
+        &c,
+        "lab-guest",
+        4,
+        vec![fact("arch", json!("arm64"), 5)],
+    );
+    let view = inspect(&s, &c, "lab-guest");
+    assert!(view["status"].get("cause").is_none());
+    assert_eq!(view["status"]["available"], false);
+    assert!(
+        view["status"]["conditions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|cond| cond["type"] == "machine-platform-mismatch"
+                && cond["lastHeartbeatTime"] == evidence(4).time)
+    );
+    let mut s = supply(
+        &s,
+        &c,
+        "lab-guest",
+        7,
+        vec![
+            fact("os", json!("darwin"), 7),
+            fact("arch", json!("arm64"), 8),
+        ],
+    );
+    assert_eq!(inspect(&s, &c, "lab-guest")["status"]["available"], true);
+    named_mut(&mut s, "empty")["status"] = json!({"disconnected":true});
+    assert_eq!(inspect(&s, &c, "lab-guest")["status"]["disconnected"], true);
+    named_mut(&mut s, "empty")["status"] = json!({});
+    assert_eq!(inspect(&s, &c, "lab-guest")["status"]["available"], true);
+    named_mut(&mut s, "empty")["host"] = json!({"kind":"Machine","id":view["id"]});
+    assert_eq!(inspect(&s, &c, "lab-guest")["status"]["available"], false);
+}
+
+#[test]
+fn sharing_is_observed_separately_from_the_mark_and_never_grants_or_refuses() {
+    let c = context();
+    let base = start(&c).state;
+    let mut docs: Vec<Value> = serde_json::from_str(include_str!(
+        "../../../../conformance/conventions/machines/reported-facts/objects.json"
+    ))
+    .unwrap();
+    docs.truncate(2);
+    docs.insert(0,doc("Type","lab-containers.v1",json!({"spec":{"family":"Machine","kind":"container-host","platforms":["linux/arm64"],"isolation":"container"}})));
+    let t = register(&base, &c, docs);
+    assert_eq!(t.reply["isError"], false, "{}", t.reply);
+    let mut s = t.state;
+    let guest = "lab-guest";
+    let first = inspect(&s, &c, guest);
+    let s1 = supply(
+        &s,
+        &c,
+        guest,
+        1,
+        vec![
+            fact(
+                "neighbors",
+                json!([{"id":"hidden-neighbor","name":"hidden-label"}]),
+                1,
+            ),
+            fact("socketHolders", json!([{"id":"hidden-holder"}]), 2),
+            fact("providerId", json!("hidden-local"), 2),
+            fact("runtimeIdentity", json!("hidden-identity"), 1),
+            fact("hostname", json!("hidden-host"), 1),
+            fact("runtimeVersion", json!("hidden-version"), 1),
+            fact("capacity", json!({"hidden-capacity":4}), 2),
+            fact("runtime", json!("hidden-runtime"), 1),
+        ],
+    );
+    assert_eq!(s1.objects, s.objects);
+    let view = inspect(&s1, &c, guest);
+    assert_eq!(view["declared"], first["declared"]);
+    assert!(view["status"].get("sharing").is_none());
+    let read = call(
+        &s1,
+        &c,
+        19,
+        "lab-guest.inspect.v1",
+        json!({"object":{"kind":"Machine","name":guest}}),
+    );
+    let list = call(
+        &read.state,
+        &c,
+        20,
+        "management.list.v1",
+        json!({"kind":"Machine"}),
+    );
+    let exported = step(&list.state, Input::ExportRecords { unreadable: vec![] }, &c).unwrap();
+    for wire in [
+        view,
+        read.reply,
+        list.reply,
+        exported.reply,
+        json!(list.state.invocations),
+        json!(list.state.records),
+    ] {
+        assert!(!wire.to_string().contains("hidden-"));
+    }
+    assert!(machines::legacy(&s1, named_mut(&mut s, guest)).is_err());
+    s = s1;
+    named_mut(&mut s, guest)["state"] = json!("ready");
+    for mark in [false, true] {
+        named_mut(&mut s, guest)["exclusive"] = json!(mark);
+        let view = inspect(&s, &c, guest);
+        assert_eq!(view["status"]["sharing"]["neighbors"], 1);
+        assert_eq!(
+            view["status"]["facts"]["neighbors"][0]["id"],
+            "hidden-neighbor"
+        );
+        assert_eq!(
+            view["status"]["sharing"]["socketHolders"][0]["id"],
+            "hidden-holder"
+        );
+        assert_eq!(view["status"]["sharing"]["observedAt"], evidence(2).time);
+        assert_eq!(view["status"]["isolation"], "container");
+        assert_eq!(view["status"]["available"], true);
+        assert_eq!(view["declared"]["exclusive"], mark);
+        let list = call(&s, &c, 21, "management.list.v1", json!({"kind":"Machine"}));
+        let item = list.reply["structuredContent"]["objects"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|o| o["name"] == guest)
+            .unwrap();
+        assert_eq!(item["sharing"], view["status"]["sharing"]);
+    }
+    let s = supply(
+        &s,
+        &c,
+        guest,
+        3,
+        vec![
+            fact("neighbors", json!([]), 4),
+            fact("socketHolders", json!([{"id":"one"}]), 4),
+        ],
+    );
+    assert_eq!(inspect(&s, &c, guest)["status"]["sharing"]["neighbors"], 0);
+    let s = supply(&s, &c, guest, 5, vec![]);
+    let status = &inspect(&s, &c, guest)["status"];
+    assert_eq!(
+        status["sharing"],
+        json!({"neighbors":"unknown","socketHolders":"unknown"})
+    );
+    assert!(status["facts"].get("neighbors").is_none());
+    let condition = status["conditions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["type"] == "machine-neighbors")
+        .unwrap();
+    assert_eq!(condition["status"], "unknown");
+    assert_eq!(condition["lastHeartbeatTime"], evidence(4).time);
+    assert_eq!(condition["lastTransitionTime"], evidence(6).time);
+    assert!(s.pending_actions.is_empty());
+}
+
+#[test]
+fn provider_local_ids_do_not_identify_machines_or_bind_observations() {
+    let c = context();
+    let s = register(&start(&c).state, &c, placed_project()).state;
+    let (s, a, one) = issue(&s, "lab-host", 1);
+    let (s, b, two) = issue(&s, "lab-guest", 2);
+    assert_ne!(one, two);
+    assert_eq!(two, a.machine);
+    let crossed = machines::Ticket {
+        machine: a.machine.clone(),
+        id: b.id.clone(),
+    };
+    let rejected = machines::machine_report(&s, &crossed, &one, &[], &evidence(3), &c);
+    assert_eq!(rejected.state, s);
+    assert_eq!(rejected.reply["accepted"], false);
+    let mut s = s;
+    for (ticket, p, host) in [(a, one, "a.example"), (b, two, "b.example")] {
+        let t = machines::machine_report(
+            &s,
+            &ticket,
+            &p,
+            &[
+                fact("providerId", json!("common"), 3),
+                fact("hostname", json!(host), 3),
+            ],
+            &evidence(3),
+            &c,
+        );
+        assert_eq!(t.reply["accepted"], true);
+        s = t.state;
+    }
+    for (name, host) in [("lab-host", "a.example"), ("lab-guest", "b.example")] {
+        named_mut(&mut s, name)["state"] = json!("ready");
+        let view = inspect(&s, &c, name);
+        assert_eq!(view["status"]["facts"]["hostname"], host);
+        assert_eq!(view["status"]["facts"]["providerId"], "common");
+    }
+    let own = controller_id(&s);
+    s.objects
+        .push(json!({"id":"template","kind":"Machine","spec":{}}));
+    for (id, rule) in [
+        (own, "MCH-021"),
+        ("template".into(), "LIF-012"),
+        ("common".into(), "MCH-021"),
+    ] {
+        let t = machines::request_machine_observation(&s, &id, &evidence(9));
+        assert_eq!(t.reply["diagnostics"][0]["ruleId"], rule);
+        assert_eq!(s, t.state);
+    }
+}
+
+fn controller_id(s: &State) -> String {
+    s.objects
+        .iter()
+        .find(|o| o["kind"] == "Machine" && o["first_start"] == true)
+        .unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .to_owned()
+}
+
+#[test]
+fn legacy_machine_only_recovers_facts_with_an_original_clock() {
+    let c = context();
+    let mut old = start(&c).state;
+    let local = controller_id(&old);
+    let input = machines::legacy(&old, &old.objects[1]).unwrap();
+    old.objects[1]["status"] = input.clone();
+    old.machine_reports.clear();
+    let first = old.records[0]["time"].clone();
+    // Purge is the first write to a store that has not been inspected since upgrade.
+    let purged = call(
+        &old,
+        &c,
+        30,
+        "management.purge.v1",
+        json!({"before":"2026-11-30T12:00:00Z"}),
+    );
+    assert_eq!(purged.reply["isError"], false);
+    assert!(!purged.state.records.iter().any(|r| r["time"] == first));
+    let view = inspect(&purged.state, &c, "local");
+    assert_eq!(view["status"]["facts"]["hostname"], input["hostname"]);
+    assert!(
+        view["status"]["conditions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|c| c["type"] == "machine-hostname" && c["lastHeartbeatTime"] == first)
+    );
+    assert_eq!(
+        machines::legacy(&purged.state, &old.objects[1]).unwrap(),
+        input
+    );
+
+    // An earlier version could already have purged the registration records.
+    // The adapter still has labels, but a read supplies no observation clock.
+    let mut clockless = purged.state;
+    clockless.machine_reports.remove(&local);
+    let view = inspect(&clockless, &c, "local");
+    assert_eq!(view["status"]["facts"], json!({}));
+    assert_eq!(view["status"]["reachable"], "unknown");
+    assert_eq!(view["status"]["conditions"], json!([]));
+    assert_eq!(
+        machines::legacy(&clockless, &old.objects[1]).unwrap(),
+        input
+    );
+}
+
+#[test]
+fn legacy_projection_has_exactly_the_reported_runner_inputs() {
+    let c = context();
+    let mut input: Value = serde_json::from_str(include_str!(
+        "../../../../conformance/conventions/machines/registered-not-ready/case.yaml"
+    ))
+    .unwrap();
+    let first = &mut input["steps"][0]["input"];
+    first["machine"]["labels"]["extra"] = json!("kept");
+    let s = step(
+        &State::default(),
+        serde_json::from_value(first.clone()).unwrap(),
+        &c,
+    )
+    .unwrap()
+    .state;
+    let m = &s.objects[1];
+    let legacy = machines::legacy(&s, m).unwrap();
+    assert_eq!(
+        legacy,
+        json!({"hostname":first["machine"]["labels"]["kubernetes.io/hostname"],"labels":first["machine"]["labels"]})
+    );
+    let mut old = m.clone();
+    old["status"] = legacy.clone();
+    old["status"]["neighbors"] = json!(["never"]);
+    assert_eq!(machines::legacy(&State::default(), &old).unwrap(), legacy);
+    old["status"]["labels"] = json!({});
+    assert!(machines::legacy(&State::default(), &old).is_err());
+    old["status"] = legacy;
+    old["status"]["hostname"] = Value::Null;
+    assert!(machines::legacy(&State::default(), &old).is_err());
 }

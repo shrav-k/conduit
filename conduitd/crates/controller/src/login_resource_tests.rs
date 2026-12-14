@@ -530,7 +530,7 @@ fn login_resource_lapse_and_hold() {
         .objects
         .iter_mut()
         .find(|o| o["id"] == resource)
-        .unwrap()["status"]["conditions"] = json!([{"type":"SignInUndone","status":"False","reason":"SignOutFailed","message":"The scripted sign-out failed.","lastTransitionTime":"2026-11-21T13:00:00Z","source":"urn:conduit:first-build"}]);
+        .unwrap()["status"]["conditions"] = json!([{"type":"sign-in-undone","status":"false","reason":"sign-out-failed","message":"The scripted sign-out failed.","lastTransitionTime":"2026-11-21T13:00:00Z","source":"urn:conduit:first-build"}]);
     for tool in ["call-a.turn.v1", "call-b.turn.v1"] {
         let held = invoke(&state, &c, 161, &root, tool, json!({}));
         assert_eq!(first_diagnostic(&held.reply)["ruleId"], "LGN-005");

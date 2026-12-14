@@ -36,7 +36,8 @@
   document: >-
     How often the controller asks the machine provider for its report under MCH-021, and how
     long it waits before counting every Machine except the controller's own as omitted, under
-    MCH-011; how it learns its own hostname for its Machine's reported status (MCH-021);
+    MCH-011; how it binds a report to one Machine, provider and observation, rejects stale
+    replies, names each fact's source and learns its own hostname at first start (MCH-021);
     and how often it asks a runtime provider for the state of a run with `inspect-run.v1` of
     its own accord, under PRV-009.
     What a request reports meanwhile, to an object placed on a machine reported

@@ -868,7 +868,7 @@
               {
                 "ruleId": "MCH-009",
                 "message": {
-                  "text": "core.set-up.v1 reports unavailable under MCH-009: Setting up an object needs its Machine ready: admitted, with its host ready. Machine lab-guest is not yet admitted."
+                  "text": "core.set-up.v1 reports unavailable under MCH-009: Setting up an object needs its Machine available: admitted, reachable, connected, on its declared platform, with its host chain available. Machine lab-guest is not yet admitted."
                 }
               }
             ]

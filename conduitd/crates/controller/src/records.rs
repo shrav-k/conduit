@@ -296,6 +296,7 @@ pub(crate) fn execute(
     c: &Context,
     i: usize,
 ) -> Result<()> {
+    crate::machines::restore_history(&mut t.state);
     let v = t.state.invocations[i].clone();
     let args = &v["arguments"];
     let mut outputs;
@@ -384,11 +385,7 @@ pub(crate) fn execute(
                         && object.get("spec").is_none()
                         && access::id(&object["owner"]) == &container["id"]
                 }
-                Some("Machine") => {
-                    matches!(object["kind"].as_str(), Some("Resource" | "Agent"))
-                        && object.get("spec").is_none()
-                        && access::id(&object["machine"]) == &container["id"]
-                }
+                Some("Machine") => crate::machines::placed_on(object, container),
                 _ => true,
             };
             if !candidate
@@ -414,6 +411,7 @@ pub(crate) fn execute(
                 }
             }
             if object["kind"] == "Machine" && !template {
+                crate::machines::project(view, object, c, None, &mut item)?;
                 for key in ["type", "host", "platform", "lease", "exclusive"] {
                     if let Some(value) = object.get(key) {
                         item[key] = value.clone();
@@ -535,7 +533,13 @@ pub(crate) fn execute(
                 }
             }
         }
-        let mut status = o.get("status").cloned().unwrap_or(json!({}));
+        let mut status = if o["kind"] == "Machine" && o.get("spec").is_none() {
+            let mut view = json!({});
+            crate::machines::project(&t.state, &o, c, Some(&v["caller"]), &mut view)?;
+            view
+        } else {
+            o.get("status").cloned().unwrap_or(json!({}))
+        };
         if o["kind"] == "Interface" {
             status["clients"] = o.get("_clients").cloned().unwrap_or(json!([]));
         }
@@ -1209,7 +1213,7 @@ mod answer_tests {
             json!({"id":"shared","kind":"Resource","name":"shared","state":"ready","owner":"owners",
                 "type":c.qualified("type.v1"),"config":{},"machine":"machine",
                 "resolved_implementations":{"example.org/fixture#run.v1":{"item":{"command":["test"]}}}}),
-            json!({"id":"machine","kind":"Machine","name":"machine","state":"ready","status":{}}),
+            json!({"id":"machine","kind":"Machine","name":"machine","state":"ready","status":{"hostname":"fixture.example","labels":{"kubernetes.io/hostname":"fixture.example","kubernetes.io/os":"linux","kubernetes.io/arch":"arm64"}}}),
             json!({"id":"to-shared","kind":"Conduit","name":"to-shared","state":"ready",
                 "open":true,"consumer":"agent","target":"shared"}),
             json!({"id":"other-pool","kind":"Conduit","name":"other-pool","local_name":"pool",

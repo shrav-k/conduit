@@ -169,6 +169,9 @@ pub(crate) fn remove(
     access::keep_bound_targets(&mut t.state, c);
     close_ends(t, a, c, i, id, true)?;
     t.state.objects.retain(|o| o["id"] != *id);
+    if let Some(id) = id.as_str() {
+        t.state.machine_reports.remove(id);
+    }
     event(t, a, c, i, id, "removed", json!({}))
 }
 pub(crate) fn execute(
@@ -681,7 +684,7 @@ pub(crate) mod tests {
             state: State {
                 objects: vec![
                     object,
-                    json!({"id":"machine","state":if lost {"retired"} else {"ready"},"status":{"labels":{}}}),
+                    json!({"id":"machine","state":if lost {"retired"} else {"ready"},"status":{"hostname":"fixture.example","labels":{"kubernetes.io/hostname":"fixture.example","kubernetes.io/os":"linux","kubernetes.io/arch":"arm64"}}}),
                 ],
                 invocations,
                 ..State::default()
@@ -1062,7 +1065,10 @@ pub(crate) mod tests {
         };
         let object = json!({"id":"subject","kind":"Agent","name":"test","state":"retired","machine":"machine","resolved_implementations":{"run":{"item":{"command":["test"]}}}});
         let state = State {
-            objects: vec![object, json!({"id":"machine","status":{"labels":{}}})],
+            objects: vec![
+                object,
+                json!({"id":"machine","status":{"hostname":"fixture.example","labels":{"kubernetes.io/hostname":"fixture.example","kubernetes.io/os":"linux","kubernetes.io/arch":"arm64"}}}),
+            ],
             invocations: vec![
                 json!({"id":"parent","attempt":1,"object":"subject","state":"in-progress","sender":"root","caller":"root","target":"management","operation":c.qualified("retire.v1"),"contract":{"spec":{"effect":"retire"}},"retirement":{"phase":"hook","parts":[]}}),
                 json!({"id":"hook","attempt":1,"state":"in-progress","sender":"root","caller":"root","target":"subject","operation":c.qualified("retire-hook.v1"),"contract":{"spec":{"effect":"hook"}},"setup_parent":"parent"}),

@@ -683,10 +683,15 @@ impl Shell {
             None
         };
         // DL6: retry a consumed State only by rereading the last durable commit.
+        let repeated_start = kind == "first-start" && state.started;
         let mut state = Some(state);
         for supply in [256, 16384] {
             if needs_evidence {
-                input["evidence"] = evidence(&kind, &time, supply)?;
+                input["evidence"] = if repeated_start {
+                    json!({"time":time,"ids":[]})
+                } else {
+                    evidence(&kind, &time, supply)?
+                };
                 #[cfg(test)]
                 if let Some(ref scripted) = scripted {
                     input["evidence"] = scripted.clone();
@@ -1544,7 +1549,9 @@ pub fn local_machine(mut labels: BTreeMap<String, String>) -> Result<Value> {
     };
     labels.insert("kubernetes.io/os".into(), os.into());
     labels.insert("kubernetes.io/arch".into(), arch.into());
-    Ok(json!({"hostname":hostname,"labels":labels,"state":"reachable"}))
+    Ok(
+        json!({"hostname":hostname,"labels":labels,"state":"reachable","conduitdVersion":env!("CARGO_PKG_VERSION")}),
+    )
 }
 
 #[cfg(test)]

@@ -665,7 +665,7 @@ fn runtime_provider_unproved_url_reports_the_part_unavailable() {
             .as_array()
             .unwrap()
             .iter()
-            .any(|c| c["type"] == "Running" && c["status"] == "True")
+            .any(|c| c["type"] == "running" && c["status"] == "true")
     );
     let instance = fixture.runner.test_instance(&subject);
     assert!(!fixture.runner.test_renewal(300, 300, false));
@@ -771,6 +771,9 @@ fn runtime_provider_retirement_stops_bridge_and_keeps_provider_stop_outcome() {
             stop["params"]["arguments"]["machine"],
             run["params"]["arguments"]["machine"]
         );
+        let machine = &run["params"]["arguments"]["machine"];
+        assert_eq!(machine.as_object().unwrap().len(), 2);
+        assert!(machine["hostname"].is_string() && machine["labels"].is_object());
         assert_eq!(stop["params"]["arguments"]["object"], subject);
         deadline(
             "runtime_provider_retirement_stops_bridge_and_keeps_provider_stop_outcome: process exit",
@@ -856,7 +859,7 @@ fn runtime_provider_inspection_repairs_ended_session_and_refuses_changed_unprove
             .as_array()
             .unwrap()
             .iter()
-            .any(|c| c["type"] == "Running" && c["status"] == "True")
+            .any(|c| c["type"] == "running" && c["status"] == "true")
     );
     assert_private(&fixture);
     let records = serde_json::to_string(&fixture.shell.state().unwrap()).unwrap();
@@ -884,7 +887,7 @@ fn running(status: &Value) -> &Value {
         .as_array()
         .unwrap()
         .iter()
-        .find(|condition| condition["type"] == "Running")
+        .find(|condition| condition["type"] == "running")
         .unwrap()
 }
 
@@ -910,7 +913,7 @@ fn runtime_provider_reproves_an_explicitly_repeated_url() {
     let status = provider_status(&fixture);
     assert_eq!(run_part(&status)["outcome"], "unavailable");
     assert_eq!(run_part(&status)["diagnostics"][0]["ruleId"], "IFC-060");
-    assert_eq!(running(&status)["status"], "True");
+    assert_eq!(running(&status)["status"], "true");
     assert!(!fixture.temp.path().join("replacement-count").exists());
     deadline(
         "runtime_provider_reproves_an_explicitly_repeated_url: bridge session cleanup",
@@ -927,7 +930,7 @@ fn runtime_provider_preserves_running_when_proved_endpoint_fails_initialize() {
     fixture.setup();
 
     let status = provider_status(&fixture);
-    assert_eq!(running(&status)["status"], "True");
+    assert_eq!(running(&status)["status"], "true");
     assert_eq!(
         running(&status)["lastTransitionTime"],
         running(&before)["lastTransitionTime"]
@@ -1192,7 +1195,16 @@ fn lease_lapse_stops_the_run_behind_an_initializing_bridge() {
             .count(),
         1
     );
-    deadline("pending bridge cleanup", || groups(&fixture).is_empty());
+    // Cleanup can unlink an entry between listing it and reading its group ID.
+    // Wait for the directory itself to be empty.
+    deadline("pending bridge cleanup", || {
+        fs::read_dir(fixture.temp.path().join("store/run-groups"))
+            .unwrap()
+            .next()
+            .transpose()
+            .unwrap()
+            .is_none()
+    });
     assert_provider_end(&fixture, "run.v1");
 }
 

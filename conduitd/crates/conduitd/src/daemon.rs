@@ -318,6 +318,13 @@ fn run(mut config: Configuration, file: &Path) -> Result<()> {
 
 fn serve(shell: Arc<Shell>, store: &Path, config_dir: &Path) -> Result<()> {
     crate::server::preflight(&shell)?;
+    // The checked declaration stays in the store. Observe the computer running
+    // this controller before startup can dispatch any setup.
+    let machine = crate::local_machine(Default::default())?;
+    shell.submit(
+        json!({"kind":"first-start","machine":machine}),
+        &MissingExecutor,
+    )?;
     let directory = store
         .canonicalize()
         .map_err(|error| format!("cannot resolve store path: {error}"))?;

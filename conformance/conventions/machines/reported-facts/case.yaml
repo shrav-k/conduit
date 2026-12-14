@@ -1,0 +1,1257 @@
+{
+  "id": "machines-reported-facts",
+  "layers": [
+    "convention"
+  ],
+  "promises": [
+    "MCH-021",
+    "MCH-009",
+    "OPS-036"
+  ],
+  "title": "A report identifies the guest, hides pending values and leaves placement authority unchanged",
+  "profile": "first-build",
+  "initial": {
+    "recipe": "empty"
+  },
+  "files": {
+    "conduit.json": "../../../fixtures/machines/conduit.json",
+    "types.json": "../../../fixtures/machines/types.json",
+    "objects": "objects.json",
+    "project": "project.json"
+  },
+  "steps": [
+    {
+      "input": {
+        "kind": "first-start",
+        "evidence": {
+          "time": "2026-11-09T12:00:00Z",
+          "ids": [
+            "00000000-0000-4000-8000-000000000001",
+            "00000000-0000-4000-8000-000000000002",
+            "00000000-0000-4000-8000-000000000003",
+            "00000000-0000-4000-8000-000000000004",
+            "00000000-0000-4000-8000-000000000005",
+            "00000000-0000-4000-8000-000000000006",
+            "00000000-0000-4000-8000-000000000007",
+            "00000000-0000-4000-8000-000000000008",
+            "00000000-0000-4000-8000-000000000009",
+            "00000000-0000-4000-8000-000000000010",
+            "00000000-0000-4000-8000-000000000011",
+            "00000000-0000-4000-8000-000000000012",
+            "00000000-0000-4000-8000-000000000013",
+            "00000000-0000-4000-8000-000000000014",
+            "00000000-0000-4000-8000-000000000015",
+            "00000000-0000-4000-8000-000000000016",
+            "00000000-0000-4000-8000-000000000017",
+            "00000000-0000-4000-8000-000000000018",
+            "00000000-0000-4000-8000-000000000019",
+            "00000000-0000-4000-8000-000000000020",
+            "00000000-0000-4000-8000-000000000021",
+            "00000000-0000-4000-8000-000000000022",
+            "00000000-0000-4000-8000-000000000023",
+            "00000000-0000-4000-8000-000000000024",
+            "00000000-0000-4000-8000-000000000025",
+            "00000000-0000-4000-8000-000000000026",
+            "00000000-0000-4000-8000-000000000027"
+          ],
+          "revisions": [
+            "r1",
+            "r2",
+            "r3",
+            "r4",
+            "r5",
+            "r6",
+            "r7",
+            "r8",
+            "r9"
+          ],
+          "suffixes": [
+            "abc01",
+            "abc02",
+            "abc03",
+            "abc04"
+          ]
+        },
+        "machine": {
+          "hostname": " WORKSTATION.Example ",
+          "labels": {
+            "kubernetes.io/hostname": "workstation.example",
+            "kubernetes.io/os": "darwin",
+            "kubernetes.io/arch": "arm64",
+            "example.org/role": "test"
+          },
+          "state": "reachable"
+        },
+        "trustDomain": "vectors-040.example"
+      },
+      "expect": {
+        "reply": {
+          "started": true
+        },
+        "state": {
+          "started": true
+        },
+        "record_facts": [],
+        "external_intents": [],
+        "required_promises": [
+          "FST-001"
+        ]
+      }
+    },
+    {
+      "input": {
+        "kind": "register-project",
+        "file": "project",
+        "evidence": {
+          "time": "2026-11-21T12:00:00Z",
+          "ids": [
+            "00000000-0000-4000-b025-000000000001",
+            "00000000-0000-4000-b025-000000000002",
+            "00000000-0000-4000-b025-000000000003",
+            "00000000-0000-4000-b025-000000000004",
+            "00000000-0000-4000-b025-000000000005",
+            "00000000-0000-4000-b025-000000000006",
+            "00000000-0000-4000-b025-000000000007",
+            "00000000-0000-4000-b025-000000000008",
+            "00000000-0000-4000-b025-000000000009",
+            "00000000-0000-4000-b025-000000000010",
+            "00000000-0000-4000-b025-000000000011",
+            "00000000-0000-4000-b025-000000000012",
+            "00000000-0000-4000-b025-000000000013",
+            "00000000-0000-4000-b025-000000000014",
+            "00000000-0000-4000-b025-000000000015",
+            "00000000-0000-4000-b025-000000000016",
+            "00000000-0000-4000-b025-000000000017",
+            "00000000-0000-4000-b025-000000000018",
+            "00000000-0000-4000-b025-000000000019",
+            "00000000-0000-4000-b025-000000000020",
+            "00000000-0000-4000-b025-000000000021",
+            "00000000-0000-4000-b025-000000000022",
+            "00000000-0000-4000-b025-000000000023",
+            "00000000-0000-4000-b025-000000000024",
+            "00000000-0000-4000-b025-000000000025",
+            "00000000-0000-4000-b025-000000000026",
+            "00000000-0000-4000-b025-000000000027",
+            "00000000-0000-4000-b025-000000000028",
+            "00000000-0000-4000-b025-000000000029",
+            "00000000-0000-4000-b025-000000000030",
+            "00000000-0000-4000-b025-000000000031",
+            "00000000-0000-4000-b025-000000000032",
+            "00000000-0000-4000-b025-000000000033",
+            "00000000-0000-4000-b025-000000000034",
+            "00000000-0000-4000-b025-000000000035",
+            "00000000-0000-4000-b025-000000000036",
+            "00000000-0000-4000-b025-000000000037",
+            "00000000-0000-4000-b025-000000000038",
+            "00000000-0000-4000-b025-000000000039",
+            "00000000-0000-4000-b025-000000000040",
+            "00000000-0000-4000-b025-000000000041",
+            "00000000-0000-4000-b025-000000000042",
+            "00000000-0000-4000-b025-000000000043",
+            "00000000-0000-4000-b025-000000000044",
+            "00000000-0000-4000-b025-000000000045",
+            "00000000-0000-4000-b025-000000000046",
+            "00000000-0000-4000-b025-000000000047",
+            "00000000-0000-4000-b025-000000000048",
+            "00000000-0000-4000-b025-000000000049",
+            "00000000-0000-4000-b025-000000000050"
+          ],
+          "revisions": [
+            "b025-0",
+            "b025-1",
+            "b025-2",
+            "b025-3",
+            "b025-4",
+            "b025-5",
+            "b025-6",
+            "b025-7",
+            "b025-8",
+            "b025-9",
+            "b025-10",
+            "b025-11",
+            "b025-12",
+            "b025-13",
+            "b025-14",
+            "b025-15",
+            "b025-16",
+            "b025-17",
+            "b025-18",
+            "b025-19",
+            "b025-20",
+            "b025-21"
+          ],
+          "suffixes": [
+            "m0000",
+            "m0001",
+            "m0002",
+            "m0003",
+            "m0004",
+            "m0005",
+            "m0006",
+            "m0007",
+            "m0008",
+            "m0009",
+            "m0010",
+            "m0011",
+            "m0012",
+            "m0013",
+            "m0014",
+            "m0015",
+            "m0016",
+            "m0017",
+            "m0018",
+            "m0019"
+          ]
+        },
+        "request": {
+          "sender": "00000000-0000-4000-8000-000000000005",
+          "caller": "00000000-0000-4000-8000-000000000005",
+          "conduit": "00000000-0000-4000-8000-000000000006",
+          "target": "00000000-0000-4000-8000-000000000003",
+          "operation": "@core#register.v1"
+        }
+      },
+      "expect": {
+        "reply": {
+          "accepted": true,
+          "diagnostics": []
+        },
+        "state": {
+          "started": true
+        },
+        "record_facts": [],
+        "external_intents": [],
+        "required_promises": [
+          "SUB-001"
+        ]
+      }
+    },
+    {
+      "input": {
+        "kind": "invoke",
+        "evidence": {
+          "time": "2026-12-01T12:00:04Z",
+          "ids": [
+            "00000000-0000-4000-b13b-000000000200",
+            "00000000-0000-4000-b13b-000000000201",
+            "00000000-0000-4000-b13b-000000000202",
+            "00000000-0000-4000-b13b-000000000203",
+            "00000000-0000-4000-b13b-000000000204",
+            "00000000-0000-4000-b13b-000000000205"
+          ]
+        },
+        "request": {
+          "identity": {
+            "kind": "object",
+            "id": "00000000-0000-4000-8000-000000000005"
+          },
+          "tool": "management.inspect.v1",
+          "arguments": {
+            "object": {
+              "kind": "Machine",
+              "name": "lab-guest"
+            }
+          }
+        }
+      },
+      "expect": {
+        "reply": {
+          "isError": false,
+          "structuredContent": {
+            "status": {
+              "state": "registered",
+              "available": false,
+              "reachable": "unknown"
+            },
+            "declared": {
+              "host": {
+                "kind": "Machine",
+                "id": "00000000-0000-4000-8000-000000000002"
+              },
+              "exclusive": true
+            }
+          }
+        },
+        "external_intents": []
+      },
+      "capture": {
+        "guest": "/reply/structuredContent/id"
+      }
+    },
+    {
+      "input": {
+        "kind": "machine-observe",
+        "evidence": {
+          "time": "2026-12-01T12:00:05Z",
+          "ids": [
+            "00000000-0000-4000-b13b-000000000300"
+          ]
+        },
+        "machine": "$guest"
+      },
+      "expect": {
+        "reply": {
+          "observation": {
+            "machine": "$guest",
+            "id": "00000000-0000-4000-b13b-000000000300"
+          },
+          "provider": "00000000-0000-4000-8000-000000000002"
+        },
+        "records": [],
+        "external_intents": []
+      },
+      "capture": {
+        "first": "/reply/observation/id"
+      }
+    },
+    {
+      "input": {
+        "kind": "machine-report",
+        "evidence": {
+          "time": "2026-12-01T12:00:06Z",
+          "ids": []
+        },
+        "observation": {
+          "machine": "$guest",
+          "id": "$first"
+        },
+        "provider": "00000000-0000-4000-8000-000000000002",
+        "facts": [
+          {
+            "name": "os",
+            "value": "linux",
+            "observedAt": "2026-12-01T12:00:05Z"
+          },
+          {
+            "name": "arch",
+            "value": "amd64",
+            "observedAt": "2026-12-01T12:00:06Z"
+          },
+          {
+            "name": "hostname",
+            "value": "withheld.example",
+            "observedAt": "2026-12-01T12:00:05Z"
+          },
+          {
+            "name": "providerId",
+            "value": "private-provider-id",
+            "observedAt": "2026-12-01T12:00:06Z"
+          },
+          {
+            "name": "runtimeIdentity",
+            "value": "private-runtime-id",
+            "observedAt": "2026-12-01T12:00:05Z"
+          },
+          {
+            "name": "runtime",
+            "value": "private-runtime",
+            "observedAt": "2026-12-01T12:00:05Z"
+          },
+          {
+            "name": "runtimeVersion",
+            "value": "private-version",
+            "observedAt": "2026-12-01T12:00:05Z"
+          },
+          {
+            "name": "capacity",
+            "value": {
+              "private-capacity": 7
+            },
+            "observedAt": "2026-12-01T12:00:05Z"
+          },
+          {
+            "name": "reachable",
+            "value": true,
+            "observedAt": "2026-12-01T12:00:06Z"
+          },
+          {
+            "name": "neighbors",
+            "value": [
+              {
+                "id": "private-neighbor"
+              }
+            ],
+            "observedAt": "2026-12-01T12:00:06Z"
+          },
+          {
+            "name": "socketHolders",
+            "value": [
+              {
+                "id": "private-holder"
+              }
+            ],
+            "observedAt": "2026-12-01T12:00:05Z"
+          }
+        ]
+      },
+      "expect": {
+        "reply": {
+          "accepted": true
+        },
+        "records": [],
+        "external_intents": []
+      }
+    },
+    {
+      "input": {
+        "kind": "machine-report",
+        "evidence": {
+          "time": "2026-12-01T12:00:07Z",
+          "ids": []
+        },
+        "observation": {
+          "machine": "$guest",
+          "id": "$first"
+        },
+        "provider": "00000000-0000-4000-8000-000000000002",
+        "facts": []
+      },
+      "expect": {
+        "reply": {
+          "accepted": false,
+          "reason": "invalid",
+          "diagnostics": [
+            {
+              "ruleId": "MCH-021"
+            }
+          ]
+        },
+        "records": [],
+        "external_intents": []
+      }
+    },
+    {
+      "input": {
+        "kind": "machine-observe",
+        "evidence": {
+          "time": "2026-12-01T12:00:08Z",
+          "ids": [
+            "00000000-0000-4000-b13b-000000000600"
+          ]
+        },
+        "machine": "$guest"
+      },
+      "expect": {
+        "reply": {
+          "observation": {
+            "machine": "$guest",
+            "id": "00000000-0000-4000-b13b-000000000600"
+          },
+          "provider": "00000000-0000-4000-8000-000000000002"
+        },
+        "records": [],
+        "external_intents": []
+      },
+      "capture": {
+        "second": "/reply/observation/id"
+      }
+    },
+    {
+      "input": {
+        "kind": "machine-report",
+        "evidence": {
+          "time": "2026-12-01T12:00:09Z",
+          "ids": []
+        },
+        "observation": {
+          "machine": "$guest",
+          "id": "$second"
+        },
+        "provider": "00000000-0000-4000-8000-000000000002",
+        "facts": [
+          {
+            "name": "reachable",
+            "value": false,
+            "observedAt": "2026-12-01T12:00:08Z"
+          },
+          {
+            "name": "reachable",
+            "value": false,
+            "observedAt": "2026-12-01T12:00:08Z"
+          }
+        ]
+      },
+      "expect": {
+        "reply": {
+          "accepted": false,
+          "reason": "invalid",
+          "diagnostics": [
+            {
+              "ruleId": "MCH-021"
+            }
+          ]
+        },
+        "records": [],
+        "external_intents": []
+      }
+    },
+    {
+      "input": {
+        "kind": "machine-report",
+        "evidence": {
+          "time": "2026-12-01T12:00:10Z",
+          "ids": []
+        },
+        "observation": {
+          "machine": "$guest",
+          "id": "$second"
+        },
+        "provider": "$guest",
+        "facts": []
+      },
+      "expect": {
+        "reply": {
+          "accepted": false,
+          "reason": "invalid",
+          "diagnostics": [
+            {
+              "ruleId": "MCH-021"
+            }
+          ]
+        },
+        "records": [],
+        "external_intents": []
+      }
+    },
+    {
+      "input": {
+        "kind": "invoke",
+        "evidence": {
+          "time": "2026-12-01T12:00:11Z",
+          "ids": [
+            "00000000-0000-4000-b13b-000000000900",
+            "00000000-0000-4000-b13b-000000000901",
+            "00000000-0000-4000-b13b-000000000902",
+            "00000000-0000-4000-b13b-000000000903",
+            "00000000-0000-4000-b13b-000000000904",
+            "00000000-0000-4000-b13b-000000000905"
+          ]
+        },
+        "request": {
+          "identity": {
+            "kind": "object",
+            "id": "00000000-0000-4000-8000-000000000005"
+          },
+          "tool": "lab-guest.inspect.v1",
+          "arguments": {
+            "object": {
+              "kind": "Machine",
+              "name": "lab-guest"
+            }
+          }
+        }
+      },
+      "expect": {
+        "reply": {
+          "isError": false,
+          "structuredContent": {
+            "id": "$guest",
+            "declared": {
+              "exclusive": true,
+              "platform": "linux/arm64"
+            },
+            "status": {
+              "state": "registered",
+              "available": false,
+              "isolation": "container",
+              "reachable": true,
+              "facts": {
+                "reachable": true
+              },
+              "conditions": [
+                {
+                  "type": "machine-reachable",
+                  "status": "true",
+                  "lastHeartbeatTime": "2026-12-01T12:00:06Z"
+                },
+                {
+                  "type": "machine-platform-mismatch",
+                  "status": "true",
+                  "reason": "platform-mismatch",
+                  "message": "The reported platform differs from the declared platform linux/arm64."
+                }
+              ],
+              "resources": [
+                {
+                  "kind": "Resource",
+                  "name": "ledger"
+                }
+              ]
+            }
+          }
+        },
+        "external_intents": [],
+        "absent": [
+          {
+            "text": "withheld.example",
+            "under": [
+              "/reply",
+              "/records",
+              "/external_intents"
+            ]
+          },
+          {
+            "text": "private-",
+            "under": [
+              "/reply",
+              "/records",
+              "/external_intents"
+            ]
+          },
+          {
+            "text": "amd64",
+            "under": [
+              "/reply",
+              "/records",
+              "/external_intents"
+            ]
+          },
+          "/reply/structuredContent/status/sharing",
+          "/reply/structuredContent/status/facts/os",
+          "/reply/structuredContent/status/facts/arch",
+          "/reply/structuredContent/status/facts/runtimeIdentity",
+          "/reply/structuredContent/status/facts/providerId",
+          "/reply/structuredContent/status/instances"
+        ]
+      }
+    },
+    {
+      "input": {
+        "kind": "invoke",
+        "evidence": {
+          "time": "2026-12-01T12:00:12Z",
+          "ids": [
+            "00000000-0000-4000-b13b-000000001000",
+            "00000000-0000-4000-b13b-000000001001",
+            "00000000-0000-4000-b13b-000000001002",
+            "00000000-0000-4000-b13b-000000001003",
+            "00000000-0000-4000-b13b-000000001004",
+            "00000000-0000-4000-b13b-000000001005"
+          ]
+        },
+        "request": {
+          "identity": {
+            "kind": "object",
+            "id": "00000000-0000-4000-8000-000000000005"
+          },
+          "tool": "management.list.v1",
+          "arguments": {
+            "kind": "Machine"
+          }
+        }
+      },
+      "expect": {
+        "reply": {
+          "isError": false,
+          "structuredContent": {
+            "objects": [
+              {
+                "name": "local",
+                "available": true
+              },
+              {
+                "name": "containers",
+                "template": true
+              },
+              {
+                "id": "$guest",
+                "name": "lab-guest",
+                "template": false,
+                "state": "registered",
+                "isolation": "container",
+                "exclusive": true,
+                "available": false,
+                "host": {
+                  "kind": "Machine",
+                  "id": "00000000-0000-4000-8000-000000000002"
+                },
+                "reachable": true
+              }
+            ]
+          }
+        },
+        "external_intents": [],
+        "absent": [
+          {
+            "text": "withheld.example",
+            "under": [
+              "/reply",
+              "/records",
+              "/external_intents"
+            ]
+          },
+          {
+            "text": "private-",
+            "under": [
+              "/reply",
+              "/records",
+              "/external_intents"
+            ]
+          },
+          {
+            "text": "amd64",
+            "under": [
+              "/reply",
+              "/records",
+              "/external_intents"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "input": {
+        "kind": "invoke",
+        "evidence": {
+          "time": "2026-12-01T12:00:13Z",
+          "ids": [
+            "00000000-0000-4000-b13b-000000001100",
+            "00000000-0000-4000-b13b-000000001101",
+            "00000000-0000-4000-b13b-000000001102",
+            "00000000-0000-4000-b13b-000000001103",
+            "00000000-0000-4000-b13b-000000001104",
+            "00000000-0000-4000-b13b-000000001105"
+          ]
+        },
+        "request": {
+          "identity": {
+            "kind": "object",
+            "id": "00000000-0000-4000-8000-000000000005"
+          },
+          "tool": "lab-guest.list.v1",
+          "arguments": {}
+        }
+      },
+      "expect": {
+        "reply": {
+          "isError": false,
+          "structuredContent": {
+            "objects": [
+              {
+                "kind": "Resource",
+                "name": "ledger",
+                "machine": {
+                  "kind": "Machine",
+                  "id": "$guest"
+                }
+              }
+            ]
+          }
+        },
+        "external_intents": [],
+        "absent": [
+          {
+            "text": "withheld.example",
+            "under": [
+              "/reply",
+              "/records",
+              "/external_intents"
+            ]
+          },
+          {
+            "text": "private-",
+            "under": [
+              "/reply",
+              "/records",
+              "/external_intents"
+            ]
+          },
+          {
+            "text": "amd64",
+            "under": [
+              "/reply",
+              "/records",
+              "/external_intents"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "input": {
+        "kind": "invoke",
+        "evidence": {
+          "time": "2026-12-01T12:00:14Z",
+          "ids": [
+            "00000000-0000-4000-b13b-000000001200",
+            "00000000-0000-4000-b13b-000000001201",
+            "00000000-0000-4000-b13b-000000001202",
+            "00000000-0000-4000-b13b-000000001203",
+            "00000000-0000-4000-b13b-000000001204",
+            "00000000-0000-4000-b13b-000000001205"
+          ]
+        },
+        "request": {
+          "identity": {
+            "kind": "object",
+            "id": "00000000-0000-4000-8000-000000000005"
+          },
+          "tool": "core.set-up.v1",
+          "arguments": {
+            "object": {
+              "kind": "Resource",
+              "name": "ledger"
+            }
+          }
+        }
+      },
+      "expect": {
+        "reply": {
+          "_meta": {
+            "io.github.shrav-k.conduit/reason": "unavailable"
+          },
+          "structuredContent": {
+            "diagnostics": [
+              {
+                "ruleId": "MCH-009"
+              }
+            ]
+          }
+        },
+        "external_intents": [],
+        "absent": [
+          {
+            "text": "withheld.example",
+            "under": [
+              "/reply",
+              "/records",
+              "/external_intents"
+            ]
+          },
+          {
+            "text": "private-",
+            "under": [
+              "/reply",
+              "/records",
+              "/external_intents"
+            ]
+          },
+          {
+            "text": "amd64",
+            "under": [
+              "/reply",
+              "/records",
+              "/external_intents"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "input": {
+        "kind": "invoke",
+        "evidence": {
+          "time": "2026-12-01T12:00:15Z",
+          "ids": [
+            "00000000-0000-4000-b13b-000000001300",
+            "00000000-0000-4000-b13b-000000001301",
+            "00000000-0000-4000-b13b-000000001302",
+            "00000000-0000-4000-b13b-000000001303",
+            "00000000-0000-4000-b13b-000000001304",
+            "00000000-0000-4000-b13b-000000001305"
+          ]
+        },
+        "request": {
+          "identity": {
+            "kind": "object",
+            "id": "00000000-0000-4000-8000-000000000005"
+          },
+          "tool": "management.inspect.v1",
+          "arguments": {
+            "object": {
+              "kind": "Interface",
+              "name": "viewer"
+            }
+          }
+        }
+      },
+      "expect": {
+        "reply": {
+          "isError": false
+        },
+        "external_intents": []
+      },
+      "capture": {
+        "viewer": "/reply/structuredContent/id"
+      }
+    },
+    {
+      "input": {
+        "kind": "invoke",
+        "evidence": {
+          "time": "2026-12-01T12:00:16Z",
+          "ids": [
+            "00000000-0000-4000-b13b-000000001400",
+            "00000000-0000-4000-b13b-000000001401",
+            "00000000-0000-4000-b13b-000000001402",
+            "00000000-0000-4000-b13b-000000001403",
+            "00000000-0000-4000-b13b-000000001404",
+            "00000000-0000-4000-b13b-000000001405"
+          ]
+        },
+        "request": {
+          "identity": {
+            "kind": "object",
+            "id": "00000000-0000-4000-8000-000000000005"
+          },
+          "tool": "management.set-up.v1",
+          "arguments": {
+            "object": {
+              "kind": "Interface",
+              "name": "viewer"
+            }
+          }
+        }
+      },
+      "expect": {
+        "reply": {
+          "isError": false
+        },
+        "external_intents": []
+      }
+    },
+    {
+      "input": {
+        "kind": "invoke",
+        "evidence": {
+          "time": "2026-12-01T12:00:17Z",
+          "ids": [
+            "00000000-0000-4000-b13b-000000001500",
+            "00000000-0000-4000-b13b-000000001501",
+            "00000000-0000-4000-b13b-000000001502",
+            "00000000-0000-4000-b13b-000000001503",
+            "00000000-0000-4000-b13b-000000001504",
+            "00000000-0000-4000-b13b-000000001505"
+          ]
+        },
+        "request": {
+          "identity": {
+            "kind": "object",
+            "id": "00000000-0000-4000-8000-000000000005"
+          },
+          "tool": "access.open.v1",
+          "arguments": {
+            "conduit": {
+              "kind": "Conduit",
+              "name": "viewer-guest"
+            }
+          }
+        }
+      },
+      "expect": {
+        "reply": {
+          "isError": false
+        },
+        "external_intents": []
+      }
+    },
+    {
+      "input": {
+        "kind": "invoke",
+        "evidence": {
+          "time": "2026-12-01T12:00:18Z",
+          "ids": [
+            "00000000-0000-4000-b13b-000000001600",
+            "00000000-0000-4000-b13b-000000001601",
+            "00000000-0000-4000-b13b-000000001602",
+            "00000000-0000-4000-b13b-000000001603",
+            "00000000-0000-4000-b13b-000000001604",
+            "00000000-0000-4000-b13b-000000001605"
+          ]
+        },
+        "request": {
+          "identity": {
+            "kind": "object",
+            "id": "$viewer"
+          },
+          "tool": "guest.inspect.v1",
+          "arguments": {
+            "object": {
+              "kind": "Machine",
+              "name": "lab-guest"
+            }
+          }
+        }
+      },
+      "expect": {
+        "reply": {
+          "isError": false,
+          "structuredContent": {
+            "id": "$guest",
+            "status": {
+              "state": "registered",
+              "available": false,
+              "isolation": "container",
+              "reachable": true,
+              "facts": {
+                "reachable": true
+              },
+              "conditions": [
+                {
+                  "type": "machine-reachable",
+                  "status": "true",
+                  "lastHeartbeatTime": "2026-12-01T12:00:06Z"
+                },
+                {
+                  "type": "machine-platform-mismatch",
+                  "status": "true",
+                  "reason": "platform-mismatch",
+                  "message": "The reported platform differs from the declared platform linux/arm64."
+                }
+              ],
+              "resources": []
+            }
+          }
+        },
+        "external_intents": [],
+        "absent": [
+          {
+            "text": "withheld.example",
+            "under": [
+              "/reply",
+              "/records",
+              "/external_intents"
+            ]
+          },
+          {
+            "text": "private-",
+            "under": [
+              "/reply",
+              "/records",
+              "/external_intents"
+            ]
+          },
+          {
+            "text": "amd64",
+            "under": [
+              "/reply",
+              "/records",
+              "/external_intents"
+            ]
+          },
+          "/reply/structuredContent/status/sharing",
+          "/reply/structuredContent/status/facts/os",
+          "/reply/structuredContent/status/facts/arch",
+          "/reply/structuredContent/status/facts/runtimeIdentity",
+          "/reply/structuredContent/status/facts/providerId",
+          "/reply/structuredContent/status/instances"
+        ]
+      }
+    },
+    {
+      "input": {
+        "kind": "invoke",
+        "evidence": {
+          "time": "2026-12-01T12:00:19Z",
+          "ids": [
+            "00000000-0000-4000-b13b-000000001700",
+            "00000000-0000-4000-b13b-000000001701",
+            "00000000-0000-4000-b13b-000000001702",
+            "00000000-0000-4000-b13b-000000001703",
+            "00000000-0000-4000-b13b-000000001704",
+            "00000000-0000-4000-b13b-000000001705"
+          ]
+        },
+        "request": {
+          "identity": {
+            "kind": "object",
+            "id": "$viewer"
+          },
+          "tool": "guest.list.v1",
+          "arguments": {}
+        }
+      },
+      "expect": {
+        "reply": {
+          "isError": false,
+          "structuredContent": {
+            "objects": []
+          }
+        },
+        "external_intents": [],
+        "absent": [
+          {
+            "text": "withheld.example",
+            "under": [
+              "/reply",
+              "/records",
+              "/external_intents"
+            ]
+          },
+          {
+            "text": "private-",
+            "under": [
+              "/reply",
+              "/records",
+              "/external_intents"
+            ]
+          },
+          {
+            "text": "amd64",
+            "under": [
+              "/reply",
+              "/records",
+              "/external_intents"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "input": {
+        "kind": "machine-report",
+        "evidence": {
+          "time": "2026-12-01T12:00:20Z",
+          "ids": []
+        },
+        "observation": {
+          "machine": "$guest",
+          "id": "$second"
+        },
+        "provider": "00000000-0000-4000-8000-000000000002",
+        "facts": [
+          {
+            "name": "os",
+            "value": "linux",
+            "observedAt": "2026-12-01T12:00:09Z"
+          },
+          {
+            "name": "arch",
+            "value": "arm64",
+            "observedAt": "2026-12-01T12:00:10Z"
+          },
+          {
+            "name": "reachable",
+            "value": true,
+            "observedAt": "2026-12-01T12:00:11Z"
+          }
+        ]
+      },
+      "expect": {
+        "reply": {
+          "accepted": true
+        },
+        "records": [],
+        "external_intents": []
+      }
+    },
+    {
+      "input": {
+        "kind": "invoke",
+        "evidence": {
+          "time": "2026-12-01T12:00:21Z",
+          "ids": [
+            "00000000-0000-4000-b13b-000000001900",
+            "00000000-0000-4000-b13b-000000001901",
+            "00000000-0000-4000-b13b-000000001902",
+            "00000000-0000-4000-b13b-000000001903",
+            "00000000-0000-4000-b13b-000000001904",
+            "00000000-0000-4000-b13b-000000001905"
+          ]
+        },
+        "request": {
+          "identity": {
+            "kind": "object",
+            "id": "00000000-0000-4000-8000-000000000005"
+          },
+          "tool": "management.inspect.v1",
+          "arguments": {
+            "object": {
+              "kind": "Machine",
+              "name": "lab-guest"
+            }
+          }
+        }
+      },
+      "expect": {
+        "reply": {
+          "isError": false,
+          "structuredContent": {
+            "status": {
+              "state": "registered",
+              "available": false,
+              "conditions": [
+                {
+                  "type": "machine-reachable",
+                  "status": "true",
+                  "lastTransitionTime": "2026-12-01T12:00:06Z",
+                  "lastHeartbeatTime": "2026-12-01T12:00:11Z"
+                }
+              ]
+            }
+          }
+        },
+        "external_intents": [],
+        "absent": [
+          {
+            "text": "withheld.example",
+            "under": [
+              "/reply",
+              "/records",
+              "/external_intents"
+            ]
+          },
+          {
+            "text": "private-",
+            "under": [
+              "/reply",
+              "/records",
+              "/external_intents"
+            ]
+          },
+          {
+            "text": "amd64",
+            "under": [
+              "/reply",
+              "/records",
+              "/external_intents"
+            ]
+          },
+          "/reply/structuredContent/status/sharing",
+          "/reply/structuredContent/status/facts/os",
+          "/reply/structuredContent/status/facts/arch",
+          "/reply/structuredContent/status/facts/runtimeIdentity",
+          "/reply/structuredContent/status/facts/providerId",
+          "/reply/structuredContent/status/instances"
+        ]
+      }
+    },
+    {
+      "input": {
+        "kind": "export-records"
+      },
+      "expect": {
+        "reply": {
+          "complete": true
+        },
+        "absent": [
+          {
+            "text": "withheld.example",
+            "under": [
+              "/reply",
+              "/records",
+              "/external_intents"
+            ]
+          },
+          {
+            "text": "private-",
+            "under": [
+              "/reply",
+              "/records",
+              "/external_intents"
+            ]
+          },
+          {
+            "text": "amd64",
+            "under": [
+              "/reply",
+              "/records",
+              "/external_intents"
+            ]
+          }
+        ],
+        "external_intents": []
+      }
+    }
+  ]
+}

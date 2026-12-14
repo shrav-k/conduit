@@ -135,27 +135,29 @@ metadata:
     `observedGeneration`, since no object of Conduit has a generation. `lastHeartbeatTime`, the
     time of the last successful observation, as Kubernetes's `NodeCondition` has it, and
     `source`, the context in which the observation was made, a URI-reference that the controller
-    names, as it names a record's `source`, are Conduit's additions. A condition never changes
-    the lifecycle state.
+    names, as it names a record's `source`, are Conduit's additions. Every condition has a
+    source. An unknown observation keeps its last successful heartbeat and omits the heartbeat
+    if it has never succeeded. A condition never changes the lifecycle state.
+    Unlike Kubernetes, `type`, `status` and `reason` are lowercase words joined by hyphens, and
+    `status` is `true`, `false` or `unknown` (LIF-011).
 spec:
   type: object
   properties:
     type:
       type: string
       maxLength: 316
-      pattern: "^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*/)?\
-        (([A-Za-z0-9][-A-Za-z0-9_.]*)?[A-Za-z0-9])$"
-    status: {enum: ['True', 'False', Unknown]}
+      pattern: '^[a-z][a-z0-9]*(-[a-z0-9]+)*$'
+    status: {enum: ['true', 'false', unknown]}
     reason:
       type: string
       minLength: 1
       maxLength: 1024
-      pattern: '^[A-Za-z]([A-Za-z0-9_,:]*[A-Za-z0-9_])?$'
+      pattern: '^[a-z][a-z0-9]*(-[a-z0-9]+)*$'
     message: {type: string, maxLength: 32768}
     lastTransitionTime: {type: string, format: date-time}
     lastHeartbeatTime: {type: string, format: date-time}
     source: {type: string, format: uri-reference, minLength: 1}
-  required: [type, status, reason, message, lastTransitionTime]
+  required: [type, status, reason, message, lastTransitionTime, source]
 ---
 apiVersion: github.com/shrav-k/conduit/v0
 kind: Schema
@@ -169,7 +171,8 @@ metadata:
     the setup or the retirement that a hook, a read of a secret or a part belongs to, or the
     invocation that an onward request names; the idempotency key, where the caller supplied one
     or the controller gave one to a hook; and how the request ended, by its outcome or its
-    reason. A record with no ID of its own, such as that of a provider call or of a change that
+    reason. The change that makes the controller's Machine ready carries `check` set to
+    `first-start` (MCH-018). A record with no ID of its own, such as a provider call or change that
     no request asked for itself, holds in `invocation` the invocation within which it happened,
     and no `serving`. A record of `run.v1`, `stop.v1` or `inspect-run.v1` names in `subject` the
     object whose run it is. The time of the record is the CloudEvent's `time`. Each field is
@@ -207,6 +210,7 @@ spec:
     data:
       type: object
       properties:
+        check: {const: first-start}
         caller: {$ref: github.com/shrav-k/conduit/core#id.v1}
         causedBy: {$ref: github.com/shrav-k/conduit/core#id.v1}
         client:

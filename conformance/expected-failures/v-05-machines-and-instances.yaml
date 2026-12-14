@@ -11,10 +11,6 @@
     {
       "id": "instances-setup-makes-an-instance",
       "reason": "INST-012, INST-013, INST-017: the build has no Instance, Instance state or provider ID; step 5 first fails because inspect-instance is not supported; V-16a makes it pass and removes this entry"
-    },
-    {
-      "id": "machines-guest-follows-host",
-      "reason": "MCH-025: registration and the unavailable setup pass. Step 5 first fails because the guest's status lacks the cause of its host's unreadiness. V-13b makes it pass and removes this entry."
     }
   ]
 }

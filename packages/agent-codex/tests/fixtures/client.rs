@@ -159,6 +159,20 @@ async fn turn(args: &[String], message: &str, number: usize) {
         let fixture: Value = serde_json::from_str(fixture).unwrap();
         emit(json!({"type":"thread.started", "thread_id":"fixture-exact-thread"}));
         if let Some(cause) = fixture["error"].as_str() {
+            if std::path::Path::new("swap-on-quota").exists() {
+                // In the npm case replace the installed payload, never an
+                // external file reached through bin/codex.
+                let here = std::env::current_dir().unwrap();
+                let target = std::env::args_os()
+                    .next()
+                    .map(std::path::PathBuf::from)
+                    .unwrap();
+                assert!(
+                    target.starts_with(&here)
+                        && (target.ends_with("bin/codex") || target == here.join("client"))
+                );
+                std::fs::rename("replacement", target).unwrap();
+            }
             emit(json!({"type":"turn.failed", "error":{"message":cause}}));
             return;
         }
@@ -217,6 +231,26 @@ async fn turn(args: &[String], message: &str, number: usize) {
     let mut tools = Vec::<String>::new();
     let mut reply = format!("fixture turn {number}");
     if message == "CONTROLLER" {
+        // Check the running S1 executable as well as its invocation path.
+        use sha2::{Digest, Sha256};
+        #[cfg(target_os = "macos")]
+        let executable = {
+            use std::os::unix::ffi::OsStrExt;
+            let mut buf = [0u8; 4096];
+            let n = unsafe {
+                libc::proc_pidpath(std::process::id() as i32, buf.as_mut_ptr().cast(), 4096)
+            };
+            assert!(n > 0);
+            std::path::PathBuf::from(std::ffi::OsStr::from_bytes(&buf[..n as usize]))
+        };
+        #[cfg(not(target_os = "macos"))]
+        let executable = std::env::current_exe().unwrap().canonicalize().unwrap();
+        assert_eq!(
+            executable.file_name(),
+            std::path::Path::new(&std::env::args_os().next().unwrap()).file_name()
+        );
+        let image = std::fs::read(executable).unwrap();
+        std::fs::write("client-sha256", format!("{:x}", Sha256::digest(image))).unwrap();
         use rmcp::{
             ServiceExt,
             model::CallToolRequestParams,
@@ -570,14 +604,19 @@ fn app_server(args: &[String]) {
         emit(json!({"id":read["id"],"result":{}}));
         return;
     }
-    answer(
-        "read",
-        &read["id"],
-        script
-            .get("answer")
-            .cloned()
-            .unwrap_or_else(|| json!({"account":null,"requiresOpenaiAuth":true})),
-    );
+    let result = script.get("answer").cloned().unwrap_or_else(|| {
+        // S1 checks the login during setup, before it sets up the worker.
+        // The hook requires a file in the synthetic login home for a match.
+        if home.join("s1-model-account").is_file() {
+            if let Err(error) = fs::File::create_new(home.join("auth.json")) {
+                assert_eq!(error.kind(), io::ErrorKind::AlreadyExists);
+            }
+            json!({"account":{"type":"chatgpt","email":"fixture-account"},"requiresOpenaiAuth":true})
+        } else {
+            json!({"account":null,"requiresOpenaiAuth":true})
+        }
+    });
+    answer("read", &read["id"], result);
     if script["exitOnEof"].as_bool().unwrap_or(false) {
         requests.for_each(drop);
         std::fs::write("account-eof", "").unwrap();
@@ -773,7 +812,48 @@ async fn main() {
         std::thread::sleep(std::time::Duration::from_secs(30));
         return;
     }
+    if std::path::Path::new("expect-npm").exists() {
+        assert!(
+            std::env::var_os("CODEX_MANAGED_BY_NPM").as_deref() == Some(std::ffi::OsStr::new("1"))
+        );
+        let root = std::path::Path::new("node_modules/@openai/codex")
+            .canonicalize()
+            .unwrap();
+        assert!(
+            std::env::var_os("CODEX_MANAGED_PACKAGE_ROOT").as_deref() == Some(root.as_os_str())
+        );
+        let here = std::env::current_dir().unwrap();
+        let expected =
+            std::env::join_paths([here.join("first-tool-dir"), here.join("second-tool-dir")])
+                .unwrap();
+        assert!(std::env::var_os("PATH").as_deref() == Some(expected.as_os_str()));
+    }
+    if let Ok(version) = std::fs::read_to_string("reader-version") {
+        let probe = args == ["--version"];
+        let mut f = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(if probe { "probes" } else { "readers" })
+            .unwrap();
+        writeln!(f, "{version}").unwrap();
+        if probe {
+            let expected = std::path::Path::new("../state/codex-home")
+                .canonicalize()
+                .unwrap();
+            for key in ["HOME", "CODEX_HOME"] {
+                assert!(std::env::var_os(key).as_deref() == Some(expected.as_os_str()));
+            }
+            if std::path::Path::new("fail-probe").exists() {
+                std::process::exit(1);
+            }
+            println!("codex-cli {version}");
+            return;
+        }
+    }
     if args == ["--version"] {
+        if std::path::Path::new("first/unverified").exists() {
+            std::fs::rename("first/unverified", "first/codex").unwrap();
+        }
         let mut log = std::fs::OpenOptions::new()
             .create(true)
             .append(true)
@@ -781,19 +861,24 @@ async fn main() {
             .unwrap();
         writeln!(log, "version").unwrap();
         let version = std::fs::read_to_string("exec-version")
-            .unwrap_or_else(|_| "codex-cli 0.167.1\n".into());
+            .unwrap_or_else(|_| "codex-cli 0.177.3\n".into());
         match version.as_str() {
-            "@home" => {
+            "@home" | "@managed-home" => {
                 let expected = std::path::PathBuf::from(
                     std::fs::read_to_string("expected-version-home").unwrap(),
                 );
-                if std::env::var_os("CODEX_HOME").as_deref() != Some(expected.as_os_str()) {
+                let managed = |key| std::env::var_os(key).as_deref() == Some(expected.as_os_str());
+                assert!(
+                    managed("CODEX_HOME"),
+                    "unmanaged CODEX_HOME in version probe"
+                );
+                assert!(managed("HOME"), "unmanaged HOME in version probe");
+                if version == "@home"
+                    && std::fs::symlink_metadata(expected.join("auth.json")).is_ok()
+                {
                     std::process::exit(1);
                 }
-                if std::fs::symlink_metadata(expected.join("auth.json")).is_ok() {
-                    std::process::exit(1);
-                }
-                println!("codex-cli 0.167.1");
+                println!("codex-cli 0.177.3");
             }
             "@launch-timeout" | "@launch-oversize" => {
                 std::fs::write("version-launcher-pid", std::process::id().to_string()).unwrap();
@@ -805,21 +890,28 @@ async fn main() {
                     .unwrap();
             }
             "@exit" => {
-                println!("codex-cli 0.167.1");
+                println!("codex-cli 0.177.3");
                 std::process::exit(1);
             }
             "@silent" => std::thread::sleep(std::time::Duration::from_secs(30)),
-            "@oversize" => print!("codex-cli 0.167.1 {}", "x".repeat(256)),
+            "@oversize" => print!("codex-cli 0.177.3 {}", "x".repeat(256)),
             _ => print!("{version}"),
         }
         return;
     }
     if args == ["auth", "logout"] || args == ["logout", "-c", "cli_auth_credentials_store=\"file\""]
     {
+        if std::path::Path::new("scripted-login").exists() {
+            std::fs::write("unexpected-logout", []).unwrap();
+            return;
+        }
         logout(&args);
         return;
     }
     if args.first().map(String::as_str) == Some("app-server") {
+        if std::path::Path::new("watch-quota").exists() {
+            std::fs::write("reader-started", []).unwrap();
+        }
         if let Ok(script) = std::fs::read("usage-limits.json") {
             rate_limit_server(&serde_json::from_slice(&script).unwrap());
         } else {
@@ -831,16 +923,44 @@ async fn main() {
         login(&args);
         return;
     }
-    std::fs::write(
-        "client-started",
-        std::env::current_exe().unwrap().to_str().unwrap(),
-    )
-    .unwrap();
+    std::fs::write("client-started", std::env::args().next().unwrap()).unwrap();
+    if std::path::Path::new("outer-home").is_dir() {
+        let outer = std::env::current_dir().unwrap().join("outer-home");
+        assert!(std::env::var_os("HOME").as_deref() == Some(outer.as_os_str()));
+    }
     if args
         .windows(2)
         .any(|a| a[0] == "--model" && a[1] == "exit-at-start")
     {
+        let _ = io::stdin().read_exact(&mut [0u8; 1]);
         std::process::exit(2);
+    }
+    if std::path::Path::new("scripted-login").exists() {
+        std::fs::write("argv.txt", args.join("\n")).unwrap();
+        let mut message = String::new();
+        io::stdin().read_to_string(&mut message).unwrap();
+        emit(json!({"type":"thread.started","thread_id":"test-thread"}));
+        match message.as_str() {
+            "SHARE" | "OK" => {
+                if message == "SHARE" {
+                    let target = std::fs::read_link(
+                        std::path::PathBuf::from(std::env::var_os("CODEX_HOME").unwrap())
+                            .join("auth.json"),
+                    )
+                    .unwrap();
+                    let temp = target.with_extension("tmp");
+                    std::fs::write(&temp, "new fixture bytes").unwrap();
+                    std::fs::rename(temp, target).unwrap();
+                }
+                emit(json!({"type":"turn.completed"}));
+            }
+            cause if cause.starts_with("PREFIX:") => {
+                emit(json!({"type":"error","message":&cause[7..]}));
+                std::process::exit(1);
+            }
+            cause => emit(json!({"type":"turn.failed","error":{"message":cause}})),
+        }
+        return;
     }
     if args.iter().any(|s| s == "--input-format") {
         for (i, line) in io::stdin().lock().lines().enumerate() {

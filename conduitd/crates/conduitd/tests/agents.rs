@@ -67,7 +67,7 @@ fn scripted_filesystem() {
 fn pack(name: &str) -> String {
     static ARCHIVES: OnceLock<BTreeMap<&str, String>> = OnceLock::new();
     ARCHIVES.get_or_init(|| {
-        ["agent-claude-code", "agent-codex"]
+        ["agent", "agent-claude-code", "agent-codex"]
             .into_iter()
             .map(|name| (name, build_archive(name)))
             .collect()
@@ -77,15 +77,23 @@ fn pack(name: &str) -> String {
 
 fn build_archive(name: &str) -> String {
     let path = repo().join("packages").join(name);
-    assert!(
-        Command::new("cargo")
-            .current_dir(&path)
-            .envs(package_target_dir(&path).map(|dir| ("CARGO_TARGET_DIR", dir)))
-            .args(["build", "--locked", "--release", "--bin", "scripted-client"])
-            .status()
-            .unwrap()
-            .success()
-    );
+    if name != "agent" {
+        assert!(
+            Command::new("cargo")
+                .current_dir(&path)
+                .envs(package_target_dir(&path).map(|dir| ("CARGO_TARGET_DIR", dir)))
+                .args(["build", "--locked", "--release", "--bin", "scripted-client"])
+                .args(
+                    (name == "agent-codex")
+                        .then_some(["--bin", "scripted-worker"])
+                        .into_iter()
+                        .flatten()
+                )
+                .status()
+                .unwrap()
+                .success()
+        );
+    }
     let output = Command::new("cargo")
         .current_dir(&path)
         .envs(package_target_dir(&path).map(|dir| ("CARGO_TARGET_DIR", dir)))
@@ -119,7 +127,7 @@ fn agent_package_templates_resolve_through_the_controller() {
     let spec = conduit_loader::Specification::read(&root.join("spec")).unwrap();
     for (name, agent_type) in [
         ("agent-claude-code", "claude-code.v2"),
-        ("agent-codex", "codex.v2"),
+        ("agent-codex", "codex.v1"),
     ] {
         let parent = tempfile::tempdir().unwrap();
         let shell = Shell::open(
@@ -137,52 +145,53 @@ fn agent_package_templates_resolve_through_the_controller() {
                 &MissingExecutor,
             )
             .unwrap();
+        let codex = name == "agent-codex";
+        if codex {
+            boundary::install_package(&shell, &root, &pack("agent")).unwrap();
+        }
         boundary::install_package(&shell, &root, &pack(name)).unwrap();
 
         let address = format!("example.org/conduit/{name}");
         let state = shell.state().unwrap();
-        let installed = state
-            .installed_packages
-            .iter()
-            .find(|installed| installed.package.address == address)
-            .unwrap();
         let project_dir = parent.path().join("project");
         fs::create_dir(&project_dir).unwrap();
         let api = &spec.names().api_version;
+        let mut packages = json!({});
+        for installed in &state.installed_packages {
+            let package = &installed.package;
+            packages[&package.address] =
+                json!({"version":package.version, "digest":package.digest});
+        }
         fs::write(
             project_dir.join("conduit.json"),
-            serde_json::to_vec(&json!({
-                "apiVersion": api,
-                "packages": {
-                    &address: {
-                        "version": installed.package.version,
-                        "digest": installed.package.digest,
-                    }
-                },
-            }))
-            .unwrap(),
+            serde_json::to_vec(&json!({"apiVersion":api,"packages":packages})).unwrap(),
         )
         .unwrap();
         let qualified_type = format!("{address}#{agent_type}");
+        let contracts = if codex {
+            "example.org/conduit/agent"
+        } else {
+            &address
+        };
+        let config = if codex {
+            json!({"login":"login"})
+        } else {
+            json!({"account":null})
+        };
+        let mut objects = json!({
+            "apiVersion":api,"fleet":"operators",
+            "agents":{
+                "turn-agent":{"type":qualified_type,"config":config,"operator":{"from":format!("{contracts}#turn")}},
+                "conversation-agent":{"type":qualified_type,"config":config,"operator":{"from":format!("{contracts}#conversation")}}
+            }
+        });
+        if codex {
+            objects["pools"] = json!({"logins":{"type":"github.com/shrav-k/conduit/core#pool.v1"}});
+            objects["resources"] = json!({"login":{"type":format!("{address}#codex-login.v1"),"owner":"logins","config":{"account":"account-a"}}});
+        }
         fs::write(
             project_dir.join("agents.json"),
-            serde_json::to_vec(&json!({
-                "apiVersion": api,
-                "fleet": "operators",
-                "agents": {
-                    "turn-agent": {
-                        "type": qualified_type,
-                        "config": {"account": null},
-                        "operator": {"from": format!("{address}#turn")},
-                    },
-                    "conversation-agent": {
-                        "type": qualified_type,
-                        "config": {"account": null},
-                        "operator": {"from": format!("{address}#conversation")},
-                    }
-                },
-            }))
-            .unwrap(),
+            serde_json::to_vec(&objects).unwrap(),
         )
         .unwrap();
         let project = boundary::project(&project_dir, &spec).unwrap();
@@ -216,13 +225,13 @@ fn agent_package_templates_resolve_through_the_controller() {
         for (conduit_name, operations) in [
             (
                 "turn-agent--operator",
-                json!([format!("{address}#turn.v1")]),
+                json!([format!("{contracts}#turn.v1")]),
             ),
             (
                 "conversation-agent--operator",
                 json!([
-                    format!("{address}#turn.v1"),
-                    format!("{address}#new-conversation.v1"),
+                    format!("{contracts}#turn.v1"),
+                    format!("{contracts}#new-conversation.v1"),
                 ]),
             ),
         ] {
@@ -231,7 +240,10 @@ fn agent_package_templates_resolve_through_the_controller() {
                 .iter()
                 .find(|o| o["kind"] == "Conduit" && o["name"] == conduit_name)
                 .unwrap();
-            assert_eq!(conduit["capability"], format!("{address}#conversation.v1"));
+            assert_eq!(
+                conduit["capability"],
+                format!("{contracts}#conversation.v1")
+            );
             assert_eq!(conduit["operations"], operations);
         }
     }
@@ -266,17 +278,22 @@ fn setup_s1(parent: &Path) -> (Arc<Shell>, PathBuf, Duration) {
         .unwrap(),
     );
     shell.submit(json!({"kind":"first-start","machine":conduitd::local_machine(BTreeMap::new()).unwrap()}),&MissingExecutor).unwrap();
+    let agent = pack("agent");
+    boundary::install_package(&shell, &root, &agent).unwrap();
     for name in ["agent-claude-code", "agent-codex"] {
-        for file in ["conduit.yaml", "contracts.yaml"] {
-            assert_eq!(
-                fs::read(root.join("packages").join(name).join(file)).unwrap(),
-                fs::read(
-                    root.join("conformance/fixtures/agents")
-                        .join(name)
-                        .join(file)
-                )
-                .unwrap()
-            );
+        let codex = name == "agent-codex";
+        if !codex {
+            for file in ["conduit.yaml", "contracts.yaml"] {
+                assert_eq!(
+                    fs::read(root.join("packages").join(name).join(file)).unwrap(),
+                    fs::read(
+                        root.join("conformance/fixtures/agents")
+                            .join(name)
+                            .join(file)
+                    )
+                    .unwrap()
+                );
+            }
         }
         let package = pack(name);
         let before = shell.state().unwrap();
@@ -291,16 +308,28 @@ fn setup_s1(parent: &Path) -> (Arc<Shell>, PathBuf, Duration) {
         cli(&catalog_store, "init", &[]);
         let template = parent.join(format!("template-{name}"));
         fs::create_dir(&template).unwrap();
-        let (ty, version) = if name == "agent-codex" {
-            ("codex.v1", "0.2.7")
+        let (ty, version, config) = if codex {
+            ("codex.v1", "0.1.0", "login: login")
         } else {
-            ("claude-code.v1", "0.2.6")
+            ("claude-code.v1", "0.2.6", "peerMessaging: false")
         };
-        fs::write(template.join("conduit.yaml"),format!("apiVersion: {}\npackages:\n  example.org/conduit/{name}:\n    version: {version}\n    digest: sha256:{}\n",spec_api(&root),package.rsplit_once('#').unwrap().1)).unwrap();
-        fs::write(template.join("template.yaml"),format!("apiVersion: {}\nkind: Agent\nmetadata:\n  name: test-template\nspec:\n  type: example.org/conduit/{name}#{ty}\n  config:\n    accountServices: false\n    peerMessaging: false\n",spec_api(&root))).unwrap();
-        let out = Command::new(env!("CARGO_BIN_EXE_conduit"))
-            .args(["register", "--store"])
-            .arg(&catalog_store)
+        let api = spec_api(&root);
+        let mut manifest = json!({"apiVersion":api,"packages":{format!("example.org/conduit/{name}"):{
+            "version":version,"digest":format!("sha256:{}",package.rsplit_once('#').unwrap().1)
+        }}});
+        let mut register = Command::new(env!("CARGO_BIN_EXE_conduit"));
+        register.args(["register", "--store"]).arg(&catalog_store);
+        if codex {
+            register.arg("--package").arg(&agent);
+            manifest["packages"]["example.org/conduit/agent"] = json!({"version":"0.1.0","digest":format!("sha256:{}",agent.rsplit_once('#').unwrap().1)});
+        }
+        fs::write(
+            template.join("conduit.json"),
+            serde_json::to_vec(&manifest).unwrap(),
+        )
+        .unwrap();
+        fs::write(template.join("template.yaml"),format!("apiVersion: {api}\nkind: Agent\nmetadata:\n  name: test-template\nspec:\n  type: example.org/conduit/{name}#{ty}\n  config:\n    accountServices: false\n    {config}\n")).unwrap();
+        let out = register
             .arg("--package")
             .arg(&package)
             .arg(&template)
@@ -323,16 +352,27 @@ fn setup_s1(parent: &Path) -> (Arc<Shell>, PathBuf, Duration) {
     let spec = conduit_loader::Specification::read(&root.join("spec")).unwrap();
     let mut project = boundary::project(&root.join("conduitd/examples/s1"), &spec).unwrap();
     for installed in &shell.state().unwrap().installed_packages {
-        project.manifest.as_mut().unwrap()["packages"][&installed.package.address]["digest"] =
-            json!(installed.package.digest);
+        project.manifest.as_mut().unwrap()["packages"][&installed.package.address] =
+            json!({"version":installed.package.version,"digest":installed.package.digest});
     }
     for d in &mut project.documents {
-        if d["kind"] == "Resource" {
+        if d["metadata"]["name"] == "writer-agent" {
+            d["spec"]["config"] = json!({"accountServices":false,"login":"login"});
+        } else if d["metadata"]["name"] == "codex-turn" {
+            d["spec"] = json!({"capability":"example.org/conduit/agent#conversation.v1","operations":["example.org/conduit/agent#turn.v1"]});
+        } else if d["kind"] == "Resource" {
             let path = parent.join(d["metadata"]["name"].as_str().unwrap());
             fs::create_dir(&path).unwrap();
             d["arguments"]["root"] = json!(path);
         }
     }
+    let api = &spec.names().api_version;
+    project.documents.push(json!({"apiVersion":api,"kind":"Resource","metadata":{"name":"codex-login"},
+        "spec":{"type":"example.org/conduit/agent-codex#codex-login.v1","config":{"account":"fixture-account"}}}));
+    project.documents.push(
+        json!({"apiVersion":api,"kind":"Resource","metadata":{"name":"login"},
+        "from":"codex-login","owner":"workspace"}),
+    );
     let mut snapshots = common::snapshots(&root).unwrap();
     let item = &mut snapshots
         .iter_mut()
@@ -375,12 +415,26 @@ fn setup_s1(parent: &Path) -> (Arc<Shell>, PathBuf, Duration) {
 }
 
 // ACC-033: exercise the same core/provider setup loop in both S1 runs.
-fn setup_objects(shell: &Shell, executor: &dyn conduitd::Executor) {
+fn setup_objects(shell: &Shell, store: &Path, executor: &dyn conduitd::Executor) {
+    use std::os::unix::fs::DirBuilderExt;
+
+    let login_home = store
+        .join("objects")
+        .join(id(shell, "login"))
+        .join("codex-home");
+    // Only this fixture asks the scripted model-account hook for a matching login.
+    fs::DirBuilder::new()
+        .recursive(true)
+        .mode(0o700)
+        .create(&login_home)
+        .unwrap();
+    fs::write(login_home.join("s1-model-account"), []).unwrap();
     for (kind, name) in [
         ("Pool", "workspace"),
         ("Fleet", "s1"),
         ("Resource", "shared"),
         ("Resource", "history"),
+        ("Resource", "login"),
         ("Agent", "agent-a"),
         ("Agent", "agent-b"),
     ] {
@@ -396,6 +450,11 @@ fn setup_objects(shell: &Shell, executor: &dyn conduitd::Executor) {
             },
             json!({"object":{"kind":kind,"name":name}}),
         );
+        if name == "login" {
+            let file = fs::symlink_metadata(login_home.join("auth.json")).unwrap();
+            assert!(file.is_file(), "the S1 hook must create a regular file");
+            assert_eq!(file.len(), 0, "the S1 placeholder must be empty");
+        }
     }
 }
 
@@ -405,9 +464,11 @@ fn run_agents(shell: Arc<Shell>, store: &Path) {
     let executor = Arc::new(ServingExecutor::new(runner.executor()));
     let completion: Arc<dyn conduitd::Executor> = executor.clone();
     runner.set_completion_executor(Arc::downgrade(&completion));
-    setup_objects(&shell, executor.as_ref());
+    setup_objects(&shell, store, executor.as_ref());
     // Starting wrappers and listing their tools must not start either scripted client.
-    assert_eq!(runner.running_count(), 4);
+    // Two filesystem runs, one login and the two Agents.
+    let set_up_runs = 5;
+    assert_eq!(runner.running_count(), set_up_runs);
     for entry in fs::read_dir(store.join("work")).unwrap() {
         assert!(!entry.unwrap().path().join("client-started").exists());
     }
@@ -468,12 +529,22 @@ fn run_agents(shell: Arc<Shell>, store: &Path) {
     for dir in &native_workdirs {
         assert!(!dir.starts_with(store.parent().unwrap().join("shared")));
     }
+    // Verify the actual running Codex fixture as well as its invocation path.
+    let codex = scripted_client("agent-codex").canonicalize().unwrap();
     let actual_clients: std::collections::BTreeSet<_> = native_workdirs
         .iter()
         .map(|p| {
-            PathBuf::from(fs::read_to_string(p.join("client-started")).unwrap())
+            let program = PathBuf::from(fs::read_to_string(p.join("client-started")).unwrap())
                 .canonicalize()
-                .unwrap()
+                .unwrap();
+            if program == codex {
+                use sha2::{Digest, Sha256};
+                assert_eq!(
+                    fs::read_to_string(p.join("client-sha256")).unwrap(),
+                    format!("{:x}", Sha256::digest(fs::read(&codex).unwrap()))
+                );
+            }
+            program
         })
         .collect();
     let expected_clients = ["agent-claude-code", "agent-codex"]
@@ -496,7 +567,7 @@ fn run_agents(shell: Arc<Shell>, store: &Path) {
                 .is_some_and(|s| s.ends_with("#turn.v1"))
     }));
     // Public retirement ends the actual scripted Agent wrapper, leaving the
-    // other Agent and the two filesystem runs available.
+    // other Agent, the login and the two filesystem runs available.
     let retired = id(&shell, "agent-a");
     let reply = cli(
         store,
@@ -507,7 +578,7 @@ fn run_agents(shell: Arc<Shell>, store: &Path) {
         ],
     );
     assert_eq!(reply["isError"], false, "{reply}");
-    assert_eq!(runner.running_count(), 3);
+    assert_eq!(runner.running_count(), set_up_runs - 1);
     assert!(
         !shell
             .state()
@@ -542,7 +613,7 @@ fn commit_latency_on_s1() {
     let executor = Arc::new(ServingExecutor::new(runner.executor()));
     let completion: Arc<dyn conduitd::Executor> = executor.clone();
     runner.set_completion_executor(Arc::downgrade(&completion));
-    setup_objects(&shell, executor.as_ref());
+    setup_objects(&shell, &store, executor.as_ref());
     let root = id(&shell, "root");
     for (name, input) in [
         (
@@ -614,25 +685,39 @@ fn scripted_package(package: &str, name: &str, parent: &Path) -> String {
         let mode = entry.header().mode().unwrap();
         let mut bytes = Vec::new();
         entry.read_to_end(&mut bytes).unwrap();
+        if name == "agent-codex" && path == Path::new("bin/agent-codex") {
+            // Only this synthetic archive trusts the scripted signing authority.
+            bytes = fs::read(scripted_client(name).with_file_name("scripted-worker")).unwrap();
+        }
         if path == Path::new("conduit.yaml") {
             let source = String::from_utf8(bytes).unwrap();
             let client = scripted_client(name);
+            let prefix = format!("command: [bin/{name}");
+            let scripted = format!(
+                "{prefix}, --client-program, {}",
+                serde_json::to_string(&client).unwrap()
+            );
             let source = if name == "agent-codex" {
-                source.replace("command: [bin/agent-codex, --login-resource, --guard]",
-                    &format!("command: [bin/agent-codex, --client-program, {}, --login-resource, --guard]",
-                        serde_json::to_string(&client).unwrap()))
+                source.replace(&prefix, &scripted)
             } else {
-                source
+                source.replace(&format!("{prefix}]"), &format!("{scripted}]"))
             };
-            bytes = source
-                .replace(
-                    &format!("command: [bin/{name}]"),
-                    &format!(
-                        "command: [bin/{name}, --client-program, {}]",
-                        serde_json::to_string(&client).unwrap()
-                    ),
-                )
-                .into_bytes();
+            if name == "agent-codex" {
+                let mut count = 0;
+                for command in source
+                    .lines()
+                    .map(str::trim)
+                    .filter(|line| line.starts_with("command:"))
+                {
+                    assert!(
+                        command.starts_with(&scripted),
+                        "Codex item lacks the scripted client"
+                    );
+                    count += 1;
+                }
+                assert_eq!(count, 2, "expected a worker and a login");
+            }
+            bytes = source.into_bytes();
         }
         let mut h = tar::Header::new_ustar();
         h.set_size(bytes.len() as u64);
@@ -769,6 +854,7 @@ fn codex_login_resource_registers_through_the_controller() {
         &MissingExecutor,
     )
     .unwrap();
+    boundary::install_package(&shell, &repository, &pack("agent")).unwrap();
     boundary::install_package(&shell, &repository, &pack("agent-codex")).unwrap();
 
     let address = "example.org/conduit/agent-codex";
@@ -802,8 +888,8 @@ fn codex_login_resource_registers_through_the_controller() {
                     }
                 },
                 "agents": {
-                    "agent-a": {"type": format!("{address}#codex.v3"), "config": {"login": "login"}},
-                    "agent-b": {"type": format!("{address}#codex.v3"), "config": {"login": "login"}}
+                    "agent-a": {"type": format!("{address}#codex.v1"), "config": {"login": "login"}},
+                    "agent-b": {"type": format!("{address}#codex.v1"), "config": {"login": "login"}}
                 }
             }),
         ),
@@ -854,353 +940,6 @@ fn codex_login_resource_registers_through_the_controller() {
             json!({"id": login, "kind": "Resource"})
         );
     }
-}
-
-fn login_v2_levers() -> Value {
-    json!({"billing":"included","paidUsage":"refuse","whenUnknown":"hold",
-        "staleAfterMinutes":15,"windows":{"default":{"warnAt":80,"refuseAt":90}}})
-}
-
-fn login_v2_register(
-    shell: &Shell,
-    parent: &Path,
-    packages: Value,
-    agent_type: Option<&str>,
-    levers: Value,
-) -> Value {
-    let api = spec_api(&repo());
-    let project_dir = parent.join("project");
-    fs::create_dir_all(&project_dir).unwrap();
-    fs::write(
-        project_dir.join("conduit.json"),
-        json!({"apiVersion":api,"packages":packages}).to_string(),
-    )
-    .unwrap();
-    let mut project = json!({"apiVersion":api,"fleet":"operators",
-        "pools":{"logins":{"type":"github.com/shrav-k/conduit/core#pool.v1"}},
-        "resources":{"login":{"type":"example.org/conduit/agent-codex#codex-login.v2",
-            "owner":"logins","config":{"account":"fixture-account","guard":levers}}},
-        "conduits":{"root-logins":{"from":"github.com/shrav-k/conduit/core#root-pool",
-            "consumer":{"kind":"Interface","name":"root"},"target":{"kind":"Pool","name":"logins"}}}});
-    if let Some(ty) = agent_type {
-        project["agents"] = json!({"worker":{"type":ty,"config":{"login":"login"}}});
-        if ty.starts_with("example.org/test/") {
-            project["agents"]["worker"]["operator"] =
-                json!({"from":"example.org/test/guard-agent#turn"});
-        }
-    }
-    fs::write(project_dir.join("objects.json"), project.to_string()).unwrap();
-    let spec = conduit_loader::Specification::read(&repo().join("spec")).unwrap();
-    let project = boundary::project(&project_dir, &spec).unwrap();
-    let state = shell.state().unwrap();
-    let root_id = id(shell, "root");
-    let route = state
-        .objects
-        .iter()
-        .find(|o| o["local_name"] == "management" && o["consumer"] == root_id)
-        .unwrap();
-    shell.submit(json!({"kind":"register-project","snapshots":[],"builtin":shell.context.builtin,
-        "project":project,"request":{"sender":root_id,"caller":root_id,"conduit":route["id"],
-            "target":route["target"],"operation":format!("{}#register.v1",shell.context.core_package)}}),&MissingExecutor).unwrap()
-}
-
-fn login_v2_pins(shell: &Shell) -> Value {
-    let mut pins = json!({});
-    for installed in &shell.state().unwrap().installed_packages {
-        pins[&installed.package.address] =
-            json!({"version":installed.package.version,"digest":installed.package.digest});
-    }
-    pins
-}
-
-#[test]
-fn codex_login_v2_registers_through_the_controller() {
-    for case in ["login", "agent-v5", "bad-pair"] {
-        let parent = tempfile::tempdir().unwrap();
-        let shell = Shell::open(
-            &parent.path().join("store"),
-            boundary::context(&repo()).unwrap(),
-            Config::default(),
-        )
-        .unwrap();
-        shell.submit(json!({"kind":"first-start","machine":conduitd::local_machine(BTreeMap::new()).unwrap()}),&MissingExecutor).unwrap();
-        boundary::install_package(&shell, &repo(), &pack("agent-codex")).unwrap();
-        let mut levers = login_v2_levers();
-        if case == "bad-pair" {
-            levers["whenUnknown"] = json!("allow");
-        }
-        let reply = login_v2_register(
-            &shell,
-            parent.path(),
-            login_v2_pins(&shell),
-            (case == "agent-v5").then_some("example.org/conduit/agent-codex#codex.v5"),
-            levers,
-        );
-        if case == "login" {
-            assert_eq!(reply["accepted"], true, "{reply}");
-        } else {
-            assert_eq!(reply["accepted"], false, "{reply}");
-            if case == "agent-v5" {
-                for word in ["LGN-002", "codex.v5", "codex-login.v2"] {
-                    assert!(reply.to_string().contains(word), "{word}: {reply}");
-                }
-            }
-        }
-    }
-}
-
-fn login_v2_test_archive(parent: &Path, pins: Value) -> String {
-    let api = spec_api(&repo());
-    let manifest = json!({"apiVersion":api,"address":"example.org/test/guard-agent","version":"0.1.0",
-        "packages":pins,"exports":["worker.v1","turn.v1","turns.v1","turn"],
-        "implementations":{"script":{"implements":["#turn.v1"],"plain":true,
-            "command":[std::env::current_exe().unwrap(),"--exact","scripted_filesystem","--ignored","--nocapture"],
-            "tools":{"#turn.v1":"list_directory"}}}});
-    let document = |kind: &str, name: &str, spec: Value| json!({"apiVersion":api,"kind":kind,"metadata":{"name":name},"spec":spec});
-    let docs = json!([
-        document(
-            "Type",
-            "worker.v1",
-            json!({"family":"Agent","machine":{"kinds":["computer"],"platforms":["darwin/arm64","linux/amd64","linux/arm64"]},"schema":{"type":"object",
-            "properties":{"login":{"$ref":"github.com/shrav-k/conduit/core#resource-reference.v1"}},
-            "required":["login"],"additionalProperties":false},"login":{"place":"/login"},
-            "guard":{"loginTypes":["example.org/conduit/agent-codex#codex-login.v2"]},
-            "offers":["#turns.v1"],"requires":[],"implementation":{"#turn.v1":"#script"}})
-        ),
-        document(
-            "Operation",
-            "turn.v1",
-            json!({"startsModelWork":true,"effect":"Starts one scripted turn."})
-        ),
-        document("Capability", "turns.v1", json!({"operations":["#turn.v1"]})),
-        document(
-            "Conduit",
-            "turn",
-            json!({"capability":"#turns.v1","operations":["#turn.v1"]})
-        )
-    ]);
-    let mut tar = tar::Builder::new(flate2::write::GzEncoder::new(
-        Vec::new(),
-        flate2::Compression::default(),
-    ));
-    for (name, value) in [("conduit.json", manifest), ("contracts.json", docs)] {
-        let bytes = serde_json::to_vec(&value).unwrap();
-        let mut header = tar::Header::new_ustar();
-        header.set_size(bytes.len() as u64);
-        header.set_mode(0o644);
-        header.set_cksum();
-        tar.append_data(&mut header, name, bytes.as_slice())
-            .unwrap();
-    }
-    let bytes = tar.into_inner().unwrap().finish().unwrap();
-    let digest = conduit_controller::packages::bytes_digest(&bytes);
-    let path = parent.join("guard-agent.tar.gz");
-    fs::write(&path, bytes).unwrap();
-    format!("{}#{digest}", path.display())
-}
-
-struct LoginV2Observer {
-    inner: Arc<dyn conduitd::Executor>,
-    calls: std::sync::Mutex<Vec<Value>>,
-}
-impl conduitd::Executor for LoginV2Observer {
-    fn dispatch(&self, intent: &Value) -> conduitd::Result<conduitd::Execution> {
-        self.calls.lock().unwrap().push(intent["call"].clone());
-        // Account identity is a fixed fixture answer; only the guard client is under test.
-        if intent["call"]["params"]["name"] == "account" {
-            return Ok(conduitd::Execution::Complete(
-                json!({"kind":"result","result":{"isError":false,
-                "content":[{"type":"text","text":"fixture account"}],
-                "structuredContent":{"modelAccount":"fixture-account"}}}),
-            ));
-        }
-        self.inner.dispatch(intent)
-    }
-    fn builtin_runner(
-        &self,
-        v: &Value,
-        i: Option<&conduitd::RunIdentity>,
-    ) -> conduitd::Result<conduitd::Execution> {
-        self.inner.builtin_runner(v, i)
-    }
-    fn provider_call(
-        &self,
-        v: &Value,
-        i: Option<&conduitd::RunIdentity>,
-    ) -> conduitd::Result<conduitd::Execution> {
-        self.inner.provider_call(v, i)
-    }
-    fn refresh_tools_and_call(&self, v: &Value) -> conduitd::Result<conduitd::Execution> {
-        self.inner.refresh_tools_and_call(v)
-    }
-}
-
-fn login_v2_invoke(
-    shell: &Shell,
-    executor: &dyn conduitd::Executor,
-    tool: &str,
-    arguments: Value,
-) -> Value {
-    let ticket = shell
-        .begin(
-            json!({"kind":"invoke","request":{"identity":{"kind":"object","id":id(shell,"root")},
-        "tool":tool,"arguments":arguments}}),
-            executor,
-        )
-        .unwrap();
-    let until = Instant::now() + Duration::from_secs(60);
-    loop {
-        if let Some(reply) = ticket.try_reply().unwrap() {
-            assert_eq!(reply["isError"], false, "{tool}: {reply}");
-            return reply;
-        }
-        assert!(Instant::now() < until, "{tool}: reply timed out");
-        std::thread::sleep(Duration::from_millis(10));
-    }
-}
-
-fn login_v2_until(mut ready: impl FnMut() -> bool) {
-    let until = Instant::now() + Duration::from_secs(60);
-    while !ready() {
-        assert!(
-            Instant::now() < until,
-            "login-v2 integration wait timed out"
-        );
-        std::thread::sleep(Duration::from_millis(10));
-    }
-}
-
-#[test]
-fn codex_login_v2_guard_ask_reaches_the_hook() {
-    let parent = tempfile::tempdir().unwrap();
-    let store = parent.path().join("store");
-    let shell = Arc::new(
-        Shell::open(
-            &store,
-            boundary::context(&repo()).unwrap(),
-            Config::default(),
-        )
-        .unwrap(),
-    );
-    shell.submit(json!({"kind":"first-start","machine":conduitd::local_machine(BTreeMap::new()).unwrap()}),&MissingExecutor).unwrap();
-    boundary::install_package(
-        &shell,
-        &repo(),
-        &scripted_package(&pack("agent-codex"), "agent-codex", parent.path()),
-    )
-    .unwrap();
-    let fixture = login_v2_test_archive(parent.path(), login_v2_pins(&shell));
-    boundary::install_package(&shell, &repo(), &fixture).unwrap();
-    let registered = login_v2_register(
-        &shell,
-        parent.path(),
-        login_v2_pins(&shell),
-        Some("example.org/test/guard-agent#worker.v1"),
-        login_v2_levers(),
-    );
-    assert_eq!(registered["accepted"], true, "{registered}");
-    for name in ["root-logins", "worker--operator"] {
-        login_v2_invoke(
-            &shell,
-            &MissingExecutor,
-            "access.open.v1",
-            json!({"conduit":name}),
-        );
-    }
-    let runner = Runner::new(&shell, env!("CARGO_BIN_EXE_conduit").into()).unwrap();
-    let observer = Arc::new(LoginV2Observer {
-        inner: runner.executor(),
-        calls: std::sync::Mutex::new(Vec::new()),
-    });
-    let completion: Arc<dyn conduitd::Executor> = observer.clone();
-    runner.set_completion_executor(Arc::downgrade(&completion));
-    for (tool, kind, name) in [
-        ("management.set-up.v1", "Pool", "logins"),
-        ("management.set-up.v1", "Fleet", "operators"),
-        ("root-logins.set-up.v1", "Resource", "login"),
-        ("operators.set-up.v1", "Agent", "worker"),
-    ] {
-        let reply = login_v2_invoke(
-            &shell,
-            observer.as_ref(),
-            tool,
-            json!({"object":{"kind":kind,"name":name}}),
-        );
-        assert_ne!(
-            reply["_meta"]["io.github.shrav-k.conduit/outcome"], "failed",
-            "{reply}"
-        );
-    }
-    let home = store
-        .join("objects")
-        .join(id(&shell, "login"))
-        .join("codex-home");
-    fs::create_dir_all(&home).unwrap();
-    fs::write(home.join("auth.json"), []).unwrap();
-    let answer = json!({"ordinaryUsageAllowed":true,"rateLimitsByLimitId":{"codex":{
-        "primary":{"windowDurationMins":10080,"usedPercent":0,"resetsAt":null},"secondary":null,
-        "credits":{"hasCredits":false,"unlimited":false},"spendControlReached":false}}});
-    for work in fs::read_dir(store.join("work")).unwrap() {
-        fs::write(
-            work.unwrap().path().join("usage-limits.json"),
-            json!({"answer":answer}).to_string(),
-        )
-        .unwrap();
-    }
-    let reply = login_v2_invoke(&shell, observer.as_ref(), "worker.turn.v1", json!({}));
-    let invocation = reply["_meta"]["io.github.shrav-k.conduit/invocation"].clone();
-    login_v2_until(|| {
-        shell
-            .state()
-            .unwrap()
-            .records
-            .iter()
-            .any(|r| r["type"] == "invocation-ended" && r["data"]["invocation"] == invocation)
-    });
-    let inspected = login_v2_invoke(
-        &shell,
-        observer.as_ref(),
-        "root-logins.inspect.v1",
-        json!({"object":{"kind":"Resource","name":"login"}}),
-    );
-    let status = &inspected["structuredContent"]["status"];
-    assert_eq!(status["guard"]["state"], "current", "{inspected}");
-    assert_eq!(
-        status["guard"]["report"]["reason"], "within-levers",
-        "{inspected}"
-    );
-    assert_eq!(
-        status["limits"]["windows"][0]["id"], "codex/codex/10080m",
-        "{inspected}"
-    );
-    let calls = observer.calls.lock().unwrap();
-    let asks: Vec<_> = calls
-        .iter()
-        .filter(|c| c["params"]["name"] == "guard")
-        .collect();
-    assert_eq!(asks.len(), 1);
-    assert_eq!(asks[0]["method"], "tools/call");
-    assert!(!asks[0]["params"]["_meta"].as_object().is_some_and(|m| {
-        m.keys()
-            .any(|key| key.starts_with("io.github.shrav-k.conduit/"))
-    }));
-    assert!(calls.iter().all(|c| c["method"] != "server/discover"));
-    assert!(
-        calls
-            .iter()
-            .any(|c| c["params"]["name"] == "list_directory")
-    );
-    let state = shell.state().unwrap();
-    let ask = state
-        .invocations
-        .iter()
-        .find(|v| v["operation"] == "github.com/shrav-k/conduit/core#guard-hook.v1")
-        .unwrap();
-    assert_eq!(ask["plain"], true);
-    assert!(ask.get("discovery").is_none());
-    assert!(state.records.iter().any(|r| r["type"] == "invocation-ended"
-        && r["data"]["invocation"] == invocation
-        && r["data"]["outcome"] == "succeeded"));
 }
 
 #[test]
@@ -1307,7 +1046,7 @@ fn claude_account_home_registers_through_the_controller() {
 }
 
 #[test]
-fn codex_v4_registers_through_the_controller() {
+fn codex_roles_register_through_the_controller() {
     let repository = repo();
     let spec = conduit_loader::Specification::read(&repository.join("spec")).unwrap();
     let parent = tempfile::tempdir().unwrap();
@@ -1322,6 +1061,7 @@ fn codex_v4_registers_through_the_controller() {
         &MissingExecutor,
     )
     .unwrap();
+    boundary::install_package(&shell, &repository, &pack("agent")).unwrap();
     boundary::install_package(&shell, &repository, &pack("agent-codex")).unwrap();
 
     let address = "example.org/conduit/agent-codex";
@@ -1355,8 +1095,8 @@ fn codex_v4_registers_through_the_controller() {
                     }
                 },
                 "agents": {
-                    "agent-a": {"type": format!("{address}#codex.v4"), "config": {"login": "login", "instructions": "Report the result.", "outputSchema": "{\"type\":\"object\"}"}},
-                    "agent-b": {"type": format!("{address}#codex.v4"), "config": {"login": "login"}}
+                    "agent-a": {"type": format!("{address}#codex.v1"), "config": {"login": "login", "instructions": "Report the result.", "outputSchema": "{\"type\":\"object\"}"}},
+                    "agent-b": {"type": format!("{address}#codex.v1"), "config": {"login": "login"}}
                 }
             }),
         ),

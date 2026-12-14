@@ -1,4 +1,4 @@
-//! Client adapter. This source is copied into each independently buildable package.
+//! Codex worker and login Resource.
 mod client_version;
 pub mod guard;
 pub mod history;
@@ -28,7 +28,7 @@ pub const WRAPPER: &str = if CLAUDE {
     "agent-codex"
 };
 const BASE: [&str; 6] = ["HOME", "LOGNAME", "PATH", "SHELL", "TERM", "USER"];
-/// The client's home variable (claude-code.v2 and codex.v2, item 4).
+/// The client's home variable.
 pub const HOME_VARIABLE: &str = if CLAUDE {
     "CLAUDE_CONFIG_DIR"
 } else {
@@ -36,11 +36,11 @@ pub const HOME_VARIABLE: &str = if CLAUDE {
 };
 /// The home's name inside the object's state directory.
 pub const HOME_NAME: &str = "client-home";
-/// Codex keeps its login in a file in its home (codex.v2 item 4).
+/// Codex keeps its login in a file in its home.
 pub const CREDENTIAL_STORE: &str = "cli_auth_credentials_store=\"file\"";
-/// A .v2 stop sends TERM, then KILL after this grace (the full review's order 16).
+/// A stop sends TERM, then KILL after this grace (the full review's order 16).
 pub const STOP_GRACE: Duration = Duration::from_secs(2);
-/// How long a .v2 stop waits after KILL before it names what outlived it.
+/// How long a stop waits after KILL before it names what outlived it.
 pub const KILL_WAIT: Duration = Duration::from_secs(1);
 /// The note of a stop that could not read the process table.
 pub const TREE_UNCONFIRMED: &str =
@@ -48,21 +48,22 @@ pub const TREE_UNCONFIRMED: &str =
 /// How long the retire hook waits for the client's logout (D53).
 pub const LOGOUT_DEADLINE: Duration = Duration::from_secs(60);
 /// The retire hook's answer once the client is signed out and its home emptied.
-pub const RETIRED: &str = "client signed out and its home emptied";
+pub const RETIRED: &str = "client signed out and the login Resource's home emptied";
 /// Every turn once the retire hook has begun.
 pub const RETIRED_REFUSAL: &str = "session retired; implicit restart refused";
 /// How long the account hook waits, in all, for Codex's answers (ruling 82, point 1).
 pub const ACCOUNT_DEADLINE: Duration = Duration::from_secs(30);
 /// The account hook's text where Codex reported a ChatGPT account; the account is not in it.
 pub const ACCOUNT_REPORTED: &str = "account hook (account/read): Codex reported a ChatGPT account";
-/// The sign-out hook's answer once the client has signed out of the Agent's own home.
-pub const SIGNED_OUT: &str = "client signed out of this Agent's own home";
+/// The sign-out hook's answer once the client has signed out of the login Resource.
+pub const SIGNED_OUT: &str =
+    "client signed out of the login Resource; revocation at the vendor is unconfirmed";
 
-/// The login names `codex.v2` states.
+/// The login names `codex-login.v1` states.
 pub const BROWSER_LOGIN: &str = "browser";
 pub const DEVICE_LOGIN: &str = "device";
 
-/// One login `codex.v2` states, read from this package's own `contracts.yaml`.
+/// One login `codex-login.v1` states, read from this package's own `contracts.yaml`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct StatedLogin {
     pub name: String,
@@ -84,7 +85,7 @@ pub fn stated_logins() -> Vec<StatedLogin> {
 pub fn parse_stated_logins(contracts: &str) -> Option<Vec<StatedLogin>> {
     let doc = contracts
         .split("\n---\n")
-        .find(|doc| doc.lines().any(|line| line == "  name: codex.v2"))?;
+        .find(|doc| doc.lines().any(|line| line == "  name: codex-login.v1"))?;
     let mut lines = doc.lines().skip_while(|line| *line != "  signIn:").skip(1);
     if lines.next()? != "    modelAccount: /account" || lines.next()? != "    logins:" {
         return None;
@@ -241,17 +242,17 @@ pub const LOGIN_URL_DEADLINE: Duration = Duration::from_secs(30);
 /// How long a started login may wait for the person before the wrapper stops it.
 pub const LOGIN_LIMIT: Duration = Duration::from_secs(600);
 /// The message of the URL request the hook gives; the controller writes its own (IFC-049).
-pub const LOGIN_MESSAGE: &str = "Open this page to sign Codex in for this Agent.";
+pub const LOGIN_MESSAGE: &str = "Open this page to sign Codex in for the login Resource.";
 pub const DEVICE_REFUSAL: &str = "sign-in hook (device): LGN-004: the device login cannot start yet: its user code has no path to the controller's panel until F83's code path and order 051c's panel exist; ask for the browser login, or for none";
-pub const LOGIN_UNKNOWN: &str = "sign-in hook: LGN-004: the asked-for login is not one that codex.v2 states; it states browser and device";
+pub const LOGIN_UNKNOWN: &str = "sign-in hook: LGN-004: the asked-for login is not one that codex-login.v1 states; it states browser and device";
 pub const RETURN_REFUSAL: &str = "sign-in hook (return): PND-013: this hook takes no return yet, and passed nothing to the login";
 pub const LOGIN_WAITING: &str =
-    "sign-in hook (browser): the browser login is waiting in this Agent's own home";
+    "sign-in hook (browser): the browser login is waiting in the login Resource's home";
 pub const LOGIN_ENDED: &str = "sign-in hook (browser): the browser login ended";
 pub const STATE_UNKNOWN: &str =
     "sign-in hook (retry): PND-013: no login of this hook's holds that request state";
 
-/// Codex's own login, with the Agent's home and its file store (review item 4).
+/// Codex's own login, with the login Resource's home and its file store (review item 4).
 pub fn login_arguments() -> Vec<String> {
     ["login", "-c", CREDENTIAL_STORE].map(str::to_owned).into()
 }
@@ -285,24 +286,47 @@ const MAX_OUTPUT_SCHEMA_CHARS: usize = (EXEC_STRING_LIMIT - "AGENT_OUTPUT_SCHEMA
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Mode {
-    Agent,
     SharedLoginAgent,
     LoginResource,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Isolation {
+    None,
+    Container,
+    Vm,
+}
+
+impl Isolation {
+    fn from_env() -> Result<Self> {
+        match std::env::var_os("CONDUIT_ISOLATION")
+            .as_deref()
+            .map(std::ffi::OsStr::to_str)
+        {
+            None | Some(Some("none")) => Ok(Self::None),
+            Some(Some("container")) => Ok(Self::Container),
+            Some(Some("vm")) => Ok(Self::Vm),
+            Some(value) => bail!(
+                "isolation (CONDUIT_ISOLATION): expected none, container or vm; found {}",
+                value.unwrap_or("<invalid encoding>")
+            ),
+        }
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct Config {
+    pub isolation: Isolation,
     pub program: PathBuf,
+    pub client_provenance: fn(Option<i32>, &fs::File) -> Option<&'static str>,
     pub helper: PathBuf,
     pub cwd: PathBuf,
     pub env: BTreeMap<String, String>,
     pub url: String,
     pub identity: PathBuf,
     pub account_services: bool,
-    pub peer_messaging: bool,
     pub model: Option<String>,
     pub timeout: Duration,
-    pub v2: bool,
     pub directory: Option<PathBuf>,
     pub effort: Option<String>,
     pub instructions: Option<String>,
@@ -315,6 +339,8 @@ pub struct Config {
 impl Config {
     pub fn from_env(mode: Mode) -> Result<Self> {
         let mut c = Self {
+            isolation: Isolation::None,
+            client_provenance: client_version::provenance,
             program: if CLAUDE { "claude" } else { "codex" }.into(),
             helper: std::env::current_exe()?,
             cwd: std::env::current_dir()?,
@@ -330,10 +356,8 @@ impl Config {
             url: String::new(),
             identity: PathBuf::new(),
             account_services: false,
-            peer_messaging: false,
             model: None,
             timeout: Duration::from_secs(180),
-            v2: mode != Mode::Agent,
             directory: None,
             effort: None,
             instructions: None,
@@ -359,22 +383,18 @@ impl Config {
                     _ => bail!("{key}: expected true or false"),
                 }
             };
-            c.url = required("CONDUIT_URL")?;
-            c.identity = required("CONDUIT_IDENTITY_DIR")?.into();
-            c.env.insert("CONDUIT_URL".into(), c.url.clone());
-            c.env.insert(
-                "CONDUIT_IDENTITY_DIR".into(),
-                c.identity.display().to_string(),
-            );
-            let v2 = c.v2 || std::env::var_os("AGENT_TURN_DEADLINE_SECONDS").is_some();
-            c.v2 = v2;
+            c.isolation = Isolation::from_env()?;
+            if c.isolation != Isolation::Container {
+                c.url = required("CONDUIT_URL")?;
+                c.identity = required("CONDUIT_IDENTITY_DIR")?.into();
+                c.env.insert("CONDUIT_URL".into(), c.url.clone());
+                c.env.insert(
+                    "CONDUIT_IDENTITY_DIR".into(),
+                    c.identity.display().to_string(),
+                );
+            }
             if mode != Mode::LoginResource {
                 c.account_services = boolean("AGENT_ACCOUNT_SERVICES")?;
-                c.peer_messaging = if v2 && std::env::var_os("AGENT_PEER_MESSAGING").is_none() {
-                    false
-                } else {
-                    boolean("AGENT_PEER_MESSAGING")?
-                };
                 c.model = std::env::var("AGENT_MODEL").ok().filter(|s| !s.is_empty());
                 c.instructions = std::env::var_os("AGENT_INSTRUCTIONS")
                     .map(|text| {
@@ -403,55 +423,49 @@ impl Config {
                     c.output_schema = Some(schema);
                 }
             }
-            if v2 {
-                let home = home_label(mode);
-                let state_dir = std::env::var_os("CONDUIT_HOME")
-                    .filter(|dir| !dir.is_empty())
-                    .map(PathBuf::from)
-                    .with_context(|| format!("{home}: CONDUIT_HOME is unset"))?;
-                ensure!(
-                    state_dir.is_absolute(),
-                    "{home}: CONDUIT_HOME is not an absolute path"
-                );
-                c.state_dir = Some(state_dir);
-                if mode == Mode::LoginResource {
-                    return Ok(());
-                }
-                let n = required("AGENT_TURN_DEADLINE_SECONDS")?;
-                ensure!(
-                    !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()),
-                    "turnDeadlineSeconds (AGENT_TURN_DEADLINE_SECONDS): expected whole number from 1 to 604800"
-                );
-                let n: u64 = n.parse().ok().filter(|n| (1..=604800).contains(n))
+            let home = home_label(mode);
+            let state_dir = std::env::var_os("CONDUIT_HOME")
+                .filter(|dir| !dir.is_empty())
+                .map(PathBuf::from)
+                .with_context(|| format!("{home}: CONDUIT_HOME is unset"))?;
+            ensure!(
+                state_dir.is_absolute(),
+                "{home}: CONDUIT_HOME is not an absolute path"
+            );
+            c.state_dir = Some(state_dir);
+            if mode == Mode::LoginResource {
+                return Ok(());
+            }
+            let n = required("AGENT_TURN_DEADLINE_SECONDS")?;
+            ensure!(
+                !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()),
+                "turnDeadlineSeconds (AGENT_TURN_DEADLINE_SECONDS): expected whole number from 1 to 604800"
+            );
+            let n: u64 = n.parse().ok().filter(|n| (1..=604800).contains(n))
                     .context("turnDeadlineSeconds (AGENT_TURN_DEADLINE_SECONDS): expected whole number from 1 to 604800")?;
-                c.timeout = Duration::from_secs(n);
-                if let Some(dir) = std::env::var_os("AGENT_DIRECTORY") {
-                    let dir = PathBuf::from(dir);
-                    ensure!(
-                        dir.is_absolute(),
-                        "directory: not an absolute path: {}",
-                        dir.display()
-                    );
-                    ensure!(
-                        dir.is_dir(),
-                        "directory: not an existing directory: {}",
-                        dir.display()
-                    );
-                    c.directory = Some(dir.canonicalize().with_context(|| {
-                        format!("directory: cannot canonicalize: {}", dir.display())
-                    })?);
-                }
-                c.effort = std::env::var("AGENT_EFFORT").ok().filter(|s| !s.is_empty());
-                if let Some(e) = &c.effort {
-                    ensure!(
-                        e.bytes().all(|b| b.is_ascii_lowercase()),
-                        "effort (AGENT_EFFORT): expected lowercase ASCII letters"
-                    );
-                }
-                if CLAUDE {
-                    c.env
-                        .insert("MCP_TOOL_TIMEOUT".into(), c.timeout_millis()?.to_string());
-                }
+            c.timeout = Duration::from_secs(n);
+            if let Some(dir) = std::env::var_os("AGENT_DIRECTORY") {
+                let dir = PathBuf::from(dir);
+                ensure!(
+                    dir.is_absolute(),
+                    "directory: not an absolute path: {}",
+                    dir.display()
+                );
+                ensure!(
+                    dir.is_dir(),
+                    "directory: not an existing directory: {}",
+                    dir.display()
+                );
+                c.directory = Some(dir.canonicalize().with_context(|| {
+                    format!("directory: cannot canonicalize: {}", dir.display())
+                })?);
+            }
+            c.effort = std::env::var("AGENT_EFFORT").ok().filter(|s| !s.is_empty());
+            if let Some(e) = &c.effort {
+                ensure!(
+                    e.bytes().all(|b| b.is_ascii_lowercase()),
+                    "effort (AGENT_EFFORT): expected lowercase ASCII letters"
+                );
             }
             Ok(())
         };
@@ -460,21 +474,12 @@ impl Config {
         }
         Ok(c)
     }
-    fn timeout_millis(&self) -> Result<u64> {
-        self.timeout
-            .as_secs()
-            .checked_mul(1000)
-            .context("turnDeadlineSeconds: milliseconds overflow")
-    }
     pub fn set_client_program(&mut self, program: &Path) {
         self.program = self.client_directory().join(program);
     }
 
     fn client_directory(&self) -> &Path {
-        self.directory
-            .as_deref()
-            .filter(|_| self.v2)
-            .unwrap_or(&self.cwd)
+        self.directory.as_deref().unwrap_or(&self.cwd)
     }
 }
 
@@ -632,7 +637,7 @@ fn link_login(c: &Config) -> Result<PathBuf> {
     );
     Ok(home)
 }
-/// The client's own logout, run with the Agent's home alone (order 050g).
+/// The client's own logout, run with the login Resource's home alone (order 050g).
 pub fn logout_arguments() -> Vec<String> {
     if CLAUDE {
         vec!["auth".into(), "logout".into()]
@@ -641,7 +646,7 @@ pub fn logout_arguments() -> Vec<String> {
     }
 }
 
-/// Codex's app-server on stdio, with the Agent's home and its file store (ruling 82, point 1).
+/// Codex's app-server on stdio, with the login Resource's home and its file store (ruling 82, point 1).
 pub fn account_arguments() -> Vec<String> {
     ["app-server", "--stdio", "-c", CREDENTIAL_STORE]
         .map(str::to_owned)
@@ -750,11 +755,16 @@ fn account_answer(result: &Value) -> Option<AccountReport> {
     }
 }
 
-enum AppServerDeadline {
+enum AppServerDeadline<'a> {
     Account(Duration),
-    RateLimit(Instant),
+    RateLimit(Instant, Arc<client_version::Verified>),
     // Guard sends excludeResetCreditDetails and waits for the read's cleanup.
-    Guard(Duration),
+    Guard(
+        Duration,
+        Option<Duration>,
+        &'a client_version::Cache,
+        &'a mut Option<String>,
+    ),
 }
 
 #[derive(Debug)]
@@ -770,17 +780,17 @@ async fn read_app_server<T>(
     c: &Config,
     home: &Path,
     tree: &ClientTree,
-    deadline: AppServerDeadline,
+    mut deadline: AppServerDeadline<'_>,
     method: &str,
     params: Value,
     decode: impl FnOnce(&Value) -> Option<T>,
 ) -> Result<T> {
     let now = Instant::now();
     let (until, budget) = match deadline {
-        AppServerDeadline::Account(budget) | AppServerDeadline::Guard(budget) => {
+        AppServerDeadline::Account(budget) | AppServerDeadline::Guard(budget, ..) => {
             (now + budget, budget)
         }
-        AppServerDeadline::RateLimit(until) => {
+        AppServerDeadline::RateLimit(until, _) => {
             let budget = until.saturating_duration_since(now);
             ensure!(!budget.is_zero(), "account hook: no time left for the read");
             (until, budget)
@@ -791,10 +801,39 @@ async fn read_app_server<T>(
         c.client_directory().is_dir(),
         "{start_error}: the client directory is gone"
     );
+    let mut request_budget = None;
+    let client = match &deadline {
+        AppServerDeadline::Account(_) => {
+            client_version::check_login(c, tree, home, until, start_error).await?
+        }
+        AppServerDeadline::RateLimit(_, client) => {
+            client.revalidate(c, until).await?;
+            Arc::clone(client)
+        }
+        AppServerDeadline::Guard(_, request, cache, _) => {
+            request_budget = *request;
+            // Invalidate first. Only a confirmed reader may refill the cache.
+            let previous = tokio::time::timeout_at(until, cache.lock())
+                .await
+                .map_err(|_| ReadTimedOut)?
+                .take();
+            client_version::check_reader(c, tree, home.into(), until, previous)
+                .await
+                .map_err(|error| {
+                    if Instant::now() >= until {
+                        ReadTimedOut.into()
+                    } else {
+                        error
+                    }
+                })?
+        }
+    };
     let (mut child, mut input, mut lines, pid, start) = {
         let mut state = tree.0.lock().unwrap();
         ensure!(!state.closed, "{start_error}");
-        let mut child = client_command(c, Some(home), &account_arguments())
+        let mut command = client.command(c, home, &account_arguments())?;
+        ensure!(Instant::now() < until, ReadTimedOut);
+        let mut child = command
             .env(REFRESH_OVERRIDE_VARIABLE, REFRESH_BLOCKED)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -809,6 +848,30 @@ async fn read_app_server<T>(
         (child, input, lines, pid, start)
     };
 
+    let mut request_timeout = false;
+    let verified = async {
+        client.confirm(c, pid, until).await?;
+        ensure!(
+            resolve_client_home(c, false)? == home && Instant::now() < until,
+            client_version::Lost
+        );
+        Ok::<_, anyhow::Error>(())
+    }
+    .await;
+    if let Err(error) = verified {
+        let expired = Instant::now() >= until;
+        let _ = tree.stop_group(pid, start, BTreeMap::new()).await;
+        let _ = child.kill().await;
+        let _ = child.wait().await;
+        if expired && matches!(deadline, AppServerDeadline::Guard(..)) {
+            return Err(ReadTimedOut.into());
+        }
+        return Err(error);
+    }
+    if let AppServerDeadline::Guard(_, _, cache, ref mut observed) = deadline {
+        **observed = Some(client.version.clone());
+        *cache.lock().await = Some(client.clone());
+    }
     let mut step = "initialize";
     let reply = tokio::time::timeout_at(until, async {
         match ask(
@@ -835,21 +898,33 @@ async fn read_app_server<T>(
             return Reply::Eof;
         }
         step = method;
-        ask(&mut input, &mut lines, 2, step, params).await
+        let request = ask(&mut input, &mut lines, 2, step, params);
+        match request_budget {
+            None => request.await,
+            Some(budget) => match timeout(budget, request).await {
+                Ok(reply) => reply,
+                Err(_) => {
+                    request_timeout = true;
+                    Reply::Eof
+                }
+            },
+        }
     })
     .await;
     let mut seen = BTreeMap::new();
     let mut scan_failed = false;
-    let guard_timed_out = reply.is_err() && matches!(deadline, AppServerDeadline::Guard(_));
+    let guard_timed_out =
+        (request_timeout || reply.is_err()) && matches!(deadline, AppServerDeadline::Guard(..));
     let answer = match reply {
         Err(_) => Err(format!("no answer within {} seconds", budget.as_secs())),
+        Ok(_) if request_timeout => Err("read timed out".into()),
         Ok(Reply::Eof) => {
             // Read the tree before the exit wait, so a descendant reparented by the exit is found.
             match scan_group(pid, start) {
                 Some(found) => seen = found,
                 None => scan_failed = true,
             }
-            let cause = if matches!(deadline, AppServerDeadline::RateLimit(_)) {
+            let cause = if matches!(deadline, AppServerDeadline::RateLimit(..)) {
                 "EOF before answer".into()
             } else {
                 match timeout(EXIT_WAIT, child.wait()).await {
@@ -865,6 +940,7 @@ async fn read_app_server<T>(
     };
     let tree = tree.clone();
     let cleanup = async move {
+        let _keep_alive = client;
         let stop = tree.stop_group(pid, start, seen).await;
         drop(input);
         let _ = child.kill().await;
@@ -875,7 +951,7 @@ async fn read_app_server<T>(
             stop
         }
     };
-    let stop_note = if matches!(deadline, AppServerDeadline::RateLimit(_)) {
+    let stop_note = if matches!(deadline, AppServerDeadline::RateLimit(..)) {
         // Optional metadata must not extend the turn while the probe's group is stopped.
         tokio::spawn(cleanup);
         None
@@ -925,32 +1001,7 @@ pub fn header(dir: &Path) -> Result<Value> {
     );
     Ok(json!({"Authorization": format!("Bearer {token}")}))
 }
-pub fn settings(c: &Config) -> Value {
-    let mut allow = vec!["mcp__controller__*"];
-    if c.peer_messaging {
-        allow.extend(["SendMessage", "ListAgents", "RemoteTrigger"]);
-    }
-    let mut settings = json!({"permissions":{"allow":allow,"deny":if c.peer_messaging {vec![]} else {vec!["SendMessage","ListAgents","RemoteTrigger"]},"defaultMode":"dontAsk"},"disableAllHooks":true,"enabledPlugins":{},"disableClaudeAiConnectors":!c.account_services});
-    if c.v2 && c.directory.is_some() {
-        settings["permissions"]["defaultMode"] = json!("bypassPermissions");
-    }
-    if !c.peer_messaging {
-        settings["crossSessionInbound"] = json!("refuse");
-    }
-    settings
-}
 pub fn prepare(c: &Config) -> Result<()> {
-    if CLAUDE {
-        fs::write(
-            c.cwd.join("settings.json"),
-            serde_json::to_vec(&settings(c))?,
-        )?;
-        let mut mcp = json!({"mcpServers":{"controller":{"type":"http","url":c.url,"headersHelper":helper_command(c)}}});
-        if c.v2 {
-            mcp["mcpServers"]["controller"]["timeout"] = json!(c.timeout_millis()?);
-        }
-        fs::write(c.cwd.join("mcp.json"), serde_json::to_vec(&mcp)?)?;
-    }
     if let Some(schema) = &c.output_schema {
         use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
 
@@ -971,146 +1022,72 @@ pub fn prepare(c: &Config) -> Result<()> {
     Ok(())
 }
 pub fn arguments(c: &Config, thread: Option<&str>) -> Vec<String> {
-    let mut args: Vec<String> = if CLAUDE {
-        vec![
-            "--print".into(),
-            "--setting-sources".into(),
-            "".into(),
-            "--settings".into(),
-            c.cwd.join("settings.json").display().to_string(),
-            "--strict-mcp-config".into(),
-            "--mcp-config".into(),
-            c.cwd.join("mcp.json").display().to_string(),
-        ]
-    } else {
-        [
-            "exec",
-            "--sandbox",
-            if c.v2 && c.directory.is_some() {
-                "danger-full-access"
-            } else {
-                "read-only"
-            },
-            "--color",
-            "never",
-        ]
-        .map(str::to_owned)
-        .into()
-    };
+    let mut args: Vec<String> = [
+        "exec",
+        "--sandbox",
+        match c.isolation {
+            Isolation::Container => "danger-full-access",
+            Isolation::Vm if c.directory.is_none() => "read-only",
+            _ => "workspace-write",
+        },
+        "--color",
+        "never",
+    ]
+    .map(str::to_owned)
+    .into();
     if let Some(model) = &c.model {
         args.extend(["--model".into(), model.clone()]);
     }
-    if !CLAUDE && c.v2 {
-        args.extend(["--cd".into(), c.client_directory().display().to_string()]);
+    args.extend(["--cd".into(), c.client_directory().display().to_string()]);
+    if thread.is_some() {
+        args.push("resume".into());
     }
-    if CLAUDE {
-        args.extend(
-            [
-                "--tools",
-                if c.peer_messaging {
-                    "SendMessage,ListAgents,RemoteTrigger"
-                } else {
-                    ""
-                },
-                "--allowedTools",
-                if c.peer_messaging {
-                    "mcp__controller__*,SendMessage,ListAgents,RemoteTrigger"
-                } else {
-                    "mcp__controller__*"
-                },
-                "--no-session-persistence",
-                "--output-format",
-                "stream-json",
-                "--input-format",
-                "stream-json",
-                "--verbose",
-                "--include-partial-messages",
-                "--disable-slash-commands",
-            ]
-            .map(str::to_owned),
-        );
-        if !c.peer_messaging {
-            args.extend([
-                "--disallowedTools".into(),
-                "SendMessage,ListAgents,RemoteTrigger".into(),
-            ]);
+    args.extend(
+        [
+            "--ignore-user-config",
+            "--strict-config",
+            "--ignore-rules",
+            "--skip-git-repo-check",
+            "--json",
+        ]
+        .map(str::to_owned),
+    );
+    args.extend([
+        if c.account_services {
+            "--enable"
+        } else {
+            "--disable"
         }
-        if c.v2 && c.directory.is_some() {
-            let i = args.iter().position(|a| a == "--tools").unwrap();
-            let mut tools = "Bash,Read,Edit,Write,Glob,Grep,WebFetch".to_owned();
-            if c.account_services {
-                tools.push_str(",WebSearch");
-            }
-            if c.peer_messaging {
-                tools.push_str(",SendMessage,ListAgents,RemoteTrigger");
-            }
-            args[i + 1] = tools;
-            args.extend(
-                [
-                    "--permission-mode",
-                    "bypassPermissions",
-                    "--permission-prompts",
-                    "none",
-                ]
-                .map(str::to_owned),
-            );
-        }
-        if c.v2
-            && let Some(effort) = &c.effort
+        .into(),
+        "apps".into(),
+    ]);
+    for feature in [
+        "shell_tool",
+        "unified_exec",
+        "browser_use",
+        "browser_use_external",
+        "in_app_browser",
+        "computer_use",
+        "multi_agent",
+        "multi_agent_v2",
+        "multi_agent_v2_dynamic_tools",
+        "hooks",
+        "plugins",
+        "view_image",
+        "goals",
+        "image_generation",
+        "memories",
+    ] {
+        if c.directory.is_some() && matches!(feature, "shell_tool" | "unified_exec" | "view_image")
         {
-            args.extend(["--effort".into(), effort.clone()]);
+            continue;
         }
-    } else {
-        if thread.is_some() {
-            args.push("resume".into());
-        }
-        args.extend(
-            [
-                "--ignore-user-config",
-                "--strict-config",
-                "--ignore-rules",
-                "--skip-git-repo-check",
-                "--json",
-            ]
-            .map(str::to_owned),
-        );
-        args.extend([
-            if c.account_services {
-                "--enable"
-            } else {
-                "--disable"
-            }
-            .into(),
-            "apps".into(),
-        ]);
-        for feature in [
-            "shell_tool",
-            "unified_exec",
-            "browser_use",
-            "browser_use_external",
-            "in_app_browser",
-            "computer_use",
-            "multi_agent",
-            "multi_agent_v2",
-            "multi_agent_v2_dynamic_tools",
-            "hooks",
-            "plugins",
-            "view_image",
-            "goals",
-            "image_generation",
-            "memories",
-        ] {
-            if c.v2
-                && c.directory.is_some()
-                && matches!(feature, "shell_tool" | "unified_exec" | "view_image")
-            {
-                continue;
-            }
-            args.extend(["--disable".into(), feature.into()]);
-        }
-        if c.mode == Mode::SharedLoginAgent {
-            args.extend(["--disable".into(), "use_agent_identity".into()]);
-        }
+        args.extend(["--disable".into(), feature.into()]);
+    }
+    if c.mode == Mode::SharedLoginAgent {
+        args.extend(["--disable".into(), "use_agent_identity".into()]);
+    }
+    if c.isolation != Isolation::Container {
         for setting in [
             format!("mcp_servers.controller.url={}", json!(c.url)),
             format!(
@@ -1120,48 +1097,54 @@ pub fn arguments(c: &Config, thread: Option<&str>) -> Vec<String> {
             "mcp_servers.controller.startup_readiness=\"connection\"".into(),
             "mcp_servers.controller.required=true".into(),
             "mcp_servers.controller.default_tools_approval_mode=\"approve\"".into(),
-            if c.v2 && c.directory.is_some() && c.account_services {
-                "web_search=\"live\""
-            } else {
-                "web_search=\"disabled\""
-            }
-            .into(),
-            "project_doc_max_bytes=0".into(),
-            "skills.include_instructions=false".into(),
+            format!(
+                "mcp_servers.controller.tool_timeout_sec={}",
+                c.timeout.as_secs()
+            ),
         ] {
             args.extend(["-c".into(), setting]);
         }
-        if c.v2 {
-            args.extend(["-c".into(), CREDENTIAL_STORE.into()]);
+        if c.isolation == Isolation::None || c.directory.is_some() {
             args.extend([
                 "-c".into(),
-                format!(
-                    "mcp_servers.controller.tool_timeout_sec={}",
-                    c.timeout.as_secs()
-                ),
-            ]);
-            if let Some(effort) = &c.effort {
-                args.extend([
-                    "-c".into(),
-                    format!("model_reasoning_effort={}", json!(effort)),
-                ]);
-            }
-        }
-        if let Some(instructions) = &c.instructions {
-            let text = json!(instructions).to_string().replace('\u{7f}', "\\u007f");
-            args.extend(["-c".into(), format!("developer_instructions={text}")]);
-        }
-        if c.output_schema.is_some() {
-            args.extend([
-                "--output-schema".into(),
-                c.cwd.join(OUTPUT_SCHEMA_FILE).display().to_string(),
+                "sandbox_workspace_write.network_access=true".into(),
             ]);
         }
-        if let Some(thread) = thread {
-            args.push(thread.into());
-        }
-        args.push("-".into());
     }
+    for setting in [
+        "approval_policy=\"never\"".into(),
+        if c.directory.is_some() && c.account_services {
+            "web_search=\"live\""
+        } else {
+            "web_search=\"disabled\""
+        }
+        .into(),
+        "project_doc_max_bytes=0".into(),
+        "skills.include_instructions=false".into(),
+    ] {
+        args.extend(["-c".into(), setting]);
+    }
+    args.extend(["-c".into(), CREDENTIAL_STORE.into()]);
+    if let Some(effort) = &c.effort {
+        args.extend([
+            "-c".into(),
+            format!("model_reasoning_effort={}", json!(effort)),
+        ]);
+    }
+    if let Some(instructions) = &c.instructions {
+        let text = json!(instructions).to_string().replace('\u{7f}', "\\u007f");
+        args.extend(["-c".into(), format!("developer_instructions={text}")]);
+    }
+    if c.output_schema.is_some() {
+        args.extend([
+            "--output-schema".into(),
+            c.cwd.join(OUTPUT_SCHEMA_FILE).display().to_string(),
+        ]);
+    }
+    if let Some(thread) = thread {
+        args.push(thread.into());
+    }
+    args.push("-".into());
     args
 }
 const EXIT_WAIT: Duration = Duration::from_secs(2);
@@ -1732,7 +1715,7 @@ pub fn survivor_note(pids: &[i32]) -> Option<String> {
     ))
 }
 
-/// What a .v2 stop left: the PIDs that outlived it, ascending, and whether it is unconfirmed.
+/// What a stop left: the PIDs that outlived it, ascending, and whether it is unconfirmed.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct StopReport {
     pub survivors: Vec<i32>,
@@ -1772,8 +1755,8 @@ pub struct FailedTurn {
     pub cause: String,
     pub client_started: bool,
     pub stop: StopReport,
-    v2: bool,
     limit: Option<Value>,
+    limit_note: Option<&'static str>,
 }
 
 impl std::fmt::Display for FailedTurn {
@@ -1810,18 +1793,20 @@ impl FailedTurn {
         self.cause.strip_prefix("client failure: ")
     }
 
-    pub fn fields(&self) -> Option<Value> {
-        self.v2.then(|| {
-            json!({"failedTurn": {
-                "turn": self.turn,
-                "cause": self.kind(),
-                "class": self.class(),
-                "limit": self.limit,
-                "clientStarted": self.client_started,
-                "survivors": self.stop.survivors,
-                "stopConfirmed": !self.stop.unconfirmed,
-            }})
-        })
+    pub fn fields(&self) -> Value {
+        let mut fields = json!({"failedTurn": {
+            "turn": self.turn,
+            "cause": self.kind(),
+            "class": self.class(),
+            "limit": self.limit,
+            "clientStarted": self.client_started,
+            "survivors": self.stop.survivors,
+            "stopConfirmed": !self.stop.unconfirmed,
+        }});
+        if let Some(note) = self.limit_note {
+            fields["failedTurn"]["limitNote"] = json!(note);
+        }
+        fields
     }
 }
 
@@ -1829,24 +1814,18 @@ fn append_stop_note(text: Option<String>, note: &str) -> String {
     text.map_or_else(|| note.to_owned(), |text| format!("{text}; {note}"))
 }
 
-fn client_command(c: &Config, home: Option<&Path>, args: &[String]) -> tokio::process::Command {
-    client_command_at(c, &c.program, home, args)
-}
-
 fn client_command_at(
     c: &Config,
     program: &Path,
-    home: Option<&Path>,
+    home: &Path,
     args: &[String],
 ) -> tokio::process::Command {
     let mut cmd = tokio::process::Command::new(program);
-    if c.v2 {
-        cmd.process_group(0);
-    }
-    cmd.args(args)
+    cmd.process_group(0)
+        .args(args)
         .env_clear()
         .envs(&c.env)
-        .envs(home.map(|home| (HOME_VARIABLE, home)))
+        .env(HOME_VARIABLE, home)
         .env_remove("ANTHROPIC_API_KEY")
         .env_remove("OPENAI_API_KEY")
         .env_remove(REFRESH_OVERRIDE_VARIABLE)
@@ -1857,14 +1836,28 @@ fn client_command_at(
 }
 
 async fn logout(c: &Config, home: &Path, tree: &ClientTree, deadline: Duration) -> Result<()> {
+    // Retirement can outlast the project directory. Use the same fallback
+    // for the probe and logout.
+    let mut config = c.clone();
+    if !config.client_directory().is_dir() {
+        config.directory = Some(if c.cwd.is_dir() {
+            c.cwd.clone()
+        } else {
+            home.to_owned()
+        });
+    }
+    let client = client_version::check_login(
+        &config,
+        tree,
+        home,
+        Instant::now() + deadline,
+        "client logout did not start",
+    )
+    .await?;
     let mut child = {
         let mut state = tree.0.lock().unwrap();
         ensure!(!state.closed, "client logout did not start");
-        let mut command = client_command(c, Some(home), &logout_arguments());
-        if !c.client_directory().is_dir() {
-            // Retirement can outlast the project directory.
-            command.current_dir(if c.cwd.is_dir() { &c.cwd } else { home });
-        }
+        let mut command = client.command(&config, home, &logout_arguments())?;
         let child = command
             .stdin(Stdio::null())
             .stdout(Stdio::null())
@@ -1897,11 +1890,29 @@ async fn logout(c: &Config, home: &Path, tree: &ClientTree, deadline: Duration) 
 }
 
 struct Stream {
+    verified: Arc<client_version::Verified>,
     child: Child,
     input: Option<ChildStdin>,
     lines: Lines<BufReader<ChildStdout>>,
 }
 impl Stream {
+    async fn verify(
+        &mut self,
+        session: &Session,
+        home: &Path,
+        deadline: Instant,
+        index: Option<u64>,
+        invocation: Option<&str>,
+    ) -> Result<()> {
+        let pid = self.child.id().ok_or(client_version::Lost)? as i32;
+        let client = &self.verified;
+        client.confirm(&session.config, pid, deadline).await?;
+        ensure!(link_login(&session.config)? == home, client_version::Lost);
+        client.record(index,invocation,session.turns_started+1)
+            .context("client: cannot record Codex version and signature before sending work (the codex.v1 client check). Restore a writable private client home and retry")?;
+        Ok(())
+    }
+
     async fn boundary_failure(&mut self, failure: Option<anyhow::Error>) -> anyhow::Error {
         let status = timeout(EXIT_WAIT, self.child.wait()).await;
         if let Some(failure) = failure {
@@ -1913,24 +1924,43 @@ impl Stream {
             _ => "EOF before turn boundary".into(),
         })
     }
-    fn spawn(c: &Config, home: Option<&Path>, args: &[String], tree: &ClientTree) -> Result<Self> {
-        let mut state = c.v2.then(|| tree.0.lock().unwrap());
-        ensure!(
-            state.as_ref().is_none_or(|state| !state.closed),
-            "client did not start"
-        );
-        let mut child = client_command(c, home, args)
+    fn spawn(
+        c: &Config,
+        client: Arc<client_version::Verified>,
+        args: &[String],
+        tree: &ClientTree,
+    ) -> Result<Self> {
+        let mut state = tree.0.lock().unwrap();
+        ensure!(!state.closed, "client did not start");
+        let mut child = client
+            .command(c, &client.home, args)?
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
             .spawn()
-            .map_err(|_| anyhow::anyhow!("client did not start"))?;
-        if let Some(state) = &mut state {
+            .map_err(|error| {
+                // A rejected argument or resource exhaustion is still an
+                // ordinary start failure. Fail closed on executable errors.
+                if error.kind() == io::ErrorKind::InvalidInput
+                    || matches!(
+                        error.raw_os_error(),
+                        Some(
+                            libc::E2BIG | libc::EAGAIN | libc::ENOMEM | libc::EMFILE | libc::ENFILE
+                        )
+                    )
+                {
+                    anyhow::anyhow!("client did not start")
+                } else {
+                    client_version::Lost.into()
+                }
+            })?;
+        {
             let pid = child.id().context("client did not start")? as i32;
             let start = process(pid).ok().flatten().map(|p| p.start);
             state.groups.insert(pid, start);
         }
         Ok(Self {
+            verified: client,
             input: child.stdin.take(),
             lines: BufReader::new(child.stdout.take().context("client did not start")?).lines(),
             child,
@@ -1947,33 +1977,6 @@ struct Login {
 impl Login {
     fn is_running(&self) -> bool {
         self.outcome.lock().unwrap().is_none()
-    }
-
-    fn client_is_running(&self) -> bool {
-        if !self.is_running() {
-            return false;
-        }
-        // The hook can still be cleaning up after its client exits. Observe that exit
-        // without reaping the child that the hook's task owns.
-        let pid = self.group.pid;
-        loop {
-            let mut info: libc::siginfo_t = unsafe { std::mem::zeroed() };
-            let result = unsafe {
-                libc::waitid(
-                    libc::P_PID,
-                    pid as libc::id_t,
-                    &mut info,
-                    libc::WEXITED | libc::WNOHANG | libc::WNOWAIT,
-                )
-            };
-            if result == 0 {
-                return unsafe { info.si_pid() } == 0;
-            }
-            let error = io::Error::last_os_error();
-            if error.kind() != io::ErrorKind::Interrupted {
-                return error.raw_os_error() != Some(libc::ECHILD);
-            }
-        }
     }
 }
 
@@ -2107,7 +2110,6 @@ pub struct Session {
     turns_started: usize,
     login: Option<Login>,
     usage_totals: Option<usage::Totals>,
-    client_version: Option<Option<String>>,
     history: Option<Arc<history::History>>,
     guard: Option<Arc<guard::Guard>>,
 }
@@ -2124,7 +2126,6 @@ impl Session {
             turns_started: 0,
             login: None,
             usage_totals: None,
-            client_version: None,
             history: None,
             guard: None,
         }
@@ -2157,10 +2158,9 @@ impl Session {
         }
         ensure!(!self.retired, "session retired; no new conversation starts");
         ensure!(
-            !self.login.as_ref().is_some_and(Login::client_is_running),
-            "new conversation refused: a sign-in is in progress in this Agent's own home; nothing was stopped; call again once the sign-in has ended"
+            self.config.mode == Mode::SharedLoginAgent,
+            "new conversation refused: only a worker has a conversation"
         );
-
         let stop = self.shutdown().await;
         let ended = stop.ended_conversation(self.turns_started, self.failed.is_some());
         self.thread = None;
@@ -2172,6 +2172,10 @@ impl Session {
     }
 
     fn turn_ready(&self) -> Result<()> {
+        ensure!(
+            self.config.mode == Mode::SharedLoginAgent,
+            "turn refused: only a worker has a conversation"
+        );
         if let Some(error) = &self.config.configuration_error {
             bail!("{error}");
         }
@@ -2186,29 +2190,75 @@ impl Session {
         caller: Option<&str>,
         cancelled: impl Future<Output = ()>,
     ) -> Result<Value> {
-        let history = self.history.clone();
-        let (start, launch) = if let Some(history) = &history {
-            self.turn_ready()?;
-            let launch = if self.failed.is_some() {
-                Ok(None)
-            } else {
-                self.prepare_turn_launch()
-            };
-            let launch = match launch {
-                Err(error) if !error.is::<LoginLapsed>() => return Err(error),
-                launch => launch,
-            };
-            (
-                Some(history.start(message, invocation, caller)?),
-                Some(launch),
-            )
+        self.checked_turn(message, self.history.clone(), invocation, caller, cancelled)
+            .await
+    }
+
+    pub async fn turn(&mut self, message: &str) -> Result<Value> {
+        self.checked_turn(message, None, None, None, std::future::pending())
+            .await
+    }
+
+    async fn checked_turn(
+        &mut self,
+        message: &str,
+        history: Option<Arc<history::History>>,
+        invocation: Option<&str>,
+        caller: Option<&str>,
+        cancelled: impl Future<Output = ()>,
+    ) -> Result<Value> {
+        self.turn_ready()?;
+        let deadline = Instant::now() + self.config.timeout;
+        let launch = if self.failed.is_some() {
+            Ok(None)
         } else {
-            (None, None)
+            match self.prepare_turn_launch() {
+                Ok(Some(home)) => Ok(Some(
+                    client_version::check(&self.config, &self.tree, home, deadline).await?,
+                )),
+                Ok(None) => Ok(None),
+                Err(error) if history.is_some() && !error.is::<LoginLapsed>() => return Err(error),
+                Err(error) => Err(error),
+            }
         };
+        let mut pending = if let Some(history) = &history {
+            // A lapsed login or a refused restart also gets a history entry,
+            // even though neither will launch a turn process.
+            if !matches!(launch, Ok(Some(_))) {
+                let home = resolve_client_home(&self.config, false)?;
+                client_version::check(&self.config, &self.tree, home, deadline).await?;
+            }
+            Some(history.stage(message, invocation, caller)?)
+        } else {
+            None
+        };
+        let mut start = None;
         let result = tokio::select! {
             biased;
-            _ = cancelled => Err(self.cancel().await),
-            result = self.turn_with_launch(message, launch) => result,
+            _ = cancelled => {
+                if start.is_none() {
+                    start = pending.take().map(history::Pending::publish).transpose()?;
+                }
+                if let Some(turn) = start.as_mut() {
+                    turn.confirm();
+                }
+                Err(self.cancel().await)
+            },
+            result = async {
+                if let Ok(Some(client)) = &launch {
+                    client.unchanged()?;
+                }
+                start = pending.take().map(history::Pending::publish).transpose()?;
+                let launch = match launch {
+                    Ok(Some(client)) => self.start_stream(client, &mut start, invocation, deadline).await?,
+                    Ok(None) => Ok(None),
+                    Err(error) => Err(error),
+                };
+                if let Some(turn) = start.as_mut() {
+                    turn.confirm();
+                }
+                self.turn_with_launch(message, launch, deadline).await
+            } => result,
         };
         if let Some(start) = start {
             start.finish(
@@ -2221,54 +2271,84 @@ impl Session {
         result
     }
 
-    pub async fn turn(&mut self, message: &str) -> Result<Value> {
-        self.turn_with_launch(message, None).await
+    // The outer error is a configuration refusal. An ordinary process start
+    // failure belongs to this turn and follows the failed-turn path instead.
+    async fn start_stream(
+        &self,
+        client: Arc<client_version::Verified>,
+        start: &mut Option<history::Turn<'_>>,
+        invocation: Option<&str>,
+        deadline: Instant,
+    ) -> Result<Result<Option<Stream>>> {
+        let home = client.home.clone();
+        let args = arguments(&self.config, self.thread.as_deref());
+        let error = match Stream::spawn(&self.config, client, &args, &self.tree) {
+            Ok(mut stream) => {
+                let index = start.as_ref().map(|turn| turn.index);
+                match stream
+                    .verify(self, &home, deadline, index, invocation)
+                    .await
+                {
+                    Ok(()) => return Ok(Ok(Some(stream))),
+                    Err(error) => {
+                        // Keep stdin open and empty until the whole group stops.
+                        let stop = self.tree.stop(false).await;
+                        let _ = stream.child.kill().await;
+                        let _ = stream.child.wait().await;
+                        match stop.note() {
+                            Some(note) => anyhow::anyhow!("{error}. {note}"),
+                            None => error,
+                        }
+                    }
+                }
+            }
+            Err(error) if error.is::<client_version::Lost>() => error,
+            Err(error) => return Ok(Err(error)),
+        };
+        if let Some(turn) = start.take() {
+            turn.rollback()?;
+        }
+        Err(error)
     }
 
     async fn turn_with_launch(
         &mut self,
         message: &str,
-        launch: Option<Result<Option<PathBuf>>>,
+        launch: Result<Option<Stream>>,
+        deadline: Instant,
     ) -> Result<Value> {
-        self.turn_ready()?;
         if let Some((k, cause)) = &self.failed {
             bail!("session failed at turn {k}: {cause}; implicit restart refused");
         }
+        let version = launch
+            .as_ref()
+            .ok()
+            .and_then(|s| s.as_ref())
+            .map(|s| s.verified.version.clone());
         let duration = self.config.timeout;
-        let deadline = Instant::now() + duration;
         let result = match tokio::time::timeout_at(deadline, self.run_turn(message, launch)).await {
             Ok(result) => result,
             Err(_) => Err(anyhow::anyhow!(
-                "deadline: no turn boundary within {} seconds{}",
-                duration.as_secs(),
-                if self.config.v2 {
-                    " (input turnDeadlineSeconds)"
-                } else {
-                    ""
-                }
+                "deadline: no turn boundary within {} seconds (input turnDeadlineSeconds)",
+                duration.as_secs()
             )),
         };
         match result {
             Ok((mut value, totals)) => {
                 if let Some(totals) = totals {
                     let previous = self.usage_totals.replace(totals);
-                    if let Some(counts) = totals.since(previous)
+                    if let Some(version) = version
+                        && let Some(counts) = totals.since(previous)
                         && let Some(model) = self
                             .config
                             .model
                             .as_deref()
                             .filter(|model| !model.is_empty() && model.chars().count() <= 256)
                     {
-                        if self.client_version.is_none() && Instant::now() < deadline {
-                            self.client_version =
-                                Some(usage::version(&self.config, deadline).await);
-                        }
-                        if let Some(Some(version)) = &self.client_version {
-                            value["_meta"][usage::MEMBER] = json!({
-                                "client": {"name": "codex", "version": version},
-                                "models": {model: counts}
-                            });
-                        }
+                        value["_meta"][usage::MEMBER] = json!({
+                            "client": {"name": "codex", "version": version},
+                            "models": {model: counts}
+                        });
                     }
                 }
                 Ok(value)
@@ -2286,16 +2366,14 @@ impl Session {
         }
     }
     fn turn_home(&self) -> Result<Option<PathBuf>> {
-        if self.stream.is_some() || !self.config.v2 {
+        if self.stream.is_some() {
             Ok(None)
-        } else if self.config.mode == Mode::SharedLoginAgent {
+        } else {
             link_login(&self.config).and_then(|home| match fs::metadata(home.join(LOGIN_FILE)) {
                 Ok(metadata) if metadata.is_file() => Ok(Some(home)),
                 Err(error) if error.kind() == io::ErrorKind::NotFound => Err(LoginLapsed.into()),
                 _ => bail!("{LOGIN_DIRECTORY_LABEL}: auth.json is not accessible as a file"),
             })
-        } else {
-            client_home(&self.config).map(Some)
         }
     }
 
@@ -2311,20 +2389,17 @@ impl Session {
     async fn run_turn(
         &mut self,
         message: &str,
-        launch: Option<Result<Option<PathBuf>>>,
+        launch: Result<Option<Stream>>,
     ) -> Result<(Value, Option<usage::Totals>)> {
-        let home = launch.unwrap_or_else(|| self.prepare_turn_launch());
-        if home.as_ref().is_err_and(|error| error.is::<LoginLapsed>()) {
+        if launch
+            .as_ref()
+            .is_err_and(|error| error.is::<LoginLapsed>())
+        {
             return Err(LoginLapsed.into());
         }
         self.turns_started += 1;
         if self.stream.is_none() {
-            self.stream = Some(Stream::spawn(
-                &self.config,
-                home?.as_deref(),
-                &arguments(&self.config, self.thread.as_deref()),
-                &self.tree,
-            )?);
+            self.stream = Some(launch?.context("client did not start")?);
         }
         let stream = self.stream.as_mut().unwrap();
         let send = async {
@@ -2436,58 +2511,81 @@ impl Session {
     }
     async fn end_failed_turn(&mut self, cause: &str, deadline: Instant) -> anyhow::Error {
         let client_started = self.stream.is_some();
+        let client = self.stream.as_ref().map(|stream| stream.verified.clone());
         let stop = self.shutdown().await;
-        let limit = if self.config.v2 && cause == "client failure: usage-limit" {
-            let window = if client_started && stop.note().is_none() {
-                self.read_rate_limits(deadline).await
+        let (limit, limit_note) = if cause == "client failure: usage-limit" {
+            let result = if let Some(client) = client
+                && stop.note().is_none()
+            {
+                self.read_rate_limits(deadline, client).await
             } else {
-                None
+                Err(
+                    "Limit unknown. The worker could not confirm that the turn client stopped, so it skipped the read.",
+                )
             };
-            Some(window.unwrap_or_else(|| usage::limit(&Value::Null)))
+            let (window, note) = match result {
+                Ok(report) => usage::limit(&report),
+                Err(reason) => (usage::limit(&Value::Null).0, Some(reason)),
+            };
+            (Some(window), note)
         } else {
-            None
+            (None, None)
         };
         anyhow::Error::new(FailedTurn {
             turn: self.turns_started,
             cause: cause.into(),
             client_started,
             stop,
-            v2: self.config.v2,
             limit,
+            limit_note,
         })
     }
 
-    async fn read_rate_limits(&self, deadline: Instant) -> Option<Value> {
+    async fn read_rate_limits(
+        &self,
+        deadline: Instant,
+        client: Arc<client_version::Verified>,
+    ) -> Result<Value, &'static str> {
+        const EXPIRED: &str = "Limit unknown. The deadline expired before the verified Codex client could complete the read.";
+        const FAILED: &str = "Limit unknown. The verified Codex client could not complete the limit read. Check the installation and retry.";
+        const LOST: &str = "Limit unknown. The verified Codex payload or its managed home is unavailable. The codex.v1 client check forbids using a replacement. Check the installation and retry.";
         let now = Instant::now();
         let until = deadline.min(now + Duration::from_secs(15));
         if now >= until {
-            return None;
+            return Err(EXPIRED);
         }
         let config = self.config.clone();
         let tree = self.tree.clone();
         // Dropping the join handle at the deadline lets an already started probe finish cleanup.
         let probe = tokio::spawn(async move {
             if Instant::now() >= until {
-                return None;
+                return Err(EXPIRED);
             }
-            let home = if config.mode == Mode::SharedLoginAgent {
-                link_login(&config).ok()?
-            } else {
-                client_home(&config).ok()?
-            };
+            let home = link_login(&config).map_err(|_| LOST)?;
             read_app_server(
                 &config,
                 &home,
                 &tree,
-                AppServerDeadline::RateLimit(until),
+                AppServerDeadline::RateLimit(until, client),
                 "account/rateLimits/read",
                 json!({}),
-                |result| Some(usage::limit(result)),
+                |result| Some(result.clone()),
             )
             .await
-            .ok()
+            .map_err(|error| {
+                if Instant::now() >= until {
+                    EXPIRED
+                } else if error.is::<client_version::Lost>() {
+                    LOST
+                } else {
+                    FAILED
+                }
+            })
         });
-        tokio::time::timeout_at(until, probe).await.ok()?.ok()?
+        tokio::time::timeout_at(until, probe)
+            .await
+            .map_err(|_| EXPIRED)?
+            .map_err(|_| FAILED)?
     }
     pub async fn retire(&mut self) -> Result<String> {
         self.retire_within(LOGOUT_DEADLINE).await
@@ -2503,18 +2601,23 @@ impl Session {
         }
         ensure!(!self.retired, "{RETIRED_REFUSAL}");
         login_home(&self.config)?;
-        let home = resolve_client_home(&self.config, false)?;
-        let client = client_version::check(&self.config, &home).await?;
+        let home = client_home(&self.config)?;
+        let client = client_version::check(
+            &self.config,
+            &self.tree,
+            home,
+            Instant::now() + Duration::from_secs(5),
+        )
+        .await?;
         link_login(&self.config)?;
         Ok(vec![
             "auth.json linked to the login Resource's file".into(),
-            client,
+            client.report(),
         ])
     }
 
     /// The retire hook, with the logout's deadline given; `retire` gives LOGOUT_DEADLINE.
     pub async fn retire_within(&mut self, deadline: Duration) -> Result<String> {
-        ensure!(self.config.v2, "retire hook: a .v1 Agent has none");
         if self.config.state_dir.is_none()
             && let Some(error) = &self.config.configuration_error
         {
@@ -2549,16 +2652,10 @@ impl Session {
             home_label(self.config.mode)
         );
         empty_home(&home, self.config.mode)?;
-        Ok(if self.config.mode == Mode::LoginResource {
-            "client signed out and the login Resource's home emptied"
-        } else {
-            RETIRED
-        }
-        .into())
+        Ok(RETIRED.into())
     }
     /// The checks the account and sign-out hooks make first, as the retire hook does.
     fn hook_ready(&self, hook: &str) -> Result<()> {
-        ensure!(self.config.v2, "{hook}: a .v1 Agent has none");
         ensure!(
             self.config.mode != Mode::SharedLoginAgent,
             "{hook}: the login Resource owns this hook"
@@ -2588,7 +2685,7 @@ impl Session {
             account_answer,
         )
         .await?;
-        if self.config.mode == Mode::LoginResource && report.account.is_some() {
+        if report.account.is_some() {
             ensure!(
                 fs::symlink_metadata(home.join(LOGIN_FILE)).is_ok_and(|meta| meta.is_file()),
                 "login home (CODEX_HOME): the login is not kept in auth.json, so a managed setting may have chosen another store; no Agent can share it"
@@ -2607,12 +2704,7 @@ impl Session {
         }
         let home = client_home(&self.config)?;
         logout(&self.config, &home, &self.tree, deadline).await?;
-        Ok(if self.config.mode == Mode::LoginResource {
-            "client signed out of the login Resource; revocation at the vendor is unconfirmed"
-        } else {
-            SIGNED_OUT
-        }
-        .into())
+        Ok(SIGNED_OUT.into())
     }
     pub async fn sign_in(&mut self, call: SignInCall) -> Result<SignIn> {
         self.sign_in_within(call, LOGIN_URL_DEADLINE).await
@@ -2630,11 +2722,7 @@ impl Session {
                 .filter(|login| login.request_state == request_state)
                 .context(STATE_UNKNOWN)?;
             return match &*login.outcome.lock().unwrap() {
-                None => Ok(SignIn::Text(if self.config.mode == Mode::LoginResource {
-                    "sign-in hook (browser): the browser login is waiting in the login Resource's home"
-                } else {
-                    LOGIN_WAITING
-                }.into())),
+                None => Ok(SignIn::Text(LOGIN_WAITING.into())),
                 Some(Ok(())) => Ok(SignIn::Text(LOGIN_ENDED.into())),
                 Some(Err(cause)) => bail!("{LOGIN_ENDED}: {cause}"),
             };
@@ -2649,9 +2737,6 @@ impl Session {
             match asked.get("name").and_then(Value::as_str) {
                 Some(BROWSER_LOGIN) => {}
                 Some(DEVICE_LOGIN) => bail!("{DEVICE_REFUSAL}"),
-                _ if self.config.mode == Mode::LoginResource => bail!(
-                    "sign-in hook: LGN-004: the asked-for login is not one that codex-login.v1 states; it states browser and device"
-                ),
                 _ => bail!("{LOGIN_UNKNOWN}"),
             }
         }
@@ -2675,10 +2760,19 @@ impl Session {
             "{start_error}: the client directory is gone"
         );
         check_login_port(port)?;
+        let client = client_version::check_login(
+            c,
+            &self.tree,
+            &home,
+            Instant::now() + deadline,
+            start_error,
+        )
+        .await?;
         let (mut child, mut stderr, pid, start) = {
             let mut state = self.tree.0.lock().unwrap();
             ensure!(!state.closed, "{start_error}");
-            let mut child = client_command(c, Some(&home), &login_arguments())
+            let mut child = client
+                .command(c, &home, &login_arguments())?
                 .stdin(Stdio::null())
                 .stdout(Stdio::null())
                 .stderr(Stdio::piped())
@@ -2737,11 +2831,7 @@ impl Session {
         if let Some(s) = &mut self.stream {
             s.input.take();
         }
-        let stop = if self.config.v2 {
-            self.tree.stop(false).await
-        } else {
-            StopReport::default()
-        };
+        let stop = self.tree.stop(false).await;
         if let Some(s) = &mut self.stream {
             let _ = s.child.kill().await;
             let _ = s.child.wait().await;
@@ -2774,10 +2864,10 @@ mod tests {
             cause: "cancelled".into(),
             client_started: true,
             stop,
-            v2: true,
             limit: None,
+            limit_note: None,
         };
-        let fields = failure.fields().unwrap();
+        let fields = failure.fields();
         assert_eq!(fields["failedTurn"]["survivors"], json!([41, 42, 43]));
         assert_eq!(fields["failedTurn"]["stopConfirmed"], false);
     }

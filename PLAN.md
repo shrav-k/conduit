@@ -320,7 +320,8 @@ in steps of a twelfth of a day [estimate]:
 V-03t merged (#678, `26ac7344`); V-05 merged (#679, `4a18131c`); V-12 merged (#680, `1696f1b6`);
 V-04b merged (#682); V-07 merged (#683). V-08a merged (#685). V-11s-b merged (#686).
 V-12r merged (#687). V-28c merged (#689). V-06 merged (#690).
-The briefs for V-20a and V-22a are written. Every other order is not started.
+V-20a merged (#691) with support for the tested stable Codex 0.177.x range.
+The brief for V-22a is written. Every other order is not started.
 
 ### Before the switch
 
@@ -372,7 +373,7 @@ Rows marked **beside** are not switch inputs. Rows marked **may slip** may land 
 | V-18f | **The change feed**, a switch input: pending actions added or answered, Instance states, Machine status, records appended; MCP notifications on the open session, polling as the fallback [default] | Claude 2; Codex until it is signed in | M | V-18a, V-18e | not started |
 | V-18w | The completion client: policy on an existing workflow provider behind a thin Interface client, waking the coordinator on finished turns; retires the waiter, handler and preflight scripts | Codex | M | V-08b | not started |
 | V-19 | `conduitd` under launchd. **May slip** | Codex | S | V-11 | not started |
-| V-20a | `agent` and `agent-codex` reset: Codex pinned; its own sandbox off only inside a container; the shared wrapper crate is V-20c's. Ranked first | Codex | L (2.0) | V-04, V-07, V-02 | brief written |
+| V-20a | `agent` and `agent-codex` reset: accepts Codex clients in the tested stable 0.177.x range; its own sandbox off only inside a container; the shared wrapper crate is V-20c's. Ranked first | Codex | L (2.0) | V-04, V-07, V-02 | merged (#691) |
 | V-20b | Sign-in inside a container: Codex's device login into the model account's login volume; the code shown on the owner's screen, never to an Agent; the owner told before its first run; a containerization order, its real-Docker test run in a Docker window. After it merges, its first run puts the owner's everyday Codex account in a container [default], needs the owner at a terminal for the device code, and checks that device-code sign-in is allowed. Ranked first | Codex; its Docker-window run by a Claude subagent | L (1.5) | V-20a | not started |
 | V-20c | The shared wrapper crate in `packages/agent`, as a library [default]. **Beside**; before V-34a | Codex | M | V-20a | not started |
 | V-21 | Images: the worker image, with plugins and telemetry off [default]; Envoy by digest; a base image with a supervisor. Ranked first | Claude | M | V-20a | not started |

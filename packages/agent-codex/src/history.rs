@@ -11,6 +11,7 @@ use std::{
 };
 
 const FILE: &str = "history.jsonl";
+const PREVIOUS: &str = ".history.jsonl.previous";
 const TEMPORARY: &str = ".history.jsonl.tmp";
 const START_REFUSAL: &str = "history (history.jsonl): cannot keep this turn in CONDUIT_HOME; no client started, the conversation is unchanged; call again once it is writable";
 const READ_REFUSAL: &str = "history (history.jsonl): cannot read the history in CONDUIT_HOME";
@@ -21,6 +22,7 @@ const REMOVE_REFUSAL: &str = "client stopped; history (history.jsonl): cannot re
 #[derive(Default)]
 struct State {
     active: Option<u64>,
+    provisional: bool,
     retired: bool,
 }
 
@@ -49,13 +51,13 @@ impl History {
             .map_err(|message| anyhow!("{message}"))
     }
 
-    pub(crate) fn start(
+    pub(crate) fn stage(
         &self,
         message: &str,
         invocation: Option<&str>,
         caller: Option<&str>,
-    ) -> Result<Turn<'_>> {
-        let mut state = self.state.lock().unwrap();
+    ) -> Result<Pending<'_>> {
+        let _state = self.state.lock().unwrap();
         let path = self
             .directory()
             .map_err(|_| anyhow!(START_REFUSAL))?
@@ -66,7 +68,8 @@ impl History {
                 ReadError::InvalidEntry | ReadError::InvalidTimestamp => INVALID_START,
             })
         })?;
-        let index = (|| -> Result<u64> {
+        let had_file = path.try_exists().map_err(|_| anyhow!(START_REFUSAL))?;
+        let (index, file) = (|| -> Result<_> {
             let index = latest(&turns)
                 .checked_add(1)
                 .context("history index exhausted")?;
@@ -74,14 +77,14 @@ impl History {
                 "index":index, "invocation":invocation, "caller":caller, "message":message,
                 "text":null, "state":"running", "startedAt":now()?, "endedAt":null
             }));
-            write(&path, &turns)?;
-            Ok(index)
+            Ok((index, stage(&path, &turns)?))
         })()
         .map_err(|_| anyhow!(START_REFUSAL))?;
-        state.active = Some(index);
-        Ok(Turn {
+        Ok(Pending {
             history: self,
+            had_file,
             index,
+            file,
         })
     }
 
@@ -93,12 +96,15 @@ impl History {
         );
         let directory = self.directory()?;
         resolve_home(Some(directory), Mode::SharedLoginAgent, false)?;
-        let turns = read(&directory.join(FILE)).map_err(|error| {
+        let mut turns = read(&directory.join(FILE)).map_err(|error| {
             anyhow!(match error {
                 ReadError::InvalidEntry => INVALID_READ,
                 ReadError::Access | ReadError::InvalidTimestamp => READ_REFUSAL,
             })
         })?;
+        if state.provisional {
+            turns.pop();
+        }
         let latest = latest(&turns);
         let page: Vec<_> = turns
             .into_iter()
@@ -120,18 +126,74 @@ impl History {
 
     pub(crate) fn remove(&self) -> Result<()> {
         let directory = self.directory()?;
-        remove_if_present(&directory.join(TEMPORARY))
+        remove_if_present(&directory.join(PREVIOUS))
+            .and_then(|()| remove_if_present(&directory.join(TEMPORARY)))
             .and_then(|()| remove_if_present(&directory.join(FILE)))
             .map_err(|_| anyhow!(REMOVE_REFUSAL))
     }
 }
 
-pub(crate) struct Turn<'a> {
+/// Serialized and synced, but still invisible to history readers. A launch
+/// refusal drops the temporary file and leaves the previous history intact.
+pub(crate) struct Pending<'a> {
     history: &'a History,
     index: u64,
+    file: Staged,
+    had_file: bool,
+}
+
+impl<'a> Pending<'a> {
+    pub(crate) fn publish(self) -> Result<Turn<'a>> {
+        let mut state = self.history.state.lock().unwrap();
+        let path = self.file.path.clone();
+        let previous = path.with_file_name(PREVIOUS);
+        remove_if_present(&previous).map_err(|_| anyhow!(START_REFUSAL))?;
+        let saved = self.had_file;
+        if saved {
+            fs::hard_link(&path, &previous).map_err(|_| anyhow!(START_REFUSAL))?;
+        }
+        if self.file.publish().is_err() {
+            if saved {
+                let _ = fs::remove_file(previous);
+            }
+            return Err(anyhow!(START_REFUSAL));
+        }
+        state.active = Some(self.index);
+        state.provisional = true;
+        Ok(Turn {
+            history: self.history,
+            index: self.index,
+            path,
+            saved,
+        })
+    }
+}
+
+pub(crate) struct Turn<'a> {
+    history: &'a History,
+    pub index: u64,
+    path: PathBuf,
+    saved: bool,
 }
 
 impl Turn<'_> {
+    pub(crate) fn confirm(&mut self) {
+        let mut state = self.history.state.lock().unwrap();
+        state.provisional = false;
+        if self.saved {
+            let _ = fs::remove_file(self.path.with_file_name(PREVIOUS));
+        }
+    }
+    pub(crate) fn rollback(self) -> Result<()> {
+        let mut state = self.history.state.lock().unwrap();
+        let restored = if self.saved {
+            fs::rename(self.path.with_file_name(PREVIOUS), &self.path)
+        } else {
+            fs::remove_file(&self.path)
+        };
+        state.provisional = false;
+        restored.map_err(|_|anyhow!("history: client verification refused the turn before work, but the prior history could not be restored. Repair the Agent's home before retrying"))
+    }
     pub(crate) fn finish(self, text: Option<&str>) {
         let mut state = self.history.state.lock().unwrap();
         // A failed replacement leaves the start record intact. It reads as interrupted.
@@ -149,7 +211,7 @@ impl Turn<'_> {
                 "failed"
             });
             entry["endedAt"] = json!(now()?);
-            write(&path, &turns)
+            stage(&path, &turns)?.publish()
         })();
         state.active = None;
     }
@@ -157,7 +219,9 @@ impl Turn<'_> {
 
 impl Drop for Turn<'_> {
     fn drop(&mut self) {
-        self.history.state.lock().unwrap().active = None;
+        let mut state = self.history.state.lock().unwrap();
+        state.active = None;
+        state.provisional = false;
     }
 }
 
@@ -355,7 +419,25 @@ fn remove_if_present(path: &Path) -> io::Result<()> {
     }
 }
 
-fn write(path: &Path, turns: &[Value]) -> Result<()> {
+struct Staged {
+    path: PathBuf,
+    temporary: PathBuf,
+}
+
+impl Staged {
+    fn publish(self) -> Result<()> {
+        fs::rename(&self.temporary, &self.path)?;
+        Ok(())
+    }
+}
+
+impl Drop for Staged {
+    fn drop(&mut self) {
+        let _ = fs::remove_file(&self.temporary);
+    }
+}
+
+fn stage(path: &Path, turns: &[Value]) -> Result<Staged> {
     // There is one run per state directory. The lock serializes this run's writes,
     // and a replacement discards a temporary file left by a stopped run.
     let temporary = path.with_file_name(TEMPORARY);
@@ -365,20 +447,17 @@ fn write(path: &Path, turns: &[Value]) -> Result<()> {
         .create_new(true)
         .mode(0o600)
         .open(&temporary)?;
-    let result = (|| -> Result<()> {
-        file.set_permissions(fs::Permissions::from_mode(0o600))?;
-        let mut output = BufWriter::<File>::new(file);
-        for turn in turns {
-            serde_json::to_writer(&mut output, turn)?;
-            output.write_all(b"\n")?;
-        }
-        output.flush()?;
-        output.get_ref().sync_all()?;
-        fs::rename(&temporary, path)?;
-        Ok(())
-    })();
-    if result.is_err() {
-        let _ = fs::remove_file(temporary);
+    let staged = Staged {
+        path: path.to_owned(),
+        temporary,
+    };
+    file.set_permissions(fs::Permissions::from_mode(0o600))?;
+    let mut output = BufWriter::<File>::new(file);
+    for turn in turns {
+        serde_json::to_writer(&mut output, turn)?;
+        output.write_all(b"\n")?;
     }
-    result
+    output.flush()?;
+    output.get_ref().sync_all()?;
+    Ok(staged)
 }

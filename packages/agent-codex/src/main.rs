@@ -23,7 +23,6 @@ use tokio::{
 #[derive(Clone)]
 struct Wrapper(
     Arc<Mutex<Session>>,
-    bool,
     Mode,
     Option<Arc<history::History>>,
     Option<Arc<guard::Guard>>,
@@ -31,7 +30,7 @@ struct Wrapper(
 
 impl Wrapper {
     fn has_login_hooks(&self) -> bool {
-        self.1 && self.2 != Mode::SharedLoginAgent
+        self.1 == Mode::LoginResource
     }
 }
 
@@ -46,7 +45,7 @@ impl ServerHandler for Wrapper {
     ) -> Result<ListToolsResult, ErrorData> {
         let tool = serde_json::from_value(json!({"name":"turn","description":"Explicitly run one message in this Agent's conversation.","inputSchema":{"type":"object","properties":{"message":{"type":"string"}},"required":["message"],"additionalProperties":false}})).unwrap();
         let mut tools = Vec::new();
-        if self.2 != Mode::LoginResource {
+        if self.1 != Mode::LoginResource {
             tools.push(tool);
         }
         let empty_tool = |name: &str, description: &str| {
@@ -56,11 +55,8 @@ impl ServerHandler for Wrapper {
             }))
             .unwrap()
         };
-        if self.1 {
-            let description = match self.2 {
-                Mode::Agent => {
-                    "Sign the client out of this Agent's own home and empty the home, at the Agent's retirement."
-                }
+        {
+            let description = match self.1 {
                 Mode::SharedLoginAgent => {
                     "Stop the Agent's client and empty its own home, leaving the login Resource signed in."
                 }
@@ -71,11 +67,7 @@ impl ServerHandler for Wrapper {
             tools.push(empty_tool("retire", description));
         }
         if self.has_login_hooks() {
-            let home = if self.2 == Mode::LoginResource {
-                "the login Resource's home"
-            } else {
-                "this Agent's own home"
-            };
+            let home = "the login Resource's home";
             tools.push(empty_tool("account", &format!("Report the account the client is signed in to in {home}, or none, as the client itself reports it.")));
             tools.push(empty_tool(
                 "sign-out",
@@ -86,7 +78,7 @@ impl ServerHandler for Wrapper {
                 &format!("Start the client's login in {home} and give its URL to the controller."),
             ));
         }
-        if self.4.is_some() {
+        if self.3.is_some() {
             tools.push(serde_json::from_value(json!({
                 "name":"guard", "description":"Decide whether model work may start on this login.",
                 "inputSchema":{"type":"object","properties":{
@@ -101,13 +93,13 @@ impl ServerHandler for Wrapper {
                 },"required":["revision"],"additionalProperties":false}
             })).unwrap());
         }
-        if self.2 == Mode::SharedLoginAgent {
+        if self.1 == Mode::SharedLoginAgent {
             tools.push(empty_tool(
                 "setup",
                 "Check the client version and link the Agent's home to the login Resource's login file.",
             ));
         }
-        if self.2 != Mode::LoginResource {
+        if self.1 != Mode::LoginResource {
             tools.push(
             serde_json::from_value(json!({
                 "name": "new-conversation",
@@ -117,7 +109,7 @@ impl ServerHandler for Wrapper {
             .unwrap(),
             );
         }
-        if self.3.is_some() {
+        if self.2.is_some() {
             tools.push(serde_json::from_value(json!({
                 "name":"history",
                 "description":"Read this Agent's recorded turns in order without starting model work.",
@@ -134,7 +126,7 @@ impl ServerHandler for Wrapper {
         r: CallToolRequestParams,
         context: RequestContext<RoleServer>,
     ) -> Result<CallToolResponse, ErrorData> {
-        if let Some(guard) = &self.4 {
+        if let Some(guard) = &self.3 {
             if r.name == "set-guard" {
                 let arguments = r.arguments.unwrap_or_default();
                 let text = guard::control(&arguments)
@@ -155,7 +147,7 @@ impl ServerHandler for Wrapper {
             }
         }
         if r.name == "history"
-            && let Some(history) = &self.3
+            && let Some(history) = &self.2
         {
             let arguments = r.arguments.unwrap_or_default();
             let (since, count) = history::paging(&arguments)
@@ -172,8 +164,7 @@ impl ServerHandler for Wrapper {
             };
             return Ok(result.into());
         }
-        if (r.name == "retire" && self.1) || (r.name == "setup" && self.2 == Mode::SharedLoginAgent)
-        {
+        if r.name == "retire" || (r.name == "setup" && self.1 == Mode::SharedLoginAgent) {
             if r.arguments.as_ref().is_some_and(|args| !args.is_empty()) {
                 return Err(ErrorData::invalid_params("expected no arguments", None));
             }
@@ -257,11 +248,7 @@ impl ServerHandler for Wrapper {
             };
             return Ok(match session.sign_in(call).await {
                 Ok(SignIn::Url { url, request_state }) => {
-                    let message = if self.2 == Mode::LoginResource {
-                        "Open this page to sign Codex in for the login Resource."
-                    } else {
-                        LOGIN_MESSAGE
-                    };
+                    let message = LOGIN_MESSAGE;
                     let result = serde_json::from_value::<InputRequiredResult>(json!({
                         "resultType": "input_required",
                         "inputRequests": {"sign-in": {
@@ -285,7 +272,7 @@ impl ServerHandler for Wrapper {
                 }
             });
         }
-        if r.name == "new-conversation" && self.2 != Mode::LoginResource {
+        if r.name == "new-conversation" && self.1 != Mode::LoginResource {
             if r.arguments.as_ref().is_some_and(|args| !args.is_empty()) {
                 return Err(ErrorData::invalid_params("expected no arguments", None));
             }
@@ -312,7 +299,7 @@ impl ServerHandler for Wrapper {
             };
             return Ok(result.into());
         }
-        if r.name != "turn" || self.2 == Mode::LoginResource {
+        if r.name != "turn" || self.1 == Mode::LoginResource {
             return Err(ErrorData::invalid_params("unknown tool", None));
         }
         let args = r.arguments.unwrap_or_default();
@@ -369,10 +356,7 @@ impl ServerHandler for Wrapper {
             }
             Err(error) => {
                 let mut content = vec![ContentBlock::text(error.to_string())];
-                if let Some(fields) = error
-                    .downcast_ref::<FailedTurn>()
-                    .and_then(FailedTurn::fields)
-                {
+                if let Some(fields) = error.downcast_ref::<FailedTurn>().map(FailedTurn::fields) {
                     content.push(ContentBlock::text(fields.to_string()));
                 }
                 CallToolResult::error(content)
@@ -392,7 +376,7 @@ impl Service<RoleServer> for WrapperProtocol {
     ) -> Result<ServerResult, ErrorData> {
         let response = self.0.handle_request(request, context).await?;
         if let ServerResult::InputRequiredResult(ref input) = response
-            && self.0.2 == Mode::SharedLoginAgent
+            && self.0.1 == Mode::SharedLoginAgent
             && input.request_state.is_none()
         {
             // rmcp emits an empty elicitationId for a URL request that omitted it.
@@ -420,7 +404,7 @@ impl Service<RoleServer> for WrapperProtocol {
     }
 }
 
-async fn run() -> Result<()> {
+pub(crate) async fn run(configure: impl FnOnce(&mut Config)) -> Result<()> {
     let args: Vec<_> = std::env::args().skip(1).collect();
     if args.first().map(String::as_str) == Some("--headers-helper") {
         let dir = if args.len() == 3 && args[1] == "--identity-dir" {
@@ -450,23 +434,25 @@ async fn run() -> Result<()> {
         _ => (mode_args, false),
     };
     let mode = match mode_args {
-        [] => Mode::Agent,
+        [] => {
+            eprintln!(
+                "agent-codex: no mode given; run it as --shared-login --history (a worker) or --login-resource (a login); the Agent's own sign-in was removed in 0.1.0"
+            );
+            std::process::exit(1);
+        }
         [flag] if flag == "--login-resource" => Mode::LoginResource,
         [flag] if flag == "--shared-login" => Mode::SharedLoginAgent,
         _ => anyhow::bail!("unknown wrapper arguments"),
     };
     let mut config = Config::from_env(mode)?;
+    configure(&mut config);
     if let Some(program) = program {
         config.set_client_program(std::path::Path::new(program));
     }
     if config.configuration_error.is_none() && prepare(&config).is_err() {
         config.configuration_error = Some("invalid configuration: cannot prepare run files".into());
     }
-    let term = config
-        .v2
-        .then(|| signal(SignalKind::terminate()))
-        .transpose()?;
-    let v2 = config.v2;
+    let mut term = signal(SignalKind::terminate())?;
     let mut session = Session::new(config);
     let history = history_enabled.then(|| session.enable_history());
     let guard = guard_enabled.then(|| session.enable_guard());
@@ -474,7 +460,7 @@ async fn run() -> Result<()> {
     // Held until the process exits, so a TERM stop never drops the client before its tree read.
     let session = Arc::new(Mutex::new(session));
     let terminating = Arc::new(AtomicBool::new(false));
-    if let Some(mut term) = term {
+    {
         let terminating = terminating.clone();
         // Serving goes on while this task stops the tree, so no in-flight turn is cancelled by
         // TERM; the tree runs one stop at a time, and once this stop begins no other starts.
@@ -490,7 +476,7 @@ async fn run() -> Result<()> {
     }
     let serving = session.clone();
     let serve = async move {
-        let service = WrapperProtocol(Wrapper(serving.clone(), v2, mode, history, guard))
+        let service = WrapperProtocol(Wrapper(serving.clone(), mode, history, guard))
             .serve(rmcp::transport::stdio())
             .await?;
         let result = service.waiting().await;
@@ -511,9 +497,10 @@ async fn run() -> Result<()> {
     };
     serve.await
 }
+#[allow(dead_code)]
 #[tokio::main]
 async fn main() {
-    if run().await.is_err() {
+    if run(|_| {}).await.is_err() {
         eprintln!("Agent wrapper failed");
         std::process::exit(1);
     }

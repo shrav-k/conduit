@@ -1,8 +1,4 @@
 use serde_json::{Value, json};
-use std::time::Duration;
-use tokio::time::Instant;
-
-use super::{Config, client_command, client_version::probe};
 
 pub(super) const MEMBER: &str = "io.github.shrav-k.conduit/usage";
 
@@ -62,35 +58,20 @@ impl Totals {
     }
 }
 
-pub(super) async fn version(config: &Config, turn_deadline: Instant) -> Option<String> {
-    let deadline = (Instant::now() + Duration::from_secs(5)).min(turn_deadline);
-    let command = client_command(config, None, &["--version".into()]);
-    let bytes = probe(command, deadline).await?;
-    let version = std::str::from_utf8(&bytes)
-        .ok()?
-        .strip_prefix("codex-cli ")?
-        .split_ascii_whitespace()
-        .next()?;
-    ((1..=64).contains(&version.len())
-        && version
-            .bytes()
-            .all(|byte| byte.is_ascii_alphanumeric() || b".+-".contains(&byte)))
-    .then(|| version.to_owned())
-}
-
 fn windows(bucket: &Value) -> impl Iterator<Item = &Value> {
     [&bucket["primary"], &bucket["secondary"]]
         .into_iter()
         .filter(|window| window.is_object())
 }
 
-pub(super) fn limit(result: &Value) -> Value {
+pub(super) fn limit(result: &Value) -> (Value, Option<&'static str>) {
     let buckets = std::iter::once(&result["rateLimits"]).chain(
         result["rateLimitsByLimitId"]
             .as_object()
             .into_iter()
             .flat_map(|entries| entries.values()),
     );
+    let reported = buckets.clone().flat_map(windows).next().is_some();
     let reset = |window: &&Value| window["resetsAt"].as_i64();
     let selected = buckets
         .clone()
@@ -103,7 +84,17 @@ pub(super) fn limit(result: &Value) -> Value {
         .max_by_key(reset)
         .or_else(|| {
             buckets
-                .filter(|bucket| !bucket["rateLimitReachedType"].is_null())
+                .filter(|bucket| {
+                    matches!(
+                        bucket["rateLimitReachedType"].as_str(),
+                        Some(
+                            "reached"
+                                | "rate_limit_reached"
+                                | "workspace_owner_usage_limit_reached"
+                                | "workspace_member_usage_limit_reached"
+                        )
+                    )
+                })
                 .filter_map(|bucket| {
                     windows(bucket)
                         .filter_map(|window| Some((window, window["usedPercent"].as_f64()?)))
@@ -112,11 +103,24 @@ pub(super) fn limit(result: &Value) -> Value {
                 })
                 .max_by_key(reset)
         });
-    let window_minutes = selected.and_then(|window| window["windowDurationMins"].as_u64());
+    let window_minutes = selected
+        .and_then(|window| window["windowDurationMins"].as_u64())
+        .filter(|minutes| *minutes > 0);
     let resets_at = selected
         .and_then(|window| window["resetsAt"].as_i64())
         .and_then(utc);
-    json!({"window":null, "windowMinutes":window_minutes, "resetsAt":resets_at})
+    let note = match (reported, selected, window_minutes) {
+        (false, _, _) => Some("Limit unknown. Codex returned no usage windows."),
+        (_, None, _) => Some("Limit unknown. Codex reported no exhausted window."),
+        (_, _, None) => {
+            Some("Limit unknown. Codex reported an exhausted window without a usable duration.")
+        }
+        _ => None,
+    };
+    (
+        json!({"window":null, "windowMinutes":window_minutes, "resetsAt":resets_at}),
+        note,
+    )
 }
 
 pub(crate) fn utc(seconds: i64) -> Option<String> {

@@ -343,7 +343,7 @@ jobs:
       - name: Fetch locked dependencies for offline fixture builds
         run: |
           host=$(rustc --print host-tuple)
-          for package in agent-claude-code agent-codex github linear linear/stand-in secrets-file tracker; do
+          for package in agent agent-claude-code agent-codex github linear linear/stand-in secrets-file tracker; do
             cargo fetch --locked --target "$host" --manifest-path "../packages/$package/Cargo.toml"
           done
       # Extract into the same checkout layout as the build: tests use compiled-in paths

@@ -1,0 +1,1 @@
+- Added: the `agent` package holds the shared turn, conversation and history contracts and Conduit templates (D-53).

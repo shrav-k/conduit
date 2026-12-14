@@ -1,7 +1,7 @@
 # The core package is built into every controller (NAM-020) and is never installed, listed or
 # fetched (NAM-021), so it has no archive and no digest. Its documents are the files of this
 # directory and the Schema contracts under spec/schemas/. Its one implementation, `controller`,
-# is the controller itself: it states none of `command`, `package` and `remote` and no `supports`
+# is the controller itself: it states none of `command` and `package` and no `supports`
 # (MAN-012). It implements the management verbs (OPS-019, CON-024), each with no selection in
 # any template or type and no default in its contract (TPL-004, CTR-002), and neither the
 # hooks, nor an operation of a provider capability, nor `get-secret.v1` (MAN-012, SEC-020): the
@@ -158,7 +158,6 @@ exports:
   - manifest.v1
   - implementation-item.v1
   - server-package.v1
-  - server-remote.v1
   - document.v1
   - sectioned.v1
   - sectioned-templates.v1

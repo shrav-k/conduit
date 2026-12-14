@@ -893,7 +893,13 @@ fn step_body(state: State, input: Input, context: &Context) -> Result<Transition
             snapshots,
             builtin,
         } => {
-            archives::install(&mut transition, archive, snapshots, builtin, context)?;
+            archives::install(
+                &mut transition,
+                archive,
+                archives::InstallSource::Direct(snapshots),
+                builtin,
+                context,
+            )?;
         }
         Input::RegisterProject {
             snapshots,
@@ -939,6 +945,7 @@ fn step_body(state: State, input: Input, context: &Context) -> Result<Transition
                 packages::catalog_entries(&transition.state, snapshots),
                 &context.core_package,
             )?
+            .with_installed_packages(&transition.state.installed_packages)
             .resolve(&project)?;
             transition.reply = resolution.reply;
             transition.decisions = resolution.decisions;

@@ -52,13 +52,9 @@ TLS with certificates in the form of an X509-SVID, and signed tokens in the form
 JWT-SVID, which the controller's address at an `https` URL always accepts as the protocol's
 own authorization (IFC-022, IFC-042, DL13). A run is given what it presents, and the
 controller's address, in the input `identity` of `run.v1`, under names fixed for every controller
-(IFC-057). Every server that the controller does not run itself, other than a `plain` server
-reached by `remote`, stands behind a gate: the server of a run that a runtime provider
-makes, and a `remote` server that takes Conduit's keys. That gate admits only the proof of
-an enforcement point, which in this version the controller alone makes, and the controller sends
-it nothing until it has proved who it is (IFC-059, IFC-060, IFC-017, IFC-041). A `plain`
-server reached by `remote` takes none of Conduit's keys, and whatever can reach its URL
-reaches it (IFC-007, IFC-041). Whether a restriction can be enforced depends on the
+(IFC-057). Every server that the controller does not run itself stands behind a gate. It admits only
+the proof of an enforcement point, and the controller sends it nothing until it has proved
+who it is (IFC-059, IFC-060, IFC-017). Whether a restriction can be enforced depends on the
 runtime provider; this version reports every restriction as mediated (INST-011).
 
 The following are deliberately outside it. How one type behaves, such as the conditions it defines
@@ -69,20 +65,16 @@ provider that does it, such as how a runtime provider starts a process or where 
 provider places an object, which that provider's contract states; and what stays the controller's
 own, such as retries and the storage of its records, belongs to that controller's conformance
 document, which is its documented choice for every item of the [implementation-defined
-list](implementation-defined.yaml). Neither binds other controllers. An Agent's own tools are
-declared by its Type under CTR-014, and inspection shows their reach apart from its reach
-through Conduit under LIF-013. The services of the account it signs in with stay outside the
-documents.
-Confining an Agent belongs to its runtime provider, under PRV-006, and every restriction in
-this version is reported as mediated, under INST-011. This version reports the reach of own
-tools as neither enforced nor mediated.
+list](implementation-defined.yaml). Neither binds other controllers. The services of an Agent's
+model account stay outside the documents.
+Confining an Agent, its client's own tools included, belongs to its runtime provider, under PRV-006.
+Every restriction in this version is reported as mediated, under INST-011.
 
 One thing is left out of this version on purpose: work that outlasts its invocation. No
 operation arranges, through the controller, work that starts or runs after its own invocation has
 ended; work that is to happen later is asked for later, by an actor (ACC-019). The
-requests that the controller makes on behalf of an invocation that has ended are two reads of a
-secret: the read again for a channel that a setup made, once the controller has lost its values
-(SEC-023), and, once the controller has restarted, the reads before it runs again a Resource whose
+requests that the controller makes on behalf of an invocation that has ended are the reads of
+secrets, once the controller has restarted, before it runs again a Resource whose
 run on its own runner ended with it, for the setup that last asked for that run (INST-007).
 
 ## Status
@@ -167,7 +159,7 @@ implementation of them, or a provider's package.
 3. The wire: `interface/implementation.yaml`, for what a call carries (IFC-006), how a filter is
    applied (IFC-019), what a result states (IFC-009, IFC-025, IFC-026), what the answers of a
    plain server mean (IFC-010), what a tool's definition holds (IFC-033), and the gate and the
-   proof of who is who (IFC-017, IFC-041).
+   proof of who is who (IFC-017).
 4. For a provider: `promises/providers.yaml`, and `promises/secrets.yaml` for a store's package.
    The provider capabilities and their operations are in
    [core/capabilities.yaml](core/capabilities.yaml) and
@@ -255,7 +247,7 @@ none.
 | [schemas/objects.yaml](schemas/objects.yaml) | An object document of each family, the value of `from`, the two nested instantiations, and `value-entries.v1` for their `values` entries | Draft |
 | [schemas/contracts.yaml](schemas/contracts.yaml) | A contract document of each of the five kinds, an applied requirement and one literal login | Draft |
 | [schemas/schema.yaml](schemas/schema.yaml) | `schema.v1`: the schema profile written as a schema | Draft |
-| [schemas/manifest.yaml](schemas/manifest.yaml) | `manifest.v1` and `implementation-item.v1`: the manifest and one implementation item; and `server-package.v1` and `server-remote.v1`: a Package and a Remote of server.json | Draft |
+| [schemas/manifest.yaml](schemas/manifest.yaml) | `manifest.v1` and `implementation-item.v1`: the manifest and one implementation item; and `server-package.v1`: a Package of server.json | Draft |
 | [schemas/values.yaml](schemas/values.yaml) | The small values the others share: names, addresses, the forms of a reference to an export, pointers, versions, digests, IDs, revisions and label selectors | Draft |
 | [schemas/examples/valid](schemas/examples/valid) | Documents that the schemas accept: submitted projects, a package, and the object documents of the first-start objects | Draft; a file whose name begins with a dot is not read |
 | [schemas/examples/invalid](schemas/examples/invalid) | Documents that a schema rejects, or that are rejected when the file is read, one to a file, each file named for the promise it breaks | Draft |
@@ -346,7 +338,7 @@ the layer of the promises that bind it.
 | --- | --- | --- |
 | Language | A controller | Every promise whose layer is `language`: documents in, resolved objects or diagnostics out. |
 | Controller | A controller | The Language level, plus every promise whose layer is `convention` or `interface` and whose obligation falls on the controller, plus a conformance document that documents a choice for every item of the implementation-defined list. The promises on providers count among these where the controller's own runner, machine provider and fetching keep them because no provider serves (MCH-020). |
-| Implementation | An implementation, a provider's among them | Every promise, whatever its layer, whose obligation falls on the implementation and not on the controller. Examples are IFC-008, IFC-009, IFC-019, IFC-026, IFC-031, IFC-047, SEC-006 and SEC-019. For a provider's implementation this includes the promises that bind the provider, which have the layer `convention`, such as PRV-010 to INST-003, MCH-021, INST-004, INST-005, IFC-057, IFC-059 and IFC-060. For a server reached by `remote` that is not plain, it includes IFC-059. |
+| Implementation | An implementation, a provider's among them | Every promise, whatever its layer, whose obligation falls on the implementation and not on the controller. Examples are IFC-008, IFC-009, IFC-019, IFC-026, IFC-031, IFC-047, SEC-006 and SEC-019. For a provider's implementation this includes the promises that bind the provider, which have the layer `convention`, such as PRV-010 to INST-003, MCH-021, INST-004, INST-005, IFC-057, IFC-059 and IFC-060. |
 
 A controller that is given a document it cannot honor rejects the document and says why in a
 diagnostic. It never accepts a document and ignores part of it unsaid: where a promise leaves
@@ -528,8 +520,7 @@ never as root's client (DEC-128).
   `register.v1` or `replace.v1` trusts its consumer to register, or to replace, any object that
   ACC-033 authorizes against `management` alone (ACC-030). Since `replace.v1` hands over the
   project of its document (SUB-009), a Conduit that lists it trusts its consumer, as one that
-  lists `register.v1` does, to choose the contracts and the implementation items, programs and
-  `remote` URLs among them, of the objects made from the template afterwards (ACC-030).
+  lists `register.v1` does, to choose the contracts and the implementation items, programs and packages among them, of the objects made from the template afterwards (ACC-030).
   Registering a Resource into a Pool that exists and is not retired also needs a Conduit to that
   Pool (ACC-033), which narrows by owner and never by template.
 - Narrower access to `management` goes through a broker: a Resource with a trusted operation
@@ -571,17 +562,10 @@ it. Each point cites the promises that state its parts; the reasons are in the
 - An Agent's model that can run commands can read its own credential, and only the root
   Interface's choice of which Conduits to a secret Resource it opens limits which secret
   reaches an Agent's process through the controller (SEC-008).
-- Only an enforcement point reaches the server of a secret Resource that the controller does not run
-  itself, other than a `plain` implementation of `get-secret.v1` reached by `remote`, and the
-  request and the value it returns cross between them confidential and unaltered (IFC-059,
-  IFC-060, IFC-017, SEC-006). For a server reached by `remote` that is not `plain`, which is its
-  own gate, this holds as far as its operator has configured it to admit only the controller's proof
-  (IFC-041). A `plain` one stands behind no gate: whatever can reach its URL can send it a
-  locator of its own choosing and read every secret that its store's credential reaches, and
-  SEC-024 keeps it at an `https` URL, or at an `http` URL on loopback on a controller that can
-  neither restart on another machine nor run as several parts (SEC-006, SEC-024). What the gate
-  still admits on the server's machine, and who can make the controller's proof, are the points on
-  the gate and on the controller's operating-system user.
+- A secret Resource's server that the controller does not run itself stands behind a gate
+  that admits only the controller's proof. The request and returned value cross confidential
+  and unaltered (IFC-059, IFC-060, IFC-017, SEC-006). What the gate admits on the server's
+  machine is stated by IFC-059.
 - A copy that a store's package keeps is outside the controller (SEC-006, SEC-017).
 - A value that an implementation returns or sends is data from then on (SEC-019).
 - Opening a Conduit that lists `get-secret.v1` also trusts the secret Resource's locator,
@@ -591,11 +575,8 @@ it. Each point cites the promises that state its parts; the reasons are in the
 - A value rotated in its store reaches an object's implementation only in a later run, one
   that a further setup, or a retirement that is to send the retire hook, asks for once the run
   has ended, or one that INST-007 makes again for a Resource on the controller's own runner after the
-  controller restarts, or the part of it that held the run stops. It reaches a `remote` item only at
-  a later channel,
-  which a further setup or such a retirement makes, or at the read again of SEC-023 once the
-  controller has lost a channel's values, as after it restarts (SEC-014, SEC-013, SEC-023,
-  INST-007, LIF-046). No operation ends the run of an object that is ready, so through Conduit
+  controller restarts, or the part of it that held the run stops (SEC-014, INST-007, LIF-046).
+  No operation ends the run of an object that is ready, so through Conduit
   alone a running object gets the new value only in another object made in its place once it
   is retired (LIF-009), and retiring it closes the Conduits of which it is an end (CON-008).
 - The controller's own runner passes a process it starts, of the controller's environment, only `HOME`,
@@ -617,24 +598,9 @@ it. Each point cites the promises that state its parts; the reasons are in the
   object from anywhere until the object is removed. Once the object is removed it
   establishes no object, since the controller checks on every request that the object it names
   still exists, which is the only revocation (IFC-022, IFC-032, DL13).
-- Once the controller has lost the values of a channel to a `remote` item, as after it restarts,
-  it reads again the secret Resources that the setup which made the channel read for its
-  headers, after that setup has ended, for that setup's caller, as the object's own Conduit
-  and its filters decide then; closing that Conduit stops it (SEC-023). Once it has restarted,
-  or the part of it that held a run of its own runner has stopped, it reads in the same way the
-  secrets of each Resource whose run there ended with it, before it runs that Resource again
-  without waiting for a request (INST-007).
-- A header that carries a secret, and the value that an implementation of `get-secret.v1`
-  reached by `remote` returns, cross only an `https` URL, or an `http` URL whose host is a
-  loopback address on a controller that, as configured, can neither restart on another machine nor
-  run as several parts. A controller that can do either rejects every `remote` item at a loopback
-  host, and once a controller is configured so, it sends nothing to such an item, and no such
-  header to an `http` URL, whenever the template was registered (SEC-024, SEC-013, IFC-041,
-  DL17). There each crosses the loopback of the machine that the controller runs on in clear, on
-  every HTTP request of the channel, to whatever listens at that address, a process of
-  another operating-system user among them. Only a plain server stands at an `http` URL
-  (IFC-044): a local server that takes Conduit's keys runs over stdio on the controller's own
-  runner.
+- Once the controller has restarted, or the part that held a run of its own runner has
+  stopped, it reads the secrets of each Resource whose run there ended with it before running
+  that Resource again, without waiting for a request (INST-007).
 - A gate keeps out everything on a run's machine but root and the operating-system user or
   group that the runtime provider uses there for its own means, which its contract names and
   as which, or in which, no run runs (IFC-059).
@@ -740,4 +706,3 @@ These records hold the decisions and their reasons. The specification governs wh
 - [The core additions](https://github.com/shrav-k/conduit/blob/077fa47ecd4d2172d4f9204c6fcbf0f43a4e2b9d/docs/proposals/ruling-53/README.md) and [lifting](https://github.com/shrav-k/conduit/blob/077fa47ecd4d2172d4f9204c6fcbf0f43a4e2b9d/docs/proposals/ruling-55/README.md): local names, preconditions, inventory and tombstones.
 - [Provenance](https://github.com/shrav-k/conduit/blob/077fa47ecd4d2172d4f9204c6fcbf0f43a4e2b9d/docs/proposals/ruling-54/README.md), [access limits](https://github.com/shrav-k/conduit/blob/077fa47ecd4d2172d4f9204c6fcbf0f43a4e2b9d/docs/proposals/ruling-62/README.md) and [scoped Interfaces](https://github.com/shrav-k/conduit/blob/077fa47ecd4d2172d4f9204c6fcbf0f43a4e2b9d/docs/proposals/ruling-66/README.md): the authority behind an opening and the limits of reconciliation.
 - [The trust domain](https://github.com/shrav-k/conduit/blob/077fa47ecd4d2172d4f9204c6fcbf0f43a4e2b9d/docs/proposals/ruling-51/README.md): the controller's SPIFFE namespace.
-- [Agents' own tools](https://github.com/shrav-k/conduit/blob/077fa47ecd4d2172d4f9204c6fcbf0f43a4e2b9d/docs/proposals/ruling-70/README.md), [the temporary declaration](https://github.com/shrav-k/conduit/blob/077fa47ecd4d2172d4f9204c6fcbf0f43a4e2b9d/docs/proposals/ruling-74/README.md) and [the directory and runtime provider](https://github.com/shrav-k/conduit/blob/077fa47ecd4d2172d4f9204c6fcbf0f43a4e2b9d/docs/proposals/ruling-75/README.md), part B: CTR-014 and confinement; [ruling 61, B13](https://github.com/shrav-k/conduit/blob/077fa47ecd4d2172d4f9204c6fcbf0f43a4e2b9d/docs/proposals/ruling-61/README.md) and [ruling 52, point 2](https://github.com/shrav-k/conduit/blob/077fa47ecd4d2172d4f9204c6fcbf0f43a4e2b9d/docs/proposals/ruling-52/README.md): the inventory members and one-hop reach.

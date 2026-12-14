@@ -982,7 +982,7 @@ fn evaluate_path(
         && request.arguments.get("confirmClientIds").is_some()
         && (object["id"] != root["id"] || request.serving.is_some())
     {
-        return Ok(Verdict::reason("refused", "LGN-001"));
+        return Ok(Verdict::reason("refused", "LGN-012"));
     }
     if op == context.qualified("get-secret.v1") {
         return Ok(Verdict::reason("refused", "SEC-007"));

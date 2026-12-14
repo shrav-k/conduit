@@ -21,7 +21,6 @@ NAM-021-manifest-states-the-core-address.yaml named invalid NAM-021
 NAM-027-two-documents-one-name.yaml named invalid NAM-027
 NAM-028-selection-that-names-nothing.yaml named invalid NAM-028
 PKG-020-manifest-plain-runtime-provider.yaml named invalid PKG-020
-PKG-030-manifest-remote-runtime-provider.yaml named invalid PKG-030
 PLC-028-template-of-the-node-type.yaml accepted succeeded -
 CTR-016-provider-type-of-another-family.yaml accepted succeeded -
 CON-034-conduit-to-a-runtime-provider.yaml accepted succeeded -

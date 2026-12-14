@@ -158,8 +158,7 @@ fn codex_login_types_keep_their_shape() {
     }
     assert!(agent.contains("kind: Type\n"));
     assert!(agent.contains("  family: Agent\n"));
-    assert!(agent.contains("  toolsDirectory: {directory: /directory}\n"));
-    assert!(agent.contains("  loginResource: {place: /login}\n"));
+    assert!(agent.contains("  login: {place: /login}\n"));
     assert!(agent.contains("login: {$ref: github.com/shrav-k/conduit/core#resource-reference.v1}"));
     assert!(agent.contains(
         "required: [directory, turnDeadlineSeconds, effort, accountServices, model, login]"
@@ -194,8 +193,7 @@ fn codex_v4_keeps_its_shape() {
     };
     let v4 = doc("codex.v4");
     assert!(v4.contains("  family: Agent\n"));
-    assert!(v4.contains("  loginResource: {place: /login}\n"));
-    assert!(v4.contains("  toolsDirectory: {directory: /directory}\n"));
+    assert!(v4.contains("  login: {place: /login}\n"));
     for (field, limit) in [("instructions", 21_841), ("outputSchema", 32_762)] {
         assert!(v4.contains(&format!("      {field}: {{type: [string, 'null'], minLength: 1, maxLength: {limit}, default: null}}\n")));
     }

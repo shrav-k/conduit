@@ -181,16 +181,15 @@
     from the selection of each operation it implements to the name of the tool that serves it.
     It states no `supports`. A plain implementation is reached by `command` or `package`, and
     implements no operation of `runtime-provider.v1`, `machine-provider.v1` or
-    `package-source.v1`; PKG-030 rejects an item reached by neither that implements one. A plain
-    implementation may state `keyed`, a list of hooks, each a selection in its `implements` and
-    a key of its `tools` that names `setup-hook.v1`, `retire-hook.v1`, `sign-in-hook.v1`,
-    `model-account-hook.v1` or `sign-out-hook.v1`: the controller's calls for a hook that
-    `keyed` lists carry Conduit's keys, and its other calls carry none of them, except as
-    `attributed` gives. It may also state `attributed`, a list of operations, each a selection
-    in its `implements` and a key of its `tools` that names none of those five hooks: the
-    controller's calls for an operation that `attributed` lists carry
-    `io.github.shrav-k.conduit/invocation` and `io.github.shrav-k.conduit/caller`, as IFC-006
-    gives them, and no other key of Conduit's, and are plain in every other way.
+    `package-source.v1`. A plain implementation may state `keyed`, a list of hooks, each a
+    selection in its `implements` and a key of its `tools` that names `setup-hook.v1`,
+    `retire-hook.v1`, `sign-in-hook.v1`, `model-account-hook.v1` or `sign-out-hook.v1`: the
+    controller's calls for a hook that `keyed` lists carry Conduit's keys, and its other
+    calls carry none of them, except as `attributed` gives. It may also state `attributed`,
+    a list of operations, each a selection in its `implements` and a key of its `tools` that
+    names none of those five hooks: the controller's calls for an operation that `attributed`
+    lists carry `io.github.shrav-k.conduit/invocation` and `io.github.shrav-k.conduit/caller`,
+    as IFC-006 gives them, and no other key of Conduit's, and are plain in every other way.
   observable: >-
     An operation in `implements` that is not a key of `tools`, a plain implementation that
     states `supports` or implements an operation of one of those three capabilities, and an item
@@ -397,24 +396,6 @@
     reported.
 
 
-
-- id: PKG-030
-  layer: language
-  level: must
-  when: >-
-    An implementation item reached by neither `command` nor `package` implements an operation of
-    `runtime-provider.v1`, `machine-provider.v1` or `package-source.v1`.
-  then: >-
-    The item is rejected when its package is installed or its project is submitted.
-  observable: >-
-    Installation or resolving returns a diagnostic naming the item and the operation, as for a
-    plain item under PKG-020. The operations of those capabilities are reached only by provider
-    calls, under IFC-055, to a provider whose program a machine role starts as a child process
-    and reaches over its standard streams, under MCH-019, and an item with neither `command` nor
-    `package` gives it no program to start. A provider that works through a service elsewhere,
-    such as a cloud's API, is a `command` or `package` item whose server reaches that service by
-    its own means, as a container runtime that the kubelet reaches at a local socket pulls
-    images from registries itself.
 
 - id: PKG-031
   layer: language

@@ -36,11 +36,9 @@ TPL-112-destination-whole-nested-instantiation.yaml schema
 TPL-121-input-without-to.yaml schema
 MAN-003-manifest-with-kind.yaml schema
 MAN-004-manifest-version-without-address.yaml schema
-MAN-009-manifest-item-with-command-and-remote.yaml schema
+MAN-009-manifest-item-with-command-and-package.yaml schema
 MAN-010-manifest-oci-package-without-a-digest.yaml schema
 MAN-010-manifest-package-without-file-sha256.yaml schema
-MAN-010-manifest-remote-url-not-a-uri.yaml schema
-MAN-010-manifest-remote-with-another-transport.yaml schema
 NAM-001-manifest-address-dot-segment.yaml schema
 NAM-001-manifest-address-label-too-long.yaml schema
 NAM-001-manifest-address-numeric-host.yaml schema

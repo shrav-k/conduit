@@ -60,7 +60,7 @@ metadata:
   name: entry-reference.v1
   description: >-
     One entry's reference to another entry of the same Pool template. It resolves to the
-    Resource instantiated from that entry. The controller stores `{kind: Resource, id}` in its
+    Resource made from that entry. The controller stores `{kind: Resource, id}` in its
     place, the resolved form, which only the controller writes.
 spec:
   anyOf:

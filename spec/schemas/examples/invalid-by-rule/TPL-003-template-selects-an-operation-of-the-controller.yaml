@@ -14,9 +14,7 @@ implementations:
   team-inspector:
     implements:
       - github.com/shrav-k/conduit/core#inspect.v1
-    remote:
-      type: streamable-http
-      url: https://teams.example.org/mcp
+    command: [legacy-reader]
 ---
 apiVersion: github.com/shrav-k/conduit/v0
 kind: Type

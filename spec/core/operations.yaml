@@ -97,7 +97,7 @@
 #   - The operations of `runtime-provider.v1`, `machine-provider.v1` and `package-source.v1`
 #     are invoked by the controller alone, by provider calls, which are not requests (IFC-055):
 #     no Conduit lists one (CON-034). `get-secret.v1` is invoked by the controller's reads,
-#     which are requests (SEC-010, SEC-011, SEC-023, INST-007), and no actor's request for it
+#     which are requests (SEC-010, SEC-011, INST-007), and no actor's request for it
 #     is dispatched (SEC-007).
 #
 # --- Operations of `management`, some of them also operations of a Pool.
@@ -111,52 +111,49 @@ kind: Operation
 metadata:
   name: register.v1
   description: >-
-    Register the documents of one submission. The `documents` and the `manifest` of one request are
-    one project: the documents and the one manifest handed over together. Templates and objects
-    are added to the objects that exist, registering an object document instantiates its template,
-    and contracts and implementations are made available to the project. No submitted object is
-    set up and no submitted Conduit is opened; the controller opens only the root defaults required by
-    FLEET-005. Authorized against `management`; registering a Resource into a Pool that already exists
-    also needs an open Conduit to that Pool that lists this operation. `objects` lists every template
-    and object the request added, nested objects among them, and says of each nested object
-    which nested instantiation made it. Each item also gives `revision`, the revision of that
-    object as the request leaves it, the one `inspect.v1` then shows for it (REV-001), for a
-    template, an object, a nested object and a default Conduit of FLEET-005 alike. A repeat
-    that OPS-009 answers changes nothing and gives the items of the invocation it repeats, with
-    the revisions that invocation left; where a later change has advanced one (REV-003),
-    `inspect.v1` shows the newer. Except for LGN-001's client-ID conflict, a registration that
-    is rejected is not dispatched, reports invalid, and its result still carries `diagnostics`.
-    A registration fetches and installs no package:
-    one whose manifest lists a package that is not installed at the version and digest the manifest
-    gives is rejected, and a diagnostic names each such package. A project that holds a contract or
-    lists an implementation, and whose manifest states no `address`, is rejected, and so is one whose
-    `address` is that of an installed package. The request hands the manifest over as a value, with
-    no directory, so an item of `packages` whose `fetch` is a relative reference, and an implementation
-    item whose program is a relative path, are rejected. A Resource whose owner is a retired Pool,
-    or an Agent whose owner is a retired Fleet, is rejected, and so is an object document whose
-    `runtime` names a retired runtime provider. Where the machine provider is to place an object
-    that the request would make and cannot place it now, as when it is not ready or a node that matches
-    represents a machine reported unreachable or omitted, the registration is not dispatched and reports
-    unavailable; for want of a machine it is rejected where no node matches, and where the provider
-    names none, unless a node other than `local` that is not retired and matches represents a machine
-    reported unreachable or omitted. A template is rejected where an item selected for it binds, in
-    its `environment`, a variable that `identity` carries in `run.v1`; and where an item reached by
-    `remote` that is selected for it carries a secret, in a header or as the value of `get-secret.v1`,
-    to an `http` URL whose host is not `localhost`, an IPv4 address in `127.0.0.0/8` or the IPv6 address
-    `::1`, or stands at one of those hosts, whatever its scheme and headers, on a controller that, as
-    configured, can restart on another machine or run as several parts (SEC-024).
+    Register the documents of one submission. The `documents` and the `manifest` of one request
+    are one project: the documents and the one manifest handed over together. Templates and
+    objects are added to the objects that exist, registering an object document makes an object
+    from its template, and contracts and implementations are made available to the project. No
+    submitted object is set up and no submitted Conduit is opened; the controller opens only the
+    root defaults required by FLEET-005. Authorized against `management`; registering a Resource
+    into a Pool that already exists also needs an open Conduit to that Pool that lists this
+    operation. `objects` lists every template and object the request added, nested objects among
+    them, and says of each nested object which declared Conduit or Pool entry made it. Each item
+    also gives `revision`, the revision of that object as the request leaves it, the one
+    `inspect.v1` then shows for it (REV-001), for a template, an object, a nested object and a
+    default Conduit of FLEET-005 alike. A repeat that OPS-009 answers changes nothing and gives
+    the items of the invocation it repeats, with the revisions that invocation left; where a
+    later change has advanced one (REV-003), `inspect.v1` shows the newer. Except for LGN-012's
+    client-ID conflict, a registration that is rejected is not dispatched, reports invalid, and
+    its result still carries `diagnostics`. A registration fetches and installs no package: one
+    whose manifest lists a package that is not installed at the version and digest the manifest
+    gives is rejected, and a diagnostic names each such package. A project that holds a contract
+    or lists an implementation, and whose manifest states no `address`, is rejected, and so is
+    one whose `address` is that of an installed package. The request hands the manifest over as
+    a value, with no directory, so an item of `packages` whose `fetch` is a relative reference,
+    and an implementation item whose program is a relative path, are rejected. A Resource whose
+    owner is a retired Pool, or an Agent whose owner is a retired Fleet, is rejected, and so is
+    an object document whose `runtime` names a retired runtime provider. Where the machine
+    provider is to place an object that the request would make and cannot place it now, as when
+    it is not ready or a node that matches represents a machine reported unreachable or omitted,
+    the registration is not dispatched and reports unavailable; for want of a machine it is
+    rejected where no node matches, and where the provider names none, unless a node other than
+    `local` that is not retired and matches represents a machine reported unreachable or
+    omitted. A template is rejected where an item selected for it binds, in its `environment`, a
+    variable that `identity` carries in `run.v1` (MAN-018).
 
     ACC-033 authorizes registration through management and each live owning Pool or Fleet not
     registered in this submission. An Agent requires its Fleet owner and only root may submit an
     Agent or a value Resource on its own behalf (ACC-057). Only root registers root-consumed
     Conduits (ACC-054). No Conduit that lists an operation reserved to root is registered for
     another consumer (ACC-032). Registering a Pool or Fleet also makes and opens root's default
-    Conduit (FLEET-005), reported among objects. A matching tombstone reports conflict after access
-    and invalid checks (LIF-041). A submitted project's Type whose login states a client ID also
-    stated by a Type held at another address reports conflict under LGN-001, after access and
-    validity in OPS-023's order and before dispatch. This includes installed packages and
-    submissions a template or object holds; no confirmation is accepted. The diagnostic names
-    LGN-001, the shared client ID and both Types.
+    Conduit (FLEET-005), reported among objects. A matching tombstone reports conflict after
+    access and invalid checks (LIF-041). A submitted project's Type whose login states a client
+    ID also stated by a Type held at another address reports conflict under LGN-012, after
+    access and validity in OPS-023's order and before dispatch. This includes installed packages
+    and submissions a template or object holds; no confirmation is accepted. The diagnostic
+    names LGN-012, the shared client ID and both Types.
 spec:
   inputSchema:
     type: object
@@ -224,9 +221,9 @@ metadata:
     the request, which is the one it had where nothing changed. Authorized against
     `management`.
     A submitted project's Type whose login states a client ID also stated by a Type held at
-    another address reports conflict under LGN-001, after access and validity in OPS-023's
+    another address reports conflict under LGN-012, after access and validity in OPS-023's
     order and before dispatch. This includes installed packages and submissions a template or
-    object holds; no confirmation is accepted. The diagnostic names LGN-001, the shared
+    object holds; no confirmation is accepted. The diagnostic names LGN-012, the shared
     client ID and both Types.
 spec:
   inputSchema:
@@ -286,99 +283,87 @@ kind: Operation
 metadata:
   name: inspect.v1
   description: >-
-    Read a template or an object: what was declared, its status and the records about it. Inspecting
-    a Resource is authorized against the Pool that owns it, or against `management` where that Pool
-    is retired; inspecting an Agent uses its owning Fleet, or `management` where that Fleet is retired;
-    inspecting anything else uses `management`. A request that names an object that does not exist
-    is authorized against `management` alone: it has no owning Pool. With that authority it reports
-    invalid; a caller with only a Pool's authority reports refused, before any diagnostic, and learns
-    nothing of whether it existed, under OPS-023. `packages` lists the packages the object holds:
-    each package it refers to, directly or through a contract of its submitted project that it
-    reaches (NAM-022), so that a moved pin of a package that only such a contract names shows in
-    that package's item. A package that only another package's contracts name is not listed,
-    since that other package's digest covers its pin (PKG-004). A package's item has `address`,
-    `version` and `digest`; the core package's item has no `digest`;
-    and the item of the submitted project whose contracts the object holds has `address`, the digest
-    that identifies that submission's contracts, and `version` where its manifest states one.
-    That item also has `documents`: for each contract document of that submission, in the order
-    SUB-008 lists them, its `kind`, its `name`, and as `digest` the SHA-256, written as PKG-004 writes
-    a digest, of the RFC 8785 form of that document, the form it has in SUB-008's list, so an
-    author takes the same digest from the document as read from its file, or as translated from
-    a sectioned file. A moved submission digest so says which documents changed and, where none
-    did, that the manifest did. No document's content is shown, and no other item has `documents`.
-    The `documents` member stays in the reply and its retained repeats and is omitted from
-    recorded outputs (REC-002).
+    Read a template or an object: what was declared, its status and the records about it.
+    Inspecting a Resource is authorized against the Pool that owns it, or against `management`
+    where that Pool is retired; inspecting an Agent uses its owning Fleet, or `management` where
+    that Fleet is retired; inspecting anything else uses `management`. A request that names an
+    object that does not exist is authorized against `management` alone: it has no owning Pool.
+    With that authority it reports invalid; a caller with only a Pool's authority reports
+    refused, before any diagnostic, and learns nothing of whether it existed, under OPS-023.
+    `packages` lists the packages the object holds: each package it refers to, directly or
+    through a contract of its submitted project that it reaches (NAM-022), so that a moved pin
+    of a package that only such a contract names shows in that package's item. A package that
+    only another package's contracts name is not listed, since that other package's digest
+    covers its pin (PKG-004). A package's item has `address`, `version` and `digest`; the core
+    package's item has no `digest`; and the item of the submitted project whose contracts the
+    object holds has `address`, the digest that identifies that submission's contracts, and
+    `version` where its manifest states one. That item also has `documents`: for each contract
+    document of that submission, in the order SUB-008 lists them, its `kind`, its `name`, and as
+    `digest` the SHA-256, written as PKG-004 writes a digest, of the RFC 8785 form of that
+    document, the form it has in SUB-008's list, so an author takes the same digest from the
+    document as read from its file, or as translated from a sectioned file. A moved submission
+    digest so says which documents changed and, where none did, that the manifest did. No
+    document's content is shown, and no other item has `documents`. The `documents` member stays
+    in the reply and its retained repeats and is omitted from recorded outputs (REC-002).
     `declared` shows each reference in its resolved form, `{kind, id}`. The optional output
     `values` is present for an object whose source map still has entries. It shows that map,
-    each place a JSON Pointer into `declared`, with its value Resource in the resolved form.
-    The value fills its place in `declared` at instantiation, as an argument does. A value
-    Resource's `declared` shows its `value` and its `node` when given (TPL-113). Inspecting an open
-    Conduit shows, under each requirement it applies, the implementation that applies it, named by
-    its qualified reference.
-    The status holds the lifecycle state and the shutdown of a retired object. In `conditions`
-    it holds the further conditions of the object and what was observed of it, except for
-    `limits` (OBS-002). The state of its run is among its conditions. In `unreconciled` it holds
-    the controller's ID for each invocation whose outcome is unknown and that was dispatched to the
-    object or names it in an input or as its target. No purge shortens that list.
-    The status of a node holds fixed labels and, after admission, its machine binding and
-    enrollment (PLC-008, PLC-026, ENR-010). The status of an object holds, in `settings`, each
-    setting that a control whose outcome is unknown addressed (REV-009), under its JSON Pointer:
-    `state` `unknown`, the control's qualified reference as `control` and the controller's ID for the
-    invocation as `invocation`, and no value. A setting stays there after reconciliation (REV-010),
-    and leaves once a later control that was sent a value for it, or for a setting that holds it,
-    succeeds other than by reconciliation (REV-007); a later control whose outcome is unknown and
-    that addresses it takes its place, and one that fails changes nothing. No document changes an
-    existing object (OBJ-002), so an object that replaces another holds none of its settings.
-    `settings` is absent where no setting is unknown, and no purge shortens it. `limits` holds
-    the newest observation for each window that an Agent's or a login Resource's calls have
-    reported, including its Agents' calls for a login Resource, or `unknown` with no windows
-    where there is no report, in `limit-status.v1` form (LGN-009). In `limits`, `signals` holds
-    the newest value other than null of each usage signal those calls reported.
-    `guard` holds, for a Resource whose Type states `signIn` and for an Agent whose
-    login place refers to one, its login's guard state in `guard-status.v1`
-    form, or `checked` false where that login's Type states no `guard` (LGN-010).
-    `records` holds
-    the records that name the object, each as a CloudEvent. Where `expectedId` is given and the
-    object named has another ID, the request reports conflict.
+    each place a JSON Pointer into `declared`, with its value Resource in the resolved form. The
+    value fills its place in `declared` when the object is made, as an argument does. A value
+    Resource's `declared` shows its `value` and its `node` when given (TPL-113). Inspecting an
+    open Conduit shows, under each requirement it applies, the implementation that applies it,
+    named by its qualified reference. The status holds the lifecycle state and the shutdown of a
+    retired object. In `conditions` it holds the further conditions of the object and what was
+    observed of it, except for `limits` (OBS-002). The state of its run is among its conditions.
+    In `unreconciled` it holds the controller's ID for each invocation whose outcome is unknown
+    and that was dispatched to the object or names it in an input or as its target. No purge
+    shortens that list. The status of a node holds fixed labels and, after admission, its
+    machine binding and enrollment (PLC-008, PLC-026, ENR-010). The status of an object holds,
+    in `settings`, each setting that a control whose outcome is unknown addressed (REV-009),
+    under its JSON Pointer: `state` `unknown`, the control's qualified reference as `control`
+    and the controller's ID for the invocation as `invocation`, and no value. A setting stays
+    there after reconciliation (REV-010), and leaves once a later control that was sent a value
+    for it, or for a setting that holds it, succeeds other than by reconciliation (REV-007); a
+    later control whose outcome is unknown and that addresses it takes its place, and one that
+    fails changes nothing. No document changes an existing object (OBJ-002), so an object that
+    replaces another holds none of its settings. `settings` is absent where no setting is
+    unknown, and no purge shortens it. `limits` holds the newest observation for each window
+    that an Agent's or a login Resource's calls have reported, including its Agents' calls for a
+    login Resource, or `unknown` with no windows where there is no report, in `limit-status.v1`
+    form (LGN-009). In `limits`, `signals` holds the newest value other than null of each usage
+    signal those calls reported. `guard` holds, for a Resource whose Type states `signIn` and
+    for an Agent whose login place refers to one, its login's guard state in `guard-status.v1`
+    form, or `checked` false where that login's Type states no `guard` (LGN-010). `records`
+    holds the records that name the object, each as a CloudEvent. Where `expectedId` is given
+    and the object named has another ID, the request reports conflict.
 
-    An Agent is inspected through its owning Fleet, or management where that Fleet is
-    retired. An object that does not exist has no owning Pool or Fleet. Every other object
-    follows ACC-033. inventory is present for objects other than Conduits and shows their
-    consumed and targeting Conduits and their tombstones in full (LIF-013). provenance is
-    present for a Conduit that was opened (ACC-044). inventory.scope is present for
-    Interfaces and Agents: the targets of open Conduits listing inspect.v1 to Pools and
-    Fleets other than core, with those Conduits; an Agent includes only its own Fleet.
-    inventory.administrators is present for a Pool: every consumer of an open Conduit
-    listing an operation that administers its Resources, with those Conduits. core status
-    holds trustDomain (FST-007). An Interface's status holds `clients`, its admitted
-    clients, each with its `id` and `name` and never a token (CLT-001). These lists carry no
-    counts of hidden items. inventory.ownTools is present for every Agent: it reports
-    whether its Type states toolsDirectory and, where it does, its pointer and whether a
-    directory is named, with that directory and enforcement neither when it is. The reach is
-    neither enforced nor mediated in this version, whatever the runtime provider. Each
-    consumes entry for an open Conduit to an Agent listing an operation marked
-    startsModelWork: true carries targetOwnTools in the same form, for every consumer
-    including root. It shows one hop of own tools reach, disclosing that value and pointer
-    in the target's configuration and no other part (CTR-014, LIF-013). The optional output
-    logins holds the logins its object's Type states, present where that Type states signIn
-    (LGN-001). The optional output `implementations` is present for a template or an
-    object, other than a Conduit, a Conduit template or an object that first start makes
-    (FST-001). It has one member for each operation for which the object has an
-    implementation selected under TPL-004, its hooks among them, named by the operation's
-    qualified reference. The member's `selection` is the qualified reference of that
-    implementation, and `github.com/shrav-k/conduit/core#controller` for the controller. Its
-    `package` is the item of `packages` that holds the implementation, without its
-    `documents`, which tells apart the releases of one address and the submissions at one
-    address, as a qualified reference does not (SUB-008, NAM-009). Its `item`, absent for
-    the controller, is the implementation item as the object holds it under NAM-009, a program
-    given as a relative path shown as it was resolved and is run (SUB-010, MAN-010), so two
-    submissions with one digest, read from two directories, are told apart. The item is
-    shown as held, with each `value` and `default` of a Package or Remote input marked
-    `isSecret: true` replaced by the string "(secret: not shown)". Every other literal an
-    author wrote in an item, including a command's arguments, is visible to anyone
-    authorized to inspect the object, so secrets belong in secret references (SEC-021). The
-    `implementations` output stays in the reply and its retained repeats and is omitted from
-    recorded outputs (REC-002).
+    An Agent is inspected through its owning Fleet, or management where that Fleet is retired.
+    An object that does not exist has no owning Pool or Fleet. Every other object follows
+    ACC-033. inventory is present for objects other than Conduits and shows their consumed and
+    targeting Conduits and their tombstones in full (LIF-013). provenance is present for a
+    Conduit that was opened (ACC-044). inventory.scope is present for Interfaces and Agents: the
+    targets of open Conduits listing inspect.v1 to Pools and Fleets other than core, with those
+    Conduits; an Agent includes only its own Fleet. inventory.administrators is present for a
+    Pool: every consumer of an open Conduit listing an operation that administers its Resources,
+    with those Conduits. core status holds trustDomain (FST-007). An Interface's status holds
+    `clients`, its admitted clients, each with its `id` and `name` and never a token (CLT-001).
+    These lists carry no counts of hidden items. The optional output logins holds the logins its
+    object's Type states, present where that Type states signIn (LGN-001). The optional output
+    `implementations` is present for a template or an object, other than a Conduit, a Conduit
+    template or an object that first start makes (FST-001). It has one member for each operation
+    for which the object has an implementation selected under TPL-004, its hooks among them,
+    named by the operation's qualified reference. The member's `selection` is the qualified
+    reference of that implementation, and `github.com/shrav-k/conduit/core#controller` for the
+    controller. Its `package` is the item of `packages` that holds the implementation, without
+    its `documents`, which tells apart the releases of one address and the submissions at one
+    address, as a qualified reference does not (SUB-008, NAM-009). Its `item`, absent for the
+    controller, is the implementation item as the object holds it under NAM-009, a program given
+    as a relative path shown as it was resolved and is run (SUB-010, MAN-010), so two
+    submissions with one digest, read from two directories, are told apart. The item is shown as
+    held, with each `value` and `default` of a Package input marked `isSecret: true`
+    replaced by the string "(secret: not shown)". Every other literal an author wrote in an
+    item, including a command's arguments, is visible to anyone authorized to inspect the
+    object, so secrets belong in secret references (SEC-021). The `implementations` output stays
+    in the reply and its retained repeats and is omitted from recorded outputs (REC-002).
 spec:
   inputSchema:
     type: object
@@ -560,37 +545,37 @@ metadata:
   name: set-up.v1
   description: >-
     Set up an object. One invocation of this operation is the setup of the object it names. The
-    controller implements it, in parts, each begun only once every part before it that is not marked optional
-    has succeeded: it opens the object's declared Conduits, or for a Pool sets up the Resources
-    of its entries; then it asks the object's runtime provider for its run, where an item that is
-    run is selected for it and its runtime provider reports the run `stopped`, reading first each
-    secret that the item binds, and connects to each `remote` item; then it dispatches the object's
-    setup hook, where its template selects one. A part that opens a declared Conduit or sets up the
-    Resource of an entry is authorized exactly as this request was, by the Conduits of the object
-    that sent it, which for an onward request is the sending object and not the caller it serves.
-    A further setup leaves an open Conduit, a ready Resource and a running run as they are, and dispatches
-    the hook again only as its idempotency key allows. A setup that succeeds gives in `objects`
-    each nested object, not retired, of the nested instantiations its first part covers: the
-    declared Conduits of the object or, for a Pool, the Resource of each entry and that
-    Resource's declared Conduits; the list is empty where there are none, as for a Fleet. Each
-    item names the object as `object.v1` does, `nested` among it, with its `state`, ready or
-    registered, and its `revision`, as the request leaves them, the ones `inspect.v1` then
-    shows (CON-004, POOL-013, REV-012). A setup that does not succeed gives no items (IFC-025).
-    A repeat that OPS-009 answers gives the items as the invocation it repeats left them, and
-    one whose outputs the controller no longer keeps reports conflict (OPS-034).
-    Where the request's target, such as the owning Pool, holds a core release from before
-    this change, its contract declares no outputs and the result gives no `objects` until
-    that object is replaced onto a release whose contract declares them.
-    No part begins once the object is retired,
-    or once the setup is cancelled, a cancellation that the controller passes on to each part in progress.
-    Setting up a Resource is authorized against its owning Pool, an Agent against its owning Fleet,
-    and an Interface, Pool or Fleet against `management` (ACC-033). A Conduit is set up with `open.v1`:
-    a request that names a Conduit or a template reports invalid, and so does one that names an object
-    that does not exist. Where `expectedId` is given and the object named has another ID, the request
-    reports conflict and nothing is set up.
+    controller implements it, in parts, each begun only once every part before it that is not
+    marked optional has succeeded: it opens the object's declared Conduits, or for a Pool sets
+    up the Resources of its entries; then it asks the object's runtime provider for its run,
+    where an item that is run is selected for it and its runtime provider reports the run
+    `stopped`, reading first each secret that the item binds; then it dispatches the object's
+    setup hook, where its template selects one. A part that opens a declared Conduit or sets up
+    the Resource of an entry is authorized exactly as this request was, by the Conduits of the
+    object that sent it, which for an onward request is the sending object and not the caller it
+    serves. A further setup leaves an open Conduit, a ready Resource and a running run as they
+    are, and dispatches the hook again only as its idempotency key allows. A setup that succeeds
+    gives in `objects` each nested object, not retired, of the declared Conduits or Pool entries
+    its first part covers: the declared Conduits of the object or, for a Pool, the Resource of
+    each entry and that Resource's declared Conduits; the list is empty where there are none, as
+    for a Fleet. Each item names the object as `object.v1` does, `nested` among it, with its
+    `state`, ready or registered, and its `revision`, as the request leaves them, the ones
+    `inspect.v1` then shows (CON-004, REV-012). A setup that does not succeed gives no
+    items (IFC-025). A repeat that OPS-009 answers gives the items as the invocation it repeats
+    left them, and one whose outputs the controller no longer keeps reports conflict (OPS-034).
+    Where the request's target, such as the owning Pool, holds a core release from before this
+    change, its contract declares no outputs and the result gives no `objects` until that object
+    is replaced onto a release whose contract declares them. No part begins once the object is
+    retired, or once the setup is cancelled, a cancellation that the controller passes on to
+    each part in progress. Setting up a Resource is authorized against its owning Pool, an Agent
+    against its owning Fleet, and an Interface, Pool or Fleet against `management` (ACC-033). A
+    Conduit is set up with `open.v1`: a request that names a Conduit or a template reports
+    invalid, and so does one that names an object that does not exist. Where `expectedId` is
+    given and the object named has another ID, the request reports conflict and nothing is set
+    up.
 
-    A Fleet setup has no parts (FLEET-001). A tombstone matching a setup part prevents dispatch of
-    that part with conflict (LIF-041).
+    A Fleet setup has no parts (FLEET-001). A tombstone matching a setup part prevents dispatch
+    of that part with conflict (LIF-041).
 spec:
   inputSchema:
     type: object
@@ -623,7 +608,7 @@ spec:
     - objects
   effect: >-
     Runs the setup of the object: opens its declared Conduits or sets up its entries' Resources,
-    asks for its run or connects to its remote server, and dispatches its setup hook. When it succeeds
+    asks for its run, and dispatches its setup hook. When it succeeds
     the object's state is ready.
 ---
 apiVersion: github.com/shrav-k/conduit/v0
@@ -632,27 +617,27 @@ metadata:
   name: retire.v1
   description: >-
     Retire an object. One invocation of this operation is the retirement of the object it names.
-    The object's state is retired from the moment the request is dispatched. Where a setup of the
-    object was ever dispatched, the controller dispatches its retire hook, where its template selects
-    one, asking first for its run where its runtime provider reports it `stopped`, or connecting first
-    to the `remote` item that serves the hook where no channel to it lasts whose values the controller
-    holds, and then, whatever came of the hook, asks its runtime provider to stop the run, where an
-    item that is run is selected for it; stopping a run that is not running succeeds. A cancelled
-    retirement still asks for the stop. An object for which no setup was ever dispatched gets neither,
-    and its shutdown is confirmed at once. Once the shutdown is confirmed the object is removed,
-    without a further request. Retiring a Resource is authorized against the Pool that owns it, and
-    retiring an Agent against its owning Fleet, and an Interface, Pool or Fleet against `management`.
-    A retired Pool or Fleet whose shutdown is not confirmed is retired again with this operation,
-    through `management`. A request to retire an object whose shutdown is not confirmed is a further
-    retirement. A Conduit is retired with `close.v1`: a request that names a Conduit or a template
-    reports invalid, and so does one that names an object that does not exist, a removed object
-    among them. A request to retire a Pool that owns a Resource whose shutdown is not confirmed reports
-    conflict, and a diagnostic names each Resource in the way. Where `expectedId` is given and the
-    object named has another ID, the request reports conflict and nothing is retired.
+    The object's state is retired from the moment the request is dispatched. Where a setup of
+    the object was ever dispatched, the controller dispatches its retire hook, where its
+    template selects one, asking first for its run where its runtime provider reports it
+    `stopped`, and then, whatever came of the hook, asks its runtime provider to stop the run,
+    where an item that is run is selected for it; stopping a run that is not running succeeds. A
+    cancelled retirement still asks for the stop. An object for which no setup was ever
+    dispatched gets neither, and its shutdown is confirmed at once. Once the shutdown is
+    confirmed the object is removed, without a further request. Retiring a Resource is
+    authorized against the Pool that owns it, and retiring an Agent against its owning Fleet,
+    and an Interface, Pool or Fleet against `management`. A retired Pool or Fleet whose shutdown
+    is not confirmed is retired again with this operation, through `management`. A request to
+    retire an object whose shutdown is not confirmed is a further retirement. A Conduit is
+    retired with `close.v1`: a request that names a Conduit or a template reports invalid, and
+    so does one that names an object that does not exist, a removed object among them. A request
+    to retire a Pool that owns a Resource whose shutdown is not confirmed reports conflict, and
+    a diagnostic names each Resource in the way. Where `expectedId` is given and the object
+    named has another ID, the request reports conflict and nothing is retired.
 
-    An Agent is retired through its owning Fleet; an Interface, Pool or Fleet through management (ACC-033).
-    A Pool or Fleet with members whose shutdown is unconfirmed reports conflict (LIF-020). Retirement
-    leaves a tombstone unless the object was controller-made (LIF-040).
+    An Agent is retired through its owning Fleet; an Interface, Pool or Fleet through management
+    (ACC-033). A Pool or Fleet with members whose shutdown is unconfirmed reports conflict
+    (LIF-020). Retirement leaves a tombstone unless the object was controller-made (LIF-040).
 spec:
   inputSchema:
     type: object
@@ -726,32 +711,34 @@ kind: Operation
 metadata:
   name: register-replacement.v1
   description: >-
-    Ask for a new object for a nested instantiation whose object is retired or has been removed:
-    a declared Conduit, or the Resource of a Pool's entry. The request names, in `object`, the object
-    that holds the nested instantiation, the consumer of the declared Conduit or the Pool, and, in
-    `nested`, the name of the declared Conduit or of the entry. The new object has a new ID, a newly
-    generated name and the state registered, and a retired object keeps its own name until it is
-    removed; nothing is set up or opened. It is made from the template that the `from` of the nested
-    instantiation names, as that template stands when the request is made: where that template no
-    longer exists, the request reports invalid. A request for a nested instantiation whose object
-    is not retired is not dispatched and reports conflict. A request whose `nested` names no nested
-    instantiation that the object holds, or whose `object` is a first-start object, is not dispatched
-    and reports invalid. Authorized as registering the new object would be, with this operation
-    in the place of `register.v1`: against `management`, and for the Resource of a Pool's entry also
-    by an open Conduit to that Pool that lists this operation. The request is a registration, so one
+    Ask for a new object for a declared Conduit or Pool entry whose object is retired or has
+    been removed: a declared Conduit, or the Resource of a Pool's entry. The request names, in
+    `object`, the object that holds the declared Conduit or Pool entry, the consumer of the
+    declared Conduit or the Pool, and, in `nested`, the name of the declared Conduit or of the
+    entry. The new object has a new ID, a newly generated name and the state registered, and a
+    retired object keeps its own name until it is removed; nothing is set up or opened. It is
+    made from the template that the `from` of the nested declaration names, as that template
+    stands when the request is made: where that template no longer exists, the request reports
+    invalid. A request for a declared Conduit or Pool entry whose object is not retired is not
+    dispatched and reports conflict. A request whose `nested` names no nested declaration that
+    the object holds, or whose `object` is a first-start object, is not dispatched and reports
+    invalid. Authorized as registering the new object would be, with this operation in the place
+    of `register.v1`: against `management`, and for the Resource of a Pool's entry also by an
+    open Conduit to that Pool that lists this operation. The request is a registration, so one
     that is rejected still carries `diagnostics`. `object` gives, beside the new object's kind,
-    name and ID, its `revision`, the one `inspect.v1` then shows for it (REV-001), as an item of the
-    `objects` of `register.v1` does. A request for a new object that a rule on instantiation
-    does not make reports invalid, as the registration of a document that the rule rejects does: one
-    for a declared Conduit whose target is retired, for example, for a new Resource whose `runtime`
-    names a retired runtime provider, or for one for which no node matches. Where the machine provider
-    cannot place the new Resource now, as when it is not ready or a node that matches represents a
-    machine reported unreachable or omitted, the request reports unavailable.
+    name and ID, its `revision`, the one `inspect.v1` then shows for it (REV-001), as an item of
+    the `objects` of `register.v1` does. A request for a new object that a rule on making an
+    object does not make reports invalid, as the registration of a document that the rule
+    rejects does: one for a declared Conduit whose target is retired, for example, for a new
+    Resource whose `runtime` names a retired runtime provider, or for one for which no node
+    matches. Where the machine provider cannot place the new Resource now, as when it is not
+    ready or a node that matches represents a machine reported unreachable or omitted, the
+    request reports unavailable.
 
-    Only root on its own behalf may submit an Agent or a value Resource, or register a root-consumed
-    Conduit (ACC-057, ACC-054). No Conduit that lists an operation reserved to root is registered
-    for another consumer (ACC-032). Replacement lifts no tombstone: a matching tombstone reports
-    conflict under LIF-041.
+    Only root on its own behalf may submit an Agent or a value Resource, or register a
+    root-consumed Conduit (ACC-057, ACC-054). No Conduit that lists an operation reserved to
+    root is registered for another consumer (ACC-032). Replacement lifts no tombstone: a
+    matching tombstone reports conflict under LIF-041.
 spec:
   inputSchema:
     type: object
@@ -814,7 +801,7 @@ metadata:
     confirmClientIds confirms it. That optional input lists shared client IDs; only root gives
     it, and a request from another caller giving it reports refused. A confirmation of an ID
     shared with no such Type reports invalid. These decisions precede dispatch in OPS-023's
-    order. Each diagnostic names LGN-001 and its cause, and for sharing the client ID and both
+    order. Each diagnostic names LGN-012 and its cause, and for sharing the client ID and both
     Types. REC-002 records only the confirmed client IDs as inputs.
 spec:
   inputSchema:
@@ -1017,7 +1004,7 @@ metadata:
     dispatches it within each setup of an object whose template selects an implementation for
     it, in its `implementation` map or by the default of a type that lists it under `requires`,
     as the last part of the setup, once the declared Conduits are open, or the entries set up,
-    and the run asked for or the remote server connected. A type's default for a hook that the
+    and the run asked for. A type's default for a hook that the
     type does not require is not used. It is dispatched to the object's own implementation,
     through no Conduit, for the caller of the setup, with an idempotency key scoped to the
     object alone, so a hook that succeeded is not dispatched again by a further setup. It is
@@ -1037,8 +1024,7 @@ metadata:
     within a retirement of an object whose template selects an implementation for it, in its
     `implementation` map or by the default of a type that lists it under `requires`, and for
     which a setup was ever dispatched, asking first for the run where its runtime provider
-    reports it `stopped`, or connecting first to a `remote` item where no channel to it lasts
-    whose values the controller holds. It is dispatched to the object's own implementation,
+    reports it `stopped`. It is dispatched to the object's own implementation,
     through no Conduit, for the caller of the retirement, with an idempotency key scoped to the
     object alone. Its onward requests go through the Conduits of which the object is the
     consumer, which stay open until its shutdown is confirmed. The stop is asked for whatever
@@ -1373,7 +1359,7 @@ metadata:
     and whose labels match `nodeSelector`. For an object that runs on the controller's runner,
     the selector holds the hostname of the Machine the controller runs on. `hostname` names the
     machine, and is absent where the provider places the object on none. The controller invokes
-    it by a provider call, while it decides a request that would instantiate the object, and
+    it by a provider call, while it decides a request that would make the object, and
     no Conduit lists it.
 spec:
   inputSchema:
@@ -1423,24 +1409,18 @@ kind: Operation
 metadata:
   name: get-secret.v1
   description: >-
-    Give the value of the secret that the locator in the secret Resource's configuration
-    names, read only from the store that the locator names, never from the configuration and
-    never from another store. Where the store cannot be read, the outcome is failed and there
-    is no value. No actor's request for this operation is dispatched, whatever Conduit lists
-    it, and no tool is presented for it: the only requests for it that are dispatched are the
-    controller's reads before a run, or before a channel to a remote server; where the controller
-    has lost the values of such a channel, as when it restarts, its read again, for the
-    caller of the setup that made the channel, of each secret Resource that setup read; and,
-    once the controller has restarted or the part of it that held the run has stopped, its reads
-    before it runs again a Resource whose run on its own runner ended with it, for the caller of
-    the setup that last asked for that run. Each is made for an object and through that
-    object's own open
-    Conduit to the secret Resource, as it stands when the read is made. The server that gives
-    the value, where a runtime provider other than the controller's own runner runs it, or where it
-    is reached by `remote` and is not `plain`, is reached only with the controller's proof: the run
-    stands behind that provider's gate, and such an item checks that proof itself. An item
-    reached by `remote` that is `plain` stands behind no gate and is reached with no proof, and
-    the controller's own runner reaches the process it runs over stdio.
+    Give the value of the secret that the locator in the secret Resource's configuration names,
+    read only from the store that the locator names, never from the configuration and never from
+    another store. Where the store cannot be read, the outcome is failed and there is no value.
+    No actor's request for this operation is dispatched, whatever Conduit lists it, and no tool
+    is presented for it: the only requests for it that are dispatched are the controller's reads
+    before a run; and, once the controller has restarted or the part of it that held the run has
+    stopped, its reads before it runs again a Resource whose run on its own runner ended with
+    it, for the caller of the setup that last asked for that run. Each is made for an object and
+    through that object's own open Conduit to the secret Resource, as it stands when the read is
+    made. The server that gives the value, where a runtime provider other than the controller's
+    own runner runs it, is reached only with the controller's proof, through that provider's
+    gate. The controller's own runner reaches the process it runs over stdio.
 spec:
   outputSchema:
     type: object

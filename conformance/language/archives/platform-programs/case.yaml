@@ -23,7 +23,20 @@
     "complete.json": "complete.json",
     "bad-pair-type.json": "bad-pair-type.json",
     "platforms-unlisted.tar.gz": "../../../fixtures/install-archives/platforms-unlisted.tar.gz",
-    "unlisted.json": "unlisted.json"
+    "unlisted.json": "unlisted.json",
+    "platforms-absent.tar.gz": "../../../fixtures/install-archives/platforms-absent.tar.gz",
+    "platforms-absent.json": "platforms-absent.json",
+    "platforms-resource.tar.gz": "../../../fixtures/install-archives/platforms-resource.tar.gz",
+    "platforms-resource.json": "platforms-resource.json",
+    "consumer-manifest.json": "consumer-manifest.json",
+    "consumer-missing-documents.json": "consumer-missing-documents.json",
+    "consumer-missing-fixture.json": "consumer-missing-fixture.json",
+    "consumer-complete-documents.json": "consumer-complete-documents.json",
+    "consumer-complete-fixture.json": "consumer-complete-fixture.json",
+    "platforms-consumer-missing.tar.gz": "../../../fixtures/install-archives/platforms-consumer-missing.tar.gz",
+    "platforms-consumer-missing.json": "platforms-consumer-missing.json",
+    "platforms-consumer-complete.tar.gz": "../../../fixtures/install-archives/platforms-consumer-complete.tar.gz",
+    "platforms-consumer-complete.json": "platforms-consumer-complete.json"
   },
   "steps": [
     {
@@ -46,7 +59,7 @@
               "ruleId": "MAN-013",
               "level": "error",
               "message": {
-                "text": "platforms-missing.tar.gz: item server, Type platform linux/arm64: platforms/linux/arm64/bin/server is not an executable regular file in the archive (MAN-013)"
+                "text": "platforms-missing.tar.gz: example.org/conformance/platforms: item server, Type platform linux/arm64: platforms/linux/arm64/bin/server is missing or not executable by its owner; supply a regular file at that path that its owner can execute (MAN-013)"
               }
             }
           ]
@@ -74,7 +87,7 @@
               "ruleId": "MAN-013",
               "level": "error",
               "message": {
-                "text": "platforms-not-executable.tar.gz: item server, Type platform linux/arm64: platforms/linux/arm64/bin/server is not an executable regular file in the archive (MAN-013)"
+                "text": "platforms-not-executable.tar.gz: example.org/conformance/platforms: item server, Type platform linux/arm64: platforms/linux/arm64/bin/server is missing or not executable by its owner; supply a regular file at that path that its owner can execute (MAN-013)"
               }
             }
           ]
@@ -102,7 +115,34 @@
               "ruleId": "MAN-013",
               "level": "error",
               "message": {
-                "text": "platforms-unlisted.tar.gz: per-platform item server is selected by Type snapshot-0#service.v1, which lists no platforms; list machine.platforms on the Type or provide one program at bin/server (MAN-013)"
+                "text": "platforms-unlisted.tar.gz: example.org/conformance/platforms: per-platform item server is selected by Type example.org/conformance/platforms#service.v1, which lists no platforms; list machine.platforms on the Type or provide one program at bin/server (MAN-013)"
+              }
+            }
+          ]
+        },
+        "stateUnchanged": true
+      }
+    },
+    {
+      "input": {
+        "kind": "install-archive",
+        "file": "platforms-absent.json"
+      },
+      "expect": {
+        "records": [],
+        "external_intents": [],
+        "required_promises": [
+          "MAN-013",
+          "PKG-023"
+        ],
+        "reply": {
+          "accepted": false,
+          "reason": "invalid",
+          "diagnostics": [
+            {
+              "ruleId": "MAN-013",
+              "message": {
+                "text": "platforms-absent.tar.gz: example.org/conformance/platforms: item server: bin/server is not a regular file in the archive and no per-platform program exists; supply one program or a program for each Type platform (MAN-013)"
               }
             }
           ]
@@ -176,6 +216,146 @@
             ]
           }
         ]
+      }
+    },
+    {
+      "input": {
+        "kind": "install-archive",
+        "file": "platforms-resource.json"
+      },
+      "expect": {
+        "records": [],
+        "external_intents": [],
+        "required_promises": [
+          "MAN-013",
+          "PKG-023"
+        ],
+        "reply": {
+          "accepted": true,
+          "changed": true
+        },
+        "state": {
+          "installed_packages": [
+            {
+              "package": {
+                "address": "example.org/conformance/platforms"
+              }
+            },
+            {
+              "package": {
+                "address": "example.org/conformance/platform-resource"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "input": {
+        "kind": "resolve-project",
+        "file": "consumer-missing-fixture.json"
+      },
+      "expect": {
+        "records": [],
+        "external_intents": [],
+        "stateUnchanged": true,
+        "reply": {
+          "accepted": false,
+          "reason": "invalid",
+          "diagnostics": [
+            {
+              "ruleId": "MAN-013",
+              "message": {
+                "text": "example.org/conformance/platform-client: Type consumer.v1 machine.platforms: item example.org/conformance/platform-resource#server, Type platform linux/amd64: platforms/linux/amd64/bin/server is missing or not executable by its owner; select a supported pair or supply a regular file at that path that its owner can execute (MAN-013)"
+              }
+            }
+          ]
+        },
+        "required_promises": [
+          "MAN-013"
+        ]
+      }
+    },
+    {
+      "input": {
+        "kind": "resolve-project",
+        "file": "consumer-complete-fixture.json"
+      },
+      "expect": {
+        "records": [],
+        "external_intents": [],
+        "stateUnchanged": true,
+        "reply": {
+          "accepted": true,
+          "diagnostics": []
+        },
+        "required_promises": [
+          "MAN-013"
+        ]
+      }
+    },
+    {
+      "input": {
+        "kind": "install-archive",
+        "file": "platforms-consumer-missing.json"
+      },
+      "expect": {
+        "records": [],
+        "external_intents": [],
+        "required_promises": [
+          "MAN-013",
+          "PKG-023"
+        ],
+        "reply": {
+          "accepted": false,
+          "reason": "invalid",
+          "diagnostics": [
+            {
+              "ruleId": "MAN-013",
+              "message": {
+                "text": "platforms-consumer-missing.tar.gz: example.org/conformance/platform-consumer: Type consumer.v1 machine.platforms: item example.org/conformance/platform-resource#server, Type platform linux/amd64: platforms/linux/amd64/bin/server is missing or not executable by its owner; select a supported pair or supply a regular file at that path that its owner can execute (MAN-013)"
+              }
+            }
+          ]
+        },
+        "stateUnchanged": true
+      }
+    },
+    {
+      "input": {
+        "kind": "install-archive",
+        "file": "platforms-consumer-complete.json"
+      },
+      "expect": {
+        "records": [],
+        "external_intents": [],
+        "required_promises": [
+          "MAN-013",
+          "PKG-023"
+        ],
+        "reply": {
+          "accepted": true,
+          "changed": true
+        },
+        "state": {
+          "installed_packages": [
+            {
+              "package": {
+                "address": "example.org/conformance/platforms"
+              }
+            },
+            {
+              "package": {
+                "address": "example.org/conformance/platform-resource"
+              }
+            },
+            {
+              "package": {
+                "address": "example.org/conformance/platform-consumer"
+              }
+            }
+          ]
+        }
       }
     }
   ]

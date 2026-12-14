@@ -606,41 +606,6 @@ async fn value_set_sets_up_a_registered_value_and_tells_a_failed_set_up() {
         )
     );
 
-    let hook = format!("{CORE}#setup-hook.v1");
-    call(&controller,"management.register.v1",json!({
-        "manifest":{"apiVersion":API,"address":"example.org/conformance/value-cli","implementations":{
-            "setup-probe":{"remote":{"type":"streamable-http","url":"https://fixture.invalid/setup"},"implements":[hook]}
-        }},
-        "documents":[
-            {"apiVersion":API,"kind":"Resource","metadata":{"name":"probe-t"},"spec":{
-                "type":format!("{CORE}#value.v1"),"config":{"value":NEW},"implementation":{hook:"#setup-probe"}
-            }},
-            {"apiVersion":API,"kind":"Resource","metadata":{"name":"probe"},"owner":"core","from":"#probe-t"}
-        ]
-    })).await;
-    let observed = inspect(&controller, "probe").await;
-    let probe_id = observed["id"].as_str().unwrap();
-    controller.fail_next_setup();
-    let (code, output, transcript, _) =
-        scripted(&controller, &["set", "probe"], true, &[NEW, "y"]).await;
-    assert_eq!(code, 1, "{transcript:?}");
-    assert!(output.starts_with("1 core.set-up.v1 Resource/probe outcome=failed\n"));
-    no_values(&output);
-    assert_eq!(
-        transcript.last().unwrap(),
-        &format!(
-            "conduit value set: 1 core.set-up.v1 did not succeed; nothing more was sent; Resource/probe id={probe_id} is registered but not set up; conduit value set probe again sets it up"
-        )
-    );
-    let (code, output, _, _) = scripted(&controller, &["set", "probe"], true, &[NEW, "y"]).await;
-    assert_eq!(code, 0);
-    assert_eq!(
-        output,
-        format!(
-            "1 core.set-up.v1 Resource/probe outcome=succeeded\nsaved Resource/probe id={probe_id} node=-\n"
-        )
-    );
-    no_values(&output);
     controller.close().await;
 }
 

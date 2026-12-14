@@ -963,7 +963,7 @@ fn login_v2_test_archive(parent: &Path, pins: Value) -> String {
             "worker.v1",
             json!({"family":"Agent","machine":{"kinds":["computer"],"platforms":["darwin/arm64","linux/amd64","linux/arm64"]},"schema":{"type":"object",
             "properties":{"login":{"$ref":"github.com/shrav-k/conduit/core#resource-reference.v1"}},
-            "required":["login"],"additionalProperties":false},"loginResource":{"place":"/login"},
+            "required":["login"],"additionalProperties":false},"login":{"place":"/login"},
             "guard":{"loginTypes":["example.org/conduit/agent-codex#codex-login.v2"]},
             "offers":["#turns.v1"],"requires":[],"implementation":{"#turn.v1":"#script"}})
         ),
@@ -1029,9 +1029,6 @@ impl conduitd::Executor for LoginV2Observer {
         i: Option<&conduitd::RunIdentity>,
     ) -> conduitd::Result<conduitd::Execution> {
         self.inner.provider_call(v, i)
-    }
-    fn connect(&self, v: &Value) -> conduitd::Result<conduitd::Execution> {
-        self.inner.connect(v)
     }
     fn refresh_tools_and_call(&self, v: &Value) -> conduitd::Result<conduitd::Execution> {
         self.inner.refresh_tools_and_call(v)

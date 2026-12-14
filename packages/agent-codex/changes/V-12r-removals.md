@@ -1,0 +1,2 @@
+- Changed: Agent Types name their login with `login` (D-39).
+- Removed: the toolsDirectory declaration; directory configuration remains (D-49).

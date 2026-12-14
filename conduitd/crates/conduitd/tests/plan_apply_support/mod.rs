@@ -24,10 +24,7 @@ use std::{
     net::{Ipv4Addr, TcpListener},
     path::{Path, PathBuf},
     process::Command,
-    sync::{
-        Arc, Mutex, Weak,
-        atomic::{AtomicBool, Ordering},
-    },
+    sync::{Arc, Mutex, Weak},
 };
 use tokio::{sync::oneshot, task::JoinHandle};
 use tokio_util::sync::CancellationToken;
@@ -43,7 +40,6 @@ pub fn repository() -> PathBuf {
 #[derive(Default)]
 struct Filesystem {
     runs: Mutex<BTreeSet<String>>,
-    fail_setup: Arc<AtomicBool>,
 }
 
 struct AgentPrograms {
@@ -176,18 +172,6 @@ impl Executor for ReplayExecutor {
     }
 
     fn dispatch(&self, intent: &Value) -> conduitd::Result<Execution> {
-        if intent["implementation"]["selection"] == "example.org/conformance/value-cli#setup-probe"
-        {
-            let result = if intent["call"]["method"] == "server/discover" {
-                json!({"capabilities":{"extensions":{format!("{META}implementation-interface"): {"revision":"v0"}}}})
-            } else {
-                let failed = self.filesystem.fail_setup.swap(false, Ordering::SeqCst);
-                json!({"isError":failed,"content":[],"_meta":{format!("{META}outcome"):if failed {"failed"} else {"succeeded"}}})
-            };
-            return Ok(Execution::Complete(
-                json!({"kind":"result","result":result}),
-            ));
-        }
         if self.agent(&intent["target"]) {
             self.runner.dispatch(intent)
         } else {
@@ -226,11 +210,6 @@ impl Executor for Filesystem {
             .and_then(|op| op.rsplit('#').next())
         {
             Some("run.v1") if intent["inputs"]["item"]["package"]["identifier"] == FILESYSTEM => {
-                if self.fail_setup.swap(false, Ordering::SeqCst) {
-                    return Ok(Execution::SetupReport(
-                        json!({"kind":"run","outcome":"failed"}),
-                    ));
-                }
                 runs.insert(subject.into());
                 json!({"kind":"run","outcome":"succeeded"})
             }
@@ -278,17 +257,12 @@ pub struct Controller {
     server: JoinHandle<conduitd::Result<()>>,
     _runner: OwnedRunner,
     _store: tempfile::TempDir,
-    fail_setup: Arc<AtomicBool>,
     shell: Arc<Shell>,
 }
 
 impl Controller {
     pub fn directory(&self) -> PathBuf {
         self._store.path().join("store")
-    }
-
-    pub fn fail_next_setup(&self) {
-        self.fail_setup.store(true, Ordering::SeqCst);
     }
 
     pub fn write_requests(&self) -> usize {
@@ -355,13 +329,9 @@ impl Controller {
             Runner::new(&shell, PathBuf::from(env!("CARGO_BIN_EXE_conduit"))).unwrap(),
         ));
         let programs = tokio::task::spawn_blocking(scripted_agents).await.unwrap();
-        let fail_setup = Arc::new(AtomicBool::new(false));
         let executor = Arc::new(server::ServingExecutor::new(Arc::new(ReplayExecutor {
             runner: runner.0.as_ref().unwrap().executor(),
-            filesystem: Filesystem {
-                fail_setup: fail_setup.clone(),
-                ..Filesystem::default()
-            },
+            filesystem: Filesystem::default(),
             agents: Mutex::default(),
             shell: Arc::downgrade(&shell),
             programs,
@@ -411,7 +381,6 @@ impl Controller {
             server,
             _runner: runner,
             _store: store,
-            fail_setup,
             shell,
         }
     }

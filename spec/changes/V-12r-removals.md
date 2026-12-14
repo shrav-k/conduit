@@ -1,0 +1,7 @@
+- Changed: an Agent Type names its login with `login`, retaining the place pointer (D-39).
+- Changed: cross-address client ID checks and confirmation refusals name LGN-012 (D-39).
+- Changed: MAN-013 checks qualified selections of installed programs and rejects missing program forms when Types list platforms (D-18).
+- Changed: core and schema descriptions say how objects are made (D-14).
+- Removed: `remote` implementation items, their headers and the remote schema until the first hosted server (D-49).
+- Removed: CTR-014; nothing replaces the toolsDirectory declaration or its inventory members (D-49).
+- Removed: PKG-030; MAN-009 already requires exactly one of `command` and `package`, so no item can meet its rule (D-49).

@@ -37,12 +37,12 @@
 #   a Conduit template                         `operations`; the whole of the `arguments` of
 #                                              an applied requirement or a place inside it
 # Every other destination is rejected: among them an item of `operations`, a whole nested
-# instantiation, a requirement's `requirement`, and anything under `inputs`.
+# declaration, a requirement's `requirement`, and anything under `inputs`.
 #
 # Open, as OBJ-019 exempts: everything inside `config`, and the value of an input's
 # `default`, which is a literal value. `config` may be left out, and a template that writes
 # none means the same as one that writes `config: {}` (TPL-124). The `arguments` of a nested
-# instantiation and of an applied requirement may be left out in the same way, and are then
+# declaration and of an applied requirement may be left out in the same way, and are then
 # present and empty, so that an input's destination may lie inside them. The keys of
 # `inputs`, `conduits`, `entries` and `requirements` are names, and the keys of
 # `implementation` and `controls` are selections of operations, each a qualified reference or
@@ -58,10 +58,7 @@
 # the selected implementations include at most one item that is run, and none for an Interface
 # or a Pool (TPL-019); that their pointers name places the type's schema requires and confines
 # to a string, a number, a boolean or null (MAN-017); that no selected item binds in its
-# `environment` a variable that `identity` carries (MAN-018), and that no selected `remote` item
-# sends a header that carries a secret, or serves `get-secret.v1`, at an `http` URL whose host
-# is not a loopback address, or, on a controller that can restart on another machine or run as
-# several parts, stands at a loopback host (SEC-024); that a control is one the type lists and
+# `environment` a variable that `identity` carries (MAN-018); that a control is one the type lists and
 # an input one the control declares (TPL-010); that an operation is in the capability (CON-017);
 # that a requirement's arguments fit its inputs (CON-033); that a Conduit template applies the
 # bound of a right to open at most once, which is checked when the template is registered

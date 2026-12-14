@@ -137,9 +137,6 @@ pub trait Executor: Send + Sync {
     fn provider_call(&self, _intent: &Value, _identity: Option<&RunIdentity>) -> Result<Execution> {
         Ok(Execution::Missing)
     }
-    fn connect(&self, _intent: &Value) -> Result<Execution> {
-        Ok(Execution::Missing)
-    }
     // Cancellation intents are notifications for already-ended invocations, with no core
     // completion input. The defaults explicitly acknowledge that no transport exists.
     fn cancel(&self, _intent: &Value) -> Result<Execution> {
@@ -1370,7 +1367,6 @@ impl Shell {
                     }
                 }
                 (None, "provider-call") => executor.provider_call(&intent, identity.as_ref())?,
-                (None, "connect") => executor.connect(&intent)?,
                 (None, "cancel" | "cancel-setup-parts") => {
                     let result = if kind == "cancel" {
                         executor.cancel(&intent)
@@ -1401,7 +1397,7 @@ impl Shell {
                     json!({"kind":"complete","invocation":intent["invocation"],"attempt":intent["attempt"],"completion":completion})
                 }
                 Execution::SetupReport(report)
-                    if matches!(kind, "builtin-runner" | "provider-call" | "connect") =>
+                    if matches!(kind, "builtin-runner" | "provider-call") =>
                 {
                     json!({"kind":"setup-report","invocation":intent["invocation"],"report":report})
                 }
@@ -1451,9 +1447,6 @@ fn missing(intent: &Value, context: &Context) -> Result<Execution> {
         Some("dispatch" | "refresh-tools-and-call") => {
             Execution::Complete(json!({"kind":"missing"}))
         }
-        Some("connect") => Execution::SetupReport(
-            json!({"kind":"connected","part":intent["part"],"outcome":"failed"}),
-        ),
         Some("builtin-runner" | "provider-call")
             if intent["operation"] == format!("{}#inspect-run.v1", context.core_package) =>
         {

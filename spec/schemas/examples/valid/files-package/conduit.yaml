@@ -4,10 +4,9 @@
 #
 # It shows: the package's own `address` and `version` (PKG-017); a package it uses, with
 # `fetch` (NAM-006, NAM-012); `exports`, which names its own documents alone (PKG-018,
-# MAN-007); and the three ways an implementation is reached (PKG-019, MAN-010): a `command`,
-# a `package` of server.json pinned by its `fileSha256`, and a `remote`, which is a plain
-# server (PKG-020). Each takes values from the object's configuration: `environment` for the
-# command, `packageArguments` for the package and `headers` for the remote, each a JSON Pointer
+# MAN-007); and implementation items (PKG-019, MAN-010): a command, a server.json Package pinned by its
+# fileSha256, and a plain command (PKG-020). Each takes values from the object's configuration: `environment` for the
+# commands and `packageArguments` for the package, each a JSON Pointer
 # into the configuration (OBJ-016), which the type's schema requires where a template selects
 # the item (MAN-017). `directory.find.v1` is exported and implemented by `files-server`.
 #
@@ -76,19 +75,13 @@ implementations:
           isRequired: true
     packageArguments:
       --root: /path
-  # A remote server that knows nothing of this specification, as one server.json Remote
-  # reached over Streamable HTTP. Its header `X-Directory` takes the object's `/path`.
+  # A plain server. Its variable `DIRECTORY` takes the object's `/path`.
   legacy-reader:
     implements:
       - '#directory.read.v1'
-    remote:
-      type: streamable-http
-      url: https://files.example.org/mcp
-      headers:
-        - name: X-Directory
-          isRequired: true
-    headers:
-      X-Directory: /path
+    command: [legacy-reader]
+    environment:
+      DIRECTORY: /path
     plain: true
     tools:
       '#directory.read.v1': read_directory

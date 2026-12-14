@@ -1,0 +1,2 @@
+- Removed: remote implementation items from the copied schema and run checks (D-49).
+- Fixed: run.v2 tests cover mismatched and malformed per-platform program paths (D-18).

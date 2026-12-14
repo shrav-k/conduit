@@ -46,11 +46,8 @@
     although this version reports every restriction as mediated, under INST-011. While an
     object that exists names a runtime provider, that provider is not retired, under LGN-011.
     A runtime provider whose contract confines what it runs is also the route by which an
-    Agent's own tools are confined. The limits of that confinement, such as the hosts it
-    allows or a directory it mounts read-only, belong to that provider's contract and
-    configuration; CTR-014 declares none of them. This version reports the reach of an Agent's
-    own tools as neither enforced nor mediated, whatever its runtime provider (CTR-014,
-    LIF-013).
+    Agent's own tools are confined.
+
 
 - id: PRV-009
   layer: convention

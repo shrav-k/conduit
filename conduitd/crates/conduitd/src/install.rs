@@ -507,7 +507,7 @@ impl Walk<'_> {
                 snapshots: snapshot.preinstalled_snapshots.clone(),
                 builtin: builtin.clone(),
             };
-            // LGN-001's cross-address client-ID check belongs to the controller when built.
+            // The controller checks client IDs across addresses under LGN-012.
             let transition = conduit_controller::step_owned(snapshot, input, context)?;
             for diagnostic in transition.reply["diagnostics"]
                 .as_array()
@@ -518,6 +518,7 @@ impl Walk<'_> {
                     Some("NAM-024") => "NAM-024",
                     Some("PKG-029") => "PKG-029",
                     Some("LGN-001") => "LGN-001",
+                    Some("LGN-012") => "LGN-012",
                     _ => continue,
                 };
                 let cause = diagnostic["message"]["text"]

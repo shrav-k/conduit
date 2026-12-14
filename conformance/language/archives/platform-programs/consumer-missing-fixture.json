@@ -1,0 +1,9 @@
+{
+  "snapshots": [],
+  "project": {
+    "files": {
+      "conduit.json": "consumer-manifest.json",
+      "contracts.json": "consumer-missing-documents.json"
+    }
+  }
+}

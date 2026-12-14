@@ -1,5 +1,5 @@
-# The manifest of a project or a package, one item of its `implementations`, and the two
-# shapes of the Model Context Protocol Registry's server.json that an item may hold. The
+# The manifest of a project or a package, one item of its `implementations`, and the
+# Package shape of the Model Context Protocol Registry's server.json that an item may hold. The
 # file's name, its keys and the layout of an archive are promised in
 # spec/promises/manifest.yaml. JSON Schema 2020-12, within spec/schema-profile.md.
 #
@@ -13,31 +13,27 @@
 #                           package's own items), NAM-001, NAM-004, NAM-006, PKG-001,
 #                           PKG-004, PKG-012, PKG-017
 #   implementation-item.v1  MAN-009 and MAN-010 (the keys and their values; exactly one of
-#                           `command`, `package` and `remote`; a Package pinned by `fileSha256`,
+#                           `command` and `package`; a Package pinned by `fileSha256`,
 #                           or an `oci` one by a digest in its `identifier`; `environment` with
-#                           `command` or `package`, `packageArguments` with `package` and
-#                           `headers` with `remote`), PKG-019, PKG-020
+#                           `command` or `package`, `packageArguments` with `package`),
+#                           PKG-019, PKG-020
 #                           (a plain item gives `tools` and no `supports`, and an item that is
 #                           not plain gives no
-#                           `tools`), OBJ-016, TPL-003, IFC-043 (an item that is not plain
-#                           names no `Authorization` in its `headers`), IFC-044 (an item that
-#                           is not plain and is reached by `remote` stands at an `https` URL)
+#                           `tools`), OBJ-016, TPL-003
 #   server-package.v1       MAN-010 (one Package of server.json, schema 2025-12-11, whose
 #                           transport is `stdio` or `streamable-http`), IFC-017
-#   server-remote.v1        MAN-010 (one Remote of that schema, whose `type` is
-#                           `streamable-http`), IFC-041
 #
 # The first form below is the manifest of a project or a package. A package's manifest states
 # both `address` and `version` (PKG-017), and a submitted project's states `address` where
 # MAN-015 requires it, and may state `version` beside it (MAN-004). The second form is the
 # core package's own manifest, whose implementations are the controller itself and so state none
-# of `command`, `package` and `remote` and no `supports`, the exception that MAN-012 states.
+# of `command` and `package` and no `supports`, the exception that MAN-012 states.
 # It is for that one manifest, which is built into the controller: a manifest that is handed
 # over for registration and states the core package's address as its own is rejected, and so
 # is a package installed at that address (NAM-021).
 #
-# Open, as OBJ-019 exempts: everything inside an item's `package` or `remote`, whose keys
-# server.json defines. The two transcriptions below are as open as server.json's own schema
+# Open, as OBJ-019 exempts: everything inside an item's `package`, whose keys
+# server.json defines. The transcription below is as open as server.json's own schema
 # is, and leave out its descriptions, its examples and its defaults: a `default` there would
 # be applied under SCH-009, which server.json does not intend, and some stand inside `allOf`,
 # where SCH-008 rejects one.
@@ -53,9 +49,8 @@
 # package (PKG-018, MAN-007), though `uniqueItems` does reject a name that `exports` writes
 # twice (PKG-012); that a plain item's `tools` has a key for each operation in `implements`,
 # and that a plain item implements no operation of `runtime-provider.v1`, `machine-provider.v1`
-# or `package-source.v1` (PKG-020), and that an item reached by `remote` implements none either
-# (PKG-030), which tools/check_schemas.py also checks; that a name in `environment`,
-# `packageArguments` or `headers` is one that the Package or the Remote declares, and that an
+# or `package-source.v1` (PKG-020); that a name in `environment` or
+# `packageArguments` is one that the Package declares, and that an
 # argument named in `packageArguments` is declared once in the Package's `packageArguments` and
 # states no fixed `value` (MAN-010); that no two documents of the project or package share a
 # name (NAM-027); everything about digests and installed packages (PKG-003, PKG-021, PKG-022);
@@ -142,29 +137,21 @@ metadata:
   description: >-
     One member of a manifest's `implementations`. It is reached by exactly one of `command`, a
     program and its arguments; `package`, one server.json Package, pinned by its `fileSha256`
-    or, where its `registryType` is `oci`, by a digest in its `identifier`; and `remote`, one
-    server.json Remote reached over Streamable HTTP. `environment`, for a `command` or `package`
-    item, maps the name of a variable, `packageArguments`, for a `package` item, an argument
-    that the Package declares in its own `packageArguments`, named by its `name` where it is a
-    named argument and by its `valueHint` where it is positional, and never one that states a
-    fixed `value`, and `headers`, for a `remote` item, the name of a header the Remote declares,
-    each to a JSON Pointer into the object's configuration that supplies the value; no key
-    binds the Package's `runtimeArguments`. An existing server that knows nothing of this
-    specification is marked `plain: true`, gives `tools` and states no `supports`, and, where it
-    is reached by `command` or `package`, may list in `keyed` the hooks whose calls carry
-    Conduit's keys and in `attributed` the other operations whose calls carry only their
-    invocation and caller. PKG-020 gives the rules for selections in both lists, which this
-    schema leaves to the controller. An item that is not plain gives no `tools`, no `keyed` and
-    no `attributed`. Such an item reached by `remote` stands at an `https` URL, since the
-    controller connects to no other, and names no `Authorization`, in any case of its letters, in
-    `headers`, since the controller presents its own proof in that header.
-    `supports` may be left out. An item states no platforms; a Type that selects it may list
-    them under `machine` (CTR-017). A template is rejected where an item selected for it binds
-    in `environment` a variable that `identity` carries in `run.v1`, or where a `remote` item
-    selected for it carries a secret, in a header
-    or as the value of `get-secret.v1`, to an `http` URL that the controller does not accept for
-    one, or stands at a loopback host that the controller does not accept; none is in this schema,
-    since each needs the template.
+    or, where its `registryType` is `oci`, by a digest in its `identifier`. `environment`, for a
+    `command` or `package` item, maps the name of a variable, `packageArguments`, for a
+    `package` item, an argument that the Package declares in its own `packageArguments`, named
+    by its `name` where it is a named argument and by its `valueHint` where it is positional,
+    and never one that states a fixed `value`, each to a JSON Pointer into the object's
+    configuration that supplies the value; no key binds the Package's `runtimeArguments`. An
+    existing server that knows nothing of this specification is marked `plain: true`, gives
+    `tools` and states no `supports`, and, where it is reached by `command` or `package`, may
+    list in `keyed` the hooks whose calls carry Conduit's keys and in `attributed` the other
+    operations whose calls carry only their invocation and caller. PKG-020 gives the rules for
+    selections in both lists, which this schema leaves to the controller. An item that is not
+    plain gives no `tools`, no `keyed` and no `attributed`. `supports` may be left out. An item
+    states no platforms; a Type that selects it may list them under `machine` (CTR-017). A
+    template is rejected where an item selected for it binds in `environment` a variable that
+    `identity` carries in `run.v1` (MAN-018).
 spec:
   type: object
   properties:
@@ -174,7 +161,6 @@ spec:
       items: {type: string, minLength: 1}
       minItems: 1
     package: {$ref: github.com/shrav-k/conduit/core#server-package.v1}
-    remote: {$ref: github.com/shrav-k/conduit/core#server-remote.v1}
     plain: {type: boolean}
     keyed:
       type: array
@@ -193,23 +179,14 @@ spec:
       additionalProperties: {type: string, minLength: 1}
     environment: {$ref: '#/$defs/bindings'}
     packageArguments: {$ref: '#/$defs/bindings'}
-    headers: {$ref: '#/$defs/bindings'}
   required: [implements]
   additionalProperties: false
   oneOf:
     - required: [command]
     - required: [package]
-    - required: [remote]
   dependentRequired:
     packageArguments: [package]
-    headers: [remote]
   dependentSchemas:
-    environment:
-      not: {required: [remote]}
-    keyed:
-      not: {required: [remote]}
-    attributed:
-      not: {required: [remote]}
     package:
       properties:
         package:
@@ -234,12 +211,6 @@ spec:
     properties:
       keyed: false
       attributed: false
-      remote:
-        properties:
-          url: {pattern: '^https://'}
-      headers:
-        propertyNames:
-          not: {pattern: '^[Aa][Uu][Tt][Hh][Oo][Rr][Ii][Zz][Aa][Tt][Ii][Oo][Nn]$'}
   $defs:
     references:
       type: array
@@ -348,53 +319,3 @@ spec:
                 name: {type: string}
                 isRepeated: {type: boolean}
               required: [type, name]
----
-apiVersion: github.com/shrav-k/conduit/v0
-kind: Schema
-metadata:
-  name: server-remote.v1
-  description: >-
-    One Remote, as the schema of the Model Context Protocol Registry's server.json, version
-    2025-12-11, gives it, limited to the transport `streamable-http`: the URL of a server
-    reached over the protocol's Streamable HTTP transport, the headers it takes and the
-    variables of its URL, which no implementation item binds. `url` is also a URI as RFC 3986
-    gives one, so one that holds a variable is rejected (MAN-010).
-spec:
-  type: object
-  properties:
-    type: {const: streamable-http}
-    url:
-      type: string
-      format: uri
-      pattern: "^https?://[^\u0009\u000A\u000B\u000C\u000D\u0020\u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000\uFEFF]+$"
-    headers:
-      type: array
-      items: {$ref: '#/$defs/keyValueInput'}
-    variables:
-      type: object
-      additionalProperties: {$ref: '#/$defs/input'}
-  required: [type, url]
-  $defs:
-    input:
-      type: object
-      properties:
-        description: {type: string}
-        isRequired: {type: boolean}
-        format: {enum: [string, number, boolean, filepath]}
-        value: {type: string}
-        isSecret: {type: boolean}
-        default: {type: string}
-        placeholder: {type: string}
-        choices:
-          type: array
-          items: {type: string}
-    keyValueInput:
-      allOf:
-        - $ref: '#/$defs/input'
-        - type: object
-          properties:
-            name: {type: string}
-            variables:
-              type: object
-              additionalProperties: {$ref: '#/$defs/input'}
-          required: [name]

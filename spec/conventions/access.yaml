@@ -330,9 +330,8 @@
   then: >-
     The controller dispatches a request on its behalf: one that names it in
     `io.github.shrav-k.conduit/serving`, or one that the controller makes itself because of work
-    that the invocation's operation arranged, other than the read of a secret that SEC-023 makes
-    again, for the caller of the setup that made a channel, once that channel's values are
-    lost, and the read of a secret for a Resource's run that INST-007 asks for again once the
+    that the invocation's operation arranged, other than the read of a secret for a Resource's
+    run that INST-007 asks for again once the
     controller has restarted, or the part of it that held that run has stopped, for the caller of
     the setup that last asked for that run.
   observable: >-
@@ -351,14 +350,12 @@
     under REC-001. An object that is not an actor makes a request only to serve an invocation
     that is in progress, under IFC-021 and IFC-028, so it makes no other request once the
     invocations it serves have ended. The controller's read of a secret is made within the setup or
-    the retirement that asks for a run or a channel, under SEC-011, and after it only where a
-    channel that lasts has lost its values, as after the controller restarts, on its machine or
-    on another: SEC-023 then reads again, for the caller of the setup that made the channel,
-    as the object's own Conduit to the secret Resource and the filters on it decide when the
-    read is made, so closing that Conduit stops it; or where a Resource's run on the controller's
+    the retirement that asks for a run, under SEC-011, and after it only where a Resource's run
+    on the controller's
     own runner ended with the controller, or with the part of it that held the run: INST-007 then
     asks for the run anew, with reads for the caller of the setup that last asked for it,
-    decided in the same way, under SEC-011. None is made when a runtime provider
+    decided by the object's own Conduit and its filters, under SEC-011. None is made when a
+    runtime provider
     restarts a run of its own accord, under PRV-010. An invocation that outlasts its call has
     not ended: IFC-016 says how its result is read, and until it ends its onward requests are
     decided under ACC-016 and ACC-017, like any other. A new attempt is dispatched only for a
@@ -502,7 +499,7 @@
     `replace.v1` hands over the project of its document, with its contracts and its manifest, under
     SUB-009, so a Conduit that lists it trusts its consumer, as one that lists `register.v1` does,
     to choose the contracts and the implementation items of the objects made from the template
-    afterwards, every program, package and `remote` URL among them. A narrower provisioning, such as
+    afterwards, every program and package among them. A narrower provisioning, such as
     registering objects of one approved template and no other, goes through a broker: a Resource
     with a trusted operation whose own contract and configuration allow only that, and whose
     implementation, which is trusted to keep them, makes the request as an onward request through
@@ -743,8 +740,8 @@
   then: >-
     The request is permitted only if it belongs to the retirement of that consumer: it is an
     onward request that serves the consumer's retire hook, directly or through others, or the
-    controller's read of a secret for a run that the retirement asks for, or for a channel that
-    it makes, to serve that hook, under LIF-046 and SEC-011. Every other such request is not
+    controller's read of a secret for a run that the retirement asks for, to serve that hook,
+    under LIF-046 and SEC-011. Every other such request is not
     dispatched, and reports refused.
   observable: >-
     From the moment the consumer is retired, under LIF-005, a request that the consumer makes on
@@ -754,7 +751,7 @@
     is dispatched, and so is an onward request that names, in
     `io.github.shrav-k.conduit/serving`, the invocation of that hook or of an onward request
     that serves it, and so is the controller's read of a secret through the Conduit before the run
-    that the retirement asks for, or the channel that it makes, to serve that hook. This
+    that the retirement asks for, to serve that hook. This
     holds for a further retirement under LIF-026 as for the first. It ends when the Conduit is
     closed: once the consumer's shutdown is confirmed, the consumer is declared lost or a
     request to unregister it removes it, under CON-008 and LIF-017, or by a request of an actor
@@ -888,7 +885,7 @@
     ACC-039 and IMP-008; (2) ACC-001, then SEC-010 where the controller's read of a secret finds
     more than one open Conduit from the object to the secret Resource that lists
     `get-secret.v1`; (3) the rules on the caller and the operation it asks for alone:
-    ACC-032 on an operation reserved to root, ACC-057, ACC-058, LGN-001 and SEC-007, and
+    ACC-032 on an operation reserved to root, ACC-057, ACC-058, LGN-012 and SEC-007, and
     PND-009 and LGN-004 on who may answer or sign in; (4) ACC-033; (5) the bound: ACC-029,
     ACC-030, ACC-053 and ACC-055; (6) the rules that read the template or object the request names:
     ACC-054, SEC-008, ACC-024 and LIF-034, and ACC-032, ACC-058, LGN-002, PND-009 and
@@ -958,7 +955,7 @@
     | ACC-058 | Only an Agent asks or withdraws its own ask, through its own asking Conduit; nothing is asked for that no Agent's Conduit may list, get-secret.v1 or install.v1, nor on `management` or `access`; nothing was raised. |
     | CON-008 | Requests need an open Conduit; retirement closes target Conduits (ACC-001, ACC-011). |
     | CON-031 | Explicit open still needs ordinary authority (ACC-006); it is not implied by registration. |
-    | LGN-001 | Only root may confirm a shared client ID in install.v1's confirmClientIds. |
+    | LGN-012 | Only root may confirm a shared client ID in install.v1's confirmClientIds. |
     | LGN-002 | No Conduit whose consumer is an Agent may be opened listing a login's guard control; an Interface's client tunes the levers. |
     | FLEET-004 | Fleet ownership gives no permission (ACC-001, ACC-033). |
     | IFC-012 | No tool of that spelling is presented; no open Conduit permits this call. |

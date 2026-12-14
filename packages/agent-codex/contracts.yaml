@@ -121,7 +121,6 @@ spec:
       account: {type: [string, 'null']}
     required: [directory, turnDeadlineSeconds, effort, accountServices, model, account]
     additionalProperties: false
-  toolsDirectory: {directory: /directory}
   signIn:
     modelAccount: /account
     logins:
@@ -283,8 +282,7 @@ spec:
       login: {$ref: github.com/shrav-k/conduit/core#resource-reference.v1}
     required: [directory, turnDeadlineSeconds, effort, accountServices, model, login]
     additionalProperties: false
-  toolsDirectory: {directory: /directory}
-  loginResource: {place: /login}
+  login: {place: /login}
   offers: ['#conversation.v1']
   requires:
   - 'github.com/shrav-k/conduit/core#setup-hook.v1'
@@ -341,8 +339,7 @@ spec:
       outputSchema: {type: [string, 'null'], minLength: 1, maxLength: 32762, default: null}
     required: [directory, turnDeadlineSeconds, effort, accountServices, model, login, instructions, outputSchema]
     additionalProperties: false
-  toolsDirectory: {directory: /directory}
-  loginResource: {place: /login}
+  login: {place: /login}
   offers: ['#conversation.v1']
   requires:
   - 'github.com/shrav-k/conduit/core#setup-hook.v1'
@@ -406,8 +403,7 @@ spec:
       outputSchema: {type: [string, 'null'], minLength: 1, maxLength: 32762, default: null}
     required: [directory, turnDeadlineSeconds, effort, accountServices, model, login, instructions, outputSchema]
     additionalProperties: false
-  toolsDirectory: {directory: /directory}
-  loginResource: {place: /login}
+  login: {place: /login}
   offers: ['#conversation.v1', '#history-reading.v1']
   requires:
   - 'github.com/shrav-k/conduit/core#setup-hook.v1'

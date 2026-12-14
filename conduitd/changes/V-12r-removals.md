@@ -1,0 +1,5 @@
+- Removed: remote implementation items and their connect step, header-secret checks and toolsDirectory inventory members (D-49).
+- Changed: cross-address client ID checks and confirmation refusals name LGN-012 (D-39).
+- Changed: the Type key loginResource becomes login; shared sign-in checks remain (D-39).
+- Fixed: qualified selections check installed per-platform programs and archives with listed platforms need a program form (D-18).
+- Fixed: Machine-kind remedies name the available choices and refusals identify package addresses (D-06).

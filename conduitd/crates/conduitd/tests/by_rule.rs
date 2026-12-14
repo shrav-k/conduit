@@ -132,7 +132,11 @@ fn archive(directory: &Path, name: &str, files: Vec<(&str, Vec<u8>)>) -> (PathBu
         let mut header = tar::Header::new_ustar();
         header.set_entry_type(tar::EntryType::Regular);
         header.set_size(bytes.len() as u64);
-        header.set_mode(0o644);
+        header.set_mode(if file.starts_with("bin/") {
+            0o755
+        } else {
+            0o644
+        });
         header.set_mtime(0);
         header.set_cksum();
         tar.append_data(&mut header, file, bytes.as_slice())
@@ -184,6 +188,7 @@ fn archives(
                     panic!("scaffold archive files.tar.gz: reading valid/files-package/contracts.yaml failed: {e}")
                 }),
             ),
+            ("bin/files-server", b"#!/bin/sh\nexit 0\n".to_vec()),
         ],
     );
     [common, files]

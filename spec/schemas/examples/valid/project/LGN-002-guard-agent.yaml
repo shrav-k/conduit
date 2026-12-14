@@ -16,7 +16,7 @@ spec:
         $ref: github.com/shrav-k/conduit/core#resource-reference.v1
     required:
     - login
-  loginResource:
+  login:
     place: /login
   offers:
   - example.org/acme/guard#turns.v1

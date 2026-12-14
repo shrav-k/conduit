@@ -625,6 +625,7 @@ fn main() {
         ("platforms-not-executable", Some(0o644)),
         ("platforms-complete", Some(0o755)),
         ("platforms-unlisted", Some(0o755)),
+        ("platforms-absent", None),
     ] {
         let manifest = format!(
             "{api}\naddress: example.org/conformance/platforms\nversion: 1.0.0\nimplementations:\n  server:\n    implements: ['#probe.v1']\n    command: [bin/server]\n"
@@ -639,13 +640,15 @@ fn main() {
         };
         let mut tar = member("conduit.yaml", manifest.as_bytes(), b'0', "");
         tar.extend(member("contracts.yaml", contract.as_bytes(), b'0', ""));
-        tar.extend(member_with_mode(
-            "platforms/darwin/arm64/bin/server",
-            b"darwin fixture",
-            b'0',
-            "",
-            0o755,
-        ));
+        if name != "platforms-absent" {
+            tar.extend(member_with_mode(
+                "platforms/darwin/arm64/bin/server",
+                b"darwin fixture",
+                b'0',
+                "",
+                0o755,
+            ));
+        }
         if let Some(mode) = linux_mode {
             tar.extend(member_with_mode(
                 "platforms/linux/arm64/bin/server",
@@ -682,6 +685,23 @@ fn main() {
     }
     resource_tar.extend([0; 1024]);
     generated.insert("platforms-resource".into(), gzip(&resource_tar));
+    let platform_digest =
+        conduit_controller::packages::bytes_digest(&generated["platforms-resource"]);
+    for (name, pair) in [
+        ("platforms-consumer-missing", "linux/amd64"),
+        ("platforms-consumer-complete", "linux/arm64"),
+    ] {
+        let manifest = format!(
+            "{api}\naddress: example.org/conformance/platform-consumer\nversion: 1.0.0\npackages:\n  example.org/conformance/platform-resource:\n    version: 1.0.0\n    digest: {platform_digest}\n"
+        );
+        let contract = format!(
+            "{api}\nkind: Type\nmetadata: {{name: consumer.v1}}\nspec:\n  family: Resource\n  machine: {{kinds: [computer], platforms: [{pair}]}}\n  requires: ['example.org/conformance/platform-resource#probe.v1']\n  implementation: {{'example.org/conformance/platform-resource#probe.v1': 'example.org/conformance/platform-resource#server'}}\n"
+        );
+        let mut tar = member("conduit.yaml", manifest.as_bytes(), b'0', "");
+        tar.extend(member("contracts.yaml", contract.as_bytes(), b'0', ""));
+        tar.extend([0; 1024]);
+        generated.insert(name.into(), gzip(&tar));
+    }
     release_fixtures(&root, check, &mut generated);
     for (name, bytes) in &generated {
         let path = out.join(format!("{name}.tar.gz"));

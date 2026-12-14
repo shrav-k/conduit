@@ -73,7 +73,7 @@ spec:
         cache: {entry: cache}
 ---
 # A Conduit template with two requirements: the shared-host requirement, which the controller
-# decides when the Conduit is instantiated (PLC-013), and a filter, which the target's
+# decides when the Conduit is made (PLC-013), and a filter, which the target's
 # implementations apply (CON-018). The input `limit` fills an argument of the filter
 # (TPL-112).
 apiVersion: github.com/shrav-k/conduit/v0

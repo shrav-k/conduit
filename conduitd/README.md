@@ -325,8 +325,8 @@ discovery lacks Conduit's extension receives no call, and the part reports unava
 the missing extension named. The controller restarts an eligible provider before a call after
 reopening the store. If an older store cannot establish that the provider's run ended at controller
 shutdown, the provider needs explicit setup. Package-relative `command` items stay on the controller's
-own runner under INST-001. Remote channels, secrets for runs on providers, and the controller's
-own inspections remain unserved. The base S1 fixture used above has no executable Agent;
+own runner under INST-001. Secrets for runs on providers and the controller's own inspections
+remain unserved. The base S1 fixture used above has no executable Agent;
 [live S1](examples/s1/README.md) supplies the real-client wrappers instead.
 
 The `runner` and `stop` keys above show the defaults. Each run has a private empty working
@@ -687,11 +687,10 @@ entry setups are separate invocations, with the sending object's authority and t
 original caller; runner actions are intents, not requests through invented Conduits.
 A failed required part stops later parts and leaves successful earlier parts in place.
 
-`setup-report` supplies an outstanding inspection, run or channel completion. The
+`setup-report` supplies an outstanding inspection or run completion. The
 built-in runner uses `builtin-runner` intents; a selected runtime uses `provider-call`
 intents. Run inspection precedes a new run; a running report asks for none and an unknown
-report makes the part unavailable. Runs and remote channels occupy the same setup
-position, and the hook waits for all of them. Run inputs contain configuration bindings
+report makes the part unavailable. The hook waits for the run. Run inputs contain configuration bindings
 and an opaque identity materialization descriptor whose required names come from the
 supplied core contract. Credential materialization, authentication, connections and processes
 belong to the shell. Hook invocations have no Conduit and use a stable per-object key.

@@ -168,8 +168,7 @@ fn account_home_types_keep_their_shape() {
 
     assert!(agent.contains("kind: Type\nmetadata:"));
     assert!(agent.contains("  family: Agent\n"));
-    assert!(agent.contains("  toolsDirectory: {directory: /directory}\n"));
-    assert!(agent.contains("  loginResource: {place: /login}\n"));
+    assert!(agent.contains("  login: {place: /login}\n"));
     assert!(agent.contains("login: {$ref: github.com/shrav-k/conduit/core#resource-reference.v1}"));
     assert!(agent.contains("required: [directory, turnDeadlineSeconds, effort, accountServices, model, peerMessaging, login]"));
     assert!(!agent.contains("  signIn:") && !agent.contains("      account:"));
@@ -194,7 +193,7 @@ fn claude_code_v4_keeps_its_shape() {
         )));
     }
     assert!(v4.contains("required: [directory, turnDeadlineSeconds, effort, accountServices, model, peerMessaging, login, instructions, outputSchema]"));
-    assert!(v4.contains("  loginResource: {place: /login}\n"));
+    assert!(v4.contains("  login: {place: /login}\n"));
     assert_eq!(v4.matches(": '#wrapper-v4'\n").count(), 3);
     let turn = contracts
         .split("\n---\n")

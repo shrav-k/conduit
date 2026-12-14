@@ -62,7 +62,10 @@
                     }
                   ]
                 }
-              ]
+              ],
+              "message": {
+                "text": "example.org/conformance/kinds-served: Type service.v1 machine.kinds: kind container-host is served by none of items example.org/conformance/kinds-served#server; list a `linux` pair, select an `oci` item, or drop the kind (PKG-033)"
+              }
             }
           ]
         },
@@ -94,7 +97,10 @@
                     }
                   ]
                 }
-              ]
+              ],
+              "message": {
+                "text": "example.org/conformance/kinds-served: Type service.v1 machine.kinds: kind computer is served by none of items example.org/conformance/kinds-served#server; select a `command` item or a non-`oci` `package` item, or drop the kind (PKG-033)"
+              }
             }
           ]
         },
@@ -126,7 +132,10 @@
                     }
                   ]
                 }
-              ]
+              ],
+              "message": {
+                "text": "example.org/conformance/kinds-served: Type service.v1 machine.kinds: kind sandbox is served by none of items example.org/conformance/kinds-served#server; no item serves this kind in this version; drop the kind (PKG-033)"
+              }
             }
           ]
         },

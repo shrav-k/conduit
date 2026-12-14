@@ -8,7 +8,7 @@
 #   pending-action.v1 MCH-022 (enrollment subjects and root-only machine evidence)
 #   object.v1      OBJ-003 (a generated name is learned from the result), TPL-116 (the nested
 #                  objects are made with the object), LIF-009 (`nested` names the
-#                  nested instantiation that made a nested object, by the object that
+#                  declared Conduit or Pool entry that made a nested object, by the object that
 #                  holds it and its name, which `register-replacement.v1` takes)
 #   diagnostic.v1  IFC-025 (a result that reports invalid or conflict carries an error
 #                  diagnostic whose `ruleId` is the ID of the promise that decided it), OBJ-008,
@@ -44,10 +44,10 @@ kind: Schema
 metadata:
   name: object.v1
   description: >-
-    How a result names an object, by its kind, its name and its ID. For an object that a nested
-    instantiation made, `nested` names that nested instantiation: `object` is the ID of the object
-    that holds it, the consumer of a declared Conduit or the Pool of an entry, and `name` is the name
-    of the declared Conduit or of the entry.
+    How a result names an object, by its kind, its name and its ID. For an object made from a
+    declared Conduit or Pool entry, `nested` names that declaration: `object` is the ID of the
+    object that holds it, the consumer of a declared Conduit or the Pool of an entry, and `name`
+    is the name of the declared Conduit or of the entry.
 spec:
   type: object
   properties:
@@ -165,36 +165,35 @@ metadata:
     One record, as a CloudEvent of CloudEvents 1.0 whose `data` holds the fields of a record:
     the IDs of the caller, of the Conduit used and of its consumer, where a Conduit was used,
     and of the target; the operation, by its qualified reference; the controller's ID for the
-    invocation; the controller's ID for the invocation it serves, where it serves one, such as the
-    setup or the retirement that a hook, a read of a secret or a part belongs to, or the
+    invocation; the controller's ID for the invocation it serves, where it serves one, such as
+    the setup or the retirement that a hook, a read of a secret or a part belongs to, or the
     invocation that an onward request names; the idempotency key, where the caller supplied one
-    or the controller gave one to a hook; and how the request ended, by its outcome or its reason.
-    A record with no ID of its own, such as that of a provider call or of a change that no
-    request asked for itself, holds in `invocation` the invocation within which it happened,
-    and no `serving`. A record of `run.v1`, `stop.v1` or `inspect-run.v1` names in `subject`
-    the object whose run it is. The time of the record is the CloudEvent's `time`. Each field
-    is present where it applies, and the inputs and outputs of the operation are present where
-    the type's `records` keeps them, apart from what the `secrets` and the `identity` of
-    `run.v1` hold, which no record holds. A controller names the event's `source` and `type`, and
-    may add members. A reason records ruleId; a refusal records refusalTier without its tier-2
-    list (ACC-056). pendingAction holds action IDs, and answer holds the recorded action and
-    its full evidence (PND-012). Wire reads but the evidence read (PND-017) withhold code
-    and fingerprint values even from answer records (PND-004). An invocation's end record
-    holds in usage its result's member,
-    and in usageDropped the warning that dropped one (LGN-007). It also holds its result's
-    limits member in `limits`, or the warning that dropped it in `limitsDropped` (LGN-008). The
-    end record of a call of an operation marked `startsModelWork: true` whose target is an
-    Agent names in `fleet` the Agent's owning Fleet and, where the Agent's Type states
-    `loginResource`, in `loginResource` the login Resource its login place referred to when the
-    call was made (REC-002). The end record of a login's `guard-hook.v1` call that
-    succeeded holds its report in `guard` (LGN-010). Each record of a guard ask also
-    names in `causedBy` the controller's ID for the request whose wait started it (LGN-006). This
-    optional member applies to the ask's records even if that request is cancelled before
-    dispatch; it is distinct from `serving`. The record of each dispatch that LGN-006 decided
-    on a report that warns holds its warning in `guardWarning` (LGN-010). Each record of a
-    request presenting an admitted client's token names in `client` that client's ID and name
-    (REC-002). For admit-client.v1 and remove-client.v1, no record holds inputs, and any
-    outputs hold only the complete client (REC-002).
+    or the controller gave one to a hook; and how the request ended, by its outcome or its
+    reason. A record with no ID of its own, such as that of a provider call or of a change that
+    no request asked for itself, holds in `invocation` the invocation within which it happened,
+    and no `serving`. A record of `run.v1`, `stop.v1` or `inspect-run.v1` names in `subject` the
+    object whose run it is. The time of the record is the CloudEvent's `time`. Each field is
+    present where it applies, and the inputs and outputs of the operation are present where the
+    type's `records` keeps them, apart from what the `secrets` and the `identity` of `run.v1`
+    hold, which no record holds. A controller names the event's `source` and `type`, and may add
+    members. A reason records ruleId; a refusal records refusalTier without its tier-2 list
+    (ACC-056). pendingAction holds action IDs, and answer holds the recorded action and its full
+    evidence (PND-012). Wire reads but the evidence read (PND-017) withhold code and fingerprint
+    values even from answer records (PND-004). An invocation's end record holds in usage its
+    result's member, and in usageDropped the warning that dropped one (LGN-007). It also holds
+    its result's limits member in `limits`, or the warning that dropped it in `limitsDropped`
+    (LGN-008). The end record of a call of an operation marked `startsModelWork: true` whose
+    target is an Agent names in `fleet` the Agent's owning Fleet and, where the Agent's Type
+    states `login`, in `loginResource` the login Resource its login place referred to when the
+    call was made (REC-002). The end record of a login's `guard-hook.v1` call that succeeded
+    holds its report in `guard` (LGN-010). Each record of a guard ask also names in `causedBy`
+    the controller's ID for the request whose wait started it (LGN-006). This optional member
+    applies to the ask's records even if that request is cancelled before dispatch; it is
+    distinct from `serving`. The record of each dispatch that LGN-006 decided on a report that
+    warns holds its warning in `guardWarning` (LGN-010). Each record of a request presenting an
+    admitted client's token names in `client` that client's ID and name (REC-002). For
+    admit-client.v1 and remove-client.v1, no record holds inputs, and any outputs hold only the
+    complete client (REC-002).
 spec:
   type: object
   properties:
@@ -1095,47 +1094,19 @@ kind: Schema
 metadata:
   name: inventory.v1
   description: >-
-    The inventory of an object other than a Conduit (LIF-013). consumes and targetOf show its Conduits
-    in full, with opening provenance wherever one was opened. tombstones holds the Conduit tombstones
-    at either end. Whoever may inspect the object sees this inventory without separate authority
-    to inspect each Conduit. No count or position discloses anything omitted. Additional members may
-    extend this shape.
+    The inventory of an object other than a Conduit (LIF-013). consumes and targetOf show its
+    Conduits in full, with opening provenance wherever one was opened. tombstones holds the
+    Conduit tombstones at either end. Whoever may inspect the object sees this inventory without
+    separate authority to inspect each Conduit. No count or position discloses anything omitted.
+    Additional members may extend this shape.
 
-    scope is present for Interfaces and Agents and lists each scope target with the consumed Conduits
-    that establish it. An Agent lists only its owning Fleet. administrators is present for a Pool
-    and lists each administrator with its Conduits. Membership is computed from open Conduits under
-    LIF-013, never stored separately. ownTools is present for every Agent and no other object:
-    stated says whether its Type states toolsDirectory; pointer and directoryNamed are present
-    exactly when stated is true. directoryNamed says whether the resolved value is a string;
-    directory and enforcement are present exactly when directoryNamed is true, with enforcement
-    equal to neither: the reach is neither enforced nor mediated in this version, whatever the
-    runtime provider. A null value gives none of the own tools a string turns on; what remains
-    belongs to the Type's contract and is not listed. An open consumed Conduit targeting an Agent
-    and listing an operation marked startsModelWork: true carries targetOwnTools, the target's
-    ownTools, for every consumer including root. It shows one hop of own tools reach only and
-    discloses the pointer and that value of the target's configuration, no other part (CTR-014,
-    LIF-013).
+    scope is present for Interfaces and Agents and lists each scope target with the consumed
+    Conduits that establish it. An Agent lists only its owning Fleet. administrators is present
+    for a Pool and lists each administrator with its Conduits. Membership is computed from open
+    Conduits under LIF-013, never stored separately.
 spec:
   type: object
-  $defs:
-    ownTools:
-      type: object
-      properties:
-        stated:
-          type: boolean
-        pointer:
-          $ref: github.com/shrav-k/conduit/core#pointer.v1
-        directoryNamed:
-          type: boolean
-        directory:
-          type: string
-        enforcement:
-          const: neither
-      required:
-      - stated
   properties:
-    ownTools:
-      $ref: '#/$defs/ownTools'
     consumes:
       type: array
       items:
@@ -1160,8 +1131,6 @@ spec:
             - registered
             - ready
             - retired
-          targetOwnTools:
-            $ref: '#/$defs/ownTools'
           provenance:
             $ref: github.com/shrav-k/conduit/core#provenance.v1
         required:

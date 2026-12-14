@@ -1,0 +1,11 @@
+{
+  "name": "platforms-consumer-complete.tar.gz",
+  "address": "example.org/conformance/platform-consumer",
+  "version": "1.0.0",
+  "digest": "sha256:2d5a5386cc8bdb830acc72a6d8adff89e693d9e38d9893c1bcd4cd4d73d50735",
+  "directory": "file:///archive/platforms-consumer-complete/",
+  "completion": {
+    "status": "complete",
+    "file": "platforms-consumer-complete.tar.gz"
+  }
+}

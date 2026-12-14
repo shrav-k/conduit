@@ -7,7 +7,7 @@
 # refer only to the core package, so no manifest is needed (NAM-020).
 #
 # The three Conduits of FST-002 are not written here: they are the declared Conduits of the
-# template `root`, and are instantiated with it (CON-002): management from root-management,
+# template `root`, and are made with it (CON-002): management from root-management,
 # access from root-access and core from root-pool, targeting Pool core. Their provenance
 # cause is first-start. Root has no cascade tool (FLEET-005).
 # The controller names a unique SPIFFE trust domain at first start and records trustDomain in

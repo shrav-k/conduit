@@ -259,7 +259,7 @@
           "login"
         ]
       },
-      "loginResource": {
+      "login": {
         "place": "/login"
       },
       "offers": [

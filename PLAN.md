@@ -268,7 +268,7 @@ day for V-38, then scale and round up. Team accounts may shorten that time.
   order's pull request and checked at the reads. A real behavior difference, scope outside the
   order, or direction still stops the builder ("Builders fix mechanical gaps", owner, 2026-12-13).
 
-**State (12-14, through #701).** V-01 merged (#670, `a6bd8f79`); V-28 merged (#672,
+**State (12-14, through #702).** V-01 merged (#670, `a6bd8f79`); V-28 merged (#672,
 `76de9ef7`); V-02 merged (#673, `1de6b9ba`); V-11s-a merged (#671, `42f4c371`); V-11 merged
 (#676, `fdfa9bb4`); V-03a merged (#677, `844714f7`); V-04 merged (#675, `ec4ce76f`);
 V-03t merged (#678, `26ac7344`); V-05 merged (#679, `4a18131c`); V-12 merged (#680, `1696f1b6`);
@@ -280,6 +280,7 @@ V-16b (item 212) merged (#695). V-13r Part 1 (item 230) merged (#696).
 V-13b Part A merged (#698). V-13rc merged (#699). V-08i merged (#700).
 V-14 cut A and V-21 are in progress.
 V-21's S7 waits for a Docker window (item 238). V-22a merged (#701).
+V-27 merged (#702).
 
 ### Before the switch
 
@@ -368,7 +369,7 @@ inspection per restriction. Only the remaining multi-sender proof goes on to V-1
 | V-24 | The controller's Docker integration. Prove admission of `mac-docker`, image and certificate pins, disk floor, folder mounts and unmounts, shared device-code login and leased egress. With two live grants, close one, stop its next use on receipt, keep the other working and prove expiry if delivery fails (items 164, 203 and 216) | Claude | XL | V-16a, V-16v, V-17a, V-17e, V-17b, V-17d, V-13b, V-13d, V-18p, V-22, V-23. Require V-16t if it changes these paths and V-14l only if the egress files need its per-grant state. Merge after V-20b and the ruleset on `main` and repository-scoped token | not started |
 | V-25 | `github` reset; the name of its read front [default, set at the order] | Codex | S | V-06, V-12 | merged (#693) |
 | V-26 | The provider kit and `secrets-file` reset: `start-instance.v1`; one secrets folder per Machine; `set-secret.v1` | Codex | L | V-08a, V-02, V-22a | not started |
-| V-27 | Experiment 035's pre-registration: store recreations and the owner's minutes; after the new dogfood's own questions are answered | coordinator | S | V-01 | not started |
+| V-27 | Experiment 035's pre-registration: store recreations and the owner's minutes; after the new dogfood's own questions are answered | coordinator | S | V-01 | merged (#702) |
 | V-29 | **The switch sitting**: the owner enrolls the first confirmer at `conduitd controller init`, the recovery codes printed once and kept offline; the trial order and the escape test; the register's other rows kept or deferred, one owing order at a time. In the coordinator's preparation for it, the register's policy key is turned to `refused`, so that from the switch a new promise needs a case [default] | owner | — | every input above; the ruleset on `main` and the repository-scoped token in place; device-code sign-in allowed for each model account; the register's switch checks (every promise has a case or a row; no row owed by a switch input) | not started |
 | V-34r | Research for V-34a: Claude Code's sign-in in a headless container with the code kept to the owner's screen; its refresh, in place or by rename; the hosts to allow and refuse; its telemetry switches; a version pin; a non-root user. Text, no slot. **Beside** | coordinator | S | — | not started |
 | V-34a | `agent-claude-code` on V-20c's shared wrapper crate; a Claude Code layer on V-21's base image; its container sign-in, the code shown only on the owner's screen. **Beside**: in the lowest ranks, pausing like the SQLite orders | Claude | M [estimate] | V-20c, V-21, V-34r | not started |

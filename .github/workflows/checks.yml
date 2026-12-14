@@ -115,8 +115,17 @@ jobs:
           python-version: "3.12"
       - name: Install PyYAML
         run: python3 -m pip install "pyyaml==6.0.1"
+      # The gate tests create Cargo projects outside the checkout, beyond the
+      # reach of conduitd/rust-toolchain.toml. Use the same Cargo layout there.
+      - name: Select the pinned Rust toolchain for the gate tests
+        working-directory: conduitd
+        run: |
+          rustup toolchain install --no-self-update --profile minimal
+          cargo_path=$(rustup which cargo)
+          dirname "$cargo_path" >> "$GITHUB_PATH"
       # Each check runs even if one before it failed, so that one run reports every failure.
       - name: python3 tools/check_docs.py
+        if: ${{ !cancelled() }}
         run: python3 tools/check_docs.py
       - name: python3 tools/check_parts.py
         if: ${{ !cancelled() }}
@@ -329,6 +338,14 @@ jobs:
         with:
           name: conduitd-nextest
           path: conduitd
+      # Each shard gets the test executables, but starts without the Cargo registry.
+      # The packages built offline by those tests have their own lockfiles.
+      - name: Fetch locked dependencies for offline fixture builds
+        run: |
+          host=$(rustc --print host-tuple)
+          for package in agent-claude-code agent-codex github linear linear/stand-in secrets-file tracker; do
+            cargo fetch --locked --target "$host" --manifest-path "../packages/$package/Cargo.toml"
+          done
       # Extract into the same checkout layout as the build: tests use compiled-in paths
       # to conduit as well as source paths to spec/ and conformance/.
       - name: Run this conduitd shard

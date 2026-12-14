@@ -1,4 +1,4 @@
-# Identity: authenticating requests, carrying run credentials and proving who answers.
+# Identity: authenticating requests, carrying an Instance's credentials and proving who answers.
 # Standing: draft specification; see spec/README.md for status and coverage.
 # This file carries no change narrative; the reasons are in the records listed in spec/README.md, 'Where the reasons are'.
 
@@ -8,20 +8,16 @@
   when: >-
     The controller establishes which object sent a request, under IFC-022.
   then: >-
-    It takes the address, the machine, the network, the runtime provider or the run that a
-    request came from as establishing which object sent it.
+    It takes the address, the Machine, the network, the Machine's provider or the Instance that
+    a request came from, a Machine's joining a network, its acceptance there or its admission,
+    or a Machine's certificate, as establishing which object sent it.
   observable: >-
-    Only what the request presents establishes the object, by the mechanism of IFC-022, and
-    a request that crosses machines carries cryptographic proof of the object that sent it.
-    Every run, on the controller's own runner as under any other runtime provider, is given what
-    it presents, and the controller's address, in `identity`, under IFC-057 and MCH-020. A
-    connection from the server at the `url` that a run returned, or from the address of a
-    machine, attributes the request to no object, and neither does a VPN or a network
-    policy, which names a machine and never a run. A certificate that mutual TLS presents once
-    for a connection is part of what each request on it presents, under IFC-022, and not where
-    the request came from. A runtime provider or a machine provider can so be swapped without
-    changing who may reach what. Joining a network, acceptance there and node admission grant
-    no access (ENR-011).
+    Only what a request presents establishes the object (IFC-022), and a request that crosses
+    Machines carries a cryptographic proof of the object that sent it; a certificate that
+    mutual TLS presents for a connection is part of what each request on it presents.
+    Admission only makes a Machine ready (MCH-018), so its certificate never stands for an
+    object or an Instance. Joining, acceptance, admission or a shared network permits no
+    request: only an open Conduit does (ACC-001).
 
 
 
@@ -29,90 +25,55 @@
   layer: convention
   level: must
   when: >-
-    A runtime provider is given `identity` in a provider call to `run.v1`.
+    A Machine's provider is given `identity` in `start-instance.v1`, or the machine role starts
+    a native Instance on a computer Machine (MCH-020).
   then: >-
-    Where the call starts a run, it delivers what `identity` holds, which is under these names
-    and no other: under `environment`, `CONDUIT_URL`, the controller's address, and
-    `CONDUIT_IDENTITY_DIR`, a directory, each to the run as that variable, in place of any value
-    that the variable would take from elsewhere, such as a default that the item's Package
-    declares; and under `files`, keyed by their paths in that directory, `ca.crt` and
-    `jwks.json`, the trust bundle, `controller-id`, the ID by which a credential names the controller,
-    `token`, a signed token in the form of a JWT-SVID, and, where `identity` holds them,
-    `tls.crt` and `tls.key`, a certificate in the form of an X509-SVID and its private key, each
-    as a file at that path, as the run sees it. It puts them nowhere else, apart from the run's
-    gate, which uses them only for its means under IFC-059, and it carries and keeps them as
-    SEC-025 has it carry and keep the value of a secret. Where it gives `CONDUIT_URL` as the run
-    sees it, the value keeps the controller's address whole: its scheme, host, port and path. Where
-    the call starts no run under INST-004, its `identity` reaches no run or gate and is kept
-    nowhere; a run that answers keeps the identity it was given when it started.
+    Where an Instance starts, its launch message delivers what `identity` holds, under these
+    names and no other, each in place of any value that the name would take from elsewhere,
+    such as a default that the item's Package declares: in its environment,
+    `CONDUIT_IDENTITY_DIR`, a directory that only the Instance and its provider can read,
+    apart from the operating system's superuser and programs running as the Instance's
+    operating-system user (IFC-022), held in memory where its runtime allows, which
+    holds the files `ca.crt`, `jwks.json`, `controller-id` and `token`; and, for a native
+    Instance only, `CONDUIT_URL`, the controller's local address (DL13), kept whole, its scheme,
+    host, port and path, as the Instance sees it. With them it gives `CONDUIT_ISOLATION`, the
+    `isolation` that its Machine's Type states (CTR-019). An Instance that is not native is
+    given no address of the controller: it reaches the controller only through its machine role.
+    `ca.crt` holds, in PEM, the roots from which the mechanism of DL13 issues every credential,
+    and those of the certificate at the controller's address where they differ; `jwks.json`, a
+    JWK Set of the keys that check a token that the mechanism signs; `controller-id`, the
+    controller's credential ID alone; and `token`, a JWT-SVID alone, which names the object by
+    its ID, each ID in the form that FST-007 fixes. The audience of `token` is, for an Instance
+    that is not native, the controller's credential ID, never an address, and for a native one
+    the controller's local address. For an Instance that is not native, `tls.crt` and `tls.key`,
+    in PEM an X509-SVID that names the object and its private key, are issued for this start
+    alone and go only to the Instance's gate (IFC-059), never into the Instance. The provider
+    puts none of these values anywhere else, apart from that gate, which uses them only for its
+    means, and carries and keeps them as SEC-025 has it carry and keep the value of a secret.
   observable: >-
-    `identity` is what the mechanism of DL13 gives the run so that it reaches the controller's
-    server, presents itself as the object and, behind a gate, checks the controller's proof and
-    proves who answers, under IFC-022, IFC-059 and IFC-060, as the `envs` and `mounts` of the
-    Container Runtime Interface's `ContainerConfig` carry a container's. The names are fixed so
-    that a harness or a gate written once works under every controller, as Kubernetes fixes the
-    paths of the token and the root certificate that it mounts in a Pod, and the keys of the
-    certificate and the private key of a TLS Secret; a variable names their directory, as
-    systemd's `CREDENTIALS_DIRECTORY` does, so that runs that share a machine, as on the
-    controller's own runner, each have their own. The controller gives every file but `tls.crt` and
-    `tls.key` to every run, and those two where the mechanism uses mutual TLS for the run or the
-    run's server stands behind a gate, under INST-001 and DL13. The files are in PEM, apart from
-    `token`, which holds the token alone, `controller-id`, which holds the ID alone, and
-    `jwks.json`, a JWK Set of the keys that check a token that the mechanism signs, as a SPIFFE
-    trust bundle carries its JWT authorities beside its X.509 ones. `ca.crt` holds the root
-    certificates from which the mechanism issues every credential, and those from which the
-    certificate at the controller's address is issued where they are others, such as a public
-    certification authority's, under DL13: a run checks who answers at `CONDUIT_URL` by TLS
-    against them and the host of that URL, which no credential of an object names. A gate
-    checks that the controller's proof names the ID in `controller-id`, under IFC-059, so that no
-    object's credential passes it. `token` and `tls.crt` name the object by its ID, under
-    IFC-022, and `token` is what the run sends as the protocol's authorization at the controller's
-    address, under IFC-042. The provider may give the values of both variables as the run sees
-    them, and an address so given keeps the controller's address whole, as a line in a hosts file or
-    a tunnel on the same port does, so that TLS, the token's audience and the protocol's
-    authorization hold as they are: RFC 9728 has a client use protected resource metadata only
-    where its `resource` is identical to the URL that the client used, and the protocol's
-    canonical URI holds the port and the path. For a run on the controller's own runner whose
-    process ends when the controller stops, on a controller that can neither restart on another machine
-    nor run as several parts, `CONDUIT_URL` may be an `http` URL on loopback, as DL13 states,
-    where `ca.crt` checks nothing, so a run there needs no certificate configured. Every other
-    run is given an `https` URL: a run that outlives the controller, or one on a controller that moves,
-    would otherwise send its `token` to whatever program takes that address meanwhile. A
-    template whose item binds the name of either variable, in any case of its letters, is
-    rejected, under MAN-018, and the controller's own runner passes no variable of the controller's
-    environment of either name, under INST-006, so no configuration sends a run's credential to
-    an address of its choosing. In this version a credential lasts as long as its object,
-    under DL13, and nothing renews it: no provider call carries new content during a run, and
-    the controller checks on every request that the object a credential names still exists, under
-    IFC-022 and IFC-032, so it ends a credential's use without renewing it. The run, after a
-    restart under PRV-010 too, presents the credential it was given; replacing a file's content
-    in place while the run lasts, as the kubelet refreshes a projected service account token, is
-    left for renewing a credential on the run's machine, which this version does not do. No
-    record holds a value of `identity`, and no inspection result shows one, under IFC-058. The
-    place where the provider keeps them, and the run's machine, hold a credential that presents
-    as the object while the object exists. The controller's own runner delivers them to the
-    process it starts in the same way, under MCH-020. The controller and object credential IDs are
-    SPIFFE IDs in the domain that FST-007 fixes. `controller-id` holds
-    `spiffe://<trust-domain>/conduit/controller`; `token` and `tls.crt` name the object as
-    `spiffe://<trust-domain>/conduit/object/<id>`.
+    An Instance presents the identity it started with, and nothing renews it while it runs; a
+    start answered with an Instance already running (INST-004) leaves that Instance the
+    identity it started with. `tls.crt` proves only the Instance it was issued for (IFC-060).
+    Its `notAfter`, like the `exp` of `token`, is set past the object's life (DL13), so the
+    enforcing machine role's check that a certificate is its Instance's, and the controller's
+    check on every request that the object still exists (IFC-022), are the only revocation. A
+    native Instance's `CONDUIT_URL` is an `http` URL on loopback only under the condition that
+    DL13 states.
 
 - id: IFC-058
   layer: convention
   level: must not
   when: >-
-    The controller gives a run `identity`, in a provider call to `run.v1` under INST-001, or to its
-    own runner without a call under MCH-020.
+    The controller gives an Instance `identity`: in `start-instance.v1` (INST-001), or for a
+    native Instance on a computer Machine (MCH-020).
   then: >-
     It puts what `identity` holds, or any part of it, in a record, an inspection result, an
-    observation, a diagnostic, any result or the `_meta` of any request, whatever the runtime
-    provider's type states under `records`.
+    observation, a diagnostic, any result or the `_meta` of any request, whatever the Machine's
+    provider's Type states under `records` (CTR-004).
   observable: >-
-    The record of the provider call to `run.v1` holds no part of `identity`, even where the
-    runtime provider's type keeps a call's inputs under `records`, as CTR-004 gives it, and no
-    inspection result, observation or diagnostic shows one. What `identity` holds presents as
-    the object, under IFC-022, so whoever could read it could act as the object through its
-    Conduits. SEC-018 holds the value of a secret to the same rule, and the runtime provider
-    keeps `identity` as it keeps such a value, under IFC-057.
+    The record of a call to `start-instance.v1` holds no part of `identity`, even where the
+    provider's Type keeps a call's inputs under `records`, and no inspection result,
+    observation or diagnostic shows one.
 
 
 
@@ -120,96 +81,49 @@
   layer: convention
   level: must
   when: >-
-    A runtime provider other than the controller's own runner runs an item for an object, under
-    INST-001; or an item reached by `remote` that is not `plain` serves an object, under
-    IFC-041.
+    An Instance that is not native, one on a Machine other than a computer (MCH-020), serves an
+    object.
   then: >-
-    The server stands behind a gate, which lets a request reach it only where the request
-    carries cryptographic proof that an enforcement point sent it, a credential that names
-    one, by the mechanism of DL13 or, for a server reached by `remote`, a token obtained
-    with it under IFC-041, in a form that no server that receives that proof can present to
-    another. The gate is the server itself, something between the network and the server or,
-    for a run, the runtime provider's own end of a connection that it holds to the run's machine
-    and that authenticates that machine and keeps what crosses it confidential and unaltered.
-    Nothing on the server's machine reaches the server other than through the gate, apart from
-    root and, for a run, the operating-system user or group that the runtime provider uses there
-    for its own means, which none of its runs runs as or in. For a run, the runtime provider's
-    contract states its gate, that user or group, and how long the gate takes to close a
-    server's stream once the connection that carries requests to the server from the enforcement
-    point has gone silent, which is once the gate's own check of that connection's liveness,
-    such as an HTTP/2 PING or a TCP keepalive that it sends, goes unanswered.
+    Its program stands behind the Instance's gate, which its Machine's provider starts beside
+    it, using the gateway package's program or the same code as a library. The gate lets a
+    call reach the program only where the call carries cryptographic proof, by the mechanism of
+    DL13, that an enforcement point sent it, in a form that no server that receives the proof
+    can present to another. Nothing on that Machine reaches the program other than through the
+    gate, apart from root and the operating-system user or group that the provider uses there
+    for its own means, which none of its Instances runs as or in. The provider's contract states
+    its gate, that user or group, and how long the gate takes to close the program's stream once
+    the connection that carries calls to it from the enforcement point has gone silent, which is
+    once the gate's own check of that connection's liveness, such as an HTTP/2 PING or a TCP
+    keepalive that it sends, goes unanswered; once that bound passes, the gate closes the
+    stream.
   observable: >-
-    In this version the controller is the only enforcement point, so only the controller's requests
-    reach such a server. A run's gate finds the ID that the controller's proof names in `controller-id`
-    of `identity`, under IFC-057, and the operator of a server reached by `remote` configures
-    it, under IFC-041; a credential that the mechanism issues to an object names that
-    object, and does not pass. The controller sends nothing to such a server until the server's
-    side has proved who it is, under IFC-060 and IFC-041. A server takes `caller`, `filters` and
-    `config` as a request gives them, under IFC-006, so the gate is what makes a Conduit binding
-    on a server that the controller does not run itself, a secret Resource's among them, and keeps
-    an Agent's run from being asked for work outside every Conduit. A request without the proof
+    The enforcement point is the machine role that serves the consumer's Machine. In this
+    version every machine role runs inside the controller's process, so the gate admits the
+    controller's proof: it holds `tls.crt` and `tls.key` (IFC-057) and finds the ID that the
+    proof names in `controller-id`, so no object's credential passes. A call without the proof
     reaches nothing: under mutual TLS its handshake fails, and under a signed token it is
-    answered with HTTP 401. Existing tools meet it: a mutual TLS proxy beside the server, as
-    ghostunnel admits a certificate by its URI, with the server on a Unix socket that only the
-    proxy's user can open or on loopback in a network namespace that no other run shares; a
-    service mesh in strict mutual TLS; a proxy that checks a token whose audience is the
-    object's ID, as Envoy's `jwt_authn` checks a configured audience, where it admits a token
-    only on the route to the server of the object that the token's audience names; for a
-    `remote` server, the protocol's own authorization, with the server's canonical URI as the
-    token's audience; a bridge on the run's machine that checks the proof and writes to the
-    server's standard input; or a container run with its standard input attached over the SSH
-    channel to a Docker daemon, which leaves the server no listener on the run's machine, with
-    the check at the provider's own end, which serves the object's certificate under IFC-060
-    and ends with the controller, under MCH-019, taking the run's channel with it, so that its
-    contract, in stating its gate, states what then becomes of the run. A tunnel carries a
-    request to one of these and checks nothing. The controller presents its token to every run's
-    gate, under DL13, and a gate may pass it on to the server with the request, as a proxy that
-    checks only a certificate does: its audience is that object's ID, which no other gate, no
-    item reached by `remote` and not the controller's address admits, so a server that receives it
-    can present it nowhere else. None of these is a gate: a network position,
-    such as an address, a VPN or a network policy, which names a machine and never a run, under
-    IFC-056; a value that is the same for every request, such as a header from configuration,
-    which a server that receives it can send on; an end that admits a request without the proof,
-    as a port that SSH forwards to loopback admits every process on its machine; and loopback
-    that other runs on the machine share. A run that ran as the excepted user or in the excepted
-    group would reach every server on its machine around its gate, which is why none does. A
-    connection on which the controller waits for a long result is not silent, since its HTTP/2 or
-    TCP stack answers the gate's check of itself, as RFC 9113 has every PING answered, and one
-    that a cut has broken is. Once the bound passes, the gate closes the server's stream, which
-    the protocol has the server treat as a cancellation, whether it answers with a stream of
-    events or with one JSON response, though a server may notice it late and run its work to its
-    end meanwhile, under OPS-027. The controller's own runner reaches its processes over stdio,
-    under MCH-020, and is asked for no gate. A runtime provider that runs a `package` item whose
-    `transport` is of the `type` `stdio` bridges it behind its gate or ends its run failed,
-    under INST-003. A server reached by `remote` that cannot be made to check the controller's proof
-    is used as `plain`, and is sent none of Conduit's keys, under IFC-007. A process that runs
-    as the controller's operating-system user can read what the controller makes its proof with, under
-    MCH-020, so the gate keeps out everything else, and not such a process. What `identity`
-    holds, the gate may use for its means, under IFC-057.
+    answered with HTTP 401. None of these is a gate: loopback that others share, a network
+    position (IFC-056), a value that is the same for every call, such as a header from
+    configuration, and an end that admits a call without the proof. A connection that waits on
+    a long result is not silent, and one that a cut has broken is. The closed stream is a
+    cancellation (OPS-027).
 
 - id: IFC-060
   layer: convention
   level: must
   when: >-
-    A runtime provider other than the controller's own runner reports a `url` for a run, in the
-    result of `run.v1`, `run.v2` or `inspect-run.v1`.
+    A Machine's provider reports the address of an Instance's gate, in the result of
+    `start-instance.v1` or `inspect-instance.v1`.
   then: >-
-    What answers at that `url` proves by TLS, before it is sent anything, that it serves the
-    object, with the certificate that `identity` held in `tls.crt` when that run started,
-    including where `run.v1` or `run.v2` answers with an existing run under INST-004. That
-    certificate names the object's ID, whether it is the run's gate or the runtime provider's
-    own end of its channel to the run's machine.
+    Before it is sent anything, what answers there proves by TLS the certificate issued for
+    that Instance's start (IFC-057), which names the Instance's object in the form that FST-007
+    fixes. A certificate issued for any other Instance, the same object's earlier ones
+    included, is no proof, and neither is a listener that proves nothing, such as unencrypted
+    `http` on loopback. Where a start is answered with an Instance already running (INST-004),
+    the proof is that Instance's own certificate.
   observable: >-
-    This is the server's side of the check that IFC-017 has the controller make before it sends
-    anything, `server/discover` among it: the controller checks the certificate against the
-    roots of DL13 and the ID that it names, so a server that serves another object, or a
-    program that has taken the address once the provider's process has ended, as after the
-    controller restarts, is sent nothing. A listener that proves nothing, such as one over
-    unencrypted `http` on loopback, is no proof: the provider's own channel carries a
-    request on from its end to the process it started, and that end presents the
-    certificate. The certificate lasts as long as the object, under DL13, and the gate may
-    serve it, under IFC-057, as the kubelet serves a certificate that the Kubernetes API
-    server checks under `--kubelet-certificate-authority`. Where nothing at the `url` proves
-    it, the controller sends nothing, and the part or the request reports unavailable, under
-    IFC-017. The controller's own runner returns no `url`, and reaches its process over stdio,
-    under MCH-020.
+    The enforcing machine role checks the certificate against the roots of DL13 and the
+    Instance it was issued for, so a gate that serves another object, an ended Instance's gate,
+    or a program that has taken its address, as after the controller restarts, is sent
+    nothing, and the part or the request reports unavailable (IFC-017). A native Instance on a
+    computer Machine (MCH-020) has no gate.

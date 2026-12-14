@@ -2045,7 +2045,7 @@ metadata:
     Accept the pending machine id attributed to enrollment at this provider (MCH-018).
     The controller calls it within root's admit-machine.v1 invocation after its checks, never
     through a Conduit. Where the network supports approval, this permits machine traffic;
-    it grants no Conduit, credential or request (ENR-011).
+    it grants no Conduit, credential or request (IFC-056).
 spec:
   inputSchema:
     type: object

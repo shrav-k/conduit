@@ -246,14 +246,24 @@
       "reason": "Strict-loader document/reader acceptance and rejection are workspace tests, including spec/schemas/examples; not yet ported individually to a portable case for this promise. Re-pointed by V-12, which wrote no case for it; owed after the switch (item 105)."
     },
     {
+      "id": "MAN-010",
+      "kind": "ahead-of-build",
+      "reason": "Reworded by V-08a, wording only; its citing cases check the same rule; recheck them."
+    },
+    {
       "id": "MAN-011",
       "kind": "ahead-of-build",
-      "reason": "V-04b reworded its observable, \"which the registration instantiates\" becoming \"from which the registration makes objects\", wording only; its citing cases check the same rule; recheck them."
+      "reason": "V-04b reworded its observable, \"which the registration instantiates\" becoming \"from which the registration makes objects\". V-08a wrote \"executables\" for \"programs\". Only the wording changed. Its citing cases check the same rule. Recheck them."
     },
     {
       "id": "MAN-012",
       "kind": "uncased",
       "reason": "S1 selects the built-in controller item; no portable vector independently contrasts it with a user item trying to supply controller command/package/remote/supports fields. Add that boundary. Re-pointed by V-12, which wrote no case for it; owed after the switch (item 105)."
+    },
+    {
+      "id": "MAN-013",
+      "kind": "ahead-of-build",
+      "reason": "Reworded by V-08a, wording only; its citing cases check the same rule; recheck them."
     },
     {
       "id": "MAN-017",
@@ -263,7 +273,7 @@
     {
       "id": "MAN-018",
       "kind": "ahead-of-build",
-      "reason": "V-04b cut \"or a header\", which the removal of `remote` items left (D-49); its citing case checks the same rule; recheck it."
+      "reason": "V-04b cut \"or a header\", which the removal of `remote` items left (D-49); its citing case checks the same rule; recheck it. V-08a reserves `CONDUIT_ISOLATION`. V-16b still owes the reservation in `run_variables` and a case for it."
     },
     {
       "id": "NAM-001",
@@ -638,7 +648,7 @@
     {
       "id": "PKG-020",
       "kind": "ahead-of-build",
-      "reason": "V-04b cut the `remote` and `headers` clauses (D-49) and named PKG-030 for an item reached by neither `command` nor `package`, and wrote \"program\" for \"item that is run\"; its citing case checks the same rule for a plain item; recheck it."
+      "reason": "V-04b cut the `remote` and `headers` clauses (D-49) and named PKG-030 for an item reached by neither `command` nor `package`, and wrote \"program\" for \"item that is run\". V-08a wrote \"each Instance\" for \"each run\" in the discovery rule. Its citing case checks the same rule for a plain item. Recheck it."
     },
     {
       "id": "PKG-030",

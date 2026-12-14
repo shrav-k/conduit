@@ -170,7 +170,7 @@
     The keys of an implementation item are read.
   then: >-
     `implements` lists operations and `supports` lists requirements, as NAM-018 selections.
-    `command` is a non-empty list of strings: a program and its arguments. `package` is a
+    `command` is a non-empty list of strings: an executable and its arguments. `package` is a
     Package from MCP Registry server.json version 2025-12-11, with `stdio` or `streamable-http`
     transport, pinned by `fileSha256`, the package file's SHA-256 in lowercase hexadecimal, or
     for `oci`, by `@sha256:` and a lowercase hexadecimal hash in `identifier`. `environment`
@@ -181,16 +181,17 @@
     variable inside an argument's value. `plain` is boolean, with absent meaning false; `keyed`,
     `attributed` and `tools` follow PKG-020, with non-empty tool names. A relative command holds
     `/` and does not start with `/`; it is resolved against the manifest directory, and one in a
-    manifest handed over without a directory (MAN-006) is rejected. It is one program at that
+    manifest handed over without a directory (MAN-006) is rejected. It is one executable at that
     path, or one per Type platform at `platforms/<os>/<arch>/` followed by that path. An item
     whose selecting Types differ in whether they list platforms is rejected, naming the item and
-    the Types. A bare command is found as the runtime provider that starts it finds programs.
-    Only the controller's own runner runs a relative program outside an installed package.
+    the Types. A bare command is found as the Machine's provider that starts it finds
+    executables. Only the machine role of the controller's Machine runs a relative executable
+    outside an installed package.
   observable: >-
     An invalid value is rejected, naming the item and key. A per-platform archive is checked
     under MAN-013. Package pins cover the artifact, not its dependencies; a command pins no
-    artifact. Runtime-provider transport is governed by INST-003 and IFC-059; binding places and
-    reserved names by MAN-017 and MAN-018, and secret values by SEC-010.
+    artifact. Binding places and reserved names are governed by MAN-017 and MAN-018, and secret
+    values by SEC-010.
 
 - id: MAN-011
   layer: language
@@ -200,11 +201,11 @@
     archive.
   then: >-
     Its documents are the files whose names end in `.yaml`, `.yml` or `.json`, do not begin with
-    a dot, and lie in the directory itself, apart from the manifest. Nothing in a directory below
-    it is read. A package holds templates and contracts only: a package whose archive holds an
-    object document is rejected when it is installed.
+    a dot, and lie in the directory itself, apart from the manifest. Nothing in a directory
+    below it is read. A package holds templates and contracts only: a package whose archive
+    holds an object document is rejected when it is installed.
   observable: >-
-    A project keeps the programs of its implementations, and any other file, in directories
+    A project keeps the executables of its implementations, and any other file, in directories
     below its own. A file in the directory itself that has one of the three endings and holds
     something other than framed templates, objects, contracts or sectioned documents is
     rejected under SUB-005. A submitted project may hold object documents, from which the
@@ -224,8 +225,8 @@
     nowhere does not leave the project read as one with no manifest. Documents in a directory
     below are another project, with a manifest of its own if it uses packages. A documents
     file may mix framed and sectioned documents. A package's sectioned documents hold only
-    `templates` and optional `apiVersion`: `fleet`, `pool` and every object section are rejected at
-    install under this promise, even if empty. A sectioned project is translated before
+    `templates` and optional `apiVersion`: `fleet`, `pool` and every object section are rejected
+    at install under this promise, even if empty. A sectioned project is translated before
     registration (SCT-003).
 
 - id: MAN-012
@@ -260,12 +261,12 @@
     followed by that path. In the per-platform form, every pair listed by a selecting Type has a
     regular file whose owner may execute it there. An item in the per-platform form selected by
     a Type that lists no platforms is rejected, naming the item and the Type. Installation
-    records the program form and rejects an archive missing its root manifest or any required
-    per-platform executable.
+    records the executable's form and rejects an archive missing its root manifest or any
+    required per-platform executable.
   observable: >-
-    The diagnostic names the archive and, for a program, the item, pair and path. Unpacking the
-    archive into an empty directory gives the project's directory as it was published. The
-    distributed archive digest covers all its programs (PKG-004, PKG-022).
+    The diagnostic names the archive and, for an executable, the item, pair and path. Unpacking
+    the archive into an empty directory gives the project's directory as it was published. The
+    distributed archive digest covers all its executables (PKG-004, PKG-022).
 
 - id: MAN-014
   layer: language
@@ -355,28 +356,32 @@
   layer: language
   level: must
   when: >-
-    A template selects an implementation item, by its `implementation` map or by default,
-    whose `environment` binds a variable that has the name of one that `identity` carries
-    under IFC-057, `CONDUIT_URL` or `CONDUIT_IDENTITY_DIR`, or the state directory variable
-    `CONDUIT_HOME` under INST-009, compared without regard to case.
+    A template selects an implementation item, by its `implementation` map or by default, whose
+    `environment` binds a variable that has the name of one that `identity` carries under
+    IFC-057, `CONDUIT_URL` or `CONDUIT_IDENTITY_DIR`, the state directory variable
+    `CONDUIT_HOME` under INST-009, or the isolation variable `CONDUIT_ISOLATION` under IFC-057,
+    compared without regard to case.
   then: >-
     The template is rejected.
   observable: >-
     Resolving returns a diagnostic naming the item and the variable, as MAN-017 has one name the
-    item, the name and the pointer. A run is so never given one name both in `identity` and in
-    `environment` or under `environment` in `secrets`, and no configuration sets a variable of
-    `identity`, the controller's address or the directory of its files: whoever writes an object's
-    configuration need not be who may act as the object, and a value of its choosing could
-    send the run's credential to an address of its own, against IFC-022. The names are fixed, as
-    Kubernetes fixes the paths of the token and the root certificate that it mounts in a Pod, so
-    the check needs no choice that a controller makes under DL13: it is made when the template is
-    registered, against the item as the template holds it under NAM-009, as MAN-017's is. Names
-    are compared without regard to case, since on an operating system such as Windows a
-    variable's name is, and `conduit_url` there is the same variable. A name that the item does
-    not bind is not covered, and neither is an argument, which `identity` does not carry; a
-    default that the item's Package declares for such a name is not given, since the runtime
-    provider gives the value of `identity` in its place, under IFC-057. The controller's own
-    runner passes no variable of the controller's environment by such a name either, under INST-006.
-    The state directory variable is reserved for the same reason: an item cannot redirect a
-    run into another object's login directory. It is compared without regard to case,
-    including bindings under secrets.
+    item, the name and the pointer. An Instance is so never given one name both in `identity`
+    and in `environment` or under `environment` in `secrets`, and no configuration sets a
+    variable of `identity`, the controller's address or the directory of its files: whoever
+    writes an object's configuration need not be who may act as the object, and a value of its
+    choosing could send the Instance's credential to an address of its own, against IFC-022. The
+    names are fixed, as Kubernetes fixes the paths of the token and the root certificate that it
+    mounts in a Pod, so the check needs no choice that a controller makes under DL13: it is made
+    when the template is registered, against the item as the template holds it under NAM-009, as
+    MAN-017's is. Names are compared without regard to case, since on an operating system such
+    as Windows a variable's name is, and `conduit_url` there is the same variable. A name that
+    the item does not bind is not covered, and neither is an argument, which `identity` does not
+    carry. A default that the item's Package declares for a reserved name is not given. The
+    Machine's provider supplies the applicable value under IFC-057, INST-006 or INST-009, and
+    supplies no controller address to an Instance that is not native. Only a native Instance on
+    a computer Machine (MCH-020) receives that address. No machine role passes a variable of its
+    own environment under a reserved name (INST-006). The state directory variable is reserved
+    for the same reason: an item cannot redirect an Instance into another object's login
+    directory. The isolation variable is reserved so that no configuration tells a program an
+    `isolation` other than its Machine's. Each is compared without regard to case, including
+    bindings under secrets.

@@ -24,7 +24,7 @@
     Each machine has a required, opaque id, stable and scoped to that provider, derived from
     the machine's key where the provider offers one; the contract states how it derives it.
     The provider reports that id, enrollment and evidence under MCH-021. An action does not
-    authorize any request, and joining makes no node (MCH-015, ENR-011).
+    authorize any request, and joining makes no node (MCH-015, IFC-056).
 
 - id: ENR-008
   layer: convention
@@ -88,18 +88,6 @@
     changes a node's labels after it is made. Selectors read these fixed labels (MCH-004,
     PLC-013). A Linux environment inside another operating system, such as WSL2 on Windows,
     is a machine of its own and reports linux for kubernetes.io/os (MCH-021).
-
-- id: ENR-011
-  layer: convention
-  level: must not
-  when: >-
-    A machine joins a provider's network, is accepted there or is admitted as a node.
-  then: >-
-    This establishes which object sent a request or permits any request.
-  observable: >-
-    Admission makes only the node, no Conduit and no credential. Only what a request presents
-    establishes who sent it (IFC-022, IFC-056). Only an open
-    Conduit permits it (ACC-001). Sharing a network or a node gives no access (PLC-012).
 
 - id: ENR-012
   layer: convention

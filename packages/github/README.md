@@ -1,6 +1,6 @@
 # Read one GitHub repository and create and merge its pull requests
 
-Package `example.org/conduit/github`, version 0.2.0, exports `read` and `write`
+Package `example.org/conduit/github`, version 0.1.0, exports `read` and `write`
 Conduit templates and separate repository and pull-request Resources.
 The read Resource is `repository.v1`, with two required configuration keys.
 `repository` is `owner/name`: the owner uses 1–39 ASCII letters, digits or hyphens, and the name uses
@@ -10,17 +10,26 @@ refused. `token` is a reference to a secret Resource.
 The Pool owns the token Resource and every repository Resource. Each repository
 declares a Conduit to that token Resource listing core `get-secret.v1`. During setup
 the controller reads the token through the repository's Conduit and delivers it to the
-front as `GITHUB_PERSONAL_ACCESS_TOKEN`. A reader can use
+`reader` implementation as `GITHUB_PERSONAL_ACCESS_TOKEN`. A reader can use
 `from: example.org/conduit/github#read` or list fewer operations on its own Conduit.
+The `reader` item (`example.org/conduit/github#reader`) serves the `read` template.
+The `writer` item serves `write`.
 
 For live use, the owner installs `github-mcp-server` from GitHub's releases on the
-`PATH` used by `conduit serve`. The package digest covers the front, manifest,
+`PATH` used by `conduitd run`. The package digest covers the front, manifest,
 contracts and README. The external binary is resolved on that path at run time
-(MAN-010). The owner makes a fine-grained personal token for the chosen repositories
+(MAN-010). Conduit does not verify that binary's identity or provenance. The
+tool-table check below tests compatibility.
+The owner makes a fine-grained personal token for the chosen repositories
 with read-only Issues, Pull requests and Metadata permissions and an expiry. Store
 it in the owner's dedicated keychain or a regular file of mode 0600 through the
 corresponding [keychain store](../secrets-keychain/README.md) or
 [file store](../secrets-file/README.md).
+
+The controller currently passes each Resource's own token to its program in the
+process environment. SEC-010 forbids this for a Resource's own Instance. V-17c
+will deliver the token in the launch message. Until then, this package is not
+ready for live use (D-37).
 
 The front starts one child on the first eligible call with
 `stdio --read-only --toolsets issues,pull_requests` and supplies only its `PATH`,
@@ -51,8 +60,7 @@ reaps the server when the front's private lifetime socket closes, including
 after an abrupt front exit.
 An exited child is replaced on a subsequent call. A token change takes effect when the
 controller starts a fresh front. No Conduit gives an Agent the token. An unconfined v0 Agent
-can reach its store using its own tools, as described in
-[DEC-018](https://github.com/shrav-k/conduit/blob/ef0c3231c32cb622d2ad4b24efdaabd0d2645cf6/docs/decisions/log.md#dec-018-2026-11-20-what-an-agent-reaches-enforcement-in-v0-after-s2).
+can reach its store using its own tools (D-20, D-27).
 
 Every Type states `machine` with kind `computer` and platforms `darwin/arm64`, `linux/amd64`,
 `linux/arm64`.
@@ -81,9 +89,9 @@ expiry. Pull requests write lets it create a pull request; Contents write lets i
 merge. GitHub also adds Metadata read. Keep the token in the dedicated keychain
 through the [keychain store](../secrets-keychain/README.md), or in a regular 0600
 file through the [file store](../secrets-file/README.md). Leave the read token as
-it is ([DEC-173](https://github.com/shrav-k/conduit/blob/ef0c3231c32cb622d2ad4b24efdaabd0d2645cf6/docs/decisions/log.md#dec-173-2026-11-23-merging-through-conduit-uses-a-second-fine-grained-github-token)).
+it is (D-55).
 
-The owner's ruling of 2026-11-24, DEC-212, is:
+The owner's ruling of 2026-11-24, D-55, is:
 "Contents + PR write, this repo (Recommended)". It lands as "the second fine-grained
 token holds Contents write and Pull requests write on this repository alone,
 held as a secret Resource that only root's write Conduit reaches". The writer
@@ -91,7 +99,7 @@ Resource reaches the secret through its own declared Conduit, as described above
 root's write Conduit targets the writer. Contents write also lets whoever holds the token
 push to any branch the repository's rules allow, not only merge.
 An unconfined v0 Agent can reach the token's store with its own tools
-([DEC-018](https://github.com/shrav-k/conduit/blob/ef0c3231c32cb622d2ad4b24efdaabd0d2645cf6/docs/decisions/log.md#dec-018-2026-11-20-what-an-agent-reaches-enforcement-in-v0-after-s2)).
+(D-20, D-27).
 
 The `writer` item runs `bin/conduit-github --write`, lists only the two write
 operations and receives only its own secret as `GITHUB_PERSONAL_ACCESS_TOKEN`.
@@ -150,9 +158,10 @@ controller does not send it again (OPS-012). Failed and unknown results set `isE
 only a filter refusal gives a reason. Server error text is redacted and bounded to
 2 KiB, and server stderr is discarded. No response or diagnostic contains the token.
 
-## D15 inventory
+## Inventory
 
-The fields follow [S10's measures](https://github.com/shrav-k/conduit/blob/ef0c3231c32cb622d2ad4b24efdaabd0d2645cf6/experiments/021-s10-swapped-providers/README.md#measures).
+The fields follow the measures of archived experiment 021 (S10, swapped providers),
+at tag `pre-v0-reset`.
 
 | Field | Status and evidence |
 | --- | --- |

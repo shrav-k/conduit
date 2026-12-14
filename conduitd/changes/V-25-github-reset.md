@@ -1,0 +1,1 @@
+- Changed: the controller's GitHub tests pin the github package at its reset version (D-09).

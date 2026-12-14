@@ -321,7 +321,7 @@ V-03t merged (#678, `26ac7344`); V-05 merged (#679, `4a18131c`); V-12 merged (#6
 V-04b merged (#682); V-07 merged (#683). V-08a merged (#685). V-11s-b merged (#686).
 V-12r merged (#687). V-28c merged (#689). V-06 merged (#690).
 V-20a merged (#691) with support for the tested stable Codex 0.177.x range.
-V-13 merged (#692).
+V-13 merged (#692). V-25 merged (#693).
 The brief for V-22a is written. Every other order is not started.
 
 ### Before the switch
@@ -383,7 +383,7 @@ Rows marked **beside** are not switch inputs. Rows marked **may slip** may land 
 | V-22 | The docker provider: volumes, internal networks, worker and proxy containers, neighbors and socket holders, no bind mounts; a lifetime default, an Instance past it ending as `expired`; `exited` (with `exitCode` and `signal`) and `out-of-memory` detected | Claude | XL | V-16b, V-21, V-26, V-22a | not started |
 | V-23 | The `egress` package: one Envoy per Instance; whole-host passthrough; the git gateway; an Instance stopped, as `proxy-exited`, when its egress proxy dies | Claude | M | V-22, V-06; merges after the ruleset on `main` and the repository-scoped token | not started |
 | V-24 | The controller's Docker side: `mac-docker` admitted; folder mounts; each login volume signed in by device code; a disk floor; leases in the egress files | Claude | XL | V-16a, V-17a, V-17b, V-13b, V-22, V-23; merges after V-20b, and after the ruleset on `main` and the repository-scoped token | not started |
-| V-25 | `github` reset; the name of its read front [default, set at the order] | Codex | S | V-06, V-12 | not started |
+| V-25 | `github` reset; the name of its read front [default, set at the order] | Codex | S | V-06, V-12 | merged (#693) |
 | V-26 | The provider kit and `secrets-file` reset: `start-instance.v1`; one secrets folder per Machine; `set-secret.v1` | Codex | L | V-08a, V-02, V-22a | not started |
 | V-27 | Experiment 035's pre-registration: store recreations and the owner's minutes; after the new dogfood's own questions are answered | coordinator | S | V-01 | not started |
 | V-29 | **The switch sitting**: the owner enrolls the first confirmer at `conduitd controller init`, the recovery codes printed once and kept offline; the trial order and the escape test; the register's other rows kept or deferred, one owing order at a time. In the coordinator's preparation for it, the register's policy key is turned to `refused`, so that from the switch a new promise needs a case [default] | owner | — | every input above; the ruleset on `main` and the repository-scoped token in place; device-code sign-in allowed for each model account; the register's switch checks (every promise has a case or a row; no row owed by a switch input) | not started |

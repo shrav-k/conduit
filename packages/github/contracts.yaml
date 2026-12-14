@@ -10,10 +10,10 @@ spec:
   requires: []
   records: {inputs: true, outputs: false}
   implementation:
-    '#issue.read.v1': '#front'
-    '#issue.list.v1': '#front'
-    '#pull-request.read.v1': '#front'
-    '#pull-request.list.v1': '#front'
+    '#issue.read.v1': '#reader'
+    '#issue.list.v1': '#reader'
+    '#pull-request.read.v1': '#reader'
+    '#pull-request.list.v1': '#reader'
   schema:
     type: object
     additionalProperties: false

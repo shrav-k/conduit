@@ -951,6 +951,13 @@ async fn the_writer_runs_its_own_server_and_keeps_its_token() {
     for write in [false, true] {
         let f = Fixture::new(true);
         let front = f.start_mode(Some(&f.markers[0]), write).await;
+        let info = front.service.peer_info();
+        let server = info
+            .as_ref()
+            .and_then(|i| i.server_info.as_ref())
+            .expect("initialize must return serverInfo");
+        assert_eq!(server.name, "conduit-github");
+        assert_eq!(server.version, "0.1.0");
         let tools = wait_support::future(
             "writer tool list",
             wait_support::HANG,

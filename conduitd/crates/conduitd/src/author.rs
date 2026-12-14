@@ -1,6 +1,5 @@
 //! Author workflows: every management action is a root MCP request to the serving controller.
 use crate::{Result, diagnostics, server, store};
-use serde::Deserialize;
 use serde_json::{Value, json};
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -29,11 +28,7 @@ pub fn unanswered_hint() -> Option<String> {
 }
 
 pub(crate) fn state(directory: &Path) -> Result<Value> {
-    let bytes = store::private_read(&directory.join("state.json"))?;
-    let mut decoder = serde_json::Deserializer::from_slice(&bytes);
-    decoder.disable_recursion_limit();
-    let value = Value::deserialize(&mut decoder).map_err(|e| e.to_string())?;
-    Ok(value["state"].clone())
+    store::read_committed_document(directory)
 }
 fn reference(value: &Value) -> &Value {
     value.get("id").unwrap_or(value)

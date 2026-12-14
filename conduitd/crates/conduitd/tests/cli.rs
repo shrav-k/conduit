@@ -176,21 +176,20 @@ fn init_inspect_and_export() {
         conduitd_support::first_reply(&first.stdout)["started"],
         true
     );
-    let state: Value =
-        serde_json::from_slice(&std::fs::read(store.join("state.json")).unwrap()).unwrap();
-    let ids: Vec<_> = state["state"]["objects"]
+    let state = conduitd::store_checks::committed_document(&store);
+    let ids: Vec<_> = state["objects"]
         .as_array()
         .unwrap()
         .iter()
         .map(|v| v["id"].clone())
         .collect();
-    let before = std::fs::read(store.join("state.json")).unwrap();
+    let before = conduitd::store_checks::mark(&store);
     let repeated = conduitd_support::command(&store, "init", &[])
         .output()
         .unwrap();
     assert!(!repeated.status.success());
     assert!(String::from_utf8_lossy(&repeated.stderr).contains("already holds a store"));
-    assert_eq!(std::fs::read(store.join("state.json")).unwrap(), before);
+    assert!(conduitd::store_checks::unchanged(&store, &before));
     let inspection = command(&store, "inspect", &[]);
     let inspection: String = String::from_utf8(inspection.stdout).unwrap();
     let lines: Vec<Value> = inspection
@@ -208,15 +207,11 @@ fn init_inspect_and_export() {
         .lines()
         .map(|l| serde_json::from_str(l).unwrap())
         .collect();
-    let after: Value =
-        serde_json::from_slice(&std::fs::read(store.join("state.json")).unwrap()).unwrap();
-    assert_eq!(
-        exported,
-        after["state"]["records"].as_array().unwrap().clone()
-    );
+    let after = conduitd::store_checks::committed_document(&store);
+    assert_eq!(exported, after["records"].as_array().unwrap().clone());
     assert_eq!(
         ids,
-        after["state"]["objects"].as_array().unwrap()[..8]
+        after["objects"].as_array().unwrap()[..8]
             .iter()
             .map(|v| v["id"].clone())
             .collect::<Vec<_>>()
@@ -496,9 +491,15 @@ fn version_names_the_crate_version_and_the_commit() {
     assert_eq!(
         String::from_utf8(output.stdout).unwrap(),
         format!(
-            "conduit {} (commit {})\n",
+            "conduit {} (commit {}){}\n",
             env!("CARGO_PKG_VERSION"),
-            commit.trim()
+            commit.trim(),
+            // A build with test targets names its store-checks feature (V-11s-b).
+            if cfg!(feature = "store-checks") {
+                " (store-checks)"
+            } else {
+                ""
+            }
         )
     );
 }
@@ -647,11 +648,10 @@ fn registration_does_not_install_s1_packages() {
         .output()
         .unwrap();
     assert!(!output.status.success());
-    let state: Value =
-        serde_json::from_slice(&std::fs::read(store.join("state.json")).unwrap()).unwrap();
+    let state = conduitd::store_checks::committed_document(&store);
     for key in ["installed_packages", "preinstalled_snapshots"] {
         assert!(
-            state["state"]
+            state
                 .get(key)
                 .is_none_or(|v| v.as_array().unwrap().is_empty())
         );
@@ -737,10 +737,9 @@ fn root_defaults_allow_startup_setup_and_inspection_while_serving() {
             false
         },
     );
-    let before: Value =
-        serde_json::from_slice(&fs::read(store.join("state.json")).unwrap()).unwrap();
+    let before = conduitd::store_checks::committed_document(&store);
     assert!(
-        before["state"]["records"]
+        before["records"]
             .as_array()
             .unwrap()
             .iter()
@@ -748,7 +747,7 @@ fn root_defaults_allow_startup_setup_and_inspection_while_serving() {
                 && r["data"]["operation"] == format!("{core}#set-up.v1")
                 && r["data"]["outcome"] == "succeeded")
     );
-    let default_name = before["state"]["objects"]
+    let default_name = before["objects"]
         .as_array()
         .unwrap()
         .iter()
@@ -817,19 +816,18 @@ fn root_defaults_allow_startup_setup_and_inspection_while_serving() {
         }
     };
     assert_inspection(&read_lines(command(&store, "inspect", &[])));
-    let after: Value =
-        serde_json::from_slice(&fs::read(store.join("state.json")).unwrap()).unwrap();
-    let root_id = &before["state"]["objects"]
+    let after = conduitd::store_checks::committed_document(&store);
+    let root_id = &before["objects"]
         .as_array()
         .unwrap()
         .iter()
         .find(|o| o["name"] == "root")
         .unwrap()["id"];
-    let inspections: Vec<_> = after["state"]["records"]
+    let inspections: Vec<_> = after["records"]
         .as_array()
         .unwrap()
         .iter()
-        .skip(before["state"]["records"].as_array().unwrap().len())
+        .skip(before["records"].as_array().unwrap().len())
         .filter(|r| {
             r["type"] == "invocation-dispatched"
                 && r["data"]["operation"] == format!("{core}#inspect.v1")

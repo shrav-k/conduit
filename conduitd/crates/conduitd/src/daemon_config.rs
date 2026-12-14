@@ -1,5 +1,5 @@
 //! Strict startup configuration, read before opening a store.
-use crate::{Config, Result, store::backend::Backend};
+use crate::{Config, Result, StoreKind};
 use serde_json::{Map, Value};
 use std::{
     path::{Path, PathBuf},
@@ -8,7 +8,7 @@ use std::{
 
 pub(crate) struct Configuration {
     pub role: String,
-    pub backend: Backend,
+    pub store: StoreKind,
     pub store_directory: PathBuf,
     pub secrets_directory: PathBuf,
     pub identity: Option<String>,
@@ -63,9 +63,9 @@ impl Configuration {
             return Err(reader.error("role", &role, "controller or machine"));
         }
         let store = reader.string("store", reader.required(top, "store")?)?;
-        let backend = match store.as_str() {
-            "file" => Backend::File,
-            "sqlite" => Backend::Sqlite,
+        let store = match store.as_str() {
+            "file" => StoreKind::File,
+            "sqlite" => StoreKind::Sqlite,
             _ => return Err(reader.error("store", &store, "file or sqlite")),
         };
         let store_directory = reader.path(
@@ -112,7 +112,10 @@ impl Configuration {
                 reader.error("listen.local", local, &format!("a loopback MCP URL: {e}"))
             })?;
         }
-        let mut runtime = Config::default();
+        let mut runtime = Config {
+            store: Some(store),
+            ..Config::default()
+        };
         if let Some(value) = top.get("runner") {
             let runner = reader.object(
                 "runner",
@@ -183,7 +186,7 @@ impl Configuration {
         }
         Ok(Self {
             role,
-            backend,
+            store,
             store_directory,
             secrets_directory,
             identity,
@@ -195,9 +198,6 @@ impl Configuration {
     pub fn supported(&self) -> Result<()> {
         if self.role == "machine" {
             return Err("role: machine: the machine role is built into the controller in v0 (D-32); it comes with the network stage; set `role: controller`; nothing changed".into());
-        }
-        if matches!(self.backend, Backend::Sqlite) {
-            return Err("store: sqlite: this conduitd has no SQLite store yet; set `store: file` (D-36); nothing changed".into());
         }
         Ok(())
     }

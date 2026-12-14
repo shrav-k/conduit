@@ -367,6 +367,8 @@ dependencies = [
  "chrono",
  "conduit-controller",
  "conduit-loader",
+ "conduit-store-sqlite",
+ "conduitd",
  "flate2",
  "fs2",
  "futures-util",

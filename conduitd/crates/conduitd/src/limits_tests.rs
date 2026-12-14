@@ -122,18 +122,12 @@ fn limits_signals_read_from_an_earlier_controllers_store() {
         "invocation":"00000000-0000-4000-8000-000000315001","usageAllowed":null},
         "windows":{}});
     drop(shell);
-    let mut stored: store::Stored =
-        serde_json::from_slice(&fs::read(temp.path().join("state.json")).unwrap()).unwrap();
+    let mut stored = crate::store_checks::committed(temp.path());
     stored.state.limit_observations.insert(
         agent.clone(),
         serde_json::from_value(entry.clone()).unwrap(),
     );
-    let store = Store::open(
-        temp.path(),
-        crate::store::backend::Backend::File,
-        crate::store::backend::Marker::default(),
-    )
-    .unwrap();
+    let store = crate::store_checks::open_store(temp.path()).unwrap();
     store.write(&stored).unwrap();
     drop(store);
     for _ in 0..2 {
@@ -183,14 +177,12 @@ fn limits_signals_read_from_an_earlier_controllers_store() {
             serde_json::to_value(&memory.limit_observations[&agent]).unwrap(),
             entry
         );
-        let disk: store::Stored =
-            serde_json::from_slice(&fs::read(temp.path().join("state.json")).unwrap()).unwrap();
+        let disk = crate::store_checks::committed(temp.path());
         assert_eq!(
             serde_json::to_value(&disk.state.limit_observations[&agent]).unwrap(),
             entry
         );
-        let disk: Value =
-            serde_json::from_slice(&fs::read(temp.path().join("state.json")).unwrap()).unwrap();
-        assert_eq!(disk["state"]["limit_observations"][&agent], entry);
+        let disk = crate::store_checks::committed_document(temp.path());
+        assert_eq!(disk["limit_observations"][&agent], entry);
     }
 }

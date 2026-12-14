@@ -167,7 +167,13 @@ struct Audit {
 impl Audit {
     fn add(&self, marker: String) {
         assert!(!marker.is_empty());
-        self.markers.lock().unwrap().push(marker);
+        let escaped = serde_json::to_string(&marker).unwrap();
+        let escaped = &escaped[1..escaped.len() - 1];
+        let mut markers = self.markers.lock().unwrap();
+        if escaped != marker {
+            markers.push(escaped.to_owned());
+        }
+        markers.push(marker);
     }
     fn bytes(&self, bytes: &[u8], source: &str) {
         assert!(!self.contains_marker(bytes), "synthetic marker in {source}");
@@ -753,9 +759,13 @@ impl Tracker {
         }
     }
     fn state(&self) -> Value {
-        let bytes = fs::read(self.store.join("state.json")).unwrap();
-        self.audit.bytes(&bytes, "committed state");
-        serde_json::from_slice::<Value>(&bytes).unwrap()["state"].clone()
+        let state = conduitd::store_checks::committed_document(&self.store);
+        self.audit
+            .bytes(state.to_string().as_bytes(), "committed state");
+        for file in conduitd::store_checks::store_files(&self.store) {
+            self.audit.bytes(&fs::read(file).unwrap(), "store file");
+        }
+        state
     }
     fn find(&self, matches: impl Fn(&Value) -> bool) -> Value {
         self.state()["objects"]

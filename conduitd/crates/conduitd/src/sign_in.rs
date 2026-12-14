@@ -11,7 +11,6 @@ use rmcp::{
         StreamableHttpClientTransport, streamable_http_client::StreamableHttpClientTransportConfig,
     },
 };
-use serde::Deserialize;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::io::{self, Write};
@@ -209,11 +208,8 @@ async fn connect(
     prefix: &str,
 ) -> Result<RunningService<RoleClient, ClientConfig>> {
     let config = crate::Config::for_store(directory)?;
-    let bytes = crate::store::private_read(&directory.join("state.json"))?;
-    let mut decoder = serde_json::Deserializer::from_slice(&bytes);
-    decoder.disable_recursion_limit();
-    let state = Value::deserialize(&mut decoder).map_err(|_| "invalid store")?;
-    let id = state["state"]["objects"]
+    let state = crate::store::read_committed_document(directory)?;
+    let id = state["objects"]
         .as_array()
         .ok_or("missing objects")?
         .iter()

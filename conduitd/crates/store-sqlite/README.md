@@ -2,8 +2,8 @@
 
 This crate keeps one JSON object and one string map in a SQLite file. Each commit
 writes only the rows that changed, and a read returns the exact document bytes
-last committed. The crate knows no host data types. `conduitd` does not use it
-until V-11s-b connects it to the store interface.
+last committed. The crate knows no host data types. `conduitd` keeps its store here when
+`conduitd.yaml` says `store: sqlite` (D-36).
 
 The public API is in [src/lib.rs](src/lib.rs):
 
@@ -15,6 +15,8 @@ The public API is in [src/lib.rs](src/lib.rs):
   marker passed to `open`; its order and repeated names are preserved.
 - `commit(document, output_times)` commits both together and returns
   `Written { written_bytes }` or `CommitError { outcome, message }`.
+- `erasing_commit(document, output_times)` commits the same way, then erases (the erasure
+  rule below). It erases even when the commit changes nothing.
 - `read_only(dir)` returns `Option<ReadOnly>`, containing the commit and marker
   from one read transaction, without requiring the writer lease.
 
@@ -26,8 +28,9 @@ whether the directory was missing, had another file type, or could not be checke
 bodies at their byte lengths, integer columns at eight bytes, and null at zero.
 It includes the counter, the old row contents for deletes, and the whole row for
 an order-only move. It does not measure
-SQLite pages or filesystem traffic. A commit that changes nothing writes nothing,
-returns zero, and does not raise the counter.
+SQLite pages, filesystem traffic, or internal erasure bookkeeping. A commit that
+changes nothing returns zero and does not raise the counter. An unchanged erasing
+commit still rebuilds the database.
 
 ## Mapping and order
 
@@ -97,9 +100,28 @@ and the skeleton's identifier use SQLite integer columns. Read failures name
 the required row or table and the failing read step.
 
 **Store setting rule.** Creation sets `auto_vacuum=INCREMENTAL` before the tables and `journal_mode=WAL`.
-Every database connection sets `synchronous=FULL`, `fullfsync=ON`, and
-`checkpoint_fullfsync=ON`; the writer then checks all five settings. Locking stays normal,
-and the default five-second busy timeout stays in place. No vacuum is run.
+Every database connection sets `synchronous=FULL`, `fullfsync=ON`,
+`checkpoint_fullfsync=ON`, and `secure_delete=ON`; the writer then checks all six settings.
+Locking stays normal, and the default five-second busy timeout stays in place. Only an erasing
+commit runs `VACUUM`.
+
+**Erasure rule.** A removed or overwritten value can survive in free page space until the next
+erasing commit. Once it returns `Written`, no store file holds a value removed or overwritten
+by that commit or an earlier one. `secure_delete=ON` zeroes deleted cells and freed pages,
+but rebalancing can leave old copies in a page's unused space. Every writing commit runs a
+TRUNCATE checkpoint that must report busy 0 and log 0 to empty `state.db-wal`.
+
+An erasing commit writes an `erasure-owed` row in `meta` in the same transaction as the data
+change. It then runs `VACUUM` to rebuild the database from live rows and attempts the checked
+checkpoint even if the rebuild fails. Only after both succeed does it clear the row and
+checkpoint the metadata write. A failure after the data commit returns `Landed` and names
+this rule and each failed step. Creation finishes erasure when it reopens the published file.
+
+Before returning a writer, open checkpoints any WAL frames left by a crash. If the row is
+present, open completes the same rebuild, checkpoint and cleanup before serving anything.
+An interruption before cleanup leaves the row for another attempt. A busy or failed
+checkpoint or a failed erasure refuses the open and names this rule. A read-only open leaves
+recovery to the writer.
 
 **Creation rule.** The first commit clears leftover temporary files, creates `.state.db.new` with
 mode 0600, and writes the schema, marker, and first commit in one transaction.
@@ -133,7 +155,8 @@ the tables before further use.
 ## Test hooks
 
 Unit tests and the `test-hooks` feature expose `Fault`, `commit_with_fault`,
-`forget_baseline`, `last_row_count`, `count_wal_frames`, and `last_wal_frames`.
+`erasing_commit_with_fault`, `forget_baseline`, `last_row_count`, `count_wal_frames`, and
+`last_wal_frames`.
 Faults act before, at, or after commit, or pause inside the transaction after
 writing a caller-specified barrier file. A no-change commit leaves its fault armed.
 `Fault::CreationCheckpoint` injects `Full`, `Busy`, or `Incomplete` checkpoint
@@ -144,5 +167,7 @@ The row count describes the last commit call, excludes the counter, and is zero
 if the call failed or changed nothing. A poisoned handle refuses the query.
 
 **WAL measurement rule.** WAL counting resets the WAL before measuring,
-then replaces automatic checkpointing on that database connection; no checkpoint
-runs between its measured commits. The tests are in [src/tests.rs](src/tests.rs).
+then replaces automatic checkpointing on that database connection. Each measured commit
+starts from the empty WAL the erasure rule leaves, so its count is the WAL's frames when it
+commits; an erasing commit's count is its commit's, not `VACUUM`'s. The tests are in
+[src/tests.rs](src/tests.rs).

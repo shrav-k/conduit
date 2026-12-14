@@ -27,20 +27,9 @@ fn open(path: &Path) -> Shell {
 fn fixture_reopen_keeps_competing_owners_out() {
     use std::os::{fd::AsRawFd, unix::net::UnixStream};
     let temp = temporary();
-    let store = Store::open(
-        temp.path(),
-        crate::store::backend::Backend::File,
-        crate::store::backend::Marker::default(),
-    )
-    .unwrap();
+    let store = crate::store_checks::open_store(temp.path()).unwrap();
     assert_eq!(
-        Store::open(
-            temp.path(),
-            crate::store::backend::Backend::File,
-            crate::store::backend::Marker::default()
-        )
-        .err()
-        .unwrap(),
+        crate::store_checks::open_store(temp.path()).err().unwrap(),
         "store already has an active shell"
     );
     assert_eq!(
@@ -80,11 +69,7 @@ fn fixture_reopen_keeps_competing_owners_out() {
     drop(store);
     let mut attempts = 0;
     let reopened = fixture_open(|| {
-        let result = Store::open(
-            temp.path(),
-            crate::store::backend::Backend::File,
-            crate::store::backend::Marker::default(),
-        );
+        let result = crate::store_checks::open_store(temp.path());
         attempts += 1;
         if attempts == 1 {
             assert_eq!(
@@ -97,13 +82,7 @@ fn fixture_reopen_keeps_competing_owners_out() {
     });
     assert!(attempts >= 2);
     assert_eq!(
-        Store::open(
-            temp.path(),
-            crate::store::backend::Backend::File,
-            crate::store::backend::Marker::default()
-        )
-        .err()
-        .unwrap(),
+        crate::store_checks::open_store(temp.path()).err().unwrap(),
         "store already has an active shell"
     );
     drop(reopened);
@@ -441,8 +420,8 @@ mod programs {
                 .count(),
             1
         );
-        let state_file = parent.path().join("store/state.json");
-        let before = fs::read(&state_file).unwrap();
+        let store = parent.path().join("store");
+        let before = crate::store_checks::mark(&store);
         let blocked = programs.join(".building-blocked");
         fs::create_dir(&blocked).unwrap();
         fs::set_permissions(&programs, fs::Permissions::from_mode(0o500)).unwrap();
@@ -458,7 +437,7 @@ mod programs {
             "make {} writable or remove it, and start again",
             blocked.display()
         )));
-        assert_eq!(fs::read(&state_file).unwrap(), before);
+        assert!(crate::store_checks::unchanged(&store, &before));
         crate::runner::cleanup_program_copies(&programs).unwrap();
         assert!(!blocked.exists());
     }
@@ -522,7 +501,7 @@ fn public_input(shell: &Shell, source: &Path, bytes: &[u8]) -> Value {
 }
 
 fn same_disk(shell: &Shell) {
-    let stored = store::read_stored(&shell.directory).unwrap();
+    let stored = store::read_committed(&shell.directory).unwrap();
     assert!(
         *shell.state().unwrap() == stored.state,
         "memory differs from disk"
@@ -562,13 +541,13 @@ fn a_failed_keep_leaves_the_store_as_it_was() {
     let temp = temporary();
     let shell = start(temp.path());
     fs::write(temp.path().join("packages"), b"blocked").unwrap();
-    let before = fs::read(temp.path().join("state.json")).unwrap();
+    let before = crate::store_checks::mark(temp.path());
     assert!(
         shell
             .submit(install_input(&shell, &bytes, "1.0.0"), &MissingExecutor)
             .is_err()
     );
-    assert_eq!(fs::read(temp.path().join("state.json")).unwrap(), before);
+    assert!(crate::store_checks::unchanged(temp.path(), &before));
     assert!(shell.state().unwrap().installed_packages.is_empty());
     same_disk(&shell);
 

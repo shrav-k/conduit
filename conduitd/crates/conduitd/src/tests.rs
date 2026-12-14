@@ -13,7 +13,7 @@ mod usage_tests;
 use super::*;
 use conduit_controller::access::Identity;
 use std::fs;
-use std::os::unix::fs::{MetadataExt, PermissionsExt};
+use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -257,6 +257,7 @@ fn commit_measures_one_line_per_commit() {
             "at",
             "input",
             "stateBytes",
+            "writtenBytes",
             "invocations",
             "writes",
             "stepMicros",
@@ -305,7 +306,7 @@ fn commit_measures_one_line_per_commit() {
     }
     assert_eq!(
         lines[2]["stateBytes"],
-        fs::metadata(temp.path().join("state.json")).unwrap().len()
+        crate::store_checks::stored_bytes(temp.path())
     );
     assert_eq!(
         lines[2]["invocations"],
@@ -472,8 +473,7 @@ struct Scripted {
 impl Scripted {
     fn answer(&self, intent: &Value) -> Result<Execution> {
         // Every executor sees the already-fsynced invocation and dispatch record.
-        let stored: Stored =
-            serde_json::from_slice(&fs::read(self.directory.join("state.json")).unwrap()).unwrap();
+        let stored = crate::store_checks::committed(&self.directory);
         assert!(
             stored
                 .state
@@ -519,13 +519,18 @@ impl Executor for Scripted {
 
 /// Establish S1 through setup using the same fixture evidence, then use OS evidence.
 fn established(path: &Path) -> Shell {
-    let shell = open(path);
+    establish(open(path))
+}
+fn establish(shell: Shell) -> Shell {
+    establish_steps(shell, 13)
+}
+fn establish_steps(shell: Shell, count: usize) -> Shell {
     // DL2: only tests that inspect transitions retain the test trace.
     *shell.trace.lock().unwrap() = Some(Vec::new());
     let case = case();
     let steps = case["steps"].as_array().unwrap();
     let mut symbols = BTreeMap::new();
-    for step in &steps[..13] {
+    for step in &steps[..count] {
         let input = fixture_input(&step["input"], &shell, &symbols);
         if let Some(evidence) = step["input"].get("evidence") {
             shell.evidence.lock().unwrap().push_back(evidence.clone());
@@ -794,12 +799,17 @@ fn complete_two_retained_calls(shell: &Shell, path: &Path) -> usize {
         dispatched: AtomicUsize::new(0),
     };
     for key in ["older", "newer"] {
-        shell
+        let reply = shell
             .submit(
                 invoke(shell, "agent-b", "project.file.write.v1", Some(key)),
                 &executor,
             )
             .unwrap();
+        assert_eq!(reply["isError"], false);
+        assert_eq!(
+            reply["_meta"][format!("{}outcome", shell.context.meta_prefix)],
+            "succeeded"
+        );
     }
     assert_eq!(executor.dispatched.load(Ordering::SeqCst), 2);
     let count = retained_output_count(shell);
@@ -827,7 +837,7 @@ fn a_commit_that_expires_many_outputs_writes_the_state_once() {
     assert_eq!(measures["writes"], 1);
     assert_eq!(
         measures["stateBytes"],
-        fs::metadata(temp.path().join("state.json")).unwrap().len()
+        crate::store_checks::stored_bytes(temp.path())
     );
     assert_memory_equals_disk(&shell);
 }
@@ -838,19 +848,17 @@ fn a_commit_that_changes_nothing_leaves_the_state_file_untouched() {
     let shell = established(temp.path());
     let input = json!({"kind":"list-tools","identity":{"kind":"object","id":actor(&shell,"root")}});
     let reply = shell.submit(input.clone(), &MissingExecutor).unwrap();
-    let path = temp.path().join("state.json");
-    let bytes = fs::read(&path).unwrap();
-    let metadata = fs::metadata(&path).unwrap();
+    let mark = crate::store_checks::mark(temp.path());
     let before = state_write_calls(&shell);
     assert_eq!(shell.submit(input, &MissingExecutor).unwrap(), reply);
-    assert_eq!(fs::read(&path).unwrap(), bytes);
-    let after = fs::metadata(&path).unwrap();
-    assert_eq!(after.modified().unwrap(), metadata.modified().unwrap());
-    assert_eq!(after.ino(), metadata.ino());
+    assert!(crate::store_checks::unchanged(temp.path(), &mark));
     assert_eq!(state_write_calls(&shell), before);
     let measures = last_commit_measures(temp.path());
     assert_eq!(measures["writes"], 0);
-    assert_eq!(measures["stateBytes"], after.len());
+    assert_eq!(
+        measures["stateBytes"],
+        crate::store_checks::stored_bytes(temp.path())
+    );
     shell
         .begin(
             invoke(&shell, "agent-b", "project.file.write.v1", None),
@@ -858,7 +866,7 @@ fn a_commit_that_changes_nothing_leaves_the_state_file_untouched() {
         )
         .unwrap();
     assert!(state_write_calls(&shell) > before);
-    assert_ne!(fs::metadata(&path).unwrap().ino(), metadata.ino());
+    assert!(crate::store_checks::changed(temp.path(), &mark));
     assert_memory_equals_disk(&shell);
 }
 
@@ -1496,7 +1504,24 @@ fn identities_verify_revoke_and_never_enter_state_records_or_output() {
             Identity::Unreadable
         ));
     }
-    let state = fs::read_to_string(temp.path().join("state.json")).unwrap();
+    let state = crate::store_checks::committed_document(temp.path()).to_string();
+    let files_on_disk: Vec<_> = crate::store_checks::store_files(temp.path())
+        .into_iter()
+        .map(|file| fs::read(file).unwrap())
+        .collect();
+    let excluded = |value: &str| {
+        let escaped = serde_json::to_string(value).unwrap();
+        for marker in [value, &escaped[1..escaped.len() - 1]] {
+            for bytes in &files_on_disk {
+                assert!(
+                    !bytes
+                        .windows(marker.len())
+                        .any(|part| part == marker.as_bytes()),
+                    "a store file contained synthetic identity material"
+                );
+            }
+        }
+    };
     let output = shell
         .submit(json!({"kind":"export-records"}), &MissingExecutor)
         .unwrap()
@@ -1508,6 +1533,7 @@ fn identities_verify_revoke_and_never_enter_state_records_or_output() {
             0o600
         );
         let secret = fs::read_to_string(path).unwrap();
+        excluded(&secret);
         assert!(!state.contains(&secret));
         assert!(!output.contains(&secret));
         // JSON escaping must not hide a leaked PEM/JWK value.
@@ -1516,9 +1542,11 @@ fn identities_verify_revoke_and_never_enter_state_records_or_output() {
         assert!(!output.contains(&escaped));
     }
     for value in identity.environment.values() {
+        excluded(value);
         assert!(!state.contains(value));
         assert!(!output.contains(value));
     }
+    excluded(claims["jti"].as_str().unwrap());
     assert!(!state.contains(claims["jti"].as_str().unwrap()));
     assert!(!output.contains(claims["jti"].as_str().unwrap()));
     assert_eq!(
@@ -1556,7 +1584,7 @@ fn store_rejects_versions_permissions_and_competing_owners() {
     let shell = open(temp.path());
     assert!(Shell::open(temp.path(), context(), Config::default()).is_err());
     assert_eq!(
-        fs::metadata(temp.path().join("state.json"))
+        fs::metadata(crate::store_checks::store_file(temp.path()))
             .unwrap()
             .permissions()
             .mode()
@@ -1573,9 +1601,12 @@ fn store_rejects_versions_permissions_and_competing_owners() {
     assert!(Shell::open(temp.path(), context(), Config::default()).is_err());
     assert!(!temp.path().join("missing-target").exists());
     fs::remove_file(temp.path().join("writer.lock")).unwrap();
-    store::atomic_write(temp.path(), "state.json", br#"{"version":999}"#).unwrap();
+    // File only: a file store's bytes from before the marker, which SQLite never held.
+    let old = temporary();
+    let file = crate::store_checks::FILE_STORE;
+    store::atomic_write(old.path(), file, br#"{"version":999}"#).unwrap();
     assert!(
-        Shell::open(temp.path(), context(), Config::default())
+        Shell::open(old.path(), context(), Config::default())
             .err()
             .unwrap()
             .contains("version")
@@ -1587,12 +1618,7 @@ fn store_rejects_versions_permissions_and_competing_owners() {
 #[test]
 fn store_roundtrips_document_depth_plus_state_wrappers() {
     let temp = temporary();
-    let store = Store::open(
-        temp.path(),
-        crate::store::backend::Backend::File,
-        crate::store::backend::Marker::default(),
-    )
-    .unwrap();
+    let store = crate::store_checks::open_store(temp.path()).unwrap();
     let mut stored = Stored::default();
     let mut value = json!("deep document value");
     for _ in 0..140 {
@@ -1647,7 +1673,7 @@ fn failed_evidence_retry_keeps_committed_state() {
             &Deferred,
         )
         .unwrap();
-    let before = fs::read(temp.path().join("state.json")).unwrap();
+    let before = crate::store_checks::mark(temp.path());
     shell
         .evidence
         .lock()
@@ -1663,7 +1689,7 @@ fn failed_evidence_retry_keeps_committed_state() {
         .err()
         .unwrap();
     assert!(error.contains("exhausted"));
-    assert_eq!(before, fs::read(temp.path().join("state.json")).unwrap());
+    assert!(crate::store_checks::unchanged(temp.path(), &before));
     assert!(pending.try_reply().unwrap().is_none());
     shell
         .complete(
@@ -1682,8 +1708,7 @@ struct CrashExecutor {
 }
 impl Executor for CrashExecutor {
     fn dispatch(&self, intent: &Value) -> Result<Execution> {
-        let stored: Stored =
-            serde_json::from_slice(&fs::read(self.directory.join("state.json")).unwrap()).unwrap();
+        let stored = crate::store_checks::committed(&self.directory);
         assert!(
             stored
                 .state
@@ -1775,7 +1800,10 @@ fn a_killed_controller_mid_write_leaves_no_orphan_after_open() {
             })
             .count()
     };
-    assert_eq!(orphans(temp.path()), 1);
+    // The file store's write leaves its temporary file; SQLite's open transaction leaves none.
+    let file = crate::store_checks::store_file(temp.path());
+    let file_store = file.ends_with(crate::store_checks::FILE_STORE);
+    assert_eq!(orphans(temp.path()), usize::from(file_store));
     child.kill().unwrap();
     child.wait().unwrap();
     for name in ["client-tokens", "run-groups"] {
@@ -2081,17 +2109,20 @@ fn assert_memory_equals_disk(shell: &Shell) {
     let writer = shell.writer.lock().unwrap();
     let disk = writer.store.read().unwrap();
     let memory = writer.store.take().unwrap();
-    assert!(*snapshot == disk.state, "reader differs from state.json");
+    assert!(
+        *snapshot == disk.state,
+        "reader differs from the last commit"
+    );
     assert!(
         *memory.state == disk.state,
-        "writer differs from state.json"
+        "writer differs from the last commit"
     );
     assert_eq!(memory.output_times, disk.output_times);
-    // DL2: reference serialization must retain version 1's exact field order and bytes.
+    // DL2: the committed document is the bytes a fresh encode of memory gives.
     assert!(
-        serde_json::to_vec(&disk).unwrap()
-            == store::private_read(&writer.store.directory.join("state.json")).unwrap(),
-        "version-1 serialization differs from state.json"
+        writer.store.encode(&memory.state).unwrap()
+            == crate::store::checks::last_commit(&writer.store.directory).0,
+        "a fresh encode differs from the committed document"
     );
     writer.store.remember(memory);
 }
@@ -2110,7 +2141,7 @@ fn memory_equals_disk_after_fault(fault: store::WriteFault) {
     let input = json!({"kind":"complete","invocation":pending.invocation.as_ref().unwrap(),"attempt":1,
         "completion":{"kind":"result","result":{"content":[{"type":"text","text":"retained fault-test output"}]}}});
     let held = shell.state().unwrap();
-    let before = store::private_read(&shell.directory.join("state.json")).unwrap();
+    let before = crate::store_checks::mark(&shell.directory);
     assert!(Arc::ptr_eq(&held, &shell.state().unwrap()));
     *shell.writer.lock().unwrap().store.fault.borrow_mut() = Some(fault);
     let error = match shell.commit(input.clone()) {
@@ -2118,9 +2149,8 @@ fn memory_equals_disk_after_fault(fault: store::WriteFault) {
         Ok(_) => panic!("fault did not fail the commit"),
     };
     assert!(error.contains("injected state write failure"));
-    let after = store::private_read(&shell.directory.join("state.json")).unwrap();
     assert_eq!(
-        before == after,
+        crate::store_checks::unchanged(&shell.directory, &before),
         fault != store::WriteFault::DirectorySync,
         "only the directory-fsync fault must leave the renamed commit on disk"
     );
@@ -2763,12 +2793,7 @@ fn a_secret_dispatch_read_back_after_rename_ends_unavailable_under_sec_016() {
 fn sweep_keeps_outside_entries_when_the_store_ancestor_is_replaced() {
     let parent = temporary();
     let directory = parent.path().join("store");
-    let store = store::Store::open(
-        &directory,
-        crate::store::backend::Backend::File,
-        crate::store::backend::Marker::default(),
-    )
-    .unwrap();
+    let store = crate::store_checks::open_store(&directory).unwrap();
     let name = uuid::Uuid::new_v4().to_string();
     let own = directory.join("work").join(&name);
     fs::create_dir_all(&own).unwrap();
@@ -2791,12 +2816,7 @@ fn sweep_keeps_outside_entries_when_the_store_ancestor_is_replaced() {
 fn cleanup_keeps_outside_files_when_a_parent_changes_after_its_check() {
     let parent = temporary();
     let directory = parent.path().join("store");
-    let store = store::Store::open(
-        &directory,
-        crate::store::backend::Backend::File,
-        crate::store::backend::Marker::default(),
-    )
-    .unwrap();
+    let store = crate::store_checks::open_store(&directory).unwrap();
     let name = uuid::Uuid::new_v4().to_string();
     let work = directory.join("work");
     fs::create_dir_all(work.join(&name)).unwrap();
@@ -2820,12 +2840,7 @@ fn cleanup_keeps_outside_files_when_a_parent_changes_after_its_check() {
 #[test]
 fn cleanup_keeps_a_replacement_empty_directory_after_its_check() {
     let parent = temporary();
-    let store = store::Store::open(
-        &parent.path().join("store"),
-        crate::store::backend::Backend::File,
-        crate::store::backend::Marker::default(),
-    )
-    .unwrap();
+    let store = crate::store_checks::open_store(&parent.path().join("store")).unwrap();
     let name = uuid::Uuid::new_v4().to_string();
     let work = store.directory.join("work");
     let own = work.join(&name);
@@ -2843,4 +2858,630 @@ fn cleanup_keeps_a_replacement_empty_directory_after_its_check() {
     });
     assert!(result.is_err());
     assert!(own.is_dir(), "cleanup unlinked the replacement directory");
+}
+
+#[test]
+fn the_selector_picks_the_test_store() {
+    use crate::store::checks::selector;
+    assert_eq!(selector(None).unwrap(), crate::StoreKind::Sqlite);
+    assert_eq!(
+        selector(Some("file".as_ref())).unwrap(),
+        crate::StoreKind::File
+    );
+    assert_eq!(
+        selector(Some("sqlite".as_ref())).unwrap(),
+        crate::StoreKind::Sqlite
+    );
+    let error = selector(Some("disk".as_ref())).unwrap_err();
+    assert!(error.contains("\"disk\"") && error.contains("file or sqlite"));
+    let temp = temporary();
+    drop(open(temp.path()));
+    let name = match crate::store_checks::kind() {
+        crate::StoreKind::File => crate::store_checks::FILE_STORE,
+        crate::StoreKind::Sqlite => crate::store_checks::SQLITE_STORE,
+    };
+    assert_eq!(
+        crate::store_checks::store_file(temp.path()),
+        temp.path().join(name)
+    );
+}
+
+#[test]
+fn sqlite_measures_match_the_file_store_and_write_little() {
+    use crate::store::backend::{Backend, Marker};
+    let temps = [temporary(), temporary()];
+    let stores = [Backend::File, Backend::Sqlite]
+        .iter()
+        .zip(&temps)
+        .map(|(backend, temp)| Store::open(temp.path(), *backend, Marker::of(*backend)).unwrap())
+        .collect::<Vec<_>>();
+    let mut state = State::default();
+    let times = BTreeMap::from([("invocation".into(), "2026-12-13T00:00:00Z".into())]);
+    let record = |n: usize| json!({"type":"measure-test","data":{"n":n,"text":"r".repeat(200)}});
+    for count in [1000, 1001] {
+        while state.records.len() < count {
+            state.records.push(record(state.records.len()));
+        }
+        let written = stores
+            .iter()
+            .map(|store| store.write_state(&state, &times).unwrap())
+            .collect::<Vec<_>>();
+        assert_eq!(written[0].state_bytes, written[1].state_bytes);
+        assert_eq!(
+            written[0].state_bytes as u64,
+            crate::store_checks::stored_bytes(temps[1].path())
+        );
+        assert_eq!(written[0].written_bytes, {
+            let path = temps[0].path().join(crate::store_checks::FILE_STORE);
+            fs::metadata(path).unwrap().len() as usize
+        });
+        if count == 1001 {
+            // One more record writes its row and the counter, not the document.
+            assert!(
+                written[1].written_bytes * 10 < written[1].state_bytes,
+                "{} of {}",
+                written[1].written_bytes,
+                written[1].state_bytes
+            );
+        }
+    }
+}
+
+#[test]
+fn a_commit_whose_outcome_is_unknown_stops_the_controller() {
+    let temp = temporary();
+    let sqlite = Config {
+        store: Some(crate::StoreKind::Sqlite),
+        ..Config::default()
+    };
+    let shell = establish(Shell::open(temp.path(), context(), sqlite.clone()).unwrap());
+    let before = crate::store_checks::committed_document(temp.path());
+    let mark = crate::store_checks::mark(temp.path());
+    *shell.writer.lock().unwrap().store.fault.borrow_mut() = Some(store::WriteFault::AtCommit);
+    let input = invoke(&shell, "agent-b", "project.file.write.v1", Some("unknown"));
+    let error = shell.submit(input.clone(), &Deferred).err().unwrap();
+    assert!(
+        error.starts_with("store commit outcome unknown: SQLite reported an error from COMMIT (")
+            && error.contains("(D-04, D-36); this controller takes no further input and stops")
+            && error.contains("SQLite's recovery settles what landed"),
+        "{error}"
+    );
+    assert!(shell.outcome_unknown.is_cancelled());
+    // No reply, no record fault and no further commit: every later input is refused.
+    assert_eq!(shell.submit(input, &Deferred).err().unwrap(), error);
+    assert_eq!(shell.state().err().unwrap(), error);
+    assert!(crate::store_checks::unchanged(temp.path(), &mark));
+    drop(shell);
+    // The next open settles the store; the at-COMMIT fault rolled the commit back.
+    let shell = Shell::open(temp.path(), context(), sqlite).unwrap();
+    let state = shell.state().unwrap();
+    let count = |value: &Value| value.as_array().map_or(0, Vec::len);
+    assert_eq!(state.invocations.len(), count(&before["invocations"]));
+
+    // A terminal refusal reaches every outstanding attempt, including unrelated tickets.
+    let pending = ["first", "second"].map(|key| {
+        let ticket = shell
+            .begin(
+                invoke(&shell, "agent-b", "project.file.write.v1", Some(key)),
+                &Deferred,
+            )
+            .unwrap();
+        assert!(ticket.try_reply().unwrap().is_none());
+        ticket
+    });
+    fail_writes(&shell, store::WriteFault::AtCommit, 1);
+    let error = shell
+        .complete(
+            pending[0].invocation().unwrap(),
+            1,
+            json!({"kind":"result","result":{"content":[]}}),
+            &MissingExecutor,
+        )
+        .err()
+        .unwrap();
+    assert!(error.starts_with("store commit outcome unknown"));
+    for ticket in pending {
+        assert_eq!(ticket.try_reply().unwrap_err(), error);
+        assert_eq!(ticket.wait().unwrap_err(), error);
+    }
+}
+
+// A deferred setup report arrives from the runner after the caller has started waiting.
+fn unknown_deferred_setup(registration: bool, defer_run: bool) {
+    use std::sync::mpsc;
+    let config = Config {
+        store: Some(crate::StoreKind::Sqlite),
+        ..Config::default()
+    };
+    struct Setup {
+        started: mpsc::Sender<String>,
+        defer_run: bool,
+    }
+    impl Executor for Setup {
+        fn builtin_runner(&self, intent: &Value, _: Option<&RunIdentity>) -> Result<Execution> {
+            let operation = intent["operation"].as_str().unwrap();
+            if self.defer_run && operation.ends_with("#inspect-run.v1") {
+                return Ok(Execution::SetupReport(
+                    json!({"kind":"inspect-run","state":"stopped"}),
+                ));
+            }
+            if operation.ends_with(if self.defer_run {
+                "#run.v1"
+            } else {
+                "#inspect-run.v1"
+            }) {
+                self.started
+                    .send(intent["invocation"].as_str().unwrap().to_owned())
+                    .unwrap();
+                return Ok(Execution::Deferred);
+            }
+            Ok(Execution::Missing)
+        }
+    }
+    let temp = temporary();
+    // The S1 fixture has registered the project and opened root-workspace at step four.
+    let shell = Arc::new(establish_steps(
+        Shell::open(temp.path(), context(), config).unwrap(),
+        4,
+    ));
+    let (started, waiting) = mpsc::channel();
+    let (done, finish) = mpsc::channel();
+    let setup = shell.clone();
+    let worker = std::thread::spawn(move || {
+        let state = setup.state().unwrap();
+        let shutdown = tokio_util::sync::CancellationToken::new();
+        let result = daemon::set_up_objects(
+            &setup,
+            &Setup { started, defer_run },
+            registration.then_some(state.objects.as_slice()),
+            (!registration).then_some(&shutdown),
+        );
+        done.send(result).unwrap();
+    });
+    let id = waiting
+        .recv_timeout(Duration::from_secs(15))
+        .expect("setup never deferred");
+    fail_writes(&shell, store::WriteFault::AtCommit, 1);
+    let report = if defer_run {
+        json!({"kind":"run","outcome":"failed"})
+    } else {
+        json!({"kind":"inspect-run","state":"stopped"})
+    };
+    let error = shell
+        .setup_report(&id, report, &MissingExecutor)
+        .err()
+        .unwrap();
+    assert!(error.starts_with("store commit outcome unknown"), "{error}");
+    assert_eq!(shell.state().unwrap_err(), error);
+    let result = finish
+        .recv_timeout(Duration::from_secs(2))
+        .expect("setup still waiting after unknown COMMIT");
+    assert_eq!(result.unwrap_err(), error);
+    worker.join().unwrap();
+}
+
+#[test]
+fn unknown_deferred_setup_stops_startup() {
+    unknown_deferred_setup(false, false);
+    unknown_deferred_setup(false, true);
+}
+
+#[test]
+fn unknown_deferred_setup_stops_registration() {
+    unknown_deferred_setup(true, true);
+}
+
+#[test]
+#[should_panic(expected = "store-checks: the commit read back")]
+fn unchanged_commit_detects_wrong_output_times() {
+    let temp = temporary();
+    let config = Config {
+        store: Some(crate::StoreKind::File),
+        ..Config::default()
+    };
+    let shell = Shell::open(temp.path(), context(), config).unwrap();
+    let path = temp.path().join(crate::store_checks::FILE_STORE);
+    let mut wrapper: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    assert_eq!(wrapper["output_times"], json!({}));
+    wrapper["output_times"] = json!({"test-id":"2026-01-01T00:00:00Z"});
+    fs::write(&path, serde_json::to_vec(&wrapper).unwrap()).unwrap();
+    shell
+        .submit(json!({"kind":"recover"}), &MissingExecutor)
+        .unwrap();
+    assert_eq!(last_commit_measures(temp.path())["writtenBytes"], 0);
+}
+
+// V-11s-b: the parity group. Each scenario runs on both stores at once, with the same inputs
+// and evidence, comparing documents, output_times and measures after every step; `writes` is
+// not compared on the retry and reopen paths, where only the file store rewrites (SB 5.1).
+mod parity {
+    use super::*;
+
+    type Seen = Vec<(Value, BTreeMap<String, String>)>;
+
+    struct Pair {
+        temps: [tempfile::TempDir; 2],
+        shells: Vec<Shell>,
+        seen: Seen,
+        measures: usize,
+    }
+
+    const TWO_CALLS: &[&str] = &["invoke", "complete", "invoke", "complete"];
+
+    fn parity_pair() -> Pair {
+        let temps = [temporary(), temporary()];
+        let config = |kind| Config {
+            store: Some(kind),
+            ..Config::default()
+        };
+        let mut file =
+            Shell::open(temps[0].path(), context(), config(crate::StoreKind::File)).unwrap();
+        // Both stores keep one trust domain, so their documents can be compared byte for byte.
+        fs::copy(
+            temps[0].path().join("authority.json"),
+            temps[1].path().join("authority.json"),
+        )
+        .unwrap();
+        let mut sqlite =
+            Shell::open(temps[1].path(), context(), config(crate::StoreKind::Sqlite)).unwrap();
+        file.output_time = Some(Utc::now());
+        sqlite.output_time = file.output_time;
+        let mut pair = Pair {
+            temps,
+            shells: vec![establish(file), establish(sqlite)],
+            seen: Vec::new(),
+            measures: 0,
+        };
+        let fixture = case();
+        let mut expected = vec!["recover"];
+        expected.extend(
+            fixture["steps"].as_array().unwrap()[..13]
+                .iter()
+                .map(|step| step["input"]["kind"].as_str().unwrap()),
+        );
+        pair.compare(&expected, true);
+        pair
+    }
+
+    impl Pair {
+        fn step(
+            &mut self,
+            expected: &[&str],
+            writes: bool,
+            mut action: impl FnMut(&mut Shell, &Path),
+        ) {
+            let now = Utc::now();
+            let time = now.to_rfc3339_opts(SecondsFormat::Millis, true);
+            let evidence = (0..4)
+                .map(|_| evidence("invoke", &time, 256).unwrap())
+                .collect::<Vec<_>>();
+            for (shell, temp) in self.shells.iter_mut().zip(&self.temps) {
+                shell.output_time = Some(now);
+                shell
+                    .evidence
+                    .lock()
+                    .unwrap()
+                    .extend(evidence.iter().cloned());
+                action(shell, temp.path());
+            }
+            self.compare(expected, writes);
+        }
+        fn reopen(&mut self) {
+            self.shells.clear();
+            for temp in &self.temps {
+                self.shells.push(open(temp.path()));
+            }
+            self.compare(&["recover"], false);
+        }
+        fn compare(&mut self, expected: &[&str], writes: bool) {
+            let read = |path: &Path| {
+                let (bytes, times) = crate::store::checks::last_commit(path);
+                let lines = fs::read_to_string(path.join("commit-measures.jsonl")).unwrap();
+                assert_eq!(lines.lines().count(), self.measures + expected.len());
+                let measures: Vec<Value> = lines
+                    .lines()
+                    .skip(self.measures)
+                    .map(|line| serde_json::from_str(line).unwrap())
+                    .collect();
+                (bytes, times, measures)
+            };
+            let (file, sqlite) = (read(self.temps[0].path()), read(self.temps[1].path()));
+            assert!(file.0 == sqlite.0, "the stores' documents differ");
+            assert_eq!(file.1, sqlite.1, "output_times differ");
+            for ((a, b), kind) in file.2.iter().zip(&sqlite.2).zip(expected) {
+                assert_eq!(a["stateBytes"], b["stateBytes"]);
+                if writes {
+                    assert_eq!(a["writes"], b["writes"], "{kind}");
+                }
+                for measure in [a, b] {
+                    assert_eq!(measure["input"], *kind);
+                    assert_eq!(measure["writes"] == 0, measure["writtenBytes"] == 0);
+                }
+            }
+            self.measures += expected.len();
+            self.seen
+                .push((serde_json::from_slice(&file.0).unwrap(), file.1));
+        }
+    }
+
+    fn list_tools(shell: &mut Shell, _: &Path) {
+        let root = actor(shell, "root");
+        let input = json!({"kind":"list-tools","identity":{"kind":"object","id":root}});
+        let reply = shell.submit(input, &MissingExecutor).unwrap();
+        assert!(reply["tools"].is_array());
+    }
+
+    fn established_pair() -> Seen {
+        parity_pair().seen
+    }
+
+    fn retained_calls() -> Seen {
+        let mut pair = parity_pair();
+        pair.step(TWO_CALLS, true, |shell, path| {
+            complete_two_retained_calls(shell, path);
+        });
+        pair.seen
+    }
+
+    fn expiry() -> Seen {
+        let mut pair = parity_pair();
+        pair.step(TWO_CALLS, true, |shell, path| {
+            complete_two_retained_calls(shell, path);
+            shell.config.max_output_age = Duration::ZERO;
+        });
+        pair.step(&["list-tools"], true, list_tools);
+        pair.seen
+    }
+
+    fn write_fault_and_retry() -> Seen {
+        let mut pair = parity_pair();
+        pair.step(TWO_CALLS, true, |shell, path| {
+            complete_two_retained_calls(shell, path);
+            shell.config.max_output_age = Duration::ZERO;
+        });
+        pair.step(&[], false, |shell, _| {
+            fail_writes(shell, store::WriteFault::Write, 1);
+            let root = actor(shell, "root");
+            let input = json!({"kind":"list-tools","identity":{"kind":"object","id":root}});
+            let error = shell.commit(input).err().unwrap();
+            assert!(
+                error.contains("injected state write failure: Write"),
+                "{error}"
+            );
+        });
+        pair.step(&["list-tools"], false, list_tools);
+        pair.seen
+    }
+
+    fn directory_sync_fault() -> Seen {
+        let mut pair = parity_pair();
+        pair.step(&["invoke"], false, |shell, _| {
+            fail_writes(shell, store::WriteFault::DirectorySync, 1);
+            let input = invoke(shell, "agent-b", "project.file.write.v1", Some("landed"));
+            let reply = shell.submit(input, &MissingExecutor).unwrap();
+            assert_record_fault_reply(shell, &reply, "reason", "unavailable");
+        });
+        pair.step(&["list-tools"], false, list_tools);
+        pair.seen
+    }
+
+    fn deferred_and_completed() -> Seen {
+        let mut pair = parity_pair();
+        pair.step(&["invoke", "complete"], true, |shell, _| {
+            let input = invoke(shell, "agent-b", "project.file.write.v1", Some("deferred"));
+            let ticket = shell.begin(input, &Deferred).unwrap();
+            assert!(ticket.try_reply().unwrap().is_none());
+            let id = ticket.invocation().unwrap().to_owned();
+            let result =
+                json!({"kind":"result","result":{"content":[{"type":"text","text":"ok"}]}});
+            shell.complete(&id, 1, result, &MissingExecutor).unwrap();
+            assert_eq!(ticket.try_reply().unwrap().unwrap()["isError"], false);
+        });
+        pair.seen
+    }
+
+    fn reopen_and_stop() -> Seen {
+        let mut pair = parity_pair();
+        pair.step(TWO_CALLS, true, |shell, path| {
+            complete_two_retained_calls(shell, path);
+        });
+        pair.reopen();
+        pair.step(&["stop"], true, |shell, _| {
+            let reply = shell
+                .submit(json!({"kind":"stop","means":"token"}), &MissingExecutor)
+                .unwrap();
+            assert_eq!(reply["stopping"], true);
+        });
+        pair.step(&["recover"], false, |shell, _| {
+            let reply = shell
+                .submit(json!({"kind":"recover"}), &MissingExecutor)
+                .unwrap();
+            assert_eq!(reply["restored"], true);
+        });
+        pair.seen
+    }
+
+    // The store alone, on both kinds: every State member non-empty, then each array grown,
+    // moved and cut, each map grown and cut, and a reopen.
+    fn every_member() -> Seen {
+        use crate::store::backend::{Backend, Marker};
+        let temps = [temporary(), temporary()];
+        let kinds = [Backend::File, Backend::Sqlite];
+        let open = |i: usize| Store::open(temps[i].path(), kinds[i], Marker::of(kinds[i])).unwrap();
+        let mut stores = vec![open(0), open(1)];
+        let snapshot =
+            serde_json::to_value(&fixtures::snapshots(&repository()).unwrap()[0]).unwrap();
+        let mut installed = snapshot.clone();
+        installed["source"] = json!("installed-archive");
+        let at = "2026-12-13T00:00:00.000Z";
+        let mut document = json!({
+            "stop":"asked","started":true,
+            "objects":[{"id":"o-1","kind":"Agent"},{"id":"o-2","kind":"Resource"}],
+            "records":[{"type":"r","n":1},{"type":"r","n":2}],"allocated_ids":["a-1","a-2"],
+            "tombstones":{"t-1":{"kind":"Agent"}},"pending_actions":{"p-1":{"kind":"answer"}},
+            "sign_in_holds":{"h-1":{"login":"l-1"}},
+            "limit_observations":{"o-1":{"newest":{"observedAt":at},"windows":{}}},
+            "guard_reports":{"l-1":{"report":{"allow":true},"invocation":"i-1","keptAt":at,"ended":null}},
+            "guard_asks":{"l-1":{"invocation":"i-1","started_at":at,"waiters":[]}},
+            "guard_no_reports":{"l-2":{"invocation":"i-2","cause":"timeout","ended_at":at}},
+            "bound_targets":{"b-1":{"kind":"Agent"}},"record_gaps":[{"from":1,"to":2}],
+            "invocations":[{"id":"i-1","state":"in-progress"},{"id":"i-2","state":"succeeded"}],
+            "installed_packages":[{"package":installed,"files":{}}],
+            "preinstalled_snapshots":[snapshot]
+        });
+        let mut times = BTreeMap::from([("i-2".into(), at.into())]);
+        let mut seen = Seen::new();
+        for round in 0..4 {
+            match round {
+                1 => {
+                    for member in ["objects", "records", "record_gaps", "invocations"] {
+                        let first = document[member][0].clone();
+                        document[member]
+                            .as_array_mut()
+                            .unwrap()
+                            .push(json!({"copy":first}));
+                    }
+                    document["tombstones"]["t-2"] = json!({"kind":"Pool"});
+                    times.insert("i-3".into(), at.into());
+                }
+                2 => {
+                    for member in ["objects", "records", "invocations"] {
+                        document[member].as_array_mut().unwrap().rotate_left(1);
+                    }
+                    document["pending_actions"]["p-1"]["kind"] = json!("dismiss");
+                    times.remove("i-2");
+                }
+                3 => {
+                    for member in ["record_gaps", "tombstones"] {
+                        document.as_object_mut().unwrap().remove(member);
+                    }
+                    document["records"] = json!([]);
+                    document["started"] = json!(false);
+                }
+                _ => {}
+            }
+            let state: State = serde_json::from_value(document.clone()).unwrap();
+            let written = stores
+                .iter()
+                .map(|store| store.write_state(&state, &times).unwrap())
+                .collect::<Vec<_>>();
+            assert_eq!(written[0].state_bytes, written[1].state_bytes);
+            let read = temps
+                .iter()
+                .map(|temp| crate::store_checks::committed_document(temp.path()))
+                .collect::<Vec<_>>();
+            assert!(
+                read[0] == read[1],
+                "round {round}: the stores' documents differ"
+            );
+            for store in &stores {
+                let stored = store.read().unwrap();
+                assert!(stored.state == state && stored.output_times == times);
+            }
+            seen.push((read[0].clone(), times.clone()));
+            if round == 2 {
+                stores.clear();
+                stores.extend([open(0), open(1)]);
+            }
+        }
+        seen
+    }
+
+    #[test]
+    fn parity_established() {
+        established_pair();
+    }
+    #[test]
+    fn parity_retained_calls() {
+        retained_calls();
+    }
+    #[test]
+    fn parity_expiry() {
+        expiry();
+    }
+    #[test]
+    fn parity_write_fault_and_retry() {
+        write_fault_and_retry();
+    }
+    #[test]
+    fn parity_directory_sync_fault() {
+        directory_sync_fault();
+    }
+    #[test]
+    fn parity_deferred_and_completed() {
+        deferred_and_completed();
+    }
+    #[test]
+    fn parity_reopen_and_stop() {
+        reopen_and_stop();
+    }
+    #[test]
+    fn parity_every_member() {
+        every_member();
+    }
+
+    /// Every member of State, by its serialized name, from its derived Deserialize.
+    fn state_members() -> &'static [&'static str] {
+        use serde::de::{self, Deserializer, Visitor};
+        struct Probe<'a>(&'a mut &'static [&'static str]);
+        impl<'de> Deserializer<'de> for Probe<'_> {
+            type Error = de::value::Error;
+            fn deserialize_any<V: Visitor<'de>>(
+                self,
+                _: V,
+            ) -> std::result::Result<V::Value, Self::Error> {
+                Err(de::Error::custom("not a struct"))
+            }
+            fn deserialize_struct<V: Visitor<'de>>(
+                self,
+                _: &'static str,
+                fields: &'static [&'static str],
+                _: V,
+            ) -> std::result::Result<V::Value, Self::Error> {
+                *self.0 = fields;
+                Err(de::Error::custom("probed"))
+            }
+            serde::forward_to_deserialize_any! {
+                bool i8 i16 i32 i64 i128 u8 u16 u32 u64 u128 f32 f64 char str string bytes
+                byte_buf option unit unit_struct newtype_struct seq tuple tuple_struct map enum
+                identifier ignored_any
+            }
+        }
+        let mut fields: &'static [&'static str] = &[];
+        let _ = <State as serde::Deserialize>::deserialize(Probe(&mut fields));
+        fields
+    }
+
+    #[test]
+    fn the_parity_group_covers_every_state_field() {
+        let scenarios: [fn() -> Seen; 8] = [
+            established_pair,
+            retained_calls,
+            expiry,
+            write_fault_and_retry,
+            directory_sync_fault,
+            deferred_and_completed,
+            reopen_and_stop,
+            every_member,
+        ];
+        let seen: Seen = scenarios.iter().flat_map(|scenario| scenario()).collect();
+        let filled = |value: &Value| match value {
+            Value::Null => false,
+            Value::Bool(value) => *value,
+            Value::Array(items) => !items.is_empty(),
+            Value::Object(members) => !members.is_empty(),
+            Value::String(text) => !text.is_empty(),
+            Value::Number(_) => true,
+        };
+        let members = state_members();
+        assert!(members.len() >= 17, "{members:?}");
+        for member in members {
+            assert!(
+                seen.iter()
+                    .any(|(document, _)| document.get(*member).is_some_and(filled)),
+                "no parity scenario fills State member {member}"
+            );
+        }
+        assert!(seen.iter().any(|(_, times)| !times.is_empty()));
+    }
 }

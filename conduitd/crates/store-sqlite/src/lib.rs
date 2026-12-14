@@ -41,6 +41,25 @@ fn failed(step: &str, error: impl fmt::Display) -> Error {
     Error::new(format!("{step}: {error}"))
 }
 
+// A WAL or shared-memory access error can first surface while reading a setting or table.
+// Classify it by the SQLite code before the underlying error is converted to text.
+fn read_failed(step: &str, error: rusqlite::Error) -> Error {
+    use rusqlite::ErrorCode::*;
+    match error.sqlite_error_code() {
+        Some(
+            PermissionDenied
+            | ReadOnly
+            | CannotOpen
+            | AuthorizationForStatementDenied
+            | SystemIoFailure
+            | DatabaseBusy
+            | DatabaseLocked
+            | FileLockingProtocolFailed,
+        ) => failed(&format!("store access rule: {step}"), error),
+        _ => failed(step, error),
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Outcome {
     NotLanded,
@@ -121,6 +140,8 @@ impl Stats {
 #[derive(Default)]
 struct Hooks {
     rows: u64,
+    #[cfg(test)]
+    pause_before_vacuum: Option<PathBuf>,
     frames: Option<std::sync::Arc<std::sync::atomic::AtomicUsize>>,
 }
 
@@ -193,6 +214,12 @@ impl Store {
         self.ready()?;
         if self.connection.is_none() && check_file(&self.dir.join("state.db"))? {
             let mut conn = writer(&self.dir.join("state.db"), false)?;
+            open_checkpoint(&conn)?;
+            if erasure_owed(&conn)? {
+                vacuum_and_checkpoint(&conn).map_err(|e| Error::new(format!(
+                    "erasure rule: the writer did not open because an earlier erasing commit could not finish: {}", e.message
+                )))?;
+            }
             self.baseline = Some(snapshot(&mut conn)?.0);
             #[cfg(any(test, feature = "test-hooks"))]
             install_frames(&mut conn, &self.hooks)?;
@@ -244,7 +271,17 @@ impl Store {
         document: &[u8],
         output_times: &StringMap,
     ) -> std::result::Result<Written, CommitError> {
-        self.commit_inner(document, output_times, &mut None)
+        self.commit_inner(document, output_times, &mut None, false)
+    }
+
+    /// Commit, then erase: `VACUUM` and a TRUNCATE checkpoint, so no store file keeps a value
+    /// that this or an earlier commit removed or overwrote. It erases even when nothing changed.
+    pub fn erasing_commit(
+        &mut self,
+        document: &[u8],
+        output_times: &StringMap,
+    ) -> std::result::Result<Written, CommitError> {
+        self.commit_inner(document, output_times, &mut None, true)
     }
 
     fn commit_inner(
@@ -252,8 +289,9 @@ impl Store {
         document: &[u8],
         strings: &StringMap,
         fault: &mut Option<Fault>,
+        erase: bool,
     ) -> std::result::Result<Written, CommitError> {
-        let result = self.write(document, strings, fault);
+        let result = self.write(document, strings, fault, erase);
         if let Err(error) = &result {
             self.baseline = None;
             #[cfg(any(test, feature = "test-hooks"))]
@@ -272,6 +310,7 @@ impl Store {
         document: &[u8],
         strings: &StringMap,
         fault: &mut Option<Fault>,
+        erase: bool,
     ) -> std::result::Result<Written, CommitError> {
         self.ready()
             .map_err(|e| CommitError::new(Outcome::CannotTell, e))?;
@@ -295,14 +334,25 @@ impl Store {
             strings: strings.clone(),
         };
         if self.connection.is_none() {
-            return self.create(next, fault);
+            // Reopening the published database finishes a creating erasing commit too.
+            return self.create(next, fault, erase);
         }
         let actions = changes(self.baseline.as_ref().unwrap(), &next, self.rewrite);
         if actions.is_empty() {
+            if erase {
+                self.erase()?;
+            }
             return Ok(Written { written_bytes: 0 });
         }
         let conn = self.connection.as_mut().unwrap();
-        let (stats, after) = transact(conn, &actions, None, fault)?;
+        let (stats, after) = transact(conn, &actions, None, fault, erase)?;
+        if erase {
+            // The erasing commit's own TRUNCATE checkpoint, after VACUUM, is its per-commit one.
+            self.erase()?;
+        } else {
+            // Every commit that writes raises the counter, so it overwrites at least that row.
+            erasure_checkpoint(conn)?;
+        }
         #[cfg(any(test, feature = "test-hooks"))]
         {
             self.hooks.rows = stats.rows;
@@ -324,6 +374,7 @@ impl Store {
         &mut self,
         next: Baseline,
         fault: &mut Option<Fault>,
+        erase: bool,
     ) -> std::result::Result<Written, CommitError> {
         let path = self.dir.join(".state.db.new");
         let mut published = false;
@@ -343,8 +394,14 @@ impl Store {
                 strings: StringMap::new(),
             };
             let actions = changes(&empty, &next, true);
-            let (stats, after) = transact(&mut conn, &actions, Some(&self.creating_marker), fault)
-                .map_err(|e| Error::new(e.message))?;
+            let (stats, after) = transact(
+                &mut conn,
+                &actions,
+                Some(&self.creating_marker),
+                fault,
+                erase,
+            )
+            .map_err(|e| Error::new(e.message))?;
             creation_checkpoint(&conn, fault)?;
             conn.close()
                 .map_err(|(_, e)| failed("creation rule: closing .state.db.new failed", e))?;
@@ -416,6 +473,30 @@ impl Store {
         }
     }
 
+    /// The erasing commit's VACUUM and checkpoint, on an existing store's open connection. The
+    /// WAL measurement keeps the commit's own frames, not VACUUM's.
+    fn erase(&mut self) -> std::result::Result<(), CommitError> {
+        #[cfg(test)]
+        if let Some(path) = &self.hooks.pause_before_vacuum {
+            fs::write(path, b"committed").unwrap();
+            loop {
+                std::thread::park();
+            }
+        }
+        #[cfg(any(test, feature = "test-hooks"))]
+        let frames = self
+            .hooks
+            .frames
+            .as_ref()
+            .map(|n| n.load(std::sync::atomic::Ordering::Relaxed));
+        let result = vacuum_and_checkpoint(self.connection.as_ref().unwrap());
+        #[cfg(any(test, feature = "test-hooks"))]
+        if let (Some(n), Some(frames)) = (&self.hooks.frames, frames) {
+            n.store(frames, std::sync::atomic::Ordering::Relaxed);
+        }
+        result
+    }
+
     #[cfg(any(test, feature = "test-hooks"))]
     pub fn commit_with_fault(
         &mut self,
@@ -423,7 +504,18 @@ impl Store {
         output_times: &StringMap,
         fault: &mut Option<Fault>,
     ) -> std::result::Result<Written, CommitError> {
-        self.commit_inner(document, output_times, fault)
+        self.commit_inner(document, output_times, fault, false)
+    }
+
+    /// `erasing_commit` with a test fault, taken as `commit_with_fault` takes it.
+    #[cfg(any(test, feature = "test-hooks"))]
+    pub fn erasing_commit_with_fault(
+        &mut self,
+        document: &[u8],
+        output_times: &StringMap,
+        fault: &mut Option<Fault>,
+    ) -> std::result::Result<Written, CommitError> {
+        self.commit_inner(document, output_times, fault, true)
     }
 
     /// Force every document and string-map row to be written by the next commit.
@@ -490,9 +582,10 @@ fn connection_settings(conn: &Connection) -> Result<()> {
         ("synchronous", "FULL"),
         ("fullfsync", "ON"),
         ("checkpoint_fullfsync", "ON"),
+        ("secure_delete", "ON"),
     ] {
         conn.pragma_update(None, setting, value).map_err(|e| {
-            failed(
+            read_failed(
                 &format!("store setting rule: setting {setting} to {value} failed"),
                 e,
             )
@@ -603,6 +696,7 @@ fn writer(path: &Path, creating: bool) -> Result<Connection> {
         ("synchronous", "2"),
         ("fullfsync", "1"),
         ("checkpoint_fullfsync", "1"),
+        ("secure_delete", "1"),
     ] {
         let actual: String = conn
             .query_row(
@@ -610,7 +704,9 @@ fn writer(path: &Path, creating: bool) -> Result<Connection> {
                 [],
                 |r| r.get(0),
             )
-            .map_err(|e| failed(&format!("store setting rule: reading {setting} failed"), e))?;
+            .map_err(|e| {
+                read_failed(&format!("store setting rule: reading {setting} failed"), e)
+            })?;
         if actual != expected {
             return Err(Error::new(format!(
                 "store setting rule: {setting} is {actual}, expected {expected}"
@@ -685,6 +781,82 @@ fn creation_checkpoint(conn: &Connection, fault: &mut Option<Fault>) -> Result<(
     checkpoint_complete(row, "creation rule")
 }
 
+/// secure_delete zeroes deleted cells and freed pages. Copies left by page rebalancing can
+/// survive until an erasing commit. The ordinary checkpoint removes old WAL frames.
+fn erasure_checkpoint(conn: &Connection) -> std::result::Result<(), CommitError> {
+    let landed = |detail: String| {
+        CommitError::new(
+            Outcome::Landed,
+            format!(
+                "erasure rule: COMMIT returned OK, so the commit landed, but {detail}; removed or overwritten values may remain in state.db-wal until a later commit's checkpoint empties it"
+            ),
+        )
+    };
+    checked_truncate(conn, "after it").map_err(landed)
+}
+
+fn erasure_owed(conn: &Connection) -> Result<bool> {
+    conn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM meta WHERE key='erasure-owed')",
+        [],
+        |r| r.get(0),
+    )
+    .map_err(|e| failed("erasure rule: checking for unfinished erasure failed", e))
+}
+
+fn checked_truncate(conn: &Connection, when: &str) -> std::result::Result<(), String> {
+    let (busy, log, checkpointed) =
+        checkpoint_row(conn).map_err(|e| format!("the TRUNCATE checkpoint {when} failed: {e}"))?;
+    if (busy, log, checkpointed) != (0, 0, 0) {
+        return Err(format!(
+            "the TRUNCATE checkpoint {when} did not empty state.db-wal (busy={busy}, log={log}, checkpointed={checkpointed}; require busy=0 and log=0)"
+        ));
+    }
+    Ok(())
+}
+
+/// VACUUM runs outside a transaction. Keep the durable obligation through the rebuild and
+/// checkpoint, so a crash at either step can only cause the next writer to repeat the work.
+fn vacuum_and_checkpoint(conn: &Connection) -> std::result::Result<(), CommitError> {
+    let landed = |detail: String| {
+        CommitError::new(
+            Outcome::Landed,
+            format!(
+                "erasure rule: the commit is in the store (COMMIT returned OK, or it changed nothing), but {detail}; a removed or overwritten value may remain in the store's files until the next erasing commit"
+            ),
+        )
+    };
+    let vacuum = conn.execute_batch("VACUUM");
+    // Even a failed rebuild owes the data commit its checked checkpoint.
+    let checkpoint = checked_truncate(conn, "after the erasing commit's VACUUM");
+    if let Err(error) = vacuum {
+        let mut detail = format!("the erasing commit's VACUUM failed: {error}");
+        if let Err(other) = checkpoint {
+            detail.push_str(&format!("; {other}"));
+        }
+        return Err(landed(detail));
+    }
+    checkpoint.map_err(landed)?;
+    // From here the rebuilt database is already durable. Drain the metadata write as well.
+    let cleared = conn
+        .execute("DELETE FROM meta WHERE key='erasure-owed'", [])
+        .map_err(|e| landed(format!("clearing the erasure marker failed: {e}")))?;
+    if cleared != 0 {
+        checked_truncate(conn, "after clearing the erasure marker").map_err(landed)?;
+    }
+    Ok(())
+}
+
+/// Erasure rule at the writer's open: a TRUNCATE checkpoint empties state.db-wal, so no frame
+/// left there (a crash between COMMIT and its checkpoint) keeps an older page beside state.db.
+fn open_checkpoint(conn: &Connection) -> Result<()> {
+    checked_truncate(conn, "when the writer opened").map_err(|detail| {
+        Error::new(format!(
+            "erasure rule: {detail}; no commit was made and the writer did not open; if a reader holds an older snapshot, open again once it ends"
+        ))
+    })
+}
+
 fn check_creation_wal(dir: &Path) -> Result<()> {
     match fs::symlink_metadata(dir.join(".state.db.new-wal")) {
         Ok(m) if m.is_file() && m.len() == 0 => Ok(()),
@@ -710,7 +882,7 @@ fn validate_meta(conn: &Connection) -> Result<()> {
                 if matches!(&e, rusqlite::Error::SqliteFailure(_, Some(message)) if message == "no such table: meta") {
                     failed(&format!("not a Conduit store: store meta rule requires table meta and row {key}"), e)
                 } else {
-                    failed("store meta rule: reading meta failed", e)
+                    read_failed("store meta rule: reading meta failed", e)
                 }
             })?;
         let found = found.ok_or_else(|| {
@@ -730,11 +902,11 @@ fn validate_meta(conn: &Connection) -> Result<()> {
 fn snapshot(conn: &mut Connection) -> Result<(Baseline, Marker)> {
     let tx = conn
         .transaction()
-        .map_err(|e| failed("store layout rule: beginning the read snapshot failed", e))?;
+        .map_err(|e| read_failed("store layout rule: beginning the read snapshot failed", e))?;
     validate_meta(&tx)?;
     let mut split = Split {
         skeleton: tx.query_row("SELECT body FROM skeleton WHERE id=1", [], |r| r.get(0))
-            .map_err(|e| failed("store layout rule: layout 1 requires one skeleton row with id 1; reading it failed", e))?,
+            .map_err(|e| read_failed("store layout rule: layout 1 requires one skeleton row with id 1; reading it failed", e))?,
         ..Split::default()
     };
     {
@@ -771,12 +943,12 @@ fn snapshot(conn: &mut Connection) -> Result<(Baseline, Marker)> {
         .map_err(|e| layout_error("marker", "reading key and value in position order", e))?;
     split.rebuild()?;
     tx.commit()
-        .map_err(|e| failed("store layout rule: ending the read snapshot failed", e))?;
+        .map_err(|e| read_failed("store layout rule: ending the read snapshot failed", e))?;
     Ok((Baseline { split, strings }, marker))
 }
 
 fn layout_error(table: &str, step: &str, error: rusqlite::Error) -> Error {
-    failed(
+    read_failed(
         &format!("store layout rule: layout 1 requires table {table}; {step} failed"),
         error,
     )
@@ -834,6 +1006,7 @@ fn transact(
     changes: &[Change<'_>],
     marker: Option<&Marker>,
     fault: &mut Option<Fault>,
+    erase: bool,
 ) -> std::result::Result<(Stats, bool), CommitError> {
     conn.execute_batch("BEGIN IMMEDIATE").map_err(|e| {
         not_landed(failed(
@@ -916,6 +1089,13 @@ fn transact(
             };
             stats.add(bytes);
         }
+        if erase {
+            // This row and the removal always land together, even if COMMIT reports an error.
+            conn.execute("INSERT OR IGNORE INTO meta VALUES('erasure-owed','1')", [])
+                .map_err(|e| {
+                    failed("erasure rule: marking erasure owed before COMMIT failed", e)
+                })?;
+        }
         let counter: String = conn.query_row(
             "UPDATE meta SET value=CAST(value AS INTEGER)+1 WHERE key='counter' RETURNING value",
             [],
@@ -989,14 +1169,10 @@ fn install_frames(conn: &mut Connection, hooks: &Hooks) -> Result<()> {
             .map_err(|e| failed("WAL measurement rule: resetting the WAL failed", e))?;
         checkpoint_complete(row, "WAL measurement rule")?;
         let frames = frames.clone();
-        let mut previous = 0;
+        // The erasure rule empties the WAL after every commit that writes, so each commit
+        // starts from an empty WAL and its frames are the WAL's total.
         conn.wal_hook(Some(move |_: &mut rusqlite::hooks::Wal, total: i32| {
-            let total = total as usize;
-            frames.store(
-                total.saturating_sub(previous),
-                std::sync::atomic::Ordering::Relaxed,
-            );
-            previous = total;
+            frames.store(total as usize, std::sync::atomic::Ordering::Relaxed);
             Ok(())
         }))
         .map_err(|e| {

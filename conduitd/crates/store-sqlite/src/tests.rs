@@ -575,9 +575,9 @@ fn a10_forgotten_baseline_rewrites_and_takes_fault() {
     assert_eq!(store.commit(bytes, &strings).unwrap().written_bytes, 0);
 }
 
-fn kill_at_barrier(dir: &Path) {
+fn kill_at_barrier(dir: &Path, test: &str) {
     let mut child = Command::new(std::env::current_exe().unwrap())
-        .args(["--exact", "tests::interrupted_commit_child", "--nocapture"])
+        .args(["--exact", test, "--nocapture"])
         .env_clear()
         .env("SQLITE_STORE_TEST_CHILD", dir)
         .env("TMPDIR", dir)
@@ -623,7 +623,7 @@ fn a11_killed_transaction_keeps_previous_commit() {
     let bytes = br#"{"items":[1]}"#;
     put(&mut store, bytes);
     drop(store);
-    kill_at_barrier(dir.path());
+    kill_at_barrier(dir.path(), "tests::interrupted_commit_child");
     assert!(
         files(dir.path())
             .iter()
@@ -651,6 +651,7 @@ fn a12_settings_and_modes_hold_after_every_open() {
                 ("synchronous", "2"),
                 ("fullfsync", "1"),
                 ("checkpoint_fullfsync", "1"),
+                ("secure_delete", "1"),
                 ("locking_mode", "normal"),
             ] {
                 let value: String = conn
@@ -782,7 +783,7 @@ fn a14_creation_is_whole_and_refusals_name_rules() {
         assert_eq!(reopened.marker().unwrap(), [("test".into(), "one".into())]);
     }
     let dir = tempdir().unwrap();
-    kill_at_barrier(dir.path());
+    kill_at_barrier(dir.path(), "tests::interrupted_commit_child");
     assert!(!dir.path().join("state.db").exists());
     assert!(dir.path().join(".state.db.new").exists());
     assert!(dir.path().join(".state.db.new-wal").exists());
@@ -935,4 +936,523 @@ fn a14_creation_is_whole_and_refusals_name_rules() {
             error.message.contains("found a directory") && !error.message.contains("symbolic link")
         );
     }
+}
+
+const PROBE: &str = "erasure-probe-value-QZ";
+
+/// The names of the files in the store folder whose bytes hold `value`.
+fn files_holding(dir: &Path, value: &str) -> Vec<String> {
+    files(dir)
+        .into_iter()
+        .filter(|name| {
+            fs::read(dir.join(name))
+                .unwrap()
+                .windows(value.len())
+                .any(|window| window == value.as_bytes())
+        })
+        .collect()
+}
+
+#[test]
+fn a15_a_removed_value_leaves_no_bytes_in_the_store_files() {
+    let (dir, mut store) = fixture();
+    put(&mut store, br#"{"items":[1]}"#);
+    let big = format!("{PROBE}{}", "y".repeat(20_000));
+    let holding = format!(
+        r#"{{"big":["{big}"],"items":[1,"{PROBE}"],"labels":{{"a":"{PROBE}","b":true}},"note":"{PROBE}"}}"#
+    );
+    let strings = StringMap::from([
+        (format!("{PROBE}-key"), "value".into()),
+        ("key".into(), PROBE.into()),
+    ]);
+    store.commit(holding.as_bytes(), &strings).unwrap();
+    // The scan finds the value while it is committed.
+    assert_eq!(files_holding(dir.path(), PROBE), ["state.db"]);
+    let removed = br#"{"big":[],"items":[1],"labels":{"b":true}}"#;
+    store.commit(removed, &StringMap::new()).unwrap();
+    assert_eq!(read(&mut store), removed);
+    assert_eq!(
+        fs::metadata(dir.path().join("state.db-wal")).unwrap().len(),
+        0
+    );
+    assert!(
+        files_holding(dir.path(), PROBE).is_empty(),
+        "{:?}",
+        files(dir.path())
+    );
+    drop(store);
+    assert!(files_holding(dir.path(), PROBE).is_empty());
+}
+
+#[test]
+fn a16_an_overwritten_value_leaves_no_bytes_in_the_store_files() {
+    let (dir, mut store) = fixture();
+    let document = |value: &str| {
+        format!(
+            r#"{{"big":["{value}{}"],"items":[1,"{value}"],"labels":{{"a":"{value}"}},"note":"{value}"}}"#,
+            "y".repeat(20_000)
+        )
+    };
+    let strings = |value: &str| StringMap::from([("key".into(), value.into())]);
+    // The same length (overwritten in place), then a longer value (a cell moved).
+    let same = "erasure-probe-value-RW";
+    let longer = "erasure-probe-value-ST-longer";
+    store
+        .commit(document(PROBE).as_bytes(), &strings(PROBE))
+        .unwrap();
+    assert_eq!(files_holding(dir.path(), PROBE), ["state.db"]);
+    for (old, new) in [(PROBE, same), (same, longer)] {
+        store
+            .commit(document(new).as_bytes(), &strings(new))
+            .unwrap();
+        assert_eq!(read(&mut store), document(new).as_bytes());
+        assert_eq!(
+            fs::metadata(dir.path().join("state.db-wal")).unwrap().len(),
+            0
+        );
+        assert!(
+            files_holding(dir.path(), old).is_empty(),
+            "{old}: {:?}",
+            files(dir.path())
+        );
+    }
+    drop(store);
+    for old in [PROBE, same] {
+        assert!(files_holding(dir.path(), old).is_empty());
+    }
+}
+
+#[test]
+fn a17_a_checkpoint_a_reader_blocks_is_an_error_naming_the_erasure_rule() {
+    let (dir, mut store) = fixture();
+    let holding = format!(r#"{{"items":[1,"{PROBE}"]}}"#);
+    put(&mut store, holding.as_bytes());
+    store
+        .connection
+        .as_ref()
+        .unwrap()
+        .busy_timeout(Duration::from_millis(50))
+        .unwrap();
+    let reader = reader(&dir.path().join("state.db")).unwrap();
+    let snapshot = reader.unchecked_transaction().unwrap();
+    let rows: i64 = snapshot
+        .query_row("SELECT count(*) FROM entries", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(rows, 2);
+    let removed = br#"{"items":[1]}"#;
+    let error = store.commit(removed, &StringMap::new()).unwrap_err();
+    assert_eq!(error.outcome, Outcome::Landed);
+    assert!(
+        error
+            .message
+            .starts_with("erasure rule: COMMIT returned OK")
+            && error.message.contains("busy=1"),
+        "{error}"
+    );
+    assert!(fs::metadata(dir.path().join("state.db-wal")).unwrap().len() > 0);
+    drop(snapshot);
+    drop(reader);
+    assert_eq!(read(&mut store), removed);
+    put(&mut store, br#"{"items":[2]}"#);
+    assert!(files_holding(dir.path(), PROBE).is_empty());
+}
+
+/// Every tag written as `{tag}{id:07}x`, by its id, with the names of the store files holding it.
+fn tags_present(dir: &Path, tag: &[u8]) -> BTreeMap<u64, Vec<String>> {
+    let mut found: BTreeMap<u64, Vec<String>> = BTreeMap::new();
+    for name in files(dir) {
+        let bytes = fs::read(dir.join(&name)).unwrap();
+        let n = tag.len();
+        let mut i = 0;
+        while i + n + 8 <= bytes.len() {
+            if &bytes[i..i + n] == tag
+                && bytes[i + n..i + n + 7].iter().all(u8::is_ascii_digit)
+                && bytes[i + n + 7] == b'x'
+            {
+                let id = std::str::from_utf8(&bytes[i + n..i + n + 7])
+                    .unwrap()
+                    .parse()
+                    .unwrap();
+                found.entry(id).or_default().push(name.clone());
+                i += n + 8;
+            } else {
+                i += 1;
+            }
+        }
+    }
+    found
+}
+
+fn rebalancing_document(items: &[(u64, usize)], labels: &BTreeMap<String, u64>) -> Vec<u8> {
+    let items: Vec<_> = items
+        .iter()
+        .map(|(id, pad)| format!("\"rmv{id:07}x{}\"", "p".repeat(*pad)))
+        .collect();
+    let labels: Vec<_> = labels
+        .iter()
+        .map(|(key, id)| format!("\"{key}\":\"val{id:07}x\""))
+        .collect();
+    format!(
+        "{{\"items\":[{}],\"labels\":{{{}}}}}",
+        items.join(","),
+        labels.join(",")
+    )
+    .into_bytes()
+}
+
+/// Seeded random edits, one ordinary commit a round and an erasing commit for the last: array
+/// elements of 10 to 1,509 padding bytes inserted, removed and overwritten, and object members
+/// added and removed, so SQLite splits, merges and rebalances pages. SQLite's rebalance can leave
+/// an old copy of a moved cell in a page's unused gap, which `secure_delete` does not zero; after
+/// the erasing commit no store file may hold a removed or overwritten tag.
+fn rebalancing_leaves_no_removed_tag(seed: u64, rounds: usize) {
+    let started = Instant::now();
+    let (dir, mut store) = fixture();
+    let mut rng = Rng(seed);
+    let mut next = 0u64;
+    let mut items: Vec<(u64, usize)> = Vec::new();
+    let mut labels: BTreeMap<String, u64> = BTreeMap::new();
+    let mut removed: [(&[u8], std::collections::BTreeSet<u64>); 3] = [
+        (b"rmv", <_>::default()),
+        (b"key", <_>::default()),
+        (b"val", <_>::default()),
+    ];
+    for round in 0..rounds {
+        for _ in 0..(1 + rng.next(12)) {
+            match rng.next(10) {
+                0..=4 => {
+                    next += 1;
+                    let at = rng.next(items.len() + 1);
+                    items.insert(at, (next, 10 + rng.next(1500)));
+                }
+                5..=6 if !items.is_empty() => {
+                    let (id, _) = items.remove(rng.next(items.len()));
+                    removed[0].1.insert(id);
+                }
+                7 if !items.is_empty() => {
+                    let at = rng.next(items.len());
+                    removed[0].1.insert(items[at].0);
+                    next += 1;
+                    items[at] = (next, 10 + rng.next(1500));
+                }
+                8 => {
+                    next += 1;
+                    labels.insert(format!("key{next:07}x"), next);
+                }
+                _ if !labels.is_empty() => {
+                    let key = labels.keys().nth(rng.next(labels.len())).unwrap().clone();
+                    let id = labels.remove(&key).unwrap();
+                    removed[1].1.insert(key[3..10].parse().unwrap());
+                    removed[2].1.insert(id);
+                }
+                _ => {}
+            }
+        }
+        let document = rebalancing_document(&items, &labels);
+        let result = if round + 1 < rounds {
+            store.commit(&document, &StringMap::new())
+        } else {
+            store.erasing_commit(&document, &StringMap::new())
+        };
+        result.unwrap_or_else(|e| panic!("seed={seed:#x}, round={round}: {e}"));
+    }
+    let document = rebalancing_document(&items, &labels);
+    assert_eq!(read(&mut store), document);
+    assert_eq!(
+        fs::metadata(dir.path().join("state.db-wal")).unwrap().len(),
+        0
+    );
+    let leaks = || {
+        let mut leaks = Vec::new();
+        for (tag, ids) in &removed {
+            for (id, names) in tags_present(dir.path(), tag) {
+                if ids.contains(&id) {
+                    let tag = std::str::from_utf8(tag).unwrap();
+                    leaks.push(format!("{tag}{id:07}x in {names:?}"));
+                }
+            }
+        }
+        leaks
+    };
+    let open = leaks();
+    drop(store);
+    let closed = leaks();
+    let total: usize = removed.iter().map(|(_, ids)| ids.len()).sum();
+    assert!(
+        open.is_empty() && closed.is_empty(),
+        "seed={seed:#x}, rounds={rounds}: of {total} removed tags, the store's files hold {open:?} with the writer open and {closed:?} after it closed"
+    );
+    // The scan sees what the store holds: every live element and member value is there.
+    let live = tags_present(dir.path(), b"rmv");
+    assert!(items.iter().all(|(id, _)| live.contains_key(id)));
+    let values = tags_present(dir.path(), b"val");
+    assert!(labels.values().all(|id| values.contains_key(id)));
+    // The rebuilt store opens with every setting the writer checks.
+    let mut store = Store::open(dir.path(), vec![]).unwrap();
+    assert_eq!(read(&mut store), document);
+    eprintln!(
+        "seed={seed:#x}: {rounds} rounds, {total} removed tags, {} live elements, {:.1?}",
+        items.len(),
+        started.elapsed()
+    );
+}
+
+#[test]
+fn a18_an_erasing_commit_leaves_no_rebalanced_copy_250_rounds() {
+    // Without VACUUM, 250 rounds leave a removed element in state.db; 120 to 150 rounds, a
+    // removed member's key and value.
+    rebalancing_leaves_no_removed_tag(0x3c6e_f372_fe94_f82b, 250);
+}
+
+#[test]
+fn a18_an_erasing_commit_leaves_no_rebalanced_copy_500_rounds() {
+    // Without VACUUM, 500 rounds leave three removed elements in state.db, 1,500 rounds two.
+    rebalancing_leaves_no_removed_tag(0x9e37_79b9_7f4a_7c15, 500);
+}
+
+#[test]
+fn a19_an_erasing_commit_a_reader_blocks_is_an_error_naming_the_erasure_rule() {
+    let (dir, mut store) = fixture();
+    let holding = format!(r#"{{"items":[1,"{PROBE}"]}}"#);
+    put(&mut store, holding.as_bytes());
+    store
+        .connection
+        .as_ref()
+        .unwrap()
+        .busy_timeout(Duration::from_millis(50))
+        .unwrap();
+    let reader = reader(&dir.path().join("state.db")).unwrap();
+    let snapshot = reader.unchecked_transaction().unwrap();
+    let rows: i64 = snapshot
+        .query_row("SELECT count(*) FROM entries", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(rows, 2);
+    let removed = br#"{"items":[1]}"#;
+    let error = store
+        .erasing_commit(removed, &StringMap::new())
+        .unwrap_err();
+    // VACUUM runs beside the reader; the checkpoint after it cannot pass the reader's snapshot.
+    assert_eq!(error.outcome, Outcome::Landed);
+    assert!(
+        error
+            .message
+            .starts_with("erasure rule: the commit is in the store")
+            && error.message.contains("after the erasing commit's VACUUM")
+            && error.message.contains("busy=1")
+            && error.message.contains("until the next erasing commit"),
+        "{error}"
+    );
+    drop(snapshot);
+    drop(reader);
+    assert_eq!(read(&mut store), removed);
+    // An erasing commit that changes nothing still erases, and raises no counter.
+    let count = counter(&store);
+    assert_eq!(
+        store
+            .erasing_commit(removed, &StringMap::new())
+            .unwrap()
+            .written_bytes,
+        0
+    );
+    assert_eq!(counter(&store), count);
+    assert_eq!(
+        fs::metadata(dir.path().join("state.db-wal")).unwrap().len(),
+        0
+    );
+    assert!(files_holding(dir.path(), PROBE).is_empty());
+}
+
+#[test]
+fn a19_a_failed_vacuum_names_the_erasure_rule_and_the_commit_landed() {
+    use rusqlite::hooks::{AuthAction, AuthContext, Authorization};
+
+    let (dir, mut store) = fixture();
+    let holding = format!(r#"{{"items":[1,"{PROBE}"]}}"#);
+    store
+        .erasing_commit(holding.as_bytes(), &StringMap::new())
+        .unwrap();
+    // VACUUM attaches its rebuilt database internally. Deny that step, while allowing the
+    // removing transaction to land, to exercise a VACUUM failure rather than a busy checkpoint.
+    store
+        .connection
+        .as_mut()
+        .unwrap()
+        .authorizer(Some(|context: AuthContext<'_>| {
+            if matches!(context.action, AuthAction::Attach { .. }) {
+                Authorization::Deny
+            } else {
+                Authorization::Allow
+            }
+        }))
+        .unwrap();
+    let removed = br#"{"items":[1]}"#;
+    let error = store
+        .erasing_commit(removed, &StringMap::new())
+        .unwrap_err();
+    assert_eq!(error.outcome, Outcome::Landed);
+    assert!(
+        error.message.starts_with("erasure rule:")
+            && error.message.contains("the erasing commit's VACUUM failed"),
+        "{error}"
+    );
+    assert_eq!(read(&mut store), removed);
+    // The failed VACUUM must not skip the writing commit's checkpoint.
+    assert_eq!(
+        fs::metadata(dir.path().join("state.db-wal")).unwrap().len(),
+        0
+    );
+    assert!(files_holding(dir.path(), PROBE).is_empty());
+    assert!(erasure_owed(store.connection.as_ref().unwrap()).unwrap());
+    // Deny both operations. The second failure must not hide the original one.
+    store
+        .connection
+        .as_mut()
+        .unwrap()
+        .authorizer(Some(|context: AuthContext<'_>| {
+            if matches!(
+                context.action,
+                AuthAction::Attach { .. }
+                    | AuthAction::Pragma {
+                        pragma_name: "wal_checkpoint",
+                        ..
+                    }
+            ) {
+                Authorization::Deny
+            } else {
+                Authorization::Allow
+            }
+        }))
+        .unwrap();
+    let both = store
+        .erasing_commit(removed, &StringMap::new())
+        .unwrap_err();
+    assert_eq!(both.outcome, Outcome::Landed);
+    assert!(
+        both.message.contains("VACUUM failed") && both.message.contains("TRUNCATE checkpoint"),
+        "{both}"
+    );
+    assert!(erasure_owed(store.connection.as_ref().unwrap()).unwrap());
+    store
+        .connection
+        .as_mut()
+        .unwrap()
+        .authorizer(None::<fn(AuthContext<'_>) -> Authorization>)
+        .unwrap();
+    assert_eq!(
+        store
+            .erasing_commit(removed, &StringMap::new())
+            .unwrap()
+            .written_bytes,
+        0
+    );
+    assert!(files_holding(dir.path(), PROBE).is_empty());
+    assert!(!erasure_owed(store.connection.as_ref().unwrap()).unwrap());
+    assert_eq!(
+        fs::metadata(dir.path().join("state.db-wal")).unwrap().len(),
+        0
+    );
+}
+
+#[test]
+fn interrupted_erasure_child() {
+    let Some(dir) = std::env::var_os("SQLITE_STORE_TEST_CHILD") else {
+        return;
+    };
+    let dir = PathBuf::from(dir);
+    let mut store = Store::open(&dir, vec![]).unwrap();
+    store.hooks.pause_before_vacuum = Some(dir.join("barrier"));
+    store
+        .erasing_commit(br#"{"items":[]}"#, &StringMap::new())
+        .unwrap();
+    panic!("the erasing commit returned without pausing");
+}
+
+#[test]
+fn a21_writer_finishes_erasure_after_a_crash_between_commit_and_vacuum() {
+    let (dir, mut store) = fixture();
+    let holding = format!(r#"{{"items":["{PROBE}{}"]}}"#, "p".repeat(100_000));
+    put(&mut store, holding.as_bytes());
+    drop(store);
+    kill_at_barrier(dir.path(), "tests::interrupted_erasure_child");
+    let path = dir.path().join("state.db");
+    let free_pages = |conn: &Connection| -> i64 {
+        conn.query_row("PRAGMA freelist_count", [], |row| row.get(0))
+            .unwrap()
+    };
+    // Read-only inspection must leave recovery to the writer. The deletion and the marker
+    // landed together. A checkpoint alone would still leave these freed overflow pages.
+    assert_eq!(
+        read_only(dir.path()).unwrap().unwrap().committed.document,
+        br#"{"items":[]}"#
+    );
+    let before = reader(&path).unwrap();
+    assert!(erasure_owed(&before).unwrap());
+    assert!(free_pages(&before) > 0);
+    drop(before);
+    assert!(files_holding(dir.path(), PROBE).contains(&"state.db".to_string()));
+    let mut reopened = Store::open(dir.path(), vec![]).unwrap();
+    let conn = reopened.connection.as_ref().unwrap();
+    assert!(!erasure_owed(conn).unwrap());
+    assert_eq!(free_pages(conn), 0);
+    assert_eq!(
+        fs::metadata(dir.path().join("state.db-wal")).unwrap().len(),
+        0
+    );
+    assert!(files_holding(dir.path(), PROBE).is_empty());
+    assert_eq!(read(&mut reopened), br#"{"items":[]}"#);
+    drop(reopened);
+    let after = reader(&path).unwrap();
+    assert!(!erasure_owed(&after).unwrap());
+    assert!(files_holding(dir.path(), PROBE).is_empty());
+}
+
+#[test]
+fn a20_the_writer_open_empties_the_wal_or_refuses_naming_the_erasure_rule() {
+    let (dir, mut store) = fixture();
+    put(&mut store, br#"{"items":[1]}"#);
+    drop(store);
+    let path = dir.path().join("state.db");
+    let wal = dir.path().join("state.db-wal");
+    // A crash between COMMIT and its checkpoint leaves committed frames in state.db-wal.
+    let left = |value: &str| {
+        let conn = Connection::open(&path).unwrap();
+        conn.set_db_config(DbConfig::SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE, true)
+            .unwrap();
+        conn.execute("INSERT INTO strings VALUES('left',?1)", [value])
+            .unwrap();
+    };
+    left("in the wal");
+    assert!(fs::metadata(&wal).unwrap().len() > 0);
+    let mut store = Store::open(dir.path(), vec![]).unwrap();
+    assert_eq!(fs::metadata(&wal).unwrap().len(), 0);
+    assert_eq!(
+        store.read().unwrap().unwrap().output_times,
+        StringMap::from([("left".into(), "in the wal".into())])
+    );
+    drop(store);
+    // A reader holding a snapshot older than those frames blocks the checkpoint past the busy
+    // timeout: the open is refused, naming the rule.
+    let reader = reader(&path).unwrap();
+    let snapshot = reader.unchecked_transaction().unwrap();
+    let rows: i64 = snapshot
+        .query_row("SELECT count(*) FROM strings", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(rows, 1);
+    let conn = Connection::open(&path).unwrap();
+    conn.execute("DELETE FROM strings", []).unwrap();
+    let opening = writer(&path, false).unwrap();
+    opening.busy_timeout(Duration::from_millis(50)).unwrap();
+    let error = open_checkpoint(&opening).unwrap_err();
+    assert!(
+        error
+            .message
+            .starts_with("erasure rule: the TRUNCATE checkpoint when the writer opened")
+            && error.message.contains("busy=1")
+            && error.message.contains("the writer did not open"),
+        "{error}"
+    );
+    drop(snapshot);
+    drop(reader);
+    open_checkpoint(&opening).unwrap();
+    assert_eq!(fs::metadata(&wal).unwrap().len(), 0);
 }

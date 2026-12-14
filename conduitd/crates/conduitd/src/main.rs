@@ -247,7 +247,7 @@ fn run() -> Result<()> {
             }
         }
     };
-    if command != "init" && !store.join("state.json").is_file() {
+    if command != "init" && !conduitd::store_initialized(&store) {
         return Err("store is not initialized; run conduitd controller init".into());
     }
     let fixed = Config::for_store(&store)?;

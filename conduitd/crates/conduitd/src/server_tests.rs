@@ -2421,7 +2421,7 @@ async fn malformed_unidentified_calls_keep_protocol_error_without_records() {
                 if revision == "2026-07-28" && params.is_object() {
                     params["_meta"] = json!({"io.modelcontextprotocol/protocolVersion":revision,"io.modelcontextprotocol/clientInfo":{"name":"raw-test","version":"1"},"io.modelcontextprotocol/clientCapabilities":{}});
                 }
-                let before = store::private_read(&temp.path().join("state.json")).unwrap();
+                let before = crate::store_checks::mark(temp.path());
                 let mut request = http
                     .post(&shell.config.controller_url)
                     .header("accept", "application/json, text/event-stream")
@@ -2460,10 +2460,7 @@ async fn malformed_unidentified_calls_keep_protocol_error_without_records() {
                     assert_eq!(error["error"]["code"], -32601);
                     assert!(error["error"].get("data").is_none());
                 }
-                assert_eq!(
-                    store::private_read(&temp.path().join("state.json")).unwrap(),
-                    before
-                );
+                assert!(crate::store_checks::unchanged(temp.path(), &before));
             }
         }
     }
@@ -2561,7 +2558,7 @@ async fn custom_controls_are_unfinished_for_consumers_and_management() {
                 .unwrap()["resolved_implementations"][operation]["source"] = json!(source);
             writer.store.write(&stored).unwrap();
         }
-        let before = store::private_read(&temp.path().join("state.json")).unwrap();
+        let before = crate::store_checks::mark(temp.path());
         let error = client
             .call_tool(call("use.test.v1", json!({"revision":"r","limit":50})))
             .await
@@ -2571,10 +2568,7 @@ async fn custom_controls_are_unfinished_for_consumers_and_management() {
         };
         assert_eq!(error.code, ErrorCode::INTERNAL_ERROR);
         assert!(error.message.contains(operation) && error.message.contains("unfinished"));
-        assert_eq!(
-            store::private_read(&temp.path().join("state.json")).unwrap(),
-            before
-        );
+        assert!(crate::store_checks::unchanged(temp.path(), &before));
     }
     client.cancel().await.unwrap();
     stop.cancel();
@@ -3089,15 +3083,13 @@ async fn forged_retry_state_is_refused_and_recorded() {
 fn guard_asks_kept_across_a_reopen() {
     let temp = temporary();
     let shell = established(temp.path());
-    let read = |path: &Path| -> Value {
-        serde_json::from_slice(&fs::read(path.join("state.json")).unwrap()).unwrap()
-    };
-    assert!(read(temp.path())["state"].get("guard_asks").is_none());
+    let read = |path: &Path| crate::store_checks::committed_document(path);
+    assert!(read(temp.path()).get("guard_asks").is_none());
     shell.submit(json!({"kind":"invoke","request":{
         "identity":{"kind":"object","id":actor(&shell,"root")},
         "tool":"management.inspect.v1","arguments":{"object":{"kind":"Interface","name":"root"}}
     }}), &MissingExecutor).unwrap();
-    assert!(read(temp.path())["state"].get("guard_asks").is_none());
+    assert!(read(temp.path()).get("guard_asks").is_none());
     assert_memory_equals_disk(&shell);
     drop(shell);
 
@@ -3115,8 +3107,9 @@ fn guard_asks_kept_across_a_reopen() {
         .unwrap();
     assert!(ticket.try_reply().unwrap().is_none());
     let disk = read(temp.path());
-    assert_eq!(disk["format"], "conduit-store-file/1");
-    assert_eq!(disk["epoch"], 1);
+    let (format, epoch) = crate::store_checks::marker(temp.path());
+    assert_eq!(format, crate::store_checks::selected().1.format);
+    assert_eq!(epoch, 1);
     let login = shell
         .state()
         .unwrap()
@@ -3128,13 +3121,13 @@ fn guard_asks_kept_across_a_reopen() {
         .unwrap()
         .to_owned();
     assert!(
-        disk["state"]["guard_asks"][&login].is_object(),
+        disk["guard_asks"][&login].is_object(),
         "store must keep the login's guard ask"
     );
-    let ask = disk["state"]["guard_asks"][&login]["invocation"].clone();
+    let ask = disk["guard_asks"][&login]["invocation"].clone();
     assert!(ask.is_string());
     assert!(
-        disk["state"]["invocations"]
+        disk["invocations"]
             .as_array()
             .unwrap()
             .iter()
@@ -3144,7 +3137,7 @@ fn guard_asks_kept_across_a_reopen() {
     drop(ticket);
     drop(shell);
     let shell = open(temp.path());
-    let first = read(temp.path())["state"]["guard_asks"].clone();
+    let first = read(temp.path())["guard_asks"].clone();
     assert!(
         first
             .as_object()
@@ -3161,7 +3154,7 @@ fn guard_asks_kept_across_a_reopen() {
     assert_memory_equals_disk(&shell);
     drop(shell);
     let shell = open(temp.path());
-    assert_eq!(read(temp.path())["state"]["guard_asks"], first);
+    assert_eq!(read(temp.path())["guard_asks"], first);
     assert_memory_equals_disk(&shell);
 }
 

@@ -23,9 +23,8 @@ pools: {library: {type: 'github.com/shrav-k/conduit/core#pool.v1'}}
         "sectioned registration failed: {}",
         String::from_utf8_lossy(&register.stderr)
     );
-    let persisted: serde_json::Value =
-        serde_json::from_slice(&fs::read(store.join("state.json")).unwrap()).unwrap();
-    let objects = persisted["state"]["objects"].as_array().unwrap();
+    let persisted = conduitd::store_checks::committed_document(&store);
+    let objects = persisted["objects"].as_array().unwrap();
     for name in ["library", "library--t"] {
         assert!(
             objects.iter().any(|object| object["name"] == name),

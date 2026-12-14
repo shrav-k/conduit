@@ -15,8 +15,8 @@ It holds the strict loader of increment 1 (A43), in [crates/loader](crates/loade
 package is `conduit-loader`; the pure `conduit-controller` in [crates/controller](crates/controller); and the
 `conduit-conformance` runner in [crates/conformance](crates/conformance);
 the `conduitd` library with its `conduit` and `conduitd` programs in [crates/conduitd](crates/conduitd);
-and the `conduit-store-sqlite` crate in [crates/store-sqlite](crates/store-sqlite), which is not
-yet wired into the controller.
+and the `conduit-store-sqlite` crate in [crates/store-sqlite](crates/store-sqlite), which keeps
+the controller's store when `conduitd.yaml` says `store: sqlite`.
 
 Where the controller stands is generated, not narrated: [STANDING.md](https://github.com/shrav-k/conduit/blob/ef0c3231c32cb622d2ad4b24efdaabd0d2645cf6/engine/STANDING.md) gives each
 promise's standing, [CONFORMANCE.md](https://github.com/shrav-k/conduit/blob/ef0c3231c32cb622d2ad4b24efdaabd0d2645cf6/engine/CONFORMANCE.md) each choice and limit, and the
@@ -172,6 +172,24 @@ CONDUIT_VECTOR_THREADS=4 cargo nextest run --release
 nextest counts the vector tests as four slots; without `CONDUIT_VECTOR_THREADS=4`, the
 vector runner uses every core.
 
+Every build with test targets turns on the `conduitd` crate's `store-checks` feature: the
+crate names itself as a dev-dependency with it. Under it, a store opened in a directory that
+holds none takes `CONDUITD_TEST_STORE` (`file` or `sqlite`; unset, `sqlite`), and each commit
+is read back from disk and compared with what was written. The tests' own `conduitd.yaml`
+files take the same store. To run the suite on the file store:
+
+```sh
+CONDUITD_TEST_STORE=file CONDUIT_VECTOR_THREADS=4 cargo nextest run --release -E 'package(conduitd)'
+```
+
+A program built with test targets keeps the feature until the next build without them, and
+its `--version` line then ends in ` (store-checks)`; install programs only from
+`cargo build --release --bins`. The merge gate runs `conduitd test` alone; when a change
+touches the store (`src/store.rs`, `src/store/`, `tests/conduitd_support/`, the SQLite crate,
+or the `rusqlite` and `libsqlite3-sys` entries of `Cargo.lock`), that row runs on SQLite and a
+second row, `conduitd test (file store)`, runs the `conduitd` package's tests on the file
+store; a parity group of tests runs both stores side by side in every run.
+
 `Cargo.lock` is committed, and the build output, `target/`, is ignored. The tests read the
 specification from `../spec/`, so they run inside a checkout of this repository.
 
@@ -212,7 +230,8 @@ stop:
 `~/Library/Application Support/Conduit/conduitd.yaml`; elsewhere `--config` is required.
 Paths are absolute or begin `~/`, and the store and secrets directories differ. Unknown or
 missing keys, wrong types and multiple YAML documents are refused before opening a store.
-This build accepts `role: controller` and `store: file`; it refuses `machine` and `sqlite`.
+This build accepts `role: controller`, and `store: file` or `store: sqlite`; it refuses
+`machine`. `controller init` makes a store of the kind named; `run` opens only that kind.
 
 ```sh
 cargo run --release -p conduitd --bin conduitd -- controller init --config conduitd.yaml
@@ -324,6 +343,32 @@ output retention times together. Its file backend uses atomic, fsynced writes, s
 commits that change nothing. The shared store retains the lease, cache, kept archives and
 files beside the state. The wrapper contains `format: conduit-store-file/1`, `epoch: 1`,
 `state` and `output_times`; an old or foreign wrapper is refused, never converted (D-07).
+
+With `store: sqlite`, the [SQLite store](crates/store-sqlite/README.md) keeps the same
+document and times in `state.db`, mode 0600, created whole by its first commit; a commit
+writes only the rows that changed. Its format is `conduit-store-sqlite/1`, and its marker
+pairs say `epoch: 1`; another marker or format is refused by name, and the refusal says
+`state.db` is unchanged. A commit that drops a value no rule lets the store keep (a sign-in
+hook's request state, PND-013, PND-014) is an erasing commit. Removed values can survive in free
+page space until an erasing commit succeeds. SQLite records the erasure obligation in the data
+transaction so the next writer finishes any interrupted erasure before serving. On the file store,
+which rewrites its file whole, it is the ordinary commit. Stores are told apart by their files
+alone, before anything opens (D-36): `run` refuses a store of the other kind, and a folder
+holding both `state.json` and `state.db`; the `conduit` program, which reads no
+`conduitd.yaml`, opens the kind the folder holds, and refuses the two. `controller init`
+refuses a folder holding either as "already holds a store". A store changes kind only by
+`conduitd export` and `import`, which come with the network stage.
+
+The `conduit` program's readers around the store (the committed document, a typed read, and
+whether a store is there) read either kind without the lease and never write `state.db`; on a
+stopped SQLite store, SQLite's read leaves an empty `state.db-wal` and a 32,768-byte
+`state.db-shm`, which the next writer's open and close remove. Each commit's line in
+`commit-measures.jsonl` carries `stateBytes`, the document and `output_times` without the
+marker, the same on either store, and `writtenBytes`, what the commit wrote: the whole file,
+or SQLite's changed rows. If SQLite reports an error from `COMMIT` itself, the outcome cannot
+be told (D-04): the controller sends no reply, commits nothing more, refuses every later input
+with "store commit outcome unknown", and `conduitd run` stops serving and exits non-zero with
+that text; the next open lets SQLite's recovery settle what landed.
 The trust domain stays in the signing authority's file and is checked against the core Pool.
 Until the switch, new State fields enter with defaults and the format changes only on a
 declared breaking change; this rule across builds ends at the v0 tag (D-36).

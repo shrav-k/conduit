@@ -100,8 +100,8 @@ impl Lab {
         self.config.join("context.json")
     }
 
-    fn state_bytes(&self) -> Vec<u8> {
-        fs::read(self.store.join("state.json")).unwrap()
+    fn state_mark(&self) -> conduitd::store_checks::Mark {
+        conduitd::store_checks::mark(&self.store)
     }
 }
 
@@ -218,8 +218,8 @@ fn bare_commands_use_the_context_and_stop_on_a_stale_one() {
         assert!(matching[0].contains(&lab.url));
     }
 
-    let original = lab.state_bytes();
-    let override_before = override_lab.state_bytes();
+    let original = lab.state_mark();
+    let override_before = override_lab.state_mark();
     let output = lab
         .command("call")
         .arg("--store")
@@ -229,26 +229,27 @@ fn bare_commands_use_the_context_and_stop_on_a_stale_one() {
         .unwrap();
     assert_eq!(output.status.code(), Some(0));
     assert!(!stderr(&output).contains("context.json"));
-    assert!(lab.state_bytes() == original);
-    assert!(override_lab.state_bytes() != override_before);
+    assert!(lab.state_mark() == original);
+    assert!(override_lab.state_mark() != override_before);
 
     let valid = fs::read(&file).unwrap();
-    let expect_stop = |mut command: Command, names: &[&str], original: &[u8]| {
-        let output = command.output().unwrap();
-        assert_eq!(output.status.code(), Some(2), "unusable context");
-        assert!(output.stdout.is_empty());
-        let error = stderr(&output);
-        assert_eq!(error.lines().count(), 1);
-        assert!(
-            error.contains("context.json")
-                && error.contains("start conduitd run")
-                && error.contains("--store DIR")
-        );
-        for name in names {
-            assert!(error.contains(name), "diagnostic names {name}");
-        }
-        assert!(lab.state_bytes() == original);
-    };
+    let expect_stop =
+        |mut command: Command, names: &[&str], original: &conduitd::store_checks::Mark| {
+            let output = command.output().unwrap();
+            assert_eq!(output.status.code(), Some(2), "unusable context");
+            assert!(output.stdout.is_empty());
+            let error = stderr(&output);
+            assert_eq!(error.lines().count(), 1);
+            assert!(
+                error.contains("context.json")
+                    && error.contains("start conduitd run")
+                    && error.contains("--store DIR")
+            );
+            for name in names {
+                assert!(error.contains(name), "diagnostic names {name}");
+            }
+            assert!(lab.state_mark() == *original);
+        };
     let mut relative = lab.command("inspect");
     relative.env("CONDUIT_CONFIG_DIR", "relative-config");
     expect_stop(relative, &["CONDUIT_CONFIG_DIR"], &original);
@@ -292,7 +293,7 @@ fn bare_commands_use_the_context_and_stop_on_a_stale_one() {
     let mut foreign = Lab::new();
     foreign.url = lab.url.clone();
     foreign.init_store();
-    let foreign_before = foreign.state_bytes();
+    let foreign_before = foreign.state_mark();
     fs::write(
         &file,
         serde_json::to_vec(&json!({
@@ -310,10 +311,10 @@ fn bare_commands_use_the_context_and_stop_on_a_stale_one() {
         ],
         &original,
     );
-    assert!(foreign.state_bytes() == foreign_before);
+    assert!(foreign.state_mark() == foreign_before);
     fs::write(&file, valid).unwrap();
     drop(server);
-    let after_stop = lab.state_bytes();
+    let after_stop = lab.state_mark();
     for verb in ["inspect", "records"] {
         expect_stop(
             lab.command(verb),
@@ -337,7 +338,7 @@ fn context_requires_the_persisted_controller_url() {
     let _server = lab.start(&lab.config);
     let fixed_url = lab.store.join("controller-url.json");
     fs::remove_file(&fixed_url).unwrap();
-    let before = lab.state_bytes();
+    let before = lab.state_mark();
 
     let output = lab.command("tools").output().unwrap();
     assert_eq!(
@@ -351,7 +352,7 @@ fn context_requires_the_persisted_controller_url() {
     assert!(error.contains(lab.context_file().to_str().unwrap()));
     assert!(error.contains(fixed_url.file_name().unwrap().to_str().unwrap()));
     assert!(error.contains("start conduitd run or give --store DIR"));
-    assert!(lab.state_bytes() == before);
+    assert!(lab.state_mark() == before);
 
     let output = lab.at_store("tools").output().unwrap();
     assert_eq!(
@@ -443,7 +444,7 @@ fn quiet_root_probe_reports_the_serving_error_on_one_line() {
             }),
         );
         let server = runtime.spawn(async move { axum::serve(listener, app).await.unwrap() });
-        let before = lab.state_bytes();
+        let before = lab.state_mark();
         let output = lab.command("tools").output().unwrap();
         assert_eq!(output.status.code(), Some(2));
         assert!(output.stdout.is_empty());
@@ -454,7 +455,7 @@ fn quiet_root_probe_reports_the_serving_error_on_one_line() {
             "probe should report {expected}"
         );
         assert!(!diagnostic.contains("retrying initialization"));
-        assert!(lab.state_bytes() == before);
+        assert!(lab.state_mark() == before);
         server.abort();
     }
 }

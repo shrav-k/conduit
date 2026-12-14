@@ -75,7 +75,12 @@ package(conduitd) & (
   (binary(/^(init_and_run|serve)$/) & (
     test(=repeated_slash_after_tilde_stays_inside_home_for_both_directories) |
     test(=run_refuses_before_opening) |
-    test(=run_serves_with_its_identity_pinned)
+    test(=run_serves_with_its_identity_pinned) |
+    test(=the_other_kind_of_store_is_refused_unchanged) |
+    test(=two_stores_in_one_directory_are_refused) |
+    test(=init_and_run_serve_a_sqlite_store) |
+    test(=readers_leave_a_sqlite_store_unchanged) |
+    test(=damaged_sqlite_stores_are_refused_by_name)
   )) |
   (binary(=cli) & (
     test(=serve_management_commands_and_fixed_audience) |

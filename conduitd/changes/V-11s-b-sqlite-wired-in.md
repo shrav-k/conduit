@@ -1,0 +1,5 @@
+- Added: `store: sqlite` in `conduitd.yaml` keeps the controller's store in SQLite, through the store's one interface (D-36).
+- Added: each commit's measures report `writtenBytes`, and `stateBytes` counts the same document on either store (D-36).
+- Changed: a store of the other kind, or a folder holding both, is refused by name before anything opens; the command line reads either kind without writing it (D-06, D-36).
+- Changed: a commit whose outcome SQLite cannot report stops `conduitd run`, and the next open settles it (D-04).
+- Changed: a removed or overwritten SQLite value can survive in free page space until an erasing commit clears it from every store file. Removing a sign-in hook's request state requires erasure. The next writer finishes interrupted erasure before serving, and any failure names the erasure rule (D-36).

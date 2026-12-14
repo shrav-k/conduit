@@ -13,7 +13,15 @@ pub fn command(store: &Path, verb: &str, extra: &[&str]) -> Command {
         if verb == "serve" && !secrets.exists() {
             fs::DirBuilder::new().mode(0o700).create(&secrets).unwrap();
         }
-        let mut config = json!({"role":"controller", "store":"file", "storeDirectory":store, "secretsDirectory":secrets});
+        // The test store's kind, or the kind the directory already holds (V-11s-b).
+        let kind = if store.join(conduitd::store_checks::FILE_STORE).is_file() {
+            "file"
+        } else if store.join(conduitd::store_checks::SQLITE_STORE).exists() {
+            "sqlite"
+        } else {
+            conduitd::store_checks::kind().name()
+        };
+        let mut config = json!({"role":"controller", "store":kind, "storeDirectory":store, "secretsDirectory":secrets});
         for pair in extra.chunks_exact(2) {
             let number = || {
                 pair[1]
@@ -23,6 +31,7 @@ pub fn command(store: &Path, verb: &str, extra: &[&str]) -> Command {
             };
             match pair[0] {
                 "--url" => config["listen"]["local"] = json!(pair[1]),
+                "--store" => config["store"] = json!(pair[1]),
                 "--grace-period-seconds" => config["stop"]["gracePeriodSeconds"] = number(),
                 "--call-timeout-seconds" => config["runner"]["callTimeoutSeconds"] = number(),
                 "--initialize-timeout-seconds" => {

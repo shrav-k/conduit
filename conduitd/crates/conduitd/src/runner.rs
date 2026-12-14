@@ -3295,15 +3295,10 @@ pub(crate) mod tests {
         let subject = Uuid::new_v4().to_string();
         state.objects[0]["id"] = json!(subject);
         {
-            let store = crate::store::Store::open(
-                &directory,
-                crate::store::backend::Backend::File,
-                crate::store::backend::Marker::default(),
-            )
-            .unwrap();
+            let store = crate::store_checks::open_store(&directory).unwrap();
             store
                 .write(&crate::store::Stored {
-                    format: crate::store::backend::Marker::default().format,
+                    format: crate::store_checks::selected().1.format,
                     epoch: 1,
                     state,
                     output_times: BTreeMap::new(),

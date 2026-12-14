@@ -300,8 +300,9 @@ jobs:
   # Count partitions are disjoint and together run every enabled test, without retries.
   # The measured run had 9,098 summed test seconds; four partitions held 1,876 to 2,987
   # each. One indivisible test took 658 seconds, limiting the benefit of more runners.
+  # The store axis (V-11s-b): every test on SQLite, and conduitd's on the file store.
   conduitd-tests:
-    name: conduitd tests (${{ matrix.shard }}/4)
+    name: conduitd tests (${{ matrix.store }} store, ${{ matrix.shard }}/4)
     needs: conduitd-build
     runs-on: ubuntu-latest
     timeout-minutes: 90
@@ -309,6 +310,7 @@ jobs:
       fail-fast: false
       matrix:
         shard: [1, 2, 3, 4]
+        store: [sqlite, file]
     defaults:
       run:
         working-directory: conduitd
@@ -330,10 +332,14 @@ jobs:
       # Extract into the same checkout layout as the build: tests use compiled-in paths
       # to conduit as well as source paths to spec/ and conformance/.
       - name: Run this conduitd shard
-        run: >-
-          cargo nextest run --archive-file nextest-archive.tar.zst
-          --extract-to "$GITHUB_WORKSPACE/conduitd" --workspace-remap "$GITHUB_WORKSPACE/conduitd"
-          --partition count:${{ matrix.shard }}/4
+        env:
+          CONDUITD_TEST_STORE: ${{ matrix.store }}
+        run: |
+          filter=()
+          if [ "$CONDUITD_TEST_STORE" = file ]; then filter=(-E 'package(conduitd)'); fi
+          cargo nextest run --archive-file nextest-archive.tar.zst \
+            --extract-to "$GITHUB_WORKSPACE/conduitd" --workspace-remap "$GITHUB_WORKSPACE/conduitd" \
+            --partition count:${{ matrix.shard }}/4 "${filter[@]}"
 
   # nextest does not run doctests. Reuse the build cache and keep them a separate result.
   conduitd-doc:

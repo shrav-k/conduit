@@ -1,0 +1,9 @@
+name: signer-mac
+kind: package
+owner: packages
+status: built
+provides:
+- example.org/conduit/signer-mac
+dependsOn:
+- core-package
+- conduitd

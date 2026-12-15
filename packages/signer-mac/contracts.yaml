@@ -1,0 +1,40 @@
+{
+  "apiVersion": "github.com/shrav-k/conduit/v0",
+  "kind": "Schema",
+  "metadata": {"name": "confirmer-signer.v1"},
+  "spec": {
+    "description": "One local request or reply. See README for canonical framing, decoded bounds and purpose checks.",
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["contract", "id", "op"],
+    "properties": {
+      "contract": {"const": "confirmer-signer.v1"},
+      "id": {"type": "string", "pattern": "^[0-9a-f]{32}$"},
+      "op": {"enum": ["create", "sign"]},
+      "slot": {"type": "string", "pattern": "^[0-9a-f]{32}$"},
+      "publicKey": {
+        "description": "Uncompressed X9.63 P-256 point in unpadded base64url.",
+        "type": "string", "pattern": "^B[A-P][A-Za-z0-9_-]{84}[AEIMQUYcgkosw048]$"
+      },
+      "message": {
+        "description": "Unpadded base64url of 1 to 32768 bytes of UTF-8 tagged enroll-v1 or answer-v1.",
+        "type": "string", "minLength": 2, "maxLength": 43691, "pattern": "^[A-Za-z0-9_-]+$"
+      },
+      "signature": {
+        "description": "P-256 ECDSA signature in strict DER, encoded as unpadded base64url.",
+        "type": "string", "minLength": 11, "maxLength": 96, "pattern": "^M[A-Za-z0-9_-]+$"
+      },
+      "error": {
+        "enum": ["no-enclave", "no-session", "missing", "invalidated", "unsafe-store", "exists",
+                 "key-mismatch", "cancelled", "denied", "unavailable", "uncertain"]
+      }
+    },
+    "oneOf": [
+      {"properties": {"op": {"const": "create"}}, "required": ["slot"], "maxProperties": 4},
+      {"properties": {"op": {"const": "create"}}, "required": ["publicKey"], "maxProperties": 4},
+      {"properties": {"op": {"const": "sign"}}, "required": ["slot", "publicKey", "message"], "maxProperties": 6},
+      {"properties": {"op": {"const": "sign"}}, "required": ["signature"], "maxProperties": 4},
+      {"required": ["error"], "maxProperties": 4}
+    ]
+  }
+}

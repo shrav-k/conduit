@@ -1,0 +1,64 @@
+[
+  {
+    "reply": {
+      "contract": "confirmer-signer.v1",
+      "id": "00000000000000000000000000000001",
+      "op": "create",
+      "publicKey": "BB4YUy_UdUwC8wQdnHXOszuD_9gax85P6ILMscmLxYlupGwxHE4v9A3ZajZT5uRURdMt_khuztdcepDGoYiBwKM"
+    },
+    "request": {
+      "contract": "confirmer-signer.v1",
+      "id": "00000000000000000000000000000001",
+      "op": "create",
+      "slot": "dddddddddddddddddddddddddddddddd"
+    }
+  },
+  {
+    "reply": {
+      "contract": "confirmer-signer.v1",
+      "id": "00000000000000000000000000000002",
+      "op": "sign",
+      "signature": "MEUCIQCqAjipgoyojJlH1cHUU5R3GQDwr_OxDRMKfuIp4hwQVwIgEuJmm81qcw4TJKcsoCWObQnoCZ_TwWOPHItHBGQPpuY"
+    },
+    "request": {
+      "contract": "confirmer-signer.v1",
+      "id": "00000000000000000000000000000002",
+      "message": "WyJlbnJvbGwtdjEiLHsic2FtcGxlIjoiY2Fmw6khIn1d",
+      "op": "sign",
+      "publicKey": "BB4YUy_UdUwC8wQdnHXOszuD_9gax85P6ILMscmLxYlupGwxHE4v9A3ZajZT5uRURdMt_khuztdcepDGoYiBwKM",
+      "slot": "dddddddddddddddddddddddddddddddd"
+    }
+  },
+  {
+    "reply": {
+      "contract": "confirmer-signer.v1",
+      "id": "00000000000000000000000000000003",
+      "op": "sign",
+      "signature": "MEUCIQDW-fujaGy_42n7U3pVgJk00Q8DVwPmzSxyslPdYz_tIwIgFyRaNhOEQvTJdOiPktGmi7t_um6Ca-rgHyBigxbjHjY"
+    },
+    "request": {
+      "contract": "confirmer-signer.v1",
+      "id": "00000000000000000000000000000003",
+      "message": "WyJhbnN3ZXItdjEiLHsic2FtcGxlIjoiY2Fmw6khIn1d",
+      "op": "sign",
+      "publicKey": "BB4YUy_UdUwC8wQdnHXOszuD_9gax85P6ILMscmLxYlupGwxHE4v9A3ZajZT5uRURdMt_khuztdcepDGoYiBwKM",
+      "slot": "dddddddddddddddddddddddddddddddd"
+    }
+  },
+  {
+    "reply": {
+      "contract": "confirmer-signer.v1",
+      "id": "00000000000000000000000000000004",
+      "op": "sign",
+      "signature": "MEQCIEDtAqcpBzmu62D0dAeoc2K9ZxBrYNa-uE3Cn5-Ksb7WAiBcNqp-Uc3v-wcbbQfACPRxLyfn8ckgtvfQvS_eXYv3tA"
+    },
+    "request": {
+      "contract": "confirmer-signer.v1",
+      "id": "00000000000000000000000000000004",
+      "message": "WyJhbnN3ZXItdjEiLHsic2FtcGxlIjoiY2Fmw6k_In1d",
+      "op": "sign",
+      "publicKey": "BB4YUy_UdUwC8wQdnHXOszuD_9gax85P6ILMscmLxYlupGwxHE4v9A3ZajZT5uRURdMt_khuztdcepDGoYiBwKM",
+      "slot": "dddddddddddddddddddddddddddddddd"
+    }
+  }
+]

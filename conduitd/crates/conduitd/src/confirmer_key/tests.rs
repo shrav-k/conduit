@@ -1,5 +1,6 @@
 use super::*;
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD as B64};
+use custody::Directory;
 use p256::ecdsa::{
     Signature, SigningKey,
     signature::{Signer, Verifier},
@@ -88,42 +89,255 @@ fn receipt<'a>(who: &'a Identity, c: &'a Candidate) -> Receipt<'a> {
 fn scratch() -> tempfile::TempDir {
     use std::os::unix::fs::DirBuilderExt;
 
-    // Cargo puts test binaries in <profile>/deps. Neither the checkout nor
-    // the platform temporary directory is a trusted installation parent.
-    let exe = std::env::current_exe().unwrap().canonicalize().unwrap();
-    let parent = exe.parent().unwrap();
-    let profile = if parent.ends_with("deps") {
-        parent.parent().unwrap()
+    // Only the new private tree participates in the test walk. On macOS
+    // /tmp itself is a symlink.
+    let parent = if cfg!(target_os = "macos") {
+        "/private/tmp"
     } else {
-        parent
+        "/tmp"
     };
-    let base = profile.join("confirmer-fixtures");
-    if let Err(e) = fs::DirBuilder::new().mode(0o700).create(&base)
-        && e.kind() != std::io::ErrorKind::AlreadyExists
-    {
-        panic!("Cannot create private confirmer fixture directory {base:?} ({e})");
-    }
-    Store::private_directory(&base).unwrap_or_else(|e| {
-        panic!("{e} Use a build target without group- or world-writable ancestors.")
-    });
     let tmp = tempfile::Builder::new()
         .permissions(fs::Permissions::from_mode(0o700))
-        .tempdir_in(base)
+        .tempdir_in(parent)
         .unwrap();
-    for name in ["", "bin", "slots"] {
-        let p = tmp.path().join(name);
-        if !name.is_empty() {
-            fs::create_dir(&p).unwrap()
-        }
-        fs::set_permissions(p, fs::Permissions::from_mode(0o700)).unwrap();
+    for name in ["install", "install/bin", "install/slots"] {
+        fs::DirBuilder::new()
+            .mode(0o700)
+            .create(tmp.path().join(name))
+            .unwrap();
     }
     tmp
 }
+
+// The sandbox can report an unmapped root owner as the overflow UID.
+// Use real directory modes and supply owners without needing privileged chown.
+#[test]
+fn home_ownership_in_a_user_namespace() {
+    use std::os::unix::fs::MetadataExt;
+    let tree = scratch();
+    let home = tree.path().join("home");
+    fs::create_dir(&home).unwrap();
+    fs::set_permissions(&home, fs::Permissions::from_mode(0o755)).unwrap();
+    let mode = fs::metadata(&home).unwrap().mode();
+    let user = 1000;
+    for overflow in [65534, 4242] {
+        let check = |owner| {
+            custody::check_directory(
+                &home,
+                owner,
+                user,
+                mode,
+                Directory::Ancestor,
+                Some(overflow),
+            )
+        };
+        check(0).unwrap();
+        check(user).unwrap();
+        let refusal = check(overflow).unwrap_err();
+        let message = refusal.to_string();
+        assert!(message.contains(&overflow.to_string()), "{message}");
+        for detail in [
+            "user namespace",
+            "owner is mapped",
+            "owned by the current user",
+        ] {
+            assert!(message.contains(detail), "{message}");
+        }
+        assert_directory_refusal(refusal, &home, "overflow UID");
+    }
+    // With no overflow mapping the same number is an ordinary UID.
+    custody::check_directory(&home, 65534, 65534, mode, Directory::Ancestor, None).unwrap();
+}
+
+#[test]
+fn only_sticky_root_can_be_a_writable_ancestor() {
+    use std::os::unix::fs::MetadataExt;
+    let tree = scratch();
+    let shared = tree.path().join("shared");
+    fs::create_dir(&shared).unwrap();
+    let user = 1000;
+    fs::set_permissions(&shared, fs::Permissions::from_mode(0o1777)).unwrap();
+    let mode = fs::metadata(&shared).unwrap().mode();
+    let check =
+        |owner, user, mode, kind| custody::check_directory(&shared, owner, user, mode, kind, None);
+    check(0, user, mode, Directory::Ancestor).unwrap();
+    for (owner, reason) in [(user, "group or world writes"), (65534, "untrusted")] {
+        assert_directory_refusal(
+            check(owner, user, mode, Directory::Ancestor).unwrap_err(),
+            &shared,
+            reason,
+        );
+    }
+    for mode in [0o775, 0o757, 0o2777] {
+        assert_directory_refusal(
+            check(0, user, mode, Directory::Ancestor).unwrap_err(),
+            &shared,
+            "group or world writes",
+        );
+    }
+    assert_directory_refusal(
+        check(0, user, 0o700, Directory::Private).unwrap_err(),
+        &shared,
+        "differs from the current user",
+    );
+    assert_directory_refusal(
+        check(0, 0, mode, Directory::Private).unwrap_err(),
+        &shared,
+        "0700",
+    );
+    assert_directory_refusal(
+        check(0, user, mode, Directory::Bin).unwrap_err(),
+        &shared,
+        "group or world writes",
+    );
+}
+
+fn assert_directory_refusal(error: Error, path: &Path, reason: &str) {
+    assert!(
+        matches!(&error, Error::UnsafeDirectory { path: bad, .. } if bad == path),
+        "{error}"
+    );
+    assert_path_refusal(error, path, reason);
+}
+
+fn assert_path_refusal(error: Error, path: &Path, reason: &str) {
+    let message = error.to_string();
+    assert!(message.contains("IFC-071"), "{message}");
+    assert!(message.contains(&format!("{path:?}")), "{message}");
+    assert!(message.contains(reason), "{message}");
+    assert!(message.contains("No proof released"), "{message}");
+}
+
+#[test]
+fn walk_refuses_indirection_at_the_offending_component() {
+    let tmp = scratch();
+    let base = tmp.path();
+    let link = base.join("alias");
+    symlink(base, &link).unwrap();
+    let open = |path: &Path| Store::open_from(base, path).err().unwrap();
+    assert_directory_refusal(open(&link.join("install")), &link, "Symlink");
+    let parent = base.join("install/..");
+    assert_directory_refusal(open(&parent.join("install")), &parent, "Parent traversal");
+    let relative = Path::new("install");
+    assert_directory_refusal(Store::open(relative).err().unwrap(), relative, "absolute");
+}
+
+#[test]
+fn slots_are_private_and_bin_is_not_writable_by_others() {
+    let tmp = scratch();
+    let s = client(&tmp);
+    let bin = s.root.join("bin");
+    fs::set_permissions(&bin, fs::Permissions::from_mode(0o777)).unwrap();
+    let error = s.store().unwrap().executable().unwrap_err();
+    assert_directory_refusal(error, &bin, "group or world writes");
+    let slots = s.root.join("slots");
+    fs::set_permissions(&slots, fs::Permissions::from_mode(0o755)).unwrap();
+    assert_directory_refusal(s.store().err().unwrap(), &slots, "0700");
+    fs::remove_dir(&slots).unwrap();
+    symlink(&s.root, &slots).unwrap();
+    assert_directory_refusal(s.store().err().unwrap(), &slots, "Symlink");
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn production_walk_from_the_filesystem_root() {
+    // /private/tmp is root-owned and sticky. /tmp is a symlink to it.
+    let tree = scratch();
+    let install = tree.path().join("install");
+    Store::open(&install).unwrap();
+    let alias = Path::new("/tmp").join(install.strip_prefix("/private/tmp").unwrap());
+    assert_directory_refusal(
+        Store::open(&alias).err().unwrap(),
+        Path::new("/tmp"),
+        "Symlink",
+    );
+    fs::set_permissions(tree.path(), fs::Permissions::from_mode(0o775)).unwrap();
+    assert_directory_refusal(
+        Store::open(&install).err().unwrap(),
+        tree.path(),
+        "group or world writes",
+    );
+    fs::set_permissions(tree.path(), fs::Permissions::from_mode(0o700)).unwrap();
+    Store::open(&install).unwrap();
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn search_only_ancestor_allows_a_private_installation() {
+    let tmp = scratch();
+    let parent = tmp.path().join("parent");
+    fs::create_dir(&parent).unwrap();
+    let install = parent.join("install");
+    fs::rename(tmp.path().join("install"), &install).unwrap();
+    fs::set_permissions(&parent, fs::Permissions::from_mode(0o111)).unwrap();
+    let result = Store::open_from(tmp.path(), &install);
+    fs::set_permissions(&parent, fs::Permissions::from_mode(0o700)).unwrap();
+    result.unwrap();
+}
+
+#[test]
+fn signer_file_refusals_identify_the_opened_installation() {
+    let tmp = scratch();
+    let s = client(&tmp);
+    let store = s.store().unwrap();
+    let signer = s.root.join("bin/signer-mac");
+    let refusal = || store.executable().unwrap_err();
+    assert_path_refusal(refusal(), &signer, "Missing signer");
+    symlink("absent", &signer).unwrap();
+    assert_file_refusal(refusal(), &signer, "Symlink");
+    fs::remove_file(&signer).unwrap();
+    fs::write(&signer, b"synthetic fixture").unwrap();
+    for (mode, reason) in [
+        (0o600, "execute"),
+        (0o720, "group or world writes"),
+        (0o4700, "special bits"),
+    ] {
+        fs::set_permissions(&signer, fs::Permissions::from_mode(mode)).unwrap();
+        assert_file_refusal(refusal(), &signer, reason);
+    }
+    fs::set_permissions(&signer, fs::Permissions::from_mode(0o700)).unwrap();
+    assert_eq!(store.executable().unwrap().0, signer);
+    fs::hard_link(&signer, s.root.join("alias")).unwrap();
+    assert_file_refusal(refusal(), &signer, "hard link");
+}
+
+#[test]
+fn overflow_user_cannot_validate_any_owner() {
+    use std::os::unix::fs::MetadataExt;
+    let tmp = scratch();
+    for (path, kind) in [
+        (tmp.path().to_owned(), Directory::Ancestor),
+        (tmp.path().join("install"), Directory::Private),
+    ] {
+        let mode = fs::metadata(&path).unwrap().mode();
+        for user in [65534, 4242] {
+            let err =
+                custody::check_directory(&path, user, 1000, mode, kind, Some(user)).unwrap_err();
+            assert_directory_refusal(err, &path, "user namespace");
+            for owner in [user, 0] {
+                let err = custody::check_directory(&path, owner, user, mode, kind, Some(user))
+                    .unwrap_err();
+                assert!(err.to_string().contains("with its UID mapped"), "{err}");
+                assert_directory_refusal(err, &path, "unmapped");
+            }
+        }
+    }
+}
+
+fn assert_file_refusal(error: Error, path: &Path, reason: &str) {
+    assert!(
+        matches!(&error, Error::UnsafeFile { path: bad, .. } if bad == path),
+        "{error}"
+    );
+    assert_path_refusal(error, path, reason);
+}
+
 fn client(tmp: &tempfile::TempDir) -> Client {
     Client {
-        root: tmp.path().canonicalize().unwrap(),
+        root: tmp.path().join("install"),
         identity: identity(),
         fake: Some(Fake {
+            base: tmp.path().to_owned(),
             calls: Cell::new(0),
             fault: Cell::new(""),
             clock: Cell::new(1_893_456_000_000),
@@ -140,6 +354,7 @@ fn active(tmp: &tempfile::TempDir) -> Client {
     service
 }
 pub(super) struct Fake {
+    pub base: PathBuf,
     calls: Cell<u32>,
     fault: Cell<&'static str>,
     pub clock: Cell<i64>,
@@ -484,7 +699,7 @@ fn invalid_or_late_reply_is_discarded() {
         confirm(&s, Decision::Approve, &|| false),
         Err(Error::Changed)
     ));
-    let _held = Store::open(&s.root).unwrap();
+    let _held = s.store().unwrap();
     assert!(matches!(
         confirm(&s, Decision::Approve, &|| true),
         Err(Error::Busy)
@@ -513,6 +728,19 @@ fn creation_reports_pre_reservation_failures_and_keeps_sent_reservations() {
     assert_eq!(s.create("refused", &|| true).err(), Some(Error::Denied));
     fake.fault.set("");
     assert_eq!(s.create("refused", &|| true).err(), Some(Error::Exists));
+}
+
+#[test]
+fn metadata_refusals_name_the_file_without_echoing_its_contents() {
+    let tmp = scratch();
+    let s = active(&tmp);
+    let path = s.root.join(format!("active-{}", challenge::hash(b"key-a")));
+    fs::write(&path, br#"{"protected-marker":true}"#).unwrap();
+    let error = s.enrolled("key-a").err().unwrap();
+    assert!(!format!("{error:?} {error}").contains("protected-marker"));
+    assert_file_refusal(error, &path, "Invalid metadata format");
+    fs::write(&path, [0; 16385]).unwrap();
+    assert_file_refusal(s.enrolled("key-a").err().unwrap(), &path, "16 KiB");
 }
 
 #[test]
@@ -562,21 +790,22 @@ fn exclusive_custody_survives_restart_and_lost_replies() {
                 .starts_with("active-")
             {
                 fs::set_permissions(&path, fs::Permissions::from_mode(0o644)).unwrap();
-                assert_eq!(s.enrolled("key-a").err(), Some(Error::Unsafe));
+                assert_file_refusal(s.enrolled("key-a").err().unwrap(), &path, "0600");
                 fs::remove_file(&path).unwrap();
                 symlink("slots", &path).unwrap();
-                assert_eq!(s.enrolled("key-a").err(), Some(Error::Unsafe));
+                assert_file_refusal(s.enrolled("key-a").err().unwrap(), &path, "Symlink");
             }
         }
     }
     let link = s.root.join("alias");
     symlink(&s.root, &link).unwrap();
-    assert_eq!(Store::open(&link).err(), Some(Error::UnsafeDirectory(link)));
-    fs::set_permissions(&s.root, fs::Permissions::from_mode(0o755)).unwrap();
-    assert_eq!(
-        Store::open(&s.root).err(),
-        Some(Error::UnsafeDirectory(s.root.clone()))
+    assert_directory_refusal(
+        Store::open_from(tmp.path(), &link).err().unwrap(),
+        &link,
+        "Symlink",
     );
+    fs::set_permissions(&s.root, fs::Permissions::from_mode(0o755)).unwrap();
+    assert_directory_refusal(s.store().err().unwrap(), &s.root, "0700");
 }
 
 #[test]
@@ -677,41 +906,48 @@ fn review_uses_challenge_expiry_and_preserves_the_transport_budget() {
 #[test]
 fn ancestor_special_bits_never_override_write_checks() {
     let tmp = scratch();
-    let dir = tmp.path().join("install");
-    fs::create_dir(&dir).unwrap();
-    fs::set_permissions(&dir, fs::Permissions::from_mode(0o700)).unwrap();
-    fs::rename(tmp.path().join("slots"), dir.join("slots")).unwrap();
+    let home = tmp.path().join("home");
+    fs::create_dir(&home).unwrap();
+    let dir = home.join("install");
+    fs::rename(tmp.path().join("install"), &dir).unwrap();
     for (mode, safe) in [
+        (0o755, true),
         (0o1700, true),
         (0o2700, true),
-        (0o1777, false),
+        (0o1777, rustix::process::geteuid().is_root()),
         (0o720, false),
+        (0o702, false),
+        (0o2770, false),
     ] {
-        fs::set_permissions(tmp.path(), fs::Permissions::from_mode(mode)).unwrap();
+        fs::set_permissions(&home, fs::Permissions::from_mode(mode)).unwrap();
+        let result = Store::open_from(tmp.path(), &dir);
         if safe {
-            Store::open(&dir).unwrap();
+            result.unwrap();
         } else {
-            let error = Store::open(&dir).err().unwrap();
-            assert_eq!(error, Error::UnsafeDirectory(tmp.path().into()));
-            assert!(error.to_string().contains(&format!("{:?}", tmp.path())));
+            assert_directory_refusal(result.err().unwrap(), &home, "group or world writes");
         }
     }
-    fs::set_permissions(tmp.path(), fs::Permissions::from_mode(0o700)).unwrap();
+    fs::set_permissions(&home, fs::Permissions::from_mode(0o700)).unwrap();
     fs::set_permissions(&dir, fs::Permissions::from_mode(0o1700)).unwrap();
-    assert_eq!(Store::open(&dir).err(), Some(Error::UnsafeDirectory(dir)));
+    assert_directory_refusal(
+        Store::open_from(tmp.path(), &dir).err().unwrap(),
+        &dir,
+        "0700",
+    );
 }
 
 #[test]
 fn failed_metadata_write_removes_its_unpublished_file() {
     use std::io::Write;
     let tmp = scratch();
-    let store = Store::open(tmp.path()).unwrap();
-    let before = fs::read_dir(tmp.path()).unwrap().count();
+    let s = client(&tmp);
+    let store = s.store().unwrap();
+    let before = fs::read_dir(&s.root).unwrap().count();
     let result = store.write_exclusive("test", |mut file| {
         file.write_all(b"partial").unwrap();
         Err(Error::Uncertain)
     });
     assert_eq!(result, Err(Error::Uncertain));
-    assert_eq!(fs::read_dir(tmp.path()).unwrap().count(), before);
-    assert!(!tmp.path().join("test").exists());
+    assert_eq!(fs::read_dir(&s.root).unwrap().count(), before);
+    assert!(!s.root.join("test").exists());
 }

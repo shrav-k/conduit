@@ -227,7 +227,7 @@ fn release_contract_and_pins() {
         let file = s.root.join("bin/signer-mac");
         fs::write(&file, binary).unwrap();
         fs::set_permissions(file, fs::Permissions::from_mode(0o700)).unwrap();
-        let store = Store::open(&s.root).unwrap();
+        let store = s.store().unwrap();
         // Empty input only. An accepted create would touch real hardware.
         assert_eq!(
             s.launch(&store, b"", &s.guard(i64::MAX, &|| true)).err(),

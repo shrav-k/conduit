@@ -18,9 +18,9 @@ everything the promises say it exports, and everything first start needs.
 | File | Holds |
 | --- | --- |
 | [conduit.yaml](conduit.yaml) | The package's manifest: its address, its version, its exports and its one implementation, the controller itself |
-| [operations.yaml](operations.yaml) | The Operation contracts: every management verb, the setup, retire and sign-in hooks and the guard hook, the operations that the controller invokes by provider calls, and the one operation of a secret Resource |
-| [capabilities.yaml](capabilities.yaml) | The Capability contracts: what `management`, `access`, Pools and Fleets offer, and the four provider capabilities: a runtime provider, the machine provider, a package-source provider and a secret Resource |
-| [types.yaml](types.yaml) | The Type contracts: the basic Interface, Pool and Fleet types, and the types of a computer, of a value, of `management` and of `access` |
+| [operations.yaml](operations.yaml) | The Operation contracts: the store read, every management verb, the setup, retire and sign-in hooks and the guard hook, the operations that the controller invokes by provider calls, and the one operation of a secret Resource |
+| [capabilities.yaml](capabilities.yaml) | The Capability contracts: what `management`, `access`, `store`, Pools and Fleets offer, and the four provider capabilities: a runtime provider, the machine provider, a package-source provider and a secret Resource |
+| [types.yaml](types.yaml) | The Type contracts: the basic Interface, Pool and Fleet types, and the types of a computer, of a value, of `management`, `access` and `store` |
 | [requirements.yaml](requirements.yaml) | The bound of a right to open |
 | [references.yaml](references.yaml) | The reference schemas: the Schema contracts that make a value a reference (OBJ-021), a secret reference among them (SEC-001). Each also accepts the resolved form `{kind, id}`, which only the controller writes |
 | [results.yaml](results.yaml) | Schema contracts: an object as a result names it, a diagnostic, a condition, a record, a call's usage, a call's limits, an object's limits, a login's guard report, why a call on a login was held, a login's guard state, an inventory, a tombstone, opening provenance and a trust domain |
@@ -159,6 +159,14 @@ an operation. The admission decisions remain staged.
 | `refuse-machine.v1` | No active capability; binding staged for 049a | — | no | yes | ENR-008, ENR-012, ACC-032 |
 | `admit-client.v1` | `object-management.v1` | — | yes | yes | CLT-001, CLT-002, ACC-032 |
 | `remove-client.v1` | `object-management.v1` | — | yes | yes | CLT-003, ACC-032 |
+
+### Reading the store
+
+The controller serves `store-size.v1` on the Resource `store` through `store-status.v1`.
+An open Conduit named `meter` gives its consumer `meter.store-size.v1`. First start grants
+no such Conduit. The read takes `{}` and returns only `stateBytes`, `warningAtBytes`,
+`warning` and, on a warning, `message` (FST-008). Separately, inspection through the Pool
+`core` includes these fields in `status.store`. Either reader can infer activity from growth.
 
 ### The hooks, and the operations of providers
 
@@ -522,7 +530,7 @@ account check still decide completion. A plain hook and carried: false accept no
 
 ## First start
 
-At first start (FST-001, FST-002) the controller makes five documents, which are written out
+At first start (FST-001, FST-002) the controller makes six documents, which are written out
 as an example in
 [spec/schemas/examples/valid/first-start](../schemas/examples/valid/first-start/first-start.yaml).
 The example shows what first start makes. The controller is handed no such documents, and a
@@ -530,10 +538,11 @@ submission that held them would be rejected (FST-006, OBJ-002):
 
 | Object | Kind | `from` | Notes |
 | --- | --- | --- | --- |
-| `core` | Pool | `github.com/shrav-k/conduit/core#core` | Of the basic Pool type; owns `management`, `access`, and the machine provider and package-source providers |
+| `core` | Pool | `github.com/shrav-k/conduit/core#core` | Of the basic Pool type; owns `management`, `access`, `store` and the machine provider and package-source providers |
 | Configured Machine name | Machine | `github.com/shrav-k/conduit/core#computer` | Ready at first start, with its declared platform and lease (MCH-023, OBJ-029) |
 | `management` | Resource | `github.com/shrav-k/conduit/core#management` | Owned by `core`; names no Machine |
 | `access` | Resource | `github.com/shrav-k/conduit/core#access` | Owned by `core`; names no Machine |
+| `store` | Resource | `github.com/shrav-k/conduit/core#store` | Owned by `core` with no Machine |
 | `root` | Interface | `github.com/shrav-k/conduit/core#root` | Declares three Conduits, which are made with it |
 
 The template `root` declares three Conduits under FST-002, named locally `management`,
@@ -543,7 +552,7 @@ and `workbench.list.v1` alongside `management.register.v1` and `access.open.v1`.
 
 The first-start objects are identified by their IDs, and a name is fixed once its object is
 made (OBJ-011). No object document is made from the templates `core`,
-`management`, `access` and `root` (FST-006). A project may register a Machine from `computer`.
+`management`, `access`, `store` and `root` (FST-006). A project may register a Machine from `computer`.
 Every Machine offers `machine-placement.v1` (MCH-023).
 
 ## Every export
@@ -560,6 +569,7 @@ Every Machine offers `machine-placement.v1` (MCH-023).
 | `value` | Resource template | OBJ-009, ACC-057 |
 | `management` | Resource template | FST-001, FST-005 |
 | `access` | Resource template | FST-001, FST-005 |
+| `store` | Resource template | FST-001, FST-005 |
 | `root` | Interface template | FST-001, FST-002, FST-005 |
 | `root-management` | Conduit template | FST-002, FST-005, ACC-032 |
 | `root-access` | Conduit template | FST-002, FST-005, ACC-022 |
@@ -569,8 +579,10 @@ Every Machine offers `machine-placement.v1` (MCH-023).
 | `value.v1` | Type | OBJ-009, TPL-113, ACC-057 |
 | `management.v1` | Type | TPL-002, ACC-033 |
 | `access.v1` | Type | TPL-002, ACC-006 |
+| `store.v1` | Type | FST-001, FST-008 |
 | `object-management.v1` | Capability | OPS-019, ACC-033 |
 | `access-control.v1` | Capability | OPS-019, ACC-006, ACC-012, ACC-033 |
+| `store-status.v1` | Capability | FST-008 |
 | `pool-management.v1` | Capability | OPS-019, ACC-033, ACC-028, CTR-004 |
 | `runtime-provider.v1` | Capability | CTR-016, PRV-006, INST-001 |
 | `machine-provider.v1` | Capability | CTR-016, PRV-013, MCH-021 |
@@ -599,6 +611,7 @@ Every Machine offers `machine-placement.v1` (MCH-023).
 | `list-machines.v1` | Operation | MCH-021 |
 | `fetch-package.v1` | Operation | PRV-017 |
 | `get-secret.v1` | Operation | SEC-005, SEC-006, SEC-010, INST-007 |
+| `store-size.v1` | Operation | FST-008 |
 | `bound.v1` | Requirement | ACC-029, ACC-030, CON-028 |
 | `reference.v1` | Schema, a reference schema | OBJ-021, OBJ-006 |
 | `interface-reference.v1` | Schema, a reference schema | OBJ-021, OBJ-006 |

@@ -123,7 +123,10 @@
             "00000000-0000-4000-8000-000000000024",
             "00000000-0000-4000-8000-000000000025",
             "00000000-0000-4000-8000-000000000026",
-            "00000000-0000-4000-8000-000000000027"
+            "00000000-0000-4000-8000-000000000027",
+            "00000000-0000-4000-8000-000000000028",
+            "00000000-0000-4000-8000-000000000029",
+            "00000000-0000-4000-8000-000000000030"
           ],
           "revisions": [
             "r1",
@@ -134,7 +137,8 @@
             "r6",
             "r7",
             "r8",
-            "r9"
+            "r9",
+            "r10"
           ],
           "suffixes": [
             "abc01",
@@ -342,6 +346,18 @@
               "provenance": {
                 "cause": "default"
               }
+            },
+            {
+              "id": "00000000-0000-4000-8000-000000000028",
+              "revision": "r10",
+              "kind": "Resource",
+              "name": "store",
+              "from": "@core#store",
+              "state": "ready",
+              "config": {},
+              "first_start": true,
+              "type": "@core#store.v1",
+              "owner": "00000000-0000-4000-8000-000000000001"
             }
           ],
           "records": [
@@ -596,6 +612,36 @@
                 "previous": "registered",
                 "state": "ready"
               }
+            },
+            {
+              "specversion": "1.0",
+              "id": "00000000-0000-4000-8000-000000000029",
+              "source": "urn:conduit:first-build",
+              "type": "object-change",
+              "time": "2026-11-09T12:00:00Z",
+              "data": {
+                "target": "00000000-0000-4000-8000-000000000028",
+                "cause": "first-start",
+                "action": "registered",
+                "previous": null,
+                "state": "registered"
+              },
+              "epoch": 1
+            },
+            {
+              "specversion": "1.0",
+              "id": "00000000-0000-4000-8000-000000000030",
+              "source": "urn:conduit:first-build",
+              "type": "object-change",
+              "time": "2026-11-09T12:00:00Z",
+              "data": {
+                "target": "00000000-0000-4000-8000-000000000028",
+                "cause": "first-start",
+                "action": "lifecycle-changed",
+                "previous": "registered",
+                "state": "ready"
+              },
+              "epoch": 1
             }
           ],
           "allocated_ids": [
@@ -625,7 +671,10 @@
             "00000000-0000-4000-8000-000000000024",
             "00000000-0000-4000-8000-000000000025",
             "00000000-0000-4000-8000-000000000026",
-            "00000000-0000-4000-8000-000000000027"
+            "00000000-0000-4000-8000-000000000027",
+            "00000000-0000-4000-8000-000000000028",
+            "00000000-0000-4000-8000-000000000029",
+            "00000000-0000-4000-8000-000000000030"
           ]
         },
         "records": [
@@ -880,6 +929,36 @@
               "previous": "registered",
               "state": "ready"
             }
+          },
+          {
+            "specversion": "1.0",
+            "id": "00000000-0000-4000-8000-000000000029",
+            "source": "urn:conduit:first-build",
+            "type": "object-change",
+            "time": "2026-11-09T12:00:00Z",
+            "data": {
+              "target": "00000000-0000-4000-8000-000000000028",
+              "cause": "first-start",
+              "action": "registered",
+              "previous": null,
+              "state": "registered"
+            },
+            "epoch": 1
+          },
+          {
+            "specversion": "1.0",
+            "id": "00000000-0000-4000-8000-000000000030",
+            "source": "urn:conduit:first-build",
+            "type": "object-change",
+            "time": "2026-11-09T12:00:00Z",
+            "data": {
+              "target": "00000000-0000-4000-8000-000000000028",
+              "cause": "first-start",
+              "action": "lifecycle-changed",
+              "previous": "registered",
+              "state": "ready"
+            },
+            "epoch": 1
           }
         ],
         "external_intents": [],
@@ -1408,7 +1487,7 @@
         "reply": {
           "accepted": true
         },
-        "object_count": 31,
+        "object_count": 32,
         "required_promises": [
           "TPL-116"
         ],
@@ -3894,7 +3973,7 @@
           }
         },
         "external_intents": [],
-        "object_count": 31,
+        "object_count": 32,
         "object_facts": [
           {
             "id": "00000000-0000-4000-8000-000000000110",
@@ -6277,7 +6356,7 @@
           }
         },
         "external_intents": [],
-        "object_count": 30,
+        "object_count": 31,
         "absent_objects": [
           "00000000-0000-4000-8000-000000000111"
         ],
@@ -7321,7 +7400,7 @@
           }
         },
         "external_intents": [],
-        "object_count": 31,
+        "object_count": 32,
         "required_promises": [
           "LIF-009"
         ],
@@ -7519,7 +7598,7 @@
           }
         },
         "external_intents": [],
-        "object_count": 31,
+        "object_count": 32,
         "object_facts": [
           {
             "id": "$replacement",
@@ -8019,7 +8098,7 @@
             "time": "2026-11-09T12:01:38Z"
           }
         ],
-        "object_count": 31,
+        "object_count": 32,
         "absent_objects": [
           "00000000-0000-4000-8000-000000000111"
         ],

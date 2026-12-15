@@ -1466,13 +1466,15 @@ fn evaluate_path(
         }
     }
     if registration
-        && values(&request.arguments, "documents").any(|d| {
-            ["root", "core", "management", "access"]
+        && let Some(index) = values(&request.arguments, "documents").position(|d| {
+            crate::PROTECTED_TEMPLATES
                 .iter()
                 .any(|n| d["from"] == context.qualified(n))
         })
     {
-        return Ok(Verdict::reason("invalid", "FST-006"));
+        let mut verdict = Verdict::reason("invalid", "FST-006");
+        verdict.registration_location = Some(format!("/documents/{index}/from"));
+        return Ok(verdict);
     }
     // CON-024 classifies the operation by its management capability, not its runner.
     let management_verb = context

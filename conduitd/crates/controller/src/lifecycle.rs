@@ -2410,11 +2410,12 @@ mod explanation_tests {
         (earlier.core_environment, _) = Catalog::diagnostic_context(old_core, &[], old_core);
 
         let evidence_for = |serial, suffixes| crate::Evidence {
+            state_bytes: None,
             time: evidence().time,
             ids: (1..40)
                 .map(|i| format!("00000000-0000-4000-8000-{:012}", serial * 100 + i))
                 .collect(),
-            revisions: (0..9).map(|i| format!("r{serial}-{i}")).collect(),
+            revisions: (0..10).map(|i| format!("r{serial}-{i}")).collect(),
             suffixes: (0..suffixes)
                 .map(|i| format!("{serial:02}{i:03}"))
                 .collect(),

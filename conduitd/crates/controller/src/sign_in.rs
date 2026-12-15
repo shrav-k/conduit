@@ -3366,6 +3366,7 @@ mod tests {
         let (_, context) = crate::explain::tests::fixture();
         let time = "2026-11-12T12:00:00Z";
         let evidence = Evidence {
+            state_bytes: None,
             time: time.into(),
             ids: vec!["first-action".into()],
             revisions: vec![],
@@ -3626,6 +3627,7 @@ mod tests {
         assert_eq!(refused.decisions[0].action, "refuse-input-response");
 
         let late_poll = Evidence {
+            state_bytes: None,
             time: "2026-11-18T12:10:00Z".into(),
             ids: (0..50)
                 .map(|n| format!("00000000-0000-4000-8048-b0000001{n:04}"))

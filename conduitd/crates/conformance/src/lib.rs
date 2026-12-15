@@ -885,6 +885,7 @@ mod explanation_regressions {
             state,
             Input::Invoke {
                 evidence: Evidence {
+                    state_bytes: None,
                     time: "2026-11-09T13:00:00Z".into(),
                     ids: (1000 + state.allocated_ids.len()..1100 + state.allocated_ids.len())
                         .map(|n| format!("00000000-0000-4000-8046-a0000000{n:04}"))
@@ -1306,6 +1307,7 @@ mod explanation_regressions {
                 &state,
                 Input::Invoke {
                     evidence: Evidence {
+                        state_bytes: None,
                         time: "2026-11-09T13:00:00Z".into(),
                         ids: (0..20)
                             .map(|n| format!("00000000-0000-4000-8046-a0004242{n:04}"))
@@ -1379,6 +1381,7 @@ mod explanation_regressions {
                 state,
                 Input::Invoke {
                     evidence: Evidence {
+                        state_bytes: None,
                         time: "2026-11-09T13:00:00Z".into(),
                         ids: (0..20)
                             .map(|n| {

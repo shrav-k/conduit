@@ -1,20 +1,21 @@
-# The core templates include those of the five first-start objects (FST-005) and of the
+# The core templates include those of the six first-start objects (FST-005) and of the
 # four Conduits of `root`, which are not first-start objects (FST-002). At first start
 # the controller makes the Pool `core` from `core`, its configured Machine from `computer`,
-# the Resources `management` and `access`, owned by `core`, from the templates of those
+# the Resources `management`, `access` and `store`, owned by `core`, from the templates of those
 # names, and the Interface `root` from `root`. Its three declared Conduits are made from
 # `root-management`, `root-access` and `root-pool`. The default Conduit to the Machine is
 # made from `root-machine`. The example in spec/schemas/examples/valid/first-start/
 # shows the object documents. A submission holding them would be rejected (FST-006, OBJ-002).
 #
 # Promises encoded:
-#   core             FST-001, FST-005 (the Pool that owns `management` and `access`,
+#   core             FST-001, FST-005 (the Pool that owns `management`, `access` and `store`,
 #                    and every machine provider and package-source provider, PRV-013)
 #   computer         FST-001, FST-005, MCH-023 (any project may use this template)
 #   root-machine     FST-002, CON-036 (root's default Conduit to each Machine)
 #   value            the template for a system value (OBJ-009, ACC-057)
 #   management       FST-001, FST-005
 #   access           FST-001, FST-005
+#   store            FST-001, FST-005
 #   root             FST-001, FST-002 (one Conduit each to `management`, `access` and `core`),
 #                    FST-005, CON-002 (they are its declared Conduits)
 #   root-management  FST-002, ACC-032 (it lists the core package's operations reserved
@@ -23,9 +24,9 @@
 #   access-request   ACC-058 (an Agent asks and withdraws; no bound and no right to open)
 #   pool             SCT-017 (a documents file's `pool` key makes a Pool from it)
 #
-# No object document is made from any of these four templates: `core`,
-# `management`, `access` and `root` (FST-006). The first-start objects are identified by their
-# IDs, and a name is fixed once its object is made (OBJ-011).
+# No object document is made from any of these five templates: `core`,
+# `management`, `access`, `store` and `root` (FST-006). The first-start objects are identified by
+# their IDs, and a name is fixed once its object is made (OBJ-011).
 #
 # A package's templates are not registered (NAM-013), so the template `core` and the Pool
 # `core` do not clash under OBJ-002. The declared Conduits of `root` have the local names
@@ -40,7 +41,7 @@ kind: Pool
 metadata:
   name: core
   description: >-
-    The template of the `core` Pool, which owns the `management` and `access`
+    The template of the `core` Pool, which owns the `management`, `access` and `store`
     Resources, and the machine provider and the package-source providers (PRV-013).
 spec:
   type: github.com/shrav-k/conduit/core#pool.v1
@@ -88,6 +89,15 @@ metadata:
   description: The template of the `access` Resource.
 spec:
   type: github.com/shrav-k/conduit/core#access.v1
+  config: {}
+---
+apiVersion: github.com/shrav-k/conduit/v0
+kind: Resource
+metadata:
+  name: store
+  description: The template of the `store` Resource.
+spec:
+  type: github.com/shrav-k/conduit/core#store.v1
   config: {}
 ---
 apiVersion: github.com/shrav-k/conduit/v0

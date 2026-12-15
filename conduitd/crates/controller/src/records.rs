@@ -7,6 +7,7 @@ use serde_json::{Value, json};
 
 pub(crate) fn handles(op: &str, c: &Context) -> bool {
     [
+        "store-size.v1",
         "inspect.v1",
         "list.v1",
         "purge.v1",
@@ -170,6 +171,7 @@ fn replacement(s: &State, args: &Value, c: &Context, a: &Allocation<'_>) -> Resu
         validated_reason: None,
     };
     let evidence = crate::Evidence {
+        state_bytes: None,
         time: a.evidence.time.clone(),
         ids: a.evidence.ids[a.cursor..].to_vec(),
         revisions: a.evidence.revisions.clone(),
@@ -206,6 +208,7 @@ fn register_project(
     route: &Value,
 ) -> Result<Option<PreflightRejection>> {
     let evidence = crate::Evidence {
+        state_bytes: None,
         time: a.evidence.time.clone(),
         ids: a.evidence.ids[a.cursor..].to_vec(),
         revisions: a.evidence.revisions.clone(),
@@ -290,17 +293,97 @@ pub(crate) fn export(t: &mut Transition, unreadable: &[String]) -> Result<()> {
     Ok(())
 }
 
+// Check the resolved subject after authorization, before even a retained reply.
+// TPL-004 also lets project Types select a controller operation.
+pub(crate) fn store_read(
+    s: &State,
+    route: &Value,
+    c: &Context,
+) -> std::result::Result<bool, PreflightRejection> {
+    let subject = if route["operation"] == c.qualified("store-size.v1") {
+        &route["target"]
+    } else if route["operation"] == c.qualified("inspect.v1") {
+        let Some(o) = access::object(s, &route["arguments"]["object"]) else {
+            return Ok(false);
+        };
+        if o["from"] != c.qualified("store") && !(o["kind"] == "Resource" && o["name"] == "store") {
+            return Ok(false);
+        }
+        &o["id"]
+    } else {
+        return Ok(false);
+    };
+    let unique = |kind: &str, name: &str, ty: &str| {
+        let from = c.qualified(name);
+        let mut candidates = s
+            .objects
+            .iter()
+            .filter(|o| o["from"] == from || (o["kind"] == kind && o["name"] == name));
+        let o = candidates.next()?;
+        (candidates.next().is_none()
+            && o["kind"] == kind
+            && o["name"] == name
+            && o["from"] == from
+            && o["type"] == c.qualified(ty)
+            && o["first_start"] == true
+            && o["state"] == "ready"
+            && o.get("spec").is_none()
+            && o.get("held").is_none()
+            && o["id"].is_string()
+            && s.objects.iter().filter(|v| v["id"] == o["id"]).count() == 1)
+            .then_some(o)
+    };
+    if let Some(store) = unique("Resource", "store", "store.v1")
+        && let Some(pool) = unique("Pool", "core", "pool.v1")
+        && store["id"] == *subject
+        && store["owner"] == pool["id"]
+    {
+        return Ok(true);
+    }
+    let mut rejection = PreflightRejection::new("unavailable", "FST-001");
+    rejection.diagnostics = Some(
+        json!([{"ruleId":"FST-001","level":"error","message":{"text":"Store size is unavailable under FST-001. The target must be the unique first-start store owned by the core Pool. Call store-size.v1 through an open Conduit to Resource/store."}}]),
+    );
+    Err(rejection)
+}
+
+fn store_size(t: &mut Transition, a: &Allocation<'_>, id: &Value) -> Result<Value> {
+    const WARNING_AT: u64 = 1 << 30;
+    let bytes = a
+        .evidence
+        .state_bytes
+        .ok_or("store read requires committed stateBytes (FST-008)")?;
+    let warning = bytes >= WARNING_AT;
+    let mut result = json!({"stateBytes":bytes,"warningAtBytes":WARNING_AT,"warning":warning});
+    if warning {
+        result["message"] = json!(
+            "Stored state reached the review threshold. Check growth and available disk space. Work continues (D-36)."
+        );
+    }
+    t.decisions.push(decision(
+        "read-store-size",
+        &["FST-001", "FST-005", "FST-008"],
+        &["DL25"],
+        json!({}),
+        vec![id.as_str().unwrap().into()],
+    ));
+    Ok(result)
+}
+
 pub(crate) fn execute(
     t: &mut Transition,
     a: &mut Allocation<'_>,
     c: &Context,
     i: usize,
+    store_read: bool,
 ) -> Result<()> {
     crate::machines::restore_history(&mut t.state);
     let v = t.state.invocations[i].clone();
     let args = &v["arguments"];
     let mut outputs;
-    if crate::clients::handles(&v["operation"], c) {
+    if v["operation"] == c.qualified("store-size.v1") {
+        outputs = store_size(t, a, &v["target"])?;
+    } else if crate::clients::handles(&v["operation"], c) {
         outputs = crate::clients::execute(t, a, c, i)?;
     } else if v["operation"] == c.qualified("answer.v1") {
         let time = &a.evidence.time;
@@ -542,6 +625,9 @@ pub(crate) fn execute(
         };
         if o["kind"] == "Interface" {
             status["clients"] = o.get("_clients").cloned().unwrap_or(json!([]));
+        }
+        if store_read {
+            status["store"] = store_size(t, a, &o["id"])?;
         }
         if let Some(limits) = crate::limits::status(&t.state, &o, &a.evidence.time, c) {
             status["limits"] = limits;
@@ -964,6 +1050,7 @@ mod answer_tests {
 
     fn evidence(step: u32, time: &str) -> Evidence {
         Evidence {
+            state_bytes: None,
             time: time.into(),
             ids: (0..20)
                 .map(|i| format!("00000000-0000-4000-8000-{step:08}{i:04}"))

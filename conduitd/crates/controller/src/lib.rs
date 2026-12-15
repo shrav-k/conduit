@@ -288,6 +288,8 @@ impl Serialize for State {
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Evidence {
+    #[serde(default, rename = "stateBytes")]
+    pub state_bytes: Option<u64>,
     pub time: String,
     pub ids: Vec<String>,
     #[serde(default)]
@@ -1281,7 +1283,7 @@ fn step_body(state: State, input: Input, context: &Context) -> Result<Transition
                 transition.reply = json!({"reason":"refused","diagnostics":[diagnostic]});
                 return Ok(transition);
             }
-            let protected = ["core", "management", "access", "root"];
+            let protected = PROTECTED_TEMPLATES;
             let mut diagnostics = vec![];
             for (index, document) in documents.iter().enumerate() {
                 let from = document
@@ -1491,6 +1493,8 @@ fn report_hostname(machine: &Machine) -> Result<String> {
     Ok(hostname)
 }
 
+const PROTECTED_TEMPLATES: [&str; 5] = ["core", "management", "access", "store", "root"];
+
 fn first_start(
     t: &mut Transition,
     evidence: &Evidence,
@@ -1536,7 +1540,7 @@ fn first_start(
     }
     let hostname = report_hostname(&machine)?;
     let (machine_name, platform, lease) = first_start_machine_declaration(&machine, context)?;
-    if evidence.revisions.len() != 9
+    if evidence.revisions.len() != 10
         || evidence.revisions.iter().any(String::is_empty)
         || evidence.suffixes.len() != 4
         || evidence.suffixes.iter().any(|s| {
@@ -1546,7 +1550,7 @@ fn first_start(
                     .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
         })
     {
-        return Err("first start needs nine revisions and four five-character suffixes".into());
+        return Err("first start needs ten revisions and four five-character suffixes".into());
     }
     let mut allocations = Allocation {
         evidence,
@@ -1667,6 +1671,30 @@ fn first_start(
         vec![id.clone()],
     ));
     ids.push(id);
+
+    // Keep draws 1..27 stable, including both records of the Machine default.
+    let store = allocations.next(&mut t.state)?;
+    let template = context.template("store")?;
+    t.state.objects.push(json!({"id":store,"revision":evidence.revisions[9],
+        "kind":template["kind"],"name":"store","from":context.qualified("store"),
+        "type":template["spec"]["type"],"config":{},"owner":ids[0],"state":"ready","first_start":true}));
+    for (action, previous, state) in [
+        ("registered", Value::Null, "registered"),
+        ("lifecycle-changed", json!("registered"), "ready"),
+    ] {
+        t.records.push(allocations.record(&mut t.state, context, "object-change",
+            json!({"target":store,"cause":"first-start","action":action,"previous":previous,"state":state}))?);
+    }
+    t.decisions.push(decision(
+        "make-ready-first-start-object",
+        &[
+            "FST-001", "FST-002", "FST-003", "FST-005", "NAM-020", "REV-001",
+        ],
+        &["DL6"],
+        json!({"template":context.qualified("store"),"machine":null}),
+        vec![store.clone()],
+    ));
+    ids.push(store);
     t.decisions.push(decision(
         "keep-first-start-records",
         &["REC-001", "REC-002", "REC-003", "REC-005"],
@@ -1773,3 +1801,5 @@ fn end_request(
 
 #[cfg(test)]
 mod machine_tests;
+#[cfg(test)]
+mod store_tests;

@@ -1460,6 +1460,13 @@ fn invoke_inner(
         if let Some(location) = v.registration_location {
             let mut diagnostic =
                 crate::explain::diagnostic(&t.state, &rejection_route(&route), c, reason, rule)?;
+            if rule == "FST-006"
+                && let Some(template) = request.arguments.pointer(&location).and_then(Value::as_str)
+            {
+                diagnostic["message"]["text"] = json!(format!(
+                    "Registration is invalid under FST-006. Only first start makes objects from {template}; remove this document or make the object from another template."
+                ));
+            }
             diagnostic["locations"] =
                 json!([{"logicalLocations":[{"fullyQualifiedName":location}]}]);
             return reject_diagnostics(
@@ -1699,6 +1706,10 @@ fn invoke_inner(
         None
     };
     // OPS-023 puts ordinary unavailability after conflicts, including the repeat index.
+    let store_read = match crate::records::store_read(&t.state, &route, c) {
+        Ok(read) => read,
+        Err(rejection) => return reject_preflight(t, a, c, &route, rejection),
+    };
     let available = access::evaluate(
         &t.state,
         &access::PublicationView::new(&t.state, c),
@@ -2221,7 +2232,7 @@ fn invoke_inner(
             None,
         )?;
     } else if crate::records::handles(op, c) {
-        crate::records::execute(t, a, c, i)?;
+        crate::records::execute(t, a, c, i, store_read)?;
     } else if crate::lifecycle::handles(op, c) {
         crate::lifecycle::execute(t, a, c, i)?;
     } else if op == c.qualified("sign-in.v1") {
@@ -6250,6 +6261,7 @@ mod tests {
             "id":"invocation-id", "target":"resource-id", "state":"unknown", "attempt":2
         });
         let evidence = Evidence {
+            state_bytes: None,
             time: "2026-11-11T12:00:00Z".into(),
             ids: vec![],
             revisions: vec![],
@@ -6298,6 +6310,7 @@ mod tests {
             v["contract"] = json!({"spec":{}});
             v["implementation"] = json!({"source":"controller"});
             let evidence = Evidence {
+                state_bytes: None,
                 time: "2026-11-11T12:00:00Z".into(),
                 ids: vec![
                     "00000000-0000-4000-8000-000000000001".into(),
@@ -6335,6 +6348,7 @@ mod tests {
             v["contract"] = json!({"spec":{}});
             v["implementation"] = json!({"source":"project","item":{"command":"server"}});
             let evidence = Evidence {
+                state_bytes: None,
                 time: "2026-11-12T12:00:00Z".into(),
                 ids: vec![
                     "00000000-0000-4000-8000-000000000001".into(),

@@ -41,6 +41,7 @@ impl Fixture {
     fn evidence(&mut self) -> Evidence {
         let n = self.next();
         Evidence {
+            state_bytes: None,
             time: "2026-11-25T10:00:10Z".into(),
             ids: (1..65)
                 .map(|i| format!("00000000-0000-4000-b422-{n:06}{i:06}"))

@@ -8,6 +8,7 @@
 #                   Pool offers `pool-management.v1`)
 #   computer.v1     the computer Machine Type (MCH-023, CTR-019)
 #   value.v1        one system value, named under `values` (OBJ-009, TPL-113, ACC-057)
+#   store.v1        the type of `store` (FST-001, FST-008)
 #   management.v1   the type of `management` (FST-001, ACC-033, OPS-019)
 #   access.v1       the type of `access` (FST-001, ACC-006, ACC-012); it requires
 #                   `reconcile.v1`, which its capability includes (ACC-033)
@@ -189,3 +190,16 @@ spec:
   - github.com/shrav-k/conduit/core#retire.v1
   - github.com/shrav-k/conduit/core#retire-with-agents.v1
   - github.com/shrav-k/conduit/core#reconcile.v1
+---
+apiVersion: github.com/shrav-k/conduit/v0
+kind: Type
+metadata:
+  name: store.v1
+  description: The controller's state store, with a read of its size and warning.
+spec:
+  family: Resource
+  machine: none
+  protocols: {mcp: {}}
+  schema: {type: object, additionalProperties: false}
+  offers: [github.com/shrav-k/conduit/core#store-status.v1]
+  requires: [github.com/shrav-k/conduit/core#store-size.v1]

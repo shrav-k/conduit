@@ -229,7 +229,7 @@ fn init_inspect_and_export() {
     assert_eq!(exported, after["records"].as_array().unwrap().clone());
     assert_eq!(
         ids,
-        after["objects"].as_array().unwrap()[..9]
+        after["objects"].as_array().unwrap()[..10]
             .iter()
             .map(|v| v["id"].clone())
             .collect::<Vec<_>>()

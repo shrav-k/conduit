@@ -37,7 +37,8 @@ Each step has one `input` and an `expect`. Supported input kinds are:
 
 - `first-start`: supplied `evidence` (time, UUID allocations, revisions and generated suffixes)
   and a local `machine` report with optional `conduitdVersion`. The first eight object IDs
-  precede their sixteen record IDs, followed by the Machine default and its two records.
+  precede their sixteen record IDs. The Machine default takes the next ID and its records
+  take the next two. The Resource `store` and its two records take the last three IDs.
   `trustDomain` supplies the FST-007 namespace. A repeat consumes no allocations.
   No ambient time, hostname, version or entropy enters the core.
 - `machine-observe` takes `evidence` and the `machine` ID. Its reply gives `provider` and
@@ -116,8 +117,9 @@ The first-build record vocabulary is `access-decision`, `request-ended`, `invoca
 `invocation-ended`, `provider-call`, `object-change` and `pending-action-answered` (order 047c, an
 answer to a pending action, apart from the request's records under PND-004). First start emits two `object-change`
 records per object, for registration and the transition to ready. The Machine's second
-record has `data.check` set to `first-start`. The Machine default has cause `default`,
-the others `first-start`. None invents a caller or invocation. LIF-034 and protected-template requests emit an access decision
+record has `data.check` set to `first-start`. The Machine default's two records have cause `default`.
+All the other pairs, including the last pair for `store`, have cause `first-start`. None invents
+a caller or invocation. LIF-034 and protected-template requests emit an access decision
 and an undispatched request end. This vocabulary and the additional event data are runner
 conventions, as decision 7 allows; the required fields remain REC-001 and REC-002's.
 A reason's records hold `ruleId`, and a refusal's `refusalTier`, without tier-2 details.
@@ -557,8 +559,11 @@ language operations. The runner checks that the core transition changes no objec
 packages after those observations.
 
 `invoke` takes current access inputs, an optional idempotency `key`, and optional `archive`
-evidence for `install.v1`. An archive requires `address`, `version`, `digest`, `name`
-and `completion`. The `name` labels the archive in diagnostics. The `completion` requires
+evidence for `install.v1`. Supply `evidence.stateBytes` on a fresh `store-size.v1` call or
+inspection of `Resource/store`. It counts the last committed document and compact output
+retention times immediately before the deciding transition (FST-008). A permitted repeat
+with a retained result keeps its original observation. An archive requires `address`, `version`,
+`digest`, `name` and `completion`. The `name` labels the archive in diagnostics. The `completion` requires
 `status: "complete"` and `bytes`, an array of integers from 0 to 255. The evidence must match
 the request's address, version and digest. A mismatch is an embedding error with no reply.
 It returns a pending invocation and dispatch intent, or an IFC-025 result (a baseline protocol error for an

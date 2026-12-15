@@ -874,6 +874,10 @@ fn a_commit_that_changes_nothing_leaves_the_state_file_untouched() {
     let measures = last_commit_measures(temp.path());
     assert_eq!(measures["writes"], 0);
     assert_eq!(
+        shell.writer.lock().unwrap().store.committed_bytes(),
+        measures["stateBytes"].as_u64()
+    );
+    assert_eq!(
         measures["stateBytes"],
         crate::store_checks::stored_bytes(temp.path())
     );
@@ -1664,7 +1668,7 @@ fn evidence_retry_allocates_large_registration_without_partial_commit() {
     let reply = shell.submit(input, &MissingExecutor).unwrap();
     assert_eq!(reply["accepted"], true);
     let after = shell.state().unwrap();
-    assert_eq!(after.objects.len(), 159);
+    assert_eq!(after.objects.len(), 160);
     assert!(after.allocated_ids.len() - before.allocated_ids.len() > 256);
     assert_eq!(
         after
@@ -1672,7 +1676,7 @@ fn evidence_retry_allocates_large_registration_without_partial_commit() {
             .iter()
             .filter(|r| r["data"]["action"] == "registered")
             .count(),
-        159
+        160
     );
     assert!(
         after
@@ -2127,6 +2131,10 @@ fn first_start_presents_final_lists_and_unbuilt_operations_name_their_orders() {
 fn assert_memory_equals_disk(shell: &Shell) {
     let snapshot = shell.state().unwrap();
     let writer = shell.writer.lock().unwrap();
+    assert_eq!(
+        writer.store.committed_bytes(),
+        Some(crate::store_checks::stored_bytes(&writer.store.directory))
+    );
     let disk = writer.store.read().unwrap();
     let memory = writer.store.take().unwrap();
     assert!(
@@ -3725,6 +3733,7 @@ fn machine_reports_survive_reopen_without_upgrading_old_stores_or_grants() {
         json!({"hostname":"work.example","labels":labels})
     );
     let ev = Evidence {
+        state_bytes: None,
         time: "2026-12-01T12:00:00Z".into(),
         ids: vec!["00000000-0000-4000-b13b-000000000177".into()],
         revisions: vec![],
@@ -3833,7 +3842,7 @@ mod machine_history {
             .evidence
             .lock()
             .unwrap()
-            .push_back(evidence("first-start", REGISTERED, 27).unwrap());
+            .push_back(evidence("first-start", REGISTERED, 30).unwrap());
         shell.submit(json!({"kind":"first-start","machine":{
             "hostname":"work.example","state":"reachable","labels":{
                 "kubernetes.io/hostname":"work.example","kubernetes.io/os":"darwin","kubernetes.io/arch":"arm64"
@@ -3855,7 +3864,7 @@ mod machine_history {
                 machine["conduitdVersion"] = json!(version);
             }
             let input = if n == 1 {
-                evidence("first-start", &at(n), 27).unwrap()
+                evidence("first-start", &at(n), 30).unwrap()
             } else {
                 json!({"time":at(n),"ids":[]})
             };
@@ -3965,6 +3974,7 @@ mod machine_history {
 
     fn clock(n: u8) -> Evidence {
         Evidence {
+            state_bytes: None,
             time: at(n),
             ids: vec![Uuid::new_v4().to_string()],
             revisions: vec![],
@@ -4256,13 +4266,13 @@ fn assert_first_commit(shell: &Shell) {
         shell.authority.trust_domain()
     );
     assert_eq!(state.core_status().unwrap()["epoch"], 1);
-    assert_eq!(state.objects.len(), 9);
+    assert_eq!(state.objects.len(), 10);
     assert!(state.objects.iter().all(|o| o["state"] == "ready"));
     assert_eq!(
         state.objects.iter().filter(|o| o["open"] == true).count(),
         4
     );
-    assert_eq!(state.records.len(), 18);
+    assert_eq!(state.records.len(), 20);
     assert!(state.records.iter().all(|r| r["epoch"] == 1));
     let measure = last_commit_measures(dir);
     assert_eq!(measure["input"], "first-start");
@@ -4393,4 +4403,138 @@ fn token_delivery_failure_does_not_undo_first_start() {
     assert_eq!(last_commit_measures(&dir)["input"], "recover");
     assert_eq!(actor(&shell, "root"), root);
     assert!(*shell.state().unwrap() == *state);
+}
+
+#[test]
+fn committed_store_observations() {
+    use crate::store_checks::{committed, stored_bytes};
+    // Two document bytes plus the nine bytes of {"i":"t"}.
+    assert_eq!(
+        store::backend::state_bytes(b"{}", &BTreeMap::from([("i".into(), "t".into())])),
+        11
+    );
+    let temp = temporary();
+    let dir = temp.path().join("private-location-sentinel");
+    let mut shell = open(&dir);
+    shell.submit(first_start_input(), &MissingExecutor).unwrap();
+    let root = actor(&shell, "root");
+    let request = |tool: &str, args: Value| json!({"kind":"invoke","request":{"identity":{"kind":"object","id":root},"tool":tool,"arguments":args}});
+    let api = "github.com/shrav-k/conduit/v0";
+    let grant = request(
+        "management.register.v1",
+        json!({"manifest":{"apiVersion":api,"address":"example.org/meter"},"documents":[
+            {"apiVersion":api,"kind":"Conduit","metadata":{"name":"measure","description":"private-payload-sentinel"},"spec":{"capability":format!("{}#store-status.v1",shell.context.core_package),"operations":[format!("{}#store-size.v1",shell.context.core_package)]}},
+            {"apiVersion":api,"kind":"Conduit","metadata":{"name":"meter"},"from":"measure","consumer":{"kind":"Interface","name":"root"},"target":{"kind":"Resource","name":"store"}}
+        ]}),
+    );
+    for input in [grant, request("access.open.v1", json!({"conduit":"meter"}))] {
+        let reply = shell.submit(input, &MissingExecutor).unwrap();
+        assert_eq!(reply["isError"], false, "{reply}");
+    }
+    let path = repository().join("conformance/fixtures/install-archives/filesystem-0.1.1.tar.gz");
+    let digest = conduit_controller::packages::bytes_digest(&fs::read(&path).unwrap());
+    boundary::install_package(
+        &shell,
+        &repository(),
+        &format!("{}#{digest}", path.display()),
+    )
+    .unwrap();
+    assert!(dir.join("packages").join(&digest[7..]).is_file());
+    assert!(
+        json!(committed(&dir).state)
+            .to_string()
+            .contains("private-payload-sentinel")
+    );
+    let direct = request("meter.store-size.v1", json!({}));
+    let inspect = request(
+        "core.inspect.v1",
+        json!({"object":{"kind":"Resource","name":"store"}}),
+    );
+    let check = |shell: &Shell, input: &Value| {
+        let expected = stored_bytes(&dir);
+        let reply = shell.submit(input.clone(), &MissingExecutor).unwrap();
+        let out = &reply["structuredContent"];
+        let observation = out.pointer("/status/store").unwrap_or(out);
+        assert_eq!(
+            observation,
+            &json!({"stateBytes":expected,"warningAtBytes":1073741824,"warning":false}),
+            "{reply}"
+        );
+        assert!(!reply.to_string().contains("private-location-sentinel"));
+        assert!(!reply.to_string().contains("private-payload-sentinel"));
+        expected
+    };
+    let mut scripted = evidence("invoke", "2026-12-01T12:00:00Z", 32).unwrap();
+    scripted["stateBytes"] = json!(1);
+    shell.evidence.lock().unwrap().push_back(scripted);
+    let first = check(&shell, &direct);
+    assert!(check(&shell, &inspect) > first);
+    drop(shell);
+    shell = open(&dir);
+    check(&shell, &direct);
+    // Independently project all due expiries before a fresh read.
+    let mut prior = committed(&dir);
+    assert!(!prior.output_times.is_empty());
+    for id in prior.output_times.keys() {
+        prior.state = conduit_controller::step_owned(
+            prior.state,
+            Input::ExpireOutputs {
+                invocation: id.clone(),
+            },
+            &shell.context,
+        )
+        .unwrap()
+        .state;
+    }
+    let expected = shell
+        .writer
+        .lock()
+        .unwrap()
+        .store
+        .encode(&prior.state)
+        .unwrap()
+        .len()
+        + 2;
+    shell.config.max_output_bytes = 0;
+    let reply = shell.submit(direct.clone(), &MissingExecutor).unwrap();
+    assert_eq!(reply["structuredContent"]["stateBytes"], expected);
+    // Expire old outputs, commit the read, then expire its output.
+    assert_eq!(last_commit_measures(&dir)["writes"], 3);
+    shell.config.max_output_bytes = Config::default().max_output_bytes;
+    for fault in [store::WriteFault::Write, store::WriteFault::DirectorySync] {
+        fail_writes(&shell, fault, 1);
+        assert!(shell.commit(direct.clone()).is_err());
+        assert!(
+            shell
+                .writer
+                .lock()
+                .unwrap()
+                .store
+                .committed_bytes()
+                .is_none()
+        );
+        check(&shell, &inspect);
+    }
+    fail_writes(&shell, store::WriteFault::Write, 2);
+    let reply = shell.submit(direct.clone(), &MissingExecutor).unwrap();
+    assert_record_fault_reply(&shell, &reply, "reason", "unavailable");
+    assert!(!reply.to_string().contains("stateBytes"));
+    list_tools_after_fault(&shell);
+    check(&shell, &direct);
+    shell.scripted_state_bytes = Some(1 << 30);
+    let reply = shell.submit(direct, &MissingExecutor).unwrap();
+    assert_eq!(reply["structuredContent"]["warning"], true);
+    let export = shell
+        .submit(json!({"kind":"export-records"}), &MissingExecutor)
+        .unwrap()
+        .to_string();
+    for forbidden in [
+        "stateBytes",
+        "warningAtBytes",
+        "private-location-sentinel",
+        "private-payload-sentinel",
+        "Stored state reached",
+    ] {
+        assert!(!export.contains(forbidden));
+    }
 }

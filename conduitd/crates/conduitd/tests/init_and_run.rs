@@ -185,7 +185,7 @@ fn init_makes_a_new_store_and_generates_its_trust_domain() {
         );
         let (format, epoch) = conduitd::store_checks::marker(&lab.store);
         let kind = conduitd::store_checks::kind().name();
-        let version = if kind == "file" { 2 } else { 1 };
+        let version = if kind == "file" { 3 } else { 1 };
         assert_eq!(format, format!("conduit-store-{kind}/{version}"));
         assert_eq!(epoch, 1);
         let disk = conduitd::store_checks::committed_document(&lab.store);
@@ -833,7 +833,7 @@ fn default_image_wal(source: &Path) -> Vec<u8> {
     }
     let marker = vec![
         ("epoch".into(), "1".into()),
-        ("controllerDocumentVersion".into(), "2".into()),
+        ("controllerDocumentVersion".into(), "3".into()),
     ];
     conduit_store_sqlite::Store::open(source, marker)
         .unwrap()
@@ -876,6 +876,23 @@ fn start_sqlite(shell: &conduitd::Shell) -> conduitd::Result<Value> {
     let mut input = conduitd::boundary::value(&fixture)?["steps"][0]["input"].clone();
     input.as_object_mut().unwrap().remove("trustDomain");
     shell.submit(input, &conduitd::MissingExecutor)
+}
+
+#[test]
+fn nonempty_journal_through_first_start() {
+    let temp = tempfile::tempdir().unwrap();
+    let dir = temp.path();
+    fs::set_permissions(dir, fs::Permissions::from_mode(0o700)).unwrap();
+    let journal = dir.join("state.db-journal");
+    fs::write(&journal, b"orphan").unwrap();
+    let shell = open_sqlite_for_creation(dir).unwrap();
+    let error = start_sqlite(&shell).unwrap_err();
+    assert!(
+        error.contains("D-36") && error.contains("state.db-journal"),
+        "{error}"
+    );
+    assert_eq!(fs::read(&journal).unwrap(), b"orphan");
+    assert!(!dir.join(SQLITE_STORE).exists());
 }
 
 #[test]
@@ -968,8 +985,8 @@ fn empty_wal_through_first_start() {
         serde_json::to_value(shell.state().unwrap().as_ref()).unwrap()
     );
     assert_eq!(image["started"], true);
-    assert_eq!(image["objects"].as_array().unwrap().len(), 9);
-    assert_eq!(image["records"].as_array().unwrap().len(), 18);
+    assert_eq!(image["objects"].as_array().unwrap().len(), 10);
+    assert_eq!(image["records"].as_array().unwrap().len(), 20);
 }
 
 #[test]
@@ -1065,7 +1082,7 @@ fn damaged_sqlite_stores_are_refused_by_name() {
             // A store made through the crate, whose marker says epoch 2.
             let marker = vec![
                 ("epoch".to_owned(), "2".to_owned()),
-                ("controllerDocumentVersion".to_owned(), "2".to_owned()),
+                ("controllerDocumentVersion".to_owned(), "3".to_owned()),
             ];
             let mut store = conduit_store_sqlite::Store::open(&lab.store, marker).unwrap();
             store
@@ -1097,7 +1114,7 @@ fn old_file_marker_is_refused_even_with_a_writer() {
     lab.initialized();
     let path = lab.store.join(FILE_STORE);
     let mut wrapper: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
-    assert_eq!(wrapper["format"], "conduit-store-file/2");
+    assert_eq!(wrapper["format"], "conduit-store-file/3");
     wrapper["format"] = json!("conduit-store-file/1");
     fs::write(&path, serde_json::to_vec(&wrapper).unwrap()).unwrap();
     lab.assert_marker_refusal(
@@ -1105,7 +1122,7 @@ fn old_file_marker_is_refused_even_with_a_writer() {
         &[
             path.to_str().unwrap(),
             r#"found format: "conduit-store-file/1""#,
-            "conduit-store-file/2",
+            "conduit-store-file/3",
             "D-07",
             "Nothing was opened or changed",
             "conduitd controller init",
@@ -1126,7 +1143,7 @@ fn sqlite_requires_the_machine_document_version() {
         read.marker,
         [
             ("epoch".into(), "1".into()),
-            ("controllerDocumentVersion".into(), "2".into())
+            ("controllerDocumentVersion".into(), "3".into())
         ]
     );
     let output = lab.cli("records");
@@ -1150,7 +1167,7 @@ fn sqlite_requires_the_machine_document_version() {
     let words = [
         database.to_str().unwrap(),
         "found epoch: 1",
-        "controllerDocumentVersion: 2",
+        "controllerDocumentVersion: 3",
         "D-07",
         "state.db is unchanged",
         "conduitd controller init",
@@ -1564,4 +1581,138 @@ fn store_validation_precedes_stale_evidence() {
         }
         both_refuse(&lab, expected);
     }
+}
+
+fn previous_generation(sqlite: bool) {
+    for namesake in [false, true] {
+        let mut lab = Lab::new();
+        lab.config["store"] = json!(if sqlite { "sqlite" } else { "file" });
+        lab.listening();
+        lab.initialized();
+        let mut state = conduitd::store_checks::committed_document(&lab.store);
+        let store = state["objects"].as_array_mut().unwrap().pop().unwrap();
+        assert_eq!(store["name"], "store");
+        state["records"].as_array_mut().unwrap().truncate(18);
+        if namesake {
+            state["objects"].as_array_mut().unwrap().push(json!({"kind":"Resource","name":"store","from":"user-defined","id":store["id"],"owner":store["owner"],"state":"ready","revision":"before"}));
+        }
+        let mut words = vec!["D-07", "conduitd controller init", "new empty directory"];
+        let path = if sqlite {
+            let path = lab.store.join(SQLITE_STORE);
+            fs::remove_file(&path).unwrap();
+            let mut db = conduit_store_sqlite::Store::open(
+                &lab.store,
+                vec![
+                    ("epoch".into(), "1".into()),
+                    ("controllerDocumentVersion".into(), "2".into()),
+                ],
+            )
+            .unwrap();
+            db.commit(&serde_json::to_vec(&state).unwrap(), &BTreeMap::new())
+                .unwrap();
+            words.extend([
+                "controllerDocumentVersion: 2",
+                "controllerDocumentVersion: 3",
+            ]);
+            path
+        } else {
+            let path = lab.store.join(FILE_STORE);
+            fs::write(
+                &path,
+                json!({"format":"conduit-store-file/2","epoch":1,"state":state,"output_times":{}})
+                    .to_string(),
+            )
+            .unwrap();
+            words.extend(["conduit-store-file/2", "conduit-store-file/3"]);
+            path
+        };
+        lab.assert_marker_refusal(&path, &words);
+    }
+}
+
+#[test]
+fn file_refuses_previous_generation() {
+    previous_generation(false)
+}
+
+#[test]
+fn sqlite_refuses_previous_generation() {
+    previous_generation(true)
+}
+
+#[test]
+fn store_grant_through_cli() {
+    let mut lab = Lab::new();
+    lab.listening();
+    lab.initialized();
+    let cli = |args: &[&str], success: bool| {
+        let out = Command::new(env!("CARGO_BIN_EXE_conduit"))
+            .args(args)
+            .arg("--store")
+            .arg(&lab.store)
+            .env("HOME", lab.temp.path())
+            .env("CONDUIT_CONFIG_DIR", lab.temp.path().join("client"))
+            .output()
+            .unwrap();
+        let text = String::from_utf8(out.stdout).unwrap();
+        assert_eq!(
+            out.status.success(),
+            success,
+            "{} {text}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        if success {
+            text
+        } else {
+            format!("{text}{}", String::from_utf8_lossy(&out.stderr))
+        }
+    };
+    let inspect = || {
+        let row = cli(&["inspect"], true)
+            .lines()
+            .map(|s| serde_json::from_str::<Value>(s).unwrap())
+            .find(|v| v["object"]["kind"] == "Resource" && v["object"]["name"] == "store")
+            .unwrap();
+        let view = &row["result"]["structuredContent"];
+        assert!(view["status"]["store"]["stateBytes"].as_u64().unwrap() > 0);
+        assert!(!view.to_string().contains(lab.store.to_str().unwrap()));
+        view["id"].clone()
+    };
+    let id = inspect();
+    let mut server = lab.serve();
+    assert_eq!(id, inspect());
+    let tool = "meter.store-size.v1";
+    assert!(!cli(&["tools"], true).contains(tool));
+    stop(&mut server);
+    let project = lab.temp.path().join("project");
+    fs::create_dir(&project).unwrap();
+    let api = "github.com/shrav-k/conduit/v0";
+    fs::write(
+        project.join("conduit.json"),
+        json!({"apiVersion":api,"address":"example.org/meter"}).to_string(),
+    )
+    .unwrap();
+    fs::write(project.join("template.json"),json!({"apiVersion":api,"kind":"Conduit","metadata":{"name":"measure"},"spec":{"capability":"github.com/shrav-k/conduit/core#store-status.v1","operations":["github.com/shrav-k/conduit/core#store-size.v1"]}}).to_string()).unwrap();
+    fs::write(project.join("object.json"),json!({"apiVersion":api,"kind":"Conduit","metadata":{"name":"meter"},"from":"measure","consumer":{"kind":"Interface","name":"root"},"target":{"kind":"Resource","name":"store"}}).to_string()).unwrap();
+    cli(&["register", project.to_str().unwrap()], true);
+    for close in [false, true] {
+        let mut server = lab.serve();
+        assert!(cli(&["tools"], true).contains(tool));
+        let reply: Value = serde_json::from_str(&cli(&["call", tool, "{}"], true)).unwrap();
+        let status = &reply["structuredContent"];
+        assert!(status["stateBytes"].as_u64().unwrap() > 0);
+        assert_eq!(status["warning"], false);
+        eprintln!("{tool} structuredContent {status}");
+        if close {
+            cli(&["call", "access.close.v1", r#"{"conduit":"meter"}"#], true);
+            assert!(!cli(&["tools"], true).contains(tool));
+            let refused = cli(&["call", tool, "{}"], false);
+            assert!(
+                refused.contains("ACC-001") && !refused.contains("stateBytes"),
+                "{refused}"
+            );
+        }
+        stop(&mut server);
+    }
+    assert_eq!(id, inspect());
 }

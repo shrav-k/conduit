@@ -1,7 +1,8 @@
-# The Operation contracts of the core package: every management verb (OPS-019, CON-024); the
-# two hooks that a template may select (LIF-045, LIF-046); the operations of the provider
-# capabilities (CTR-016), which the controller invokes by provider calls (IFC-055); and the one
-# operation of a secret Resource (SEC-005). Which capability includes each is in
+# The Operation contracts of the core package: the store read (FST-008), every management
+# verb (OPS-019, CON-024), the two hooks that a template may select (LIF-045, LIF-046),
+# the operations of the provider capabilities (CTR-016), which the controller invokes by
+# provider calls (IFC-055), and the one operation of a secret Resource (SEC-005).
+# Which capability includes each is in
 # capabilities.yaml, and which open Conduit authorizes each management verb is ACC-033.
 #
 # Read with these rules:
@@ -12,7 +13,9 @@
 #     keyword. CTR-012 lets the root of an operation that is not a control hold any keyword of
 #     the profile beside `type: object`, and that of a control `properties`, `required` and
 #     `additionalProperties` alone. An operation with no inputs or no outputs states no
-#     `inputSchema` or no `outputSchema`.
+#     `inputSchema` or no `outputSchema`. Except `store-size.v1`, whose `inputSchema` is a
+#     closed empty object so that an unknown argument reports invalid under OPS-033 (CTR-012
+#     allows `additionalProperties` at the root of an operation that is not a control).
 #   - One contract for one verb. `register.v1`, `register-replacement.v1`, `inspect.v1`,
 #     `set-up.v1`, `retire.v1` and `reconcile.v1` are included both in the capability of
 #     `management` and in the capability of a Pool; ACC-033 says which of the two targets
@@ -281,6 +284,7 @@ metadata:
   name: inspect.v1
   description: >-
     Read a template or an object: what was declared, its status and the records about it.
+    Only inspection of the first-start Resource `store` includes `status.store` (FST-008).
     Inspecting a Resource is authorized against the Pool that owns it, or against `management`
     where that Pool is retired; inspecting an Agent uses its owning Fleet, or `management` where
     that Fleet is retired. Inspecting a Machine object uses that Machine or `management`.
@@ -473,6 +477,20 @@ spec:
       status:
         type: object
         properties:
+          store:
+            type: object
+            properties:
+              stateBytes: {type: integer, minimum: 0}
+              warningAtBytes: {type: integer, minimum: 1}
+              warning: {type: boolean}
+              message: {type: string, minLength: 1}
+            required: [stateBytes, warningAtBytes, warning]
+            additionalProperties: false
+            oneOf:
+            - properties: {warning: {const: true}}
+              required: [message]
+            - properties: {warning: {const: false}}
+              not: {required: [message]}
           state:
             enum:
             - registered
@@ -2193,3 +2211,25 @@ spec:
     required: [client]
     additionalProperties: false
   effect: Removes a client and deletes its token's file.
+---
+apiVersion: github.com/shrav-k/conduit/v0
+kind: Operation
+metadata:
+  name: store-size.v1
+  description: Read the committed state size and its warning through a Conduit to `store` (FST-008).
+spec:
+  inputSchema: {type: object, properties: {}, additionalProperties: false}
+  outputSchema:
+    type: object
+    properties:
+      stateBytes: {type: integer, minimum: 0}
+      warningAtBytes: {type: integer, minimum: 1}
+      warning: {type: boolean}
+      message: {type: string, minLength: 1}
+    required: [stateBytes, warningAtBytes, warning]
+    additionalProperties: false
+    oneOf:
+    - properties: {warning: {const: true}}
+      required: [message]
+    - properties: {warning: {const: false}}
+      not: {required: [message]}

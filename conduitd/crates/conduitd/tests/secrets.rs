@@ -463,6 +463,11 @@ fn restart_with_lease(renew: bool) {
     setup(&store, &markers, "Resource", "consumer", true);
     let consumer = locate(&controller.shell, "Resource", "consumer");
     let provider = locate(&controller.shell, "Resource", "fixture-secret");
+    assert_eq!(provider["type"], format!("{PACKAGE}#file-secret.v1"));
+    assert_ne!(
+        provider["id"],
+        locate(&controller.shell, "Resource", "store")["id"]
+    );
     let conduit = locate(&controller.shell, "Conduit", "source");
     let read1 = ended_read(&controller.shell, "outcome", "succeeded");
     assert_eq!(read1["data"]["caller"], root["id"]);

@@ -15,7 +15,7 @@ use std::{
 };
 
 pub(super) const NAME: &str = "state.json";
-pub(super) const FORMAT: &str = "conduit-store-file/2";
+pub(super) const FORMAT: &str = "conduit-store-file/3";
 
 pub(super) fn exists(directory: &Path) -> bool {
     directory.join(NAME).is_file()
@@ -66,7 +66,7 @@ pub(super) fn read_committed(directory: &Path, marker: &Marker) -> ReadResult<Op
             )
         };
         return Err(ReadError::Incompatible(format!(
-            "{} is not a store this conduitd reads (found {found}; expected format `{}` and epoch {}). Nothing was opened or changed. No older store is converted (D-07); make a new one with conduitd controller init.",
+            "{} is not a store this conduitd reads (found {found}; expected format `{}` and epoch {}). Nothing was opened or changed. No older store is converted (D-07); use conduitd controller init in a new empty directory.",
             path.display(),
             marker.format,
             marker.epoch

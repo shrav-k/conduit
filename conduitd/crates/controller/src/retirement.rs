@@ -698,6 +698,7 @@ pub(crate) mod tests {
             validated_reason: None,
         };
         let evidence = Evidence {
+            state_bytes: None,
             time: "2026-11-10T12:00:00Z".into(),
             ids: (0..100).map(|n| format!("record-{n}")).collect(),
             revisions: vec![],
@@ -1086,6 +1087,7 @@ pub(crate) mod tests {
             validated_reason: None,
         };
         let evidence = Evidence {
+            state_bytes: None,
             time: "2026-11-10T12:00:00Z".into(),
             ids: (0..100).map(|n| format!("record-{n}")).collect(),
             revisions: vec![],

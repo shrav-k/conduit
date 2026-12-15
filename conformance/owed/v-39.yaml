@@ -56,11 +56,6 @@
       "reason": "Its cases were retired by V-03a: fleet-consumer, fleets-manages-agent-own-fleet."
     },
     {
-      "id": "FLEET-005",
-      "kind": "ahead-of-build",
-      "reason": "V-04b reworded its then, \"instantiates\" becoming \"makes\", wording only; its citing case checks the same rule; recheck it."
-    },
-    {
       "id": "FLEET-006",
       "kind": "uncased",
       "reason": "Its cases were retired by V-03a: fleet-names, fleet-register-name-clash."
@@ -681,26 +676,6 @@
       "reason": "No case cited it before V-03a, and no reason in the retired S1 inventory or code `ruleId` shows it built; build it or show it built, and write a case of its `then`. No planned order before v0 explicitly builds serialized concurrent package installation; V-39 retains this unbuilt debt."
     },
     {
-      "id": "PND-001",
-      "kind": "uncased",
-      "reason": "Its cases were retired by V-03a: requests-sign-in-hold, requests-sign-in-lapse-and-conflict, requests-sign-in-setup-account, setup-action-at-root."
-    },
-    {
-      "id": "PND-002",
-      "kind": "uncased",
-      "reason": "Its cases were retired by V-03a: setup-action-at-root, setup-action-by-scope, setup-retirement-notice."
-    },
-    {
-      "id": "PND-003",
-      "kind": "uncased",
-      "reason": "Its cases were retired by V-03a: e4-reconcile-setup-action-open, requests-sign-in-account-first, setup-action-answers, setup-action-at-root, setup-retirement-notice."
-    },
-    {
-      "id": "PND-004",
-      "kind": "uncased",
-      "reason": "Its cases were retired by V-03a: requests-sign-in-device-code."
-    },
-    {
       "id": "PND-006",
       "kind": "uncased",
       "reason": "Its cases were retired by V-03a: e4-reconcile-setup-action-open, setup-action-answers, setup-action-at-root."
@@ -709,11 +684,6 @@
       "id": "PND-007",
       "kind": "uncased",
       "reason": "Its cases were retired by V-03a: setup-retirement-notice."
-    },
-    {
-      "id": "PND-009",
-      "kind": "uncased",
-      "reason": "Its cases were retired by V-03a: requests-login-resource-one-at-a-time, setup-action-answers, setup-retirement-notice."
     },
     {
       "id": "PND-012",
@@ -891,11 +861,6 @@
       "reason": "V-04b cut the sentence on a Pool's entries, which the removal of Pool entries left (D-49); its citing cases check the same rule; recheck them."
     },
     {
-      "id": "SUB-006",
-      "kind": "uncased",
-      "reason": "Its cases were retired by V-03a: registration-live-agents, registration-s1, registration-s1-orders, registration-s1-reverse, s1-whole."
-    },
-    {
       "id": "SUB-007",
       "kind": "uncased",
       "reason": "Ordinary re-registration cannot replace a template, but a dedicated existing-template positive/negative pair is not tagged in the portable suite. Add it."
@@ -989,11 +954,6 @@
       "id": "TPL-114",
       "kind": "uncased",
       "reason": "Its cases were retired by V-03a: registration-config-invalid."
-    },
-    {
-      "id": "TPL-116",
-      "kind": "uncased",
-      "reason": "Its cases were retired by V-03a: records-broker, records-broker-filtered, registration-generated-collision, registration-live-agents, registration-nested-reference-input, registration-placement-label-darwin, registration-pool-entries, registration-s1, registration-s1-orders, registration-s1-reverse, s1-whole."
     },
     {
       "id": "TPL-117",

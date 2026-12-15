@@ -3,7 +3,7 @@
     {
       "id": "ACC-033",
       "kind": "ahead-of-build",
-      "reason": "first-start-controller-machine and machines-placed-objects exercise placement and inspection. Check management routes for clients, keys and Machine re-key, then V-17d rechecks login Pool routing."
+      "reason": "first-start-controller-machine and machines-placed-objects exercise placement and inspection. Check management routes for clients, keys and Machine re-key, then V-17d rechecks login Pool routing. V-18p checks one outer decision and internal approval routes per kind on Fleet, Pool and founding management, plus the approver's own effect routes. After V-14m checks placement, V-18p signs a new Machine and placed Resource together as root in both document orders. Count the Machine default only for that registration, publish all three together without a start, deny an unrelated opening and recheck the placer's live grant at each start. V-37a checks asking and answering routes. Give V-18p two eligible approval routes per kind and bind the lowest ID regardless of document order. Compare a live default with one made in this commit."
     },
     {
       "id": "CLT-001",
@@ -209,6 +209,31 @@
       "id": "IFC-071",
       "kind": "unbuilt",
       "reason": "Test possession versus approval, modified subjects and expiry. V-18k checks canonical device signing and V-18h exercises security keys."
+    },
+    {
+      "id": "PND-001",
+      "kind": "unbuilt",
+      "reason": "Its cases were retired by V-03a: requests-sign-in-hold, requests-sign-in-lapse-and-conflict, requests-sign-in-setup-account, setup-action-at-root. Check pending IDs, subjects, evidence and answer attribution, then V-18p checks creation and V-37a checks access requests. V-31b checks the elicitation kind and the consumer Agent as subject."
+    },
+    {
+      "id": "PND-002",
+      "kind": "unbuilt",
+      "reason": "Its cases were retired by V-03a: setup-action-at-root, setup-action-by-scope, setup-retirement-notice. Compare eligible inboxes with inspection alone. V-18p tests proposal visibility. V-31b holds a call to an Agent in another Fleet. Give a responder answer.v1 on the consumer Agent's Fleet but no management grant. Permit only form through the derived args.mode, refuse url, a supplied mode and a responder for the server's Fleet alone. Relay the first reply, repeat it on an exact held retry and report conflict for root's later reply. V-37a checks the coordinator interval before escalation and the same reads afterwards."
+    },
+    {
+      "id": "PND-003",
+      "kind": "unbuilt",
+      "reason": "Its cases were retired by V-03a: e4-reconcile-setup-action-open, requests-sign-in-account-first, setup-action-answers, setup-action-at-root, setup-retirement-notice. Check the first valid answer, conflict after permission and no dispatch on expiry. V-18p proves the signed act once as approver. V-31b races tool replies, then V-37a checks access decisions."
+    },
+    {
+      "id": "PND-004",
+      "kind": "unbuilt",
+      "reason": "Its cases were retired by V-03a: requests-sign-in-device-code. V-18a tests evidence limited by inspection, including protected codes and fingerprints. V-17d checks the protected sign-in read. V-37a tests the four-field coordinator exception for an unescalated access ask under ACC-062 and its end at escalation."
+    },
+    {
+      "id": "PND-009",
+      "kind": "unbuilt",
+      "reason": "Its cases were retired by V-03a: requests-login-resource-one-at-a-time, setup-action-answers, setup-retirement-notice. Recheck authority and retained subjects. Let an authorized non-root Interface dismiss a failed setup involving a secret with no dispatch, retry, secret access or disclosure. V-17d compares Pool inspection with sign-in rights after the coordinated lapse changes. V-18p rejects bare creation answers. V-31b checks starter refusal and a Fleet prompt reply. V-37a checks grant end and outputs against denial and unrelated answers. Reject a different later authorized answer with conflict too."
     },
     {
       "id": "PND-017",

@@ -89,15 +89,16 @@
   layer: language
   level: must
   when: >-
-    A submission is accepted.
+    A submission is accepted for publication.
   then: >-
-    Its templates and objects are registered, and its contracts are made available under
-    SUB-008. The controller also makes and opens root's default Conduits under FLEET-005. Nothing
-    else happens.
+    Register its templates and objects together and make its contracts available under
+    SUB-008. List and open root's mandatory defaults (FLEET-005, CON-036). Leave each
+    object as TPL-116 describes. Nothing else follows from registration alone. Resolving
+    successfully or recording a proposal does not constitute acceptance.
   observable: >-
-    After an accepted submission the new templates or objects are those its documents make and the default
-    Conduits of FLEET-005, which the result lists. Each new object is as TPL-116 leaves it,
-    with those default Conduits open.
+    The result lists the new templates, objects and defaults. For creation under PRP-001,
+    only PRP-005 publishes them and the separately authorized openings together. No other
+    member of a mixed submission takes effect before that commit.
 
 - id: SUB-007
   layer: language

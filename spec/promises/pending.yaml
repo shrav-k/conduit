@@ -1,4 +1,4 @@
-# Pending actions: one mechanism for what waits on a person.
+# Pending actions: one mechanism for decisions awaiting an answer.
 # Standing: draft specification; see spec/README.md for status and coverage.
 # Enrollment kinds are MCH-022; review and keep wait for batch 2.
 
@@ -6,17 +6,18 @@
   layer: convention
   level: must
   when: >-
-    Something waits on a person.
+    A decision awaits an answer.
   then: >-
     It is one pending action, with an ID, a kind, subjects in resolved form {kind, id,
     name}, evidence under PND-004 and an expiry. An answer holds its value, actor where
     there is one, invocation where there is one and time. Its form is pending-action.v1.
     Raising one permits nothing.
   observable: >-
-    The documented kinds are sign-in, setup, notice, admission (MCH-022), enrollment, machine
-    and machine-removal. kind and answer values are strings, so adding values needs no new
-    schema version. An answer is never a request's outcome. An
-    object has at most one unanswered sign-in and one unanswered setup action. A setup
+    The documented kinds are sign-in, setup, notice, admission (MCH-022), enrollment, machine,
+    machine-removal, elicitation (PROTO-008), creation (PRP-002) and access-request
+    (ACC-058). Kind and answer strings admit new values without a schema change. An answer
+    is never a request outcome.
+    An object has at most one unanswered sign-in and one unanswered setup action. A setup
     action uses its setup invocation's ID; stored kinds receive a controller ID when raised,
     whether or not that happens within an invocation. Where there is a raising invocation,
     the action retains its attribution to that invocation.
@@ -27,19 +28,25 @@
   when: >-
     An action is unanswered and has not expired.
   then: >-
-    It is raised at root and every Interface whose scope contains a subject: the Pool or
-    Fleet itself, the owner of an object, or an owner of either end of a Conduit. Scope is
-    computed from the Interface's open inspection Conduits (definitions.md). It is never
-    raised at an Agent.
+    Route every `access-request` exclusively under ACC-062. Apply PRP-004 to creation,
+    PRP-008 to attached acts and PRP-009 to status and counts. For PROTO-008 prompts
+    requiring an Interface, raise at root and Interfaces holding `answer.v1` on the
+    owning Fleet of the consumer Agent whose call is held, where that Conduit's
+    restrictions permit the prompt. Use that consumer Agent as subject (ACC-033 rows
+    17 and 6A). Derive `args.mode` from the elicitation (`form` or `url`) for PROTO-006.
+    Relay the first valid reply (PND-009) and repeat it on an exact held-state retry.
+    The starter gains no right.
+    Raise other kinds at root and Interfaces whose inspection scope covers a subject,
+    never at an Agent.
   observable: >-
-    Raised means listed in list.v1's pending output and in inspect.v1's status.pending for the
-    subject, for such an Interface. Each result of that Interface's own request carries
-    io.github.shrav-k.conduit/unanswered, the number raised there, only when nonzero. Another
-    Interface sees only subjects and evidence about objects it may inspect, with no count of
-    the rest. Root sees all subject objects. Codes and fingerprints remain withheld under
-    PND-004 even from root's tool results. Agents' list and inspect results carry no pending
-    actions. Peer delivery is written in batch 2 with appointment, keep and withhold (ruling
-    68, point 3).
+    PROTO-008 preserves safe forms, separate sign-in, timeouts and older-session withdrawal.
+    Inspection scope follows open Conduits to the Pool or Fleet itself, an object's owner
+    or either Conduit end's owner. Eligible Interfaces see raised actions in `list.v1`
+    and the subject's `status.pending` in `inspect.v1`. Their own results carry
+    `io.github.shrav-k.conduit/unanswered` only for a nonzero raised count. Subject to
+    ACC-062 and PRP-009, root sees all subjects and others see only inspectable subjects
+    and evidence, with no count of the rest. PND-004 withholds codes and fingerprints even
+    from root's tool results. Agents see no inbox in list or inspect.
 
 - id: PND-003
   layer: convention
@@ -52,14 +59,15 @@
     (PND-006); notice is answered acknowledged by answer.v1. Enrollment and machine are
     answered under MCH-022, and machine-removal under ENR-012, at root alone; anything touching
     a secret remains root's. Only root, or an Interface scoped to the login's Pool, completes a
-    sign-in (LGN-004). A retired sign-in subject answers void.
+    sign-in (LGN-004). A retired sign-in subject answers void. Creation is decided through
+    `approve-creation.v1` (PRP-004), access asks under ACC-062. The first valid answer wins.
+    Only a separately authorized act takes effect with its answer (PRP-005, PRP-008).
   observable: >-
-    Every action has an expiry, whose duration is DL19; enrollment shares the expiry
-    bounded by MCH-013 and DL5. Once it passes the answer is
+    Every action has an expiry under DL19, bounded also by the asking deadline where given.
+    Enrollment shares the expiry bounded by MCH-013 and DL5. At expiry the answer is
     expired, with no actor, and nothing is dispatched. An operation answering an answered,
     expired or void action reports conflict after the access decision. Expiry starts no
-    hook, setup or model work. Answers add no authority and do not resume any request that
-    ended.
+    Hook, setup or model work. An answer alone grants nothing. No ended request resumes.
 
 - id: PND-004
   layer: interface
@@ -77,7 +85,8 @@
     work, and are recorded with the answer.
   observable: >-
     Other evidence is disclosed only to Interfaces at which the action is raised, limited
-    by inspection under PND-002. A URL to open is a prompt, not evidence: only IFC-049
+    by inspection under PND-002, and to the coordinator for an unescalated access ask as
+    ACC-062 states. A URL to open is a prompt, not evidence: only IFC-049
     relays it, never tool content, structuredContent or records. It is held only until its
     expiry or the action's answer. An enrollment join action follows MCH-014: only a
     secret-free URL may be relayed under IFC-049, and every command and secret-bearing
@@ -130,30 +139,30 @@
   layer: convention
   level: must
   when: >-
-    An Interface asks answer.v1 with {action, answer}.
+    An Interface requests `answer.v1` with `action` and `answer`, optionally including
+    `expires` only when granting an access ask.
   then: >-
-    It is dispatched only on the Interface's own behalf, through an open Conduit listing it
-    to the target that authorizes inspection of the subject (ACC-033): the owning Pool for a
-    Resource, the owning Fleet for an Agent or a notice's Fleet, and management otherwise,
-    with the inspection fallback for a retired owner. A Conduit whose consumer is not an
-    Interface cannot be opened listing answer.v1; that open reports refused.
+    Require an Interface acting for itself through an open Conduit listing `answer.v1` on
+    the subject's inspection target (ACC-033 row 17). Refuse openings for other consumers.
+    Use the Fleet for PND-007 subjects with different targets. Only root answers a notice
+    that LGN-003 raises for a login Resource. Require the login's owning Pool as target.
+    Another caller's answer reports refused.
+    Only root answers where the answer touches a secret. Only running setup can touch
+    a secret through a setup action. Accept dismissed for setup,
+    acknowledged for notice, kept for machine-removal (ENR-012), a prompt reply under
+    PND-002 and granted or denied for an escalated ask. Apply ACC-062 in the same decision.
   observable: >-
-    An action not raised at the caller reports refused before invalid, revealing nothing of
-    whether it exists. An answer not accepted by the kind reports invalid and names the
-    answering operation: sign-in.v1 for sign-in, admit-machine.v1 and refuse-machine.v1
-    for enrollment, and refuse-machine.v1 for machine. answer.v1 accepts
-    dismissed for setup, acknowledged for notice and kept for machine-removal (ENR-012).
-    Only root answers a notice that LGN-003 raises for a login Resource; another caller's
-    answer reports refused.
-    It has no outputs and dispatches no hook or model work. Already answered actions report
-    conflict (PND-003). Where subjects of a PND-007 notice have different inspection targets,
-    its Fleet authorizes the answer. A LGN-003 notice for a login Resource is answered
-    through that Resource's owning Pool. A setup action touches a secret only through its
-    setup operation; dismissing it dispatches nothing. Root alone answers an action whose
-    answer itself touches a secret. For an action already answered, the raised-at test uses
-    its retained subjects and the Interface's
-    current scope; it is no longer listed, but an authorized further answer reports conflict
-    under PND-003.
+    Refuse an action not raised here before invalid, hiding existence. For every
+    unauthorized prompt reply, direct the caller to an authorized Fleet responder.
+    Use retained subjects and current rights for unlisted answered actions. Any further
+    authorized answer reports conflict (PND-003). Unsupported answers report invalid and
+    name the required operation, including `sign-in.v1` for sign-in, `admit-machine.v1` or
+    `refuse-machine.v1` for enrollment, `refuse-machine.v1` for machine and
+    `approve-creation.v1` for creation.
+    Only granting returns outputs (ACC-062). Dismissing setup dispatches nothing and
+    touches no secret.
+    `answer.v1` calls no package hook, starts no declared Hook directly and starts no
+    model work.
 
 - id: PND-012
   layer: convention

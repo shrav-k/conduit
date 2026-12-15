@@ -495,6 +495,11 @@ reversed documents, and reversed files with rotated documents. It requires exact
 the complete transitions, including decisions, allocations, diagnostics and records, then
 reports `orders_compared: 3`. It commits one resulting transition to the case's state.
 
+Some cases use `register-project`, `registration-orders` or `submit-files` to create
+Interfaces, Pools or Resources as root for later steps. Until V-18p, these state-building
+registration steps stand for root's approved creation commit (PRP-005), as `first-start`
+stands for the signed founding ceremony.
+
 ## Archive installation inputs
 
 I2-03's second part adds `install-archive`, naming an ordinary runner recipe. It supplies the

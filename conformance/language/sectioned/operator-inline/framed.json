@@ -1,11 +1,12 @@
 [
   {
     "apiVersion": "github.com/shrav-k/conduit/v0",
-    "kind": "Interface",
+    "kind": "Resource",
     "metadata": {
       "name": "auditor"
     },
-    "from": "basis"
+    "from": "basis",
+    "owner": "library"
   },
   {
     "apiVersion": "github.com/shrav-k/conduit/v0",
@@ -30,7 +31,7 @@
       "name": "root"
     },
     "target": {
-      "kind": "Interface",
+      "kind": "Resource",
       "name": "auditor"
     },
     "from": "auditor--operator--t",

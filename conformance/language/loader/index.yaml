@@ -21,6 +21,23 @@
       ]
     },
     {
+      "id": "loader-interface-declared",
+      "case": "language/loader/interface-declared/case.yaml",
+      "promises": [
+        "CON-027",
+        "SUB-005"
+      ]
+    },
+    {
+      "id": "loader-interface-target",
+      "case": "language/loader/interface-target/case.yaml",
+      "promises": [
+        "CON-027",
+        "OBJ-013",
+        "SUB-005"
+      ]
+    },
+    {
       "id": "loader-leading-bom",
       "case": "language/loader/bom/case.yaml",
       "promises": [

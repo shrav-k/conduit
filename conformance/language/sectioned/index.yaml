@@ -154,6 +154,50 @@
       ]
     },
     {
+      "id": "sectioned-interface-operator-inline",
+      "case": "language/sectioned/interface-operator-inline/case.yaml",
+      "promises": [
+        "SCT-009",
+        "SUB-005"
+      ]
+    },
+    {
+      "id": "sectioned-interface-operator-null",
+      "case": "language/sectioned/interface-operator-null/case.yaml",
+      "promises": [
+        "SCT-009",
+        "SUB-005"
+      ]
+    },
+    {
+      "id": "sectioned-interface-operator-referenced",
+      "case": "language/sectioned/interface-operator-referenced/case.yaml",
+      "promises": [
+        "SCT-009",
+        "SUB-005"
+      ]
+    },
+    {
+      "id": "sectioned-interface-standalone",
+      "case": "language/sectioned/interface-standalone/case.yaml",
+      "promises": [
+        "CON-027",
+        "OBJ-013",
+        "SCT-016",
+        "SUB-005"
+      ]
+    },
+    {
+      "id": "sectioned-interface-target",
+      "case": "language/sectioned/interface-target/case.yaml",
+      "promises": [
+        "CON-027",
+        "OBJ-013",
+        "SCT-007",
+        "SUB-005"
+      ]
+    },
+    {
       "id": "sectioned-literal-values",
       "case": "language/sectioned/literal-values/case.yaml",
       "promises": [

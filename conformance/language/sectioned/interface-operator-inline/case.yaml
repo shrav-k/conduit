@@ -1,0 +1,52 @@
+{
+  "id": "sectioned-interface-operator-inline",
+  "layers": [
+    "language"
+  ],
+  "promises": [
+    "SCT-009",
+    "SUB-005"
+  ],
+  "title": "An Interface rejects inline operator at its authored key",
+  "profile": "first-build",
+  "initial": {
+    "recipe": "empty"
+  },
+  "files": {
+    "input.json": "input.json",
+    "empty.json": "empty.json"
+  },
+  "steps": [
+    {
+      "input": {
+        "kind": "translate",
+        "files": [
+          "input.json"
+        ]
+      },
+      "expect": {
+        "accepted": false,
+        "diagnostics": [
+          {
+            "ruleId": "SUB-005",
+            "level": "error",
+            "properties": {
+              "file": "input.json",
+              "document": 1
+            },
+            "locations": [
+              {
+                "logicalLocations": [
+                  {
+                    "fullyQualifiedName": "/interfaces/auditor/operator"
+                  }
+                ]
+              }
+            ]
+          }
+        ],
+        "framed": "empty.json"
+      }
+    }
+  ]
+}

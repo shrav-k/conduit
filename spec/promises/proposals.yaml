@@ -1,0 +1,176 @@
+# Proposals, creation and signed answers.
+# Standing: draft specification. See spec/README.md for coverage.
+
+- id: PRP-001
+  layer: convention
+  level: must
+  when: >-
+    A request would create an Interface, Pool or Resource.
+  then: >-
+    Require PRP-005 except for the single signed founding commit (CNF-002, FST-001, FST-002).
+    Include `propose-creation.v1` and `approve-creation.v1` in root's founding management
+    grant. Require both through it for the first project Pool. Refuse other publication,
+    including by root, of an empty Interface, a generated or replacement object or any part
+    of a mixed submission. Check what the documents make through a directory, package
+    template, short form, `register.v1`, `register-replacement.v1` or apply. No role,
+    Hook allowance or standing approval of future grants substitutes for a proposal.
+  observable: >-
+    Installation and template replacement create no object. Restart and recovery never
+    repeat initialization. No extra object or grant appears at first start (FST-003).
+
+- id: PRP-002
+  layer: convention
+  level: must
+  when: >-
+    An actor requests `propose-creation.v1`.
+  then: >-
+    Require an Agent or Interface acting for itself under ACC-033 row 0. Refuse other
+    proposers. Resolve the entire submission including contracts and generated documents
+    (SUB-001 to SUB-008). Use the live sponsor as subject. Keep stable identities for new
+    names and internal links local to the proposal. Store one immutable pending action of
+    kind `creation`. Only the original proposer through the same operation and route may
+    edit or withdraw it, naming its current ID and revision. Refuse other editors. Each
+    edit, even a reduction, atomically voids the old proposal and returns a new proposal
+    with a new action ID. Withdrawal voids the proposal and records the actor.
+  observable: >-
+    Return the proposal ID, revision and expiry under DL19. Show the effective difference
+    to an eligible reviewer. Proposing publishes nothing, reserves no name or capacity
+    and spends no placement or grant quota. A failed edit leaves the old proposal intact.
+
+- id: PRP-003
+  layer: convention
+  level: must
+  when: >-
+    The controller constructs or checks the terms for creation.
+  then: >-
+    Bind proposer, sponsor, cause, ID, revision and deadline to the exact authored documents
+    and canonical resolution (SUB-001). Include project and package digests, selected versions,
+    references by ID and revision, templates, effective inputs and defaults, names, owners,
+    placement, login and every derived member. Distinguish registered Conduits, requested
+    openings and mandatory defaults. Include each consumer, target, protocol, operation,
+    restriction, end and local name. Require each Interface's steward, lifetime and invitation
+    (PRP-006). Show and bind all terms in one controller challenge, including the proposal
+    and decision routes and all selected route IDs and terms per member (PRP-004).
+    For private values require root's separate confirmation of the exact protected preview
+    and any predecessor ID.
+  observable: >-
+    A changed binding invalidates the canonical act even under an unchanged name. A secret
+    appears only by reference. Failure leaves the predecessor and its uses intact. Ordinary
+    documents, records and results contain no private inputs.
+
+- id: PRP-004
+  layer: convention
+  level: must
+  when: >-
+    An actor requests review or a decision by `approve-creation.v1` for a proposal ID and
+    revision.
+  then: >-
+    Require one Interface acting for itself. After caller and public route checks, refuse
+    unknown and inaccessible proposals alike under PRP-004 before member diagnostics
+    (ACC-056). Require ACC-033's rights for review and decision. Use one outer operation,
+    route and decision (IFC-064, IFC-065). For each new Interface, Pool or Resource
+    make an internal authorization check using the same Interface's selected route.
+    Derive `args.kind` from that object. Apply restrictions and evaluate each condition
+    once per check (PROTO-006). Require one signature to approve the bundle (CNF-001,
+    CNF-011). At decision and at use recheck active admission, original proposal and
+    decision routes, selected routes and terms under CNF-016.
+  observable: >-
+    A caller-supplied kind or extra route header reports invalid. A decision is `approve`
+    or `reject`. Neither other approvers nor a bare answer can supply missing rights.
+    Document order never changes the result. An inaccessible proposal discloses neither
+    its existence nor any member.
+
+- id: PRP-005
+  layer: convention
+  level: must
+  when: >-
+    The approving client submits the confirmed creation for use.
+  then: >-
+    Resolve again as the approving Interface (CNF-016). Compare signed revisions and terms with
+    current placement, owners, retired ends, protected templates, values, collisions,
+    tombstones and restrictions. Apply OPS-023. At one durable commit consume the proof,
+    map local references to fresh IDs, register the submission, activate invitations and
+    persist the answer and records. The controller opens mandatory defaults (ACC-054,
+    FLEET-005, CON-036). Open only the requested grants separately authorized within the
+    signer's ceiling (ACC-061). Publish all or none. Announce nothing before commit.
+    Start no setup, Instance, sign-in, admission or model work.
+  observable: >-
+    Return the applied revision, object IDs, granted Conduits with states and ends, and
+    invitation references. Keep other declared Conduits registered. One illegal member or
+    failed opening leaves no visible member, invitation, reservation or changed grant.
+    No partial approval is possible.
+
+- id: PRP-006
+  layer: convention
+  level: must
+  when: >-
+    A proposal makes an Interface.
+  then: >-
+    Require the steward and `shared` or `fleet-scoped` lifetime under CLT-007.
+    Require a sponsoring Fleet for `fleet-scoped`. Bind one single-use invitation by opaque
+    commitment to installation, proposed Interface, purpose and expiry. Keep only a
+    reference and verifier. Bind the verifier to the resulting ID and activate it at commit.
+    Deliver redeemable material once after commit through protected first contact. Apply
+    CLT-010 for redemption and separate admission. Require a dedicated Interface's
+    invitation to name only its peer. Apply CLT-008 and ACC-061.
+  observable: >-
+    Missing or malformed terms report invalid. No invitation works before commit. No retry
+    reissues it. Lost delivery requires fresh join material. Ordinary results, logs,
+    exports, events and Agent or Resource runs contain no redeemable material. Creation
+    alone enrolls no key and admits no client.
+
+- id: PRP-007
+  layer: convention
+  level: must
+  when: >-
+    A creation proposal is decided, changed, withdrawn, retried or reaches its deadline.
+  then: >-
+    Serialize these transitions. At the authoritative write permit edits, withdrawals and
+    decisions only strictly before each applicable deadline. At or after expiry record
+    expiration without an actor, including on restart. A qualified reviewer may reject in
+    one click with a nonblank reason. Missing reason reports invalid. Record rejection with
+    actor, time and reason. Failed authorization or verification never decides the action.
+    After access checks a competing decision, stale revision or terminal proposal reports
+    conflict (PND-003). Preserve the distinct refusal for changed or spent proof. Record
+    conflicts separately. Name the deciding rule on failure. Rejection, withdrawal and
+    expiry publish nothing.
+  observable: >-
+    Only one of applied, rejected, expired or void can win. Keep the decision and grant
+    provenance apart from purgeable records. After interruption or a lost reply use the
+    original invocation (OPS-008, OPS-009, OPS-032, OPS-034). Reconcile an uncertain dispatch
+    before proceeding. No retry spends a second approval or repeats an effect.
+
+- id: PRP-008
+  layer: convention
+  level: must
+  when: >-
+    An Agent attaches an exact proposed act to a question.
+  then: >-
+    Require the answering Interface's own authority both to answer and to do the entire act.
+    Apply the act's own prohibitions, signatures and proof class. Bind the proposal, cause,
+    complete resolved act and answer together. At use recheck both routes and terms.
+    Consume one signed approval with the effect or durable dispatch. Apply once as that
+    Interface. Creation still follows PRP-001 to PRP-007. A bare yes, tool reply or
+    expired challenge authorizes no effect.
+  observable: >-
+    Record a new invocation with the proposal as cause. Retain the proposing Agent and
+    original invocation separately from the answering client, Interface and key. Never
+    revive an ended invocation or make the signer the original requester.
+
+- id: PRP-009
+  layer: convention
+  level: must
+  when: >-
+    A proposal, access ask or its decision is shown, delivered, exported or recorded.
+  then: >-
+    Record proposer or asker, actual clients, routes, action, revision, invocation, decision
+    time, rule, tier and result or reason. Link each resulting grant to its proposal and
+    approval revision and retain the signing and creation history for compromise review
+    (CNF-006), or identify a one-click opening. Keep these links separate from opening
+    provenance. Separate protected evidence. List and count only for eligible responders (ACC-062,
+    PND-002). Inspection alone gives only delay ID, kind, visible subjects, expiry and
+    state. Reveal no question, answer or evidence there.
+  observable: >-
+    The proposing Agent receives or reads an answer only through the original authorized
+    Conduit ID (ACC-063). For access asks use ACC-062. Apply current rights on each read,
+    export and delivery of these decisions. Disclose no proof or invitation secret.

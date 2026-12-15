@@ -213,6 +213,7 @@ none.
 | [promises/sections.yaml](promises/sections.yaml) | Sectioned documents, their translation into canonical documents, per-file Fleet and Pool ownership, consumes, operator and authored diagnostics | Draft |
 | [promises/packages.yaml](promises/packages.yaml) | Versions, digests, the archive, what a package's manifest states, and what a request to install reports | Draft |
 | [promises/manifest.yaml](promises/manifest.yaml) | The manifest's format: the file `conduit.yaml`, `conduit.yml` or `conduit.json`, its keys, implementation items, which variables of a run they may not bind, which files of a project are its documents, and the layout of a package's archive | Draft |
+| [promises/proposals.yaml](promises/proposals.yaml) | Signed proposals and grants | Draft |
 | [promises/submissions.yaml](promises/submissions.yaml) | Handing over several documents at once, the contracts of a submitted project and the address that names them, how a template is replaced, that every controller takes a directory, and documents, files, submissions or archives beyond a limit that the controller states | Draft |
 | [promises/pools.yaml](promises/pools.yaml) | Ownership and entries | Draft |
 | [promises/fleets.yaml](promises/fleets.yaml) | The Fleet family, fixed Agent ownership, names and root defaults | Draft |
@@ -366,11 +367,33 @@ definitions, inspection and records remain canonical; the translation itself has
 provenance. After apply has completed its explicit requests, the stored definitions correspond
 to the translation apart from IDs, held package pins and configuration values changed by
 controls (TPL-113, NAM-010, REV-007).
-An existing closed Conduit stays closed until an explicit permitted opening.
+A closed Conduit stays closed. A replacement needs its own authorized opening (ACC-011).
 
 Plan and apply, the reference CLI's commands that bring a running project to its
 documents, are tooling composed of existing requests and no controller operation; [the CLI's
 guide](https://github.com/shrav-k/conduit/blob/ef0c3231c32cb622d2ad4b24efdaabd0d2645cf6/engine/CLI.md#duties-under-the-short-form) holds their duties and flags.
+
+### Approving a creation bundle
+
+The coordinator proposes a Pool, a Resource in it and a shared Interface for its Fleet.
+The controller shows the three documents, the Pool default for root, the invitation
+reference and a read grant from that Interface to the Resource ending at
+`2027-01-10T18:00:00Z` (PRP-002 to PRP-004). The controller supplies the indefinite
+Pool default. The signature covers it, but it cannot authorize the read. The signer's
+ceiling applies to the requested read (FLEET-005, ACC-061).
+
+An Interface authorized to approve only Pools and Resources cannot publish even the Pool.
+Another with all three kinds but granting rights ending a second earlier cannot grant the
+read (ACC-061). An otherwise qualified Interface with a ceiling exactly at that instant
+can sign the whole bundle. Changing the template revision, end, invitation or operation
+list needs a new proposal and signature. The original approval publishes the unchanged
+bundle once. The new Interface can act only after separate client admission (PRP-005 to
+PRP-007). Creation alone starts no work.
+
+The document schemas and controller still lack parts of these rules. In particular, a
+successful translation does not prove target eligibility, authority to publish or a valid
+signature. See the [coverage register](../conformance/owed/README.md) and
+[expected failures](../conformance/expected-failures/README.md).
 
 ### Fleets, discovery and tombstones
 
@@ -486,7 +509,8 @@ A recovery code cannot restore a store or replace its separately held signing ma
 ### What access does not narrow
 
 - A bound limits a right to open by Pools, targets and operations, and never by filters
-  (ACC-029, ACC-030). Subject to ACC-054 for root, its consumer may open, for any consumer, a Conduit that lists any
+  (ACC-029, ACC-030). Subject to the opening and expiry checks (ACC-006, ACC-061),
+  its consumer may open, for any eligible consumer, a Conduit that lists any
   operation that the bound names, to any target that the bound covers, with no filter but those
   that the Conduit's own template applies. A filter limits only the requests through its own
   Conduit, and the onward requests and hooks that carry it (ACC-009, ACC-017, ACC-018). So an
@@ -497,20 +521,18 @@ A recovery code cannot restore a store or replace its separately held signing ma
   instantiated after the Conduit that carries the bound was opened among them, and a Pool named
   in `targets` covers that Pool alone (ACC-029). Closing an actor's own Conduit to `access`
   closes none of the Conduits that the actor opened (ACC-030): each is closed by its own
-  request, or as its ends are retired (CON-008).
-- Access to `management` cannot be narrowed to one template, nor to less than whole operations.
+  request, or as its ends are retired (CON-008). Expiry ends access independently (ACC-060).
+- A bound cannot narrow `management` to one template.
   A Conduit to `management` carries no bound (CON-028), and the controller, which implements the
   operations of `management`, supports no filter, so no Conduit that lists one of them and
   applies a filter is instantiated (CON-022, MAN-012). A Conduit to `management` that lists
-  `register.v1` or `replace.v1` trusts its consumer to register, or to replace, any object that
-  ACC-033 authorizes against `management` alone (ACC-030). Since `replace.v1` hands over the
-  project of its document (SUB-009), a Conduit that lists it trusts its consumer, as one that
-  lists `register.v1` does, to choose the contracts and the implementation items, programs and packages among them, of the objects made from the template afterwards (ACC-030).
+  `register.v1` or `replace.v1` can let its consumer choose the contracts, programs and
+  packages used by later objects through their templates (SUB-009, ACC-030). Creation
+  still requires approval (PRP-001).
   Registering a Resource into a Pool that exists and is not retired also needs a Conduit to that
   Pool (ACC-033), which narrows by owner and never by template.
-- Narrower access to `management` goes through a broker: a Resource with a trusted operation
-  whose own contract allows only what it should, such as registering objects of one approved
-  template. The actor is the consumer of a Conduit to the broker that
+- A broker can narrow template registration through its own trusted operation. As a Resource
+  it cannot sign an approval (PRP-004). The actor consumes a Conduit to the broker that
   lists that operation, and of none to `management`; the broker's implementation makes the
   onward request through the broker's own Conduit to `management`, which authorizes it (ACC-016,
   ACC-033). The narrowing is then the broker's, kept by its implementation and not by the

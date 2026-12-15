@@ -40,10 +40,13 @@
     For otherwise valid proof of a frozen admission return 401 with the authentication challenge
     and no dispatch or caller. Record the refusal (REC-002). The CLT-004 diagnostic says the
     client is frozen and another active client of its Interface or root may thaw it with the
-    required signature. The client keeps its key. After either terminal receipt permit no
-    subsequent protected delivery on that connection. Every retry needs fresh authority. A
-    removed ID never revives by name. Discard a reply for another Interface and report the
-    mismatch under IFC-062. A client credential fails at every Instance listener and conversely.
+    required signature. The client keeps its key. For otherwise valid proof of a paused
+    admission (CNF-006), frozen or not, return 401 the same way with a CNF-006 diagnostic.
+    It says the admission is paused pending root's review and that only root can resume it
+    with `resume-approval.v1`. After either terminal receipt permit no subsequent protected
+    delivery on that connection. Every retry needs fresh authority. A removed ID never
+    revives by name. Discard a reply for another Interface and report the mismatch under
+    IFC-062. A client credential fails at every Instance listener and conversely.
 
 - id: IFC-063
   layer: interface
@@ -76,7 +79,105 @@
     administration. Recheck the original grants, target, operation, expiry, delegation,
     reservations, limits and restrictions at effect. Preserve idempotency scope and correlation
     (OPS-008).
+
+    This table governs even where an older build publishes only a temporary subset
+    in `spec/core`. Include each operation exactly once as a qualified core reference
+    in `controller.implements`, the operations of `object-management.v1` and those of
+    `root-management`. Keep existing entries and append missing operations in table
+    row order. Require the acting Interface's current grant to `management`
+    listing the operation (ACC-033 row 9). For client, steward and confirmer changes
+    and reads apply CLT-009 and the signing rules of CNF-001 through CNF-010.
+    Set `reservedToRoot: true` exactly on the rows marked reserved (ACC-032).
+    Inputs and successful results are closed objects. Require every listed member
+    unless marked optional or conditional. An input `interface`, `oldSteward` or
+    `newSteward` takes the named form of `interface-reference.v1` (LIF-031).
+    Use `name.v1` for `name` and `id.v1` for all IDs, including fields ending in
+    `Id`, `join`, `steward` and `generation`. Times are `date-time` strings.
+    Report missing, extra or malformed inputs as invalid under OPS-023.
+    The initial client API accepts only `device-p256` for `deviceKind` and confirmer
+    `kind` (IFC-071). Reject unsupported kinds as invalid.
+
+    (1) `admit-client.v1` (reserved). Root signs for `interface`, `name`,
+    nonempty strings `deviceKind` and `publicKey` and the completed `join` ID.
+    Verify possession under CLT-001. Return only its `client` receipt.
+
+    (2) `remove-client.v1`. The affected Interface, its steward or root supplies
+    `interface`, `name`, the matching `clientId` and optionally `revokeKeyId`
+    for combined exit. Apply CLT-003 and CNF-005. Return only the same receipt.
+
+    (3) `freeze-client.v1` and `unfreeze-client.v1` take `interface` and `clientId`.
+    The affected Interface or root may request either. Its steward may freeze.
+    Apply CLT-004 to self-freeze, a freeze leaving only the requester active and
+    signed thaw. Return `clients`, an array of exactly one `client-state.v1`.
+
+    (4) `freeze-interface.v1`. Root or the recorded steward supplies `interface`.
+    Return `clients`, an array of `client-state.v1` for all current admissions (CLT-004).
+
+    (5) `list-clients.v1`. The affected Interface, its steward or root supplies
+    `interface`. Return `clients`, an array of `client-status.v1` (CLT-005).
+
+    (6) `change-steward.v1`. The affected non-root Interface or root supplies
+    `interface`, `oldSteward` and `newSteward`. Require the signature under CLT-007,
+    root's alone on suspected compromise. V-18i must settle who signs an ordinary
+    change and which revision rule applies. Return the new `steward` ID.
+
+    (7) `enroll-confirmer.v1` (reserved). Root signs for `interface`, `name`, nonempty
+    strings `kind` and `publicKey`, the verified `join` ID and optionally the owning
+    `clientId` (CNF-003). Return `interface` (`object.v1`) and `confirmer`
+    (`confirmer-status.v1`). Take any custody claim and attestation from the verified
+    join alone (IFC-071, CNF-004).
+
+    (8) `list-confirmers.v1`. The affected Interface, its steward or root supplies
+    `interface`. Return `confirmers`, an array of `confirmer-status.v1` (CNF-004).
+    Include the `reviews` array only for root or that steward under CNF-006.
+
+    (9) `revoke-confirmer.v1`. The affected Interface or root supplies `interface`,
+    `keyId` and a string `reason` (`routine`, `loss` or `compromise`). Only
+    `compromise` permits the optional time `suspectedSince`. Apply CNF-005 and
+    CNF-006. Return `keyId` and the time `revokedAt`.
+
+    (10) `renew-codes.v1` (reserved). Root signs renewal with empty inputs `{}`.
+    Return the `generation` ID. Include `codes`, a nonempty array of distinct nonempty
+    strings, only on the first private delivery (CNF-007). Omit it on repeat.
+
+    (11) `transfer-root.v1` (reserved). Root signs for the current `generation` ID
+    and four arrays of distinct IDs, `predecessorClients`, `predecessorKeys`,
+    `successorClientJoins` and `successorKeyJoins`. Only `predecessorClients` may be
+    empty. Bind all predecessors and verified successor joins (CNF-009). Return
+    `transferId` and the new `generation`, both IDs. V-18i must settle how the successor
+    alone receives the fresh recovery codes.
+
+    (12) `resume-approval.v1` (reserved). Root supplies `approvalId` and
+    `revision` (`revision.v1`) from CNF-006 and signs the same terms afresh.
+    Return the fresh approval's `approvalId`, linked to the paused one.
+
+    (13) `install.v1` takes `address` (`address.v1`), `version` (`version.v1`),
+    `digest` (`digest.v1`), optional `fetch` (nonempty absolute URI string without
+    user information) and optional `confirmClientIds` (array of nonempty strings).
+    Require CNF-011, with root alone confirming shared IDs (LGN-012). Show the
+    marked exports before signing (CTR-002). Return `diagnostics` (array of
+    `diagnostic.v1`) and `destructiveOperations` (array of distinct
+    `qualified-reference.v1` naming every marked Operation), even on an existing
+    installation. Use an empty array for no marks. Optional `logins` is an array
+    of closed objects requiring `type` (`qualified-reference.v1`) and `logins`
+    (nonempty array of `sign-in-login.v1`).
   observable: >-
+    Reject the old `interface` and `name` inputs alone on admission and removal as
+    invalid. Until V-18i implements `change-steward.v1`, `transfer-root.v1` and
+    `resume-approval.v1`, apply ACC-032, ACC-033 and CLT-009, then report unavailable
+    under IFC-064 before any confirmation check. Issue no challenge for them at
+    `/client/challenge`, which reports the same unavailable result, and spend no proof.
+    Name the operation and explain that it has no implementation yet. Dispatch nothing.
+
+    On `inspect.v1` apply CLT-009 to Interface status. For authorized readers return
+    `status.clients` and `status.confirmers` with the same array types as in rows 5
+    and 8 and `status.steward` (`id.v1`) only for a non-root Interface. Until V-18i
+    records designations, show root's ID for every non-root Interface (CLT-007's
+    default). Nothing is stored. For `inspect.v1` and `list.v1` use the existing
+    ACC-033 routes and Operation schemas.
+    Each item of `status.pending` or `pending` respectively is a `pending-action.v1`
+    under PND-002 or a `delay-status.v1` under PND-019.
+
     Clients never speak MCP. Agents, Resources making onward requests and the controller's calls
     to implementations keep the implementation protocol. The controller renders no UI.
     `/operations/remove-client.v1` addresses one operation. No independent API version, client
@@ -96,8 +197,10 @@
     bare lowercase values, other values as unpadded base64url of RFC 8785 JSON. After admission
     require `Conduit-Client` and `Conduit-Interface` IDs on requests and echo the verified
     Interface on responses. Require `Conduit-Route` for operations through a Conduit. Allow
-    `Conduit-Idempotency-Key` under IFC-023. Treat absent or invalid authentication under
-    IFC-032. Reject unknown, repeated, combined, colliding, malformed or wrong-direction fields
+    `Conduit-Idempotency-Key` under IFC-023 and a caller's opaque, nonempty string
+    `Conduit-Correlation` on the original operation for lookup under IFC-080.
+    Treat absent or invalid authentication under IFC-032. Reject unknown, repeated,
+    combined, colliding, malformed or wrong-direction fields
     as invalid, including duplicate JSON members and metadata smuggled in inputs.
   observable: >-
     Calls never supply invocation, reason, outcome, caller or filters. Return
@@ -131,8 +234,9 @@
     returns `text/event-stream` on success. Return 202 with `taskId` and neither final
     header for pending work. For reasons return
     `Conduit-Reason` without outcome, invalid 400, refused 403 (401 under IFC-032 or for a
-    frozen admission under IFC-062), conflict 409 and unavailable 503. Preserve OPS-023
-    priority. Only failed or unknown outcomes return 502 with `Conduit-Outcome` and no reason.
+    frozen or paused admission under IFC-062), conflict 409 and unavailable 503.
+    Preserve OPS-023 priority. Only failed or unknown outcomes return 502 with
+    `Conduit-Outcome` and no reason.
     Use RFC 9457 `application/problem+json` for errors with type, title, matching status, safe
     detail and deciding diagnostic with rule and permitted tier. Omit outputs on error.
   observable: >-
@@ -155,8 +259,9 @@
     `secret-read` and `secret-write` by secret reference for private delivery or replacement
     (SEC-007, SEC-026), `export` with requested scope for records (DL8), `task` with ID and
     action for continuation within the same Interface (IFC-072), `inbox` for eligible IDs
-    or a question (PND-002), `history` for pages and polling (IFC-074) and `stream` for
-    events (IFC-075). Recheck each disclosure. Keep private routes and results off MCP.
+    or one action's detail (IFC-079), `lookup` for a prior request (IFC-080), `history`
+    for pages and polling (IFC-074) and `stream` for events (IFC-075). Recheck each
+    disclosure. Keep private routes and results off MCP.
   observable: >-
     An ID alone discloses nothing. Wrong readers receive no existence hint. Record the read
     without its contents.
@@ -189,7 +294,11 @@
     For `secret-read` or `secret-write` include `secretRef` and only for writes `value`
     (CNF-014). For `exchange: task` include IFC-073’s exact cancellation or input fields.
     Return `challengeId`, `actHash`, `requester`, `expires`, fresh unpredictable `nonce`,
-    `promptRef` and controller prompt. Give only the asking process a fresh `requestToken`
+    `promptRef`, controller prompt, resolved boolean `destroysData` (CNF-010) and
+    `requiredKeyClass`. Set it to `hardware` only for a true mark or a root key change
+    under CNF-004, including handover and recovery completion. Otherwise use `any`,
+    allowing software. Show both terms in the prompt. Recheck them at use.
+    Give only the asking process a fresh `requestToken`
     and match number. Present choices privately to eligible signing clients. Require
     `Conduit-Challenge-Id` and `Conduit-Request-Token` together only on the unchanged final
     operation or private call. Reject extra members as invalid.
@@ -207,10 +316,45 @@
   then: >-
     For `enroll-v1` sign `controller`, `purpose`, `subject`, `publicKey`, `kind`, `nonce` and
     `expires` together. Bind the intended Interface or Machine ID in `subject`. For device
-    keys use ECDSA P-256 with SHA-256 applied once to IFC-069's canonical bytes and encode
-    the signature as DER before base64url. Verify the exact purpose and enrolled kind's
+    keys, including client and confirmer keys of kind `device-p256`, use ECDSA P-256 with
+    SHA-256 applied once to IFC-069's canonical bytes and encode the signature as DER
+    before base64url. Encode a `device-p256` `publicKey`, in the join and in
+    `admit-client.v1` and `enroll-confirmer.v1`, as the 65-byte uncompressed X9.63 point
+    in canonical unpadded base64url. Reject any other form as invalid.
+    At `/client/join` bind any custody claim and attestation to that key and its proof
+    of possession in the pending reference (CLT-010). Verify the exact purpose and kind's
     method. Reject malformed, expired or substituted challenges before prompting. Never
     fall back to another key or method.
   observable: >-
     An enrollment response cannot confirm an act. A decision returned after expiry fails
     even if the device began signing before it.
+
+- id: IFC-079
+  layer: interface
+  level: must
+  when: >-
+    An active client sends POST `/client/inbox` with an empty object or an object
+    containing only `action`, the stable pending action ID (`id.v1`).
+  then: >-
+    Recheck PND-002 at fetch and delivery, including expiry and answering rights.
+    Refuse guesses and ineligible readers alike under PND-009. For empty inputs
+    return a closed object requiring `actions`, an array of all eligible IDs
+    (`id.v1`), even outside any Fleet. For `action` return a closed object
+    requiring `id` (`id.v1`), `kind` (nonempty string), `expiry` (`date-time`
+    string), `state` (`pending` or `awaiting-enrollment`), `answers` (array) and
+    `review`. Each answer is a closed object requiring `operation`
+    (versioned `export-name.v1`), `route` (local Conduit `name.v1` for IFC-064)
+    and `allowedAnswers` (array of strings under PND-003 and PND-009). Include
+    every authorized choice and no others. Use an empty array if the operation
+    takes no answer value. Give the controller's complete permitted material in
+    `review`. Apply PND-004 and PRP-004. Keep protected items on the evidence read.
+
+    `review` is a closed object. `question` is a nonempty string. For an elicitation
+    it holds the message and, if present, `requestedSchema` under PROTO-008. `url` is
+    an absolute URI string. Include it for an ordinary PROTO-008 URL. `proposedTerms`
+    and `effectiveDifference` are objects whose members V-18p defines. Omit each member
+    that does not apply.
+  observable: >-
+    Inspection alone yields no detail. An eligible client without a qualifying key
+    sees the choices but still needs proof to sign. A Pool lapse can show `answer.v1`
+    on the Pool's sign-in route. Reading neither answers nor issues a challenge.

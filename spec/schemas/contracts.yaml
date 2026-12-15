@@ -411,6 +411,11 @@ spec:
         it is not dispatched while such a turn is in progress, and no such turn is dispatched
         while it is (PND-018). Absent means false. Never beside `startsModelWork: true`.
     deduplicates: {type: boolean}
+    destroysData:
+      type: boolean
+      description: >-
+        Declares data destruction independently of tool hints (CTR-002). Absent means
+        false. CNF-010 also marks specific effects of controller operations.
     reservedToRoot:
       type: boolean
       description: >-

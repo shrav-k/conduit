@@ -5,14 +5,17 @@
   layer: convention
   level: must
   when: >-
-    Root requests `admit-client.v1` on its own behalf with an Interface, client name, device
-    kind and completed join (CLT-010).
+    Root requests `admit-client.v1` on its own behalf with `interface`, `name`,
+    `deviceKind`, `publicKey` and the completed `join` reference (IFC-064, CLT-010).
   then: >-
-    After root signs the exact admission, bind that client's public key to a fresh ID and the
+    Verify the join's proof of possession of this client's own request key against
+    `interface`, `deviceKind` and `publicKey` (IFC-071).
+    After root signs the exact admission, bind that public key to a fresh ID and the
     resolved Interface ID. A template or retired subject reports invalid. An admitted name there
     reports conflict. Create state privately for the intended client alone, following no link
     and overwriting nothing. Failed creation or handoff leaves no usable admission and ends
-    failed. On success return `client` with `id`, `name` and `interface`. Inspection lists
+    failed. On success return only `client`, a closed object requiring `id` (`id.v1`),
+    `name` (`name.v1`) and the resolved `interface` (`object.v1`). Inspection lists
     `status.clients` under CLT-005, empty where none.
   observable: >-
     Only explicit initialization attaches the first root client (CNF-002). A repeat never issues
@@ -40,8 +43,9 @@
   layer: convention
   level: must
   when: >-
-    An Interface requests `remove-client.v1` by Interface reference, name and client ID, or the
-    Interface retires or disappears.
+    The affected Interface, its recorded steward or root requests `remove-client.v1`
+    with `interface`, `name` and `clientId` under IFC-064, or the Interface retires
+    or disappears.
   then: >-
     End admission, invalidate outstanding proof, cut delivery and dispose of all controlled
     credential copies. Return only CLT-001's `client` receipt on removal. On self-removal
@@ -49,14 +53,15 @@
     unknown name reports invalid and a mismatched ID reports conflict. Except for root's last
     admitted client, a client may remove itself unsigned and request its own device key's
     revocation under CNF-005. Removing another client requires another valid key of its
-    Interface or root's signature. Revoking a key is a separate change even when requested
-    together. Apply a combined request atomically.
+    Interface or root's signature. Stewardship alone never qualifies a signer. Root may
+    sign as root even when it is the steward. For combined exit require `revokeKeyId`
+    and both management grants. Revocation is a separate change. Apply both atomically.
   observable: >-
     Serialize removal with admission changes. If root's last admitted client requests
     self-removal, report conflict under CLT-003 and change nothing. Direct it to admit another
-    root client first or freeze instead. Count frozen admissions too. After removal the old
-    proof gets 401 even after name reuse. Dispatch already committed stands (ACC-034). Root is
-    protected by LIF-034.
+    root client first or freeze instead. Count frozen and paused admissions too. After removal
+    the old proof gets 401 even after name reuse. Dispatch already committed stands (ACC-034).
+    Root is protected by LIF-034.
 
 - id: CLT-004
   layer: convention
@@ -71,10 +76,11 @@
     charge, CLT-009 authority and current admissions. Serialize active-set checks with changes.
     Allow immediate self-freeze even if last. Another active client of that Interface, its
     steward or root may freeze unsigned unless the requester becomes that Interface's sole
-    active client. Then require confirmation. Freezing a charge atomically freezes every current
-    admission, leaving later admissions unaffected. Resume only by explicit individual thaw and
-    fresh checks. Require another valid enrolled key of that Interface or root's signature for
-    thaw. Never use the lost key.
+    active client. Then require confirmation. Exclude paused admissions from the active count.
+    Freezing a charge atomically freezes every current admission, leaving later admissions
+    unaffected. Lift a freeze only by explicit individual thaw and fresh checks. Require
+    another valid enrolled key of that Interface or root's signature for thaw. Never use the
+    lost key. Thawing does not resume a paused admission (CNF-006).
   observable: >-
     An authorized steward can name the charge as `{kind: Interface, name: viewer}`. Supplying
     the resolved form reports invalid before dispatch and changes nothing (LIF-031). Immediately
@@ -91,10 +97,11 @@
     An Interface requests `list-clients.v1` for an Interface, or inspection includes its
     clients.
   then: >-
-    List every admission there, including frozen ones, with `id`, `name`, `deviceKind`, `state`
-    (`active` or `frozen`) and `lastUse` (null before use). Limit this projection to that
-    Interface, root and its recorded steward through management. Protect key material under
-    CLT-002.
+    List every admission there with `id`, `name`, `deviceKind`, `state` and `lastUse` (null
+    before use). Show `paused` while the admission is paused for compromise (CNF-006), even
+    if frozen. Only root can resume it. Otherwise show `frozen` while frozen and `active`
+    when usable. Limit this projection to that Interface, root and its recorded steward
+    through management. Protect key material under CLT-002.
   observable: >-
     An authorized inspection of root shows each device separately. Removing a client drops its
     entry and preserves its history.

@@ -12,7 +12,7 @@
 # own compatibility version in its name (NAM-015). A template or an object that uses the
 # core package holds this address and this version, and no digest.
 # Enrollment Operation exports encode MCH-013, ENR-002, MCH-017 to ENR-008 and MCH-022.
-# Client Operation exports encode CLT-001 to CLT-003.
+# Client, stewardship and signing operations follow CLT-001 to CLT-009 and CNF-002 to CNF-009.
 # Standing: draft specification; see spec/README.md for status and coverage.
 #
 # This file carries no change narrative; the reasons are in the records listed in spec/README.md, 'Where the reasons are'.
@@ -30,6 +30,22 @@ exports:
   - remove-machine.v1
   - admit-client.v1
   - remove-client.v1
+  - freeze-client.v1
+  - unfreeze-client.v1
+  - freeze-interface.v1
+  - list-clients.v1
+  - enroll-confirmer.v1
+  - list-confirmers.v1
+  - revoke-confirmer.v1
+  - renew-codes.v1
+  - transfer-root.v1
+  - change-steward.v1
+  - resume-approval.v1
+  - client-status.v1
+  - confirmer-status.v1
+  - grant-review.v1
+  - client-state.v1
+  - delay-status.v1
   - answer.v1
   - sign-in.v1
   - sign-in-hook.v1
@@ -199,6 +215,8 @@ exports:
 
 implementations:
   controller:
+    # Old build's temporary subset of IFC-064. V-18a replaces this list with its
+    # controller change. Keep existing entries. Append missing operations in IFC-064 row order.
     implements:
       - github.com/shrav-k/conduit/core#register.v1
       - github.com/shrav-k/conduit/core#replace.v1

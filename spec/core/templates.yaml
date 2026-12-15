@@ -134,6 +134,8 @@ metadata:
     those reserved to the root Interface among them.
 spec:
   protocol: mcp
+  # Old build's temporary subset of IFC-064. V-18a replaces this list with its
+  # controller change. Keep existing entries and append missing operations in IFC-064 row order.
   operations:
   - github.com/shrav-k/conduit/core#register.v1
   - github.com/shrav-k/conduit/core#replace.v1

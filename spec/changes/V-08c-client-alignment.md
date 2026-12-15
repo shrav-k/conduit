@@ -1,0 +1,12 @@
+- Changed: client admission verifies possession of the client's request key. Removal checks the admission ID, the requester’s grant and any required signature (owner, 2026-12-14).
+- Added: the core package describes client freeze and thaw, admission lists, stewardship, signing key changes, compromise review, code renewal and root transfer (owner, 2026-12-14).
+- Added: eligible clients can read one pending action and its permitted answers by stable ID (items 292 and 312, coordinator reading).
+- Added: inspection alone shows a delay without evidence (owner, 2026-12-14).
+- Added: clients can look up a request after a lost reply through the initiating Interface without dispatching again (items 292 and 312, coordinator reading).
+- Security: installation lists operations marked for data destruction. Each challenge binds the resolved destruction mark and required key class (owner, 2026-12-14).
+- Changed: a client admission paused after compromise stays paused through thaw. Only root can resume it (item 339, coordinator reading).
+- Changed: inbox refresh returns eligible IDs in `actions`. A delay shows `awaiting-enrollment` only when no eligible Interface holds a qualifying key (item 339, coordinator reading).
+- Changed: request lookup gives the outcome of every ended invocation, even after its outputs expire (item 339, coordinator reading).
+- Changed: a paused admission returns 401 and explains how root can resume it, even if the admission is also frozen (item 346, coordinator reading).
+- Changed: authorized steward changes, root transfers and approval resumptions report unavailable before confirmation until implemented. They issue no challenge and spend no proof (item 346, coordinator reading).
+- Changed: the inbox defines the allowed review fields and their types. Joining, client admission and confirmer enrollment use the same canonical device public key encoding (item 346, coordinator reading).

@@ -93,7 +93,7 @@
     {
       "id": "MCH-034",
       "kind": "unbuilt",
-      "reason": "A close carried to a `disconnected` machine role is unbuilt; it needs a standalone machine role that the controller cannot reach, and its case comes with it."
+      "reason": "A close carried to a `disconnected` machine role is unbuilt; it needs a standalone machine role that the controller cannot reach, and its case comes with it. Check disconnected leases after compromise (CNF-006). In list-confirmers.v1 require enforcementPending true on a closed grant while a disconnected machine role has yet to report the close and false after all affected roles report it. Disclose no Machine identities."
     },
     {
       "id": "MCH-035",

@@ -495,7 +495,8 @@ Use an isolated Machine for work outside that trust boundary (INST-011).
 The controller checks an act signature separately. Hardware custody alone cannot attest
 which program supplied the prompt. A software key can be copied.
 A hardware claim without attestation relies on the enrollment check (CNF-004).
-The first build's file-based credentials and operation documents predate these ceremonies.
+The [client contracts](core/README.md#clients-and-confirmation) describe admission and
+confirmation and identify the old build's temporary subset with file-based credentials.
 A recovery code cannot restore a store or replace its separately held signing material.
 
 ### What access does not narrow

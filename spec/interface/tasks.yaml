@@ -136,3 +136,33 @@
   observable: >-
     No transport resume, client credential or client stream is needed. Tool-list notifications
     stay independent. Recheck IFC-016 for task updates.
+
+- id: IFC-080
+  layer: interface
+  level: must
+  when: >-
+    A client sends POST `/client/lookup`, including after losing the first reply.
+  then: >-
+    Accept a closed object with either `correlation` alone (the saved nonempty
+    string under IFC-065) or both `target` (original `id.v1`) and `idempotencyKey`
+    (nonempty string scoped under OPS-008). Report other shapes as invalid.
+    A client that used `Conduit-Route` and lacks the target ID can use the saved
+    correlation. Resolve only within the initiating Interface, original caller and sender.
+    Recheck active admission and IFC-016 get authority on the original grant at
+    lookup and delivery. Return a closed object requiring `invocation` (`id.v1`),
+    `attempt` (positive integer) and `authority` (closed object requiring the
+    original `interface`, `target` and `conduit`, each `id.v1`, and `operation`,
+    a `qualified-reference.v1`). Include `taskId` (`id.v1`) exactly if assigned.
+    Omit `result` while in progress. For every ended invocation require `result`,
+    a closed object requiring the `outcome` string (`succeeded`, `failed` or
+    `unknown`), even when content was discarded. Include `outputs` (object) exactly
+    when the operation declares outputs and `content` (array of MCP content blocks)
+    exactly for a plain result, each only when OPS-009 permits. Reapply disclosure
+    checks. Never replay private values.
+    Treat lookup as a continuation read. Never dispatch, take over, issue input
+    state or require or spend a challenge (CNF-016).
+  observable: >-
+    Save the supplied correlation with the request before dispatch. It grants nothing.
+    Refuse missing, ambiguous and foreign references alike under IFC-016 without an
+    existence hint. A closed grant stays refused under ACC-001 after name reuse.
+    A missing reply or inconclusive read never proves absence of an effect.

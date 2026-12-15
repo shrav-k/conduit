@@ -200,6 +200,17 @@ fn artifact_and_compatibility() -> Result<()> {
 #[cfg(target_os = "macos")]
 mod mac {
     use super::*;
+    // SwiftPM can share package-local state even with separate scratch paths.
+    static SWIFT: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+    #[test]
+    fn failed_tool_reports_stderr() {
+        let message = checked(Command::new("/bin/cat").arg("missing-signer-test-input"))
+            .unwrap_err()
+            .to_string();
+        assert!(message.contains("missing-signer-test-input"));
+    }
+
     use std::{
         os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt},
         path::PathBuf,
@@ -482,6 +493,7 @@ mod mac {
 
     #[test]
     fn swift_and_pipe() -> Result<()> {
+        let _guard = SWIFT.lock().unwrap_or_else(|e| e.into_inner());
         let root = scratch("pipe-")?;
         let dir = root.path();
         let driver = fake_suite(dir)?;
@@ -535,6 +547,7 @@ mod mac {
 
     #[test]
     fn reproducible_release() -> Result<()> {
+        let _guard = SWIFT.lock().unwrap_or_else(|e| e.into_inner());
         let a = scratch("build-")?;
         let b = scratch("rebuild-")?;
         versions(a.path())?;

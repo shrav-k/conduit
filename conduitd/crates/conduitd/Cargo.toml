@@ -22,6 +22,8 @@ conduit-loader = { path = "../loader" }
 conduit-store-sqlite = { path = "../store-sqlite" }
 serde ={ version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["raw_value", "unbounded_depth"] }
+serde_json_canonicalizer = "=0.3.2"
+rustix = { version = "1", features = ["fs", "process"] }
 chrono = { version = "0.4", features = ["clock"] }
 uuid = { version = "1", features = ["v4","v7"] }
 getrandom = "0.3"
@@ -47,9 +49,17 @@ sha2 = "0.10"
 flate2 = "1"
 tar = "0.4"
 
+[target.'cfg(target_os = "macos")'.dependencies]
+# D-73. The software request key lives in the login Keychain. Other programs
+# need OS consent and each ad hoc client rebuild needs one re-approval.
+core-foundation = "=0.10.1"
+security-framework = { version = "=3.7.0", default-features = false, features = ["OSX_10_15"] }
+security-framework-sys = { version = "=2.17.0", default-features = false, features = ["OSX_10_15"] }
+
 [dev-dependencies]
 tokio = { version = "1", features = ["test-util"] }
 tempfile = "3"
+semver = "1"
 # The SQLite store's fault hooks, for the unit tests that arm a fault.
 conduit-store-sqlite = { path = "../store-sqlite", features = ["test-hooks"] }
 # Every build with test targets turns on store-checks: the test store's selector and the
@@ -64,4 +74,13 @@ store-checks = []
 [package.metadata.conduit]
 # Paths from the repository root, outside this crate, that its build or tests read. The merge
 # gate runs this crate's tests, and its dependents', when one of them changes.
-reads = ["spec/", "conformance/", "conduitd/examples/", "packages/agent/", "packages/agent-claude-code/", "packages/agent-codex/", "packages/docker/", "packages/github/", "packages/linear/", "packages/secrets-file/", "packages/tracker/"]
+reads = [
+    "spec/", "conformance/", "conduitd/examples/",
+    "packages/agent/", "packages/agent-claude-code/", "packages/agent-codex/",
+    "packages/docker/", "packages/github/", "packages/linear/", "packages/secrets-file/",
+    # The fake driver builds directly with swiftc. It never builds the Rust packer.
+    "packages/signer-mac/Sources/SignerCore/", "packages/signer-mac/Tests/Pipe.swift",
+    "packages/signer-mac/Tests/Fixtures/frames.json",
+    "packages/signer-mac/conduit.yaml", "packages/signer-mac/contracts.yaml",
+    "packages/tracker/",
+]

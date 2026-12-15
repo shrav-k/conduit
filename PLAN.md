@@ -1,6 +1,6 @@
 # Conduit v0: the plan
 
-As of Mon 2026-12-14. This file holds v0's plan and the roadmap after it. The decisions in force
+As of Tue 2026-12-15. This file holds v0's plan and the roadmap after it. The decisions in force
 are in `docs/decisions.md` (cited here as D-NN); the spec alone binds behavior. The owner's words
 are cited by date, as "(owner, 2026-12-12)". [default] marks a coordinator's proposal that the
 owner may strike. [reading] marks the coordinator's reading of the owner's words. [estimate] marks a
@@ -74,8 +74,11 @@ Full v0 holds:
   - The CLI.
   - The client crate `conduit-client`.
   - The change feed.
-  - Conduit's app: a Rust core, then a hardened Tauri 2 shell.
-  - A read-only Interface for a contributor's trial on the owner's controller.
+  - Conduit's first-party app aims for CLI parity. Its Rust core uses V-18e's typed
+    calls and generates forms from the resolved schemas of generic operation descriptors.
+    A hardened Tauri 2 shell uses the reviewed layouts (D-45, D-74).
+  - A separate read-only Interface for a contributor's remote trial after Network,
+    over mutual TLS with an independent key (V-18d).
 - **The network and the move.**
   - The controller's own TLS and certificate authority.
   - Device-bound remote client credentials and a pinned controller (item 245, owner, 2026-12-14).
@@ -124,7 +127,18 @@ the smallest seed that can carry an order:
 state with test keys. At V-29 the owner enrolls the first hardware-held root key at
 `conduitd controller init`, signs the founding set (V-18a), keeps the once-printed recovery
 codes offline, admits the real Docker guest and signs the live creation bundle. Delegated
-approval is proved only on scratch state.
+approval is proved only on scratch state. Follow [experiment 035](docs/research/experiment-035.md).
+Before dispatch the owner approves the pinned failing test and sees the private list of
+parties able to bypass each restriction. Record that list and score extra isolation
+checks separately (owner, 2026-12-14).
+
+**Optional app use** (D-45, owner, 2026-12-15). The CLI proves the contract and stays
+the control and fallback. All switch inputs and V-29 can run with zero app work.
+Before live setup pin the [dated option](docs/research/experiment-035.md#2026-12-15--app-option-v1)
+and V-36q's qualified selection for even an observing app. The owner may use native
+approval for the exact creation bundle only after separate scratch rehearsal, a
+verification pass and the owner's attended check on that candidate. Qualification
+can finish up to the sitting. There is no hard cutoff and the sitting never waits.
 
 After notice and a check that device-code login is enabled, the owner signs in through Conduit
 with the existing everyday Codex subscription. Sign in afresh into a new container login volume.
@@ -175,60 +189,55 @@ The switch cannot show:
 - MCP calls out of an Instance;
 - general rate limits (V-31b). The trial still enforces assignment bounds (V-18w).
 - the merge gate and the merge through Conduit;
-- the Claude reader, the usage guard or the app;
+- the Claude reader or the usage guard;
 - asks, plan and apply, or discoveries;
 - the network stage or the Pi.
 
 ### The dates
 
-**Switch forecast** [estimate]. Without credit for stacking, full scope fits the **Thu 12-31**
-booking if V-14 cut A lands by 12-17 at 08:00 PST and the other inputs keep up. Starting
-V-14m on A's branch could recover time (item 278 [default]). With one day left on A, the
-earliest sitting at plan rates is **Wed 12-30**. Charging A in full puts the last checks on 12-31
-and points to the **Sat 01-02** fallback. Section 3 gives the chain. Recheck daily and review
-the booking around 12-20 (items 56, 101 and 248). If both dates slip, take the next ready
-sitting. No date sets a floor on starting work (item 98, owner, 2026-12-13).
+**Switch forecast** [estimate]. V-14 cut A landed (#711). Section 3's early line
+keeps **Wed 12-30** possible. Protect the **Thu 12-31** booking and **Sat 01-02**
+fallback. Recheck daily and review the booking around 12-20 (items 56, 101 and 248).
+No date sets a floor on starting work (item 98, owner, 2026-12-13).
 
 - **Measured pace.** On 12-14, #691 through #701 landed from 01:19:06 to 14:50:00 PST.
   Ten gaps in 13 h 30 min 54 s average 81 minutes. Excluding the two plan syncs leaves
-  eight gaps averaging 101 minutes. At that pace 47 releases would use about 79 hours
-  of elapsed time if work kept arriving. The merges include earlier builds. Use that
-  rate to check the single landing queue, without shortening any serial build.
-- **Capacity.** Start at 16:00 PST on 12-14, the next whole two-hour step. Count every
-  day except 12-24 and 12-25, then allow the next day for the sitting. That gives 172
-  elapsed steps through 12-30 and 196 through 01-01. Allow the Mac alone for eight steps
-  through 08:00 on 12-15 [estimate] for the PC pause, then three Rust slots each.
-  V-21's proof has passed. Reserve one Mac slot for a step in each of five remaining
-  Docker windows (V-20b, V-21b, V-22, V-23 and V-24), without relying on PC Docker.
-  That leaves 6 × 172 − 3 × 8 − 5 = **1,003 slot steps**, or **1,147** through 01-01.
-  One Mac gate runs at a time, outside the Mac's Docker windows. Cross-machine reads
-  share the slots. Each step of a Rust release uses one slot, including its reads and
-  gate. A release can yield a slot between steps. Text drafts use none.
-- **Work.** With V-14 charged in full, the 36 Rust releases take **69.15 order-days**,
-  allowing 0.5 for V-21's landing, 1 for V-16g, V-16a's 0.5 reserve, V-14l, V-16t and V-18i.
-  The 11 text releases take **13.5 order-days**. Count V-08b, V-08t, V-08p, V-08f,
-  V-02b and V-27 plus five releases totaling six days for the log, audit and compression.
-  Round each Rust release up to a twelfth of a day. Allow two steps per text release
-  for checks and gate, one plan-sync gate and two final register steps. That is
-  831 + 22 + 1 + 2 = **856 slot steps**. Allowing one day for A reduces that to **834**.
-  If needed, add 6 for V-18k integration and reserve 12 Mac steps for the separate
-  Swift package [estimate].
+  eight gaps averaging 101 minutes. Use that pace to check the single landing queue.
+  It includes earlier builds and cannot shorten a serial dependency.
+- **Capacity.** Step 0 is 16:00 PST on 12-14. Each step lasts two hours. Skip 12-24
+  and 12-25. From step 8 (08:00 on 12-15), six slots less five Mac Docker reservations
+  (V-20b, V-21b, V-22, V-23 and V-24) leave 6 × 152 − 5 = **907 slot steps** through
+  12-29 or 6 × 164 − 5 = **979** through 12-30. A lost PC day costs 36. Cross-machine
+  reads and the one Mac gate share the slots. Text drafts use none.
+- **Switch work at #714.** The 32 open build inputs take **755 steps** at 12 per
+  order-day, rounding up each release and charging work in progress in full except
+  for 0.5 day left on V-21. Include V-16a's reserve, 3 days for V-18e and 2.5 for V-18f.
+  Add 14 for seven text landings (V-02b, V-08f and five for log, audit and compression),
+  one plan gate and two register checks. Allow 12 for V-18sc and provisionally 20 for
+  V-18kc (6), schema validation (12) and feed text (2) outside the listed rows.
+  That gives **804 steps** before the app.
+- **App work beside the switch.** Section 2's first eight app orders would add 128 steps,
+  leaving a shortfall of 25 through 12-29 or a margin of 47 through 12-30. The other
+  two add 60. Reprice V-36r once the [invitation route](#second-client-admission)
+  is available. Even a positive balance cannot guarantee a free Mac slot. If work
+  conflicts, postpone app work first, including its reads and gates.
 
-**Full v0** [estimate]. Section 2's second table allows 37.5 to 40.5 order-days before
-Network, including V-30f, V-36t and a provisional day for packaging. Add 15 for Network
-and the move together and 5.5 for v0's gate. V-39 adds 16 to 30, split by family. The
-gate waits for the register to be empty.
+**Full v0** [estimate]. The 43 rows in section 2's second table include V-36m and
+V-36t. Set V-36 aside for repricing. Work before Network takes 35 to 37 order-days
+excluding V-39. Add 15 for Network and the move, one for V-18d after Network provides
+mutual TLS, and 5.5 for v0's gate. V-39 adds 16 to 30, split by family. The gate
+waits for the register to be empty.
 
-| First-table orders that slip | Order-days without V-39 | With V-39 | Codex days without V-39 | Days from sitting at plan rates | At 1.5 times the duration |
-| --- | --- | --- | --- | --- | --- |
-| None | 58 to 61 | 74 to 91 | 47.5 to 49 | 48 to 50 | 72 to 75 |
-| All six | 65 to 68 | 81 to 98 | 52 to 53.5 | 53 to 54 | 79 to 81 |
+| First-table orders that slip | Order-days without V-39 | With V-39 | Codex days without V-39 |
+| --- | --- | --- | --- |
+| None | 56.5 to 58.5 | 72.5 to 88.5 | 47.5 to 49 |
+| All six | 63.5 to 65.5 | 79.5 to 95.5 | 52 to 53.5 |
 
-The six **may slip** rows add up to 7 order-days, 4.5 for Codex and 2.5 for Claude. Count
-only work still open at the sitting, including any unfinished **beside** orders. The elapsed
-days exclude V-39. Count one order-day per day on one Codex login, including V-38a in full.
-Other builders take the two orders open to either builder and work alongside it. Add half a
-day for V-38, then scale and round up. Team accounts may shorten that time.
+The six **may slip** rows add 7 order-days, 4.5 for Codex and 2.5 for Claude. At the
+sitting add unfinished **beside** work once. Price V-36 only for integration and
+coverage still missing after those cuts. Its original L to XL allowance covered the
+whole app and cannot be added again. Re-estimate elapsed days from the remaining
+work per builder and the serial dependencies.
 
 ## 2. The orders
 
@@ -249,11 +258,15 @@ day for V-38, then scale and round up. Team accounts may shorten that time.
   17 GB available and no swap used. Mac free memory dipped to 5.9 GB. These first five
   readings do not establish sustained throughput. Re-estimate from work left, slot and
   gate waits and the longest open chain each day (items 248 and 275).
-- **Pauses.** On 12-14 stop new PC placements around 18:00 PST, finish or checkpoint
-  sessions and return results before the owner pauses around 19:00. The Mac continues
-  overnight with Docker stopped. Only the owner pauses or resumes WSL, including a full
-  shutdown. Check connectivity after resume before placing work (items 275 and 276,
-  owner, 2026-12-14).
+- **Pauses.** Checkpoint work before a pause. Only the owner pauses or resumes WSL,
+  including a full shutdown. Check connectivity and interrupted work after resume
+  before placing work (items 275 and 276, owner, 2026-12-14).
+- **App capacity** [default]. Run one interruptible job in spare slots. Use the PC
+  for portable work and the Mac for native checks, reviews and landing. Pause on
+  contention, low disk, rising swap, a usage warning or slowdown. Leave interrupted
+  PC work there. Yield every slot needed by switch inputs, reads and gates. No Mac
+  app build during a Docker window. Resume when capacity returns, even during V-24.
+  Check for 50 GB free before heavy work and share one offline registry per computer.
 - **Docker windows** ("Yes, as needed", owner, 2026-12-13): Docker runs while a containerization
   order needs it and is quit when the window ends. Its settings never change, no login is ever
   mounted, every container, network and volume an order creates is removed, and at most two Cargo
@@ -317,7 +330,7 @@ day for V-38, then scale and round up. Team accounts may shorten that time.
   order's pull request and checked at the reads. A real behavior difference, scope outside the
   order, or direction still stops the builder ("Builders fix mechanical gaps", owner, 2026-12-13).
 
-**State (12-15, through #716).** V-01 merged (#670, `a6bd8f79`); V-28 merged (#672,
+**State (12-15, through #717).** V-01 merged (#670, `a6bd8f79`); V-28 merged (#672,
 `76de9ef7`); V-02 merged (#673, `1de6b9ba`); V-11s-a merged (#671, `42f4c371`); V-11 merged
 (#676, `fdfa9bb4`); V-03a merged (#677, `844714f7`); V-04 merged (#675, `ec4ce76f`);
 V-03t merged (#678, `26ac7344`); V-05 merged (#679, `4a18131c`); V-12 merged (#680, `1696f1b6`);
@@ -336,7 +349,7 @@ V-16g merged (#707).
 V-08t (V-08b cut B) merged (#706).
 V-18s merged (#708).
 V-13s merged (#709).
-V-18k merged (#710). The owner's attended Mac check (`RUN/tmp/Attended.md`) is still pending.
+V-18k merged (#710). The owner's attended Mac check is still pending.
 It holds V-18b B1 and switch readiness. Item 333 permits this merge before the check.
 V-14 cut A merged (#711). V-26 cut K and V-21 are in progress.
 V-08c merged (#712).
@@ -344,13 +357,15 @@ V-08r merged (#713).
 V-18a Part 1 merged (#714). V-18a remains in progress.
 V-18kc merged (#715).
 V-08n merged (#716).
+V-36x merged (#717).
 V-21 passed S7 in Docker window 5 and is landing.
 
 ### Before the switch
 
 "V-01" means V-01a and V-01b, merged as one change. **May slip** orders can finish after
-the switch. **Beside** orders run alongside the inputs. V-14l runs in parallel but is an
-input because V-24 needs committed state per grant (item 216, V-24 review [default]).
+the switch. **Beside** orders run alongside the inputs and never count as inputs.
+V-14l runs in parallel and remains an input because V-24 needs committed state per
+grant (item 216, V-24 review [default]).
 
 Each cut has its own release and State. A dependency on its ID waits for that cut alone.
 All five V-08b cuts, three V-16a cuts, both V-17a cuts and three V-17b cuts land before V-29
@@ -410,7 +425,7 @@ inspection per restriction. Only the remaining multi-sender proof goes on to V-1
 | V-13rc | Machines I, Part B. Part 2 moves the commit that creates the store into first start (items 207, 238 and 273) | Codex | M to L [estimate] | V-13r, V-16b | merged (#699) |
 | V-13s | The Resource `store` of the Pool `core`, made at first start. Show its size and let Conduits reach it like any Resource. At first start also refuse a nonempty orphan SQLite rollback journal when the database is absent (item 273) | Codex | XL (about 3.0 with a rebase, item 207) [estimate] | V-13, V-16b | merged (#709) |
 | V-14 | Cut A. Conduit grammar by `protocol:`, held offers and operation identity, the secret-only form and CEL checks on `when:` at registration. Refuse restricted use without its enforcer (item 216, owner, 2026-12-14) | Codex | XL (about 2.8) [estimate] | V-13, V-06, V-16b, V-13r. Start independently of V-13b Part A. Prefer to merge after it so cut A can rebase over its reports and projections | merged (#711) |
-| V-14m | V-14 cut C. Check the placer's own Conduit to the Machine at registration and at every start, including restart and retirement. Keep the original sender even after setup ends. Root may close its default, blocking new placements until it opens another (items 148 and 216) | Codex | XL (about 1.5) [estimate] | V-14 | not started |
+| V-14m | V-14 cut C. Check the placer's own Conduit to the Machine at registration and at every start, including restart and retirement. Keep the original sender even after setup ends. Root may close its default, blocking new placements until it opens another (items 148 and 216) | Codex | XL (about 1.5) [estimate] | V-14 | in progress |
 | V-14l | V-14 cut B. The machine role decides locally on per-grant lease state, records before invocation, checks again at send and acts on a pushed close. Cover lapse, renewal and inspection per restriction (items 164 and 216). Supply the per-grant state for V-24's egress files. Show a new folder grant to a running container Agent as unreachable until its next start (item 263, owner, 2026-12-14) | Codex | XL (about 1.6) [estimate] | V-14, V-13b. Build alongside V-14m, land after it [default] | not started |
 | V-15 | Requests trimmed; the plan-and-apply operations and `purge.v1` deleted. **May slip** | Codex | M | V-02 | not started |
 | V-16a | Controller Instances, cut A. One live Instance per object, a durable ID and end cause, `start-instance.v1` with V-14m's placement check, stop and end evidence in place of `Running`. Retiring an Agent stops it, makes it unschedulable and deletes its home. The home holds only temporary working files, so its deletion is non-destructive and needs no hardware-held key. Keep persistent data in Resources (LIF-035, item 280, owner, 2026-12-14). On recovery restart Resources once and leave Agents waiting (items 66, 216 and 252) | Codex | XL (about 3.5 plus 0.5 in reserve for the launch contract) [estimate] | V-14m, V-08a. Merge after V-16b, V-26 cut K and V-16g's certificate check | not started |
@@ -426,7 +441,7 @@ inspection per restriction. Only the remaining multi-sender proof goes on to V-1
 | V-18a | The controller's client API. Require an admitted client on the owner-only socket, retiring root's helper. Until then the helper may read secrets only for testing (D-37, HOW-WE-WORK rule 48). Verify the per-request proof and local peer under V-08b. Serve every controller operation over plain HTTP per D-46. Test parity with MCP's checks, decisions and records, and RFC 9457 errors. Bind remote credentials to the device, with the remote route in Network (items 232 and 245, owner, 2026-12-14). Enforce freeze and protect code reads. Let clients of the same Interface hand off long tasks, supply input, detach, wait and cancel. Enroll, list and revoke confirmers, renew recovery codes and protect the last root key. The controller writes the prompt and checks a signed challenge bound to the act's hash, requester, expiry and nonce. At `conduitd controller init` the first hardware-held root key signs one fixed set covering root, the controller Machine, the core Pool with management, access and store, the four initial grants and the first root client. Root's management grant includes guest admission and refusal. Issue codes once. `conduitd confirmer recover` binds a new root key. Client admission requires its own signature (items 228, 242, 253, 254, 257 and 260) | Codex | XL (about 3.5 including 1 for HTTP and tests) [estimate] | V-08b, V-08t, V-02, V-11. V-26s for secret writes | Part 1 merged (#714); in progress |
 | V-18p | Durable proposals for new Pools, Resources and Interfaces, from the first project Pool onward, including the trial's Resources and dispatch Interface. Validate documents, grants, lifetimes and any single-use invitation. Proposing changes nothing. Recheck approval rights for every kind and apply the exact signed bundle once as the approver, all or nothing. Test races, replay, expiry and denials with reasons (items 236, 237, 239 and 260, owner, 2026-12-14) | Codex | XL (about 2.5) [estimate] | V-08b, V-08t, V-08p, V-18a, V-13s, V-14m | not started |
 | V-18i | Interface lifecycle beyond the trial. Prove recorded root transfer, replacement of a delegated steward, key rotation and compromise, client exit and retirement across Interfaces. Require root to sign for a suspect steward. If compromise of the first root key dates back to first start, preserve and list founding grants for root review while replacing the key. Keep each path closed until proved. Finish before V-29 (items 217, 228 to 235, 242, 248, 256 and 261, owner, 2026-12-14) | Codex | XL (about 2.5) [estimate] | V-18p | not started |
-| V-18e | `conduit-client`, the crate shared by the CLI and app. Bind a proof to each socket request using V-18k's separate client key provider. Handle typed HTTP calls, challenges, handoff, tasks and errors (items 232, 245, 254 and 260, owner, 2026-12-14) | Codex until Claude 2 signs in | L (1.5) [estimate] | V-02, V-08b, V-08t | not started |
+| V-18e | `conduit-client`, the crate shared by the CLI and app. Bind a proof to each socket request using V-18k's separate client key provider. Handle typed HTTP calls, challenges, handoff, tasks and errors (items 232, 245, 254 and 260, owner, 2026-12-14) | Codex until Claude 2 signs in | XL (3) [estimate] | V-02, V-08b, V-08t | in verification |
 | V-18k | The Mac's separate request key provider and Secure Enclave confirmer. At S3 test whether Rust alone ensures user presence on every signature and keeps key material in the Enclave. If either fails, integrate V-18s. Before V-18b allow 15 minutes with the owner on a disposable installation. Test Touch ID and login password separately, cancellation and wrong-act refusal, then delete the test key (items 254 and 266, owner, 2026-12-14) | Codex on the Mac [default] | M (1), L (1.5) only with V-18s [estimate] | V-08b. If S3 requires Swift, V-18s before final integration and the attended check | merged (#710) |
 | V-18kc | V-18k's Linux path-safety correction. Check the confirmer installation's ancestors and private directories on a controlled tree on Linux and macOS (item 343) | Codex on Linux | S | V-18k | merged (#715) |
 | V-18s | **Conditional** Mac signer package. If V-18k's S3 finds Rust cannot guarantee both presence and confinement, ship a separate versioned, digest-pinned Swift program. It creates the Enclave key and signs exact bytes after confirmation over a narrow local client-side signer contract. The Rust client and app retain parsing, act binding, custody decisions and errors (item 266, owner, 2026-12-14) | Codex on the Mac [default] | M (1 for the package alone) [estimate] | V-08b and the S3 finding. Release before final integration and the switch if needed | merged (#708) |
@@ -452,14 +467,74 @@ inspection per restriction. Only the remaining multi-sender proof goes on to V-1
 | V-26s | File secrets, cut S. One `secrets-file` folder per Machine. Bind reads and atomic `set-secret.v1` writes to that folder, refuse read-only stores and fold SEC-022 into SEC-005 (items 72 and 267) | Codex | L (about 1.5) [estimate] | V-08a, V-02, V-22a. Independent of K | not started |
 | V-26p | PRV-017. The controller fetches the archive through the package-source provider claiming its scheme, using `fetch-package.v1`. Check the digest and refuse fallback on a claimed scheme (item 267, V-26 D12 [default]) | Codex | M (about 1) [estimate] | V-26 cut K. Parallel with launch work and required before V-29 | not started |
 | V-27 | Experiment 035's pre-registration: store recreations and the owner's minutes; after the new dogfood's own questions are answered | coordinator | S | V-01 | merged (#702) |
-| V-29 | **The switch sitting** (items 264 to 266, owner, 2026-12-14). Follow section 1. The owner enrolls root, keeps the codes offline, admits the guest, signs the live bundle and signs in afresh through Conduit after notice and the device-code check. Verify the expected model account. Run V-27's fetch-only trial, independent verification and escape test under the spending rule. The owner keeps or defers remaining register rows by owing order. In preparation the coordinator sets `newPromisesOwed` to `refused` [default] | owner | — | Every input above, including V-24's scratch proof, the attended key check, section 1's repository checkpoint, device-code eligibility and the register checks (every promise has a case or row, none owed by a switch input) | not started |
+| V-29 | **The switch sitting** (items 264 to 266, owner, 2026-12-14). Follow section 1. The owner enrolls root, keeps the codes offline, admits the guest, signs the live bundle and signs in afresh through Conduit after notice and the device-code check. Verify the expected model account. Run V-27's fetch-only trial, independent verification and escape test under the spending rule. The owner keeps or defers remaining register rows by owing order. In preparation the coordinator sets `newPromisesOwed` to `refused` [default] | owner | — | Every switch input, excluding all beside and may-slip rows and every app order. Require V-24's scratch proof, the attended key check, section 1's repository checkpoint, device-code eligibility and the register checks (every promise has a case or row, none owed by a switch input) | not started |
 | V-34r | Research for V-34a: Claude Code's sign-in in a headless container with the code kept to the owner's screen; its refresh, in place or by rename; the hosts to allow and refuse; its telemetry switches; a version pin; a non-root user. Text, no slot. **Beside** | coordinator | S | — | not started |
 | V-34a | `agent-claude-code` on V-20c's shared wrapper crate; a Claude Code layer on V-21's base image; its container sign-in, the code shown only on the owner's screen. **Beside**: in the lowest ranks, pausing like the SQLite orders | Claude | M [estimate] | V-20c, V-21, V-34r | not started |
+| V-36x | **Beside**. Record D-45's timing exception, trace second-client admission and date the option in experiment 035 | Codex on Mac | S (0.5) · 0/2 | D-45 (owner, 2026-12-15), V-27, V-08c, V-08r, V-18a Part 1 | merged (#717) |
+| V-36c | **Beside**. Stage 1. Rust views, CLI inventory and forms over V-18e's typed calls and operation descriptors | Codex | L (1.5) · 12/6 | Reviewed V-36x scope and V-18a Part 1 to start. Land after V-36x and V-18e with an external consumer check | in progress, stacked |
+| V-36u | **Beside**. Stage 1. Port reviewed layouts, generate read controls and harden Tauri 2 with separate permissions per window | Codex | XL (2) · 10/14 | V-36c, V-36x trace and review of the draft's fifth row (screenshots) | not started |
+| V-36r | **Beside**. Stage 1. Admit the installed app independently. Refresh Dashboard, Fleet, filtered Records and authorized generated reads | Codex | L (1.5) · 4/14 withdrawn pending repricing | V-36u, V-08n's [invitation route](#second-client-admission) implemented by V-18a with V-18b's CLI command, merged V-18a and V-18e with their scratch join and V-18k provider | live admission held |
+| V-36w | **Beside**. Stage 2. Generated ordinary writes, addressed calls, task status and recovery after a lost reply | Codex | L (1.5) · 12/6 | V-36r, V-18e. Compare with V-18b B1 before landing. Use V-18p and V-16v as their operations land | not started |
+| V-36f | **Beside**. Stage 2. Fleet history and live follow with gap recovery. Keep Refresh | Codex | M (1) · 8/4 | V-36r. Agree on the reader at V-18f S1 and land after V-18f and its producers. Independent of V-36w and V-36a | not started |
+| V-36a | **Beside**. Stage 3. Native review and one signed creation decision for the entire bundle | Codex | XL (2.5) · 6/24 | V-36r, V-36w, V-18p, V-18k through V-18e, V-18sc and V-18b B1 parity. No feed dependency | not started |
+| V-36q | **Beside**. Qualify one installed Mac candidate and record the eligible subset and fallback privately. Reserve two of six steps for final comparison and the owner check | Claude or Codex on Mac [default] | S (0.5) · 0/6 | V-36x, V-36r and only the selected landed features. Check against the final trial binaries and dated method | not started |
+| V-36a-b | **Beside**. Stage 3. Remaining B1 answers, task handoff, Machine, Instance, sign-in and confirmer paths | Codex until Claude 2 signs in | XL (2.5) · 8/22 | V-36a, V-18b, V-18b-b, V-13d, V-16v, V-17d, V-18sc. Recheck V-18i for lifecycle operations | not started |
+| V-36a-c | **Beside**. Stage 3. Documents, packages, private writes and CLI coverage | Codex until Claude 2 signs in | XL (2.5) · 10/20 | V-36a, V-18b-c, V-18p, V-26s, V-18sc and V-19's service contract. Coordinate shared work with V-36a-b | not started |
 
-Of 80 orders (V-01a and V-01b as one), 27 have merged. Of the 53 open, 43 lead to the
-switch including V-29, a 44th (V-18s) joins only if needed, 6 may slip and 3 run beside
-the inputs. V-15 and V-19 yield their Rust slots to switch inputs. Beside work left at
-the sitting continues in phase 0 until V-30, then through the dogfood.
+**First table at #717.** Count V-01a and V-01b together and keep each other ID separate.
+Of 94 orders, 41 have merged and 53 remain open. Of those, 35 lead to or include V-29
+(32 builds, two text orders and the sitting), six may slip and 12 run beside the inputs.
+V-18a remains open after Part 1. V-15 and V-19 yield their Rust slots to switch inputs.
+V-30 runs first through Conduit. Resume unfinished product work after V-30.
+V-36q can qualify use in 035 only before live setup.
+
+**App allowances** [estimate]. Each of the ten beside rows from V-36x through V-36a-c
+has its own release and State. Sizes give order-days and PC/Mac steps including reads,
+fixes and gate. Assuming reusable layouts and a supported invitation route, the first
+eight through V-36q total 11 order-days and 52 + 76 = 128 steps. A reader through
+V-36q alone takes 26 + 42 = 68. The two remaining parity cuts bring the whole family
+to 16 order-days and 70 + 118 = 188 steps. Add 12 steps if layouts need rebuilding.
+Reprice a changed candidate. These estimates include one qualification only.
+
+#### Second-client admission
+
+**Live hold at #714.** The [client API](spec/interface/client-api.yaml) (IFC-064,
+IFC-068) names no authorized issuer, operation or private delivery tool for an
+invitation to **existing root**. [PRP-006](spec/promises/proposals.yaml) binds one to a **new**
+Interface. V-18p's invitation for V-18w-w's dispatch client cannot serve the app.
+V-18i handles transfer and exit. The [wire examples](conduitd/README.md#joining-and-confirming)
+start with an invitation already in hand.
+
+V-08n specifies root's signed issuance and one private handoff to the intended
+installed app. It defines the requester, issuer, grant, confirmation and tool,
+binds a single-use invitation to the installation, purpose, existing Interface ID
+and expiry, and covers comparison, loss, safe replacement and refusal of reuse.
+V-18a implements the contract in the controller. V-18b adds the CLI command.
+Reprice V-36r against that route and prove it end to end on scratch before live
+app admission. A seeded fixture, recovery, another founding client or a borrowed
+identity cannot clear the hold. Independent Rust, UI and synthetic work can proceed.
+Only app use depends on this proof. V-29 can proceed without it.
+
+1. The CLI remains the sole founding client. Once issuance is supported, the owner
+   signs the invitation request through the existing root CLI and privately hands
+   the invitation to the installed app outside the page. V-36r pins the controller.
+   Using V-18e with V-18a, redeem at `/client/join` for this installation,
+   `enroll-client`, root's ID and `device-p256`. Check the reserved client ID,
+   nonce and expiry. Only then
+   create the app's own non-exportable, program-bound request key through V-18k
+   in V-18e. Return its `enroll-v1` proof in the second exchange for a pending
+   reference ([CLT-010](spec/promises/interfaces.yaml)).
+2. The owner privately compares the pending join and fingerprint or match code.
+   With V-18b B1's signed `call` from the existing root CLI, the owner separately
+   signs `admit-client.v1` on root's management grant. V-18a binds the compared
+   key, kind, name, Interface and reserved ID ([CLT-001](spec/promises/clients.yaml)).
+   Check the receipt against the reservation.
+   A failed comparison or expired join requires a fresh invitation. Every client
+   carries its Interface's full authority even with a read-only UI.
+3. For signed decisions Rust re-reads the action by ID and shows the controller's
+   complete prompt. The page never supplies an act's terms (D-46, D-74).
+   Only V-18k through V-18e with V-18sc's independently rebuilt and pinned
+   `signer-mac` 0.2.0 may sign natively. Keep request keys separate from confirmers.
 
 ### After the switch, inside v0
 
@@ -484,9 +559,9 @@ the sitting continues in phase 0 until V-30, then through the dogfood.
 | V-18c | The `conduit-cli` crate and the rest of the commands, including dedicated `tools`, `value list` and `value unset` verbs available through `call` in the seed (V-18b review, item 267 [default]) | Claude 2 | M | V-29, V-18b-b, V-18b-c | not started |
 | V-18h | Confirmers, the rest of v0: security keys over CTAP2; later devices approved from an enrolled one; cross-device approval with the controller's text and a number match | Claude 2; its native steps by a Claude subagent [default] | L [estimate] | V-18a, V-29 | not started |
 | V-18d | A read-only Interface for a contributor's trial: status, records and pending actions, never root; after mutual TLS for remote clients | Codex | M | V-18a, the network stage | not started |
-| V-36m | One small order: Codex builds the same screen in both app stacks, measured [default] | Codex | S | V-29 | not started |
-| V-36 | **Conduit's app**: a Rust core, then a hardened Tauri 2 shell (owner, 2026-12-12), in three stages: screens on fixtures; the live client, with confirmations, tray and notifications; signing and the bundle. Each window calls only its own commands; an act's details come from the pending action, never the page; an ask grant takes a one-click native dialog | Claude 2; its native steps (signing, the bundle) by a Claude subagent [default] | L, may run XL | V-18c, V-18f, V-36m | not started |
-| V-36t | Produce live partial turn text and show it to authorized readers in the app (item 266, owner, 2026-12-14) | Claude 2 [default] | M (1) [estimate] | V-29, V-18f. Alongside V-36's live client | not started |
+| V-36m | Measure the same native review scenario in Tauri 2 and GPUI before choosing the full app's shell [default] | Codex | S | V-29. Schedule after V-30 | not started |
+| V-36 | **Full app integration**. Finish CLI coverage, Metrics and Environment, tray, notifications, release signing, bundle and distribution. Keep the Rust core, per-window permissions and native review (D-74). Coordinate one-click native ask grants with V-37a and editing with V-37b | Claude 2 with a Claude subagent for native steps [default] | Reprice remaining work after crediting completed cuts once | V-18c, V-18f, V-36m. Integrate the delivered app cuts before Linear | not started |
+| V-36t | Produce live partial turn text and show it to authorized app readers (item 266, owner, 2026-12-14) | Claude 2 [default] | M (1) [estimate] | V-29, V-18f. Separate from V-36f's Fleet follow | not started |
 | V-13c | Machines III: discoveries, Machine retirement, `machine lost` | Codex | M | V-29 | not started |
 | V-16n | Native objects declared: `unsupervised: true` in an Agent's or Resource's document, a person-only act confirmed by a confirmer key per object, confirmed again when its access grows; `isolation: none` only on computer Machines | Codex | M | V-13, V-16a | not started |
 | V-17c | Injection by launch message into a Resource's own Instance | Codex | M | V-29 | not started |
@@ -513,49 +588,51 @@ Every order marked **may slip** in the first table finishes before V-38.
 
 ## 3. The critical path
 
-**V-14 (A) → V-14m (C) → V-16a (A) → V-17a (A) → V-17e (E) → V-24**
+**V-14m (C) → V-16a (A) → V-17a (A) → V-17e (E) → V-24**
 
-At full size this chain takes **14.3 order-days** [estimate] (items 216, 248, 252 and 267).
-The six releases take 2.8 + 1.5 + 4 + 2 + 1.5 + 2.5 days. Rounding each up gives
-34 + 18 + 48 + 24 + 18 + 30 = 172 elapsed steps. After A, **138 steps plus two register
-checks** remain. Without stacking, a 12-31 sitting requires A to land by step 32
-(12-17 at 08:00 PST), V-16a by step 98 and V-24 to start by step 140 (12-28 at 08:00
-PST). The fallback buys 24 more steps. Once A's S7 is committed and pushed, V-14m can
-start on that branch before A merges and rebase when it lands (item 278 [default]).
-The estimate gives no credit for that overlap.
+After V-14 cut A (#711) this chain takes 1.5 + 4 + 2 + 1.5 + 2.5 = **11.5 order-days**
+[estimate], including V-16a's launch reserve. Allow 18 + 48 + 24 + 18 + 30 = 138 steps
+plus two final register checks. All ten app orders, including qualification, are
+outside the critical path. No switch input waits for the app or its invitation proof.
 
-V-14 reached preparation at 14:27 PST on 12-14 after a rebase. Allow one more day for
-the remaining reads, fixes and landing [estimate]. This gives the following elapsed steps
-from section 1's start, with the launch reserve included. These are planning assumptions,
-with each Docker proof before its gate and one merge per step at most.
+Count from section 1's step 0. Protect V-26 cut K by step 70 (12-20 at noon PST) and V-16a
+integration by step 98 (12-22 at 20:00). The second line leaves no slack for the
+12-31 booking. V-24 must start by step 140 (12-28 at 08:00). The 01-02 fallback
+allows 24 more steps. Each Docker proof precedes its gate. Allow at most one
+landing per step.
 
-| Work left on A | A lands | V-14m lands | V-16a lands | V-17a lands | V-17e lands | V-24 lands | Register clear of switch inputs | Earliest sitting |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1 day | 12 | 30 | 78 | 102 | 120 | 150 | 152 (12-29) | 12-30 |
-| 2.8 days | 34 | 52 | 100 | 124 | 142 | 172 | 174 (12-31) | 01-01, fallback booked 01-02 |
+| Line [estimate] | V-14m lands | V-16a lands | V-17a lands | V-17e lands | V-24 lands | Register clear of switch inputs | Sitting |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Early | 30 | 78 | 102 | 120 | 150 | 152 (12-29) | 12-30 possible |
+| Latest for booking | 50 | 98 | 122 | 140 | 170 | 172 (end of 12-30) | 12-31 booked |
 
-For the first line, the following parallel finishes fit the six slots [estimate].
+For the early line, protect these parallel finishes [estimate].
 - **Placement and leases.** V-14l lands after V-14m at step 65. Its per-grant view lets
   V-24 fence the last send and prove close and lapse. It never sits between A and C.
-- **Containers.** V-21's proof passed in window 5 ahead of V-20b's. V-21b, V-16g and V-26 cut K feed V-22
-  (75). K and the certificate check also precede V-16a's merge. V-23g (70), V-22 and
-  V-16a release V-23 cut P (106). V-17e can start on the agreed gateway contract at 102
+- **Containers.** V-21's proof passed in window 5 ahead of V-20b's. Without overlap,
+  V-22 needs V-21b, V-16g and V-26 cut K by step 45 (12-18 at 10:00 PST) to finish
+  its 30 steps by step 75. If K lands at its step 70 checkpoint, V-22 can finish
+  no earlier than step 100. K and the certificate check also precede V-16a's merge.
+  On the early line V-23g (70), V-22 and V-16a release V-23 cut P (106).
+  V-17e can start on the agreed gateway contract at 102
   but merges after P. V-26s (47) supplies secret writes and V-17a's read path.
 - **Login.** V-17b and V-17k overlap after V-20b. Both join V-16a and the signed client
   route at V-17d (113). V-16v (109) and V-16t (116) also fit before V-24 starts.
-- **Clients.** V-08b and V-08t release V-18a (64) and V-18e. V-18a feeds V-13d (112)
-  and, with V-08p, V-13s and V-14m, V-18p (96). Proposals feed V-18i and CLI B1 (115).
-  B2 waits for the actual Machine, Instance and sign-in operations. B3 can run in
-  parallel. Both land by 145. V-08f and V-14 release T. W joins it to the client and
-  proposal work. V-02b, V-26p, V-18f and W all fit by 148.
-- **What moves the date.** The sitting waits for the last input. A separate Swift package
-  can fit before B1 if the S3 finding comes early. Allowing its extra work and moving
-  V-24's start to 126 still clears the register by 158 (12-29). A delayed owner check,
+- **Clients.** V-18a Part 1 supplies wire examples. Require the rest of V-18a (64)
+  and V-18e, with their joint scratch proof. V-18a feeds V-13d (112) and, with
+  V-08p, V-13s and V-14m, V-18p (96). Proposals feed V-18i and CLI B1 (115).
+  V-18sc follows V-08r and V-18e. Keep the attended signer check before B1.
+  B2 waits for Machine, Instance and sign-in operations. B3 runs in parallel.
+  Both land by 145. V-08f and V-14 release V-18w. V-18w-w joins it to the client
+  and proposal work. V-02b, V-26p, V-18f and V-18w-w all fit by 148. The feed
+  and all three CLI cuts remain switch inputs even with no app.
+- **What moves the date.** The sitting waits for the last input. A delayed owner check,
   PC pause, shared usage hold, a longer Docker window, a late token, more gate waits or
   a late audit can consume the margin. Finishing V-16a without the launch reserve saves
   up to six steps. Tell the owner when the last input lands (item 101).
 - **After the switch**, Network leads to the move and v0's gate. P-GW → V-31a → V-31b
-  and V-31g → V-31h build the gateway. The app follows V-18c and the feed.
+  and V-31g → V-31h build the gateway. V-30 goes first through Conduit.
+  V-18c, V-18f and V-36m precede full app integration (V-36), which Linear needs.
 
 ## 4. The hand-step ledger
 
@@ -572,18 +649,19 @@ Each step is done by hand until the order named retires it.
 | Merging after the merge gate: squash, pull request, the check that `main` is the gated base plus the squash | coordinator | V-33 |
 | Measuring the Mac alone for one day and reporting builds, merges and gate readings for the rental decision (item 63, section 2) | coordinator | Once after V-28, on delivery of the report |
 | Measuring both computers, returning PC work to the Mac before pauses, checking connectivity on resume and re-estimating daily (items 248, 275 and 276) | coordinator | V-29 |
-| Order state kept by hand in this file | coordinator | Linear in use, then the app (V-36) |
+| Order state kept by hand in this file | coordinator | Linear in use through Conduit after full V-36 |
 | Rootless Docker setup on the PC (items 281 and 282) | owner, coordinator | Once on 12-15, after the test and its record |
 | Mac Docker windows. Start and quit Docker Desktop around image builds and real-Docker tests. Allow at most two Cargo sessions, holding a third at its next Cargo call [default]. Keep the merge gate outside the window | coordinator | V-29 (`mac-docker` stays up after real admission) |
 | The walking skeleton's real-Docker test, run in a window | coordinator | V-24 |
-| Attended Mac signer check on a disposable installation (item 266) | owner | Once in V-18k after V-18s if needed, before V-18b |
+| Attended Mac signer check on a disposable installation (item 266) | owner | After V-18sc, before V-18b B1. Independent of the app |
+| Check the selected installed app separately and record its eligible actions privately | owner, coordinator | V-36q for that candidate only. Omit for a CLI-only sitting |
 | Starting `conduitd` | coordinator | V-19 once installed and observed at login, at or after V-29 with V-16a's start evidence (item 219) |
 | Keeping the Mac awake with `caffeinate` while work runs, stopped when the work stops ("Yes, while work runs", owner, 2026-12-13) | coordinator | V-19 once the coordinator's work runs as Agent turns through V-29 and V-30 (item 192) [default] |
 | Phase 0's hand steps run by the coordinator's own scripts, outside the repository | coordinator | allowed until the switch (owner, 2026-12-11); after it typed by hand [default], each until its order here |
 | Person-only acts in tests, under the owner's narrowed testing exception ("Narrow it", owner, 2026-12-13): before the switch the coordinator works only in test systems; in the owner's real system a typed `y` covers only test values and test secrets; real admissions and sign-ins stay the owner's | coordinator | V-18a and V-18k for real acts; the exception ends when the owner withdraws it |
 | Cleaning the test folders a full run leaks | coordinator | V-37f |
 | The second Claude account's orders built by Codex until it signs in by V-34a's container route | coordinator | V-34a |
-| Reading status from the CLI | owner, coordinator | V-36 |
+| Reading status from the CLI | owner, coordinator | First reliable authorized V-36r view. Keep the CLI as fallback |
 | Asking the owner whether an account is paused | coordinator | V-35 |
 | Typing the tracker's Linear key into its Instance | owner | V-17c |
 | Device-code sign-ins, confirmations, admissions, Docker settings, the repository token and PC pause and resume | owner | Kept by design. V-24 rehearses on scratch. The first real managed sign-in is at V-29 (items 264, 265 and 276) |

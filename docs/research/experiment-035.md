@@ -216,3 +216,117 @@ only once by its stable ID. Keep distinct events across store generations separa
 | Attempt close | Owner check ___ · active seconds ___ · gaps or deviations ___ · trial verdict and reason ___ |
 | Trial totals | R ___ · active seconds ___ · M ___ · gaps ___ · prediction verdict and reason ___ |
 | Owner's decision | Switch decision and reason ___ · register and deferral references ___ |
+
+## 2026-12-15 · App option v1
+
+The owner may use the first-party app at V-29, including a qualified native approval
+(D-45, owner, 2026-12-15). The CLI remains the control and fallback. This supplement
+allows a second admission and specifies which actions may move to the app. V-27
+(#702, `9fca9dba52ace55dca3b7fdb2465e3441232e671`) fixes the protocol above, including
+the blank sheet, prediction and verdicts. This note records no observations.
+
+### Choose before live setup
+
+Open the private sheet outside the repository and trial store before initialization.
+Pin V-27. For **any** app use, even observation, also pin this supplement's version
+and merged revision. V-36q checks one installed candidate against the final trial
+binaries. Fill in the following privately before setup. Use protected references,
+never codes, proofs or keys. Freeze the method and selection before observation.
+
+| Choice | Fields to fill privately [default] |
+| --- | --- |
+| Method | V-27 revision ___ · supplement version and revision ___ · CLI alone or selected stages ___ |
+| Build | App revision and features ___ · installed digest and program identity ___ · controller ___ · CLI ___ · shared client ___ · feed and signer if used ___ |
+| Authority | Installation ___ · acting Interface ___ · intended clients and roles ___ · invitation route ___ · comparison and admission checks to perform ___ |
+| Each action | Client ___ · permitted scope or exclusion ___ · evidence source ___ · rehearsal ___ · verifier and result ___ · owner check ___ · eligibility and reason ___ · fallback and stop point ___ |
+
+Qualification may finish right up to the sitting. There is no calendar cutoff. Keep
+V-24's rehearsal and the pre-B1 signer check separate. Without a pinned, qualified
+selection use the CLI alone. Keep every unqualified action on its existing path.
+Never delay V-29 or qualify a build retrospectively.
+A changed build or identity needs fresh checks, admission as applicable and
+requalification. Record actual clients, admissions, actions and deviations as they occur.
+
+### What the owner may do [default]
+
+Keep console founding with the CLI as sole first client and recovery codes offline.
+Keep the guest proof and signed admission, proposal submission, notice, eligibility
+check, fresh device-code sign-in and expected model account check on the existing
+paths. Keep spending holds, dedicated dispatch and both withdrawals there too.
+
+If using the app, admit it separately to existing root after founding and before
+any app read or approval. Even a reader carries root's full authority (CLT-006).
+V-08n specifies the [invitation route](../../PLAN.md#second-client-admission),
+including signed issuance by root and one private handoff to the installed app.
+V-18a implements it in the controller. V-18b supplies the CLI command. Until the
+whole route is proved on scratch, omit the app and use the CLI alone.
+
+The owner signs the invitation request through the existing root CLI and hands the
+expiring single-use invitation to the app privately, outside the page. After the
+app redeems it and proves possession, the owner privately compares the fingerprint
+or match code and separately signs `admit-client.v1` through the existing root CLI.
+Keep the CLI independently usable.
+
+| Stage | Permitted in this trial after qualification |
+| --- | --- |
+| 1 · V-36r | Refresh Dashboard, the trial Fleet and filtered Records. Use only listed, authorized generated reads. |
+| 2 · V-36w and V-36f | Keep generated writes and task controls out of the trial. Add Fleet history and live follow only with qualified V-36f. Refresh works without it. |
+| 3 · V-36a | The owner may substitute native approval for the CLI signature on the **entire exact creation bundle**. No other decision moves. Follow is optional. |
+
+Rehearse each selected path and fallback on separate disposable state. Prove issuance,
+independent admission, restart, refusal of a different program and continued CLI use
+after app freeze or removal. An independent verifier compares the installed candidate
+with authorized CLI results, controller records and effect counts. Check B1 read and
+refusal parity and, for live follow, recovery across disconnects and gaps. A gate PASS
+alone cannot qualify the app.
+
+**Native approval requires all three on that candidate** (owner, 2026-12-15).
+
+1. Rehearse the whole trial shape on scratch, including the dispatch Interface,
+   invitation terms, grants, defaults and every derived member. Test cancellation,
+   changed terms, expiry, denial, lost replies and fallback. Delegation stays on scratch.
+2. Pass independent verification of that path, including CLI parity, a single
+   publication and no Instance start.
+3. The owner checks the installed app in person on disposable state. Check identity,
+   consent, exact review, fresh presence with Touch ID and password separately,
+   cancellation, wrong-act refusal and cleanup. Require an eligible enrolled root
+   confirmer distinct from the request key. Any new enrollment needs separate proof.
+
+The CLI submits the proposal. Choose one approving client before requesting a challenge.
+For native approval Rust re-reads the action by ID and checks root's rights, route,
+proposal and revision. The page supplies no terms. If any member or protected preview
+cannot be verified, leave the whole unattempted decision to the CLI. The app requests
+its own challenge. Rust shows the complete controller prompt verbatim in a native
+window. Stop on changed terms, expiry or loss of authority. Sign only through V-18k
+in V-18e with V-18sc's independently rebuilt, pinned 0.2.0 signer. An acknowledgment
+of the signed answer proves no publication. Only the asking process submits the unchanged
+`approve-creation.v1` once. Match one committed revision and its effects to authorized
+records. Confirm no Instance started.
+
+### Evidence, fallback and scoring
+
+Before dispatch the owner approves the pinned failing test proposed by the coordinator.
+Show the owner and record privately every party able to bypass each restriction. Score
+extra isolation checks separately (owner, 2026-12-14). Preserve the fetch-only repair,
+local handoff, independent reproduction of failure and pass, both recorded completions
+and [every live boundary control](#what-proves-a-refusal-default) on both Instances.
+Compare the filtered feed to authorized records even without app follow. Close login
+grants last, worker first while both are idle, then verifier after its successful
+sibling use ends. Require the closing record, Agent status, Instance end and provider
+mount evidence for each. A display alone proves none of these.
+
+On display failure with known state, record a deviation, close the app and continue
+through the CLI. Never let two clients attempt the same act or transfer a proof or
+process token. On doubt stop dispatch and establish state first. Check authoritative
+action state for a lost answer and look up a lost final operation under its original
+authority. Never repeat a possible effect. Keep every attempt and start a new entry
+on resumption. [The original verdicts](#how-to-decide) apply. A breach, disclosure
+or skipped or failed verification fails the attempt. Missing proof without known
+breach leaves it incomplete.
+
+Count live app admission, review, checking, retries and fallback in active owner
+seconds. Exclude separate rehearsals and attended checks. Merge overlaps per attempt
+and round total minutes once to two decimals. Carry recreations across attempts.
+An intact restart adds zero. Mark missing measures unknown and keep partial totals.
+Apply the original prediction across all attempts. Participant reports contain only
+permitted outcomes, rule IDs, timing and test results. Only the owner decides the switch.

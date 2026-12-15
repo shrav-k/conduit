@@ -389,8 +389,8 @@ fn doc(kind: &str, name: &str, body: Value) -> Value {
         .extend(body.as_object().unwrap().clone());
     result
 }
-fn conduit(name: &str, capability: &str, operations: &[&str], requirement: Option<Value>) -> Value {
-    let mut spec = json!({"capability":capability,"operations":operations});
+fn secret_conduit(name: &str, operations: &[&str], requirement: Option<Value>) -> Value {
+    let mut spec = json!({"operations":operations});
     if let Some(requirement) = requirement {
         spec["requirements"] = json!({"limit":requirement});
     }
@@ -531,7 +531,7 @@ impl Tracker {
         h.register("pool", vec![
             doc("Resource", "login-template", json!({"spec":{
                 "type":format!("{FILE}#file-secret.v1"),"config":{"path":h.login}}})),
-            conduit("secret-read", &format!("{CORE}#secret.v1"),
+            secret_conduit("secret-read",
                 &[&format!("{CORE}#get-secret.v1")], None),
             doc("Resource", "team-template", json!({"spec":{
                 "type":format!("{LINEAR}#team.v1"),"config":{"baseUrl":h.graphql,"team":"SYN"},
@@ -613,12 +613,13 @@ impl Tracker {
         assert!(
             diagnostics.iter().any(|diagnostic| {
                 diagnostic["ruleId"] == "TPL-104"
-                    && diagnostic["message"]["text"].as_str().is_some_and(|text| {
-                        matches!(
-                            text,
-                            "unnamed: missing input issues" | "unnamed: missing input deadline"
-                        )
-                    })
+                    && diagnostic["locations"][0]["logicalLocations"][0]["fullyQualifiedName"]
+                        == "/objects/missing-scope-template/spec/conduits/tracker"
+                    && matches!(
+                        diagnostic["message"]["text"].as_str(),
+                        Some("missing-scope-template: missing required input issues. Supply it under arguments or values"
+                            | "missing-scope-template: missing required input deadline. Supply it under arguments or values")
+                    )
             }),
             "missing-scope diagnostics: {diagnostics:?}"
         );
@@ -980,7 +981,7 @@ impl Tracker {
         assert_eq!(routes.len(), 1, "the team has one secret-reading Conduit");
         let route = routes[0];
         assert_eq!(route["target"]["id"], login["id"]);
-        assert_eq!(route["capability"], format!("{CORE}#secret.v1"));
+        assert!(route.get("protocol").is_none());
         assert_eq!(
             route["operations"],
             json!([format!("{CORE}#get-secret.v1")])

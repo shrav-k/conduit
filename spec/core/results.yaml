@@ -1039,12 +1039,8 @@ spec:
       $ref: github.com/shrav-k/conduit/core#object.v1
     localName:
       $ref: github.com/shrav-k/conduit/core#name.v1
-    capability:
-      $ref: github.com/shrav-k/conduit/core#qualified-reference.v1
-    operations:
-      type: array
-      items:
-        $ref: github.com/shrav-k/conduit/core#qualified-reference.v1
+    protocol: {enum: [mcp, filesystem, git, http]}
+    operations: {$ref: github.com/shrav-k/conduit/core#conduit-operations.v1}
   required:
   - id
   - object
@@ -1090,7 +1086,6 @@ spec:
       - consumer
       - target
       - localName
-      - capability
       - operations
 ---
 apiVersion: github.com/shrav-k/conduit/v0
@@ -1124,12 +1119,8 @@ spec:
             $ref: github.com/shrav-k/conduit/core#object.v1
           localName:
             $ref: github.com/shrav-k/conduit/core#name.v1
-          capability:
-            $ref: github.com/shrav-k/conduit/core#qualified-reference.v1
-          operations:
-            type: array
-            items:
-              $ref: github.com/shrav-k/conduit/core#qualified-reference.v1
+          protocol: {enum: [mcp, filesystem, git, http]}
+          operations: {$ref: github.com/shrav-k/conduit/core#conduit-operations.v1}
           state:
             enum:
             - registered
@@ -1142,7 +1133,6 @@ spec:
         - consumer
         - target
         - localName
-        - capability
         - operations
         - state
     targetOf:
@@ -1158,12 +1148,8 @@ spec:
             $ref: github.com/shrav-k/conduit/core#object.v1
           localName:
             $ref: github.com/shrav-k/conduit/core#name.v1
-          capability:
-            $ref: github.com/shrav-k/conduit/core#qualified-reference.v1
-          operations:
-            type: array
-            items:
-              $ref: github.com/shrav-k/conduit/core#qualified-reference.v1
+          protocol: {enum: [mcp, filesystem, git, http]}
+          operations: {$ref: github.com/shrav-k/conduit/core#conduit-operations.v1}
           state:
             enum:
             - registered
@@ -1176,7 +1162,6 @@ spec:
         - consumer
         - target
         - localName
-        - capability
         - operations
         - state
     tombstones:
@@ -1363,10 +1348,8 @@ spec:
             - open
             - registered
             - closed
-          operations:
-            type: array
-            items:
-              $ref: github.com/shrav-k/conduit/core#qualified-reference.v1
+          protocol: {enum: [mcp, filesystem, git, http]}
+          operations: {$ref: github.com/shrav-k/conduit/core#conduit-operations.v1}
         required:
         - name
         - as

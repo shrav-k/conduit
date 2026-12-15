@@ -29,8 +29,8 @@ fn fixture() -> (State, Context) {
     let api = project.documents[0]["apiVersion"].clone();
     project.documents.extend([
         json!({"apiVersion":api,"kind":"Operation","metadata":{"name":"purge.v1"},"spec":{"inputSchema":{"type":"object"}}}),
-        json!({"apiVersion":api,"kind":"Conduit","metadata":{"name":"repo-purge"},"spec":{"capability":"#repo-access.v1","operations":["#purge.v1"]}}),
-        json!({"apiVersion":api,"kind":"Conduit","metadata":{"name":"repo-input"},"spec":{"capability":"#repo-access.v1","inputs":{"ops":{"schema":{"type":"array","items":{"type":"string"}},"to":["/operations"]}}}}),
+        json!({"apiVersion":api,"kind":"Conduit","metadata":{"name":"repo-purge"},"spec":{"protocol":"mcp","operations":["#purge.v1"]}}),
+        json!({"apiVersion":api,"kind":"Conduit","metadata":{"name":"repo-input"},"spec":{"protocol":"mcp","inputs":{"ops":{"schema":{"type":"array","items":{"type":"string"}},"to":["/operations"]}}}}),
         json!({"apiVersion":api,"kind":"Type","metadata":{"name":"worker.v1"},"spec":{"family":"Agent","machine":{"kinds":["computer"],"platforms":["darwin/arm64","linux/amd64","linux/arm64"]},"schema":{"type":"object"},"offers":[],"requires":[]}}),
         json!({"apiVersion":api,"kind":"Agent","metadata":{"name":"worker-template"},"spec":{"type":"#worker.v1","config":{},"conduits":{"repo":{"from":"repo-status","target":{"kind":"Resource","name":"repo"}}}}}),
         json!({"apiVersion":api,"kind":"Fleet","metadata":{"name":"workers"},"from":c.qualified("fleet")}),
@@ -544,7 +544,7 @@ fn reserved_conduit_refused_at_registration() {
         "management.register.v1",
         json!({"documents":[
             {"apiVersion":api,"kind":"Conduit","metadata":{"name":"foreign-link"},
-             "spec":{"capability":c.qualified("object-management.v1"),"operations":["#commit.v1"]}},
+             "spec":{"protocol":"mcp","operations":["#commit.v1"]}},
             unresolved
         ]}),
     );
@@ -703,7 +703,7 @@ fn reserved_package_operation_refused_but_to_roots_own_requests() {
     env.scopes.insert("project".into(), project);
     s.objects.push(json!({"kind":"Resource","id":"repo","name":"repo","type":format!("{ADDRESS}#type.v1"),"state":"ready","config":{},"schema_environment":env,"contract_scope":"project"}));
     for sender in ["agent", "root"] {
-        s.objects.push(json!({"kind":"Conduit","id":format!("{sender}-repo"),"name":format!("{sender}-repo"),"consumer":sender,"target":"repo","local_name":format!("{sender}-repo"),"state":"ready","open":true,"capability":format!("{ADDRESS}#repo-access.v1"),"operations":[format!("{ADDRESS}#commit.v1")]}));
+        s.objects.push(json!({"kind":"Conduit","id":format!("{sender}-repo"),"name":format!("{sender}-repo"),"consumer":sender,"target":"repo","local_name":format!("{sender}-repo"),"state":"ready","open":true,"protocol":"mcp","operations":[format!("{ADDRESS}#commit.v1")]}));
         s.invocations.push(json!({"id":format!("{sender}-call"),"target":sender,"caller":"root","state":"in-progress","conduit":"root-management","filters":[]}));
     }
     for (sender, onward, reserved) in [

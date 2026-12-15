@@ -201,20 +201,8 @@ fn route_from_snapshot(objects: &[Value], object: &Value, operation: &str) -> Re
             .iter()
             .find(|o| o["name"] == "root" && o["kind"] == "Interface")
             .ok_or("missing root")?;
-        let path = objects
-            .iter()
-            .find(|p| {
-                p["kind"] == "Conduit"
-                    && p["open"] == true
-                    && reference(&p["consumer"]) == &root["id"]
-                    && reference(&p["target"]) == &owner["id"]
-                    && p["operations"].as_array().is_some_and(|ops| {
-                        ops.iter().any(|op| {
-                            op.as_str()
-                                .is_some_and(|s| s.ends_with(&format!("#{operation}")))
-                        })
-                    })
-            })
+        let op = format!("{}#{operation}", conduit_controller::grants::CORE);
+        let path = conduit_controller::grants::implicit_route(objects, &root["id"], &owner["id"], &op)
             .ok_or_else(|| format!("{operation} for {}/{}: no root management route to owning container {}; open a root Conduit to that container offering {operation}", object["kind"].as_str().unwrap_or("?"), object["name"].as_str().unwrap_or("?"), owner["name"].as_str().unwrap_or("?")))?;
         let local = path["local_name"]
             .as_str()
@@ -619,6 +607,32 @@ async fn submit_step(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn inspection_uses_an_exact_unrestricted_core_route_in_either_order() {
+        let op = "github.com/shrav-k/conduit/core#inspect.v1";
+        let mut objects = vec![
+            json!({"kind":"Interface","name":"root","id":"r"}),
+            json!({"kind":"Resource","name":"test","owner":"p","id":"t"}),
+            json!({"kind":"Pool","name":"pool","id":"p","state":"ready"}),
+        ];
+        let item = objects[1].clone();
+        let route = |name: &str, operations: Value| {
+            json!({"kind":"Conduit","state":"ready","open":true,
+            "local_name":name,"protocol":"mcp","consumer":"r","target":"p","operations":operations})
+        };
+        objects.push(route("foreign", json!(["example.org/other#inspect.v1"])));
+        assert_eq!(
+            setup_inspection_tool(&objects, &item),
+            "management.inspect.v1"
+        );
+        objects.push(route("limited", json!({(op):{"when":"false"}})));
+        assert_eq!(setup_inspection_tool(&objects, &item), "limited.inspect.v1");
+        objects.push(route("plain", json!({(op):{}})));
+        for _ in 0..2 {
+            assert_eq!(setup_inspection_tool(&objects, &item), "plain.inspect.v1");
+            objects.swap(4, 5);
+        }
+    }
     #[test]
     fn unanswered_count_reads_only_its_meta_key() {
         let key = concat!("example.invalid", "/unanswered");

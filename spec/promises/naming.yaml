@@ -236,7 +236,7 @@
   then: >-
     They are two different contracts. A reference to one never resolves to the other.
   observable: >-
-    A Conduit that names the `.v1` capability is not satisfied by a target that offers only
+    A Conduit that lists the `.v1` operation is not satisfied by a target that offers only
     `.v2`.
 
 - id: NAM-016
@@ -245,11 +245,11 @@
   when: >-
     A type lists more than one version of a capability among those it offers.
   then: >-
-    An object of that type offers each of them, and a Conduit that names any one of them can
-    be opened to it.
+    An object of that Type offers each of them. A Conduit listing operations from any of
+    them can be opened to it.
   observable: >-
-    One target is the target of two open Conduits at once, one naming `.v1` and one naming
-    `.v2`.
+    One target is the target of two open Conduits at once, one listing an operation from
+    `.v1` and one listing an operation from `.v2`.
 
 - id: NAM-017
   layer: convention
@@ -274,7 +274,7 @@
   observable: >-
     A selection written as a group, name and version is rejected with a diagnostic naming it.
     The two forms are accepted wherever a promise speaks of the selection of one of the five: a
-    template's `type`, a Conduit template's `capability` and `operations`, the `requirement` of
+    template's `type`, a Conduit template's listed MCP operations, the `requirement` of
     an applied requirement, the lists in a contract or in an implementation item of a manifest,
     a type's default implementation, and the keys of an `implementation`, `controls` or `tools`
     map. `#directory.read.v1` selects the operation of that name in the document's own project
@@ -397,7 +397,7 @@
   level: must
   when: >-
     A request through a Conduit names an operation that the Conduit lists and that the
-    capability's contract, in the version the target holds, does not include.
+    offered capability includes in the declaring version but omits in the target's version.
   then: >-
     The request is not dispatched and reports unavailable.
   observable: >-
@@ -450,7 +450,7 @@
     nothing is deferred: a template whose `type` is `example.org/files#local-folder.v1`, where
     the installed version of `example.org/files` exports no such name, is rejected when it is
     registered, and so is one whose `type` is `#notebook.v1` in a project that holds no document
-    of that name. The same holds for a value of an `implementation` map, a `capability`, a
+    of that name. The same holds for a value of an `implementation` map, an offered capability, a
     `requirement`, a `$ref` under SCH-015 and every other place that NAM-018 names, and for the
     qualified `from` of an object document or of a declared Conduit. A registration or an
     installation whose manifest lists a package that is not installed is rejected under PKG-006

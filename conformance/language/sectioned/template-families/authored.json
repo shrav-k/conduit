@@ -50,7 +50,7 @@
     },
     "conduits": {
       "list-template": {
-        "capability": "github.com/shrav-k/conduit/core#pool-management.v1",
+        "protocol": "mcp",
         "operations": [
           "github.com/shrav-k/conduit/core#list.v1"
         ],

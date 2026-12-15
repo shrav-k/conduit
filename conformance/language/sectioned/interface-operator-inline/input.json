@@ -4,7 +4,7 @@
     "auditor": {
       "from": "basis",
       "operator": {
-        "capability": "example.org/conformance/tools#catalog.v1",
+        "protocol": "mcp",
         "operations": [],
         "description": "From root"
       }

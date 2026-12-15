@@ -585,6 +585,13 @@ pub(crate) fn execute(
                 *reference = json!({"kind":object["kind"],"id":object["id"]});
             }
         }
+        if o["kind"] == "Conduit" && o.get("spec").is_none() {
+            declared.as_object_mut().unwrap().remove("operationLimits");
+            crate::grants::describe(&o, &mut declared);
+            if o["protocol"] == "http" {
+                declared["reach"] = json!("whole hosts, TLS unread");
+            }
+        }
         if o["kind"] == "Conduit" && o["open"] == true {
             let target = access::object(&t.state, &o["target"]).ok_or("Conduit target absent")?;
             for r in declared["requirements"]
@@ -600,12 +607,7 @@ pub(crate) fn execute(
                 } else {
                     let target = registration::publication_object(target, c)?;
                     let mut implementations = serde_json::Map::new();
-                    for op in o["operations"]
-                        .as_array()
-                        .into_iter()
-                        .flatten()
-                        .filter_map(Value::as_str)
-                    {
+                    for op in crate::grants::mcp_operations(&o)? {
                         let selection = &target["resolved_implementations"][op]["selection"];
                         if !selection.is_string() {
                             return Err("filter implementation has no qualified reference".into());
@@ -1011,7 +1013,6 @@ mod answer_tests {
             "set-up.v1",
         ];
         let operations: Vec<_> = names.iter().map(|name| c.qualified(name)).collect();
-        let capability = c.qualified("capability.v1");
         let contracts = &mut c.core_environment.scopes.get_mut("core").unwrap().contracts;
         for name in names {
             let mut spec = json!({"inputSchema":{"type":"object"}});
@@ -1024,6 +1025,7 @@ mod answer_tests {
             );
         }
         contracts.get_mut("type.v1").unwrap()["spec"]["requires"] = json!(operations);
+        contracts.get_mut("type.v1").unwrap()["spec"]["offers"] = json!(["#capability.v1"]);
         contracts.insert(
             "capability.v1".into(),
             json!({"kind":"Capability","spec":{"operations":operations}}),
@@ -1031,9 +1033,9 @@ mod answer_tests {
         s.objects.retain(|o| o["id"] != "root-management");
         s.objects.extend([
             json!({"kind":"Fleet","name":"fleet","id":"fleet","state":"ready","type":c.qualified("type.v1"),"config":{}}),
-            json!({"kind":"Conduit","name":"group","local_name":"group","id":"group","consumer":"root","target":"fleet","open":true,"state":"ready","capability":capability,"operations":operations}),
-            json!({"kind":"Conduit","name":"own","local_name":"own","id":"own","consumer":"agent","target":"fleet","open":true,"state":"ready","capability":capability,"operations":[c.qualified("inspect.v1")]}),
-            json!({"kind":"Conduit","name":"management","local_name":"management","id":"root-management","consumer":"root","target":"management","open":true,"state":"ready","capability":capability,"operations":operations}),
+            json!({"kind":"Conduit","name":"group","local_name":"group","id":"group","consumer":"root","target":"fleet","open":true,"state":"ready","protocol":"mcp","operations":operations}),
+            json!({"kind":"Conduit","name":"own","local_name":"own","id":"own","consumer":"agent","target":"fleet","open":true,"state":"ready","protocol":"mcp","operations":[c.qualified("inspect.v1")]}),
+            json!({"kind":"Conduit","name":"management","local_name":"management","id":"root-management","consumer":"root","target":"management","open":true,"state":"ready","protocol":"mcp","operations":operations}),
         ]);
         for o in &mut s.objects {
             o.as_object_mut().unwrap().remove("schema_environment");
@@ -1108,7 +1110,6 @@ mod answer_tests {
     fn register_and_replace_results_report_unused_packages() {
         let (mut state, mut c) = fixture();
         let operations = [c.qualified("register.v1"), c.qualified("replace.v1")];
-        let capability = c.qualified("object-management.v1");
         let contracts = &mut c.core_environment.scopes.get_mut("core").unwrap().contracts;
         for name in ["register.v1", "replace.v1"] {
             contracts.insert(
@@ -1139,6 +1140,7 @@ mod answer_tests {
             json!({"kind":"Capability","metadata":{"name":"object-management.v1"},
                 "spec":{"operations":operations}}),
         );
+        contracts.get_mut("type.v1").unwrap()["spec"]["offers"] = json!(["#object-management.v1"]);
         c.builtin = Some(packages::Project {
             manifest: Some(json!({"address":c.core_package,"version":"1.0.0",
                 "exports":["qualified-reference.v1"],"implementations":{"controller":{"implements":[]}}})),
@@ -1153,7 +1155,7 @@ mod answer_tests {
                 }
             } else if object["id"] == "root-management" {
                 object["operations"] = json!(operations);
-                object["capability"] = json!(capability);
+                object["protocol"] = json!("mcp");
             }
         }
 
@@ -1290,7 +1292,6 @@ mod answer_tests {
 
     fn notice_fixture() -> (State, Context) {
         let (mut state, c) = setup_fixture();
-        let capability = c.qualified("capability.v1");
         let operations = [
             c.qualified("inspect.v1"),
             c.qualified("retire.v1"),
@@ -1302,13 +1303,13 @@ mod answer_tests {
                 "resolved_implementations":{"example.org/fixture#run.v1":{"item":{"command":["test"]}}}}),
             json!({"id":"machine","kind":"Machine","name":"machine","state":"ready","status":{"hostname":"fixture.example","labels":{"kubernetes.io/hostname":"fixture.example","kubernetes.io/os":"linux","kubernetes.io/arch":"arm64"}}}),
             json!({"id":"to-shared","kind":"Conduit","name":"to-shared","state":"ready",
-                "open":true,"consumer":"agent","target":"shared"}),
+                "open":true,"consumer":"agent","target":"shared","protocol":"mcp","operations":[]}),
             json!({"id":"other-pool","kind":"Conduit","name":"other-pool","local_name":"pool",
                 "state":"ready","open":true,"consumer":"other","target":"owners",
-                "capability":capability,"operations":operations}),
+                "protocol":"mcp","operations":operations}),
             json!({"id":"root-pool","kind":"Conduit","name":"root-pool","local_name":"pool",
                 "state":"ready","open":true,"consumer":"root","target":"owners",
-                "capability":capability,"operations":operations}),
+                "protocol":"mcp","operations":operations}),
         ]);
         state.invocations = vec![json!({
             "id":SETUP,"operation":c.qualified("set-up.v1"),"object":"shared","state":"succeeded"

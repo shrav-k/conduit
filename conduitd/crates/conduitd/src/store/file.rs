@@ -15,7 +15,7 @@ use std::{
 };
 
 pub(super) const NAME: &str = "state.json";
-pub(super) const FORMAT: &str = "conduit-store-file/3";
+pub(super) const FORMAT: &str = "conduit-store-file/4";
 
 pub(super) fn exists(directory: &Path) -> bool {
     directory.join(NAME).is_file()

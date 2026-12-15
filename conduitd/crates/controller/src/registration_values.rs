@@ -264,6 +264,7 @@ pub(super) enum ValueTrace<'a> {
     Untracked,
     Installation(&'a ValueOrigins, String),
     Request(Option<&'a Value>),
+    Template(&'a Holes, String),
 }
 
 impl<'a> ValueTrace<'a> {
@@ -272,6 +273,10 @@ impl<'a> ValueTrace<'a> {
             Self::Untracked => Self::Untracked,
             Self::Installation(origins, at) => Self::Installation(
                 origins,
+                format!("{at}/{}", crate::schemas::token(&key.to_string())),
+            ),
+            Self::Template(holes, at) => Self::Template(
+                holes,
                 format!("{at}/{}", crate::schemas::token(&key.to_string())),
             ),
             Self::Request(source) => Self::Request(source.and_then(|v| v.get(key))),
@@ -283,6 +288,7 @@ impl<'a> ValueTrace<'a> {
             Self::Installation(origins, at) => {
                 !origins.keys().any(|pointer| below(pointer, at).is_some())
             }
+            Self::Template(holes, at) => holes.covers(at),
             Self::Request(None) => true,
             _ => false,
         }
@@ -291,6 +297,7 @@ impl<'a> ValueTrace<'a> {
     pub(super) fn check_reference(&self) -> Checked<bool> {
         match self {
             Self::Untracked => return Ok(false),
+            Self::Template(holes, at) => return Ok(holes.touches(at)),
             Self::Installation(origins, at) => {
                 if let Some(origin) = affected(origins, at) {
                     return Err(origin.failure(
@@ -662,8 +669,7 @@ impl Builder<'_> {
             }
         }
         for (name, _) in items(document, "arguments") {
-            if ["owner", "machine", "runtime", "consumer", "target", "as"].contains(&name.as_str())
-            {
+            if standard_argument(&name) {
                 return Err(fault(
                     "OBJ-013",
                     format!("standard argument {name} under arguments"),
@@ -736,7 +742,10 @@ impl Builder<'_> {
                 if input["optional"] == true {
                     continue;
                 }
-                return Err(fault("TPL-104", format!("missing input {name}")));
+                return Err(fault(
+                    "TPL-104",
+                    format!("missing input {name}. Supply it under arguments or values"),
+                ));
             };
             let written = value;
             let schema = &input["schema"];
@@ -801,8 +810,10 @@ impl Builder<'_> {
                 }
                 if let Some(origin) = origins.values().next() {
                     let mismatch = match tokens.as_slice() {
-                        [field] if field == "operations" && !value.is_array() => {
-                            Some("the receiving operations require a list")
+                        [field]
+                            if field == "operations" && !value.is_array() && !value.is_object() =>
+                        {
+                            Some("the receiving operations require a list or map")
                         }
                         [section, _, field]
                             if ["conduits", "requirements"].contains(&section.as_str())
@@ -990,7 +1001,7 @@ mod tests {
             "Conduit",
             "members-t",
             json!({"spec":{
-                "capability":c.qualified("access-control.v1"),"operations":[],
+                "protocol":"mcp","operations":[],
                 "inputs":{
                     "first":{"schema":{"type":"string"},"to":["/requirements/members/arguments/setting/first"]},
                     "second":{"schema":{"type":"string"},"to":["/requirements/members/arguments/setting/second"]}

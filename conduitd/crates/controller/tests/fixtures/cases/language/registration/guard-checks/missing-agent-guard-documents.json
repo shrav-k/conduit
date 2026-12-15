@@ -42,7 +42,7 @@
       "name": "turns"
     },
     "spec": {
-      "capability": "#turns.v1",
+      "protocol": "mcp",
       "operations": [
         "#turn.v1",
         "#status.v1"

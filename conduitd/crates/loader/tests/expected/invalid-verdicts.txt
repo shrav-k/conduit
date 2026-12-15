@@ -7,6 +7,9 @@
 # each added a file here. A file added under invalid/ needs a line here, which the test
 # `every_invalid_example_is_rejected_by_the_step_its_name_gives` asks for.
 # The sectioned example verdicts were derived on 2026-11-21 by reading each as a project.
+CON-016-rate-day.yaml schema
+CON-016-rate-fraction.yaml schema
+CON-016-rate-zero.yaml schema
 CON-016-template-without-operations.yaml schema
 CON-020-template-names-a-consumer.yaml schema
 CTR-001-contract-name-only-a-version.yaml schema

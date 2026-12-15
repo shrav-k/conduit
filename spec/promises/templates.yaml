@@ -146,7 +146,7 @@
     The request is not dispatched, and reports invalid.
   observable: >-
     The object's configuration and revision are as they were, and no implementation receives a
-    call. A Conduit may list the control, because its capability includes it under CON-017, and
+    call. A Conduit may list the control, where a capability the Type offers includes it, and
     the request reports invalid all the same. Where the actor is not permitted, OPS-023 gives
     refused first.
 

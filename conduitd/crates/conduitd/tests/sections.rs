@@ -116,19 +116,19 @@ fn has_reply_location(output: &Output, rule: &str, pointer: &str) -> bool {
 fn submit_prints_authored_places() {
     let server = Server::start();
     let authored = format!(
-        "apiVersion: {API}\ninterfaces:\n  auditor:\n    type: {CORE}#interface.v1\n    consumes:\n      view:\n        to: {{kind: Interface, name: auditor}}\n        capability: {CORE}#pool-management.v1\n        operations: []\n"
+        "apiVersion: {API}\ninterfaces:\n  auditor:\n    type: {CORE}#interface.v1\n    consumes:\n      view:\n        to: {{kind: Pool, name: core}}\n        protocol: mcp\n        operations: [{CORE}#open.v1]\n"
     );
     server.project(&[("a.yaml", &authored)]);
     let capability = server.reject("submit", "./project");
     assert_line(
         &capability,
-        "./project/a.yaml:8:21: error: ",
-        "[CON-021; SCT-007 auditor--view]",
+        "./project/a.yaml:9:22: error: ",
+        "[CON-021; SCT-007 auditor--view--t]",
     );
     assert!(has_reply_location(
         &capability,
         "CON-021",
-        "/interfaces/auditor/consumes/view/capability"
+        "/interfaces/auditor/consumes/view/operations/0"
     ));
 
     let framed = format!(

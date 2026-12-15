@@ -549,7 +549,19 @@ pub(crate) fn record_content(t: &Transition, c: &Context, data: &mut Value) -> R
             record_content_flags(&ty, &op, c)
         }
     };
-    let (env, scope, contract) = schemas::operation(&target, &op, &c.core_package)?;
+    let (env, scope, contract) = match schemas::operation(&target, &op, &c.core_package) {
+        Ok(found) => found,
+        // IFC-033 omits a tool with no held contract. Keep the attempted
+        // operation in the refusal record, with no schema-derived content.
+        Err(e)
+            if invocation.is_none()
+                && data["ruleId"] == "ACC-001"
+                && e.starts_with("SCH-015: unresolved") =>
+        {
+            return Ok(());
+        }
+        Err(e) => return Err(e),
+    };
     for (value, setting, schema_key, keep) in [
         (arguments, "inputs", "inputSchema", keeps[0]),
         (outputs, "outputs", "outputSchema", keeps[1]),
@@ -2006,7 +2018,8 @@ fn invoke_inner(
         && let Some(subject) =
             access::fixed_object(&t.state, &route["arguments"]["conduit"], "Conduit")
     {
-        let mut held = json!({"object":{"kind":"Conduit"},"target":crate::inventory::endpoint(&t.state,&subject["target"]),"operations":subject["operations"]});
+        let mut held = json!({"object":{"kind":"Conduit"},"target":crate::inventory::endpoint(&t.state,&subject["target"])});
+        crate::grants::describe(subject, &mut held);
         if let Some(b) = access::bound(subject, c) {
             held["bound"] = b.clone();
         }
@@ -4186,10 +4199,10 @@ mod tests {
         let (mut state, c) = fixture();
         let inspect = c.qualified("inspect.v1");
         let reconcile = c.qualified("reconcile.v1");
-        let capability = c.qualified("capability.v1");
         let pool = &mut state.objects[5];
         let contracts = &mut pool["schema_environment"]["scopes"]["core"]["contracts"];
         contracts["type.v1"]["spec"]["records"]["outputs"] = json!(true);
+        contracts["type.v1"]["spec"]["offers"] = json!(["#capability.v1"]);
         contracts["capability.v1"] =
             json!({"kind":"Capability","spec":{"operations":[inspect,reconcile]}});
         contracts["inspect.v1"] = json!({"kind":"Operation","metadata":{"name":"inspect.v1"},
@@ -4207,7 +4220,7 @@ mod tests {
                 .objects
                 .push(json!({"id":format!("{caller}-owners"),"kind":"Conduit",
                 "local_name":"owners","consumer":caller,"target":"owners","state":"ready",
-                "open":true,"capability":capability,"operations":[inspect,reconcile]}));
+                "open":true,"protocol":"mcp","operations":[inspect,reconcile]}));
         }
         state
             .invocations
@@ -4314,7 +4327,10 @@ mod tests {
         let resource = state.objects.iter_mut().find(|o| o["id"] == "o1").unwrap();
         let mut environment = json!(c.core_environment);
         let contracts = &mut environment["scopes"]["core"]["contracts"];
+        // This target offers only the control capability used in this fixture.
+        contracts.as_object_mut().unwrap().remove("test.v1");
         contracts["type.v1"]["spec"]["controls"] = json!([operation]);
+        contracts["type.v1"]["spec"]["offers"] = json!(["#capability.v1"]);
         contracts["capability.v1"] = json!({"kind":"Capability","spec":{"operations":[operation]}});
         contracts["configure.v1"] = json!({
             "kind":"Operation","metadata":{"name":"configure.v1"},"spec":{
@@ -4335,7 +4351,7 @@ mod tests {
         state.objects.push(json!({
             "id":"root-settings","kind":"Conduit","name":"root-settings","local_name":"settings",
             "consumer":"root","target":"o1","state":"ready","open":true,
-            "capability":c.qualified("capability.v1"),"operations":[operation]
+            "protocol":"mcp","operations":[operation]
         }));
         let request = AccessRequest {
             identity: Identity::Object {
@@ -4535,7 +4551,16 @@ mod tests {
             held_copy_baseline(
                 outcome,
                 &if outcome == "unknown" {
-                    v.clone()
+                    // Pin the Type's newly explicit offer separately, keeping the
+                    // original hash over every previously held field.
+                    let mut original = v.clone();
+                    let spec = &mut original["held_target"]["schema_environment"]["scopes"]["core"]
+                        ["contracts"]["type.v1"]["spec"];
+                    assert_eq!(
+                        spec.as_object_mut().unwrap().remove("offers"),
+                        Some(json!(["#capability.v1"]))
+                    );
+                    original
                 } else {
                     held_copy_without_fields(v.clone())
                 },
@@ -5532,6 +5557,9 @@ mod tests {
             }
         });
         target["contract_scope"] = json!("files");
+        target["type"] = json!("example.org/files#directory-type.v1");
+        target["schema_environment"]["scopes"]["files"]["contracts"]["directory-type.v1"] =
+            json!({"kind":"Type","spec":{"offers":["#directory.v1"]}});
         target["schema_environment"]["scopes"]["files"]["manifest"][&c.core_package] =
             json!("core");
         target["resolved_implementations"][operation] =
@@ -5542,7 +5570,7 @@ mod tests {
             .find(|o| o["id"] == "root-management")
             .unwrap();
         path["local_name"] = json!("project");
-        path["capability"] = json!("example.org/files#directory.v1");
+        path["protocol"] = json!("mcp");
         path["operations"] = json!([operation]);
         request.tool = "project.file.write.v1".into();
         request.arguments = json!({"path":"./hello.txt","content":"caller-supplied file body"});
@@ -5774,7 +5802,7 @@ mod tests {
             .iter_mut()
             .find(|o| o["id"] == "root-management")
             .unwrap();
-        path["capability"] = json!(c.qualified("capability.v1"));
+        path["protocol"] = json!("mcp");
         if filtered {
             path["requirements"] =
                 json!({"limit":{"requirement":"example.org/filter#limit.v1","arguments":{}}});

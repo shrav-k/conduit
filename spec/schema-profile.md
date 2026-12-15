@@ -85,6 +85,12 @@ exports; or `#` followed by a name, for a Schema contract of the same project or
 and a name starts with a letter. A Schema contract is the fifth kind of contract, and its
 `spec` is a schema under this profile (CTR-008).
 
+A reference cycle may not check the same instance location again. Reject the schema at
+submission or installation under SUB-005 if a cycle follows only `$ref`, `allOf`, `anyOf`,
+`oneOf`, `not`, `if`, `then`, `else` and `dependentSchemas`. Check even unused definitions
+and branches. A recursive reference under a property or an array item can return to the
+same schema because it checks a child value.
+
 A schema is a map or a boolean, as JSON Schema 2020-12 defines. Whether a `default` is
 allowed is judged where it is written, in the schema that holds it (SCH-008), and none is
 allowed inside `allOf`, `anyOf`, `oneOf`, `not`, `if`, `then`, `else` or `dependentSchemas`. A

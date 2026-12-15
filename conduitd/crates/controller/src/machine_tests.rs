@@ -1153,3 +1153,96 @@ fn legacy_projection_has_exactly_the_reported_runner_inputs() {
     old["status"]["hostname"] = Value::Null;
     assert!(machines::legacy(&State::default(), &old).is_err());
 }
+
+#[test]
+fn protocol_registration_checks_unused_templates_and_legacy_selectors() {
+    let c = context();
+    let state = start(&c).state;
+    let inspect = c.qualified("inspect.v1");
+    for (spec, expected) in [
+        (
+            json!({"capability":c.qualified("object-management.v1"),"operations":[inspect]}),
+            "OPS-033",
+        ),
+        (
+            json!({"protocol":"mcp","capability":c.qualified("object-management.v1"),"operations":[inspect]}),
+            "OPS-033",
+        ),
+        (
+            json!({"protocol":"git","operations":{"push":{"when":"refs.all(r, r.name.startsWith('refs/heads/topic/'))"}}}),
+            "",
+        ),
+        (
+            json!({"protocol":"git","operations":{"push":{"when":"refs.all(r, r.name != '') || r"}}}),
+            "PROTO-005",
+        ),
+        (
+            json!({"protocol":"git","operations":{"fetch":{"when":"refs.all(r, true)"}}}),
+            "PROTO-005",
+        ),
+        (
+            json!({"protocol":"mcp","operations":{(&inspect):{"when":"false && refs"}}}),
+            "PROTO-005",
+        ),
+        (
+            json!({"protocol":"mcp","operations":{(&inspect):{"when":"args."}}}),
+            "PROTO-005",
+        ),
+        (
+            json!({"protocol":"git","operations":{"push":{"when":"false && args"}}}),
+            "PROTO-005",
+        ),
+        (
+            json!({"protocol":"filesystem","operations":{"read":{"when":"true"}}}),
+            "PROTO-005",
+        ),
+        (json!({"protocol":"http"}), ""),
+        (json!({"protocol":"http","operations":[]}), ""),
+        (json!({"protocol":"git","operations":["read"]}), "CON-017"),
+        (
+            json!({"protocol":"mcp","operations":[c.qualified("run.v1")]}),
+            "CON-034",
+        ),
+    ] {
+        let t = register(
+            &state,
+            &c,
+            vec![doc("Conduit", "sample", json!({"spec":spec}))],
+        );
+        if expected.is_empty() {
+            assert_eq!(t.reply["isError"], false, "{spec}: {}", t.reply);
+        } else {
+            assert_eq!(t.reply["isError"], true, "{spec}: {}", t.reply);
+            assert!(
+                t.reply.to_string().contains(expected),
+                "{spec}: {}",
+                t.reply
+            );
+            assert_eq!(state.objects, t.state.objects);
+        }
+    }
+}
+
+#[test]
+fn restricted_placement_unavailable_before_placement_check() {
+    let c = context();
+    let mut state = start(&c).state;
+    let mut docs = placed_project();
+    docs[5]["machine"] = json!("local");
+    let path = state
+        .objects
+        .iter_mut()
+        .find(|o| o["local_name"] == "local")
+        .unwrap();
+    let mut plain = path.clone();
+    path["operationLimits"] = json!({(c.qualified("register.v1")):{"when":"true"}});
+    let denied = register(&state, &c, docs.clone());
+    rule(&denied, "unavailable", "ACC-014");
+    assert_eq!(denied.state.objects, state.objects);
+    plain["id"] = json!("00000000-0000-4000-8000-111111111111");
+    plain["name"] = json!("other");
+    plain["local_name"] = json!("other");
+    state.objects.push(plain);
+    let permitted = register(&state, &c, docs);
+    assert_eq!(permitted.reply["isError"], false, "{}", permitted.reply);
+}

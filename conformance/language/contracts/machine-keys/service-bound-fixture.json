@@ -1,0 +1,9 @@
+{
+  "snapshots": [],
+  "project": {
+    "files": {
+      "conduit.json": "service-bound",
+      "documents.json": "service-documents"
+    }
+  }
+}

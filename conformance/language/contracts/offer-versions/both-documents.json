@@ -1,0 +1,181 @@
+[
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Operation",
+    "metadata": {
+      "name": "read.v1"
+    },
+    "spec": {
+      "inputSchema": {
+        "type": "object"
+      }
+    }
+  },
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Operation",
+    "metadata": {
+      "name": "read.v2"
+    },
+    "spec": {
+      "inputSchema": {
+        "type": "object"
+      }
+    }
+  },
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Capability",
+    "metadata": {
+      "name": "reader.v1"
+    },
+    "spec": {
+      "operations": [
+        "#read.v1"
+      ]
+    }
+  },
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Capability",
+    "metadata": {
+      "name": "reader.v2"
+    },
+    "spec": {
+      "operations": [
+        "#read.v2"
+      ]
+    }
+  },
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Type",
+    "metadata": {
+      "name": "catalog.v1"
+    },
+    "spec": {
+      "family": "Resource",
+      "machine": {
+        "kinds": [
+          "computer"
+        ],
+        "platforms": [
+          "darwin/arm64",
+          "linux/amd64",
+          "linux/arm64"
+        ]
+      },
+      "protocols": {
+        "mcp": {},
+        "http": {}
+      },
+      "offers": [
+        "#reader.v1",
+        "#reader.v2"
+      ],
+      "requires": [],
+      "schema": {
+        "type": "object",
+        "properties": {
+          "hostnames": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "hostnames"
+        ]
+      },
+      "implementation": {
+        "#read.v1": "#program",
+        "#read.v2": "#program"
+      }
+    }
+  },
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Resource",
+    "metadata": {
+      "name": "catalog-t"
+    },
+    "spec": {
+      "type": "#catalog.v1",
+      "config": {
+        "hostnames": [
+          "service.example"
+        ]
+      }
+    }
+  },
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Resource",
+    "metadata": {
+      "name": "catalog"
+    },
+    "from": "#catalog-t",
+    "owner": "core",
+    "machine": "local"
+  },
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Conduit",
+    "metadata": {
+      "name": "old"
+    },
+    "spec": {
+      "protocol": "mcp",
+      "operations": [
+        "#read.v1"
+      ]
+    }
+  },
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Conduit",
+    "metadata": {
+      "name": "both"
+    },
+    "spec": {
+      "protocol": "mcp",
+      "operations": {
+        "#read.v1": {},
+        "#read.v2": {}
+      }
+    }
+  },
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Conduit",
+    "metadata": {
+      "name": "one"
+    },
+    "from": "#old",
+    "consumer": {
+      "kind": "Interface",
+      "name": "root"
+    },
+    "target": {
+      "kind": "Resource",
+      "name": "catalog"
+    }
+  },
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Conduit",
+    "metadata": {
+      "name": "two"
+    },
+    "from": "#both",
+    "consumer": {
+      "kind": "Interface",
+      "name": "root"
+    },
+    "target": {
+      "kind": "Resource",
+      "name": "catalog"
+    }
+  }
+]

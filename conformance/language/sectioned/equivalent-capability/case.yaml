@@ -231,13 +231,13 @@
                       "uri": "authored.yaml"
                     },
                     "region": {
-                      "startLine": 8,
-                      "startColumn": 21
+                      "startLine": 9,
+                      "startColumn": 22
                     }
                   },
                   "logicalLocations": [
                     {
-                      "fullyQualifiedName": "/interfaces/auditor/consumes/view/capability"
+                      "fullyQualifiedName": "/interfaces/auditor/consumes/view/operations/0"
                     }
                   ]
                 }
@@ -247,7 +247,7 @@
                 "document": 1,
                 "translation": {
                   "rule": "SCT-007",
-                  "document": "auditor--view"
+                  "document": "auditor--view--t"
                 }
               }
             }

@@ -9,6 +9,6 @@ metadata:
   name: directory-read
 spec:
   type: example.org/files#local-directory.v1
-  capability: example.org/files#directory-access.v1
+  protocol: mcp
   operations:
     - example.org/files#directory.read.v1

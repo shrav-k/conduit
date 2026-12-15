@@ -293,7 +293,7 @@ fn author_commands_require_serve_and_make_recorded_requests() {
     let mut documents = json!([
         {"apiVersion":api,"kind":"Pool","metadata":{"name":"change-pool"},"spec":{"type":format!("{core}#pool.v1")}},
         {"apiVersion":api,"kind":"Pool","metadata":{"name":"new-pool"},"from":"change-pool"},
-        {"apiVersion":api,"kind":"Conduit","metadata":{"name":"new-admin"},"spec":{"capability":format!("{core}#pool-management.v1"),"operations":[format!("{core}#set-up.v1"),format!("{core}#retire.v1"),format!("{core}#inspect.v1")]}},
+        {"apiVersion":api,"kind":"Conduit","metadata":{"name":"new-admin"},"spec":{"protocol":"mcp","operations":[format!("{core}#set-up.v1"),format!("{core}#retire.v1"),format!("{core}#inspect.v1")]}},
         {"apiVersion":api,"kind":"Conduit","metadata":{"name":"new-route"},"from":"new-admin","consumer":{"kind":"Interface","name":"root"},"target":{"kind":"Pool","name":"new-pool"}}
     ]);
     fs::write(

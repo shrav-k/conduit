@@ -39,7 +39,7 @@
 # that a reference resolves (OBJ-009), and to an object of an accepted kind (CON-027); that
 # `runtime` names a runtime provider (PRV-006), and that an object names a Machine where
 # required by its Type (MCH-001, MCH-004, MCH-008); that the
-# target offers the capability (CON-021); filters (CON-022); that a Conduit whose template
+# target offers the protocol and its operations (CON-021); filters (CON-022); that a Conduit whose template
 # applies the bound of a right to open has `access` as its target (CON-028); retired ends
 # (CON-025); and tool names (IFC-014).
 # Standing: draft specification; see spec/README.md for status and coverage.

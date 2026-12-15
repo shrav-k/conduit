@@ -10,12 +10,7 @@ kind: Conduit
 metadata:
   name: secret-read
 spec:
-  capability: github.com/shrav-k/conduit/core#secret.v1
   operations: [github.com/shrav-k/conduit/core#get-secret.v1]
-  requirements:
-    read:
-      requirement: '#read-filter.v1'
-      arguments: {label: owning-conduit}
 ---
 apiVersion: github.com/shrav-k/conduit/v0
 kind: Resource

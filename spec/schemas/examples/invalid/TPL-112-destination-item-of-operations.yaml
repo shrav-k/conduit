@@ -12,6 +12,6 @@ spec:
     first:
       schema: {$ref: github.com/shrav-k/conduit/core#qualified-reference.v1}
       to: [/operations/0]
-  capability: example.org/files#directory-access.v1
+  protocol: mcp
   operations:
     - example.org/files#directory.read.v1

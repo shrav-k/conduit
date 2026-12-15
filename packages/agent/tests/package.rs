@@ -75,7 +75,7 @@ kind: Conduit
 metadata:
   name: turn
 spec:
-  capability: '#conversation.v1'
+  protocol: mcp
   operations: ['#turn.v1']
 "#,
         r#"---
@@ -84,7 +84,7 @@ kind: Conduit
 metadata:
   name: conversation
 spec:
-  capability: '#conversation.v1'
+  protocol: mcp
   operations: ['#turn.v1', '#new-conversation.v1']
 "#,
         r#"---
@@ -93,7 +93,7 @@ kind: Conduit
 metadata:
   name: history
 spec:
-  capability: '#history-reading.v1'
+  protocol: mcp
   operations: ['#history.v1']
 "#,
     ] {

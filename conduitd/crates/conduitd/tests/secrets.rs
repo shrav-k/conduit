@@ -772,6 +772,31 @@ fn no_agent_run_is_given_a_client_token() {
         ];
         docs.push(json!({"apiVersion":api,"kind":kind,"metadata":{"name":"client-test-consumer"},"from":"consumer-t","machine":"local","owner":if kind=="Agent" {json!("client-test-fleet")} else {json!("demo")},"arguments":{"source":{"kind":"Resource","name":provider["name"]}}}));
         let registered = invoke("management.register.v1", json!({"documents":docs}));
+        if kind == "Agent" {
+            // SEC-009 rejects the Agent before a read or run can occur. The
+            // dispatched-read test exercises CLT-002 at completion as well.
+            assert_eq!(registered["isError"], true);
+            assert!(
+                registered["structuredContent"]["diagnostics"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .any(|d| d["ruleId"] == "SEC-009")
+            );
+            let state = shell.state().unwrap();
+            assert!(
+                !state
+                    .objects
+                    .iter()
+                    .any(|o| o["name"] == "client-test-consumer")
+            );
+            assert!(!state.records.iter().any(is_read_ending));
+            assert!(controller.executor.runs.lock().unwrap().is_empty());
+            let markers = [&*token, token.split('.').nth(2).unwrap()];
+            no_marker(&serde_json::to_vec(&registered).unwrap(), &markers);
+            no_marker(&serde_json::to_vec(&state.records).unwrap(), &markers);
+            continue;
+        }
         assert_eq!(registered["isError"], false, "consumer registration");
         controller.serve(port);
         let setup = shell
@@ -811,20 +836,14 @@ fn no_agent_run_is_given_a_client_token() {
             .await
             .unwrap();
         assert_eq!(response.status(), 202);
-        let response = client.post(&shell.config.controller_url).bearer_auth(&token).header("accept","application/json, text/event-stream").header("mcp-protocol-version","2025-06-18").header("mcp-session-id", &session).json(&json!({"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":if kind=="Agent" {"client-test-fleet.set-up.v1"} else {"demo.set-up.v1"},"arguments":{"object":{"kind":kind,"name":"client-test-consumer"}}}})).send().await.unwrap();
+        let response = client.post(&shell.config.controller_url).bearer_auth(&token).header("accept","application/json, text/event-stream").header("mcp-protocol-version","2025-06-18").header("mcp-session-id", &session).json(&json!({"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"demo.set-up.v1","arguments":{"object":{"kind":kind,"name":"client-test-consumer"}}}})).send().await.unwrap();
         assert_eq!(response.status(), 200);
         response.bytes().await.unwrap()
         });
         no_marker(&reply, &[&token, token.split('.').nth(2).unwrap()]);
         let consumer = locate(&shell, kind, "client-test-consumer");
-        if kind == "Agent" {
-            let read = ended_read(&shell, "reason", "unavailable");
-            assert_eq!(read["data"]["ruleId"], "CLT-002");
-            assert_eq!(controller.run_intents(&consumer["id"]), 0);
-        } else {
-            ended_read(&shell, "outcome", "succeeded");
-            assert_eq!(controller.run_intents(&consumer["id"]), 1);
-        }
+        ended_read(&shell, "outcome", "succeeded");
+        assert_eq!(controller.run_intents(&consumer["id"]), 1);
         let bytes = serde_json::to_vec(&shell.state().unwrap().records).unwrap();
         let count = [&token, token.split('.').nth(2).unwrap()]
             .iter()

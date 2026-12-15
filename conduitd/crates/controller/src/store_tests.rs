@@ -39,7 +39,7 @@ fn register(s: &State, c: &Context, docs: Value) -> Transition {
     )
 }
 fn grant(c: &Context, consumer: Value, target: &str) -> Value {
-    json!([{"apiVersion":API,"kind":"Conduit","metadata":{"name":"measure"},"spec":{"capability":c.qualified("store-status.v1"),"operations":[c.qualified("store-size.v1")]}},
+    json!([{"apiVersion":API,"kind":"Conduit","metadata":{"name":"measure"},"spec":{"protocol":"mcp","operations":[c.qualified("store-size.v1")]}},
         {"apiVersion":API,"kind":"Conduit","metadata":{"name":"meter"},"from":"measure","target":{"kind":"Resource","name":target},"consumer":consumer}])
 }
 fn root() -> Value {
@@ -214,14 +214,20 @@ fn only_the_agent_has_the_read() {
         ]),
     ));
     let agent = json!({"kind":"Agent","name":"worker"});
-    let mut bad = grant(&c, agent.clone(), "store");
-    bad[0]["spec"]["operations"] = json!([c.qualified("inspect.v1")]);
-    denied(&s, register(&s, &c, bad.clone()), "invalid", "CON-017");
-    bad[0]["spec"].as_object_mut().unwrap().remove("operations");
-    bad[0]["spec"]["inputs"] =
-        json!({"ops":{"schema":{"type":"array","items":{"type":"string"}},"to":["/operations"]}});
-    bad[1]["arguments"] = json!({"ops":[c.qualified("inspect.v1")]});
-    denied(&s, register(&s, &c, bad), "invalid", "TPL-123");
+    // Inspect is a valid MCP operation the store does not offer. A secret
+    // read is invalid over MCP even before checking the target.
+    for (op, literal, supplied) in [
+        ("inspect.v1", "CON-021", "CON-021"),
+        ("get-secret.v1", "CON-017", "TPL-123"),
+    ] {
+        let mut bad = grant(&c, agent.clone(), "store");
+        bad[0]["spec"]["operations"] = json!([c.qualified(op)]);
+        denied(&s, register(&s, &c, bad.clone()), "invalid", literal);
+        bad[0]["spec"].as_object_mut().unwrap().remove("operations");
+        bad[0]["spec"]["inputs"] = json!({"ops":{"schema":{"type":"array","items":{"type":"string"}},"to":["/operations"]}});
+        bad[1]["arguments"] = json!({"ops":[c.qualified(op)]});
+        denied(&s, register(&s, &c, bad), "invalid", supplied);
+    }
     denied(
         &s,
         register(&s, &c, grant(&c, agent.clone(), "access")),

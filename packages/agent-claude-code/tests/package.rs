@@ -104,7 +104,7 @@ kind: Conduit
 metadata:
   name: turn
 spec:
-  capability: '#conversation.v1'
+  protocol: mcp
   operations: ['#turn.v1']
 "#,
         r#"---
@@ -113,7 +113,7 @@ kind: Conduit
 metadata:
   name: conversation
 spec:
-  capability: '#conversation.v1'
+  protocol: mcp
   operations: ['#turn.v1', '#new-conversation.v1']
 "#,
     ] {
@@ -335,7 +335,7 @@ kind: Conduit
 metadata:
   name: guard
 spec:
-  capability: '#guard-controls.v1'
+  protocol: mcp
   operations: ['#set-guard.v1']"#
     );
     let manifest = include_str!("../conduit.yaml");

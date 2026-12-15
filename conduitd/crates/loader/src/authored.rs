@@ -1,6 +1,5 @@
-//! The schemas an author writes inside a document, and the one rule the loader applies to them:
-//! each `pattern`, and each pattern that keys `patternProperties`, is a regular expression of
-//! ECMA-262 in Unicode mode (SCH-016).
+//! Check local reference cycles and ECMA-262 patterns in authored schemas.
+//! References to other contracts are checked once the package scopes are known.
 //!
 //! SCH-016 says what a pattern is, and that a schema whose pattern is not one makes the
 //! document that holds it rejected, as SCH-002 rejects a keyword outside the profile; the
@@ -11,7 +10,7 @@
 use crate::diagnostic::Diagnostic;
 use crate::formats::ecma_regex;
 use crate::read::Document;
-use crate::rules::SCH_016;
+use crate::rules::{SCH_016, SUB_005};
 use crate::schemas::{LIST_OF_SCHEMAS, MAP_OF_SCHEMAS, ONE_SCHEMA};
 use crate::value::{Node, Value};
 
@@ -40,8 +39,8 @@ const FAMILIES: [&str; 7] = [
     "Machine",
 ];
 
-/// What SCH-016 finds in the schemas of one document.
-pub(crate) fn check_patterns(document: &Document) -> Vec<Diagnostic> {
+/// Profile faults in the schemas of one document.
+pub(crate) fn check_schemas(document: &Document) -> Vec<Diagnostic> {
     let root = &document.root;
     let kind = root.get("kind").and_then(Node::as_str).unwrap_or("");
     let role = if FAMILIES.contains(&kind) {
@@ -61,6 +60,16 @@ pub(crate) fn check_patterns(document: &Document) -> Vec<Diagnostic> {
         let mut found = Vec::new();
         places(root, path, String::new(), &mut found);
         for (pointer, schema) in found {
+            if let Some(at) = crate::schema_cycle("", &schema.to_json(), |_, _| None) {
+                let site = format!("{pointer}{at}");
+                faults.push(
+                    Diagnostic::new(SUB_005, crate::CYCLE_REPAIR)
+                        .in_file(document.file.clone())
+                        .in_document(document.index)
+                        .at(document.root.locate(&site).position)
+                        .at_pointer(site),
+                );
+            }
             walk(schema, &pointer, &mut |node, at| {
                 let mut patterns = Vec::new();
                 if let Some(pattern) = node.get("pattern")

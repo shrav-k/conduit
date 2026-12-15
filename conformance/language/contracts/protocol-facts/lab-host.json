@@ -1,0 +1,9 @@
+{
+  "snapshots": [],
+  "project": {
+    "files": {
+      "documents.json": "lab-host-documents.json",
+      "conduit.json": "lab-host-manifest.json"
+    }
+  }
+}

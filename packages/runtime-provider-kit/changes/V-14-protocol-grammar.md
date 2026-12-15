@@ -1,0 +1,1 @@
+- Changed: The schema copy of `implementation-item.v1` includes `protocols` (D-25).

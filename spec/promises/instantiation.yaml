@@ -139,7 +139,7 @@
   level: must
   when: >-
     A template is registered in which an input names a destination whose parent is not present
-    in the template.
+    in the template, or an item past the end of a list that the template writes.
   then: >-
     The template is rejected.
   observable: >-
@@ -150,6 +150,8 @@
     OBJ-014 and CON-033 state: `/conduits/checkout/arguments/limit` is accepted beside a
     declared Conduit `checkout` that writes no `arguments`, and
     `/requirements/rate/arguments/limit` beside an applied requirement `rate` that writes none.
+    A destination in a list replaces an item and never adds one:
+    `/requirements/rate/arguments/targets/0` is rejected beside `targets: []`.
 
 - id: TPL-112
   layer: language
@@ -167,7 +169,7 @@
     Accepted, for example, are `/config`, `/config/model`, `/conduits/checkout/target`,
     `/conduits/checkout/arguments`, `/operations` and `/requirements/rate/arguments/limit`.
     Rejected, with every other place the list does not name, are: `type`, `implementation`,
-    `controls` and a Conduit template's `capability`, and any place inside one of them; the
+    `controls` and a Conduit template's `protocol`, and any place inside one of them; the
     `from` or the `optional` of a declared Conduit; a whole declared Conduit, such as
     `/conduits/checkout`; an item of `operations`, such as `/operations/0`; the `requirement` of
     an applied requirement, such as `/requirements/rate/requirement`; and anything under
@@ -301,13 +303,13 @@
   level: must
   when: >-
     A Conduit is made, and the `operations` that an input's argument or default gives
-    it holds an operation that its capability does not include.
+    it holds an operation its protocol does not allow.
   then: >-
     The object document is rejected.
   observable: >-
     Resolving returns a diagnostic naming the operation. An input may have a Conduit template's
-    `operations` as its destination under TPL-112, and the check that CON-017 makes on a list
-    the template writes is then made on the resolved list, when the Conduit is made.
+    `operations` as its destination under TPL-112, and the check that CON-017 makes on a list or map
+    the template writes is made on the resolved list or map when the Conduit is made.
 
 
 

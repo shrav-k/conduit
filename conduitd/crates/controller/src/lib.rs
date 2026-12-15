@@ -16,6 +16,7 @@ pub mod archives;
 mod cascade;
 mod client_ids;
 mod clients;
+pub mod grants;
 mod guard;
 mod guard_ask;
 #[cfg(test)]
@@ -1091,7 +1092,9 @@ fn step_body(state: State, input: Input, context: &Context) -> Result<Transition
                 json!({"accepted": diagnostics.is_empty(), "diagnostics": diagnostics});
             transition.decisions.push(decision(
                 "check-authored-schemas",
-                &["IFC-033", "SCH-009", "SCH-019", "SCH-016", "SCH-015"],
+                &[
+                    "IFC-033", "SCH-009", "SCH-019", "SCH-016", "SCH-015", "SUB-005",
+                ],
                 &[],
                 json!({"scope":scope}),
                 vec![],
@@ -1615,8 +1618,7 @@ fn first_start(
             object["consumer"] = json!(ids[4]);
             object["target"] = json!(ids[if i == 7 { 0 } else { i - 3 }]);
             object["local_name"] = json!(local_name);
-            object["capability"] = template["spec"]["capability"].clone();
-            object["operations"] = template["spec"]["operations"].clone();
+            grants::install(&mut object, &template["spec"])?;
             object["open"] = json!(true);
             object["provenance"] = json!({"cause":"first-start"});
             promises.extend([
@@ -1651,11 +1653,12 @@ fn first_start(
     // Preserve IDs 1..24: allocate root's Machine default only after all eight originals' records.
     let template = context.template("root-machine")?;
     let id = allocations.next(&mut t.state)?;
-    t.state.objects.push(json!({"id":id,"revision":evidence.revisions[8],"kind":"Conduit",
+    let mut path = json!({"id":id,"revision":evidence.revisions[8],"kind":"Conduit",
         "name":format!("root-machine-{}", evidence.suffixes[3]),"from":context.qualified("root-machine"),
         "state":"ready","first_start":false,"config":{},"consumer":ids[4],"target":ids[1],"local_name":machine_name,
-        "capability":template["spec"]["capability"],"operations":template["spec"]["operations"],
-        "open":true,"provenance":{"cause":"default"}}));
+        "open":true,"provenance":{"cause":"default"}});
+    grants::install(&mut path, &template["spec"])?;
+    t.state.objects.push(path);
     for (action, previous, state) in [
         ("registered", Value::Null, "registered"),
         ("lifecycle-changed", json!("registered"), "ready"),
@@ -1722,9 +1725,7 @@ fn permits(conduit: &Value, sender: &str, target: &Value, operation: &str) -> bo
         && access::id(&conduit["target"]) == target
         && conduit["open"] == true
         && conduit["state"] == "ready"
-        && conduit["operations"]
-            .as_array()
-            .is_some_and(|ops| ops.contains(&json!(operation)))
+        && grants::includes(conduit, operation)
 }
 
 /// Internal established path for the registration boundary. Tool calls use access::decide.
@@ -1774,6 +1775,9 @@ fn end_request(
             "operation":route["operation"], "reason":reason, "ruleId":rule, "dispatched":false});
         if let Some(client) = route.get("client").filter(|client| !client.is_null()) {
             data["client"] = client.clone();
+        }
+        if let Some(restriction) = route.get("restriction") {
+            data["restriction"] = restriction.clone();
         }
         if let Some(tier) = refusal_tier {
             data["refusalTier"] = json!(tier);

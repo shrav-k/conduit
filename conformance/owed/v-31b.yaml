@@ -41,6 +41,11 @@
       "reason": "Race a timely answer against the turn bound. V-08f defines the answer-read operation used by the resumed turn through its still-authorized asking Conduit alone. After V-08f, V-30f checks declared resumption and the exhausted budget with V-35. With question deadline 5, turn bound 10 and expiry 20 reject at 5 and 6. Swap deadline and expiry. With deadline 30 and DL19 expiry 60, an answer before 10 continues the turn. End cleanly at 10 and answer at 20. Expect one new turn in the same session with the answer as cause, no reply to the old invocation and no second start."
     },
     {
+      "id": "PROTO-005",
+      "kind": "ahead-of-build",
+      "reason": "Registration checks the clause and its free variables. Check stored args.promptKind under answer.v1 and private list and fetch when the caller spoofs the kind."
+    },
+    {
       "id": "PROTO-006",
       "kind": "unbuilt",
       "reason": "V-31b builds `when:` at the gateway; its case shows a call whose condition is false, or fails to evaluate, refused naming the Conduit, the operation and the clause."

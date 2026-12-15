@@ -223,7 +223,7 @@
                   "name": "worker-t"
                 },
                 "spec": {
-                  "capability": "github.com/shrav-k/conduit/core#access-control.v1",
+                  "protocol": "mcp",
                   "operations": [],
                   "inputs": {
                     "account": {
@@ -923,7 +923,7 @@
                 "name": "worker-t"
               },
               "spec": {
-                "capability": "github.com/shrav-k/conduit/core#access-control.v1",
+                "protocol": "mcp",
                 "operations": [],
                 "inputs": {
                   "account": {
@@ -937,7 +937,10 @@
                 },
                 "requirements": {
                   "fields": {
-                    "requirement": "#fields.v1"
+                    "requirement": "#fields.v1",
+                    "arguments": {
+                      "home": "provided-by-template"
+                    }
                   }
                 }
               }
@@ -1376,7 +1379,7 @@
                 "name": "worker-t"
               },
               "spec": {
-                "capability": "github.com/shrav-k/conduit/core#access-control.v1",
+                "protocol": "mcp",
                 "operations": [],
                 "inputs": {
                   "account": {
@@ -1837,7 +1840,7 @@
                 "name": "worker-t"
               },
               "spec": {
-                "capability": "github.com/shrav-k/conduit/core#access-control.v1",
+                "protocol": "mcp",
                 "operations": [],
                 "inputs": {
                   "account": {
@@ -2298,7 +2301,7 @@
                 "name": "worker-t"
               },
               "spec": {
-                "capability": "github.com/shrav-k/conduit/core#access-control.v1",
+                "protocol": "mcp",
                 "operations": [],
                 "inputs": {
                   "account": {
@@ -2765,7 +2768,7 @@
                 "name": "worker-t"
               },
               "spec": {
-                "capability": "github.com/shrav-k/conduit/core#access-control.v1",
+                "protocol": "mcp",
                 "operations": [],
                 "inputs": {
                   "account": {

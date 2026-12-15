@@ -72,7 +72,7 @@
                     "name": "read"
                   },
                   "spec": {
-                    "capability": "#directory.v1",
+                    "protocol": "mcp",
                     "operations": [
                       "#file.read.v1",
                       "#directory.list.v1"
@@ -85,7 +85,7 @@
                     "name": "read-write"
                   },
                   "spec": {
-                    "capability": "#directory.v1",
+                    "protocol": "mcp",
                     "operations": [
                       "#file.read.v1",
                       "#directory.list.v1",
@@ -111,7 +111,7 @@
               "package": {
                 "address": "example.org/s1/filesystem",
                 "version": "0.1.1",
-                "digest": "sha256:09bbb9d7ae8823aeba4d6065930730cebcb82f6545a4a329c0853d5ebf44f687"
+                "digest": "sha256:223219a454a74adda4f5289ffc93c1ea8b8d6a73371d331d01a7c8e57cc75672"
               }
             }
           ]
@@ -168,7 +168,7 @@
                     "name": "read"
                   },
                   "spec": {
-                    "capability": "#directory.v1",
+                    "protocol": "mcp",
                     "operations": [
                       "#file.read.v1",
                       "#directory.list.v1"
@@ -181,7 +181,7 @@
                     "name": "read-write"
                   },
                   "spec": {
-                    "capability": "#directory.v1",
+                    "protocol": "mcp",
                     "operations": [
                       "#file.read.v1",
                       "#directory.list.v1",
@@ -207,14 +207,14 @@
               "package": {
                 "address": "example.org/s1/filesystem",
                 "version": "0.1.1",
-                "digest": "sha256:09bbb9d7ae8823aeba4d6065930730cebcb82f6545a4a329c0853d5ebf44f687"
+                "digest": "sha256:223219a454a74adda4f5289ffc93c1ea8b8d6a73371d331d01a7c8e57cc75672"
               }
             },
             {
               "package": {
                 "address": "example.org/s1/filesystem",
                 "version": "0.1.2",
-                "digest": "sha256:df2c8d2bab4a798cec1af7b206ac00cde60154e1b31f40fcde33fdf77aae5a48"
+                "digest": "sha256:adc5e633651dd240c6546732caca9e3c87fc1061f28e4caf9182bac0e58bddad"
               }
             }
           ]

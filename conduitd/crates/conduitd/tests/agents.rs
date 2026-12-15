@@ -244,10 +244,7 @@ fn agent_package_templates_resolve_through_the_controller() {
                 .iter()
                 .find(|o| o["kind"] == "Conduit" && o["name"] == conduit_name)
                 .unwrap();
-            assert_eq!(
-                conduit["capability"],
-                format!("{contracts}#conversation.v1")
-            );
+            assert_eq!(conduit["protocol"], "mcp");
             assert_eq!(conduit["operations"], operations);
         }
     }
@@ -365,7 +362,8 @@ fn setup_s1(parent: &Path) -> (Arc<Shell>, PathBuf, Duration) {
         if d["metadata"]["name"] == "writer-agent" {
             d["spec"]["config"] = json!({"accountServices":false,"login":"login"});
         } else if d["metadata"]["name"] == "codex-turn" {
-            d["spec"] = json!({"capability":"example.org/conduit/agent#conversation.v1","operations":["example.org/conduit/agent#turn.v1"]});
+            d["spec"] =
+                json!({"protocol":"mcp","operations":["example.org/conduit/agent#turn.v1"]});
         } else if d["kind"] == "Resource" {
             let path = parent.join(d["metadata"]["name"].as_str().unwrap());
             fs::create_dir(&path).unwrap();

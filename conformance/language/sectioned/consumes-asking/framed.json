@@ -15,7 +15,7 @@
       "name": "agent-a--ask--t"
     },
     "spec": {
-      "capability": "github.com/shrav-k/conduit/core#access-control.v1",
+      "protocol": "mcp",
       "operations": [
         "github.com/shrav-k/conduit/core#request-access.v1",
         "github.com/shrav-k/conduit/core#withdraw-access-request.v1"

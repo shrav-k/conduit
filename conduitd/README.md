@@ -506,7 +506,7 @@ Machine or program. Call `core.inspect.v1` with `{"object":{"kind":"Resource","n
 through the Pool to see its size in `status.store`. Lists omit the observation.
 
 To give a consumer just the size and warning, open a Conduit to this Resource with
-capability `github.com/shrav-k/conduit/core#store-status.v1` and operation
+`protocol: mcp` and operation
 `github.com/shrav-k/conduit/core#store-size.v1`. No initial grant includes this read.
 For a Conduit named `meter`, run `conduit call meter.store-size.v1 '{}'`. Its
 `structuredContent` has the same fields. Either reader can infer activity from growth.
@@ -546,15 +546,15 @@ The store's `StateBackend` interface supplies the validated marker. Its `StateWr
 reads and commits the encoded State document and its output retention times together.
 The file backend uses atomic, fsynced writes, skipping commits that change nothing.
 The shared store retains the writer lock, cache, kept archives and
-files beside the state. The wrapper contains `format: conduit-store-file/3`, `epoch: 1`,
+files beside the state. The wrapper contains `format: conduit-store-file/4`, `epoch: 1`,
 `state` and `output_times`; an old or foreign wrapper is refused, never converted (D-07).
 
 With `store: sqlite`, the [SQLite store](crates/store-sqlite/README.md) keeps the same
 document and times in `state.db`, mode 0600, created whole by its first commit; a commit
 writes only the rows that changed. Its format is `conduit-store-sqlite/1`, and its marker
-pairs say `epoch: 1` and `controllerDocumentVersion: 3`. Both the controller and the CLI
-refuse a different marker or format by name before recovery, including an earlier store
-without the founding Resource `store`. Initialize a new empty directory with
+pairs say `epoch: 1` and `controllerDocumentVersion: 4`. Both the controller and the CLI
+refuse a different marker or format by name before recovery, including stores made before
+Machines, the founding Resource `store` or protocol grants. Initialize a new empty directory with
 `conduitd controller init`. Creation also refuses an orphan `state.db-wal` or
 `state.db-journal` that is nonempty, linked or not a regular file because it could
 replace the first committed state (D-36).
@@ -772,6 +772,16 @@ The old patterns and their rewrites are compared with `regress`'s PikeVM backend
 schema of the specification uses it, and the core matches it itself when it validates the
 schemas that authors write, from increment 2, as the
 [log of increment 1](https://github.com/shrav-k/conduit/blob/077fa47ecd4d2172d4f9204c6fcbf0f43a4e2b9d/docs/proposals/first-build/README.md#settlements-register) records.
+
+**Schema limits (DL10).** Admission refuses reference cycles that check the same value
+again (SUB-005). Recursion into child values is allowed. The first controller limits nesting
+and default expansion (SUB-011) but sets no budget on time or work for schemas. Checking
+a concrete value can take exponential time even for an acyclic schema within the profile
+when many alternatives refer to the same failing subschemas. The controller matches each
+`patternProperties` position against the distinct property names in the value, so the work
+can grow with the product of those counts. At admission, checking defaults (SCH-009) can
+take time roughly cubic in the length of an acyclic reference chain. The bounded schema
+validation order will address all three costs before V-29.
 
 ## Snapshot catalogs and project contexts (I2-03, first part)
 

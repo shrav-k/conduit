@@ -13,7 +13,8 @@
     No open Conduit from the consumer to the target lists the authorizing operation.
     For a lapse acknowledgment first map to `sign-in.v1` under ACC-033 row 17.
   then: >-
-    The request is not dispatched, and reports refused.
+    The request is not dispatched, and reports refused. A new Interface other than root has
+    no access until an actor authorized to open a Conduit opens one for that Interface.
   observable: >-
     A record of the refused request exists, and the target's implementation receives no call. A
     request for `get-secret.v1` that an actor makes on its own behalf, or that any object
@@ -364,17 +365,6 @@
     right to open that has no bound is unlimited, under ACC-029, and ACC-030 says who may open or
     close another one. Its Conduit lists `lift.v1`, so root can lift any tombstone under ACC-053.
 
-- id: ACC-023
-  layer: convention
-  level: must
-  when: >-
-    An Interface other than the root Interface is made.
-  then: >-
-    It has no access until a Conduit of which it is the consumer is opened.
-  observable: >-
-    Every request from the new Interface reports refused until an actor with the right to open
-    opens a Conduit for it.
-
 - id: ACC-024
   layer: convention
   level: must not
@@ -394,12 +384,14 @@
   layer: convention
   level: must not
   when: >-
-    A Pool owns a Resource.
+    A Pool owns a Resource, or two objects share a Machine.
   then: >-
-    That ownership permits any request.
+    Ownership or sharing a Machine permits a request.
   observable: >-
     A Pool is never a caller. An actor whose only open Conduit is to the Pool can use the Pool's
     own operations, and reports refused on every operation of the Resources the Pool owns.
+    A request between objects on one Machine reports refused unless an open Conduit lists
+    the operation, just as it does between objects on different Machines.
 
 - id: ACC-029
   layer: convention
@@ -888,7 +880,8 @@
     every template or object the request names, through open Conduits with no filter. For an
     operation that ACC-033 does not route, the authorizing target is the request's target. Tier
     2 adds the resolved target and the caller's Conduits to it, each with its name, local name,
-    state and operations, or states that the named template or object does not exist; those
+    state, protocol if any and operations, or states that the named template or object does
+    not exist; those
     Conduits include open ones, registered ones not yet open and closed ones whose tombstones
     remain (LIF-040). The record states the refusing rule and tier, never the tier-2 list.
   observable: |-
@@ -944,7 +937,7 @@
     | PND-009 | Only an Interface acting on its own behalf may answer an action raised there, with the required Conduit; other consumers may not open a Conduit listing answer. |
     | LGN-004 | Only an Interface acting on its own behalf may sign in with the required Conduit; a scoped Interface signs in only Agents of its scoped Fleets, and Resources remain root's; other consumers may not open a Conduit listing sign-in. |
     | SEC-007 | get-secret is never dispatched for an object request; the controller alone reads it. |
-    | SEC-008 | Only root on its own behalf opens a secret Conduit, for a Resource or Agent consumer. |
+    | SEC-008 | Only root on its own behalf opens a secret Conduit, for a Resource consumer. |
     | SEC-010 | The controller reads a secret only through exactly one open Conduit of the object's own that lists it; more than one is open (SEC-007). |
     | PROTO-006 | The operation's when: condition does not hold for this request. |
     | PROTO-008 | The question waited past its bound on a session that cannot hold it. |

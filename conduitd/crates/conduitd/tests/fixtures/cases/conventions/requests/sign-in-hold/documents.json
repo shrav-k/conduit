@@ -46,7 +46,7 @@
       "name": "access"
     },
     "spec": {
-      "capability": "#item-access.v1",
+      "protocol": "mcp",
       "operations": [
         "#ping.v1",
         "#work.v1"

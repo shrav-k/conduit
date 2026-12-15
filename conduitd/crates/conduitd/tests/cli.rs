@@ -371,7 +371,7 @@ fn serve_management_commands_and_fixed_audience() {
         {"apiVersion":api,"kind":"Type","metadata":{"name":"empty.v1"},"spec":{"family":"Resource","machine":"none","schema":{"type":"object"},"offers":[],"requires":[]}},
         {"apiVersion":api,"kind":"Pool","metadata":{"name":"team-template"},"spec":{"type":format!("{core}#pool.v1")}},
         {"apiVersion":api,"kind":"Pool","metadata":{"name":"team"},"from":"team-template"},
-        {"apiVersion":api,"kind":"Conduit","metadata":{"name":"team-inspection"},"spec":{"capability":format!("{core}#pool-management.v1"),"operations":[format!("{core}#inspect.v1")]}},
+        {"apiVersion":api,"kind":"Conduit","metadata":{"name":"team-inspection"},"spec":{"protocol":"mcp","operations":[format!("{core}#inspect.v1")]}},
         {"apiVersion":api,"kind":"Conduit","metadata":{"name":"root-team-inspection"},"from":"team-inspection","consumer":{"kind":"Interface","name":"root"},"target":{"kind":"Pool","name":"team"}},
         {"apiVersion":api,"kind":"Resource","metadata":{"name":"empty-template"},"spec":{"type":"#empty.v1"}},
         {"apiVersion":api,"kind":"Resource","metadata":{"name":"empty"},"from":"empty-template","owner":"team"}

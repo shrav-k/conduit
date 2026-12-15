@@ -3906,6 +3906,13 @@ mod tests {
 
         let work = c.qualified("work.v1");
         let object = &mut t.state.objects[1];
+        let ty = object["type"]
+            .as_str()
+            .unwrap()
+            .split_once('#')
+            .unwrap()
+            .1
+            .to_owned();
         let held = &mut object["held"];
         for contracts in ["environment", "indexes"] {
             let scope = if contracts == "environment" {
@@ -3915,6 +3922,7 @@ mod tests {
             };
             scope["work.v1"] = json!({"kind":"Operation","metadata":{"name":"work.v1"},
                 "spec":{"inputSchema":{"type":"object"},"startsModelWork":true}});
+            scope[&ty]["spec"]["offers"] = json!(["#capability.v1"]);
             scope["capability.v1"] = json!({"kind":"Capability","spec":{"operations":[work]}});
         }
         object["state"] = json!("ready");
@@ -3925,7 +3933,7 @@ mod tests {
         }));
         t.state.objects.push(json!({
             "kind":"Conduit","id":"r-s1","local_name":"signed","consumer":"r","target":"s1",
-            "state":"ready","open":true,"capability":c.qualified("capability.v1"),"operations":[work]
+            "state":"ready","open":true,"protocol":"mcp","operations":[work]
         }));
 
         let complete_poll = |account| {
@@ -4303,7 +4311,7 @@ mod tests {
                 agent.clone(),
                 json!({"id":"s2","kind":"Agent","owner":"f"}),
                 json!({"id":"scope","kind":"Conduit","consumer":"v","target":"f",
-                    "open":true,"state":"ready","operations":[context.qualified("inspect.v1")]}),
+                    "open":true,"state":"ready","protocol":"mcp","operations":[context.qualified("inspect.v1")]}),
             ],
             ..State::default()
         };
@@ -4470,7 +4478,7 @@ mod tests {
                 agent.clone(),
                 json!({"id":"s2","kind":"Agent","owner":"f"}),
                 json!({"id":"scope","kind":"Conduit","consumer":"v","target":"f",
-                    "open":true,"state":"ready","operations":[context.qualified("inspect.v1")]}),
+                    "open":true,"state":"ready","protocol":"mcp","operations":[context.qualified("inspect.v1")]}),
             ],
             ..State::default()
         };

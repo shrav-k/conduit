@@ -1,4 +1,4 @@
 templates:
   conduits:
-    triage: {capability: example.org/ticket-queue#queue.v1, operations: [example.org/ticket-queue#ticket.list.v1, example.org/ticket-queue#ticket.assign.v1]}
-    resolve: {capability: example.org/ticket-queue#queue.v1, operations: [example.org/ticket-queue#ticket.resolve.v1]}
+    triage: {protocol: mcp, operations: [example.org/ticket-queue#ticket.list.v1, example.org/ticket-queue#ticket.assign.v1]}
+    resolve: {protocol: mcp, operations: [example.org/ticket-queue#ticket.resolve.v1]}

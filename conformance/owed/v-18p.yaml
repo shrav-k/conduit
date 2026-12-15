@@ -1,6 +1,21 @@
 {
   "promises": [
     {
+      "id": "ACC-006",
+      "kind": "ahead-of-build",
+      "reason": "Direct registration and opening check protocol and operation coverage. Check embedded grants against the approver's own rights. V-37a then checks ended authority."
+    },
+    {
+      "id": "ACC-029",
+      "kind": "ahead-of-build",
+      "reason": "Direct opening checks bound targets by ID and operations by qualified name. Check proposal grants. V-37a then checks asks and expiry independently of the bound."
+    },
+    {
+      "id": "ACC-030",
+      "kind": "ahead-of-build",
+      "reason": "Direct opening checks bound containment and filters. Check delegated grant authority in a bundle. V-37a then checks the onward expiry ceiling."
+    },
+    {
       "id": "ACC-057",
       "kind": "ahead-of-build",
       "reason": "machines-placed-objects omits the signer as registrant. Try a delegated signer, an onward request and root with and without separate protected confirmation for a private value in a mixed bundle."

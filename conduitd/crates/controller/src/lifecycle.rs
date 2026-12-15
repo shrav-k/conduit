@@ -303,8 +303,11 @@ pub(crate) fn execute(
             .iter_mut()
             .find(|v| v["id"] == *access::id(&o["consumer"]))
         {
-            consumer["status"]["closedConduits"][o["id"].as_str().unwrap()] =
-                json!({"name":o["name"],"capability":o["capability"]});
+            consumer["status"]["closedConduits"][o["id"].as_str().unwrap()] = {
+                let mut lost = json!({"name":o["name"]});
+                crate::grants::describe(&o, &mut lost);
+                lost
+            };
         }
         change(
             t,
@@ -508,10 +511,7 @@ fn request_for(
         if p["target"] != *target {
             continue;
         }
-        if !p["operations"]
-            .as_array()
-            .is_some_and(|ops| ops.contains(&json!(operation)))
-        {
+        if !crate::grants::includes(p, operation) {
             continue;
         }
         let local = operation.rsplit_once('#').unwrap().1;
@@ -2117,7 +2117,7 @@ mod explanation_tests {
             .iter_mut()
             .find(|o| o["id"] == "agent-management")
             .unwrap();
-        path["capability"] = json!(c.qualified("capability.v1"));
+        path["protocol"] = json!("mcp");
         let holder = state
             .objects
             .iter_mut()
@@ -2538,7 +2538,7 @@ mod explanation_tests {
         let (mut state, mut c) = fixture();
         state.objects[0]["conduits"] = json!({"child":{}});
         state.objects[0]["slots"] = json!({"conduits":{"child":{"id":"child"}}});
-        state.objects.push(json!({"kind":"Conduit","id":"child","name":"child","consumer":"root","target":"management","state":"registered","open":false,"operations":[],"nested":{"parent":"root","slot":"conduits","name":"child"}}));
+        state.objects.push(json!({"kind":"Conduit","id":"child","name":"child","consumer":"root","target":"management","state":"registered","open":false,"protocol":"mcp","operations":[],"nested":{"parent":"root","slot":"conduits","name":"child"}}));
         if child_request {
             // A candidate request exists, but the target's operation contract cannot resolve.
             state.objects[4]["schema_environment"]["scopes"]["core"]["contracts"]
@@ -2617,5 +2617,63 @@ mod explanation_tests {
             &t.state.invocations[0]["setup"]["parts"][0]["diagnostics"][0]["properties"]["refusal"];
         assert_eq!(r["named"]["tool"], "access.open.v1");
         assert_eq!(r["named"]["conduit"], "access");
+    }
+    #[test]
+    fn setup_refuses_restricted_declared_open_before_dispatch() {
+        let (mut state, c) = setup_fixture("declarations");
+        state.invocations[0]["object"] = json!("other");
+        let holder = state
+            .objects
+            .iter_mut()
+            .find(|o| o["id"] == "other")
+            .unwrap();
+        holder["conduits"] = json!({"child":{}});
+        holder["slots"] = json!({"conduits":{"child":{"id":"child"}}});
+        state.objects.push(json!({"kind":"Conduit","id":"child","name":"child","consumer":"other","target":"management","state":"registered","open":false,"protocol":"mcp","operations":[],"nested":{"parent":"other","slot":"conduits","name":"child"}}));
+        let path = state
+            .objects
+            .iter_mut()
+            .find(|o| o["id"] == "root-access")
+            .unwrap();
+        path["operations"] = json!({(c.qualified("open.v1")):{"rate":{"calls":1,"per":"1s"}}});
+        let mut t = transition(state);
+        let e = evidence();
+        let mut a = Allocation {
+            evidence: &e,
+            cursor: 0,
+        };
+        advance(&mut t, &mut a, &c, 0).unwrap();
+        let part = &t.state.invocations[0]["setup"]["parts"][0];
+        assert_eq!(part["diagnostics"][0]["ruleId"], "ACC-014", "{part}");
+        assert_eq!(part["outcome"], "unavailable");
+        assert!(t.external_intents.is_empty());
+        assert_eq!(
+            access::object(&t.state, &json!("child")).unwrap()["open"],
+            false
+        );
+    }
+
+    #[test]
+    fn delayed_start_checks_placement_before_secret_read_or_run() {
+        let (mut state, c) = setup_fixture("implementations");
+        state
+            .objects
+            .iter_mut()
+            .find(|o| o["id"] == "owners")
+            .unwrap()["machine"] = json!("machine");
+        state.objects.push(json!({"kind":"Conduit","id":"placement","name":"placement","consumer":"root","target":"machine","state":"ready","open":true,"protocol":"mcp","operations":{(c.qualified("set-up.v1")):{"when":"true"}}}));
+        let mut t = transition(state);
+        let e = evidence();
+        let mut a = Allocation {
+            evidence: &e,
+            cursor: 0,
+        };
+        crate::secrets::prepare_run(&mut t, &mut a, &c, 0).unwrap();
+        let part = &t.state.invocations[0]["setup"]["parts"][0];
+        assert_eq!(part["diagnostics"][0]["ruleId"], "ACC-014", "{part}");
+        assert_eq!(part["outcome"], "unavailable");
+        assert!(t.external_intents.is_empty());
+        assert_eq!(t.state.invocations.len(), 1);
+        assert!(t.state.invocations[0].get("secret_reads").is_none());
     }
 }

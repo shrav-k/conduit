@@ -232,6 +232,7 @@ fn decode(directory: &Path, committed: Option<Committed>) -> Result<(Stored, BTr
         output_times: committed.output_times,
     };
     check_epoch(&stored.state, marker.epoch)?;
+    conduit_controller::grants::validate_store(&stored.state)?;
     let mut kept = BTreeSet::new();
     for index in external {
         let entry = &mut stored.state.installed_packages[index];
@@ -1188,12 +1189,152 @@ mod backend_tests {
     use super::*;
 
     #[test]
+    fn protocol_grants_survive_both_stores() {
+        let op = "example.org/p#read.v1";
+        let state = State {
+            objects: vec![
+                json!({"id":"path","name":"read","kind":"Conduit","protocol":"mcp","operations":[op],"operationLimits":{(op):{"when":"true","rate":{"calls":1,"per":"5m"}}},"state":"ready","open":true}),
+                json!({"id":"web","kind":"Conduit","protocol":"http","operations":[]}),
+                json!({"id":"hosts","kind":"Conduit","protocol":"http"}),
+                json!({"id":"read","kind":"Conduit","operations":["github.com/shrav-k/conduit/core#get-secret.v1"]}),
+            ],
+            ..State::default()
+        };
+        for backend in [Backend::File, Backend::Sqlite] {
+            let directory = tempfile::tempdir().unwrap();
+            fs::set_permissions(directory.path(), fs::Permissions::from_mode(0o700)).unwrap();
+            let open = || Store::open(directory.path(), backend, Marker::of(backend)).unwrap();
+            let store = open();
+            store.write_state(&state, &BTreeMap::new()).unwrap();
+            drop(store);
+            let loaded = open().read().unwrap();
+            assert_eq!(loaded.state.objects, state.objects);
+            assert!(conduit_controller::grants::includes(
+                &loaded.state.objects[0],
+                op
+            ));
+            for p in &loaded.state.objects[1..] {
+                assert_eq!(
+                    conduit_controller::grants::mcp_operations(p)
+                        .unwrap()
+                        .count(),
+                    0
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn restored_conduits_cannot_mix_templates_and_resolved_grants() {
+        let mut failures = vec![];
+        for backend in [Backend::File, Backend::Sqlite] {
+            let reopen = |path: &Value| {
+                let directory = tempfile::tempdir().unwrap();
+                fs::set_permissions(directory.path(), fs::Permissions::from_mode(0o700)).unwrap();
+                let open = || Store::open(directory.path(), backend, Marker::of(backend));
+                let state = State {
+                    objects: vec![path.clone()],
+                    ..State::default()
+                };
+                open()
+                    .unwrap()
+                    .write_state(&state, &BTreeMap::new())
+                    .unwrap();
+                open().map(|_| ())
+            };
+            let template = json!({"kind":"Conduit","id":"template","name":"grant",
+                "spec":{"protocol":"mcp","inputs":{"ops":{"schema":{},"to":["/operations"]}}}});
+            reopen(&template).unwrap();
+            for (fields, valid) in [
+                (json!({"protocol":"http","operations":[]}), true),
+                (json!({"protocol":"http","operations":{}}), false),
+                (json!({"protocol":"mcp","operations":["#"]}), false),
+                (json!({"capability":"old","operations":[]}), false),
+            ] {
+                let mut path = json!({"kind":"Conduit","id":"path","name":"channel","from":"grant",
+                    "consumer":"test","target":"t","open":true,"state":"ready"});
+                path.as_object_mut()
+                    .unwrap()
+                    .extend(fields.as_object().unwrap().clone());
+                for spec in [
+                    None,
+                    Some(json!({})),
+                    Some(Value::Null),
+                    Some(template["spec"].clone()),
+                ] {
+                    let expected = if let Some(spec) = spec {
+                        path["spec"] = spec;
+                        Some("TPL-101")
+                    } else if valid {
+                        None
+                    } else {
+                        Some("CON-01")
+                    };
+                    let result = reopen(&path);
+                    if !match expected {
+                        Some(rule) => result.as_ref().is_err_and(|why| why.contains(rule)),
+                        None => result.is_ok(),
+                    } {
+                        failures.push(format!(
+                            "{backend:?} {path} expected {expected:?}, got {result:?}"
+                        ));
+                    }
+                }
+            }
+        }
+        assert!(failures.is_empty(), "{}", failures.join("\n"));
+    }
+
+    #[test]
+    fn corrupt_current_grants_are_refused_on_both_backends() {
+        for backend in [Backend::File, Backend::Sqlite] {
+            for grant in [
+                json!({"operations":["example.org/wrong#get-secret.v1"]}),
+                json!({"protocol":"mcp","operations":["github.com/shrav-k/conduit/core#get-secret.v1"]}),
+                json!({"protocol":"mcp","operations":["github.com/shrav-k/conduit/core#run.v1"]}),
+                json!({"protocol":"mcp","operations":["#"]}),
+                json!({"protocol":"mcp","operations":["bad#read.v1"]}),
+                json!({"protocol":"mcp","operations":["example.org/p#read"]}),
+                json!({"protocol":"http","operationLimits":{"fetch":{"when":"false"}}}),
+                json!({"protocol":"http","operations":{}}),
+            ] {
+                for tombstone in [false, true] {
+                    let directory = tempfile::tempdir().unwrap();
+                    fs::set_permissions(directory.path(), fs::Permissions::from_mode(0o700))
+                        .unwrap();
+                    let open = || Store::open(directory.path(), backend, Marker::of(backend));
+                    let mut state = State::default();
+                    let mut path = grant.clone();
+                    path["id"] = json!("path");
+                    if tombstone {
+                        path["object"] = json!({"kind":"Conduit","id":"path","name":"old"});
+                        state.tombstones.insert("path".into(), path);
+                    } else {
+                        path["kind"] = json!("Conduit");
+                        state.objects.push(path);
+                    }
+                    open()
+                        .unwrap()
+                        .write_state(&state, &BTreeMap::new())
+                        .unwrap();
+                    let error = open().err().expect("malformed grant reopened");
+                    assert!(
+                        error.contains("CON-01"),
+                        "{grant} tombstone={tombstone}: {error}"
+                    );
+                }
+            }
+        }
+    }
+    #[test]
     fn an_old_store_is_refused_by_name() {
         for header in [
             json!({"version":1}),
             json!({"format":"foreign/1","epoch":1}),
             json!({"format":"conduit-store-file/1","epoch":1}),
-            json!({"format":"conduit-store-file/3","epoch":2}),
+            json!({"format":"conduit-store-file/2","epoch":1}),
+            json!({"format":"conduit-store-file/3","epoch":1}),
+            json!({"format":"conduit-store-file/4","epoch":2}),
         ] {
             let directory = tempfile::tempdir().unwrap();
             fs::set_permissions(directory.path(), fs::Permissions::from_mode(0o700)).unwrap();
@@ -1206,7 +1347,7 @@ mod backend_tests {
                 .err()
                 .unwrap();
             assert!(error.contains(&directory.path().display().to_string()));
-            assert!(error.contains("found") && error.contains("conduit-store-file/3"));
+            assert!(error.contains("found") && error.contains("conduit-store-file/4"));
             assert!(error.contains("Nothing was opened or changed") && error.contains("D-07"));
             assert!(error.contains("conduitd controller init"));
             assert_eq!(
@@ -1237,8 +1378,8 @@ mod backend_tests {
     fn a_damaged_current_store_is_not_reported_as_foreign() {
         for bytes in [
             b"invalid JSON".to_vec(),
-            br#"{"format":"conduit-store-file/3","epoch":1,"state":{},"output_times":[]}"#.to_vec(),
-            br#"{"format":"conduit-store-file/3","epoch":1,"output_times":{}}"#.to_vec(),
+            br#"{"format":"conduit-store-file/4","epoch":1,"state":{},"output_times":[]}"#.to_vec(),
+            br#"{"format":"conduit-store-file/4","epoch":1,"output_times":{}}"#.to_vec(),
         ] {
             let directory = tempfile::tempdir().unwrap();
             fs::set_permissions(directory.path(), fs::Permissions::from_mode(0o700)).unwrap();
@@ -1346,7 +1487,7 @@ mod backend_tests {
         let disk: Value =
             serde_json::from_slice(&fs::read(directory.path().join("state.json")).unwrap())
                 .unwrap();
-        assert_eq!(disk["format"], "conduit-store-file/3");
+        assert_eq!(disk["format"], "conduit-store-file/4");
         assert_eq!(disk["epoch"], 1);
         assert!(disk.get("version").is_none());
         drop(store);

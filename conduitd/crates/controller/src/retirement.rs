@@ -142,8 +142,11 @@ fn close_ends(
             .iter_mut()
             .find(|o| o["id"] == *access::id(&p["consumer"]))
         {
-            o["status"]["closedConduits"][p["id"].as_str().unwrap()] =
-                json!({"name":p["name"],"capability":p["capability"]});
+            o["status"]["closedConduits"][p["id"].as_str().unwrap()] = {
+                let mut lost = json!({"name":p["name"]});
+                crate::grants::describe(&p, &mut lost);
+                lost
+            };
         }
         event(
             t,
@@ -725,7 +728,7 @@ pub(crate) mod tests {
                 json!({"id":"p","kind":"Pool","name":"p"}),
                 json!({"id":"f","kind":"Fleet","name":"f"}),
                 json!({"id":"agent","kind":"Agent","name":"agent","owner":"f"}),
-                json!({"id":"path","kind":"Conduit","name":"path","consumer":"agent","target":"x","open":true}),
+                json!({"id":"path","kind":"Conduit","name":"path","consumer":"agent","target":"x","open":true,"protocol":"mcp","operations":[]}),
             ];
             let mut retirement = json!({"id":"retire","attempt":1,"object":"x",
                 "state":"in-progress","sender":"u","caller":"u","target":"p",

@@ -75,6 +75,7 @@
         "local_name": "use",
         "open": true,
         "state": "ready",
+        "protocol": "mcp",
         "operations": [
           "example.org/acme/files#test.v1"
         ]

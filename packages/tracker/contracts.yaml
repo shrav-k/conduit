@@ -635,7 +635,7 @@ kind: Conduit
 metadata:
   name: read
 spec:
-  capability: '#issue-reading.v1'
+  protocol: mcp
   operations:
   - '#read-issue.v1'
   - '#list-issues.v1'
@@ -662,7 +662,7 @@ spec:
         type: string
         format: date-time
       to: [/requirements/scope/arguments/deadline]
-  capability: '#issue-working.v1'
+  protocol: mcp
   operations:
   - '#read-issue.v1'
   - '#list-issues.v1'
@@ -677,7 +677,7 @@ kind: Conduit
 metadata:
   name: coordinate
 spec:
-  capability: '#issue-coordinating.v1'
+  protocol: mcp
   operations:
   - '#read-issue.v1'
   - '#list-issues.v1'
@@ -692,7 +692,7 @@ kind: Conduit
 metadata:
   name: answer
 spec:
-  capability: '#issue-answering.v1'
+  protocol: mcp
   operations:
   - '#read-issue.v1'
   - '#answer-issue.v1'

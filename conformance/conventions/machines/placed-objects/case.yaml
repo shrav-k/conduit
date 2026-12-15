@@ -356,7 +356,7 @@
             "inventory": {
               "targetOf": [
                 {
-                  "capability": "@core#machine-placement.v1",
+                  "protocol": "mcp",
                   "localName": "lab-host",
                   "provenance": {
                     "cause": "default"

@@ -44,7 +44,7 @@ impl Project {
         let mut suffix = pointer;
         if suffix.is_empty() {
             suffix = match rule {
-                "CON-021" => "/capability",
+                "CON-021" => "/operations",
                 "IFC-014" if translation.rule == "SCT-016" => "/as",
                 "FLEET-002" | "FLEET-003" | "POOL-001" | "POOL-004" => "/owner",
                 _ => "",

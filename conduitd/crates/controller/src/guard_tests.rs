@@ -516,7 +516,7 @@ fn control_project() -> packages::Project {
     let api = p.manifest.as_ref().unwrap()["apiVersion"].clone();
     p.documents.extend([
         json!({"apiVersion":api,"kind":"Capability","metadata":{"name":"tuning.v1"},"spec":{"operations":["#set-guard.v1"]}}),
-        json!({"apiVersion":api,"kind":"Conduit","metadata":{"name":"tuning"},"spec":{"capability":"#tuning.v1","operations":["#set-guard.v1"]}}),
+        json!({"apiVersion":api,"kind":"Conduit","metadata":{"name":"tuning"},"spec":{"protocol":"mcp","operations":["#set-guard.v1"]}}),
         json!({"apiVersion":api,"kind":"Conduit","metadata":{"name":"tune-login"},"from":"#tuning",
             "consumer":{"kind":"Interface","name":"root"},"target":{"kind":"Resource","name":"login"}}),
     ]);
@@ -3353,7 +3353,7 @@ fn guard_open_project() -> packages::Project {
     p.documents.extend([
         resource,
         json!({"apiVersion":api,"kind":"Operation","metadata":{"name":"read-guard.v1"},"spec":{"inputSchema":{"type":"object"}}}),
-        json!({"apiVersion":api,"kind":"Conduit","metadata":{"name":"other-login-operation"},"spec":{"capability":"#tuning.v1","operations":["#read-guard.v1"]}}),
+        json!({"apiVersion":api,"kind":"Conduit","metadata":{"name":"other-login-operation"},"spec":{"protocol":"mcp","operations":["#read-guard.v1"]}}),
         json!({"apiVersion":api,"kind":"Conduit","metadata":{"name":"agent-tune"},"from":"#tuning","consumer":{"kind":"Agent","name":"a"},"target":{"kind":"Resource","name":"login"}}),
         json!({"apiVersion":api,"kind":"Conduit","metadata":{"name":"resource-tune"},"from":"#tuning","consumer":{"kind":"Resource","name":"tuner"},"target":{"kind":"Resource","name":"login"}}),
         json!({"apiVersion":api,"kind":"Conduit","metadata":{"name":"agent-other"},"from":"#other-login-operation","consumer":{"kind":"Agent","name":"a"},"target":{"kind":"Resource","name":"login"}}),

@@ -1,0 +1,38 @@
+apiVersion: github.com/shrav-k/conduit/v0
+templates:
+  conduits:
+    read:
+      protocol: filesystem
+      inputs:
+        ops:
+          schema: {}
+          to: [/operations]
+    grant:
+      protocol: mcp
+      operations: [github.com/shrav-k/conduit/core#open.v1]
+      inputs:
+        later:
+          schema: {}
+          to: [/requirements/limit/arguments/targets/0/name]
+      requirements:
+        limit:
+          requirement: github.com/shrav-k/conduit/core#bound.v1
+          arguments:
+            targets:
+              - kind: Interface
+                name: root
+  interfaces:
+    observer-t:
+      type: github.com/shrav-k/conduit/core#interface.v1
+      inputs:
+        late:
+          schema: {}
+          to: [/conduits/read/arguments/ops/read/when]
+      conduits:
+        read:
+          from: read
+          target: {kind: Pool, name: core}
+          arguments:
+            ops:
+              read:
+                when: "true"

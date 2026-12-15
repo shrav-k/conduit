@@ -818,7 +818,7 @@ mod explanation_regressions {
             std::fs::write(temporary.join(fixture), recipe.to_string()).unwrap();
             let frame = json!({
                 "apiVersion":spec.names().api_version,"kind":"Conduit","metadata":{"name":"review"},
-                "spec":{"capability":format!("{}#access-control.v1", context.core_package),
+                "spec":{"protocol":"mcp",
                     "operations":[format!("{}#{operation}", context.core_package)]}
             });
             std::fs::write(temporary.join(format!("{doc}.json")), frame.to_string()).unwrap();
@@ -838,6 +838,10 @@ mod explanation_regressions {
             panic!("registration accepted a differing framed project")
         };
         assert!(error.contains("operations"), "{error}");
+    }
+
+    mod schema_graph {
+        include!("schema_graph_tests.rs");
     }
 
     fn started() -> (State, Context) {

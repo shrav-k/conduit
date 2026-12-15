@@ -118,7 +118,7 @@ impl Fixture {
         }
         let api = documents[0]["apiVersion"].clone();
         documents.as_array_mut().unwrap().extend([
-            json!({"apiVersion":api,"kind":"Conduit","metadata":{"name":"test-call"},"spec":{"capability":"#test-cap.v1","operations":["#ping.v1"]}}),
+            json!({"apiVersion":api,"kind":"Conduit","metadata":{"name":"test-call"},"spec":{"protocol":"mcp","operations":["#ping.v1"]}}),
             json!({"apiVersion":api,"kind":"Conduit","metadata":{"name":"runtime-test"},"from":"test-call","consumer":{"kind":"Interface","name":"root"},"target":{"kind":"Agent","name":"a"}}),
         ]);
         let mut manifest = boundary::value(&base.join("manifest.json")).unwrap();

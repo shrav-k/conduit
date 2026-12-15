@@ -42,7 +42,7 @@
       "name": "turns"
     },
     "spec": {
-      "capability": "#turns.v1",
+      "protocol": "mcp",
       "operations": [
         "#turn.v1",
         "#status.v1"
@@ -437,7 +437,7 @@
       "name": "zz-guard-control-template"
     },
     "spec": {
-      "capability": "#guard-controls.v1",
+      "protocol": "mcp",
       "operations": [
         "#set-guard.v1"
       ]

@@ -1,8 +1,0 @@
-{
-  "cases": [
-    {
-      "id": "sectioned-consumes-asking",
-      "reason": "SCT-008: the first build does not offer request-access.v1; V-37a implements request-access.v1 and clears this case"
-    }
-  ]
-}

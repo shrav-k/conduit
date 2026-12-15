@@ -115,14 +115,15 @@
   then: >-
     Each item makes standalone Conduit `N--L` with `consumer: {kind: F, name: N}`, where F is
     the definition's family, `target` equal to `to`, and `as: L`. An inline item states
-    `capability`, `operations` and optional `requirements`, which make Conduit template
+    the protocol and operation fields of CON-016, with optional `requirements` and
+    `elicitation`, which make Conduit template
     `N--L--t`; its object uses that template. A referenced item states `from` and optional
     `arguments` and uses the named template instead. `description`, where present, goes only
     to the Conduit object's `metadata`.
   observable: >-
     Every item requires `to`, written with its kind, as `target-reference.v1` permits; a bare
-    target name is rejected. The two forms cannot be mixed. Inline capability and operations
-    are selections under NAM-018 and NAM-022: qualified references, or `#name` for the
+    target name is rejected. The two forms cannot be mixed. Inline MCP operations are
+    selections under NAM-018 and NAM-022: qualified references, or `#name` for the
     project's own contracts, never aliases or bare names. Operations are never grouped or
     inferred; the operations list may be empty. A local template reference such as
     `from: read` remains legal. Tools use `L.<export>` (IFC-012). A Pool has no `consumes`.
@@ -133,7 +134,7 @@
   level: must
   when: >-
     A `consumes` item targets the Resource `management`, or targets the Resource `access` without an
-    explicitly written core `bound.v1` requirement, unless it is an inline item listing only
+    explicitly written core `bound.v1` requirement, unless it is an inline MCP list or map naming only
     `request-access.v1`, `withdraw-access-request.v1` or both (ACC-058).
   then: >-
     The sectioned document is rejected. Such a Conduit is written in the `conduits` section,
@@ -154,12 +155,12 @@
     Reject it on an Interface or Pool, even if null. On an Agent or Resource of kind F make
     standalone Conduit `N--operator` with consumer `{kind: Interface, name: root}`, target
     `{kind: F, name: N}` and `as` N. Its inline form states
-    `capability` and `operations` as selections under NAM-018 and NAM-022, and optional
-    `requirements`, and makes template `N--operator--t`. Its referenced form states `from`
+    the fields of CON-016 except `inputs`, and makes template `N--operator--t`. Its referenced
+    form states `from`
     and optional `arguments`.
     `description`, where present, goes only to the Conduit object's `metadata`.
   observable: >-
-    Inline selections are qualified references, or `#name` for the project's own contracts,
+    Inline MCP operations are qualified references or `#name` for local contracts (NAM-022),
     never aliases or bare names. The forms cannot be mixed. Root's tools are `N.<export>`.
     Locate a forbidden `operator` under SUB-005 and an `as` clash under IFC-014 at the authored
     `operator`. A forbidden key generates nothing. FLEET-005 supplies a Pool's default.
@@ -248,12 +249,12 @@
     A sectioned document holds member N in `conduits`.
   then: >-
     It makes standalone Conduit N with the written `consumer` and `target`, both with kinds,
-    and optional `as`. An inline member states `capability` and `operations` as selections
-    under NAM-018 and NAM-022, and optional `requirements`, makes template `N--t`, and uses
+    and optional `as`. An inline member states the fields of CON-016 except `inputs`,
+    makes template `N--t`, and uses
     it as the object's `from`. A referenced member states `from` and optional `arguments`
     instead. `description` and `annotations` go only to the object's `metadata`.
   observable: >-
-    Inline selections are qualified references, or `#name` for the project's own contracts,
+    Inline MCP operations are qualified references or `#name` for local contracts (NAM-022),
     never aliases or bare names. The two forms cannot be mixed, and inline operations may be
     an empty list. Without `as` its local name is N (IFC-012). Every Conduit that the canonical
     form accepts may be written here, including one to `management` or one to `access` without

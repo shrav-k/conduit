@@ -1,0 +1,1 @@
+- Changed: Conduit templates select MCP and list their operations explicitly (D-25).

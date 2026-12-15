@@ -362,12 +362,9 @@ spec:
               allOf:
               - $ref: github.com/shrav-k/conduit/core#template-input.v1
               - $ref: '#/$defs/conduits-reaches'
-          capability:
-            $ref: github.com/shrav-k/conduit/core#selection.v1
-          operations:
-            type: array
-            items:
-              $ref: github.com/shrav-k/conduit/core#selection.v1
+          protocol: {enum: [mcp, filesystem, git, http]}
+          operations: {$ref: github.com/shrav-k/conduit/core#conduit-operations.v1}
+          elicitation: {const: agent}
           requirements:
             type: object
             propertyNames:
@@ -380,14 +377,15 @@ spec:
             type: object
             additionalProperties:
               type: string
-        required:
-        - capability
         additionalProperties: false
         anyOf:
         - required:
           - operations
         - required:
           - inputs
+        - required: [protocol]
+          properties:
+            protocol: {const: http}
   additionalProperties: false
   $defs:
     interfaces-reaches:
@@ -487,8 +485,6 @@ spec:
             - operator
         additionalProperties:
           $ref: github.com/shrav-k/conduit/core#consumes-item.v1
-      operator:
-        $ref: github.com/shrav-k/conduit/core#sectioned-operator.v1
     required:
     - type
     additionalProperties: false
@@ -516,8 +512,6 @@ spec:
             - operator
         additionalProperties:
           $ref: github.com/shrav-k/conduit/core#consumes-item.v1
-      operator:
-        $ref: github.com/shrav-k/conduit/core#sectioned-operator.v1
     required:
     - from
     additionalProperties: false
@@ -751,12 +745,9 @@ spec:
   oneOf:
   - type: object
     properties:
-      capability:
-        $ref: github.com/shrav-k/conduit/core#selection.v1
-      operations:
-        type: array
-        items:
-          $ref: github.com/shrav-k/conduit/core#selection.v1
+      protocol: {enum: [mcp, filesystem, git, http]}
+      operations: {$ref: github.com/shrav-k/conduit/core#conduit-operations.v1}
+      elicitation: {const: agent}
       requirements:
         type: object
         propertyNames:
@@ -776,10 +767,13 @@ spec:
       as:
         $ref: github.com/shrav-k/conduit/core#name.v1
     required:
-    - capability
-    - operations
     - consumer
     - target
+    anyOf:
+    - required: [operations]
+    - required: [protocol]
+      properties:
+        protocol: {const: http}
     additionalProperties: false
   - type: object
     properties:
@@ -815,12 +809,9 @@ spec:
   oneOf:
   - type: object
     properties:
-      capability:
-        $ref: github.com/shrav-k/conduit/core#selection.v1
-      operations:
-        type: array
-        items:
-          $ref: github.com/shrav-k/conduit/core#selection.v1
+      protocol: {enum: [mcp, filesystem, git, http]}
+      operations: {$ref: github.com/shrav-k/conduit/core#conduit-operations.v1}
+      elicitation: {const: agent}
       requirements:
         type: object
         propertyNames:
@@ -833,8 +824,11 @@ spec:
         type: string
     required:
     - to
-    - capability
-    - operations
+    anyOf:
+    - required: [operations]
+    - required: [protocol]
+      properties:
+        protocol: {const: http}
     additionalProperties: false
   - type: object
     properties:
@@ -860,12 +854,9 @@ spec:
   oneOf:
   - type: object
     properties:
-      capability:
-        $ref: github.com/shrav-k/conduit/core#selection.v1
-      operations:
-        type: array
-        items:
-          $ref: github.com/shrav-k/conduit/core#selection.v1
+      protocol: {enum: [mcp, filesystem, git, http]}
+      operations: {$ref: github.com/shrav-k/conduit/core#conduit-operations.v1}
+      elicitation: {const: agent}
       requirements:
         type: object
         propertyNames:
@@ -874,9 +865,11 @@ spec:
           $ref: github.com/shrav-k/conduit/core#applied-requirement.v1
       description:
         type: string
-    required:
-    - capability
-    - operations
+    anyOf:
+    - required: [operations]
+    - required: [protocol]
+      properties:
+        protocol: {const: http}
     additionalProperties: false
   - type: object
     properties:

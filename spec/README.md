@@ -127,7 +127,6 @@ block style remains equally legal under SCH-013. Package pins belong to the mani
    The JSON Schema of each document is in [schemas/](schemas/README.md), and the
    [example project](schemas/examples/valid/project/) shows each shape.
 2. Templates and objects: `promises/instantiation.yaml` and `promises/templates.yaml`.
-3. Ownership, placement and the Conduits: `promises/pools.yaml`, `promises/fleets.yaml`, `promises/placement.yaml` and
    `promises/conduits.yaml`.
 4. Who may reach what: `conventions/access.yaml`, whose ACC-033 lists the target that
    authorizes each management request; then
@@ -176,7 +175,6 @@ in the order of the Contents table, which is an order a reader of the Language l
    `promises/templates.yaml` and `promises/contracts.yaml`.
 3. Packages and submissions: `promises/naming.yaml`, `promises/packages.yaml`,
    `promises/manifest.yaml` and `promises/submissions.yaml`.
-4. The families and how they relate: `promises/pools.yaml`, `promises/fleets.yaml`, `promises/placement.yaml`,
    `promises/conduits.yaml` and `promises/first-start.yaml`.
 5. What the controller reaches behind contracts: `promises/providers.yaml`, then
    `promises/secrets.yaml`.
@@ -217,7 +215,6 @@ none.
 | [promises/submissions.yaml](promises/submissions.yaml) | Handing over several documents at once, the contracts of a submitted project and the address that names them, how a template is replaced, that every controller takes a directory, and documents, files, submissions or archives beyond a limit that the controller states | Draft |
 | [promises/pools.yaml](promises/pools.yaml) | Ownership and entries | Draft |
 | [promises/fleets.yaml](promises/fleets.yaml) | The Fleet family, fixed Agent ownership, names and root defaults | Draft |
-| [promises/placement.yaml](promises/placement.yaml) | Where an Agent or Resource runs: nodes, machines and placement by the provider; shared placement grants no access; shared-host requirements and agreeing placement selectors | Draft |
 | [promises/machines.yaml](promises/machines.yaml) | Machines: what a Machine is, how one is declared and admitted, the tree of hosts and guests, what a Machine's provider reports, what is placed on a Machine, what happens when a Machine cannot be reached or is declared lost, the lease and the epoch | Draft |
 | [promises/conduits.yaml](promises/conduits.yaml) | What a Conduit is, what its template holds, when it exists and when it is open | Draft |
 | [promises/protocols.yaml](promises/protocols.yaml) | Protocols: how each is enforced and what its operations permit; `when:` conditions and `rate:` limits; a folder's place and the end of a folder grant; whole-host `http`; a push's ref updates; what a server may ask of a person and what it may not ask at all; and the gate in front of each non-native `mcp` server Instance | Draft |
@@ -417,7 +414,7 @@ separate set is stored. A Pool's inspection shows its administrators (LIF-013).
 
 Tombstones accumulate until an actor lifts them through `access` (LIF-040, ACC-053).
 Recreating an object under a stable name needs a lift wherever a tombstone matches; replacing
-a declared Conduit also needs one when its local name or target and capability match
+a declared Conduit also needs one when its local name or target and protocol match
 (LIF-041). A bound on an individual target keeps that target's ID and covers no replacement;
 a bound that names its Pool in `pools` covers a replacement owned by that same Pool (ACC-029).
 Reconciliation through bounded `access`, a Pool or a Fleet has the additional limits of

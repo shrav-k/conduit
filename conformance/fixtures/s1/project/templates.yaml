@@ -40,7 +40,7 @@ kind: Conduit
 metadata:
   name: directory-read
 spec:
-  capability: example.org/s1/filesystem#directory.v1
+  protocol: mcp
   operations:
   - example.org/s1/filesystem#file.read.v1
   - example.org/s1/filesystem#directory.list.v1
@@ -50,7 +50,7 @@ kind: Conduit
 metadata:
   name: directory-read-write
 spec:
-  capability: example.org/s1/filesystem#directory.v1
+  protocol: mcp
   operations:
   - example.org/s1/filesystem#file.read.v1
   - example.org/s1/filesystem#directory.list.v1
@@ -61,7 +61,7 @@ kind: Conduit
 metadata:
   name: history-post-read
 spec:
-  capability: example.org/s1/filesystem#directory.v1
+  protocol: mcp
   operations:
   - example.org/s1/filesystem#file.read.v1
   - example.org/s1/filesystem#directory.list.v1
@@ -72,7 +72,7 @@ kind: Conduit
 metadata:
   name: workspace-admin
 spec:
-  capability: github.com/shrav-k/conduit/core#pool-management.v1
+  protocol: mcp
   operations:
   - github.com/shrav-k/conduit/core#register.v1
   - github.com/shrav-k/conduit/core#register-replacement.v1

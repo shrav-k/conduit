@@ -8,7 +8,7 @@ kind: Conduit
 metadata:
   name: directory-read
 spec:
-  capability: example.org/files#directory-access.v1
+  protocol: mcp
   operations:
     - example.org/files#directory.read.v1
   consumer: {kind: Agent, name: reviewer-1}

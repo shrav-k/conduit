@@ -296,7 +296,7 @@ fn value_replacement_declared_conduit() {
             json!({"apiVersion":api,"kind":"Requirement","metadata":{"name":"marker.v1"},
                 "spec":{"inputs":{"tag":{"schema":{"type":"string"}}}}}),
             json!({"apiVersion":api,"kind":"Conduit","metadata":{"name":"channel-t"},
-                "spec":{"capability":c.qualified("access-control.v1"),"operations":[],
+                "spec":{"protocol":"mcp","operations":[],
                     "inputs":{"tag":{"schema":{"type":"string"},"to":["/requirements/marker/arguments/tag"]}},
                     "requirements":{"marker":{"requirement":"#marker.v1"}}}}),
             json!({"apiVersion":api,"kind":"Interface","metadata":{"name":"console-t"},
@@ -326,7 +326,7 @@ fn value_replacement_declared_conduit() {
 
 #[test]
 fn value_replacement_equal_held_sources() {
-    let (mut state, c) = fixture(forward);
+    let (mut state, c) = fixture(|docs, _| forward(docs));
     remove_closed_conduit(&mut state, "worker", "channel");
     let first = replace(&state, &c, 3, "worker", "channel");
     let second = replace(&state, &c, 4, "worker", "channel");
@@ -341,8 +341,8 @@ fn value_replacement_equal_held_sources() {
 #[test]
 fn value_replacement_different_held_source() {
     fn scenario(alternative: bool) -> (State, Context) {
-        fixture(|docs, c| {
-            forward(docs, c);
+        fixture(|docs, _| {
+            forward(docs);
             let mut other = document(docs, "Resource", "acct").clone();
             other["metadata"]["name"] = json!("other-acct");
             docs.push(other);
@@ -479,7 +479,7 @@ fn value_registration_type_schema() {
     );
 }
 
-fn forward(docs: &mut Vec<Value>, c: &Context) {
+fn forward(docs: &mut Vec<Value>) {
     let api = document(docs, "Resource", "worker-t")["apiVersion"].clone();
     let template = document(docs, "Resource", "worker-t");
     template["spec"]["inputs"]["account"]["to"] =
@@ -491,7 +491,7 @@ fn forward(docs: &mut Vec<Value>, c: &Context) {
             json!({"apiVersion":api,"kind":"Requirement","metadata":{"name":"tagged.v1"},
                 "spec":{"inputs":{"tag":{"schema":{"type":"string"}}}}}),
             json!({"apiVersion":api,"kind":"Conduit","metadata":{"name":"forwarded-t"},
-                "spec":{"capability":c.qualified("access-control.v1"),"operations":[],
+                "spec":{"protocol":"mcp","operations":[],
                     "inputs":{"tag":{"schema":{"type":"string"},"to":["/requirements/tagged/arguments/tag"]}},
                     "requirements":{"tagged":{"requirement":"#tagged.v1"}}}}),
         ]);
@@ -499,7 +499,7 @@ fn forward(docs: &mut Vec<Value>, c: &Context) {
 
 #[test]
 fn value_replacement_forwarded_sources() {
-    let (mut state, c) = fixture(forward);
+    let (mut state, c) = fixture(|docs, _| forward(docs));
     let source = object(&state, "acct")["id"].clone();
     state
         .objects
@@ -789,7 +789,7 @@ fn missing_requirement_reports_the_contract_location() {
             "management.register.v1",
             json!({"documents":[
                 {"apiVersion":api,"kind":"Conduit","metadata":{"name":"channel-t"},"spec":{
-                    "capability":c.qualified("access-control.v1"),"operations":[],"requirements":requirements}}
+                    "protocol":"mcp","operations":[],"requirements":requirements}}
             ]}),
         )
     };

@@ -10,7 +10,7 @@
     "TPL-013",
     "IFC-012"
   ],
-  "title": "e05-control; preinstalled snapshots, no installation or registration claimed",
+  "title": "An MCP control tool narrows the operation input on its supplying Conduit",
   "profile": "first-build",
   "initial": {
     "recipe": "empty"
@@ -27,6 +27,7 @@
       "expect": {
         "reply": {
           "tool": {
+            "name": "use.test.v1",
             "inputSchema": {
               "required": [
                 "revision"

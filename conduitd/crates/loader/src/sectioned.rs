@@ -450,9 +450,28 @@ impl Expansion<'_> {
                         requirement.get("requirement").and_then(Node::as_str)
                             == Some(&format!("{}#bound.v1", self.core))
                     });
+            // SCT-008 is a syntactic exception for the nonempty asking set.
+            let asking = consumed.get("from").is_none()
+                && consumed.get("protocol").and_then(Node::as_str) == Some("mcp")
+                && consumed.get("operations").is_some_and(|ops| {
+                    let ask = |s: &str| {
+                        ["request-access.v1", "withdraw-access-request.v1"]
+                            .iter()
+                            .any(|name| s == format!("{}#{name}", self.core))
+                    };
+                    match &ops.value {
+                        crate::value::Value::Array(a) => {
+                            !a.is_empty() && a.iter().all(|v| v.as_str().is_some_and(ask))
+                        }
+                        crate::value::Value::Object(m) => {
+                            !m.is_empty() && m.iter().all(|(k, _)| ask(k))
+                        }
+                        _ => false,
+                    }
+                });
             if reserved
                 && (target_name == Some("management")
-                    || (target_name == Some("access") && !explicit_bound))
+                    || (target_name == Some("access") && !explicit_bound && !asking))
             {
                 self.faults.push(fault(
                     self.document,
@@ -568,7 +587,7 @@ impl Expansion<'_> {
                 "Conduit",
                 name,
                 item,
-                &["capability", "operations", "requirements"],
+                &["protocol", "operations", "requirements", "elicitation"],
             ),
         ));
         self.emit(origin, "Conduit", name, Some(item), std::mem::take(fields));

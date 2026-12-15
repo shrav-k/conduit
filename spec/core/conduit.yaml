@@ -142,6 +142,7 @@ exports:
   - template-spec.v1
   - pool-template-spec.v1
   - conduit-template-spec.v1
+  - conduit-operations.v1
   - template-input.v1
   - implementation-map.v1
   - template-controls.v1

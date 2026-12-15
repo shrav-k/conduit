@@ -182,7 +182,7 @@ fn release_fixtures(root: &Path, check: bool, generated: &mut BTreeMap<String, V
                 vec!["#file.read.v1", "#directory.list.v1", "#file.write.v1"],
             ),
         ] {
-            docs.push(json!({"apiVersion":manifest["apiVersion"],"kind":"Conduit","metadata":{"name":name},"spec":{"capability":"#directory.v1","operations":operations}}));
+            docs.push(json!({"apiVersion":manifest["apiVersion"],"kind":"Conduit","metadata":{"name":name},"spec":{"protocol":"mcp","operations":operations}}));
             manifest["exports"]
                 .as_array_mut()
                 .unwrap()
@@ -221,7 +221,7 @@ fn release_fixtures(root: &Path, check: bool, generated: &mut BTreeMap<String, V
         .into_iter()
         .filter(|d| d["kind"] != "Type"),
     );
-    docs.push(json!({"apiVersion":manifest["apiVersion"],"kind":"Conduit","metadata":{"name":"turn"},"spec":{"capability":"#conversation.v1","operations":["#turn.v1"]}}));
+    docs.push(json!({"apiVersion":manifest["apiVersion"],"kind":"Conduit","metadata":{"name":"turn"},"spec":{"protocol":"mcp","operations":["#turn.v1"]}}));
     manifest["exports"].as_array_mut().unwrap().extend([
         json!("conversation.v1"),
         json!("turn.v1"),

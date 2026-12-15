@@ -5,7 +5,7 @@ Qualified against a stand-in only; not yet run against a real Linear workspace.
 `example.org/conduit/linear` version `0.1.1` implements the vendor-neutral [tracker
 contracts](../tracker/README.md). [conduit.yaml](conduit.yaml) pins tracker at `0.2.0`
 by archive digest
-`sha256:41e00172df0eb68e30273d1c5cffe688b65cc78fa25f0f19b749b0afff0f60f4`.
+`sha256:a967c860cc7b381ed48b522621476a3d9549ba17353eef541bb6c33b6622d05e`.
 [contracts.yaml](contracts.yaml) exports Resource Type `team.v1`.
 One Pool owns the team Resource and its secret Resource once; tickets remain service
 data. No Resource or Pool is made per ticket, and no Agent holds the key. Nothing in

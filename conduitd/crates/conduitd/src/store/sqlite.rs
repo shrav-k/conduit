@@ -21,8 +21,9 @@ pub(super) fn exists(directory: &Path) -> bool {
     std::fs::symlink_metadata(directory.join(NAME)).is_ok()
 }
 
-// The controller document includes the founding store in version 3. SQLite's layout is unchanged.
-const DOCUMENT_VERSION: &str = "3";
+// Version 4 adds protocol grants to version 3's founding store Resource.
+// The SQLite layout and epoch are unchanged.
+const DOCUMENT_VERSION: &str = "4";
 
 fn pairs(marker: &Marker) -> sqlite::Marker {
     vec![

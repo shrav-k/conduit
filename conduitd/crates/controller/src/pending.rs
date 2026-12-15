@@ -913,7 +913,7 @@ mod tests {
         let resource = json!({"id":"x","name":"x","kind":"Resource","owner":"p"});
         let conduit = |id, consumer, target, open| {
             json!({"id":id,"name":id,"kind":"Conduit","consumer":consumer,"target":target,
-                "open":open,"state":"ready","operations":[context.qualified("inspect.v1")]})
+                "open":open,"state":"ready","protocol":"mcp","operations":[context.qualified("inspect.v1")]})
         };
         let initial = State {
             objects: vec![
@@ -1181,7 +1181,7 @@ mod tests {
                 json!({"id":"a2","kind":"Agent","owner":"f"}),
                 json!({"id":"management","kind":"Resource","from":context.qualified("management")}),
                 json!({"id":"scope","kind":"Conduit","consumer":"v","target":"f",
-                    "open":true,"state":"ready","operations":[context.qualified("inspect.v1")]}),
+                    "open":true,"state":"ready","protocol":"mcp","operations":[context.qualified("inspect.v1")]}),
             ],
             records: vec![json!({"type":"invocation-ended","data":{"invocation":"c1"}})],
             ..State::default()
@@ -1289,7 +1289,7 @@ mod tests {
                 json!({"id":"a2","kind":"Agent","owner":"f"}),
                 json!({"id":"management","kind":"Resource","from":context.qualified("management")}),
                 json!({"id":"scope","kind":"Conduit","consumer":"v","target":"f",
-                    "open":true,"state":"ready","operations":[context.qualified("inspect.v1")]}),
+                    "open":true,"state":"ready","protocol":"mcp","operations":[context.qualified("inspect.v1")]}),
             ],
             records: vec![json!({"type":"invocation-ended","data":{"invocation":"c1"}})],
             ..State::default()
@@ -1690,7 +1690,7 @@ mod tests {
         let resource = json!({"id":"x","name":"x","kind":"Resource","owner":"p"});
         let conduit = |id, consumer, target, open, op: &str| {
             json!({"id":id,"name":id,"kind":"Conduit","consumer":consumer,"target":target,
-                "open":open,"state":"ready","operations":[op]})
+                "open":open,"state":"ready","protocol":"mcp","operations":[op]})
         };
         let failed_setup = |id, object| {
             json!({"id":id,"operation":operation,"object":object,"state":"failed",
@@ -1817,7 +1817,7 @@ mod tests {
                 json!({"id":"p","name":"p","kind":"Pool"}),
                 json!({"id":"management","kind":"Resource","from":context.qualified("management")}),
                 json!({"id":"c1","name":"c1","kind":"Conduit","consumer":"v","target":"f",
-                    "open":true,"state":"ready","operations":[context.qualified("inspect.v1")]}),
+                    "open":true,"state":"ready","protocol":"mcp","operations":[context.qualified("inspect.v1")]}),
             ],
             invocations: vec![
                 json!({"id":"s1","operation":operation,"object":"a1","state":"failed",

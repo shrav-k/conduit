@@ -21,6 +21,12 @@ use tokio::{
     net::TcpSocket,
 };
 
+pub fn pin(pem: &str) -> String {
+    use sha2::{Digest, Sha256};
+    let der = CertificateDer::from_pem_slice(pem.as_bytes()).unwrap();
+    format!("{:x}\n", Sha256::digest(der.as_ref()))
+}
+
 pub struct TestAuthority {
     pub root: String,
     pub key: rcgen::KeyPair,
@@ -36,9 +42,15 @@ impl TestAuthority {
         Self { root, key, params }
     }
     pub fn issue(&self, uri: &str) -> (String, String) {
+        self.issue_for(&[uri])
+    }
+    pub fn issue_for(&self, uris: &[&str]) -> (String, String) {
         let key = rcgen::KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256).unwrap();
         let mut params = rcgen::CertificateParams::default();
-        params.subject_alt_names = vec![rcgen::SanType::URI(uri.try_into().unwrap())];
+        params.subject_alt_names = uris
+            .iter()
+            .map(|uri| rcgen::SanType::URI((*uri).try_into().unwrap()))
+            .collect();
         params.is_ca = rcgen::IsCa::ExplicitNoCa;
         params.key_usages = vec![rcgen::KeyUsagePurpose::DigitalSignature];
         params.extended_key_usages = vec![
@@ -221,14 +233,7 @@ impl Gate {
                                 .auth
                                 .as_ref()
                                 .is_none_or(|(controller, object, jwks)| {
-                                    headers.get("authorization").is_some_and(|v| {
-                                        verify_token(
-                                            v.strip_prefix("Bearer ").unwrap_or(""),
-                                            controller,
-                                            object,
-                                            jwks,
-                                        )
-                                    })
+                                    admits(&headers, controller, object, jwks)
                                 });
                         // The gate checks the headers of deeply nested test requests too.
                         let mut decoder = serde_json::Deserializer::from_slice(&body);
@@ -413,6 +418,18 @@ fn valid_mcp_headers(headers: &BTreeMap<String, String>, body: &Value) -> bool {
     }
     body["params"]["name"].as_str() == Some(name)
 }
+pub fn admits(
+    headers: &BTreeMap<String, String>,
+    controller: &str,
+    object: &str,
+    jwks: &Value,
+) -> bool {
+    headers
+        .get("authorization")
+        .and_then(|v| v.strip_prefix("Bearer "))
+        .is_some_and(|token| verify_token(token, controller, object, jwks))
+}
+
 pub fn verify_token(token: &str, controller: &str, object: &str, jwks: &Value) -> bool {
     let mut parts = token.split('.');
     let (Some(h), Some(p), Some(s), None) =
@@ -422,16 +439,21 @@ pub fn verify_token(token: &str, controller: &str, object: &str, jwks: &Value) -
     };
     let checked = || -> Option<()> {
         let header: Value = serde_json::from_slice(&B64.decode(h).ok()?).ok()?;
-        if header["alg"] != "ES256" {
+        if header["alg"] != "ES256" || header.get("crit").is_some() {
             return None;
         }
         let claims: Value = serde_json::from_slice(&B64.decode(p).ok()?).ok()?;
-        if claims["sub"] != controller
+        if claims["exp"].as_i64()? <= chrono::Utc::now().timestamp()
+            || claims["sub"] != controller
             || !(claims["aud"] == object || claims["aud"] == json!([object]))
         {
             return None;
         }
-        let key = &jwks["keys"][0];
+        let kid = header["kid"].as_str()?;
+        let key = jwks["keys"]
+            .as_array()?
+            .iter()
+            .find(|key| key["kid"] == kid)?;
         let mut point = vec![4];
         point.extend(B64.decode(key["x"].as_str()?).ok()?);
         point.extend(B64.decode(key["y"].as_str()?).ok()?);

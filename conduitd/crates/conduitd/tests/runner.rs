@@ -1571,12 +1571,13 @@ fn a_killed_run_leaves_nothing_after_the_next_open() {
     fs::create_dir_all(old_program.join("bin")).unwrap();
     fs::write(old_program.join("bin/worker"), b"old program").unwrap();
     fs::create_dir_all(store.join("programs/kept")).unwrap();
-    fs::create_dir_all(
-        store
-            .join("http-bridges")
-            .join(uuid::Uuid::new_v4().to_string()),
-    )
-    .unwrap();
+    let old_bridge = store
+        .join("http-bridges")
+        .join(uuid::Uuid::new_v4().to_string());
+    fs::create_dir_all(&old_bridge).unwrap();
+    for name in ["pin", "peer-proved"] {
+        fs::write(old_bridge.join(name), format!("{}\n", "0".repeat(64))).unwrap();
+    }
     let outside = parent.path().join("outside");
     fs::create_dir(&outside).unwrap();
     fs::write(outside.join("kept"), b"outside").unwrap();

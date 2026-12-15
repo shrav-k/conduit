@@ -1,9 +1,0 @@
-{
-  "promises": [
-    {
-      "id": "IFC-060",
-      "kind": "unbuilt",
-      "reason": "Rewritten by V-08a for the certificate issued for each start of an Instance, which the build does not issue or pin per Instance yet, though code cites the old rule as a `ruleId`; V-16g builds the per-Instance certificate and its pin."
-    }
-  ]
-}

@@ -317,7 +317,7 @@ day for V-38, then scale and round up. Team accounts may shorten that time.
   order's pull request and checked at the reads. A real behavior difference, scope outside the
   order, or direction still stops the builder ("Builders fix mechanical gaps", owner, 2026-12-13).
 
-**State (12-14, through #705).** V-01 merged (#670, `a6bd8f79`); V-28 merged (#672,
+**State (12-14, through #707).** V-01 merged (#670, `a6bd8f79`); V-28 merged (#672,
 `76de9ef7`); V-02 merged (#673, `1de6b9ba`); V-11s-a merged (#671, `42f4c371`); V-11 merged
 (#676, `fdfa9bb4`); V-03a merged (#677, `844714f7`); V-04 merged (#675, `ec4ce76f`);
 V-03t merged (#678, `26ac7344`); V-05 merged (#679, `4a18131c`); V-12 merged (#680, `1696f1b6`);
@@ -332,7 +332,8 @@ V-27 merged (#702).
 V-08b cut A merged (#703).
 Plan sync 6 (items 253 to 282) merged (#704).
 V-08p cut C merged (#705).
-V-14 cut A, V-08t, V-13s, V-16g, V-26 cut K and V-21 are in progress.
+V-16g merged (#707).
+V-14 cut A, V-08t, V-13s, V-26 cut K and V-21 are in progress.
 V-21 passed S7 in Docker window 5 and is landing.
 
 ### Before the switch
@@ -403,7 +404,7 @@ inspection per restriction. Only the remaining multi-sender proof goes on to V-1
 | V-16v | V-16a cut V. Authorized Instance inventory and evidence for actual isolation and restrictions, including mounts, socket holders, hidden members and unknowns. V-24 supplies real Docker evidence (items 151, 248 and 252) | Codex | XL (about 1.5) [estimate] | V-16a, V-13b. Can run alongside V-17a | not started |
 | V-16t | V-16a cut T. Broader retirement, cleanup and reconciliation, including name reuse and races between removal and a successor starting. Required before the switch (item 248, owner, 2026-12-14) | Codex | XL (about 1.5) [estimate] | V-16a | not started |
 | V-16b | The machine role, built in: the runner keyed by Instance; lease and epoch fields, an Instance ending as `lease-ended` when its lease lapses; the server gate as the kit has it | Codex | XL (about 3.0, items 198 and 207) [estimate] | V-02, V-11, V-08a | merged (#695) |
-| V-16g | The server gate over TLS. Pin the bridge to each Instance's certificate and reject reuse. Under Q26 [default], V-26 and V-16a remove the controller address from provider launches (items 198 and 212) | Codex | M to L (about 1) [estimate] | V-02, V-11, V-08a | in progress |
+| V-16g | The server gate over TLS. Pin the bridge to each Instance's certificate and reject reuse. Under Q26 [default], V-26 and V-16a remove the controller address from provider launches (items 198 and 212) | Codex | M to L (about 1) [estimate] | V-02, V-11, V-08a | merged (#707) |
 | V-17a | Secrets, cut A. Check the repository Resource's own secret-read grant, authorize and record the read from `secrets-file` before start and keep the result private. Fail closed on incomplete delivery (items 72, 245 and 252) | Codex | L to XL (about 2) [estimate] | V-14m, V-16a, V-16b, V-26 and V-26s (file secrets) | not started |
 | V-17e | V-17a cut E. The trusted git gateway applies the credential only at the final send for that Instance, destination and operation. Prove revocation of the git grant, lapse, rotation, erasure and proxy death (items 216, 245 and 252) | Codex | L to XL (about 1.5) [estimate] | V-17a and the agreed V-23g receiver contract. Merge after V-23 cut P | not started |
 | V-17b | Logins, cut G. One real `login` link through a same-Machine filesystem Conduit. Share one login Resource and volume per model account and Machine. Prove that closing one Agent's grant leaves the other working (items 17, 216 and 252) | Codex | XL (about 3 with a rebase) [estimate] | V-14, V-07, V-12r. Schedule after V-20b [default] | not started |

@@ -46,11 +46,38 @@ pub(crate) struct Authority {
     key: SigningKey,
 }
 
+// IFC-060. Keep the canonical private file representation, including the LF.
+// Never serialize a pin into provider input, diagnostics or a record.
+#[derive(Clone, PartialEq, Eq)]
+pub(crate) struct Pin(String);
+
+impl Pin {
+    pub fn of(der: &[u8]) -> Self {
+        use sha2::{Digest, Sha256};
+        Self(format!("{:x}\n", Sha256::digest(der)))
+    }
+    pub fn parse(line: &str) -> Option<Self> {
+        let hex = line.strip_suffix('\n')?;
+        (hex.len() == 64 && hex.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')))
+            .then(|| Self(line.into()))
+    }
+    pub fn line(&self) -> &str {
+        &self.0
+    }
+}
+
+impl std::fmt::Debug for Pin {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("[private]")
+    }
+}
+
 /// Kept only at the executor boundary. Deliberately has no Debug/Serialize implementation.
 pub struct RunIdentity {
     pub environment: BTreeMap<String, String>,
     pub directory: PathBuf,
     pub files: BTreeMap<String, String>,
+    pub(crate) pin: Option<Pin>,
     ownership: RunDirectory,
 }
 
@@ -239,6 +266,7 @@ impl Authority {
             materialized.insert(name.into(), content);
         }
         Ok(RunIdentity {
+            pin: None,
             ownership,
             files: materialized,
             environment: BTreeMap::from([
@@ -254,7 +282,7 @@ impl Authority {
             directory,
         })
     }
-    fn certificate(&self, subject: &str) -> Result<(String, String)> {
+    fn certificate(&self, subject: &str) -> Result<(rcgen::Certificate, String)> {
         use chrono::Datelike;
         let key = rcgen::KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256)
             .map_err(|_| "certificate key generation failed")?;
@@ -279,7 +307,7 @@ impl Authority {
         let certificate = params
             .signed_by(&key, &issuer)
             .map_err(|_| "certificate signing failed")?;
-        Ok((certificate.pem(), key.serialize_pem()))
+        Ok((certificate, key.serialize_pem()))
     }
     pub(crate) fn add_run_certificate(
         &self,
@@ -306,7 +334,8 @@ impl Authority {
             }
         }
         let (cert, key) = self.certificate(&self.object_id(object))?;
-        identity.files.insert(names[0].clone(), cert);
+        identity.pin = Some(Pin::of(cert.der()));
+        identity.files.insert(names[0].clone(), cert.pem());
         identity.files.insert(names[1].clone(), key);
         Ok(())
     }
@@ -318,7 +347,7 @@ impl Authority {
             ("root.pem".into(), self.data.certificate.clone()),
             ("peer-id".into(), subject.clone()),
             ("bearer".into(), self.signed_token(&controller, &subject)?),
-            ("client.pem".into(), cert),
+            ("client.pem".into(), cert.pem()),
             ("client.key".into(), key),
         ]))
     }
@@ -472,6 +501,14 @@ mod certificate_tests {
         assert!(names.iter().all(|n| !identity.directory.join(n).exists()));
         let cert_der =
             CertificateDer::from_pem_slice(identity.files[&names[0]].as_bytes()).unwrap();
+        assert!(identity.pin == Some(Pin::of(&cert_der)));
+        let next = shell.materialize_provider_identity(&desc).unwrap().unwrap();
+        assert!(identity.pin != next.pin);
+        assert!(
+            names
+                .iter()
+                .all(|name| identity.files[name] != next.files[name])
+        );
         let (_, cert) = x509_parser::parse_x509_certificate(cert_der.as_ref()).unwrap();
         assert!(!cert.is_ca());
         let san = cert.subject_alternative_name().unwrap().unwrap();

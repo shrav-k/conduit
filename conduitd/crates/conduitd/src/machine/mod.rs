@@ -111,6 +111,9 @@ pub(crate) struct Instance {
     pub object: String,
     machine: String,
     pub started: Duration,
+    // IFC-060. Both the provider ownership record and its replaceable
+    // bridge carry this Instance. A native Instance never has a gate.
+    pub pin: Option<crate::identity::Pin>,
     pub isolation: String,
 }
 
@@ -122,6 +125,7 @@ impl Instance {
             object: object.into(),
             machine: machine.into(),
             started,
+            pin: None,
             isolation: isolation.into(),
         }
     }
@@ -206,14 +210,8 @@ impl Instances {
             ));
         }
         let start = Arc::new(Start {
-            candidate: self
-                .providers
-                .get(object)
-                .filter(|_| self.get(object).is_none())
-                .map_or_else(
-                    || Instance::new(object, &self.machine, &self.host_isolation),
-                    |p| p.instance.clone(),
-                ),
+            // Only a proved incumbent can carry its ID through bridge repair.
+            candidate: Instance::new(object, &self.machine, &self.host_isolation),
             generation,
             prior: self.get(object).cloned(),
             initializing: Default::default(),
@@ -230,15 +228,22 @@ impl Instances {
             .is_some_and(|slot| slot.ptr_eq(&Arc::downgrade(start)))
     }
 
+    pub fn current_start(&self, start: &Arc<Start>) -> bool {
+        self.reserved(start)
+            && start.stop.get().is_none_or(|(id, target)| {
+                self.get(target)
+                    .is_some_and(|r| r.instance.id == *id && r.live())
+            })
+            && match (self.get(&start.candidate.object), &start.prior) {
+                (None, None) => true,
+                (Some(now), Some(prior)) => Arc::ptr_eq(now, prior),
+                _ => false,
+            }
+    }
+
     pub fn publish(&mut self, start: &Arc<Start>, run: Arc<Run>) -> bool {
         let object = &start.candidate.object;
-        if start
-            .stop
-            .get()
-            .is_some_and(|(id, _)| !self.live.contains_key(id))
-            || !self.reserved(start)
-            || self.current.get(object).copied() != start.prior.as_ref().map(|r| r.instance.id)
-        {
+        if !self.current_start(start) {
             return false;
         }
         if let Some(previous) = self.insert(object.clone(), run) {
@@ -284,6 +289,7 @@ impl Instances {
 
     pub fn drain(&mut self) -> BTreeMap<String, Arc<Run>> {
         self.pending.clear();
+        self.providers.clear();
         std::mem::take(&mut self.current)
             .into_iter()
             .map(|(object, id)| (object, self.live.remove(&id).unwrap()))

@@ -44,6 +44,12 @@ type ProviderDispatch = (Value, std::sync::mpsc::Receiver<()>);
 
 const DEADLINE_CANCEL_TIMEOUT: Duration = Duration::from_secs(5);
 
+enum SpawnMode {
+    Standard,
+    Private,
+    Probe,
+}
+
 /// The lifetime pipe is held by the controller only. The guard kills its whole process group
 /// on EOF, including when the controller is killed without running destructors.
 pub(crate) struct ProcessGroup {
@@ -1047,9 +1053,10 @@ impl Inner {
         cwd: &Path,
         env: &BTreeMap<String, String>,
         reservation: (&str, Option<&Arc<Start>>),
-        private: bool,
+        mode: SpawnMode,
     ) -> Result<(Child, Arc<ProcessGroup>, bool)> {
         let (setup, start) = reservation;
+        let private = matches!(mode, SpawnMode::Private);
         let shell = self.shell.upgrade().ok_or("shell stopped")?;
         let cancelled = self.cancelled_setups.lock().unwrap();
         if self.stopping.load(Ordering::SeqCst) || cancelled.contains(setup) {
@@ -1134,7 +1141,10 @@ impl Inner {
             !groups.is_empty()
         });
         pending.entry(setup.into()).or_default().push(group.clone());
-        if let Some(start) = start {
+        // A probe is cancellable, but only the following bridge can initialize.
+        if let Some(start) = start
+            && !matches!(mode, SpawnMode::Probe)
+        {
             let _ = start.initializing.set(group.clone());
         }
         drop(pending);
@@ -1207,7 +1217,11 @@ impl Inner {
         created?;
         let item = inputs["item"].clone();
         let bound_args = package_arguments(&item, inputs)?;
-        let private = inputs.get("secrets").is_some();
+        let mode = if inputs.get("secrets").is_some() {
+            SpawnMode::Private
+        } else {
+            SpawnMode::Standard
+        };
         let observe = intent["observeProviderExit"] == true;
         drop(intent);
         if let Some(package) = item.get("package") {
@@ -1219,7 +1233,7 @@ impl Inner {
         let (program, mut args) = self.command(&item, &subject, &state)?;
         args.extend(bound_args);
         let (mut child, group, private_launch_failed) =
-            self.spawn(&program, &args, &work, &env, (&setup, Some(start)), private)?;
+            self.spawn(&program, &args, &work, &env, (&setup, Some(start)), mode)?;
         entries.spawned.store(true, Ordering::SeqCst);
         if private_launch_failed {
             group.stop();
@@ -2326,8 +2340,26 @@ mod provider {
     //! Provider operations share discovery, metadata, timeout and result interpretation.
     use super::*;
 
+    use crate::identity::Pin;
+
+    const PROOF_FAILURE: &str = "certificate did not prove the Instance (IFC-060, IFC-017)";
+    const UNREACHABLE: &str =
+        "the gate at the reported address could not be reached over TLS (IFC-017)";
+    const NO_URL: &str = "running provider run has no URL to prove the Instance (IFC-060)";
+    const NO_BINDING: &str = "no gate certificate is bound to the running Instance (IFC-060)";
+
+    // Only fixed diagnostics may cross from bridge setup to the provider log.
+    type BridgeResult = std::result::Result<BridgeStart, &'static str>;
+
     // Initialization can be cancelled by runtime shutdown as well as return normally.
     struct BridgeDirectory(PathBuf);
+    impl BridgeDirectory {
+        fn proof(&self) -> Option<Pin> {
+            let bytes =
+                crate::store::private_read(&self.0.join(crate::http_bridge::PROOF_MARKER)).ok()?;
+            Pin::parse(std::str::from_utf8(&bytes).ok()?)
+        }
+    }
     impl Drop for BridgeDirectory {
         fn drop(&mut self) {
             let _ = fs::remove_dir_all(&self.0);
@@ -2335,10 +2367,67 @@ mod provider {
     }
 
     struct BridgeProcess {
+        url: String,
         directory: BridgeDirectory,
         child: Child,
         group: Arc<ProcessGroup>,
         timeout: std::time::Duration,
+    }
+
+    impl BridgeProcess {
+        async fn proof(&mut self, probe: bool) -> Option<Pin> {
+            let ready = tokio::time::timeout(self.timeout, async {
+                if probe {
+                    bridge_exit_status(&self.group).await == Some(0)
+                } else if let Some(stdout) = &mut self.child.stdout {
+                    matches!(stdout.read_u8().await, Ok(b'\n'))
+                } else {
+                    false
+                }
+            })
+            .await
+            .ok()?;
+            if ready { self.directory.proof() } else { None }
+        }
+    }
+
+    impl Instances {
+        // A child waiting for initialize cannot send HTTP. Check its selection
+        // and invalidate a replaced route in one critical section.
+        fn select_gate(
+            &mut self,
+            start: &Arc<Start>,
+            known: &Instance,
+            candidate: Option<&Pin>,
+            selected: Pin,
+            url: &str,
+        ) -> Option<(Instance, bool)> {
+            if !self.current_start(start) {
+                return None;
+            }
+            let owned = self.providers.get_mut(&start.candidate.object)?;
+            if owned.provider != start.stop.get()?.0
+                || owned.instance.id != known.id
+                || owned.instance.pin != known.pin
+            {
+                return None;
+            }
+            if candidate == Some(&selected) {
+                owned.instance = start.candidate.clone();
+                owned.instance.pin = Some(selected);
+            } else if known.pin.as_ref() != Some(&selected) {
+                return None;
+            }
+            owned.url = Some(url.into());
+            let reuse = start
+                .prior
+                .as_ref()
+                .is_some_and(|run| run.serves(&owned.instance, url));
+            if !reuse && let Some(old) = &start.prior {
+                old.group.stop();
+            }
+            Some((owned.instance.clone(), reuse))
+        }
     }
 
     #[derive(Debug, PartialEq)]
@@ -2371,13 +2460,26 @@ mod provider {
 
     async fn bridge_exit_status(group: &ProcessGroup) -> Option<i32> {
         use tokio::io::AsyncReadExt;
+        // A proof-only bridge reports readiness through this same one-shot pipe.
+        if let Some(code) = group.reported.get() {
+            return Some(*code);
+        }
         let socket = group.lifetime.lock().unwrap().as_ref()?.try_clone().ok()?;
         socket.set_nonblocking(true).ok()?;
-        tokio::net::UnixStream::from_std(socket)
+        let code = tokio::net::UnixStream::from_std(socket)
             .ok()?
             .read_i32()
             .await
-            .ok()
+            .ok()?;
+        let _ = group.reported.set(code);
+        Some(code)
+    }
+
+    async fn bridge_refused(group: &ProcessGroup) -> bool {
+        matches!(
+            tokio::time::timeout(Duration::from_secs(1), bridge_exit_status(group)).await,
+            Ok(Some(crate::http_bridge::PROOF_REFUSED))
+        )
     }
     fn capability_performed_nothing(data: &Value) -> bool {
         let Some(caps) = data["requiredCapabilities"].as_object() else {
@@ -2439,7 +2541,14 @@ mod provider {
         }
     }
     impl Run {
-        fn live(&self) -> bool {
+        fn serves(&self, instance: &Instance, url: &str) -> bool {
+            self.instance.id == instance.id
+                && self.instance.pin == instance.pin
+                && self.url.as_deref() == Some(url)
+                && self.live()
+        }
+
+        pub(crate) fn live(&self) -> bool {
             !self.service.is_closed()
                 && !self.service.peer().is_transport_closed()
                 && !self.group.stopped.load(Ordering::SeqCst)
@@ -2713,14 +2822,24 @@ mod provider {
                     json!({"kind":"run","outcome":"unknown"}),
                 ));
             }
-            let (start, provider) = {
+            let (start, provider, label) = {
                 let mut runs = self.runs.lock().unwrap();
                 let Ok(start) = runs.reserve(subject, generation) else {
                     return Ok(Execution::SetupReport(
                         json!({"kind":"provider-call-unavailable","operation":operation}),
                     ));
                 };
-                (start, runs.get(string(intent, "provider")?).cloned())
+                // After bridge loss, inspection and stop still refer to the
+                // provider's Instance, never the repair reservation's candidate.
+                let label = if is_run || start.prior.is_some() {
+                    start.label()
+                } else {
+                    runs.providers.get(subject).map_or_else(
+                        || format!("object {subject}"),
+                        |owned| owned.instance.label(),
+                    )
+                };
+                (start, runs.get(string(intent, "provider")?).cloned(), label)
             };
             if let Some(runtime) = &provider {
                 let _ = start
@@ -2728,6 +2847,10 @@ mod provider {
                     .set((runtime.instance.id, runtime.instance.object.clone()));
             }
             let mut inputs = intent["inputs"].clone();
+            let candidate = identity.and_then(|issued| issued.pin.clone());
+            if is_run && identity.is_some() && candidate.is_none() {
+                return Err("Provider start has no issued gate certificate (IFC-060).".into());
+            }
             let missing_identity = is_run && identity.is_none();
             if let Some(identity) = identity {
                 inputs["identity"] =
@@ -2750,7 +2873,6 @@ mod provider {
             let this = self.clone();
             let intent = intent.clone();
             self.handle.spawn(async move {
-                let label = start.label();
                 let operation = intent["operation"].as_str().unwrap();
                 let subject = intent["subject"].as_str().unwrap();
                 let setup = intent["invocation"].as_str().unwrap();
@@ -2803,15 +2925,22 @@ mod provider {
                     match reply {
                         ProviderReply::Succeeded(outputs) => {
                             let url = outputs["url"].as_str().unwrap_or("");
-                            this.inspect_bridge(&start, setup, Some(url), operation)
-                                .await
-                                .unavailable(operation)
-                                .unwrap_or_else(|| {
-                                    json!({
-                                        "kind":"run", "operation":operation,
-                                        "outcome":"succeeded", "url":url
-                                    })
+                            this.inspect_bridge(
+                                &start,
+                                setup,
+                                Some(url),
+                                operation,
+                                candidate,
+                                &label,
+                            )
+                            .await
+                            .unavailable(operation)
+                            .unwrap_or_else(|| {
+                                json!({
+                                    "kind":"run", "operation":operation,
+                                    "outcome":"succeeded", "url":url
                                 })
+                            })
                         }
                         ProviderReply::Failed | ProviderReply::Nothing => {
                             json!({"kind":"run","operation":operation,"outcome":"failed"})
@@ -2831,7 +2960,14 @@ mod provider {
                         state = outputs["state"].as_str().unwrap_or("unknown");
                         if state == "running" {
                             bridge = this
-                                .inspect_bridge(&start, setup, outputs["url"].as_str(), operation)
+                                .inspect_bridge(
+                                    &start,
+                                    setup,
+                                    outputs["url"].as_str(),
+                                    operation,
+                                    None,
+                                    &label,
+                                )
                                 .await;
                         }
                     }
@@ -2880,111 +3016,140 @@ mod provider {
             });
             Ok(Execution::Deferred)
         }
+        fn bridge_diagnostic(
+            &self,
+            start: &Arc<Start>,
+            setup: &str,
+            label: &str,
+            operation: &str,
+            message: &'static str,
+        ) {
+            let cancelled = self.cancelled_setups.lock().unwrap();
+            if !cancelled.contains(setup)
+                && !self.stopping.load(Ordering::SeqCst)
+                && self.check(false) == Some(start.generation)
+                && self.runs.lock().unwrap().current_start(start)
+            {
+                self.provider_diagnostic(label, operation, message);
+            }
+        }
+
         async fn inspect_bridge(
             self: &Arc<Self>,
             start: &Arc<Start>,
             setup: &str,
             reported_url: Option<&str>,
             operation: &str,
+            candidate: Option<Pin>,
+            label: &str,
         ) -> BridgeStart {
-            // The provider has already confirmed a live Instance. Proof only
-            // enables the bridge; a failed proof cannot erase that ownership.
-            let old = start.prior.clone();
-            let cached = {
+            let result = self
+                .connect_bridge(start, setup, reported_url, operation, candidate)
+                .await
+                .unwrap_or_else(|message| {
+                    self.bridge_diagnostic(start, setup, label, operation, message);
+                    BridgeStart::Unproved
+                });
+            if result != BridgeStart::Reached {
+                // Revoke the route, keeping the provider's evidence for stop
+                // and the proved Instance for repair. Never detach a successor.
                 let mut runs = self.runs.lock().unwrap();
-                let Some((provider, target)) = start.stop.get() else {
-                    return BridgeStart::Unproved;
-                };
-                if !runs.reserved(start) {
-                    return BridgeStart::Unproved;
+                if runs.reserved(start)
+                    && let Some(old) = &start.prior
+                    && runs.owns(old)
+                {
+                    old.group.stop();
+                    runs.remove(&old.instance.object);
                 }
-                let owned = runs
-                    .providers
-                    .entry(start.candidate.object.clone())
-                    .or_insert_with(|| ProviderRun {
-                        instance: start.candidate.clone(),
-                        provider: *provider,
-                        target: target.clone(),
-                        url: reported_url.map(str::to_owned),
-                    });
-                if owned.provider != *provider {
-                    return BridgeStart::Unproved;
-                }
-                owned.url.clone()
-            };
-            let cached_url = cached.as_deref();
-            let Some(url) = reported_url.or(cached_url) else {
-                self.provider_diagnostic(
-                    &start.label(),
-                    operation,
-                    "running provider run has no URL to prove the object",
-                );
-                return BridgeStart::Unproved;
-            };
-            let reusable = old
-                .as_ref()
-                .filter(|run| cached_url == Some(url) && run.live());
-            let proof = if reusable.is_some() && reported_url.is_some() {
-                // A live stdio bridge can outlast the HTTPS listener. Prove the
-                // listener again without initializing another MCP session.
-                self.prove_bridge(start, setup, url, operation).await
-            } else {
-                BridgeStart::Reached
-            };
-            let outcome = if proof != BridgeStart::Reached || reusable.is_some_and(|run| run.live())
-            {
-                proof
-            } else {
-                self.start_bridge(start, setup, url, operation)
-                    .await
-                    .unwrap_or(BridgeStart::Unproved)
-            };
-            if outcome != BridgeStart::Reached
-                && let Some(old) = old
-            {
-                old.group.stop();
-                // Keep the Instance for a later repair. No request may use
-                // the stopped bridge, nor does its loss prove the run ended.
             }
-            outcome
+            result
         }
 
-        async fn prove_bridge(
-            &self,
+        async fn connect_bridge(
+            self: &Arc<Self>,
             start: &Arc<Start>,
             setup: &str,
-            url: &str,
+            reported_url: Option<&str>,
             operation: &str,
-        ) -> BridgeStart {
-            let Ok(BridgeProcess {
-                directory: _directory,
-                mut child,
-                group,
-                timeout,
-            }) = self.bridge_process(start, setup, url, &["--prove-only"])
-            else {
-                self.provider_diagnostic(
-                    &start.label(),
-                    operation,
-                    "TLS proof process could not be started",
-                );
-                return BridgeStart::Unproved;
+            candidate: Option<Pin>,
+        ) -> BridgeResult {
+            let object = &start.candidate.object;
+            let (provider, target) = start.stop.get().ok_or(NO_BINDING)?;
+            let (known, url) = {
+                let mut runs = self.runs.lock().unwrap();
+                if !runs.current_start(start) {
+                    return Ok(BridgeStart::Unproved);
+                }
+                // A successful start is an effect even without a usable
+                // endpoint. Keep it for stop, but never learn a pin on inspect.
+                if candidate.is_some() {
+                    runs.providers
+                        .entry(object.clone())
+                        .or_insert_with(|| ProviderRun {
+                            instance: start.candidate.clone(),
+                            provider: *provider,
+                            target: target.clone(),
+                            url: None,
+                        });
+                }
+                let owned = runs.providers.get(object).ok_or(NO_BINDING)?;
+                if owned.provider != *provider || owned.instance.object != *object {
+                    return Err(NO_BINDING);
+                }
+                let url = reported_url.or(owned.url.as_deref()).ok_or(NO_URL)?;
+                (owned.instance.clone(), url.to_owned())
             };
-            let code = tokio::time::timeout(timeout, bridge_exit_status(&group))
-                .await
-                .ok()
-                .flatten();
-            group.stop();
-            let _ = child.wait().await;
-            if code == Some(0) {
-                return BridgeStart::Reached;
+            let pins = known.pin.iter().chain(&candidate).collect::<Vec<_>>();
+            if pins.is_empty() {
+                return Err(NO_BINDING);
             }
-            self.provider_diagnostic(
-                &start.label(),
-                operation,
-                "certificate did not prove the object",
-            );
-            BridgeStart::Unproved
+            // Even a cached URL needs a new handshake. If that session has
+            // died in the meantime, open a new one with the same single pin.
+            let mut probe =
+                candidate.is_none() && start.prior.as_ref().is_some_and(|r| r.serves(&known, &url));
+            loop {
+                let mut process = self
+                    .bridge_process(start, setup, &url, &pins, probe)
+                    .map_err(|_| "TLS proof process could not be started")?;
+                let pin = match process.proof(probe).await {
+                    Some(pin) if pins.contains(&&pin) => pin,
+                    marker => {
+                        let refused = marker.is_some() || bridge_refused(&process.group).await;
+                        process.group.stop();
+                        let _ = process.child.wait().await;
+                        return Err(if refused { PROOF_FAILURE } else { UNREACHABLE });
+                    }
+                };
+                let selected = {
+                    let cancelled = self.cancelled_setups.lock().unwrap();
+                    if cancelled.contains(setup)
+                        || self.stopping.load(Ordering::SeqCst)
+                        || self.check(false) != Some(start.generation)
+                    {
+                        None
+                    } else {
+                        self.runs.lock().unwrap().select_gate(
+                            start,
+                            &known,
+                            candidate.as_ref(),
+                            pin,
+                            &url,
+                        )
+                    }
+                };
+                if !probe && let Some((instance, false)) = selected {
+                    return self
+                        .start_bridge(start, setup, operation, instance, process)
+                        .await;
+                }
+                process.group.stop();
+                let _ = process.child.wait().await;
+                match selected {
+                    None => return Ok(BridgeStart::Unproved),
+                    Some((_, true)) => return Ok(BridgeStart::Reached),
+                    Some((_, false)) => probe = false,
+                }
+            }
         }
 
         fn bridge_process(
@@ -2992,7 +3157,8 @@ mod provider {
             start: &Arc<Start>,
             setup: &str,
             url: &str,
-            flags: &[&str],
+            pins: &[&Pin],
+            probe: bool,
         ) -> Result<BridgeProcess> {
             let shell = self.shell.upgrade().ok_or("shell stopped")?;
             let timeout = shell.config.initialize_timeout;
@@ -3003,8 +3169,20 @@ mod provider {
             for (name, value) in shell.authority.bridge_files(&start.candidate.object)? {
                 crate::store::atomic_write(&directory.0, &name, value.as_bytes())?;
             }
+            let data = pins.iter().map(|pin| pin.line()).collect::<String>();
+            crate::store::atomic_write(&directory.0, "pin", data.as_bytes())?;
             let mut args = vec!["__http-bridge".into(), url.into()];
-            args.extend(flags.iter().map(|flag| (*flag).into()));
+            if pins.len() == 2 {
+                args.push("--select-start".into());
+            }
+            args.push(
+                if probe {
+                    "--prove-only"
+                } else {
+                    "--await-initialize"
+                }
+                .into(),
+            );
             let (child, group, _) = self.spawn(
                 &self.guard,
                 &args,
@@ -3020,9 +3198,14 @@ mod provider {
                     ),
                 ]),
                 (setup, Some(start)),
-                false,
+                if probe {
+                    SpawnMode::Probe
+                } else {
+                    SpawnMode::Standard
+                },
             )?;
             Ok(BridgeProcess {
+                url: url.to_owned(),
                 directory,
                 child,
                 group,
@@ -3034,19 +3217,21 @@ mod provider {
             self: &Arc<Self>,
             start: &Arc<Start>,
             setup: &str,
-            url: &str,
             operation: &str,
-        ) -> Result<BridgeStart> {
+            instance: Instance,
+            process: BridgeProcess,
+        ) -> BridgeResult {
             let existing = start
                 .prior
                 .as_ref()
-                .filter(|r| r.url.as_deref() == Some(url));
+                .filter(|r| r.instance.id == instance.id);
             let BridgeProcess {
+                url,
                 directory,
                 mut child,
                 group,
                 timeout,
-            } = self.bridge_process(start, setup, url, &[])?;
+            } = process;
             let entries = RunEntries::new(self.errors.clone(), self.cleanup.clone());
             entries.spawned.store(true, Ordering::SeqCst);
             let diagnostic = self
@@ -3064,14 +3249,14 @@ mod provider {
                 group.stop();
                 let _ = child.wait().await;
                 entries.remove();
-                return Err("bridge group diagnostic could not be written".into());
+                return Err("bridge group diagnostic could not be written");
             }
             let responses = Arc::new(Mutex::new(HashMap::new()));
             let Some(stdout) = child.stdout.take() else {
                 group.stop();
                 let _ = child.wait().await;
                 entries.remove();
-                return Err("missing bridge stdout".into());
+                return Err("missing bridge stdout");
             };
             let transport = Wire {
                 reader: BufReader::new(stdout).lines(),
@@ -3083,32 +3268,25 @@ mod provider {
                 Ok(Ok(service)) => service,
                 _ => {
                     // The guard publishes the bridge's distinct proof-refusal exit status.
-                    let code = tokio::time::timeout(
-                        std::time::Duration::from_secs(1),
-                        bridge_exit_status(&group),
-                    )
-                    .await
-                    .ok()
-                    .flatten();
+                    let refused = bridge_refused(&group).await;
                     group.stop();
                     let _ = child.wait().await;
                     entries.remove();
-                    let unproved = code == Some(crate::http_bridge::PROOF_REFUSED)
-                        || !directory.0.join(crate::http_bridge::PROOF_MARKER).is_file();
-                    self.provider_diagnostic(
-                        &start.label(),
+                    let marker = directory.proof();
+                    if refused || (marker.is_some() && marker != instance.pin) {
+                        return Err(PROOF_FAILURE);
+                    }
+                    if marker.is_none() {
+                        return Err(UNREACHABLE);
+                    }
+                    self.bridge_diagnostic(
+                        start,
+                        setup,
+                        &instance.label(),
                         operation,
-                        if code == Some(crate::http_bridge::PROOF_REFUSED) {
-                            "certificate did not prove the object"
-                        } else {
-                            "bridge initialization failed or deadline passed"
-                        },
+                        "bridge initialization failed or deadline passed (IFC-017)",
                     );
-                    return if unproved {
-                        Ok(BridgeStart::Unproved)
-                    } else {
-                        Ok(BridgeStart::Uninitialized)
-                    };
+                    return Ok(BridgeStart::Uninitialized);
                 }
             };
             responses.lock().unwrap().clear();
@@ -3116,27 +3294,32 @@ mod provider {
                 let cancelled = self.cancelled_setups.lock().unwrap();
                 if self.stopping.load(Ordering::SeqCst)
                     || cancelled.contains(setup)
+                    || directory.proof() != instance.pin
                     || self.check(false) != Some(start.generation)
                 {
                     None
                 } else {
                     let run = Arc::new(Run {
-                        instance: existing.map_or(&start.candidate, |r| &r.instance).clone(),
+                        instance,
                         service,
                         entries: entries.clone(),
                         group: group.clone(),
                         responses,
                         discovery: OnceCell::new(),
                         setup: existing.map_or(setup, |r| &r.setup).into(),
-                        url: Some(url.into()),
+                        url: Some(url),
                         provider: None,
                     });
                     let mut runs = self.runs.lock().unwrap();
-                    if runs.publish(start, run.clone()) {
-                        if let Some(owned) = runs.providers.get_mut(&run.instance.object) {
-                            owned.instance = run.instance.clone();
-                            owned.url = run.url.clone();
-                        }
+                    if runs
+                        .providers
+                        .get(&run.instance.object)
+                        .is_some_and(|owned| {
+                            owned.instance.id == run.instance.id
+                                && owned.instance.pin == run.instance.pin
+                        })
+                        && runs.publish(start, run.clone())
+                    {
                         Some(run)
                     } else {
                         None
@@ -3147,7 +3330,7 @@ mod provider {
                 group.stop();
                 let _ = child.wait().await;
                 entries.remove();
-                return Err("setup cancelled".into());
+                return Ok(BridgeStart::Unproved);
             };
             let group = run.group.clone();
             let owner = Arc::downgrade(self);
@@ -3158,11 +3341,7 @@ mod provider {
                 if code == Some(crate::http_bridge::PROOF_REFUSED)
                     && let Some(owner) = owner.upgrade()
                 {
-                    owner.provider_diagnostic(
-                        &label,
-                        &operation,
-                        "certificate did not prove the object",
-                    );
+                    owner.provider_diagnostic(&label, &operation, PROOF_FAILURE);
                 }
                 group.stop();
                 let _ = child.wait().await;
@@ -3307,6 +3486,170 @@ mod provider {
                 Duration::from_millis(5),
                 condition,
             );
+        }
+
+        #[test]
+        fn probe_leaves_initializing_for_the_full_bridge() {
+            let temp = tempfile::tempdir().unwrap();
+            let (_shell, runner) = crate::runner::tests::test_runner(temp.path());
+            let owner = &runner.inner;
+            let generation = owner.check(false).unwrap();
+            let start = owner
+                .runs
+                .lock()
+                .unwrap()
+                .reserve("server", generation)
+                .unwrap();
+            runner._runtime.block_on(async {
+                for probe in [true, false] {
+                    let mut process = owner
+                        .bridge_process(
+                            &start,
+                            "inspect",
+                            "https://127.0.0.1:1/mcp",
+                            &[&Pin::of(b"test")],
+                            probe,
+                        )
+                        .unwrap();
+                    process.group.stop();
+                    process.child.wait().await.unwrap();
+                    if probe {
+                        assert!(start.initializing.get().is_none());
+                    } else {
+                        assert!(Arc::ptr_eq(
+                            start.initializing.get().unwrap(),
+                            &process.group
+                        ));
+                    }
+                }
+            });
+        }
+
+        #[test]
+        fn replacement_during_gate_selection_withholds_initialize() {
+            use rustls::pki_types::{CertificateDer, PrivateKeyDer, pem::PemObject};
+            crate::install_crypto_provider();
+            let temp = tempfile::tempdir().unwrap();
+            let shell = Arc::new(crate::tests::filtered_shell(&temp.path().join("store")));
+            let current = std::env::current_exe().unwrap();
+            let runner = Runner::for_test(
+                &shell,
+                current.parent().unwrap().parent().unwrap().join("conduit"),
+            )
+            .unwrap();
+            let state = shell.state().unwrap();
+            let object = |name| {
+                state
+                    .objects
+                    .iter()
+                    .find(|o| o["name"] == name && o.get("spec").is_none())
+                    .unwrap()["id"]
+                    .as_str()
+                    .unwrap()
+                    .to_owned()
+            };
+            let subject = object("shared");
+            let provider = object("history");
+            let schema = &shell.context.core_environment.scopes["core"].contracts["run.v1"]["spec"]
+                ["inputSchema"]["properties"]["identity"]["properties"];
+            let mut identity = shell
+                .materialize_identity(&json!({
+                    "materializeFor":subject, "environmentNames":schema["environment"]["required"],
+                    "fileNames":schema["files"]["required"]
+                }))
+                .unwrap();
+            shell
+                .authority
+                .add_run_certificate(&mut identity, &subject, &shell.context)
+                .unwrap();
+            let cert =
+                CertificateDer::from_pem_slice(identity.files["tls.crt"].as_bytes()).unwrap();
+            let key = PrivateKeyDer::from_pem_slice(identity.files["tls.key"].as_bytes()).unwrap();
+            let tls = rustls::ServerConfig::builder()
+                .with_no_client_auth()
+                .with_single_cert(vec![cert], key)
+                .unwrap();
+            let owner = runner.inner.clone();
+            let race = async {
+                let command = json!([
+                    current,
+                    "--exact",
+                    "runner::provider::generic_provider_tests::scripted_generic_provider",
+                    "--ignored",
+                    "--nocapture"
+                ]);
+                let intent = json!({"subject":provider, "invocation":"provider",
+                    "inputs":{"item":{"command":command},
+                    "environment":{"TEST_GENERIC_LOG":temp.path().join("wire")}}});
+                let runtime = owner.start(intent, BTreeMap::new()).await.unwrap();
+                let generation = owner.check(false).unwrap();
+                let pending = {
+                    let mut runs = owner.runs.lock().unwrap();
+                    let mut incumbent = runs
+                        .reserve(&subject, generation)
+                        .unwrap()
+                        .candidate
+                        .clone();
+                    incumbent.pin = Some(Pin::of(b"incumbent"));
+                    runs.providers.insert(
+                        subject.clone(),
+                        ProviderRun {
+                            instance: incumbent,
+                            provider: runtime.instance.id,
+                            target: provider.clone(),
+                            url: None,
+                        },
+                    );
+                    runs.reserve(&subject, generation).unwrap()
+                };
+                pending.stop.set((runtime.instance.id, provider)).unwrap();
+                let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+                let url = format!("https://{}/mcp", listener.local_addr().unwrap());
+                let task = tokio::spawn({
+                    let owner = owner.clone();
+                    async move {
+                        owner
+                            .inspect_bridge(
+                                &pending,
+                                "pending",
+                                Some(&url),
+                                "run.v1",
+                                identity.pin.clone(),
+                                &pending.label(),
+                            )
+                            .await
+                    }
+                });
+                let (stream, _) = listener.accept().await.unwrap();
+                // The child already holds the two allowed leaves. Replace the
+                // reservation before completing a valid handshake for one.
+                let successor = {
+                    let mut runs = owner.runs.lock().unwrap();
+                    assert!(runs.reserve(&subject, generation).is_err());
+                    runs.invalidate(&subject).unwrap();
+                    let next = runs.reserve(&subject, generation).unwrap();
+                    let owned = runs.providers.get_mut(&subject).unwrap();
+                    owned.instance = next.candidate.clone();
+                    owned.instance.pin = Some(Pin::of(b"replacement"));
+                    next
+                };
+                let mut stream = tokio_rustls::TlsAcceptor::from(Arc::new(tls))
+                    .accept(stream)
+                    .await
+                    .unwrap();
+                assert!(stream.read(&mut [0]).await.unwrap_or(0) == 0);
+                assert!(task.await.unwrap() == BridgeStart::Unproved);
+                assert!(!runner.diagnostics().iter().any(|s| s.contains("run.v1:")));
+                let runs = owner.runs.lock().unwrap();
+                assert!(runs.reserved(&successor) && runs.get(&subject).is_none());
+                assert_eq!(runs.providers[&subject].instance.id, successor.candidate.id);
+                assert!(runs.providers[&subject].instance.pin == Some(Pin::of(b"replacement")));
+            };
+            runner._runtime.block_on(crate::wait_support::future(
+                "replacement while selecting a leaf",
+                Duration::from_secs(30),
+                race,
+            ));
         }
 
         #[test]
@@ -3610,7 +3953,14 @@ pub(crate) mod tests {
         runner._runtime.block_on(async {
             let (mut child, group, _) = runner
                 .inner
-                .spawn(program, args, cwd, env, ("test-exec", None), false)
+                .spawn(
+                    program,
+                    args,
+                    cwd,
+                    env,
+                    ("test-exec", None),
+                    SpawnMode::Standard,
+                )
                 .unwrap();
             child.stdin.take();
             use tokio::io::AsyncReadExt;
@@ -4049,7 +4399,7 @@ pub(crate) mod tests {
                     parent.path(),
                     &env,
                     ("test-environment", None),
-                    false,
+                    SpawnMode::Standard,
                 )
                 .unwrap();
             child.stdin.take();

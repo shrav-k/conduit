@@ -133,8 +133,12 @@ the runner: the loopback URL for the controller’s own runner, the fixed `https
 provider. `materialize_provider_identity` gives no identity without that second address, but
 still writes the store owner’s helper token with the loopback audience. For provider runs,
 `ca.crt` holds the store’s root followed by the additional stored roots; own-runner runs get
-the store’s root alone.
-Keep credentials out of Decisions/records; names come from the contract, not copied literals.
+the store’s root alone. For each provider start the authority issues a new key and
+certificate naming the object. It keeps the SHA-256 digest of the DER leaf as a private
+pin for the machine role. The legacy provider receives `tls.crt` and `tls.key` in the
+same file map as `ca.crt`, `jwks.json`, `controller-id` and `token`. The gate-only
+delivery of the TLS pair comes with `start-instance.v1`.
+Keep credentials and pins out of decisions and records. The contract supplies the names.
 
 The shell loads bytes, supplies time/IDs and provider/process observations, owns durable
 state/record publication, timers, output expiry, restart recovery, process supervision,
@@ -327,12 +331,21 @@ core removes the invocation or restores its previous success. The [runner](crate
 executes committed run, dispatch, refresh and cancellation intents outside that mutex, returning
 completions through the shell. The controller reads secrets from the
 [file store](../packages/secrets-file/README.md) for its own runner.
-The shell calls a runtime provider's `run.v1`, `stop.v1` and `inspect-run.v1` through its
-run on the controller's own runner. A private bridge reaches the object at the returned HTTPS
-URL using the store's root. Integration tests run [local-process](https://github.com/shrav-k/conduit/blob/ef0c3231c32cb622d2ad4b24efdaabd0d2645cf6/packages/provider-local-process/README.md)
-on the Mac, beside the built-in runner. The controller checks TLS proof when a provider explicitly
-reports a URL, even if the URL is unchanged. An unproved URL or a failed MCP initialization
-leaves the part unavailable and preserves the provider's running report. A provider whose
+The shell calls a runtime provider's `run.v1`, `run.v2`, `stop.v1` and `inspect-run.v1`
+through its session on the controller's own runner. On every HTTPS connection, before
+sending even MCP initialization, the private bridge checks the gate's chain against the
+store root, the object's URI and the exact leaf issued for this Instance (IFC-060).
+It follows no redirects. In return the bridge presents the controller's certificate
+when asked and sends a signed bearer with every request. The controller is its subject
+and the object's credential ID is its audience. The provider's gate checks this proof
+before forwarding the request to the program (IFC-059).
+
+The [scripted provider](crates/conduitd/tests/provider_calls.rs) exercises the bridge
+against a gate double. The [provider kit](../packages/runtime-provider-kit/README.md)
+supplies the actual TLS gate. The common gateway program and library come later.
+If TLS proof fails, the part is unavailable under IFC-060 and IFC-017. If proof succeeds
+and MCP initialization fails, the part is unavailable under IFC-017. Both preserve
+the provider's running report. A provider whose
 discovery lacks Conduit's extension receives no call, and the part reports unavailable with
 the missing extension named. The controller restarts an eligible provider before a call after
 reopening the store. If an older store cannot establish that the provider's run ended at controller
@@ -346,9 +359,11 @@ directory, a process group, a lifetime guard and one MCP session with no Roots c
 Dropping the runner or killing the controller ends the group and its descendants. Relative
 commands run from one read-only copy of the package's files per digest, checked before each
 run; absolute commands run as given, and bare program names use the permitted PATH.
-The library's existing HTTPS support remains for runtime-provider calls, but no startup-file
-key or command-line option enables it in this build. A provider run that needs the HTTPS
-audience therefore fails without that audience.
+The legacy launch contract still requires the controller's HTTPS address and uses
+it as the provider workload's token audience until `start-instance.v1`. The library
+supports that second address. No startup-file key or command-line option enables it
+in this build, so a provider launch without it fails before the provider call.
+The HTTPS connection from the bridge to the gate is separate.
 
 ### Machine reports and readiness
 
@@ -395,8 +410,14 @@ Both `conduitd run` and local `conduit register` attach the
 It provides the computer's native runs without fetching a provider package. Each
 run gets a time-ordered UUID and its own MCP session and discovery result. This
 includes a Resource serving secrets and an object serving as a runtime provider.
-A bridge belongs to the Instance it reaches. Repairing that bridge keeps the
-Instance ID when the provider reports the same URL and the proof succeeds.
+A bridge belongs to the Instance it reaches. A repeated start can return the
+running Instance. The role accepts only that Instance's leaf or the pending
+start's leaf and locks the session to the one proved. The running Instance
+keeps its ID, start time and original identity when its leaf answers. Inspection
+always proves that one leaf again, even at a cached address. A changed URL or
+a new bridge can serve the same Instance. A failed proof disables the route.
+An end or replacement removes the old binding. After controller restart the role
+has no live binding, so inspection alone cannot restore the route.
 
 The controller takes the lease length from its stored Machine, defaulting to
 five minutes. The role asks for renewal after one third of the term and checks

@@ -48,7 +48,7 @@
   when: >-
     Initial setup on the controller Machine completes (CNF-002).
   then: >-
-    Any other Pool, Fleet, Machine, Resource, Agent, Interface or Conduit exists, or any
+    Any other Pool, Fleet, Machine, Resource, Agent, Interface, Conduit or Hook exists, or any
     implementation other than those behind the first-start objects has received a call.
   observable: >-
     No object beyond those of FST-001 and FST-002 exists, and no record shows a call to any

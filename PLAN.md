@@ -85,7 +85,10 @@ Full v0 holds:
   - Join and admit.
   - v0 ends with the controller moved to the Pi with its store ("Inside v0", owner, 2026-12-11).
 
-V-35s will amend D-66 to bring the cap on turns per Conduit into v0 (item 181, owner, 2026-12-13).
+Assignments and Hook firings carry a start count and last-start deadline per Conduit
+(CON-038 to CON-041, owner, 2026-12-13). V-18w enforces assignment bounds before the switch.
+The coordinator records this exception in D-66 when V-18w lands. A general cap on turns per
+Conduit waits for v1. The other v0 limits are `when:` conditions and rates (D-29).
 The owner deferred three other things past v0 (D-64, D-65, D-75).
 
 - Agents on cloud guests.
@@ -330,7 +333,7 @@ work per builder and the serial dependencies.
   order's pull request and checked at the reads. A real behavior difference, scope outside the
   order, or direction still stops the builder ("Builders fix mechanical gaps", owner, 2026-12-13).
 
-**State (12-15, through #717).** V-01 merged (#670, `a6bd8f79`); V-28 merged (#672,
+**State (12-15, through #718).** V-01 merged (#670, `a6bd8f79`); V-28 merged (#672,
 `76de9ef7`); V-02 merged (#673, `1de6b9ba`); V-11s-a merged (#671, `42f4c371`); V-11 merged
 (#676, `fdfa9bb4`); V-03a merged (#677, `844714f7`); V-04 merged (#675, `ec4ce76f`);
 V-03t merged (#678, `26ac7344`); V-05 merged (#679, `4a18131c`); V-12 merged (#680, `1696f1b6`);
@@ -358,6 +361,7 @@ V-18a Part 1 merged (#714). V-18a remains in progress.
 V-18kc merged (#715).
 V-08n merged (#716).
 V-36x merged (#717).
+V-08f (V-08b cut D) merged (#718).
 V-21 passed S7 in Docker window 5 and is landing.
 
 ### Before the switch
@@ -410,7 +414,7 @@ inspection per restriction. Only the remaining multi-sender proof goes on to V-1
 | V-08r | Specify `console-v1` signatures for founding, recovery and optional client admission during recovery. Reserve the client ID at invitation redemption, before the device creates its request key (item 356, coordinator reading) | Codex | S [estimate] | V-08c. Before V-18a's S2 and V-18e's client join | merged (#713) |
 | V-08n | Specify `invite-client.v1` for an existing Interface. Root signs issuance, the requesting client hands the code to the owner once and root signs admission separately after comparison (item 382, coordinator reading). Allow five minutes by default and at most ten [default] | Codex | S [estimate] | V-08c, V-08r. V-18a builds issuance and V-18b adds `conduit client invite` | merged (#716) |
 | V-08p | Spec, V-08b cut C. Proposals, signed approval of a whole bundle, invitations, grants and expiry, eligible targets and the peer boundary. Only V-18a's fixed founding set is exempt. Only root can resume a paused approval after compromise by signing the same terms afresh. Closed grants stay closed (items 227, 235 to 237, 239, 243, 260 and 261, owner, 2026-12-14) | Codex | L (1.5) | V-06, V-07. Draft alongside A, merge after V-08b | merged (#705) |
-| V-08f | Spec, V-08b cut D. Fleet rights, signed roles, Hook as the eighth family with one checked declaration and no reusable document, assignment bounds, budgets, causes, project questions and resumption (items 227, 231, 234, 239, 240, 260 and 265, owner, 2026-12-14). Retirement stops the Agent, prevents scheduling and removes its temporary home without a hardware-held key. Idle retirement stays unsigned. Track anything that must persist in a Resource (items 242 and 280, owner, 2026-12-14). V-18w enforces assignment bounds before the switch. Assign later cases to V-30f for Fleet and Hook behavior and project questions | Codex | M (1) | V-08t, V-08p | not started |
+| V-08f | Spec, V-08b cut D. Fleet rights, signed roles, Hook as the eighth family with one checked declaration and no reusable document, assignment bounds, budgets, causes, project questions and resumption (items 227, 231, 234, 239, 240, 260 and 265, owner, 2026-12-14). Retirement stops the Agent, prevents scheduling and removes its temporary home without a hardware-held key. Idle retirement stays unsigned. Track anything that must persist in a Resource (items 242 and 280, owner, 2026-12-14). V-18w enforces assignment bounds before the switch. Assign later cases to V-30f for Fleet and Hook behavior and project questions | Codex | M (1) | V-08t, V-08p | merged (#718) |
 | V-08i | Spec, V-08b cut E. Compress the remaining implementation protocol, preserving negotiation and failure rules (items 118, 231 and 252) | Codex | L (1.5) | V-08a, V-06. Independent of A to D | merged (#700) |
 | V-11 | The workspace trimmed: `conduitd.yaml` (`role`, `identity`, `storeDirectory`, `secretsDirectory`); `conduitd controller init` on a new store, generating the trust domain (at least 128 random bits, kept in the store; `--trust-domain` dropped); the store behind a small interface; the new store marker and epoch; `conduitd run` | Codex | XL (2.5) | V-02 | merged (#676) |
 | V-11s-a | The SQLite crate, on its own. **Beside** | Codex | L (2.0) | —; merges after V-02 | merged (#671) |
@@ -427,7 +431,7 @@ inspection per restriction. Only the remaining multi-sender proof goes on to V-1
 | V-14 | Cut A. Conduit grammar by `protocol:`, held offers and operation identity, the secret-only form and CEL checks on `when:` at registration. Refuse restricted use without its enforcer (item 216, owner, 2026-12-14) | Codex | XL (about 2.8) [estimate] | V-13, V-06, V-16b, V-13r. Start independently of V-13b Part A. Prefer to merge after it so cut A can rebase over its reports and projections | merged (#711) |
 | V-14m | V-14 cut C. Check the placer's own Conduit to the Machine at registration and at every start, including restart and retirement. Keep the original sender even after setup ends. Root may close its default, blocking new placements until it opens another (items 148 and 216) | Codex | XL (about 1.5) [estimate] | V-14 | in progress |
 | V-14l | V-14 cut B. The machine role decides locally on per-grant lease state, records before invocation, checks again at send and acts on a pushed close. Cover lapse, renewal and inspection per restriction (items 164 and 216). Supply the per-grant state for V-24's egress files. Show a new folder grant to a running container Agent as unreachable until its next start (item 263, owner, 2026-12-14) | Codex | XL (about 1.6) [estimate] | V-14, V-13b. Build alongside V-14m, land after it [default] | not started |
-| V-15 | Requests trimmed; the plan-and-apply operations and `purge.v1` deleted. **May slip** | Codex | M | V-02 | not started |
+| V-15 | Delete only the plan-and-apply operations. Keep `purge.v1` as the sole erasure operation and align CNF-010 (owner, 2026-12-15). **May slip** | Codex | M | V-02 | not started |
 | V-16a | Controller Instances, cut A. One live Instance per object, a durable ID and end cause, `start-instance.v1` with V-14m's placement check, stop and end evidence in place of `Running`. Retiring an Agent stops it, makes it unschedulable and deletes its home. The home holds only temporary working files, so its deletion is non-destructive and needs no hardware-held key. Keep persistent data in Resources (LIF-035, item 280, owner, 2026-12-14). On recovery restart Resources once and leave Agents waiting (items 66, 216 and 252) | Codex | XL (about 3.5 plus 0.5 in reserve for the launch contract) [estimate] | V-14m, V-08a. Merge after V-16b, V-26 cut K and V-16g's certificate check | not started |
 | V-16v | V-16a cut V. Authorized Instance inventory and evidence for actual isolation and restrictions, including mounts, socket holders, hidden members and unknowns. V-24 supplies real Docker evidence (items 151, 248 and 252) | Codex | XL (about 1.5) [estimate] | V-16a, V-13b. Can run alongside V-17a | not started |
 | V-16t | V-16a cut T. Broader retirement, cleanup and reconciliation, including name reuse and races between removal and a successor starting. Required before the switch (item 248, owner, 2026-12-14) | Codex | XL (about 1.5) [estimate] | V-16a | not started |
@@ -481,9 +485,9 @@ inspection per restriction. Only the remaining multi-sender proof goes on to V-1
 | V-36a-b | **Beside**. Stage 3. Remaining B1 answers, task handoff, Machine, Instance, sign-in and confirmer paths | Codex until Claude 2 signs in | XL (2.5) · 8/22 | V-36a, V-18b, V-18b-b, V-13d, V-16v, V-17d, V-18sc. Recheck V-18i for lifecycle operations | not started |
 | V-36a-c | **Beside**. Stage 3. Documents, packages, private writes and CLI coverage | Codex until Claude 2 signs in | XL (2.5) · 10/20 | V-36a, V-18b-c, V-18p, V-26s, V-18sc and V-19's service contract. Coordinate shared work with V-36a-b | not started |
 
-**First table at #717.** Count V-01a and V-01b together and keep each other ID separate.
-Of 94 orders, 41 have merged and 53 remain open. Of those, 35 lead to or include V-29
-(32 builds, two text orders and the sitting), six may slip and 12 run beside the inputs.
+**First table at #718.** Count V-01a and V-01b together and keep each other ID separate.
+Of 94 orders, 42 have merged and 52 remain open. Of those, 34 lead to or include V-29
+(32 builds, one text order and the sitting), six may slip and 12 run beside the inputs.
 V-18a remains open after Part 1. V-15 and V-19 yield their Rust slots to switch inputs.
 V-30 runs first through Conduit. Resume unfinished product work after V-30.
 V-36q can qualify use in 035 only before live setup.
@@ -555,7 +559,7 @@ Only app use depends on this proof. V-29 can proceed without it.
 | V-33 | `github`'s server Type; merges through root's Conduit with a repository-scoped token | Codex | M | V-25, V-30 | not started |
 | V-34b | The Claude Code reader as a container Agent under the controller | Codex | M [estimate] | V-29, V-34a | not started |
 | V-35 | The usage guard reset (its words and verdicts renamed in V-02); its tests' fixtures rebuilt. Apply section 1's separate holds for ordinary turns and Hooks (item 265, owner, 2026-12-14) | Codex | M | V-34a, V-18b-b, V-18b-c | not started |
-| V-35s | Spec, beside V-35. Amend D-42, D-43, D-66, LGN-006, LGN-010 and PND-002 together. The usage rules (items 181 to 186, owner, 2026-12-13) give hook fires and assignment turns a shared turn count and deadline per Conduit. Cover checks per model account, suspension of new hook starts, the margin measured per role before paid usage and token reporting | Claude | M [estimate] | V-29 | not started |
+| V-35s | Spec, beside V-35. Amend D-42, D-43, LGN-006, LGN-010 and PND-002 together. Apply the D-66 exception for Hook firings and assignment turns (CON-038 to CON-041, items 174 and 181 to 186). Cover checks per model account, suspension of new Hook starts, the margin measured per role before paid usage, token reporting and item 265's signed spending approval (owner, 2026-12-14) | Claude | M [estimate] | V-29 | not started |
 | V-18c | The `conduit-cli` crate and the rest of the commands, including dedicated `tools`, `value list` and `value unset` verbs available through `call` in the seed (V-18b review, item 267 [default]) | Claude 2 | M | V-29, V-18b-b, V-18b-c | not started |
 | V-18h | Confirmers, the rest of v0: security keys over CTAP2; later devices approved from an enrolled one; cross-device approval with the controller's text and a number match | Claude 2; its native steps by a Claude subagent [default] | L [estimate] | V-18a, V-29 | not started |
 | V-18d | A read-only Interface for a contributor's trial: status, records and pending actions, never root; after mutual TLS for remote clients | Codex | M | V-18a, the network stage | not started |

@@ -7,7 +7,7 @@
   layer: language
   level: must
   when: >-
-    A template or an object of one of the seven families gives a name that is not made only of
+    A template or an object of a document family gives a name that is not made only of
     lowercase letters, digits and hyphens, or does not start with a letter, or is longer than 63
     characters.
   then: >-
@@ -212,7 +212,8 @@
     requires explicit kinds on `consumer` and `target`. Consumers are Interfaces, Agents,
     Resources or Machines. Targets are Agents, Resources, Pools, Fleets or Machines
     (CON-027, CON-035, CON-036). A Machine takes OBJ-029's arguments. A Fleet takes
-    none (FLEET-001).
+    none (FLEET-001). Only CON-038 permits optional top-level `assignment`. A Hook
+    consumes only the Conduit made in HOOK-004, never one supplied in a document.
   observable: >-
     Optional `metadata` omitted means OBJ-003 supplies the name. Allow template inputs
     under `arguments` or `values` (OBJ-009) except on Fleets and Machines. Omitted
@@ -352,9 +353,10 @@
   when: >-
     A framed template, object or contract document is read.
   then: >-
-    It carries `kind`, one of twelve: the seven families `Interface`, `Agent`, `Resource`,
+    Only seven of eight object families have documents. A framed document carries
+    `kind`, one of twelve. These are `Interface`, `Agent`, `Resource`,
     `Pool`, `Fleet`, `Conduit` and `Machine`, and the five contract kinds `Type`, `Capability`,
-    `Operation`, `Requirement` and `Schema`.
+    `Operation`, `Requirement` and `Schema`. Hook is never a document kind (HOOK-001).
   observable: >-
     A framed document with no `kind`, or one outside the twelve, is rejected with a diagnostic
     naming it. Outside the manifest, a map without `kind` is judged as a sectioned document

@@ -1,0 +1,154 @@
+{
+  "promises": [
+    {
+      "id": "FLEET-001",
+      "kind": "ahead-of-build",
+      "reason": "Its cases were retired by V-03a: access-fixed-kind-references, fleet-object. Translation checks the core Fleet frame only. Recheck forbidden arguments, external Types and templates, no setup parts and ownership of declared Hooks but no login Resources. Send only demonstrated behavior still lacking a case to V-39."
+    },
+    {
+      "id": "FLEET-003",
+      "kind": "unbuilt",
+      "reason": "Its cases were retired by V-03a: agent-owner, agent-owner-retired. Contrast a live Fleet, retired Fleet and same-submission owner. Exercise the coordinator exception with and without management, existing Fleet, login Pool and placement rights. Leave only built gaps for V-39."
+    },
+    {
+      "id": "FLEET-004",
+      "kind": "unbuilt",
+      "reason": "Its cases were retired by V-03a: fleet-consumer, fleets-manages-agent-own-fleet. Retain no Fleet credential or server. Contrast a listed Fleet decision with a turn on a member and test a Hook without its own grant. Only built gaps go to V-39."
+    },
+    {
+      "id": "FLEET-007",
+      "kind": "unbuilt",
+      "reason": "Publish the Fleet operations and capability without changing existing defaults. Grant each decision alone, compare MCP and HTTP authorization, malformed and stale terms, retained retries and no extra authority. Contrast an omitted required field with an inaccessible subject and a well-formed stale revision."
+    },
+    {
+      "id": "FLEET-008",
+      "kind": "unbuilt",
+      "reason": "Change and clear purpose and set displayName. Preserve the name, ID and grants. Advance time and require explicit retirement. Require a lone describe-fleet.v1 listing on the named live Fleet to suffice. Refuse a different Fleet. Compare an identical write, actual change and clearing omitted purpose."
+    },
+    {
+      "id": "FLEET-009",
+      "kind": "unbuilt",
+      "reason": "Race two designations, replacement and retirement. Reject wrong Fleet, predecessor or role revision. Count a bootstrap coordinator once and prove no authority or session transfers. Use the opaque ID A-7 of live member lead. Compare a different Fleet, a hidden member, a missing ID and a resolved map. Advance the stored designation only on change, including clearing it on coordinator retirement."
+    },
+    {
+      "id": "FLEET-010",
+      "kind": "unbuilt",
+      "reason": "Bind exact resolved template, arguments, vendor, model, placement, named login, grants and cap. Substitute one revision or target ID under an unchanged name. Refuse an extra login."
+    },
+    {
+      "id": "FLEET-011",
+      "kind": "unbuilt",
+      "reason": "Try one active delegate at the granting and expiry ceiling and beyond it. Compare unsigned removal with a changed term inside old limits, missing proof, changed difference and a spent challenge for both roles and allowances. For roles and allowances omit revision on addition and require it on change. Expect approvalId and revision for both, revision alone on withdrawal."
+    },
+    {
+      "id": "FLEET-012",
+      "kind": "unbuilt",
+      "reason": "Create exactly one worker and login grant. Remove mandate, placement, registration or opening authority before commit. Require no partial effects. Contrast a different login and a mixed submission."
+    },
+    {
+      "id": "FLEET-013",
+      "kind": "unbuilt",
+      "reason": "Race the last place across revisions. Keep old workers after reduction. Test failure rollback, repeat setup, unconfirmed retirement and confirmed release. Check placement again before every start. Set up an already reserved member later without a new claim. Withdraw role or mandate, reduce cap or remove placement before start. Check an unchanged reserved place at capacity. Preserve old revisions and running work."
+    },
+    {
+      "id": "FLEET-014",
+      "kind": "unbuilt",
+      "reason": "Compare a capped native start with the separate V-16n opt-in. Show open network, actual limits and bypass parties. Change Machine or access and require fresh proof."
+    },
+    {
+      "id": "FLEET-015",
+      "kind": "unbuilt",
+      "reason": "Compare rotation and safe retirement notices with compromise before, at and after signing and creation, including default to enrollment and unsigned descendants. Test closure on withdrawal, founding review, lease exposure and fresh root-only resumption without reopening."
+    },
+    {
+      "id": "FLEET-016",
+      "kind": "unbuilt",
+      "reason": "After V-16a and V-18i contrast idle, running and unconfirmed members, temporary volume cleanup and protected Resource data. Keep shared Interfaces and retire scoped ones and Hooks with grants closed. Require proof with clients."
+    },
+    {
+      "id": "FLEET-017",
+      "kind": "unbuilt",
+      "reason": "Specify the filtered roster read before building it. Compare inspector, participant and coordinator views of member grants by Pool, role revisions, retired workers, firing cause and both counts, assignment remainder and limited delays. Revoke while a journal page waits."
+    },
+    {
+      "id": "HOOK-002",
+      "kind": "unbuilt",
+      "reason": "Test a matching signed pair and an unauthorized event and target combination. Replace the allowance and coordinator without refilling the shared count or widening an existing Hook. Approve a shared count of one and refuse a positive declaration against it."
+    },
+    {
+      "id": "HOOK-003",
+      "kind": "unbuilt",
+      "reason": "Check one effective declaration and revision against every signed term. Try a stale mandate, swapped operation, worker, unmarked turn, equal ceiling and later deadline. Publish the Fleet event types on.type accepts."
+    },
+    {
+      "id": "HOOK-004",
+      "kind": "unbuilt",
+      "reason": "Reject extra grants and partial openings. Inspect the independent Hook after retiring its declarer. Try client access, inbox, management, registration, opening and signing. Reject reusable exports on the package route."
+    },
+    {
+      "id": "HOOK-005",
+      "kind": "unbuilt",
+      "reason": "Fire after declarer retirement. Replay the same event concurrently and after restart. Revoke allowance, change target duty, hold and race two Hooks for the last shared start. Verify caller, decision, event, cause, revisions and both debits or neither. V-35 rechecks the guard."
+    },
+    {
+      "id": "HOOK-006",
+      "kind": "unbuilt",
+      "reason": "Race dispatch with single and emergency pauses. List running turns. Inspect unchanged lifecycle on pause, then request retirement, spend the last fire or reach either deadline. Preserve history and dispatched work. Retire by hookId alone. Reject a revision on retirement, an omitted revision on single pause and a stale pause revision. Defer exhaustion retirement until the last debit is final. Contrast independent deadline and explicit retirement. Retire on direct or derived grant closure. No operation resumes a paused Hook. Retire and redeclare. During emergency pause refuse new declarations in that Fleet until allowance replacement. Keep existing Hooks paused."
+    },
+    {
+      "id": "IMP-001",
+      "kind": "unbuilt",
+      "reason": "The agent packages' turns start model work through an open Conduit, and conduitd's S1 run checks their records; a portable case is owed. Require a marked invocation on the original Conduit and the Hook as caller. V-18w first checks the assignment path. Send ordinary built gaps to V-39."
+    },
+    {
+      "id": "IMP-002",
+      "kind": "unbuilt",
+      "reason": "Its cases were retired by V-03a: s1-whole, setup-base, setup-hook-failed, setup-hook-succeeded, setup-hook-unknown. Show no implicit invocation from answers, callbacks, notifications or restart. Compare one separately authorized firing. Send only built gaps to V-39."
+    },
+    {
+      "id": "LIF-001",
+      "kind": "unbuilt",
+      "reason": "Its cases were retired by V-03a: fleets-setup-registered. Verify the Hook registration and ready transition together. Pause adds no state. Preserve the existing lifecycle checks for built objects at V-39."
+    },
+    {
+      "id": "LIF-002",
+      "kind": "unbuilt",
+      "reason": "Its cases were retired by V-03a: s1-whole. Verify the Hook registration and ready transition together. Pause adds no state. Preserve the existing lifecycle checks for built objects at V-39."
+    },
+    {
+      "id": "LIF-031",
+      "kind": "ahead-of-build",
+      "reason": "machines-placed-objects covers ordinary references. Test a visible member ID accepted by id.v1 but outside agent-reference.v1. Exercise all listed scalar inputs for coordinator, role, grant, Machine, login, Hook event, action, retirement and proposal. Reject caller-supplied resolved maps including in nested reference arguments. Recheck membership and authority before commit."
+    },
+    {
+      "id": "PND-023",
+      "kind": "unbuilt",
+      "reason": "Compare a decision within mandate with blocking only dependent work and proceeding on a recorded default. Require the two original listings, an action and expiry. Silence and expiry never answer. Publish how the elicitation carries question, choices, deadline, default and proposal and where action and expiry return. Refuse a self-acting ask-question.v1 tool call under row 19. Reject a proposal without approve among the choices."
+    },
+    {
+      "id": "PND-024",
+      "kind": "unbuilt",
+      "reason": "Use the private detail and stored kind. Race valid replies, reorder or change one signed pair and revoke one route or act before use. Require atomic application as the answering Interface with proposal cause or no effect. Compare a tool reply and bare assent. Apply the act only on signed approve. Try another signed choice."
+    },
+    {
+      "id": "PND-025",
+      "kind": "unbuilt",
+      "reason": "Check read-answer.v1 on delivery, read and repeat in the original session only. Replace the asking grant under the same name, change session or Agent and guess an ID. Require identical ACC-001 refusal without disclosure. On the last fire read as the Agent with no serving invocation through its original question grant. Refuse an onward request through the ended chain and a fresh read after same-name grant replacement."
+    },
+    {
+      "id": "PND-026",
+      "kind": "unbuilt",
+      "reason": "After V-31b race answer and timeout. At wait 10, deadline 30 and expiry 60 continue at 9 or wake once at 20. Reject at 30. Swap deadline and expiry. Race duplicate Hooks, pause, original route loss and exhaustion. V-35 rechecks guard hold. Require exactly one fresh eligible turn at 20 even if it spends the last fire. Check delivery under PND-025 after closure and reject a same-name substitute. Match question-answered on the asking Agent ID. Change just the event type or subject and expect no wake."
+    },
+    {
+      "id": "PND-027",
+      "kind": "unbuilt",
+      "reason": "Strike before and after expiry and deny an inspector. Require a separate record without reviving the action or changing the answer. Try a second strike."
+    },
+    {
+      "id": "TPL-102",
+      "kind": "ahead-of-build",
+      "reason": "Keep missing-template and nested source checks for document families. Contrast a checked Hook created without a template with a rejected standalone Hook frame."
+    }
+  ]
+}

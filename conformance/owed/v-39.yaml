@@ -36,24 +36,9 @@
       "reason": "Strict-loader document/reader acceptance and rejection are workspace tests, including spec/schemas/examples; not yet ported individually to a portable case for this promise. Re-pointed by V-12, which wrote no case for it; owed after the switch (item 105)."
     },
     {
-      "id": "FLEET-001",
-      "kind": "uncased",
-      "reason": "Its cases were retired by V-03a: access-fixed-kind-references, fleet-object."
-    },
-    {
       "id": "FLEET-002",
       "kind": "ahead-of-build",
       "reason": "V-04b reworded its when, \"is instantiated\" becoming \"is made\", wording only; its citing cases check the same rule; recheck them."
-    },
-    {
-      "id": "FLEET-003",
-      "kind": "uncased",
-      "reason": "Its cases were retired by V-03a: agent-owner, agent-owner-retired."
-    },
-    {
-      "id": "FLEET-004",
-      "kind": "uncased",
-      "reason": "Its cases were retired by V-03a: fleet-consumer, fleets-manages-agent-own-fleet."
     },
     {
       "id": "FLEET-006",
@@ -116,16 +101,6 @@
       "reason": "Its cases were retired by V-03a: requests-aware-capability-extension, requests-aware-capability-undeclared. Add a case for an undeclared capability rejected before an implementation acts."
     },
     {
-      "id": "IMP-001",
-      "kind": "uncased",
-      "reason": "The agent packages' turns start model work through an open Conduit, and conduitd's S1 run checks their records; a portable case is owed."
-    },
-    {
-      "id": "IMP-002",
-      "kind": "uncased",
-      "reason": "Its cases were retired by V-03a: s1-whole, setup-base, setup-hook-failed, setup-hook-succeeded, setup-hook-unknown."
-    },
-    {
       "id": "IMP-003",
       "kind": "uncased",
       "reason": "Base types select no turn operation. A portable omitted-versus-false startsModelWork pair is absent; add it with wrapper contract vectors."
@@ -134,16 +109,6 @@
       "id": "IMP-007",
       "kind": "uncased",
       "reason": "Its cases were retired by V-03a: requests-cancellation, requests-reconcile-unfenced-restart, requests-repair-read-success, requests-restart-interrupted, requests-stop-grace-period-ends, requests-unknown-write."
-    },
-    {
-      "id": "LIF-001",
-      "kind": "uncased",
-      "reason": "Its cases were retired by V-03a: fleets-setup-registered."
-    },
-    {
-      "id": "LIF-002",
-      "kind": "uncased",
-      "reason": "Its cases were retired by V-03a: s1-whole."
     },
     {
       "id": "LIF-003",
@@ -441,11 +406,6 @@
       "reason": "Its cases were retired by V-03a: fleets-retire-ordinary-data, fleets-retire-schema-reference, fleets-retire-unused-input. Strict-loader document/reader acceptance and rejection are workspace tests, including spec/schemas/examples; not yet ported individually to a portable case for this promise."
     },
     {
-      "id": "OBJ-020",
-      "kind": "uncased",
-      "reason": "Strict-loader document/reader acceptance and rejection are workspace tests, including spec/schemas/examples; not yet ported individually to a portable case for this promise."
-    },
-    {
       "id": "OBJ-021",
       "kind": "uncased",
       "reason": "Its cases were retired by V-03a: fleets-retire-schema-applicators, fleets-retire-schema-inactive, registration-reference-chains, registration-reference-config, registration-reference-null, registration-reference-patterns, registration-requirement-bound, registration-requirement-contract-context, registration-type-no-schema, registration-values-misplaced."
@@ -526,11 +486,6 @@
       "reason": "Its cases were retired by V-03a: requests-key-scope."
     },
     {
-      "id": "OPS-012",
-      "kind": "uncased",
-      "reason": "Its cases were retired by V-03a: records-purge, records-purge-succeeded, requests-aware-failed, requests-aware-headers-no-repair, requests-aware-malformed, requests-aware-unknown, requests-cancellation, requests-effectful-plain-headers, requests-metadata-failed-reason-array, requests-metadata-failed-reason-null, requests-metadata-failed-reason-number, requests-metadata-failed-reason-object, requests-metadata-outcome-null, requests-metadata-outcome-number, requests-metadata-succeeded-reason-array, requests-metadata-succeeded-reason-null, requests-metadata-succeeded-reason-number, requests-metadata-succeeded-reason-object, requests-reconcile-false, requests-reconcile-fenced, requests-repeat-failed-earlier-answered, requests-repeat-failed-earlier-succeeded, requests-repeat-failed-earlier-unanswered, requests-restart-interrupted, requests-stop-grace-period-ends, requests-unknown-write, requests-unsafe-write-headers."
-    },
-    {
       "id": "OPS-013",
       "kind": "uncased",
       "reason": "Its cases were retired by V-03a: fleets-reconcile-control, requests-cancellation, requests-reconcile-fenced, requests-restart-interrupted, requests-unknown-write."
@@ -564,11 +519,6 @@
       "id": "OPS-023",
       "kind": "uncased",
       "reason": "Its cases were retired by V-03a: access-identity, access-routing, access-s1-exact-access, access-s1-pool-authority, e4-tombstone-order, expected-id-access-order, expected-id-close, expected-id-open, first-start-lifecycle-pool-target, first-start-lifecycle-protected, first-start-protected, first-start-protected-authorized, first-start-protected-without-pool, records-authority, records-expected-id, records-keyed-conflict, records-keyed-invalid, records-keyed-refused, register-agent-non-root, requests-reason-order, requests-reconcile-false, requests-records-inputs-invalid, requests-sign-in-fixed-port, requests-stop-takes-no-new-request, root-consumer-register-invalid, root-consumer-register-onward-invalid."
-    },
-    {
-      "id": "OPS-024",
-      "kind": "uncased",
-      "reason": "Its cases were retired by V-03a: requests-aware-capability-extension, requests-aware-capability-undeclared, requests-aware-failed, requests-aware-malformed, requests-aware-unknown, requests-failed-read-repeat, requests-reconcile-true."
     },
     {
       "id": "OPS-025",

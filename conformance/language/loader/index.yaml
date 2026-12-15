@@ -21,6 +21,15 @@
       ]
     },
     {
+      "id": "loader-hook-document",
+      "case": "language/loader/hook-document/case.yaml",
+      "promises": [
+        "HOOK-001",
+        "OBJ-020",
+        "SUB-005"
+      ]
+    },
+    {
       "id": "loader-interface-declared",
       "case": "language/loader/interface-declared/case.yaml",
       "promises": [

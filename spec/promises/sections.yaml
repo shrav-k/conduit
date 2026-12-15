@@ -252,7 +252,9 @@
     and optional `as`. An inline member states the fields of CON-016 except `inputs`,
     makes template `N--t`, and uses
     it as the object's `from`. A referenced member states `from` and optional `arguments`
-    instead. `description` and `annotations` go only to the object's `metadata`.
+    instead. Only a referenced member under CON-038 may supply `assignment`.
+    Copy it unchanged to the object, preserving authored locations (SCT-014).
+    `description` and `annotations` go only to the object's `metadata`.
   observable: >-
     Inline MCP operations are qualified references or `#name` for local contracts (NAM-022),
     never aliases or bare names. The two forms cannot be mixed, and inline operations may be

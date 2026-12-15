@@ -6,11 +6,13 @@ Conduit is a configuration language for the relationships between independent ag
 things they share. This directory is its specification: the documents that bind every build.
 
 Documents declare Interfaces, Agents, Resources, Pools, Fleets, Conduits and Machines.
+Hooks, the eighth family, come only from checked declarations.
 An Interface acts on decisions made outside Conduit. An Agent decides its own actions.
 A Resource is a shared thing that objects use, owned by exactly one
-Pool, and a Fleet owns Agents as a Pool owns Resources. A Conduit is the relationship of
-one consumer to one target over one protocol, except for a Conduit listing `get-secret.v1`,
-which names none. Every permission is an open Conduit. An object is made from a template
+Pool. A Fleet owns the Agents and Hooks for one body of work.
+A Conduit relates one consumer to one target over one protocol, except for a Conduit
+listing `get-secret.v1`, which names none. Every permission is an open Conduit.
+Only a Hook has no template
 ([definitions.md](definitions.md#objects-and-documents)).
 
 Conduit innovates only on connection and access
@@ -67,12 +69,10 @@ Confining an Agent, its client's own tools included, belongs to its runtime prov
 Inspection classifies each restriction separately as `enforced`, `conditional` or `advisory`
 and lists who or what could bypass each `conditional` restriction (ACC-038).
 
-One thing is left out of this version on purpose: work that outlasts its invocation. No
-operation arranges, through the controller, work that starts or runs after its own invocation has
-ended; work that is to happen later is asked for later, by an actor (ACC-019). The
-requests that the controller makes on behalf of an invocation that has ended are the reads of
-secrets, once the controller has restarted, before it runs again a Resource whose
-run on its own runner ended with it, for the setup that last asked for that run (INST-007).
+Once an invocation ends, no request may serve it. Restart placement and secret reads
+have narrow exceptions (ACC-019). A declared Hook asks for a new invocation under its
+own grant and budget. A package hook is a callback and cannot start model work
+(HOOK-005, IMP-008).
 
 ## Status
 
@@ -214,7 +214,8 @@ none.
 | [promises/proposals.yaml](promises/proposals.yaml) | Signed proposals and grants | Draft |
 | [promises/submissions.yaml](promises/submissions.yaml) | Handing over several documents at once, the contracts of a submitted project and the address that names them, how a template is replaced, that every controller takes a directory, and documents, files, submissions or archives beyond a limit that the controller states | Draft |
 | [promises/pools.yaml](promises/pools.yaml) | Ownership and entries | Draft |
-| [promises/fleets.yaml](promises/fleets.yaml) | The Fleet family, fixed Agent ownership, names and root defaults | Draft |
+| [promises/fleets.yaml](promises/fleets.yaml) | Ownership, roles and authority | Draft |
+| [promises/hooks.yaml](promises/hooks.yaml) | Declarations and firing budgets | Draft |
 | [promises/machines.yaml](promises/machines.yaml) | Machines: what a Machine is, how one is declared and admitted, the tree of hosts and guests, what a Machine's provider reports, what is placed on a Machine, what happens when a Machine cannot be reached or is declared lost, the lease and the epoch | Draft |
 | [promises/conduits.yaml](promises/conduits.yaml) | What a Conduit is, what its template holds, when it exists and when it is open | Draft |
 | [promises/protocols.yaml](promises/protocols.yaml) | Protocols: how each is enforced and what its operations permit; `when:` conditions and `rate:` limits; a folder's place and the end of a folder grant; whole-host `http`; a push's ref updates; what a server may ask of a person and what it may not ask at all; and the gate in front of each non-native `mcp` server Instance | Draft |
@@ -352,13 +353,13 @@ read, in a diagnostic that does not reject (CTR-004, TPL-004).
 The sections below state what the promises leave open. They are statements, not promises,
 and nothing tests them; each point cites the promises that state its parts. The first is what
 [ruling 44](https://github.com/shrav-k/conduit/blob/077fa47ecd4d2172d4f9204c6fcbf0f43a4e2b9d/docs/proposals/ruling-44/README.md) accepted on delegation and on access to
-`management` (D03 and D04 of round 6). The second is section 4 of the principles review. Work
-that outlasts its invocation is left out, as [What this is](#what-this-is) says.
+`management` (D03 and D04 of round 6). The second is section 4 of the principles review.
+See [What this is](#what-this-is) for later work.
 
 ### What the short form's meaning covers
 
 The short form defines registration by translation, not a sequence of changes to a running
-project (SCT-003, SCT-015). No declaration sets up an object, opens or reopens an authored
+project (SCT-003, SCT-015). No short form sets up an object, opens or reopens an authored
 Conduit, prunes an object or lifts a tombstone. Registering a Pool or Fleet does make and open
 root's controller-made default Conduit within that registration (FLEET-005). The wire, stored
 definitions, inspection and records remain canonical; the translation itself has no stored
@@ -395,15 +396,25 @@ signature. See the [coverage register](../conformance/owed/README.md) and
 
 ### Fleets, discovery and tombstones
 
-A Fleet organizes administration and supplies no confinement (FLEET-004, IFC-022).
-A Conduit to a Fleet permits administering its Agents as ACC-033 states; running a turn
-requires a Conduit to the Agent. Registering an Agent needs `management` as well as its live
-existing Fleet, and in this version root alone sends that registration on its own behalf
-(ACC-057). A Fleet is never a caller and receives no credential or presented server.
+A Fleet grants no confinement or access through membership (FLEET-004, IFC-022).
+Its coordinator can register an Agent from a signed role within mandate and cap.
+Other Agent registration stays with root. Both paths check management, Fleet, login
+Pool and placement authority (ACC-033, ACC-057, CON-036). Each turn needs its own
+route to the Agent. Every worker start requires the dispatch Interface’s exact
+assignment (CON-039). A Fleet never calls, receives credentials or has a presented server.
+
+The current core contracts cover a subset of Fleet operations and question replies.
+They do not yet implement roles, declared Hooks or project questions. Their rules
+for references apply to reference inputs. Only the scalar fields listed in LIF-031
+address existing Fleet subjects by ID. They accept no resolved map.
+The current document schemas reject `assignment` until validation, enforcement and inspection
+are available together. Unsupported bounds cannot be ignored (CON-038 to CON-041).
+The filtered Fleet roster read remains to be specified (FLEET-017).
 
 Two named exceptions to the [preservation tests](../HOW-WE-WORK.md#preservation-tests) apply.
-For test 2, only retiring a Pool or Fleet revokes root's default Conduit to it (FLEET-005,
-ACC-024). Root may close its default Conduit to a Machine (CON-036). For test 5, Agents cannot
+For test 2, retiring a Pool or Fleet closes root’s fixed default to it. Compromise can close
+a nonfounding default too (FLEET-005, ACC-024, CNF-006).
+Root may close its default Conduit to a Machine (CON-036). For test 5, Agents cannot
 sign, answer pending actions or sign in. The applicable confirmation still holds
 (CNF-001, CNF-011, CNF-012, PND-009, LGN-004).
 
@@ -552,8 +563,10 @@ nothing tests it. Each point cites the promises that state its parts.
   server's request for either with a protocol error naming PROTO-009. On a session older than
   revision 2026-07-28, the same responder declines a server's elicitation without bringing it
   to any recipient (PROTO-009).
-- No cap limits the turns per Conduit; this version's limits are `when:` and `rate:`
-  (PROTO-006, PROTO-007).
+- Assignments and Hook firings also limit starts by count and deadline (CON-038 to
+  CON-041). Holds spend nothing. A dispatched failure still spends a start.
+  IMP-013 can hold a start even when the login report allows it. That independent
+  hold reports its own cause and leaves the report unchanged.
 - A `rate:` is counted in the memory of the machine role. For a limit across Machines the
   controller gives each role its share with its lease. The role asks for more when its
   share runs out (ACC-002, PROTO-007). In this version every machine role runs inside the

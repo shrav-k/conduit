@@ -1,6 +1,6 @@
-# Fleets: ownership of Agents and root's default Conduits.
+# Fleet membership, coordinator authority and signed roles.
 # Standing: draft specification; see spec/README.md for status and coverage.
-# This file carries no change narrative; the reasons are in the records listed in spec/README.md, 'Where the reasons are'.
+# The operation documents in core describe an earlier subset. FLEET-007 governs additions.
 
 - id: FLEET-001
   layer: language
@@ -11,15 +11,16 @@
     A Fleet is an object of the core template `fleet`, of Type `fleet.v1`. No other template
     or Type of this family is accepted. Its document has `apiVersion`, `kind`, `from` and
     optionally `metadata`, with no standard argument and no `arguments`.
+    The controller serves `fleet-management.v1` without selection (TPL-004). A Fleet owns
+    Agents and Hooks for one body of work. It contains no Pool or Machine. Resources,
+    including logins, remain Pool-owned. It has no config, Machine, program, package hooks,
+    declared Conduits or setup parts. Confirm shutdown on successful retirement or at once
+    if never set up (LIF-024). Register, set up, retire and inspect the Fleet through
+    `management` (ACC-033).
   observable: >-
-    It offers `fleet-management.v1`, implemented by the controller with no selection (TPL-004).
-    It has no config, Machine, program, hooks or declared Conduits. It owns Agents and nothing
-    else, and contains no Pool or Machine. Its setup has no parts. Its shutdown is confirmed
-    when its retirement succeeds, or at once if never set up (LIF-024). Registration, setup,
-    retirement and inspection of the Fleet go through `management` (ACC-033). A Fleet document
-    with `owner`, `machine` or `arguments`, a Fleet template submitted in a project or outside
-    the core package, or a Type of family Fleet outside the core package is rejected with a
-    diagnostic naming it; registration reports invalid (OBJ-023).
+    Reject a Fleet document with `owner`, `machine` or `arguments`, a Fleet template submitted
+    in a project or outside the core package, or a Type of family Fleet outside the core
+    package. Name it. Registration reports invalid (OBJ-023).
 
 - id: FLEET-002
   layer: language
@@ -42,27 +43,26 @@
   when: >-
     An Agent document names a Fleet as owner.
   then: >-
-    Where the Fleet is retired, the document is rejected; otherwise the Agent is made
-    and owned by that Fleet.
+    Reject an Agent naming a retired Fleet. Otherwise require ACC-033 and ACC-057. Only
+    FLEET-012 permits registration by the coordinator, always into a live existing Fleet.
   observable: >-
-    The diagnostic names the Agent and Fleet and says the Fleet is retired. Registration reports
-    invalid (OBJ-023), and the Fleet owns the same Agents as before. Registering into a live
-    existing Fleet needs both `management` and that Fleet (ACC-033 row 1A). With the Fleet in
-    the same submission, it needs `management` alone (row 2). ACC-057 also applies.
+    For a retired Fleet report invalid (OBJ-023). Name the Agent, Fleet and cause. Ownership
+    stays unchanged. Otherwise the new Agent belongs to that Fleet. A live existing Fleet
+    requires both `management` and the Fleet (row 1A). For a Fleet in the submission apply row
+    2. Keep login and placement checks.
 
 - id: FLEET-004
   layer: convention
   level: must not
   when: >-
-    A Fleet owns an Agent.
+    A Fleet owns an Agent or Hook.
   then: >-
     That ownership permits any request.
   observable: >-
-    A Fleet is never a caller: no credential names one and no server is presented to one. An
-    actor whose only open Conduit is to the Fleet can use the Fleet's own operations and reports
-    refused for operations of its Agents. Running turns takes a Conduit to the Agent. A Fleet
-    runs nothing and applies nothing to its Agents together; each request names one Agent. A
-    bound naming a Fleet covers that Fleet alone (ACC-029).
+    A Fleet runs nothing, never calls and has no credential or presented server. Its Conduits
+    as target permit only listed Fleet operations. Without a grant to the Agent, turns are
+    refused under ACC-001. Each Agent is managed individually. A bound naming a Fleet covers
+    that Fleet alone (ACC-029).
 
 - id: FLEET-005
   layer: convention
@@ -103,3 +103,177 @@
     NAM-027 already rejects duplicate names. Names otherwise stay controller-wide per kind: a Pool
     or Fleet may share a name with an Agent, Interface or Resource, subject to FLEET-005. The
     controller-made `core` Pool of FST-001 is the reserved first-start object.
+
+- id: FLEET-007
+  layer: convention
+  level: must
+  when: >-
+    An actor requests a Fleet decision.
+  then: >-
+    Delegate decisions separately (ACC-033). Add new operations in FLEET-008 through FLEET-012,
+    HOOK-002 through HOOK-006 and PND-023 through PND-027 to `fleet-management.v1`. Reserve none
+    by kind. Preserve ACC-032, FLEET-005 and founding grants. Apply IFC-064 for clients and MCP
+    for Agents. Accept only listed inputs and results, including nested members. Require each
+    unless optional. Use `id.v1`, `revision.v1`, `name.v1` and absolute `date-time` strings
+    respectively for IDs, revisions, names and instants.
+  observable: >-
+    Apply LIF-031, OPS-023 and ACC-056. Malformed inputs report invalid, stale revisions
+    conflict. Recheck at commit and retry (OPS-008, OPS-009).
+
+- id: FLEET-008
+  layer: convention
+  level: must
+  when: >-
+    An actor requests `describe-fleet.v1`.
+  then: >-
+    Take Fleet `revision`, nonempty string `displayName` and optional nonempty string `purpose`.
+    Store both labels in the Fleet definition, clearing omitted purpose. Keep the object name
+    and ID fixed. Return the resulting `revision`. Advance it exactly when a stored value
+    changes (REV-003, REV-004).
+  observable: >-
+    Initially store the object name as display name without a purpose. Show both on inspection.
+    A Fleet lasts until explicit retirement.
+
+- id: FLEET-009
+  layer: convention
+  level: must
+  when: >-
+    An actor requests `designate-coordinator.v1` or `replace-coordinator.v1`.
+  then: >-
+    Require Fleet `revision`, `agentId`, `role` (name) and `roleRevision`. Require a live member
+    matching the active signed coordinator role, grants included. Count its place once
+    (FLEET-013). Replacement requires current `previousAgentId`. Serialize with retirement. A
+    second designation or changed predecessor conflicts. Store `agentId`, `role` and
+    `roleRevision` in the Fleet definition. Advance Fleet `revision` exactly on change and
+    return it.
+  observable: >-
+    Clear designation on coordinator retirement. Keep at most one coordinator. Its mandate
+    covers duties both active role and current grants allow. Replacement transfers no grants,
+    sessions or signing rights.
+
+- id: FLEET-010
+  layer: convention
+  level: must
+  when: >-
+    An actor requests `approve-role.v1`.
+  then: >-
+    Require `role` (name), `duty` (`coordinator`, `handler` or `worker`), `templateId`,
+    `templateRevision`, `arguments` (template input map), nonempty strings `vendor` and
+    `model`, `machineId`, `loginId` (Resource), `grants` and `cap` (positive checked integer).
+    Require the prior `revision` when changing and omit it when adding. Bind all effective
+    inputs and defaults. Pin references, selections and placement by ID and revision. Apply
+    FLEET-011.
+  observable: >-
+    Use a list of distinct grants, each with local `name`, `templateId`, `templateRevision`,
+    `arguments`, `targetId` and optional `expires`. Resolve the exact Conduit for the new
+    Agent as consumer, including protocol, operations, restrictions and end. Include every
+    declared grant and only the named login (LGN-013).
+
+- id: FLEET-011
+  layer: convention
+  level: must
+  when: >-
+    A role or Hook allowance is added, changed or withdrawn.
+  then: >-
+    Show the resolved difference and bind it to the signature. Require an active client and
+    the acting Interface’s own enrolled key to sign additions and every change beyond pure
+    narrowing, even within old limits (CNF-001, CNF-011, CNF-013, CNF-016). Check the signer’s
+    current granting rights for every opening including expiry (ACC-006, ACC-029, ACC-030,
+    ACC-061).
+  observable: >-
+    Additions and changes return `approvalId` and new `revision`. Withdrawals return the new
+    `revision`. Withdraw through `withdraw-role.v1` with `role` and `revision` or
+    `withdraw-allowance.v1` with `revision`. Only removing rights, reducing counts, shortening
+    terms or withdrawing without other changes is unsigned. Preserve signed ancestry and pauses.
+
+- id: FLEET-012
+  layer: convention
+  level: must
+  when: >-
+    The designated coordinator requests `create-agent.v1` on its own behalf.
+  then: >-
+    Take `role`, `roleRevision` and Agent `name`. Refuse use outside the live mandate or
+    active signed role. Check the live Fleet and coordinator’s registration and opening rights
+    for every effect (ACC-033 row 1A including login Pool, ACC-006, ACC-057, CON-036). In one
+    commit reserve a place, register one matching Agent and open only its exact grants,
+    including login. Return `agentId`, Agent `revision` and `grantIds` (ID array).
+  observable: >-
+    Creation alone starts no Instance. No partial effects survive failure. Another login needs
+    fresh approval. No role authorizes unrelated grants or bypasses PRP-001.
+
+- id: FLEET-013
+  layer: convention
+  level: must
+  when: >-
+    A role place is claimed or released, a coordinator requests member setup or retirement, or a
+    role member starts.
+  then: >-
+    Require current mandate and ACC-033 row 4A for coordinator requests. At every Instance start
+    recheck applicable mandate, active signed role, exact approved terms, current cap and
+    CON-036. Apply ACC-005 to openings. Count reservations and occupants once across revisions,
+    including first designation and retries. Serialize with cap changes.
+  observable: >-
+    Report conflict on new claims at capacity or starts above cap. Release only on confirmed
+    retirement. Reductions preserve workers and their revisions. Approval covers only exact
+    starts and openings.
+
+- id: FLEET-014
+  layer: convention
+  level: must
+  when: >-
+    An Interface approves a native role or changes its terms.
+  then: >-
+    Show open network, actual recorded-only limits and each conditional restriction with its
+    bypass parties (ACC-038). One signature covers native starts within the role on the exact
+    Machine up to its cap. Require fresh approval for greater access or another Machine.
+  observable: >-
+    Outside the signed role require individual native opt-in. Never report unenforced limits
+    as enforced.
+
+- id: FLEET-015
+  layer: convention
+  level: must
+  when: >-
+    An approval governs a role or Hook grant.
+  then: >-
+    Keep approval ID, revision, signing key, signing time and grant creation time separately
+    from ACC-044. On reduction or withdrawal immediately close every derived grant no longer
+    permitted. Apply CNF-006 through unsigned revisions. Rotation and safe retirement preserve
+    approvals with steward notice.
+  observable: >-
+    On compromise pause approvals signed since `suspectedSince` (default enrollment). Close
+    their grants created since then. List earlier and founding grants for review. Only root
+    resumes by signing identical terms afresh for that approval ID and revision. Closed grants
+    stay closed. Show residual lease exposure (MCH-034). Closure alone never ends work.
+
+- id: FLEET-016
+  layer: convention
+  level: must
+  when: >-
+    An Agent or its Fleet retires.
+  then: >-
+    Before retiring a Fleet require confirmed Agent shutdown (LIF-020), including within
+    `retire-with-agents.v1`. Check authority and confirmation for every effect before retiring
+    its Hooks and Fleet-scoped Interfaces and closing their grants. Preserve shared Interfaces
+    (CLT-007, PRP-006). Sign retirement of an Interface with clients and termination of
+    running work. Idle retirement alone is unsigned (CNF-012).
+  observable: >-
+    Stop the Agent and bar scheduling. At confirmed cleanup delete its temporary home even on
+    a volume without hardware confirmation. Track durable work in Resources. Retirement erases
+    no Resource data. Only `purge.v1` does, with hardware confirmation (CNF-010). INST-018’s
+    separate stop remains root-only.
+
+- id: FLEET-017
+  layer: convention
+  level: must
+  when: >-
+    An actor inspects a Fleet or reads its history.
+  then: >-
+    Show members’ own grants by Pool within inspection rights, omitting hidden members and
+    counts. Record and retain the designation, each Agent’s role and revision where assigned,
+    retired workers, each Hook firing’s cause and budget used and left, and each assignment’s
+    remaining starts. Recheck rights on records and journal delivery (REC-008, REC-009).
+  observable: >-
+    Limit inspection-only delays and coordinator status to ID, kind, visible subjects, expiry
+    and state. Omit questions, answers and evidence (PND-019, PRP-009). Participant reports
+    show only permitted outcomes, rule IDs, timing and test results.

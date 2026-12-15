@@ -133,6 +133,17 @@
       ]
     },
     {
+      "id": "sectioned-hook-declaration",
+      "case": "language/sectioned/hook-declaration/case.yaml",
+      "promises": [
+        "FLEET-001",
+        "HOOK-001",
+        "SCT-001",
+        "SCT-011",
+        "SUB-005"
+      ]
+    },
+    {
       "id": "sectioned-inherited-unknown-version",
       "case": "language/sectioned/inherited-unknown-version/case.yaml",
       "promises": [

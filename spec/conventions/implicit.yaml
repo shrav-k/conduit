@@ -13,8 +13,10 @@
   when: >-
     Model work starts.
   then: >-
-    It is the effect of an operation whose contract declares that it starts model work,
-    dispatched through an open Conduit that lists that operation.
+    Model work requires an invocation of an operation marked `startsModelWork: true` through an
+    open Conduit listing it. Require a fresh invocation for a Hook (HOOK-005). For every model
+    start targeting a worker, including onward requests, apply ACC-001 and CON-039 through
+    CON-041.
   observable: >-
     Every record of model work starting names such an invocation, its caller and its Conduit.
 
@@ -25,7 +27,8 @@
     A template or object is registered, made, set up, retired, inspected or observed; a Conduit
     is opened or closed; an operation not marked as starting model work is invoked on an Agent,
     whatever it delivers to the Agent; a setup hook or a retire hook is dispatched; a runtime
-    provider restarts a run; a machine is reported reachable again; or the controller restarts.
+    provider restarts a run, a Machine is reported reachable again, the controller restarts
+    or a package callback, notification or answer arrives.
   then: >-
     Model work starts because of it.
   observable: >-
@@ -80,8 +83,28 @@
   then: >-
     The request is not dispatched, and reports refused.
   observable: >-
-    A request for a marked operation is dispatched only when the invocation it serves is itself
-    of a marked operation, or when it serves none and an actor makes it on its own behalf. Code
-    that implements an unmarked operation, or a setup or retire hook, whose operations carry no
-    mark, cannot start model work by an onward request. Nor can it start model work later: once
-    an invocation has ended the controller dispatches no request on its behalf, under ACC-019.
+    For a marked operation require either a marked invocation to serve or an independent
+    request by an actor or declared Hook (HOOK-005). No implementation of an unmarked
+    operation, including a setup or retire hook, may start model work by onward request or
+    later on its invocation’s behalf (ACC-019).
+
+- id: IMP-013
+  layer: convention
+  level: must
+  when: >-
+    An operation marked `startsModelWork: true` would start on an Agent, by a Hook firing or
+    otherwise (an ordinary turn).
+  then: >-
+    Preserve LGN-006 denials and failed dispatch checks. Override LGN-006 dispatch permission,
+    including `allow: true`. On a login whose Type states no `guard` included usage is always
+    uncertain, and this check also overrides the unchecked dispatch of LGN-006 and LGN-010.
+    On spent or uncertain included usage (including `cannot-tell`), hold ordinary turns unless
+    an approval signed under CNF-001 binds the subscription, amount and period under a
+    verifiable, unspent, unexpired cap. Hold Hooks at or beyond the margin before exhaustion
+    or on uncertainty regardless of approval.
+  observable: >-
+    Before LGN-006 single-use selection exclude all spending holds. End each unavailable
+    under IMP-013, naming the failed check, without `properties.guard`, queue or debit.
+    Only the earliest remaining request whose dispatch-time check passes spends the use at
+    dispatch. Only then give every later waiter `after-call` without its own dispatch-time
+    check (LGN-006). Without dispatch keep the use unspent (LGN-010).

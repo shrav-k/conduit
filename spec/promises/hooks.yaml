@@ -1,0 +1,97 @@
+# Hooks owned by Fleets. A package hook is a callback serving the controller.
+# Standing: draft specification. See spec/README.md for coverage.
+
+- id: HOOK-001
+  layer: language
+  level: must
+  when: >-
+    A project, package or registration supplies a Hook.
+  then: >-
+    Reject standalone Hook documents, templates, Types, exports and sectioned definitions.
+    Only a checked declaration creates a Hook.
+  observable: >-
+    Locate each error. Registration reports invalid. Loading and translation produce no Hook
+    (OBJ-020, SCT-001).
+
+- id: HOOK-002
+  layer: convention
+  level: must
+  when: >-
+    An actor requests `approve-allowance.v1` on a Fleet.
+  then: >-
+    Require `rules` (nonempty list of distinct pairs of `on` and `do` under HOOK-003) and
+    `budget`. Require the prior `revision` when changing and omit it when adding. Bind events,
+    target IDs and revisions, operations, inputs, shared count and deadline under FLEET-011.
+    Use one coordinator allowance across that Fleet’s Hooks. Each budget requires `fires`
+    (positive checked integer) and `deadline` (instant).
+  observable: >-
+    Preserve usage on replacement and enforce reductions immediately. No change expands an
+    existing Hook. Coordinator replacement never resets usage. One shared fire is valid but
+    permits no declaration under HOOK-003.
+
+- id: HOOK-003
+  layer: convention
+  level: must
+  when: >-
+    The designated coordinator requests `declare-hook.v1` within its mandate.
+  then: >-
+    Require Hook `name`, `approvalId`, allowance `revision`, `on`, `do` and `budget`. Match
+    one signed rule. In `on` require recorded Fleet event `type` (nonempty string) and
+    `subjectId`. In `do` require `name` of the single Conduit, its `templateId` and
+    `templateRevision`, `targetId` of a handler or designated coordinator in that Fleet,
+    `operation` (`qualified-reference.v1` for a versioned turn marked `startsModelWork: true`)
+    and `arguments` validated against its input schema.
+  observable: >-
+    Require strictly fewer fires and no later deadline than the allowance. Refuse violations
+    under HOOK-005. Bind and show the effective declaration, allowance, grant ID and Hook
+    revision on inspection.
+
+- id: HOOK-004
+  layer: convention
+  level: must
+  when: >-
+    The controller commits a checked declaration.
+  then: >-
+    Recheck mandate, allowance and budget. Require the coordinator’s `register.v1` on
+    `management` and own opening rights (ACC-006, ACC-061). Atomically create a Fleet-owned
+    Hook and open its sole named MCP Conduit from the exact turn template, operation and
+    target until its deadline. Return `hookId`, Hook `revision` and `conduitId`.
+  observable: >-
+    Give it an independent ID. It survives its declarer. No client, inbox, management,
+    registration, opening or signing rights. Never grant another Conduit or accept an external
+    caller claiming its ID.
+
+- id: HOOK-005
+  layer: convention
+  level: must
+  when: >-
+    The controller checks a declaration or a committed event matches a ready Hook.
+  then: >-
+    Refuse mismatches, worker targets, pause or inactive allowance. Deduplicate by Hook and
+    event IDs across retries and restarts. At dispatch recheck event, signed terms, target
+    duty, pause, grant, restrictions, budgets and guard. Only the controller fires the exact
+    action as a fresh invocation through the Hook’s Conduit. The controller Machine’s machine
+    role enforces. Apply PND-026 to answers.
+  observable: >-
+    Record Hook as caller, decision, event ID and cause, Hook and allowance IDs and revisions,
+    Conduit, target, operation, invocation and attempt where made, and both budgets used and
+    left (REC-002, REC-009).
+
+- id: HOOK-006
+  layer: convention
+  level: must
+  when: >-
+    A Hook is declared or reaches a bound, its Conduit closes, or an actor requests
+    `pause-hook.v1`, `retire-hook-object.v1` or emergency `pause-hooks.v1`.
+  then: >-
+    Register and make ready together. Retirement takes only `hookId`. Single pause takes
+    `hookId` and current Hook `revision`. Both return `hookId`. Emergency pause takes Fleet
+    `revision` and returns `running` (array of running Hook turn invocation IDs). Serialize
+    unsigned pause with dispatch. Block new starts for that Hook or, in emergency, all its
+    Fleet’s Hooks. Preserve lifecycle state. No operation lifts a pause. To resume, retire
+    the Hook and declare another. Emergency pause also refuses `declare-hook.v1` in that
+    Fleet until the allowance is replaced under HOOK-002.
+  observable: >-
+    Retire on request, either deadline, final exhaustion of either budget (CON-041) or closure
+    of its Conduit for any cause. Close the grant if open, confirm shutdown and retain history.
+    Neither pause nor retirement cancels dispatched work.

@@ -1,0 +1,6 @@
+- Added: Fleet decisions are delegable and Agent roles require approval (owner, 2026-12-14).
+- Changed: a coordinator can create Agents within a signed role (owner, 2026-12-14).
+- Added: a declared Hook fires through its own bounded Conduit (owner, 2026-12-14).
+- Added: worker assignments limit turns and the time to start (owner, 2026-12-13).
+- Added: an eligible late answer resumes its session once within budget (owner, 2026-12-14).
+- Changed: Agent retirement clears temporary homes and keeps Resource data (owner, 2026-12-14).

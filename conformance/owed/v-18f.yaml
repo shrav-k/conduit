@@ -28,7 +28,7 @@
     {
       "id": "REC-009",
       "kind": "unbuilt",
-      "reason": "Check commit and rollback on both stores, independent Fleet order, late records, turn boundaries and expired output references. Refuse output through a journal reference after closing the dispatch grant, even with a same-name replacement."
+      "reason": "Check commit and rollback on both stores, independent Fleet order, late records, turn boundaries and expired output references. Refuse output through a journal reference after closing the dispatch grant, even with a same-name replacement. V-30f checks joint commit of membership and firing events, retained retired workers and filtered delivery."
     }
   ]
 }

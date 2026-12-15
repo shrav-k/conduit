@@ -213,7 +213,10 @@ fn scripted_runtime_provider() {
     let prefix = "io.github.shrav-k.conduit/";
     let mut gate: Option<Gate> = None;
     let mut last_auth: Option<(String, String, Value)> = None;
-    let mut last_gate_options = None;
+    let mut last_gate_options: Option<GateOptions> = None;
+    // Keep a discarded or retired synthetic leaf in this double alone to
+    // model a listener replaying it. Never log either key or fingerprint.
+    let mut other_start: Option<GateOptions> = None;
     for line in std::io::stdin().lock().lines() {
         let Ok(value) = serde_json::from_str::<Value>(&line.unwrap()) else {
             continue;
@@ -279,8 +282,23 @@ fn scripted_runtime_provider() {
                 prime_events: false,
                 hold_initialize_body: false,
             };
-            last_gate_options = Some(options.clone());
-            gate = Some(runtime.block_on(Gate::start(options)));
+            if let Some(previous) = &last_gate_options {
+                assert!(previous.cert != options.cert && previous.key != options.key);
+            }
+            if mode == "repeat" {
+                other_start = Some(options);
+            } else {
+                let address = if mode == "replace" {
+                    let old = gate.take().unwrap();
+                    let port = url::Url::parse(&old.url).unwrap().port().unwrap();
+                    runtime.block_on(old.shutdown());
+                    (std::net::Ipv4Addr::LOCALHOST, port).into()
+                } else {
+                    "127.0.0.1:0".parse().unwrap()
+                };
+                other_start = last_gate_options.replace(options.clone());
+                gate = Some(runtime.block_on(Gate::start_on(options, address, false)));
+            }
             recorded["params"]["arguments"]["identity"]["environment"] = json!(
                 identity["environment"]
                     .as_object()
@@ -316,6 +334,15 @@ fn scripted_runtime_provider() {
                 let mut error = false;
                 match name {
                     "inspect-run.v1" => {
+                        if matches!(mode.as_str(), "relocate" | "replay") {
+                            let mut options = if mode == "replay" {
+                                other_start.clone().unwrap()
+                            } else {
+                                last_gate_options.clone().unwrap()
+                            };
+                            options.count_file = Some(directory.join(format!("{mode}-count")));
+                            gate = Some(runtime.block_on(Gate::start(options)));
+                        }
                         if matches!(mode.as_str(), "reused-unproved" | "failed-mcp-initialize") {
                             let old = gate.take().unwrap();
                             let url = url::Url::parse(&old.url).unwrap();
@@ -356,7 +383,12 @@ fn scripted_runtime_provider() {
                                 hold_initialize_body: false,
                             })));
                         }
-                        if let Some(gate) = &gate {
+                        if mode == "orphan" {
+                            let url = fs::read_to_string(directory.join("orphan-url")).unwrap();
+                            outputs = json!({"state":"running","url":url});
+                        } else if mode == "cached" {
+                            outputs = json!({"state":"running"});
+                        } else if let Some(gate) = &gate {
                             outputs = json!({"state":"running","url":gate.url});
                         } else {
                             outputs = json!({"state":"stopped"});
@@ -377,6 +409,8 @@ fn scripted_runtime_provider() {
                         }
                         if mode == "no-url" {
                             outputs = json!({});
+                        } else if mode == "unreachable" {
+                            outputs = json!({"url":"https://127.0.0.1:1/mcp"});
                         }
                     }
                     "stop.v1" => {
@@ -627,13 +661,51 @@ fn runtime_provider_failures_discovery_and_tls_refusal_map_reports() {
                     .runner
                     .diagnostics()
                     .iter()
-                    .any(|s| s.contains("certificate did not prove the object"))
+                    .any(|s| s.contains("certificate did not prove the Instance"))
             );
             assert_eq!(
                 fs::read_to_string(fixture.temp.path().join("gate-count")).unwrap(),
                 "0"
             );
         }
+    }
+}
+
+#[test]
+fn runtime_provider_distinguishes_unreachable_missing_and_unstarted_gates() {
+    let f = Fixture::new("unreachable");
+    f.setup();
+    assert_provider_end(&f, "run.v1");
+    let status = provider_status(&f);
+    assert_eq!(run_part(&status)["outcome"], "unavailable");
+    assert_eq!(run_part(&status)["diagnostics"][0]["ruleId"], "IFC-060");
+    assert!(f.runner.diagnostics().iter().any(|s| s.ends_with(
+        ": run.v1: the gate at the reported address could not be reached over TLS (IFC-017)"
+    )));
+    fs::write(f.temp.path().join("mode"), "cached").unwrap();
+    f.setup();
+    assert!(f.runner.diagnostics().iter().any(|s| s.ends_with(
+        ": inspect-run.v1: running provider run has no URL to prove the Instance (IFC-060)"
+    )));
+
+    let blocked = Fixture::new("success");
+    fs::write(blocked.temp.path().join("store/http-bridges"), b"blocked").unwrap();
+    blocked.setup();
+    assert!(
+        blocked
+            .runner
+            .diagnostics()
+            .iter()
+            .any(|s| s.ends_with(": run.v1: TLS proof process could not be started"))
+    );
+    for fixture in [&f, &blocked] {
+        assert!(
+            !fixture
+                .runner
+                .diagnostics()
+                .iter()
+                .any(|s| s.contains("certificate did not prove"))
+        );
     }
 }
 
@@ -657,8 +729,12 @@ fn runtime_provider_unproved_url_reports_the_part_unavailable() {
     assert_eq!(part["outcome"], "unavailable");
     let diagnostic = &part["diagnostics"][0];
     assert_eq!(diagnostic["ruleId"], "IFC-060");
+    assert_provider_end(&fixture, "run.v1");
     let message = diagnostic["message"]["text"].as_str().unwrap();
     assert!(message.contains(&subject));
+    assert!(
+        message.ends_with("no TLS connection proved the certificate issued for the Instance under IFC-060 and IFC-017.")
+    );
     assert!(!message.contains("://"));
     assert!(
         agent["status"]["conditions"]
@@ -832,7 +908,7 @@ fn runtime_provider_inspection_repairs_ended_session_and_refuses_changed_unprove
             .runner
             .diagnostics()
             .iter()
-            .any(|s| s.contains("certificate did not prove the object"))
+            .any(|s| s.contains("certificate did not prove the Instance"))
     );
     assert!(!fixture.temp.path().join("bad-gate-count").exists());
     deadline(
@@ -900,6 +976,9 @@ fn run_part(status: &Value) -> &Value {
         .unwrap()
 }
 
+const INSPECT_REFUSAL: &str =
+    ": inspect-run.v1: certificate did not prove the Instance (IFC-060, IFC-017)";
+
 #[test]
 fn runtime_provider_reproves_an_explicitly_repeated_url() {
     let fixture = Fixture::new("success");
@@ -914,6 +993,13 @@ fn runtime_provider_reproves_an_explicitly_repeated_url() {
     assert_eq!(run_part(&status)["outcome"], "unavailable");
     assert_eq!(run_part(&status)["diagnostics"][0]["ruleId"], "IFC-060");
     assert_eq!(running(&status)["status"], "true");
+    assert!(
+        fixture
+            .runner
+            .diagnostics()
+            .iter()
+            .any(|s| s.ends_with(INSPECT_REFUSAL))
+    );
     assert!(!fixture.temp.path().join("replacement-count").exists());
     deadline(
         "runtime_provider_reproves_an_explicitly_repeated_url: bridge session cleanup",
@@ -1069,6 +1155,13 @@ fn runtime_provider_cancel_during_bridge_initialize_ends_group_without_stopping_
         },
     );
     assert_eq!(fixture.runner.running_count(), 1);
+    assert!(
+        !fixture
+            .runner
+            .diagnostics()
+            .iter()
+            .any(|s| s.contains(": run.v1:"))
+    );
     let messages = log(fixture.temp.path());
     assert_eq!(
         messages
@@ -1227,4 +1320,182 @@ fn assert_provider_end(f: &Fixture, op: &str) {
             .iter()
             .all(|r| r["epoch"] == 1 && r["subject"] == id(&f.shell, "a"))
     );
+}
+
+// Simulate an inspection made before a competing start finished. The actual
+// run call (including discovery, issuance and TLS) still goes through Runner.
+struct EarlierInspection<'a>(&'a Runner, std::sync::Mutex<String>);
+
+impl Executor for EarlierInspection<'_> {
+    fn provider_call(
+        &self,
+        intent: &Value,
+        identity: Option<&conduitd::RunIdentity>,
+    ) -> conduitd::Result<conduitd::Execution> {
+        if intent["operation"]
+            .as_str()
+            .unwrap()
+            .ends_with("#inspect-run.v1")
+        {
+            Ok(conduitd::Execution::SetupReport(
+                json!({"kind":"inspect-run", "state":"stopped"}),
+            ))
+        } else {
+            let issued = identity.unwrap();
+            *self.1.lock().unwrap() = pin(&issued.files["tls.crt"]);
+            self.0.provider_call(intent, identity)
+        }
+    }
+}
+
+#[test]
+fn repeated_start_selects_the_instance_and_inspection_rejects_the_other_leaf() {
+    let f = Fixture::new("success");
+    let object = id(&f.shell, "a");
+    let mode = |value: &str| fs::write(f.temp.path().join("mode"), value).unwrap();
+    assert_eq!(outcome(&f.shell, &f.setup()), "succeeded");
+    let original = f.runner.test_instance(&object).unwrap();
+    for response in ["repeat", "replace"] {
+        mode(response);
+        let executor = EarlierInspection(&f.runner, Default::default());
+        let result = invoke(
+            &f.shell,
+            &executor,
+            "s1.set-up.v1",
+            json!({"object":{"kind":"Agent","name":"a"}}),
+        );
+        assert_eq!(outcome(&f.shell, &result), "succeeded", "{response}");
+        let selected = f.runner.test_instance(&object).unwrap();
+        assert_eq!(selected == original, response == "repeat");
+        assert_eq!(outcome(&f.shell, &f.call()), "succeeded");
+        assert!(f.runner.test_renewal(301, 301, true));
+        for inspect in ["success", "cached", "relocate"] {
+            mode(inspect);
+            assert_eq!(outcome(&f.shell, &f.setup()), "succeeded", "{inspect}");
+            assert_eq!(f.runner.test_instance(&object), Some(selected));
+            assert_eq!(outcome(&f.shell, &f.call()), "succeeded");
+        }
+        mode("replay");
+        // On the second inspection only the provider still holds the Instance.
+        for _ in 0..2 {
+            let before = f.runner.diagnostics().len();
+            f.setup();
+            assert_eq!(
+                run_part(&provider_status(&f))["diagnostics"][0]["ruleId"],
+                "IFC-060"
+            );
+            assert_eq!(f.runner.running_count(), 1);
+            assert!(!f.temp.path().join("replay-count").exists());
+            assert_eq!(f.runner.test_instance(&object), Some(selected));
+            let diagnostics = f.runner.diagnostics();
+            let refusal = diagnostics[before..]
+                .iter()
+                .find(|s| s.ends_with(INSPECT_REFUSAL))
+                .unwrap();
+            assert!(refusal.contains(&format!("Instance {selected} (")));
+        }
+        mode("relocate");
+        assert_eq!(outcome(&f.shell, &f.setup()), "succeeded");
+        assert_eq!(f.runner.test_instance(&object), Some(selected));
+        let private = executor.1.into_inner().unwrap();
+        let private = private.trim_end();
+        assert_eq!(private.len(), 64);
+        for output in [
+            result.to_string(),
+            serde_json::to_string(&f.shell.state().unwrap()).unwrap(),
+            serde_json::to_string(&log(f.temp.path())).unwrap(),
+            f.runner.diagnostics().join(" "),
+            invoke(
+                &f.shell,
+                &f.runner,
+                "s1.inspect.v1",
+                json!({"object":{"kind":"Agent","name":"a"}}),
+            )
+            .to_string(),
+        ] {
+            assert!(!output.contains(private));
+        }
+    }
+    assert_eq!(
+        log(f.temp.path())
+            .iter()
+            .filter(|m| m["params"]["name"] == "run.v1")
+            .count(),
+        3
+    );
+    assert_private(&f);
+}
+
+#[test]
+fn restart_cannot_adopt_a_gate_by_object_name() {
+    let Fixture {
+        temp,
+        shell,
+        runner,
+    } = Fixture::new("success");
+    let subject = id(&shell, "a");
+    let schema = &shell.context.core_environment.scopes["core"].contracts["run.v1"]["spec"]["inputSchema"]
+        ["properties"]["identity"]["properties"];
+    let issued = shell.materialize_provider_identity(&json!({"materializeFor":subject,
+        "environmentNames":schema["environment"]["required"],"fileNames":schema["files"]["required"]})).unwrap().unwrap();
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    let gate = runtime.block_on(Gate::start(GateOptions {
+        cert: issued.files["tls.crt"].clone(),
+        key: issued.files["tls.key"].clone(),
+        client_root: None,
+        auth: None,
+        redirect: None,
+        sse: false,
+        count_file: None,
+        get_events: false,
+        delay_first: false,
+        block_initialize: false,
+        prime_events: false,
+        hold_initialize_body: false,
+    }));
+    drop(issued);
+    drop(runner);
+    drop(shell);
+    fs::write(temp.path().join("orphan-url"), &gate.url).unwrap();
+    fs::write(temp.path().join("mode"), "orphan").unwrap();
+    let shell = Arc::new(
+        Shell::open(
+            &temp.path().join("store"),
+            boundary::context(&repository()).unwrap(),
+            Config {
+                controller_https_url: Some("https://controller.test/mcp".into()),
+                pass_environment: vec!["CARGO_MANIFEST_DIR".into()],
+                ..Config::default()
+            },
+        )
+        .unwrap(),
+    );
+    let runner = Runner::for_test(&shell, PathBuf::from(env!("CARGO_BIN_EXE_conduit"))).unwrap();
+    let reply = invoke(
+        &shell,
+        &runner,
+        "core.set-up.v1",
+        json!({"object":{"kind":"Resource","name":"provider"}}),
+    );
+    assert_eq!(outcome(&shell, &reply), "succeeded");
+    let f = Fixture {
+        temp,
+        shell,
+        runner,
+    };
+    f.setup();
+    assert_eq!(
+        run_part(&provider_status(&f))["diagnostics"][0]["ruleId"],
+        "IFC-060"
+    );
+    assert!(f.runner.test_instance(&subject).is_none());
+    let unbound = format!(
+        "object {subject}: inspect-run.v1: no gate certificate is bound to the running Instance (IFC-060)"
+    );
+    assert!(f.runner.diagnostics().contains(&unbound));
+    assert!(gate.received.lock().unwrap().is_empty());
+    fs::write(f.temp.path().join("mode"), "success").unwrap();
+    assert_eq!(outcome(&f.shell, &f.setup()), "succeeded");
+    assert_eq!(outcome(&f.shell, &f.call()), "succeeded");
+    assert!(gate.received.lock().unwrap().is_empty());
 }

@@ -11,6 +11,11 @@
       "reason": "Rewritten by V-08a for `identity` given in `start-instance.v1` or to a native Instance, which the build does not give yet; the owing order must show that no part of it reaches a diagnostic, a record or a public result."
     },
     {
+      "id": "IFC-060",
+      "kind": "unbuilt",
+      "reason": "V-16g pins and proves each Instance's certificate on `run.v1`, `run.v2` and `inspect-run.v1`, tested by `repeated_start_selects_the_instance_and_inspection_rejects_the_other_leaf` and `run_v2_sends_the_pair_program_and_the_kept_archive`. IFC-060 needs the gate results of `start-instance.v1` and `inspect-instance.v1`, which V-16a builds with V-26."
+    },
+    {
       "id": "INST-001",
       "kind": "unbuilt",
       "reason": "V-05 rewrote it for Instances: `start-instance.v1`, with the new Instance's ID and the sender's Conduit to the Machine checked, is unbuilt; the build starts a run, not an Instance. Its case comes with the Instance."

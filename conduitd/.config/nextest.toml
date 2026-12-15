@@ -53,6 +53,10 @@ priority = 100
 # already selects every serve test, so this alternative adds no tests to the group.
 filter = '''
 package(conduitd) & (
+  test(=runner::provider::generic_provider_tests::replacement_during_gate_selection_withholds_initialize) |
+  test(=runner::provider::generic_provider_tests::probe_leaves_initializing_for_the_full_bridge) |
+  test(=repeated_start_selects_the_instance_and_inspection_rejects_the_other_leaf) |
+  test(=restart_cannot_adopt_a_gate_by_object_name) |
   test(=busy_writer_does_not_end_instances_on_wake) |
   test(=wake_renews_before_dispatch_and_lapse_ends_only_instances) |
   test(=lease_lapse_fences_a_dispatched_attempt) |
@@ -63,6 +67,7 @@ package(conduitd) & (
   test(=tests::killed_after_send_before_completion_commit) |
   test(=tests::http::authentication_waiting_for_commit_does_not_block_async_worker) |
   (binary(=runner) & (
+    test(=a_killed_run_leaves_nothing_after_the_next_open) |
     test(=deferred_setup_and_dispatch_reenter_the_completion_executor) |
     test(=disconnected_native_run_keeps_ownership_until_absent) |
     test(=verify_interrupted_write_preserves_key) |

@@ -1,0 +1,1 @@
+- Changed: The bridge verifies the certificate issued for the server Instance before sending a request, including when a provider returns an existing Instance (D-71).

@@ -1243,7 +1243,7 @@ pub(crate) fn report(
         Report::ProviderRunUnproved { operation } => Some((
             operation,
             "IFC-060",
-            "the server did not prove that object under IFC-060 and IFC-017.",
+            "no TLS connection proved the certificate issued for the Instance under IFC-060 and IFC-017.",
         )),
         Report::ProviderBridgeUninitialized { operation } => Some((
             operation,

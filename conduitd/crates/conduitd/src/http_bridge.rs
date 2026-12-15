@@ -1,4 +1,5 @@
 //! Private stdio/Streamable HTTP byte bridge. No store or MCP model is opened here.
+use crate::identity::Pin;
 use axum::{
     body::{Body, to_bytes},
     http::{Method, Request, Response, StatusCode, header::HeaderValue},
@@ -15,7 +16,7 @@ use serde_json::{Value, value::RawValue};
 use std::{
     path::Path,
     sync::{
-        Arc,
+        Arc, OnceLock,
         atomic::{AtomicBool, Ordering},
     },
     time::Duration,
@@ -37,6 +38,8 @@ pub(crate) const PROOF_MARKER: &str = "peer-proved";
 struct ObjectVerifier {
     roots: RootCertStore,
     expected: String,
+    allowed: Vec<Pin>,
+    selected: OnceLock<Pin>,
     refused: Arc<AtomicBool>,
     provider: rustls::crypto::CryptoProvider,
 }
@@ -67,11 +70,14 @@ impl ServerCertVerifier for ObjectVerifier {
                 .as_ref()
                 .map(|s| s.value.general_names.as_slice())
                 .unwrap_or_default();
+            let pin = Pin::of(end);
             if cert.is_ca()
                 || !matches!(names, [x509_parser::extensions::GeneralName::URI(uri)] if *uri == self.expected)
+                || !self.allowed.contains(&pin)
+                || self.selected.get().is_some_and(|chosen| chosen != &pin)
             {
                 return Err(rustls::Error::General(
-                    "certificate did not prove the object".into(),
+                    "certificate did not prove the Instance (IFC-060, IFC-017)".into(),
                 ));
             }
             Ok(ServerCertVerified::assertion())
@@ -145,14 +151,14 @@ struct ToolCallParams {
 
 impl Bridge {
     async fn request(&self, method: Method, line: Option<String>) -> Result<Response<Body>, ()> {
-        self.request_with_proof(method, line, None).await
+        self.request_on(method, line, None).await
     }
 
-    async fn request_with_proof(
+    async fn request_on(
         &self,
         method: Method,
         line: Option<String>,
-        proof_marker: Option<&Path>,
+        first: Option<TlsStream<TcpStream>>,
     ) -> Result<Response<Body>, ()> {
         let mut request = Request::builder()
             .method(method)
@@ -190,10 +196,10 @@ impl Bridge {
         // Establish the authenticated TLS connection before handing any HTTP
         // request bytes to Hyper. Each stream drives its own connection.
         let (mut sender, connection) = tokio::time::timeout(Duration::from_secs(10), async {
-            let stream = connect(&self.url, &self.tls).await?;
-            if let Some(marker) = proof_marker {
-                std::fs::write(marker, []).map_err(|_| ())?;
-            }
+            let stream = match first {
+                Some(stream) => stream,
+                None => connect(&self.url, &self.tls).await?,
+            };
             hyper::client::conn::http1::handshake(TokioIo::new(stream))
                 .await
                 .map_err(|_| ())
@@ -375,8 +381,26 @@ async fn connect(url: &Url, tls: &TlsConnector) -> Result<TlsStream<TcpStream>, 
     tls.connect(server_name, socket).await.map_err(|_| ())
 }
 
-fn client(directory: &Path, refused: Arc<AtomicBool>) -> Result<TlsConnector, ()> {
+fn client(
+    directory: &Path,
+    refused: Arc<AtomicBool>,
+    select: bool,
+) -> Result<(TlsConnector, Arc<ObjectVerifier>), ()> {
     // Read exactly once. The runner removes this directory after initialization.
+    let data = crate::store::private_read(&directory.join("pin")).map_err(|_| ())?;
+    let allowed = std::str::from_utf8(&data)
+        .map_err(|_| ())?
+        .split_inclusive('\n')
+        .map(Pin::parse)
+        .collect::<Option<Vec<_>>>()
+        .ok_or(())?;
+    if !matches!((select, allowed.as_slice()), (false, [_]) | (true, [_, _]))
+        || (select && allowed[0] == allowed[1])
+        || !matches!(directory.join(PROOF_MARKER).symlink_metadata(),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound)
+    {
+        return Err(());
+    }
     let root = std::fs::read(directory.join("root.pem")).map_err(|_| ())?;
     let expected = std::fs::read_to_string(directory.join("peer-id")).map_err(|_| ())?;
     let cert = std::fs::read(directory.join("client.pem")).map_err(|_| ())?;
@@ -389,21 +413,55 @@ fn client(directory: &Path, refused: Arc<AtomicBool>) -> Result<TlsConnector, ()
         .map_err(|_| ())?;
     let key = PrivateKeyDer::from_pem_slice(&key).map_err(|_| ())?;
     let provider = rustls::crypto::ring::default_provider();
-    let config = rustls::ClientConfig::builder_with_provider(Arc::new(provider.clone()))
+    let verifier = Arc::new(ObjectVerifier {
+        roots,
+        expected,
+        allowed,
+        selected: OnceLock::new(),
+        refused,
+        provider: provider.clone(),
+    });
+    let mut config = rustls::ClientConfig::builder_with_provider(Arc::new(provider))
         .with_safe_default_protocol_versions()
         .map_err(|_| ())?
         .dangerous()
-        .with_custom_certificate_verifier(Arc::new(ObjectVerifier {
-            roots,
-            expected,
-            refused,
-            provider,
-        }))
+        .with_custom_certificate_verifier(verifier.clone())
         .with_client_auth_cert(certs, key)
         .map_err(|_| ())?;
-    Ok(TlsConnector::from(Arc::new(config)))
+    config.resumption = rustls::client::Resumption::disabled();
+    Ok((TlsConnector::from(Arc::new(config)), verifier))
 }
-async fn run(url: Url, directory: &Path, tls: TlsConnector) -> Result<(), ()> {
+
+// Only one handshake can run until initialization finishes. Select after the
+// peer has also proved possession of the key, before Hyper sees the stream.
+async fn first_connection(
+    url: &Url,
+    directory: &Path,
+    tls: &TlsConnector,
+    verifier: &ObjectVerifier,
+) -> Result<TlsStream<TcpStream>, ()> {
+    let stream = tokio::time::timeout(Duration::from_secs(10), connect(url, tls))
+        .await
+        .map_err(|_| ())??;
+    let leaf = stream
+        .get_ref()
+        .1
+        .peer_certificates()
+        .and_then(|chain| chain.first())
+        .ok_or(())?;
+    let pin = Pin::of(leaf);
+    verifier.selected.set(pin.clone()).map_err(|_| ())?;
+    crate::store::atomic_write(directory, PROOF_MARKER, pin.line().as_bytes()).map_err(|_| ())?;
+    Ok(stream)
+}
+
+async fn run(
+    url: Url,
+    directory: &Path,
+    tls: TlsConnector,
+    verifier: Arc<ObjectVerifier>,
+    first_stream: Option<TlsStream<TcpStream>>,
+) -> Result<(), ()> {
     let token = std::fs::read_to_string(directory.join("bearer")).map_err(|_| ())?;
     let mut token = HeaderValue::from_str(&format!("Bearer {token}")).map_err(|_| ())?;
     token.set_sensitive(true);
@@ -433,8 +491,11 @@ async fn run(url: Url, directory: &Path, tls: TlsConnector) -> Result<(), ()> {
         let mut pending = Vec::new();
         let initialized = {
             let response = async {
-                let marker = directory.join(PROOF_MARKER);
-                let response = bridge.request_with_proof(Method::POST, Some(first), Some(&marker)).await?;
+                let stream = match first_stream {
+                    Some(stream) => stream,
+                    None => first_connection(&bridge.url, directory, &bridge.tls, &verifier).await?,
+                };
+                let response = bridge.request_on(Method::POST, Some(first), Some(stream)).await?;
                 session = response.headers().get("mcp-session-id").cloned();
                 bridge.response(response, true, false).await
             };
@@ -507,7 +568,7 @@ pub fn main_entry() -> i32 {
         return PROOF_REFUSED;
     };
     let Some(directory) = std::env::var_os("HTTP_BRIDGE_DIR") else {
-        return 1;
+        return PROOF_REFUSED;
     };
     let refused = Arc::new(AtomicBool::new(false));
     let runtime = tokio::runtime::Builder::new_multi_thread()
@@ -518,12 +579,36 @@ pub fn main_entry() -> i32 {
         Ok(runtime) => {
             let directory = Path::new(&directory);
             let result = runtime.block_on(async {
-                let tls = client(directory, refused.clone())?;
-                if std::env::args().nth(3).as_deref() == Some("--prove-only") {
-                    connect(&url, &tls).await.map(|_| ())
-                } else {
-                    run(url, directory, tls).await
+                let mut flags = std::env::args().skip(3).peekable();
+                let select = flags.next_if(|arg| arg == "--select-start").is_some();
+                let mode = flags.next();
+                if flags.next().is_some() {
+                    refused.store(true, Ordering::SeqCst);
+                    return Err(());
                 }
+                let (tls, verifier) = client(directory, refused.clone(), select)
+                    .inspect_err(|_| refused.store(true, Ordering::SeqCst))?;
+                let first = match mode.as_deref() {
+                    Some("--prove-only") => {
+                        first_connection(&url, directory, &tls, &verifier).await?;
+                        return Ok(());
+                    }
+                    Some("--await-initialize") => {
+                        let stream = first_connection(&url, directory, &tls, &verifier).await?;
+                        // The runner checks the marker and its reservation before
+                        // it sends initialize. Nothing from the gate is on stdout.
+                        let mut stdout = tokio::io::stdout();
+                        stdout.write_all(b"\n").await.map_err(|_| ())?;
+                        stdout.flush().await.map_err(|_| ())?;
+                        Some(stream)
+                    }
+                    None => None,
+                    _ => {
+                        refused.store(true, Ordering::SeqCst);
+                        return Err(());
+                    }
+                };
+                run(url, directory, tls, verifier, first).await
             });
             // Tokio's stdin read uses a blocking worker. A fatal HTTP response must
             // exit even while the controller still holds stdin open; runtime Drop would

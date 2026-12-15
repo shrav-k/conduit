@@ -1,0 +1,9 @@
+{
+  "promises": [
+    {
+      "id": "IMP-013",
+      "kind": "unbuilt",
+      "reason": "V-35s first specifies the spending approval: its operation, who signs it, the bound subscription, amount, period and cap, how the cap is verified, and its inspection and withdrawal. Compare ordinary turns on spent or uncertain included usage with a verified subscription, amount and period, then missing, exhausted, expired and unreliable caps. Hold Hooks before exhaustion regardless. Test attested grouping, fresh online checks, measured role margin, unknown paid usage and token reporting. V-35s aligns guard contracts. With paid usage allowed, test current allowing cannot-tell reports for whenUnknown allow (60 seconds) and one-trial (single use). Without approval expect unavailable under IMP-013, no properties.guard, no dispatch and no single use spent. Contrast an LGN-006 denying report. At the Hook margin with ordinary spending approval spend neither count. Share one single-use cannot-tell report between a Hook with one local and two shared fires left and an approved ordinary turn in both orders. Hold the Hook without spending either count. Dispatch only the approved turn. Pair each sender with every other, including two eligible waiters, revoked grants and all spending-held requests. Skip spending holds. Check waiters in order until one passes and spends once at dispatch. Give every later waiter after-call without a dispatch check, even on grant loss. Name the spender within inspection rights. With no dispatch keep the use unspent for the next eligible request while current. On a login whose Type states no guard hold a Hook and an unapproved ordinary turn and leave both counts unchanged. V-35s amends LGN-006 and LGN-010 to match."
+    }
+  ]
+}

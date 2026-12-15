@@ -73,7 +73,7 @@
     {
       "id": "LIF-005",
       "kind": "unbuilt",
-      "reason": "Retirement was supplied as an observation in the safety variants V-03a retired, not dispatched as a complete public core retirement. Implement and vector the transition before claiming this rule."
+      "reason": "Retirement was supplied as an observation in the safety variants V-03a retired, not dispatched as a complete public core retirement. Implement and vector the transition before claiming this rule. V-30f checks Hook retirement by request, exhaustion and deadline."
     },
     {
       "id": "LIF-007",

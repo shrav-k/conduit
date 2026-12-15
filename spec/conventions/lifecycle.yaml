@@ -19,10 +19,8 @@
   then: >-
     It reports exactly one lifecycle state: registered, ready or retired.
   observable: >-
-    The status of an Interface, Agent, Resource, Pool, Fleet or Conduit object holds one of those
-    three values and never any other, including unknown. No object, a Conduit included, has a
-    suspended state: to narrow access, its Conduit is closed and a narrower one opened, under
-    ACC-011.
+    A Hook’s pause is separate (HOOK-006). No object, a Conduit included, has an unknown
+    or suspended state. Narrow access by closing and opening a narrower Conduit (ACC-011).
 
 - id: LIF-002
   layer: language
@@ -32,7 +30,8 @@
   then: >-
     Its state is registered.
   observable: >-
-    Inspecting the new object reports the state registered.
+    Inspection shows registered unless a further transition also commits, as for
+    a ready Hook under HOOK-006 or an opened default under FLEET-005.
 
 - id: LIF-003
   layer: convention
@@ -66,7 +65,7 @@
     A request to retire an object is dispatched.
   then: >-
     Its state is retired from that moment, whatever the outcome of the invocation of `retire.v1`
-    or, for a Conduit, of `close.v1`.
+    or, for a Conduit, of `close.v1`. HOOK-006 also retires a Hook at its bound.
   observable: >-
     Inspecting the object reports the state retired and what retired it, even while its
     shutdown is not confirmed. For a Conduit, retiring is being closed.
@@ -454,17 +453,23 @@
   layer: convention
   level: must
   when: >-
-    A request that an actor makes on its own behalf holds, in an input that a reference schema
-    governs, the resolved form of a reference, `{kind: <Kind>, id: <ID>}`.
+    An actor acting for itself addresses a template or object in an operation input.
   then: >-
-    The request is not dispatched, and reports invalid. A request that an actor makes on its own
-    behalf names a template or object by a reference, and never by its ID.
+    Require a reference except for these scalar `id.v1` fields on Fleet operations
+    (FLEET-007). Only `agentId` and `previousAgentId` in FLEET-009,
+    `templateId`, `machineId`, `loginId` and grant `templateId` and `targetId` in FLEET-010,
+    `on.subjectId`, `do.templateId` and `do.targetId` in HOOK-002 and HOOK-003, `hookId`
+    in HOOK-006 and `proposal.targetId` in PND-023 (PND-024) address existing objects
+    or templates by ID. Apply ACC-033. Reject a resolved map `{kind: <Kind>, id: <ID>}`
+    in a scalar ID field or reference input, including in nested arguments, as invalid
+    without dispatch.
   observable: >-
-    The implementation receives no call, whether or not a template or object of that kind has that ID.
-    Every reference schema accepts the resolved form, under OBJ-009, so no schema makes this
-    check: the controller does. The rule is for a request that an actor makes on its own behalf, and
-    for no other. An onward request may hold the resolved form, because the controller handed it to
-    the object: the configuration that an implementation receives in `_meta` under IFC-006
+    For a rejected map the implementation receives no call, whether or not a template
+    or object of that kind has that ID.
+    Every reference schema accepts the resolved form (OBJ-009). The controller rejects
+    it in reference inputs when the actor acts for itself. An onward request may hold the
+    resolved form because the controller supplied it. The configuration an implementation
+    receives in `_meta` under IFC-006
     holds each reference in that form, under OBJ-021, and an argument or a filter that an
     implementation is sent holds it under IFC-018. So an onward request that passes on a
     reference from its object's configuration, or one its object was sent, is dispatched,

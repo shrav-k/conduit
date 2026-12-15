@@ -365,8 +365,10 @@
   when: >-
     A request names no invocation in `io.github.shrav-k.conduit/serving`.
   then: >-
-    An Interface through its admitted client or an Agent acts on its own behalf as caller. For
-    any other sender report refused without dispatch.
+    An Interface through its admitted client or an Agent acts for itself. Only for an internal
+    HOOK-005 firing may the controller establish the Hook as sender and caller from its own
+    durable state. Never accept a Hook identity over a consumer connection (IFC-022). Refuse
+    other senders without dispatch.
   observable: >-
     A Resource needs an invocation it serves even with open Conduits. IFC-028 governs a falsely
     claimed invocation. Client proof is unavailable to a Resource run (CLT-002).

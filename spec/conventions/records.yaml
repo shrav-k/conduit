@@ -50,7 +50,8 @@
     one click, signature (approver, key ID and class), setup, recovery and authorized test.
     Preserve requester separately, verification step, channel and non-secret history for
     checking past signatures after revocation. For a declared Hook record it as caller,
-    with cause and signed allowance. For `startsModelWork: true` on an Agent the end record
+    with cause, signed allowance and budget facts under HOOK-005. Keep the CON-041 debit
+    with the dispatch. For `startsModelWork: true` on an Agent the end record
     also holds its Fleet and, if its Type states `login`, the Resource its login Conduit
     targeted at dispatch (LGN-013).
   observable: >-
@@ -285,10 +286,11 @@
     Commit it with a durable append-only entry in each affected Fleet’s journal in controller
     commit order. Give each event a stable opaque ID. Use immutable IDs at the change. Cover
     pending actions, Instance states, Machine status, records and coordinator and other Agent
-    turns. Include turn invocation, attempt, start and terminal state and a reference to any
-    retained final output. Require original read authority at delivery. For a task result
-    require IFC-016 get authority on the dispatch grant even through a journal reference
-    (OPS-009). Report expired output as a gap. Never stream partial turn text.
+    turns. Cover Fleet membership and decisions under FLEET-017. Include turn invocation,
+    attempt, start and terminal state and a reference to any retained final output. Require
+    original read authority at delivery. For a task result require IFC-016 get authority on
+    the dispatch grant even through a journal reference (OPS-009). Report expired output as a
+    gap. Never stream partial turn text.
   observable: >-
     Publish only committed events. Preserve source and time for late records. Fleet cursors are
     independent. There is no global occurrence order (REC-005).

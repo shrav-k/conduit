@@ -10,8 +10,13 @@
   layer: convention
   level: must
   when: >-
-    No open Conduit from the consumer to the target lists the authorizing operation.
-    For a lapse acknowledgment first map to `sign-in.v1` under ACC-033 row 17.
+    No qualifying open Conduit from the consumer to the target lists the authorizing operation.
+    For every model start targeting a worker, including onward requests, only the Interface
+    consuming an assignment to that worker, acting for itself through its admitted client on
+    that exact assignment, qualifies (CON-039). For every bounded turn or repeat count only
+    its original grant (CON-039, HOOK-005). For PND-025 require the original route and the
+    asking Agent in that session. For a lapse acknowledgment first map to `sign-in.v1` under
+    ACC-033 row 17.
   then: >-
     The request is not dispatched, and reports refused. A new Interface other than root has
     no access until an actor authorized to open a Conduit opens one for that Interface.
@@ -324,8 +329,8 @@
     controller has restarted, or the part of it that held that run has stopped, for the caller of
     the setup that last asked for that run.
   observable: >-
-    In this version no operation arranges, through the controller, work that outlasts its
-    invocation. Once an invocation has ended, a new request that names it in
+    A Hook firing is an independent request under HOOK-005. A recorded cause never
+    authorizes serving it. Once an invocation has ended, a new request that names it in
     `io.github.shrav-k.conduit/serving` is not dispatched and reports refused, as IFC-028
     states, whatever Conduits are open then. A previously permitted request still waiting under
     LGN-006 when the invocation it serves ends instead reports unavailable at its dispatch
@@ -334,12 +339,10 @@
     dispatches no request for the invocation or for its caller afterwards: no Operation contract
     carries a mark for work that
     is to start or to run later, under CTR-002, and the controller presents no tool with which an
-    implementation could ask for such a start, under IFC-012. Work that is to happen later is
-    asked for later, by an actor, through a Conduit that is open then. That request is decided
-    when it is made, under ACC-036, like any other, and is recorded for the actor that made it,
-    under REC-001. An object that is not an actor makes a request only to serve an invocation
-    that is in progress, under IFC-021 and IFC-028, so it makes no other request once the
-    invocations it serves have ended. A launch read under SEC-010 occurs within the
+    implementation could extend service, under IFC-012. Later work requires a fresh request
+    by an actor or a declared Hook through a then-open Conduit. Decide it when made under
+    ACC-036 and record its actual caller (REC-001). Other senders need a live invocation
+    to serve (IFC-021, IFC-028). A launch read under SEC-010 occurs within the
     setup or retirement that asks for a run (SEC-011), and after it only where a
     Resource's run on the controller's own runner ended with the controller, or with the part
     of it that held the run: INST-007 then asks for the run anew, with reads for the caller of
@@ -479,7 +482,7 @@
   level: must
   when: >-
     An actor requests one of the operations below, including client, key or stewardship
-    changes, core operations reserved to root, or a proposal or its decision.
+    changes, operations reserved to root, or a proposal or its decision.
   then: >-
     Require an open Conduit from the actor listing the authorizing operation on the
     first fitting row’s target. Before checking the list apply row 17’s narrow mapping
@@ -508,16 +511,19 @@
     `management` and that Pool, each listing `register.v1`.
     (1A) Registering an Agent whose owner is a live existing Fleet, with `register.v1`:
     `management` and that Fleet, each listing `register.v1`; ACC-057 also applies.
+    For FLEET-012 require those same `register.v1` grants in addition to row 19.
     (2) Registering any other template or object, including a Resource or Agent whose owner is
     retired or is in the same submission; replacing with `replace.v1`; or unregistering with
     `unregister.v1`: `management`.
     (4) Setting up or retiring a Resource, naming it in `object`: its owning Pool, and none
     where that Pool is retired.
     (4A) Setting up or retiring an Agent, naming it in `object`: its owning Fleet, and none
-    where that Fleet is retired.
+    where that Fleet is retired. Refuse a coordinator outside its current mandate.
+    On role-based setup require the active signed role and exact terms (FLEET-013).
     (5) Setting up or retiring an Interface, Pool or Fleet: `management`.
     (6) Inspecting a Resource: its owning Pool, or `management` where that Pool is retired.
     (6A) Inspecting an Agent: its owning Fleet, or `management` where that Fleet is retired.
+    (6B) Inspecting a Hook: its owning Fleet, with row 6A’s retired fallback.
     (7) Inspecting a Machine object: that Machine or `management`. Inspecting any other
     object or any template: `management`.
     (9) Installing a package, an operation of the core package reserved to root under
@@ -553,25 +559,39 @@
     Otherwise use the subject's inspection target under rows 6, 6A and 7 with
     retired-owner fallback.
     (18) For an Agent’s `history.v1` use the journal’s Fleet (IFC-078).
-    Registering an Agent whose login place refers to a Resource (LGN-001), under row 1A or
+    (19) Describing a Fleet, designating or replacing its coordinator, deciding roles or
+    allowances, creating an Agent under FLEET-012, declaring, pausing or retiring Hooks,
+    asking project questions, striking defaults or reading answers: the live Fleet itself.
+    Require the designated coordinator acting for itself for `create-agent.v1` and
+    `declare-hook.v1`, and asking by elicitation during its own turn for `ask-question.v1`
+    (PND-023). Refuse a self-acting `ask-question.v1` tool call. Apply the coordinator's
+    current mandate to member setup and retirement. For `read-answer.v1` apply PND-025. For
+    `strike-default.v1` also require row 17 for the question. Never infer one listing from
+    another.
+    Registering an Agent whose login refers to a Resource (LGN-013), under row 1A or
     2, also needs that Resource's owning Pool, listing the row's operation, unless that
     Pool is in the same submission.
     Registering an object whose `machine:` names a Machine also needs CON-036's Conduit to
     that Machine; each start of its Instance needs the placer's, as CON-036 states.
     A registration is reconciled through `management`,
-    whether or not registering also needed an owning Pool or Fleet. Except for a control
-    or a Machine read under row 7 or 15, a Conduit to the template or object itself or to
-    another target permits nothing. An actor without the Conduits its row names reports
-    refused. An operation that another package
+    whether or not registering also needed an owning Pool or Fleet. Only targets expressly
+    authorized here qualify, including the object itself where the applicable row names
+    it. A grant to another Fleet never substitutes. An actor missing a required Conduit
+    reports refused. An operation that another package
     reserves to root (CTR-009) is in no row: it is authorized as any operation of its target is,
     by an open Conduit to that target listing it (ACC-001), and ACC-032 lets only the root
     Interface's own such Conduit be registered or opened. A template's or object's inventory is
     part of its inspection: no separate Conduit authorizes inspecting each Conduit shown there
     (LIF-013). A template or object that does not exist has no owning Pool or Fleet, and
-    authority to inspect it or act on it by a stale reference is `management`'s alone. Exactly
-    one target authorizes a reconciliation at any moment. Until a Pool or Fleet is retired,
-    `management` permits no reconciliation of its members' invocations, their setups and
-    retirements included.
+    authority to inspect it or act on it by a stale reference is `management`'s alone.
+    For the scalar Fleet inputs in LIF-031, check the public route first. Resolve each
+    well-formed ID privately. Check kind, current membership where a Fleet member is
+    required, including a Hook, and the actor’s authority for this use. Recheck at commit.
+    Under ACC-033 refuse nonexistent, hidden and out-of-scope subjects identically at
+    every tier, even through `management`. Never follow a replacement.
+    Exactly one target authorizes a reconciliation at any moment. Until a Pool or Fleet
+    is retired, `management` permits no reconciliation of its members' invocations, their
+    setups and retirements included.
     No request is authorized against a retired Pool or Fleet.
   observable: >-
     An actor with the listed Conduits is permitted, subject to ACC-024, ACC-054, ACC-055,
@@ -817,7 +837,12 @@
     properties.refusal has the form refusal.v1. LGN-004 governs sign-in scope. For its
     cause say that only root or an authorized Interface scoped to the login’s Pool may
     sign in through that Pool on its own behalf. Disregard the table’s obsolete Fleet
-    and Resource wording. Over `git`, the refusing promise and its cause
+    and Resource wording. The table’s ACC-057 cause covers ordinary registration.
+    For `create-agent.v1` state that only the designated coordinator may create one
+    Agent from a signed role. For ACC-001 on any worker start require the designated
+    Interface’s original assignment. On other bounded starts require the original grant.
+    For IFC-021 on a claimed Hook identity say only the controller may fire it.
+    Over `git`, the refusing promise and its cause
     go in git's report of the operation and in the record instead. For a lease expiry under
     ACC-036 the cause also names the expired lease. Where more than one rule would refuse
     the request, use the first applicable refusal below. Scoped first contact checks the
@@ -835,7 +860,9 @@
     checks without looking up members. Check eligibility privately. Before any member
     diagnostic refuse unknown and inaccessible proposals alike under PRP-004. Return the
     same tier, cause, visible references and counts apart from the caller's supplied ID.
-    No disclosure tier reveals whether the proposal exists.
+    No disclosure tier reveals whether the proposal exists. For PND-025 refuse unknown
+    and inaccessible actions identically at every tier. Direct the asker to its original
+    route or to seek fresh access. Never identify a hidden action or grant.
     Only after disclosure is authorized apply individual registration, placement, grant,
     condition and signature causes in their normal order.
     (3) The rules on the caller and the operation it asks for alone: ACC-032 on
@@ -843,7 +870,9 @@
     and SEC-007, then PND-009 and LGN-004 on who may answer or sign in, PRP-002 on
     who may propose or edit and PRP-004 on who may review or decide. For a private
     read under SEC-007 say “Only an active root client may read a secret.”
-    (4) ACC-033, then CON-036. (5) The bound:
+    (4) ACC-033, then CON-036. For an inaccessible or nonexistent Fleet subject under
+    LIF-031 direct the caller to use an authorized subject on the required route.
+    Disclose no lookup result at either tier. (5) The bound:
     ACC-029, ACC-030, ACC-053 and ACC-055, then ACC-061 on the grant term. (6) The
     rules on the named subject: PRP-001 on direct creation, ACC-054, SEC-008, ACC-024
     and LIF-034, then ACC-032, ACC-058, LGN-002, PND-009 and LGN-004 on a Conduit
@@ -851,8 +880,11 @@
     operation they restrict, then CLT-009 on the management subject, MCH-015 on spent,
     lapsed or wrong-Machine tokens before CLT-010 on invitations, CLT-011 on verification
     steps or certificate renewal, PND-017 on evidence and SEC-026 on secret writes.
+    Then check FLEET-012 for current mandate and role and HOOK-005 for declaration,
+    allowance and pause. Check each independently required grant in the same order.
     (7) The restrictions are ACC-008, PROTO-013, PROTO-006, then PROTO-008 for a question
-    held past its bound. (8) Last, CNF-001 on confirmation. For task proof direct the
+    held past its bound, then CON-040 on remaining starts and deadlines.
+    (8) Last, CNF-001 on confirmation. For task proof direct the
     eligible client to obtain fresh confirmation under IFC-073. For console recovery
     direct the requester to use a fresh unused code and the replacement hardware key
     at the console.
@@ -910,6 +942,9 @@
     | ACC-054 | Only root on its own behalf opens or registers a Conduit whose consumer is root. |
     | ACC-055 | Reconciliation is limited by the bound or to invocations the holder sent. |
     | ACC-057 | Only root acting for itself registers an Agent, Machine or value Resource. |
+    | FLEET-012 | Use an active role within the current coordinator mandate. |
+    | HOOK-005 | Use an active declaration within its signed allowance. |
+    | CON-040 | Start within the remaining count and before the deadline. |
     | ACC-058 | Only an Agent asks or withdraws its own ask, through its own asking Conduit; nothing is asked for that no Agent's Conduit may list, get-secret.v1 or install.v1, nor on `management` or `access`; nothing was raised. |
     | ACC-061 | Choose an end within the granting Conduit's authority. |
     | PRP-001 | Submit the whole creation for signed approval. |
@@ -953,10 +988,11 @@
   when: >-
     A registration would make an Agent, a Machine, or a Resource of the core Type `value.v1`.
   then: >-
-    It is dispatched only where root sends it on its own behalf, in SEC-008's form; otherwise it
-    is not dispatched and reports refused, and the submission registers nothing. This holds for
-    each such object in a submission, an Agent whose Fleet is in that submission included. Root
-    still needs the Conduits ACC-033 names. In a proposal check the approver as
+    Require root acting for itself in SEC-008’s form for each such object, including
+    in mixed submissions. The only exception is the designated coordinator creating
+    one Agent from a signed role under FLEET-012. Never extend it to an ordinary
+    submission, Machine or private value. Otherwise refuse the entire registration.
+    Require ACC-033 in either case. In a proposal check the approver as
     registrant, including for every new value Resource (PRP-003). Proposing cannot
     register or replace a value.
   observable: >-
@@ -1133,14 +1169,15 @@
   when: >-
     An Agent asks a question by MCP elicitation with a deadline.
   then: >-
-    Bind the question to the originating Conduit ID for reading the answer (PND-021).
+    Bind the question to the asking Agent's own question Conduit ID to its Fleet for
+    `read-answer.v1` (PND-023, PND-025).
     Require the same Agent and fresh authority through that ID for delivery and every
-    read. Distinguish the answer deadline from the turn's wait bound. Continue that
-    turn for a timely answer within the bound.
-    Otherwise end it cleanly. Serialize answer and timeout so only one path continues.
-    A later valid answer can resume the session only through a declared Hook within its
-    budget, time, authority and usage guard. Record the answer as cause. Hold before included
-    usage runs out even with a verified project spending cap.
+    read. Distinguish the answer deadline from the turn's wait bound. For a blocking
+    question continue that turn on a timely answer before the bound. Otherwise end the
+    waiting turn cleanly. Serialize answer and timeout so only one path continues.
+    On a later valid answer resume exactly once under PND-026 when a declared Hook passes
+    its budget, time, authority and usage checks. Record the answer as cause. Hold before
+    included usage runs out even with a verified project spending cap.
   observable: >-
     Another route, even a replacement with the same name, cannot recover the answer.
     Refuse access through an unavailable original route under ACC-001. Direct the caller

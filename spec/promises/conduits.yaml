@@ -501,3 +501,65 @@
   observable: >-
     Inspecting an Agent whose Conduits reach all three marks shows the report with the Conduits
     under each; inspecting one whose Conduits miss a mark shows none.
+
+- id: CON-038
+  layer: language
+  level: must
+  when: >-
+    A Conduit carries `assignment`.
+  then: >-
+    Require standalone `example.org/conduit/agent#turn` with
+    `example.org/conduit/agent#turn.v1` alone. Require exactly `name` (`name.v1`), `turns`
+    (integer 1 through 9007199254740991) and `deadline` (absolute `date-time`).
+  observable: >-
+    Reject missing, overflowing, misplaced, wildcard or mixed terms under CON-039.
+
+- id: CON-039
+  layer: convention
+  level: must
+  when: >-
+    An assignment is registered, opened or used, or any sender requests model work on a worker.
+  then: >-
+    The coordinator designates the dispatch Interface as consumer of a named assignment to
+    one worker. On every registration route reject CON-038 violations, wrong endpoints and
+    `new-conversation.v1` as invalid. Locate the field and publish nothing. An authorized
+    grantor opens for a short fixed term (ACC-006, ACC-060, ACC-061, CNF-011). Bind name and
+    limits to grant ID and revision, consumer, target and qualified operation.
+  observable: >-
+    Close unsigned with authority (ACC-012). Refuse missing assignments, fallback and
+    replacement under ACC-001. Preserve ordinary grants for other work. No assignment object,
+    client counter or root rights.
+
+- id: CON-040
+  layer: convention
+  level: must
+  when: >-
+    An assignment turn or Hook firing reaches dispatch, including after guard wait or
+    discovery.
+  then: >-
+    At final dispatch recheck the exact open grant, authority, restrictions, lease and guard
+    (IMP-013). Require remaining capacity and trusted time strictly before every deadline.
+    Refuse fully reserved or exhausted capacity and expiry, including equality. Report
+    unavailable on indeterminate time or capacity. Never revive expiry on clock rollback.
+    Serialize with close and pause. A failed check leaves no runnable intent. Preserve
+    LGN-006 for grant loss while waiting.
+  observable: >-
+    Started turns keep their timeout (ACC-034). Show authorized inspectors deadlines, starts
+    used and left, and closure in history. Classify count and deadline separately under ACC-038.
+
+- id: CON-041
+  layer: convention
+  level: must
+  when: >-
+    The controller durably dispatches a bounded start.
+  then: >-
+    Debit once with grant ID and revision, invocation, attempt and dispatch record. Debit a
+    Hook’s local and shared counts atomically. Serialize last starts with checked arithmetic.
+    Preserve usage across narrowing. Never widen or refill on retry, replacement, restart or
+    lease lapse.
+  observable: >-
+    Holds, failed checks and retained repeats spend nothing. Until send, provisional debits
+    reserve capacity against competitors. Only finalized debits exhaust a budget. Finalize
+    on send or uncertainty, even on failure. Never replay uncertainty. On proved non-dispatch
+    correct all affected counts atomically for later starts (REC-007). Each permitted new
+    attempt spends again (IMP-007).

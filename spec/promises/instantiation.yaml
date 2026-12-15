@@ -7,7 +7,7 @@
   layer: language
   level: must
   when: >-
-    A framed document whose kind is one of the seven families is read.
+    A framed document whose kind is one of the seven document families is read.
   then: >-
     It is a template if it has no `from`, and an object if it has `from`. There is no other
     marker.
@@ -27,10 +27,10 @@
     The document is rejected.
   observable: >-
     Resolving returns a diagnostic naming the `from` value and what it resolved to, if
-    anything. Every object is made from a template: one that exists when the object is
-    made, or one that an installed package exports. The forms `from` may take are TPL-125. An
-    inline sectioned definition makes its template and object together under SCT-006, within
-    the same submission.
+    anything. Every object made by a document uses a template, one that exists when the object
+    is made, or one that an installed package exports. The forms `from` may take are TPL-125.
+    An inline sectioned definition makes its template and object together under SCT-006,
+    within the same submission.
 
 - id: TPL-103
   layer: language
@@ -226,8 +226,8 @@
     (FLEET-005, CON-036). Only the defaults open by registration. Making the object
     runs no setup and calls no implementation.
   observable: >-
-    Registration lists the defaults. A declared Conduit remains registered unless the
-    same commit includes its explicit authorized opening under PRP-005. A later setup
+    Registration lists the defaults. A declared Conduit remains registered unless the same
+    commit includes its explicit authorized opening under PRP-005 or FLEET-012. A later setup
     checks each outstanding opening under CON-004.
 
 - id: TPL-117

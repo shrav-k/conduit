@@ -161,24 +161,23 @@
   level: must
   when: >-
     An actor requests `answer.v1` with `action` and `answer`, optionally `content` for
-    elicitation or `expires` only when granting an access ask, or asks to open a
-    Conduit listing `answer.v1`.
+    elicitation, `expires` for granting an access ask or `additional` for project replies
+    (PND-024), or asks to open a Conduit listing `answer.v1`.
   then: >-
-    Refuse opening for non-Interface consumers. Require an Interface acting for itself
-    through an open Conduit under ACC-033 row 17. Require `answer.v1` except for the
-    Pool route below. For PND-007 use the affected Fleet or its retired fallback.
-    Pool authority alone never authorizes PND-007. Only root answers where the answer
-    touches a secret. Only running setup can touch a secret through a setup action.
-    For one-click LGN-003 lapse acknowledgment send HTTP POST `/operations/answer.v1`
-    with `acknowledged` and the action ID. Use the owning Pool's `sign-in.v1` route in
-    `Conduit-Route` or root's `management` answer route. Record `answer.v1` and the
-    actual grant. Dispatch no sign-in and require no signature.
-    Accept dismissed for setup, acknowledged for notice, kept for machine-removal
-    (ENR-012), a prompt reply under PND-002 and granted or denied for an escalated
-    ask. Apply ACC-062 in the same decision. Require one signature per project
-    answer group (CNF-012). For elicitation `answer` is `accept`, `decline` or
-    `cancel`. Allow optional object `content` only with `accept` on a form. Validate
-    it against the stored requested schema. Reject `content` on URL prompts.
+    Refuse opening for non-Interface consumers. Require an Interface acting for itself through
+    an open Conduit under ACC-033 row 17. Require `answer.v1` except for the Pool route below.
+    For PND-007 use the affected Fleet or its retired fallback. Pool authority alone never
+    authorizes PND-007. Only root answers where the answer touches a secret. Only running
+    setup can touch a secret through a setup action. For one-click LGN-003 lapse
+    acknowledgment send HTTP POST `/operations/answer.v1` with `acknowledged` and the action
+    ID. Use the owning Pool's `sign-in.v1` route in `Conduit-Route` or root's `management`
+    answer route. Record `answer.v1` and the actual grant. Dispatch no sign-in and require no
+    signature. Accept dismissed for setup, acknowledged for notice, kept for machine-removal
+    (ENR-012), a prompt reply under PND-002 and granted or denied for an escalated ask. Apply
+    ACC-062 in the same decision. Accept project replies under PND-024. Sign each project
+    answer or group once (CNF-012). For elicitation `answer` is `accept`, `decline` or
+    `cancel`. Allow optional object `content` only with `accept` on a form. Validate it
+    against the stored requested schema. Reject `content` on URL prompts.
   observable: >-
     Unrestricted Fleet `answer.v1` covers every prompt kind there. Apply PROTO-005
     to restricted grants. Refuse a wrong Pool, wrong Fleet, guessed ID or action not
@@ -426,20 +425,15 @@
   when: >-
     An Agent’s turn asks a question by MCP elicitation (PROTO-008) carrying a deadline.
   then: >-
-    Route privately under PND-002 and ACC-033. Apply ACC-063 to delivery and
-    resumption. Bind the question to the session and the Agent’s Conduit for reading
-    this answer (the asking Conduit here, distinct from ACC-058). Eligibility ends at
-    the earlier of the deadline and DL19 expiry (PND-003). Serialize the first eligible
-    answer with the turn bound. Before that bound return the answer by elicitation and continue
-    the turn. Otherwise end the turn cleanly without withdrawing the question.
-    On a later eligible answer a declared Hook resumes the session once in a new
-    turn under its own open Conduit, signed allowance and remaining budget.
-    Enforce its deadline and usage guard (ACC-063). Record the answer as the cause.
+    Route privately under PND-002 and ACC-033. Bind the question to the session and the Agent’s
+    original question Conduit to the Fleet (ACC-063). Eligibility ends at the earlier of
+    deadline and DL19 expiry (PND-003). Serialize the first eligible answer with timeout. For a
+    blocking question continue the waiting turn by elicitation before its bound. At timeout end
+    it cleanly without withdrawing the question. Apply PND-023 to defaults.
   observable: >-
-    The resumed Agent reads the answer only through the same still-authorized asking
-    Conduit. Never resume twice or serve the ended invocation. Expired questions,
-    absent or unauthorized Hooks and exhausted budgets start nothing. Fleet status
-    alone never returns the answer.
+    For later answers require PND-026. Only the asking Agent in the original session reads
+    through the same authorized question Conduit (PND-025). Fleet status alone never returns the
+    answer.
 
 - id: PND-022
   layer: convention
@@ -466,3 +460,84 @@
     exact request. Recheck the live ask, authority, terms and required signatures
     at opening (ACC-060 through ACC-062). Never combine grants or change an exact
     `grantEnd`. No Agent signs. Withdrawal, expiry and satisfaction exclude each other.
+
+- id: PND-023
+  layer: convention
+  level: must
+  when: >-
+    A coordinator encounters a project decision.
+  then: >-
+    Settle it within mandate. Otherwise ask by MCP elicitation during its own turn (PROTO-008,
+    PND-021). Decide and record it as `ask-question.v1` for that Agent through its own Conduit
+    to its Fleet listing both that operation and `read-answer.v1`. Require `question` (nonempty
+    string), `choices` (nonempty array of distinct nonempty strings), `deadline` (instant) and
+    optional `default` (one choice) and `proposal` under PND-024. With `proposal`, require
+    `approve` among `choices`. Bind the asking Agent, turn, session and that grant. Give the
+    Agent `action` (stable ID) and effective `expiry` in the response that ends its elicitation,
+    whether it carries the answer or ends the wait at the turn's bound.
+  observable: >-
+    Raise one `question` (PND-001). Without a default block only dependent work. With one
+    record it, end the elicitation immediately and proceed. Neither silence nor expiry answers
+    or applies an act.
+
+- id: PND-024
+  layer: convention
+  level: must
+  when: >-
+    An Interface answers project questions through `answer.v1`.
+  then: >-
+    Take `action` (ID) and `answer` (listed choice). Optional `additional` lists ordered pairs
+    of the same shape for distinct other questions on this route. Show choices under IFC-079.
+    Bind all pairs in order in one challenge. Recheck each stored kind, right, revision, term
+    and deadline at use. Commit all or none (PND-003). Return no outputs.
+  observable: >-
+    Only a signed `approve` applies the attached exact proposal, once, as the answering
+    Interface (PND-020, PRP-008). Require `operation` (`qualified-reference.v1`), `targetId`
+    and schema-checked `arguments` in the proposal. No other choice, bare assent or tool
+    reply applies it.
+
+- id: PND-025
+  layer: convention
+  level: must
+  when: >-
+    An Agent calls `read-answer.v1` with only `action` (ID).
+  then: >-
+    Return only `answer` (the recorded choice) for the asking Agent in that session. Recheck the
+    original question Conduit ID and both listings on every delivery and read, including repeats
+    (ACC-063). Refuse a wrong asker, session, unknown ID or other route identically under
+    ACC-001 without revealing existence. Never follow a same-name replacement.
+  observable: >-
+    The resumed Agent reads for itself without `serving` (IFC-021), even after the Hook grant
+    closes. ACC-034 still bars onward requests. Only after authorization report conflict if
+    unanswered. Keep ACC-058 separate. Reading starts no turn.
+
+- id: PND-026
+  layer: convention
+  level: must
+  when: >-
+    A project answer commits.
+  then: >-
+    The commit records a Fleet event of type `question-answered` whose subject is the asking
+    Agent. A Hook matches it by `on.type` and `on.subjectId` (HOOK-003).
+    Serialize delivery with timeout (PND-021). For a blocking question continue the waiting turn
+    once before its bound. On a valid answer after timeout dispatch exactly one fresh turn in
+    the asking Agent’s session if a matching Hook passes HOOK-005 and PND-025 at dispatch.
+    Record the answer as cause without copying its contents.
+  observable: >-
+    Across all Hooks and retries permit at most one continuation per action. No wake for work
+    proceeding by default, a worker, expiry, pause, missing authority, exhaustion or hold. Never
+    serve an ended invocation.
+
+- id: PND-027
+  layer: convention
+  level: must
+  when: >-
+    An authorized Interface requests `strike-default.v1`.
+  then: >-
+    Require the `action` ID and recheck current answering rights against retained subjects and
+    stored kind, disregarding expiry only for this check. Permit striking a recorded default
+    at any time, including after expiry. Record the strike separately and return the `action`
+    ID. Report conflict for an authorized question without a default or one already struck.
+  observable: >-
+    Never revive the action, change a recorded answer, undo work, spend a turn or count the
+    strike as an answer.

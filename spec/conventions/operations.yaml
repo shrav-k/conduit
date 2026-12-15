@@ -267,11 +267,12 @@
     OPS-009 describes a match: from the same object, with the same caller, target, idempotency
     key and contents. It is a repeat.
   then: >-
-    The repeat is dispatched as a new attempt only if the operation's contract declares
-    `deduplicates: true` and the implementation is not marked `plain`. Otherwise nothing is
-    dispatched, and the result gives the state unknown.
-    Where a new attempt is answered failed while an earlier attempt of the invocation has no
-    answer or was answered succeeded, the invocation's outcome is unknown, not failed.
+    For a bounded turn under CON-040 return unknown without replay. Otherwise the repeat is
+    dispatched as a new attempt only if the operation's contract declares `deduplicates: true`
+    and the implementation is not marked `plain`. Otherwise nothing is dispatched, and the
+    result gives the state unknown. Where a new attempt is answered failed while an earlier
+    attempt of the invocation has no answer or was answered succeeded, the invocation's
+    outcome is unknown, not failed.
   observable: >-
     Where the contract does not declare it, or the implementation is plain and so never receives
     the idempotency key, the implementation receives no further call for the invocation. A new
@@ -490,11 +491,11 @@
     operation's contract states no `effect`, the operation is not a control and its contract is
     not marked `startsModelWork: true`, as IFC-033 tests for `readOnlyHint`. It is a repeat.
   then: >-
-    The repeat is dispatched as a new attempt. An invocation counts as dispatched through the
-    Conduit of its latest attempt.
-    Where the new attempt is answered failed while an earlier attempt of the invocation has no
-    answer or was answered succeeded, the invocation's outcome is unknown, not failed, under
-    OPS-012.
+    For a bounded turn first require the original assignment or Hook grant under ACC-001 and
+    debit each permitted new attempt under CON-041. The repeat is dispatched as a new attempt.
+    An invocation counts as dispatched through the Conduit of its latest attempt. Where the
+    new attempt is answered failed while an earlier attempt of the invocation has no answer or
+    was answered succeeded, the invocation's outcome is unknown, not failed, under OPS-012.
   observable: >-
     The implementation receives a further call. The invocation's state is then in progress, and
     afterwards the outcome of the new attempt, or unknown where it is answered failed while an
@@ -684,10 +685,11 @@
     operation reports refused under ACC-001, and discloses only what ACC-056 permits. A
     request for `set-up.v1` or for `retire.v1` that names a template or a Conduit reports
     invalid too, under LIF-032: the thing exists, and is not one the operation addresses. A
-    request that an actor makes on
-    its own behalf names a template or object by a reference, and one that holds the resolved form
-    `{kind, id}` in its place reports invalid under LIF-031, whether or not a template or object has
-    that ID. What the result says of the thing that was named, it says in a diagnostic, as
+    request that an actor makes on its own behalf uses a reference except for the scalar
+    Fleet inputs listed in LIF-031. Unknown or hidden IDs there are refused under ACC-033
+    before invalid (OPS-023). A resolved map `{kind, id}` in place of a reference still
+    reports invalid under LIF-031, whether or not a template or object has that ID.
+    What the result says of the thing that was named, it says in a diagnostic, as
     IFC-025 states. A Fleet-only holder learns nothing of a missing Agent, as a Pool-only
     holder learns nothing of a missing Resource. `lift.v1` names a tombstone in `id`: where
     none has that ID, an unbounded holder reports invalid and a bounded holder reports

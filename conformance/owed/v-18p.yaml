@@ -18,7 +18,7 @@
     {
       "id": "ACC-057",
       "kind": "ahead-of-build",
-      "reason": "machines-placed-objects omits the signer as registrant. Try a delegated signer, an onward request and root with and without separate protected confirmation for a private value in a mixed bundle."
+      "reason": "machines-placed-objects omits the signer as registrant. Try a delegated signer, an onward request and root with and without separate protected confirmation for a private value in a mixed bundle. V-30f checks only a designated coordinator creating one role member. Reject ordinary registration and every mixed submission by that Agent, including a Machine or private value."
     },
     {
       "id": "ACC-061",
@@ -88,7 +88,7 @@
     {
       "id": "TPL-116",
       "kind": "unbuilt",
-      "reason": "Its cases were retired by V-03a: records-broker, records-broker-filtered, registration-generated-collision, registration-live-agents, registration-nested-reference-input, registration-placement-label-darwin, registration-pool-entries, registration-s1, registration-s1-orders, registration-s1-reverse, s1-whole. Test a generated Resource, registered declarations versus approved openings, later setup and absence of implementation calls on creation."
+      "reason": "Its cases were retired by V-03a: records-broker, records-broker-filtered, registration-generated-collision, registration-live-agents, registration-nested-reference-input, registration-placement-label-darwin, registration-pool-entries, registration-s1, registration-s1-orders, registration-s1-reverse, s1-whole. Test a generated Resource, registered declarations versus approved openings, later setup and absence of implementation calls on creation. V-30f checks exact role openings in the same commit with no implicit setup or extra grant."
     }
   ]
 }

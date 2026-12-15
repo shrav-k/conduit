@@ -123,7 +123,7 @@ impl Driver {
         let trace = s.root.join("trace");
         let args = [mode, vectors.to_str().unwrap(), trace.to_str().unwrap()];
         image.args = &args;
-        macos::run(&s.root, store, frame, g, image)
+        macos::run(store, frame, g, image)
     }
 }
 
@@ -142,38 +142,45 @@ fn verified_swift_driver_and_swapped_image() {
     let tmp = scratch();
     let mut s = client(&tmp);
     let root = s.root.clone();
+    let binary = root.join("bin/signer-mac");
     let driver = Driver::install(&root);
     fs::write(
         root.join("vectors.json"),
         serde_json::to_vec(&vectors()).unwrap(),
     )
     .unwrap();
-    let store = Store::open(&root).unwrap();
+    let store = s.store().unwrap();
     let guard = s.guard(i64::MAX, &|| true);
     // The production pin rejects this test image, even for empty input.
-    assert_eq!(s.launch(&store, b"", &guard), Err(Error::Pin));
+    assert_eq!(
+        s.launch(&store, b"", &guard),
+        Err(Error::SignerPin(binary.clone()))
+    );
     let mut wrong = driver.image();
     wrong.cdhash = macos::CDHASH;
-    assert_eq!(
-        macos::run(&root, &store, b"", &guard, wrong),
-        Err(Error::Image)
-    );
+    assert_eq!(macos::run(&store, b"", &guard, wrong), Err(Error::Image));
     assert!(!root.join("trace").exists());
     drop(store);
     s.fake.as_mut().unwrap().driver = Some(driver);
-    let binary = root.join("bin/signer-mac");
     let backup = root.join("driver");
     fs::rename(&binary, &backup).unwrap();
     assert_eq!(
         s.create("pending", &|| true).err(),
-        Some(Error::MissingSigner)
+        Some(Error::MissingSigner(binary.clone()))
     );
     symlink(&backup, &binary).unwrap();
-    assert_eq!(s.create("pending", &|| true).err(), Some(Error::Unsafe));
+    assert_file_refusal(
+        s.create("pending", &|| true).err().unwrap(),
+        &binary,
+        "Symlink",
+    );
     fs::remove_file(&binary).unwrap();
     fs::write(&binary, b"wrong image").unwrap();
     fs::set_permissions(&binary, fs::Permissions::from_mode(0o700)).unwrap();
-    assert_eq!(s.create("pending", &|| true).err(), Some(Error::Pin));
+    assert_eq!(
+        s.create("pending", &|| true).err(),
+        Some(Error::SignerPin(binary.clone()))
+    );
     fs::rename(&backup, &binary).unwrap();
     let driver = s.fake.as_mut().unwrap().driver.as_mut().unwrap();
     let original = std::mem::replace(&mut driver.cdhash, macos::CDHASH.into());
@@ -209,7 +216,7 @@ fn verified_swift_driver_and_swapped_image() {
         .unwrap();
     assert_eq!(
         s.exchange(
-            &Store::open(&root).unwrap(),
+            &s.store().unwrap(),
             &absent,
             Some(&message),
             &s.guard(message.expires, &|| true)
@@ -219,9 +226,10 @@ fn verified_swift_driver_and_swapped_image() {
     );
     let slots = root.join("slots");
     fs::set_permissions(&slots, fs::Permissions::from_mode(0o755)).unwrap();
-    assert_eq!(
-        confirm(&s, Decision::Approve, &|| true).err(),
-        Some(Error::UnsafeDirectory(slots.clone()))
+    assert_directory_refusal(
+        confirm(&s, Decision::Approve, &|| true).err().unwrap(),
+        &slots,
+        "0700",
     );
     fs::set_permissions(&slots, fs::Permissions::from_mode(0o700)).unwrap();
     assert_eq!(fs::read_to_string(&trace).unwrap(), "PCPERSIPARSIP");
@@ -257,7 +265,7 @@ fn verified_swift_driver_and_swapped_image() {
     );
     assert_eq!(fs::metadata(&trace).unwrap().len(), before + 5);
     let driver = s.fake.as_ref().unwrap().driver.as_ref().unwrap();
-    let store = Store::open(&root).unwrap();
+    let store = s.store().unwrap();
     let binary = root.join("bin/signer-mac");
     let other = root.join("alternate");
     // The replacement must never execute under the original image's pin.
@@ -277,7 +285,7 @@ fn verified_swift_driver_and_swapped_image() {
     image.after_hash = Some(&swap);
     let guard = s.guard(i64::MAX, &|| true);
     assert_eq!(
-        macos::run(&root, &store, b"test", &guard, image),
+        macos::run(&store, b"test", &guard, image),
         Err(Error::Image)
     );
     assert!(!root.join("slots/started").exists());
@@ -294,14 +302,12 @@ fn verified_swift_driver_and_swapped_image() {
     assert!((3..1024).contains(&inherited.as_raw_fd()));
     assert!(rustix::io::fcntl_getfd(&inherited).unwrap().is_empty());
     assert!(std::env::vars_os().next().is_some());
-    assert_eq!(
-        macos::run(&root, &store, b"test", &guard, image()).unwrap(),
-        b"ok"
-    );
+    assert_eq!(macos::run(&store, b"test", &guard, image()).unwrap(), b"ok");
     drop(inherited);
     fs::set_permissions(root.join("bin"), fs::Permissions::from_mode(0o777)).unwrap();
-    assert_eq!(
-        macos::run(&root, &store, b"", &guard, image()),
-        Err(Error::UnsafeDirectory("bin".into()))
+    assert_directory_refusal(
+        macos::run(&store, b"", &guard, image()).unwrap_err(),
+        &root.join("bin"),
+        "group or world writes",
     );
 }

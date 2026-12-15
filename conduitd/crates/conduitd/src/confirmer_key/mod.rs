@@ -24,7 +24,8 @@ pub enum Error {
     Platform,
     NoEnclave,
     NoSession,
-    MissingSigner,
+    MissingSigner(PathBuf),
+    SignerPin(PathBuf),
     Pin,
     Image,
     Contract,
@@ -34,7 +35,14 @@ pub enum Error {
     Invalidated,
     KeyMismatch,
     Unsafe,
-    UnsafeDirectory(PathBuf),
+    UnsafeFile {
+        path: PathBuf,
+        reason: String,
+    },
+    UnsafeDirectory {
+        path: PathBuf,
+        reason: String,
+    },
     Uncertain,
     Exists,
     Challenge,
@@ -61,8 +69,17 @@ impl std::fmt::Display for Error {
             }
             NoEnclave => "No Secure Enclave. Use a supported Mac.",
             NoSession => "No interactive session. Return to the Mac console.",
-            MissingSigner => {
-                "Signer executable missing. Install signer-mac 0.1.0 in the verified installation."
+            MissingSigner(path) => {
+                return write!(
+                    f,
+                    "IFC-071 confirmer-signer.v1. Missing signer path {path:?}. Install signer-mac 0.1.0 in the verified installation. No proof released."
+                );
+            }
+            SignerPin(path) => {
+                return write!(
+                    f,
+                    "IFC-071 confirmer-signer.v1. Executable digest for {path:?} differs from the release pin. Restore signer-mac 0.1.0. No proof released."
+                );
             }
             #[cfg(test)]
             Compatibility(reason) => reason,
@@ -72,10 +89,16 @@ impl std::fmt::Display for Error {
             Missing => "No such local key. Check the original installation.",
             Invalidated => "Key invalidated. Reconcile enrollment before replacing it.",
             KeyMismatch => "Restored public key differs. Check the enrolled device.",
-            UnsafeDirectory(path) => {
+            UnsafeFile { path, reason } => {
                 return write!(
                     f,
-                    "IFC-071 confirmer-signer.v1. Unsafe installation directory {path:?}. Check ownership, modes and links. No proof released."
+                    "IFC-071 confirmer-signer.v1. Unsafe installation file {path:?}. {reason} No proof released."
+                );
+            }
+            UnsafeDirectory { path, reason } => {
+                return write!(
+                    f,
+                    "IFC-071 confirmer-signer.v1. Unsafe installation directory {path:?}. {reason} No proof released."
                 );
             }
             Unsafe => "Unsafe installation or metadata. Check ownership, modes and links.",
@@ -253,6 +276,14 @@ impl Client {
         })
     }
 
+    fn store(&self) -> Result<Store> {
+        #[cfg(test)]
+        if let Some(fake) = &self.fake {
+            return Store::open_from(&fake.base, &self.root);
+        }
+        Store::open(&self.root)
+    }
+
     fn timeout(&self) -> Duration {
         let timeout = Duration::from_secs(120);
         #[cfg(test)]
@@ -287,7 +318,7 @@ impl Client {
     pub fn create(&self, pending: &str, current: &dyn Fn() -> bool) -> Result<Candidate> {
         let mut guard = self.guard(i64::MAX, current);
         guard.check()?;
-        let store = Store::open(&self.root)?;
+        let store = self.store()?;
         let mut c = Store::prepare(&self.identity, pending)?;
         guard.reservation = Some(&c);
         c.public_key = self
@@ -310,21 +341,19 @@ impl Client {
     }
 
     pub fn pending(&self, pending: &str) -> Result<Candidate> {
-        Store::open(&self.root)?
+        self.store()?
             .pending(&self.identity, pending)
             .map(Candidate)
     }
     pub fn enrolled(&self, key_id: &str) -> Result<Candidate> {
-        Store::open(&self.root)?
-            .active(&self.identity, key_id)
-            .map(Candidate)
+        self.store()?.active(&self.identity, key_id).map(Candidate)
     }
 
     pub fn bind(&self, r: Receipt<'_>) -> Result<()> {
         if r.identity != &self.identity {
             return Err(Error::Binding);
         }
-        Store::open(&self.root)?.bind(r)
+        self.store()?.bind(r)
     }
 
     /// Revalidate cancellation, handoff, freeze and key status through the
@@ -336,7 +365,7 @@ impl Client {
         expected: &Enrollment,
         current: &dyn Fn() -> bool,
     ) -> Result<Proof> {
-        let store = Store::open(&self.root)?;
+        let store = self.store()?;
         let c = store.pending(&self.identity, pending)?;
         let msg = Message::enrollment(raw, expected, &self.identity, &c.public_key)?;
         let guard = self.guard(msg.expires, current);
@@ -360,7 +389,7 @@ impl Client {
         let expires = pending.check(raw, &self.identity)?;
         let mut guard = self.review(expires, current);
         guard.check()?;
-        let store = Store::open(&self.root)?;
+        let store = self.store()?;
         let c = store.active(&self.identity, pending.key_id)?;
         if pending.public_key != c.public_key {
             return Err(Error::KeyMismatch);

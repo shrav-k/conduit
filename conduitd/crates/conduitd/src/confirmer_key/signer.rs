@@ -130,7 +130,7 @@ impl Client {
 
     #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
     pub(super) fn launch(&self, store: &Store, frame: &[u8], guard: &Guard<'_>) -> Result<Vec<u8>> {
-        macos::run(&self.root, store, frame, guard, macos::Image::release())
+        macos::run(store, frame, guard, macos::Image::release())
     }
     #[cfg(all(not(test), not(all(target_os = "macos", target_arch = "aarch64"))))]
     fn launch(&self, _: &Store, _: &[u8], _: &Guard<'_>) -> Result<Vec<u8>> {

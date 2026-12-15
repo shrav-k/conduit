@@ -1,0 +1,1 @@
+- Fixed: The confirmer accepts root-owned sticky ancestors, rejects ambiguous Linux user namespace ownership, and names the file or directory and cause when it refuses a path (IFC-071, D-06).

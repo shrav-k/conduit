@@ -206,20 +206,20 @@ impl Drop for Child {
 }
 
 pub(super) fn run(
-    root: &Path,
     store: &Store,
     frame: &[u8],
     guard: &Guard<'_>,
     image: Image<'_>,
 ) -> Result<Vec<u8>> {
     let mut binary = Vec::new();
-    store
-        .executable()?
-        .take(16 * 1024 * 1024 + 1)
+    let (path, file) = store.executable()?;
+    file.take(16 * 1024 * 1024 + 1)
         .read_to_end(&mut binary)
-        .map_err(|_| Error::Unsafe)?;
+        .map_err(|e| {
+            custody::unsafe_file(&path, format!("Cannot read signer ({e}). Check access."))
+        })?;
     if challenge::hash(&binary) != image.sha {
-        return Err(Error::Pin);
+        return Err(Error::SignerPin(path));
     }
     #[cfg(test)]
     if let Some(swap) = image.after_hash {
@@ -232,13 +232,7 @@ pub(super) fn run(
     guard.check()?;
     let (input, writer) = os(io::pipe())?;
     let (reader, output) = os(io::pipe())?;
-    let mut child = Child::spawn(
-        &root.join("bin/signer-mac"),
-        &store.slots,
-        &input,
-        &output,
-        args,
-    )?;
+    let mut child = Child::spawn(&path, &store.slots, &input, &output, args)?;
     drop((input, output));
     // Declared after Child, so unwind and all errors close both ends first.
     let (mut reader, mut writer) = (reader, writer);

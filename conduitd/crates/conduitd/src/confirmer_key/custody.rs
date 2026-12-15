@@ -16,26 +16,206 @@ const READ: OFlags = OFlags::RDONLY
     .union(OFlags::CLOEXEC)
     .union(OFlags::NONBLOCK);
 const DIR: OFlags = READ.union(OFlags::DIRECTORY);
+// Linux can traverse a searchable ancestor without permission to list it.
+// The installation still needs an ordinary descriptor for flock and sync.
+#[cfg(target_os = "linux")]
+const ANCESTOR: OFlags = OFlags::PATH
+    .union(OFlags::DIRECTORY)
+    .union(OFlags::NOFOLLOW)
+    .union(OFlags::CLOEXEC);
+#[cfg(not(target_os = "linux"))]
+const ANCESTOR: OFlags = DIR;
 
-fn checked(file: File, mode: u32, owner_only: bool) -> Result<File> {
-    let m = file.metadata().map_err(|_| Error::Unsafe)?;
-    let uid = rustix::process::geteuid().as_raw();
-    if (m.uid() != uid && (owner_only || m.uid() != 0))
-        || (owner_only && m.mode() & 0o7777 != mode)
-        || m.mode() & (if m.is_dir() { 0o022 } else { 0o7022 }) != 0
-        || (!m.is_dir() && (!m.is_file() || m.nlink() != 1))
-    {
-        return Err(Error::Unsafe);
-    }
-    Ok(file)
+fn overflow_uid() -> Option<u32> {
+    cfg!(target_os = "linux").then(|| {
+        std::fs::read_to_string("/proc/sys/kernel/overflowuid")
+            .ok()
+            .and_then(|s| s.trim().parse().ok())
+            .unwrap_or(65534)
+    })
 }
 
-fn dir(parent: &File, name: &std::ffi::OsStr, private: bool) -> Result<File> {
-    let sub = fs::openat(parent, name, DIR, Mode::empty()).map_err(|_| Error::Unsafe)?;
-    checked(sub.into(), 0o700, private)
+// Linux reports the same overflow UID for all owners unmapped in the
+// caller's user namespace. Even a match to the effective UID proves nothing.
+fn overflow_reason(owner: u32, user: u32, overflow: Option<u32>) -> Option<String> {
+    if overflow == Some(user) {
+        Some(format!(
+            "Current UID {user} is the overflow UID. An unmapped process in a user namespace cannot verify ownership. Run the controller with its UID mapped or outside the user namespace."
+        ))
+    } else if overflow == Some(owner) {
+        Some(format!(
+            "Owner UID {owner} is untrusted. This is the overflow UID, which can hide an unmapped owner in this user namespace. Run the controller where the path's owner is mapped or choose an installation path owned by the current user."
+        ))
+    } else {
+        None
+    }
+}
+
+fn unsafe_directory(path: &Path, reason: impl Into<String>) -> Error {
+    Error::UnsafeDirectory {
+        path: path.into(),
+        reason: reason.into(),
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Directory {
+    Ancestor,
+    Private,
+    #[cfg(any(test, all(target_os = "macos", target_arch = "aarch64")))]
+    Bin,
+}
+
+pub(super) fn check_directory(
+    path: &Path,
+    owner: u32,
+    user: u32,
+    mode: u32,
+    kind: Directory,
+    overflow: Option<u32>,
+) -> Result<()> {
+    if let Some(reason) = overflow_reason(owner, user, overflow) {
+        return Err(unsafe_directory(path, reason));
+    }
+    let mode = mode & 0o7777;
+    if kind == Directory::Private {
+        if owner != user {
+            return Err(unsafe_directory(
+                path,
+                format!(
+                    "Owner UID {owner} differs from the current user. Use a directory owned by UID {user}."
+                ),
+            ));
+        }
+        if mode != 0o700 {
+            return Err(unsafe_directory(
+                path,
+                format!("Mode is {mode:04o}. Restore mode 0700."),
+            ));
+        }
+    } else {
+        if owner != 0 && owner != user {
+            return Err(unsafe_directory(
+                path,
+                format!(
+                    "Owner UID {owner} is untrusted. Use a directory owned by root or UID {user}."
+                ),
+            ));
+        }
+        let sticky_root = kind == Directory::Ancestor && owner == 0 && mode & 0o1000 != 0;
+        if mode & 0o022 != 0 && !sticky_root {
+            return Err(unsafe_directory(
+                path,
+                format!(
+                    "Mode {mode:04o} permits group or world writes. Remove those write permissions."
+                ),
+            ));
+        }
+    }
+    Ok(())
+}
+
+fn verify_directory(dir: &File, path: &Path, kind: Directory) -> Result<()> {
+    let m = dir.metadata().map_err(|e| {
+        unsafe_directory(
+            path,
+            format!("Cannot read directory metadata ({e}). Check access."),
+        )
+    })?;
+    check_directory(
+        path,
+        m.uid(),
+        rustix::process::geteuid().as_raw(),
+        m.mode(),
+        kind,
+        overflow_uid(),
+    )
+}
+
+fn directory_open_error(parent: &File, name: &std::ffi::OsStr, path: &Path, error: Errno) -> Error {
+    // O_DIRECTORY with O_NOFOLLOW can report ENOTDIR for a symlink.
+    // Inspect the name only to explain a refusal, never to authorize access.
+    if error == Errno::LOOP
+        || (error == Errno::NOTDIR
+            && fs::statat(parent, name, fs::AtFlags::SYMLINK_NOFOLLOW)
+                .is_ok_and(|s| fs::FileType::from_raw_mode(s.st_mode) == fs::FileType::Symlink))
+    {
+        unsafe_directory(path, "Symlinks are forbidden. Use the real directory.")
+    } else {
+        unsafe_directory(
+            path,
+            format!("Cannot open as a directory ({error}). Check the path and access permissions."),
+        )
+    }
+}
+
+pub(super) fn unsafe_file(path: &Path, reason: impl Into<String>) -> Error {
+    Error::UnsafeFile {
+        path: path.into(),
+        reason: reason.into(),
+    }
+}
+
+fn file_open_error(path: &Path, error: Errno) -> Error {
+    if error == Errno::LOOP {
+        unsafe_file(path, "Symlinks are forbidden. Use the original file.")
+    } else {
+        unsafe_file(
+            path,
+            format!("Cannot open the file ({error}). Check the path and permissions."),
+        )
+    }
+}
+
+fn checked_file(file: File, path: &Path, private: bool) -> Result<File> {
+    let m = file.metadata().map_err(|e| {
+        unsafe_file(
+            path,
+            format!("Cannot read file attributes ({e}). Check access."),
+        )
+    })?;
+    let user = rustix::process::geteuid().as_raw();
+    let owner = m.uid();
+    let mode = m.mode() & 0o7777;
+    let reason = if let Some(reason) = overflow_reason(owner, user, overflow_uid()) {
+        reason
+    } else if !m.is_file() {
+        "Expected a regular file. Restore the original file.".into()
+    } else if m.nlink() != 1 {
+        format!(
+            "Expected one hard link, found {}. Check the original file.",
+            m.nlink()
+        )
+    } else if private && owner != user {
+        format!(
+            "Owner UID {owner} differs from the current user. Use metadata owned by UID {user}."
+        )
+    } else if private && mode != 0o600 {
+        format!("Metadata mode is {mode:04o}. Restore mode 0600.")
+    } else if private {
+        return Ok(file);
+    } else if owner != 0 && owner != user {
+        format!("Owner UID {owner} is untrusted. Restore the signer owned by root or UID {user}.")
+    } else if mode & 0o7000 != 0 {
+        format!("Signer mode {mode:04o} has special bits set. Remove those bits.")
+    } else if mode & 0o022 != 0 {
+        format!(
+            "Signer mode {mode:04o} permits group or world writes. Remove those write permissions."
+        )
+    } else if mode & 0o100 == 0 {
+        format!(
+            "Signer mode {mode:04o} lacks owner execute permission. Restore the pinned executable."
+        )
+    } else if m.len() > 16 * 1024 * 1024 {
+        "Signer exceeds 16 MiB. Restore the pinned executable.".into()
+    } else {
+        return Ok(file);
+    };
+    Err(unsafe_file(path, reason))
 }
 
 pub(super) struct Store {
+    path: PathBuf,
     root: File,
     #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
     pub slots: File,
@@ -74,62 +254,81 @@ fn sync(file: &File) -> Result<()> {
 }
 
 impl Store {
-    pub(super) fn private_directory(path: &Path) -> Result<File> {
-        if !path.is_absolute() {
-            return Err(Error::UnsafeDirectory(path.into()));
-        }
-        let mut location = PathBuf::from("/");
-        let mut root =
-            File::open(&location).map_err(|_| Error::UnsafeDirectory(location.clone()))?;
-        for part in path.components().skip(1) {
+    fn private_directory(base: &Path, path: &Path) -> Result<File> {
+        let relative = path
+            .strip_prefix(base)
+            .map_err(|_| unsafe_directory(path, "Use an absolute installation path."))?;
+        let mut location = base.to_owned();
+        let mut parts = relative.components().peekable();
+        let flags = |last| if last { DIR } else { ANCESTOR };
+        let mut root = File::from(
+            fs::open(base, flags(parts.peek().is_none()), Mode::empty()).map_err(|e| {
+                unsafe_directory(
+                    base,
+                    format!("Cannot open the root directory ({e}). Check access."),
+                )
+            })?,
+        );
+        while let Some(part) = parts.next() {
+            verify_directory(&root, &location, Directory::Ancestor)?;
             location.push(part);
-            let Component::Normal(n) = part else {
-                return Err(Error::UnsafeDirectory(location));
+            let Component::Normal(name) = part else {
+                return Err(unsafe_directory(
+                    &location,
+                    "Parent traversal is forbidden. Use the direct installation path.",
+                ));
             };
-            root = dir(&root, n, false).map_err(|_| Error::UnsafeDirectory(location.clone()))?;
+            root = fs::openat(&root, name, flags(parts.peek().is_none()), Mode::empty())
+                .map_err(|e| directory_open_error(&root, name, &location, e))?
+                .into();
         }
-        checked(root, 0o700, true).map_err(|_| Error::UnsafeDirectory(location))
+        verify_directory(&root, &location, Directory::Private)?;
+        Ok(root)
     }
 
     pub fn open(path: &Path) -> Result<Self> {
-        let root = Self::private_directory(path)?;
+        Self::open_from(Path::new("/"), path)
+    }
+
+    pub(super) fn open_from(base: &Path, path: &Path) -> Result<Self> {
+        let root = Self::private_directory(base, path)?;
         // A fresh open description per call, held through signature verification.
         fs2::FileExt::try_lock_exclusive(&root).map_err(|_| Error::Busy)?;
-        #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
-        let slots = dir(&root, "slots".as_ref(), true)
-            .map_err(|_| Error::UnsafeDirectory(path.join("slots")))?;
+        let slots_path = path.join("slots");
+        let slots = fs::openat(&root, "slots", DIR, Mode::empty())
+            .map_err(|e| directory_open_error(&root, "slots".as_ref(), &slots_path, e))?
+            .into();
+        verify_directory(&slots, &slots_path, Directory::Private)?;
         Ok(Self {
+            path: path.to_owned(),
             root,
             #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
             slots,
         })
     }
 
-    #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
-    pub fn executable(&self) -> Result<File> {
-        let reason = |e| {
+    #[cfg(any(test, all(target_os = "macos", target_arch = "aarch64")))]
+    pub fn executable(&self) -> Result<(PathBuf, File)> {
+        let path = self.path.join("bin");
+        let bin = fs::openat(&self.root, "bin", ANCESTOR, Mode::empty()).map_err(|e| {
             if e == Errno::NOENT {
-                Error::MissingSigner
+                Error::MissingSigner(path.clone())
             } else {
-                Error::Unsafe
-            }
-        };
-        let bin = fs::openat(&self.root, "bin", DIR, Mode::empty()).map_err(|e| {
-            if e == Errno::NOENT {
-                Error::MissingSigner
-            } else {
-                Error::UnsafeDirectory("bin".into())
+                directory_open_error(&self.root, "bin".as_ref(), &path, e)
             }
         })?;
-        let bin =
-            checked(bin.into(), 0, false).map_err(|_| Error::UnsafeDirectory("bin".into()))?;
-        let file = fs::openat(&bin, "signer-mac", READ, Mode::empty()).map_err(reason)?;
-        let file = checked(file.into(), 0, false)?;
-        let meta = file.metadata().map_err(|_| Error::Unsafe)?;
-        if !meta.is_file() || meta.mode() & 0o100 == 0 || meta.len() > 16 * 1024 * 1024 {
-            return Err(Error::Unsafe);
-        }
-        Ok(file)
+        let bin = File::from(bin);
+        verify_directory(&bin, &path, Directory::Bin)?;
+        let path = path.join("signer-mac");
+        let file = fs::openat(&bin, "signer-mac", READ, Mode::empty()).map_err(|e| {
+            if e == Errno::NOENT {
+                Error::MissingSigner(path.clone())
+            } else {
+                file_open_error(&path, e)
+            }
+        })?;
+        let file = checked_file(file.into(), &path, false)?;
+        Ok((path, file))
     }
 
     fn write(&self, name: &str, value: &impl Serialize) -> Result<()> {
@@ -154,7 +353,7 @@ impl Store {
         )
         .map_err(|_| Error::Uncertain)?;
         let publish = || {
-            write(checked(fd.into(), 0o600, true)?)?;
+            write(checked_file(fd.into(), &self.path.join(&temp), true)?)?;
             fs::renameat_with(&self.root, &temp, &self.root, name, RenameFlags::NOREPLACE).map_err(
                 |e| {
                     if e == Errno::EXIST {
@@ -173,22 +372,32 @@ impl Store {
     }
 
     fn load<T: serde::de::DeserializeOwned>(&self, name: &str) -> Result<T> {
+        let path = self.path.join(name);
         let fd = fs::openat(&self.root, name, READ, Mode::empty()).map_err(|e| {
             if e == Errno::NOENT {
                 Error::Missing
             } else {
-                Error::Unsafe
+                file_open_error(&path, e)
             }
         })?;
-        let file = checked(fd.into(), 0o600, true)?;
+        let file = checked_file(fd.into(), &path, true)?;
         let mut bytes = Vec::new();
-        file.take(16385)
-            .read_to_end(&mut bytes)
-            .map_err(|_| Error::Unsafe)?;
+        file.take(16385).read_to_end(&mut bytes).map_err(|e| {
+            unsafe_file(&path, format!("Cannot read metadata ({e}). Check access."))
+        })?;
         if bytes.len() > 16384 {
-            return Err(Error::Unsafe);
+            return Err(unsafe_file(
+                &path,
+                "Metadata exceeds 16 KiB. Check the original installation.",
+            ));
         }
-        serde_json::from_slice(&bytes).map_err(|_| Error::Unsafe)
+        // A decoder error can contain protected metadata. Report only the cause.
+        serde_json::from_slice(&bytes).map_err(|_| {
+            unsafe_file(
+                &path,
+                "Invalid metadata format. Check the original installation.",
+            )
+        })
     }
 
     pub fn prepare(who: &Identity, pending: &str) -> Result<Stored> {
@@ -211,7 +420,8 @@ impl Store {
         self.write(&name("candidate", &c.pending)?, c)
     }
     fn candidate(&self, who: &Identity, pending: &str) -> Result<Stored> {
-        let mut r: Stored = self.load(&name("reserved", pending)?)?;
+        let reservation = name("reserved", pending)?;
+        let mut r: Stored = self.load(&reservation)?;
         let c: Stored = self.load(&name("candidate", pending)?).map_err(|e| {
             if e == Error::Missing {
                 Error::Uncertain
@@ -220,7 +430,10 @@ impl Store {
             }
         })?;
         if !r.public_key.is_empty() {
-            return Err(Error::Unsafe);
+            return Err(unsafe_file(
+                &self.path.join(reservation),
+                "A reservation already contains a public key. Reconcile the original candidate.",
+            ));
         }
         r.public_key.clone_from(&c.public_key);
         if c != r

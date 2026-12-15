@@ -1,4 +1,4 @@
-# Client admission, inspection and exit. A client is state of one Interface.
+# Client invitations, admission, inspection and exit. A client is state of one Interface.
 # Standing: draft specification. See spec/README.md for coverage.
 
 - id: CLT-001
@@ -10,9 +10,12 @@
   then: >-
     Verify the join's proof of possession of this client's own request key against
     `interface`, `deviceKind` and `publicKey` (IFC-071).
-    The reserved client ID is fresh because it has never been bound. Require root to sign
-    the exact admission, including that ID. Bind the public key to the reserved ID and the
-    resolved Interface ID. A template or retired subject reports invalid. An admitted name there
+    Before root signs, the owner compares the fingerprint or match code on the intended
+    client with the one root reads privately for that join (PND-017). Refuse a mismatch
+    under CLT-010. The reserved client ID is fresh because it has never been bound.
+    Require root to sign the exact admission, including that ID, separately from issuance.
+    Bind the public key to the reserved ID and the resolved Interface ID.
+    A template or retired subject reports invalid. An admitted name there
     reports conflict. Create state privately for the intended client alone, following no link
     and overwriting nothing. Failed creation or handoff leaves no usable admission and ends
     failed. On success return only `client`, a closed object requiring `id` (`id.v1`),
@@ -107,3 +110,21 @@
   observable: >-
     An authorized inspection of root shows each device separately. Removing a client drops its
     entry and preserves its history.
+
+- id: CLT-013
+  layer: interface
+  level: must
+  when: >-
+    An active client invites another client to its existing Interface.
+  then: >-
+    Use `invite-client.v1` through `management` (IFC-064 row 14). The CLI command is
+    `conduit client invite INTERFACE --client REF`, with the issuing client's reference
+    (IFC-061). Read the code once under IFC-068. Show it once in a private display
+    with the controller and Interface IDs, purpose and expiry. The owner types the code
+    into the intended installed client's masked native input outside the page. Check
+    the pinned controller and subject before redemption (CLT-010). Discard the code
+    after use or cancellation. On loss, request a freshly signed replacement.
+  observable: >-
+    No page, clipboard, file, command argument, standard output or error stream gets
+    the code. After a lost read or interrupted handoff the same command replaces the
+    code. The owner compares the client before separate admission (CLT-001).

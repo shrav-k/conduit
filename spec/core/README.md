@@ -151,6 +151,7 @@ an operation. The package exports the Machine admission contracts without a capa
 | `admit-machine.v1` | No capability | — | no | yes | MCH-017, MCH-018, ACC-032 |
 | `refuse-machine.v1` | No capability | — | no | yes | ENR-008, ENR-012, ACC-032 |
 | `admit-client.v1` | `object-management.v1` | — | yes | yes | CLT-001, CLT-002, ACC-032 |
+| `invite-client.v1` | `object-management.v1` | — | yes | — | IFC-064 row 14, IFC-068, CLT-013 |
 | `remove-client.v1` | `object-management.v1` | — | yes | — | CLT-003, CLT-009 |
 | `freeze-client.v1`, `unfreeze-client.v1`, `freeze-interface.v1` | `object-management.v1` | — | yes | — | CLT-004 |
 | `list-clients.v1` | `object-management.v1` | — | no | — | CLT-005 |
@@ -771,6 +772,7 @@ Every Machine offers `machine-placement.v1` (MCH-023).
 | `accept-machine.v1` | Operation | MCH-018: accept the pending machine at its provider |
 | `remove-machine.v1` | Operation | ENR-008: remove the machine at its provider |
 | `admit-client.v1` | Operation | CLT-001, CLT-002. Admit a client with its own request key |
+| `invite-client.v1` | Operation | IFC-064, CLT-013. Issue a single-use invitation with root's signature |
 | `remove-client.v1` | Operation | CLT-003. End the identified admission |
 | `freeze-client.v1` | Operation | CLT-004. Freeze one admission |
 | `unfreeze-client.v1` | Operation | CLT-004. Thaw one admission |

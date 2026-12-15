@@ -317,7 +317,7 @@ day for V-38, then scale and round up. Team accounts may shorten that time.
   order's pull request and checked at the reads. A real behavior difference, scope outside the
   order, or direction still stops the builder ("Builders fix mechanical gaps", owner, 2026-12-13).
 
-**State (12-15, through #714).** V-01 merged (#670, `a6bd8f79`); V-28 merged (#672,
+**State (12-15, through #716).** V-01 merged (#670, `a6bd8f79`); V-28 merged (#672,
 `76de9ef7`); V-02 merged (#673, `1de6b9ba`); V-11s-a merged (#671, `42f4c371`); V-11 merged
 (#676, `fdfa9bb4`); V-03a merged (#677, `844714f7`); V-04 merged (#675, `ec4ce76f`);
 V-03t merged (#678, `26ac7344`); V-05 merged (#679, `4a18131c`); V-12 merged (#680, `1696f1b6`);
@@ -343,6 +343,7 @@ V-08c merged (#712).
 V-08r merged (#713).
 V-18a Part 1 merged (#714). V-18a remains in progress.
 V-18kc merged (#715).
+V-08n merged (#716).
 V-21 passed S7 in Docker window 5 and is landing.
 
 ### Before the switch
@@ -392,6 +393,7 @@ inspection per restriction. Only the remaining multi-sender proof goes on to V-1
 | V-08t | Spec, V-08b cut B. On task handoff accept new input, void the old challenge and bind a fresh one to the continuing client. Cover the authorized inbox, secrets, filtered status, records and exports, and V-18f's journal and stream for coordinator and Agent turns. Keep past sign-in codes protected and recheck the same readers on every read. Filter participant reports as in section 1 (items 231, 232, 241, 250, 260 and 266, owner, 2026-12-14) | Codex | L (1.5) | V-06, V-07. Draft alongside A, merge after V-08b | merged (#706) |
 | V-08c | Align client, steward and confirmer operations with V-08b and V-08t. Specify inbox detail, limited delay status, declared destruction and lookup after a lost reply (items 292, 310 and 312) | Codex | M (1) [estimate] | V-08b, V-08t. Before V-18a | merged (#712) |
 | V-08r | Specify `console-v1` signatures for founding, recovery and optional client admission during recovery. Reserve the client ID at invitation redemption, before the device creates its request key (item 356, coordinator reading) | Codex | S [estimate] | V-08c. Before V-18a's S2 and V-18e's client join | merged (#713) |
+| V-08n | Specify `invite-client.v1` for an existing Interface. Root signs issuance, the requesting client hands the code to the owner once and root signs admission separately after comparison (item 382, coordinator reading). Allow five minutes by default and at most ten [default] | Codex | S [estimate] | V-08c, V-08r. V-18a builds issuance and V-18b adds `conduit client invite` | merged (#716) |
 | V-08p | Spec, V-08b cut C. Proposals, signed approval of a whole bundle, invitations, grants and expiry, eligible targets and the peer boundary. Only V-18a's fixed founding set is exempt. Only root can resume a paused approval after compromise by signing the same terms afresh. Closed grants stay closed (items 227, 235 to 237, 239, 243, 260 and 261, owner, 2026-12-14) | Codex | L (1.5) | V-06, V-07. Draft alongside A, merge after V-08b | merged (#705) |
 | V-08f | Spec, V-08b cut D. Fleet rights, signed roles, Hook as the eighth family with one checked declaration and no reusable document, assignment bounds, budgets, causes, project questions and resumption (items 227, 231, 234, 239, 240, 260 and 265, owner, 2026-12-14). Retirement stops the Agent, prevents scheduling and removes its temporary home without a hardware-held key. Idle retirement stays unsigned. Track anything that must persist in a Resource (items 242 and 280, owner, 2026-12-14). V-18w enforces assignment bounds before the switch. Assign later cases to V-30f for Fleet and Hook behavior and project questions | Codex | M (1) | V-08t, V-08p | not started |
 | V-08i | Spec, V-08b cut E. Compress the remaining implementation protocol, preserving negotiation and failure rules (items 118, 231 and 252) | Codex | L (1.5) | V-08a, V-06. Independent of A to D | merged (#700) |

@@ -2224,6 +2224,34 @@ spec:
 apiVersion: github.com/shrav-k/conduit/v0
 kind: Operation
 metadata:
+  name: invite-client.v1
+  description: >-
+    An active client asks for an invitation to its own Interface. Root signs issuance
+    through management (IFC-064 row 14). The lifetime starts at the challenge and is
+    300 seconds if omitted. Only the requesting client may read the code once through
+    the protected read (IFC-068, CLT-013). Admission requires a separate signature.
+spec:
+  deduplicates: true
+  inputSchema:
+    type: object
+    properties:
+      interface: {$ref: github.com/shrav-k/conduit/core#interface-reference.v1}
+      lifetimeSeconds: {type: integer, minimum: 1, maximum: 600}
+    required: [interface]
+    additionalProperties: false
+  outputSchema:
+    type: object
+    properties:
+      invitationId: {$ref: github.com/shrav-k/conduit/core#id.v1}
+      interfaceId: {$ref: github.com/shrav-k/conduit/core#id.v1}
+      expires: {type: string, format: date-time}
+    required: [invitationId, interfaceId, expires]
+    additionalProperties: false
+  effect: Issues one invitation and voids the prior one for this Interface under IFC-064 row 14.
+---
+apiVersion: github.com/shrav-k/conduit/v0
+kind: Operation
+metadata:
   name: remove-client.v1
   description: >-
     Remove the named admission through `management` only if its ID matches `clientId`.

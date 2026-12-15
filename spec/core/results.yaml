@@ -193,8 +193,8 @@ metadata:
     the controller's ID for the request whose wait started it (LGN-006). This optional member
     applies to the ask's records even if that request is cancelled before dispatch; it is
     distinct from `serving`. The record of each dispatch that LGN-006 decided on a report that
-    warns holds its warning in `guardWarning` (LGN-010). Each record of a request presenting an
-    admitted client's token names in `client` that client's ID and name (REC-002). For
+    warns holds its warning in `guardWarning` (LGN-010). Each record of a request authenticated
+    as an admitted client names in `client` that client's ID and name (REC-002). For
     admit-client.v1 and remove-client.v1, no record holds inputs, and any outputs hold only the
     complete client (REC-002).
 spec:
@@ -1250,6 +1250,97 @@ spec:
 apiVersion: github.com/shrav-k/conduit/v0
 kind: Schema
 metadata:
+  name: client-status.v1
+  description: >-
+    One admission visible on inspection and in the client list (CLT-005).
+    `lastUse` is null until the first use.
+spec:
+  type: object
+  properties:
+    id: {$ref: github.com/shrav-k/conduit/core#id.v1}
+    name: {$ref: github.com/shrav-k/conduit/core#name.v1}
+    deviceKind: {type: string, minLength: 1}
+    state: {enum: [active, frozen, paused]}
+    lastUse: {type: [string, 'null'], format: date-time}
+  required: [id, name, deviceKind, state, lastUse]
+  additionalProperties: false
+---
+apiVersion: github.com/shrav-k/conduit/v0
+kind: Schema
+metadata:
+  name: client-state.v1
+  description: >-
+    The receipt for each admission frozen or thawed under CLT-004.
+spec:
+  type: object
+  properties:
+    id: {$ref: github.com/shrav-k/conduit/core#id.v1}
+    state: {enum: [active, frozen, paused]}
+  required: [id, state]
+  additionalProperties: false
+---
+apiVersion: github.com/shrav-k/conduit/v0
+kind: Schema
+metadata:
+  name: confirmer-status.v1
+  description: >-
+    A signing key's identity, status and enrollment class (CNF-003 to CNF-006).
+spec:
+  type: object
+  properties:
+    id: {$ref: github.com/shrav-k/conduit/core#id.v1}
+    name: {$ref: github.com/shrav-k/conduit/core#name.v1}
+    kind: {type: string, minLength: 1}
+    status: {enum: [active, paused, revoked]}
+    class: {enum: [hardware-verified, hardware-claimed, software]}
+  required: [id, name, kind, status, class]
+  additionalProperties: false
+---
+apiVersion: github.com/shrav-k/conduit/v0
+kind: Schema
+metadata:
+  name: grant-review.v1
+  description: >-
+    A grant and its approval under the signing key identified in the review (CNF-006).
+    Only closed grants carry `enforcementPending`. Before Network only the local
+    machine role exists and the value is always false. With Network it stays true
+    until all affected machine roles report the close (MCH-034), then false.
+spec:
+  type: object
+  properties:
+    id: {$ref: github.com/shrav-k/conduit/core#id.v1}
+    createdAt: {type: string, format: date-time}
+    approvalId: {$ref: github.com/shrav-k/conduit/core#id.v1}
+    revision: {$ref: github.com/shrav-k/conduit/core#revision.v1}
+    signedAt: {type: string, format: date-time}
+    enforcementPending: {type: boolean}
+  required: [id, createdAt, approvalId, revision, signedAt]
+  additionalProperties: false
+---
+apiVersion: github.com/shrav-k/conduit/v0
+kind: Schema
+metadata:
+  name: delay-status.v1
+  description: >-
+    Inspection alone reveals only a delay affecting visible subjects (PND-019, PRP-009).
+    Omit evidence entirely, even when the action has none.
+spec:
+  type: object
+  properties:
+    id: {$ref: github.com/shrav-k/conduit/core#id.v1}
+    kind: {type: string, minLength: 1}
+    subject:
+      type: array
+      minItems: 1
+      items: {$ref: github.com/shrav-k/conduit/core#object.v1}
+    expiry: {type: string, format: date-time}
+    state: {enum: [pending, awaiting-enrollment]}
+  required: [id, kind, subject, expiry, state]
+  additionalProperties: false
+---
+apiVersion: github.com/shrav-k/conduit/v0
+kind: Schema
+metadata:
   name: pending-action.v1
   description: An action waiting on a person (PND-001 to PND-004). Answer values and kind
     are extensible strings. Wire views remove code and fingerprint evidence, and disclose
@@ -1275,6 +1366,7 @@ spec:
     expiry:
       type: string
       format: date-time
+    answerState: {const: awaiting-enrollment}
     answer:
       type: object
       properties:

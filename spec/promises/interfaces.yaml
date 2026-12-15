@@ -61,8 +61,9 @@
   then: >-
     Require the acting Interface's current Conduit to `management` listing that operation
     (ACC-033). Allow the affected Interface or root. Its recorded steward may inspect, freeze
-    and retire its charge through corresponding grants. Stewardship alone cannot change the
-    steward. Apply ACC-032 first for reserved acts. Require the applicable signature as well
+    and retire its charge and request removal of a client under CLT-003 through the
+    corresponding grants. Stewardship alone cannot change the steward. Apply ACC-032 first
+    for reserved acts. Require the applicable signature as well
     (CNF-001). Refuse other callers under CLT-009. An Interface sends requests and is never a
     Conduit target.
   observable: >-

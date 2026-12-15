@@ -8,14 +8,12 @@
 # Read with these rules:
 #   - Each contract is written as the Model Context Protocol writes a tool (CTR-002): the
 #     properties of `inputSchema` are its inputs and those of `outputSchema` its outputs, and
-#     one that `required` does not list is optional (OBJ-015). The root of each holds
-#     `type: object`, `properties` and, where something is required, `required`, and no other
-#     keyword. CTR-012 lets the root of an operation that is not a control hold any keyword of
-#     the profile beside `type: object`, and that of a control `properties`, `required` and
-#     `additionalProperties` alone. An operation with no inputs or no outputs states no
-#     `inputSchema` or no `outputSchema`. Except `store-size.v1`, whose `inputSchema` is a
-#     closed empty object so that an unknown argument reports invalid under OPS-033 (CTR-012
-#     allows `additionalProperties` at the root of an operation that is not a control).
+#     one that `required` does not list is optional (OBJ-015). Each root holds
+#     `type: object`. A control may add only `properties`, `required` and
+#     `additionalProperties`. Other operations may use any keyword of the profile,
+#     including `if` and `then` (CTR-012). Omit `outputSchema` for no outputs.
+#     Omit `inputSchema` for no inputs except that `store-size.v1` and `renew-codes.v1`
+#     take closed empty objects so an unknown argument reports invalid (OPS-033, IFC-064).
 #   - One contract for one verb. `register.v1`, `register-replacement.v1`, `inspect.v1`,
 #     `set-up.v1`, `retire.v1` and `reconcile.v1` are included both in the capability of
 #     `management` and in the capability of a Pool; ACC-033 says which of the two targets
@@ -52,7 +50,7 @@
 #   - Every offered management verb is implemented by the controller itself: the core package's
 #     implementation `controller` lists it under `implements` in conduit.yaml, and no template or
 #     type selects it (TPL-003, TPL-004). Enrollment bindings encode MCH-013, MCH-017 and
-#     ENR-008; their staged lists are described in core/README.md. No Operation contract
+#     ENR-008. See core/README.md for capability membership. No Operation contract
 #     states a default implementation
 #     (CTR-002). A template selects each of the two hooks, the operations of the provider
 #     capabilities and `get-secret.v1`, or its type's default does (TPL-004), and the controller
@@ -265,6 +263,7 @@ metadata:
     the object named has another ID, as when its name was given to another object after the
     first was removed, the request reports conflict and changes nothing. Authorized against
     `management`.
+    Resolve destruction for any Resource deletion under CNF-010, even if deferred.
 spec:
   inputSchema:
     type: object
@@ -354,8 +353,10 @@ metadata:
     targets of open Conduits listing inspect.v1 to Pools and Fleets other than core, with those
     Conduits; an Agent includes only its own Fleet. inventory.administrators is present for a
     Pool: every consumer of an open Conduit listing an operation that administers its Resources,
-    with those Conduits. core status holds trustDomain (FST-007). An Interface's status holds
-    `clients`, its admitted clients, each with its `id` and `name` and never a token (CLT-001).
+    with those Conduits. core status holds trustDomain (FST-007). For an authorized reader
+    show an Interface's admissions in `clients` (CLT-005) and keys in `confirmers` (CNF-004).
+    Show the steward ID in `steward` for a non-root Interface (CLT-007). In `pending` use
+    the eligible action or the limited delay status under PND-002 and PND-019.
     These lists carry no counts of hidden items. The optional output logins holds the logins its
     object's Type states, present where that Type states signIn (LGN-001). The optional output
     `implementations` is present for a template or an object, other than a Conduit, a Conduit
@@ -598,9 +599,13 @@ spec:
           pending:
             type: array
             items:
-              $ref: github.com/shrav-k/conduit/core#pending-action.v1
+              oneOf:
+              - $ref: github.com/shrav-k/conduit/core#pending-action.v1
+              - $ref: github.com/shrav-k/conduit/core#delay-status.v1
           clients:
             type: array
+            # Old build's temporary subset of IFC-064. V-18a replaces these items
+            # with its controller change, using client-status.v1 (CLT-005).
             items:
               type: object
               properties:
@@ -608,6 +613,10 @@ spec:
                 name: {$ref: github.com/shrav-k/conduit/core#name.v1}
               required: [id, name]
               additionalProperties: false
+          confirmers:
+            type: array
+            items: {$ref: github.com/shrav-k/conduit/core#confirmer-status.v1}
+          steward: {$ref: github.com/shrav-k/conduit/core#id.v1}
           trustDomain:
             $ref: github.com/shrav-k/conduit/core#trust-domain.v1
         required:
@@ -723,6 +732,7 @@ metadata:
     An Agent is retired through its owning Fleet; an Interface, Pool or Fleet through management
     (ACC-033). A Pool or Fleet with members whose shutdown is unconfirmed reports conflict
     (LIF-020). Retirement leaves a tombstone unless the object was controller-made (LIF-040).
+    Resolve destruction for any Resource home or volume deletion under CNF-010.
 spec:
   inputSchema:
     type: object
@@ -771,6 +781,8 @@ metadata:
     Root is exempt only as the consumer of the authorizing Conduit. A reconciled open gives no
     provenance, since it opens nothing (ACC-044); confirmed closings and retirements preserve
     their tombstones (LIF-040).
+    Confirmation of retirement authorizing Resource home or volume deletion requires
+    fresh hardware confirmation bound to the original invocation and deletion (CNF-010).
 spec:
   inputSchema:
     type: object
@@ -879,7 +891,13 @@ metadata:
     shared with no such Type reports invalid. These decisions precede dispatch in OPS-023's
     order. Each diagnostic names LGN-012 and its cause, and for sharing the client ID and both
     Types. REC-002 records only the confirmed client IDs as inputs.
+    Show the package's marked operations before signing and return their qualified names
+    in `destructiveOperations`, empty if none, even on an existing installation (CTR-002).
+    This build uses the old build's temporary subset (open input and output objects,
+    optional `destructiveOperations`), with IFC-064 row 13 governing installation.
 spec:
+  # Old build's temporary subset of IFC-064. V-18a replaces this open input
+  # with its controller change, closing the object under row 13.
   inputSchema:
     type: object
     properties:
@@ -891,9 +909,15 @@ spec:
         type: array
         items: {type: string, minLength: 1}
     required: [address, version, digest]
+  # Old build's temporary subset of IFC-064. V-18a replaces this open output
+  # with its controller change, closing the object under row 13.
   outputSchema:
     type: object
     properties:
+      destructiveOperations:
+        type: array
+        items: {$ref: github.com/shrav-k/conduit/core#qualified-reference.v1}
+        uniqueItems: true
       logins:
         type: array
         items:
@@ -909,6 +933,8 @@ spec:
       diagnostics:
         type: array
         items: {$ref: github.com/shrav-k/conduit/core#diagnostic.v1}
+    # Old build's temporary subset of IFC-064. V-18a replaces this required list
+    # with its controller change, requiring diagnostics and destructiveOperations.
     required: [diagnostics]
   effect: Adds the package, at that version and digest, to the packages that are installed.
   deduplicates: true
@@ -957,6 +983,7 @@ spec:
     required:
     - before
   effect: Removes records.
+  destroysData: true
   deduplicates: true
   reservedToRoot: true
 ---
@@ -986,6 +1013,7 @@ metadata:
     dispatched, the outcome of this request is failed, and the diagnostics of its result name
     each of them, those whose retirement was not dispatched among them: a result whose outcome
     is failed holds no outputs, so the operation declares none.
+    Resolve destruction across all affected Resources under CNF-010, even if deferred.
 spec:
   effect: >-
     Retires the Pool, once the shutdown of every Resource it owns is confirmed. The retirement
@@ -1505,7 +1533,8 @@ metadata:
     running is present exactly for an object whose selected implementation item is run
     (PRV-009). This summary keeps the spellings True, False and Unknown. Until the runtime
     provider reports it gives Unknown without lastHeartbeatTime. After that it includes
-    lastHeartbeatTime. Other objects omit running.
+    lastHeartbeatTime. Other objects omit running. In `pending` show eligible actions
+    under PND-002 and inspection-only delays under PND-019.
 spec:
   inputSchema:
     type: object
@@ -1530,7 +1559,9 @@ spec:
       pending:
         type: array
         items:
-          $ref: github.com/shrav-k/conduit/core#pending-action.v1
+          oneOf:
+          - $ref: github.com/shrav-k/conduit/core#pending-action.v1
+          - $ref: github.com/shrav-k/conduit/core#delay-status.v1
       objects:
         type: array
         items:
@@ -1805,11 +1836,11 @@ apiVersion: github.com/shrav-k/conduit/v0
 kind: Operation
 metadata:
   name: answer.v1
-  description: Answer a setup with dismissed, a notice with acknowledged or a machine-removal with
-    kept (MCH-022, PND-009). Only an Interface
-    on its own behalf, through the target authorizing inspection of the subject (ACC-033). No hook
-    or model work runs. All other kinds name their own answering operation; answered, expired or void
-    actions conflict.
+  description: >-
+    Answer as an Interface on its own behalf through the route in ACC-033 row 17.
+    PND-009 gives the permitted answers, including one-click lapse acknowledgment
+    through the Pool's sign-in grant. Apply PND-003 to other answering operations
+    and to answered, expired or void actions. No hook or model work runs.
 spec:
   inputSchema:
     type: object
@@ -2154,17 +2185,24 @@ kind: Operation
 metadata:
   name: admit-client.v1
   description: >-
-    Admits a client and writes its token's file. (CLT-001, CLT-002)
-    Reserved to the root Interface, and authorized against `management`.
+    Root signs admission of the compared client through `management` (CLT-001, CLT-009).
+    Require the device kind, the client's own public key and the pending reference from
+    first contact as `join`. Verify that join's possession proof for this key, kind and
+    Interface (CLT-010, IFC-071). Protect the proof under CLT-012. Return only the receipt.
+    This build uses the old build's temporary subset (`interface` and `name` in,
+    `client` and `file` out), with IFC-064 row 1 governing admission.
 spec:
   deduplicates: true
   reservedToRoot: true
+  # Old build's temporary subset of IFC-064. V-18a replaces this input schema
+  # with its controller change, also requiring deviceKind, publicKey and join (CLT-001).
   inputSchema:
     type: object
     properties:
       interface: {$ref: github.com/shrav-k/conduit/core#interface-reference.v1}
       name: {$ref: github.com/shrav-k/conduit/core#name.v1}
     required: [interface, name]
+    additionalProperties: false
   outputSchema:
     type: object
     properties:
@@ -2176,20 +2214,29 @@ spec:
           interface: {$ref: github.com/shrav-k/conduit/core#object.v1}
         required: [id, name, interface]
         additionalProperties: false
+      # Old build's temporary subset of IFC-064. V-18a replaces this output
+      # with its controller change, returning only the closed client receipt (CLT-001).
       file: {type: string}
     required: [client, file]
     additionalProperties: false
-  effect: Admits a client and writes its token's file.
+  effect: Binds a fresh client ID to the Interface and its verified request key.
 ---
 apiVersion: github.com/shrav-k/conduit/v0
 kind: Operation
 metadata:
   name: remove-client.v1
   description: >-
-    Removes a client and deletes its token's file. (CLT-003)
-    Reserved to the root Interface, and authorized against `management`.
+    Remove the named admission through `management` only if its ID matches `clientId`.
+    The affected Interface, its steward or root may request removal under CLT-003 and
+    CLT-009. To revoke the exiting client's own device key in the same commit, also
+    supply `revokeKeyId`. Check both grants and CNF-005. Return only the client receipt.
+    This build uses the old build's temporary subset (only `interface` and `name` as
+    inputs, reserved to root), with IFC-064 row 2 governing removal.
 spec:
   deduplicates: true
+  # Old build's temporary subset of IFC-064. V-18a replaces the input schema and
+  # reservation together with its controller change. Require clientId, allow revokeKeyId
+  # and keep the reservation until CLT-003, CLT-009 and CNF-005 are enforced.
   reservedToRoot: true
   inputSchema:
     type: object
@@ -2197,6 +2244,7 @@ spec:
       interface: {$ref: github.com/shrav-k/conduit/core#interface-reference.v1}
       name: {$ref: github.com/shrav-k/conduit/core#name.v1}
     required: [interface, name]
+    additionalProperties: false
   outputSchema:
     type: object
     properties:
@@ -2210,7 +2258,7 @@ spec:
         additionalProperties: false
     required: [client]
     additionalProperties: false
-  effect: Removes a client and deletes its token's file.
+  effect: Ends this admission and any separately authorized revocation together.
 ---
 apiVersion: github.com/shrav-k/conduit/v0
 kind: Operation
@@ -2233,3 +2281,354 @@ spec:
       required: [message]
     - properties: {warning: {const: false}}
       not: {required: [message]}
+---
+apiVersion: github.com/shrav-k/conduit/v0
+kind: Operation
+metadata:
+  name: freeze-client.v1
+  description: >-
+    Freeze one admission, including the requesting client's own, under CLT-004.
+    Use the acting Interface's grant to `management` (CLT-009).
+spec:
+  deduplicates: true
+  inputSchema:
+    type: object
+    properties:
+      interface: {$ref: github.com/shrav-k/conduit/core#interface-reference.v1}
+      clientId: {$ref: github.com/shrav-k/conduit/core#id.v1}
+    required: [interface, clientId]
+    additionalProperties: false
+  outputSchema:
+    type: object
+    properties:
+      clients:
+        type: array
+        minItems: 1
+        maxItems: 1
+        items: {$ref: github.com/shrav-k/conduit/core#client-state.v1}
+    required: [clients]
+    additionalProperties: false
+  effect: Freezes this admission and cuts delivery without revoking keys.
+---
+apiVersion: github.com/shrav-k/conduit/v0
+kind: Operation
+metadata:
+  name: unfreeze-client.v1
+  description: >-
+    Thaw one frozen admission after confirmation under CLT-004. Recheck every request.
+    Use the acting Interface's grant to `management` (CLT-009).
+spec:
+  deduplicates: true
+  inputSchema:
+    type: object
+    properties:
+      interface: {$ref: github.com/shrav-k/conduit/core#interface-reference.v1}
+      clientId: {$ref: github.com/shrav-k/conduit/core#id.v1}
+    required: [interface, clientId]
+    additionalProperties: false
+  outputSchema:
+    type: object
+    properties:
+      clients:
+        type: array
+        minItems: 1
+        maxItems: 1
+        items: {$ref: github.com/shrav-k/conduit/core#client-state.v1}
+    required: [clients]
+    additionalProperties: false
+  effect: Lifts the freeze without resuming a paused admission (CNF-006).
+---
+apiVersion: github.com/shrav-k/conduit/v0
+kind: Operation
+metadata:
+  name: freeze-interface.v1
+  description: >-
+    Freeze all current admissions of the named Interface in one change (CLT-004).
+    Use the acting Interface's grant to `management` (CLT-009).
+spec:
+  deduplicates: true
+  inputSchema:
+    type: object
+    properties:
+      interface: {$ref: github.com/shrav-k/conduit/core#interface-reference.v1}
+    required: [interface]
+    additionalProperties: false
+  outputSchema:
+    type: object
+    properties:
+      clients:
+        type: array
+        items: {$ref: github.com/shrav-k/conduit/core#client-state.v1}
+    required: [clients]
+    additionalProperties: false
+  effect: Freezes each current admission without affecting later ones.
+---
+apiVersion: github.com/shrav-k/conduit/v0
+kind: Operation
+metadata:
+  name: list-clients.v1
+  description: >-
+    List the Interface's current admissions through `management` under CLT-005.
+spec:
+  inputSchema:
+    type: object
+    properties:
+      interface: {$ref: github.com/shrav-k/conduit/core#interface-reference.v1}
+    required: [interface]
+    additionalProperties: false
+  outputSchema:
+    type: object
+    properties:
+      clients:
+        type: array
+        items: {$ref: github.com/shrav-k/conduit/core#client-status.v1}
+    required: [clients]
+    additionalProperties: false
+---
+apiVersion: github.com/shrav-k/conduit/v0
+kind: Operation
+metadata:
+  name: enroll-confirmer.v1
+  description: >-
+    Root signs enrollment for the named Interface after comparison (CNF-003). Verify
+    `join` as for client admission, for this key, kind and enrollment purpose (CLT-010).
+    Bind any owning device admission by ID. The controller determines class (CNF-004).
+spec:
+  deduplicates: true
+  reservedToRoot: true
+  inputSchema:
+    type: object
+    properties:
+      interface: {$ref: github.com/shrav-k/conduit/core#interface-reference.v1}
+      name: {$ref: github.com/shrav-k/conduit/core#name.v1}
+      kind: {type: string, minLength: 1}
+      publicKey: {type: string, minLength: 1}
+      join: {$ref: github.com/shrav-k/conduit/core#id.v1}
+      clientId: {$ref: github.com/shrav-k/conduit/core#id.v1}
+    required: [interface, name, kind, publicKey, join]
+    additionalProperties: false
+  outputSchema:
+    type: object
+    properties:
+      interface: {$ref: github.com/shrav-k/conduit/core#object.v1}
+      confirmer: {$ref: github.com/shrav-k/conduit/core#confirmer-status.v1}
+    required: [interface, confirmer]
+    additionalProperties: false
+  effect: Enrolls the verified signing key for that Interface alone.
+---
+apiVersion: github.com/shrav-k/conduit/v0
+kind: Operation
+metadata:
+  name: list-confirmers.v1
+  description: >-
+    List signing keys for the named Interface under CLT-009 and CNF-004. Include
+    compromise reviews only for root or the affected Interface's steward (CNF-006).
+    Group by signing key and limit each review to the named Interface. Identify paused
+    approvals, changes by record ID, closed grants and grants to review, including
+    founding grants. Withhold proof. Report any disconnected delay under MCH-034.
+spec:
+  inputSchema:
+    type: object
+    properties:
+      interface: {$ref: github.com/shrav-k/conduit/core#interface-reference.v1}
+    required: [interface]
+    additionalProperties: false
+  outputSchema:
+    type: object
+    properties:
+      confirmers:
+        type: array
+        items: {$ref: github.com/shrav-k/conduit/core#confirmer-status.v1}
+      reviews:
+        type: array
+        items:
+          type: object
+          properties:
+            keyId: {$ref: github.com/shrav-k/conduit/core#id.v1}
+            suspectedSince: {type: string, format: date-time}
+            pausedApprovals:
+              type: array
+              items:
+                type: object
+                properties:
+                  approvalId: {$ref: github.com/shrav-k/conduit/core#id.v1}
+                  revision: {$ref: github.com/shrav-k/conduit/core#revision.v1}
+                required: [approvalId, revision]
+                additionalProperties: false
+            changes:
+              type: array
+              items: {$ref: github.com/shrav-k/conduit/core#id.v1}
+            closedGrants:
+              type: array
+              items:
+                allOf:
+                - {$ref: github.com/shrav-k/conduit/core#grant-review.v1}
+                - required: [enforcementPending]
+            reviewGrants:
+              type: array
+              items:
+                allOf:
+                - {$ref: github.com/shrav-k/conduit/core#grant-review.v1}
+                - not: {required: [enforcementPending]}
+          required: [keyId, suspectedSince, pausedApprovals, changes, closedGrants, reviewGrants]
+          additionalProperties: false
+    required: [confirmers]
+    additionalProperties: false
+---
+apiVersion: github.com/shrav-k/conduit/v0
+kind: Operation
+metadata:
+  name: revoke-confirmer.v1
+  description: >-
+    Revoke by key ID under CNF-005. Report compromise with `reason: compromise`
+    and optional `suspectedSince` (CNF-006). Only that reason takes a start time.
+    Keep verification history and make the review available through `list-confirmers.v1`.
+spec:
+  deduplicates: true
+  inputSchema:
+    type: object
+    properties:
+      interface: {$ref: github.com/shrav-k/conduit/core#interface-reference.v1}
+      keyId: {$ref: github.com/shrav-k/conduit/core#id.v1}
+      reason: {enum: [routine, loss, compromise]}
+      suspectedSince: {type: string, format: date-time}
+    required: [interface, keyId, reason]
+    if: {required: [suspectedSince]}
+    then: {properties: {reason: {const: compromise}}}
+    additionalProperties: false
+  outputSchema:
+    type: object
+    properties:
+      keyId: {$ref: github.com/shrav-k/conduit/core#id.v1}
+      revokedAt: {type: string, format: date-time}
+    required: [keyId, revokedAt]
+    additionalProperties: false
+  effect: Revokes the key and on compromise pauses approvals and closes grants under CNF-006.
+---
+apiVersion: github.com/shrav-k/conduit/v0
+kind: Operation
+metadata:
+  name: renew-codes.v1
+  description: >-
+    Root signs renewal at this installation (CNF-007). Deliver codes only once in
+    the private response to the requesting client. Return only the generation on
+    repeat. A lost set requires fresh signed renewal.
+spec:
+  deduplicates: true
+  reservedToRoot: true
+  inputSchema: {type: object, additionalProperties: false}
+  outputSchema:
+    type: object
+    properties:
+      generation: {$ref: github.com/shrav-k/conduit/core#id.v1}
+      codes:
+        type: array
+        minItems: 1
+        items: {type: string, minLength: 1}
+        uniqueItems: true
+    required: [generation]
+    additionalProperties: false
+  effect: Invalidates the previous recovery codes and issues a fresh set.
+---
+apiVersion: github.com/shrav-k/conduit/v0
+kind: Operation
+metadata:
+  name: transfer-root.v1
+  description: >-
+    Root signs the complete handover at this installation (CNF-009). Name every
+    predecessor admission and key by ID and every successor by verified join reference
+    (CLT-010). Bind both sets and the current code generation. Deliver fresh codes to
+    the successor alone under CNF-007. Record the cutover under CNF-017.
+spec:
+  deduplicates: true
+  reservedToRoot: true
+  inputSchema:
+    type: object
+    properties:
+      predecessorClients:
+        type: array
+        items: {$ref: github.com/shrav-k/conduit/core#id.v1}
+        uniqueItems: true
+      predecessorKeys:
+        type: array
+        minItems: 1
+        items: {$ref: github.com/shrav-k/conduit/core#id.v1}
+        uniqueItems: true
+      successorClientJoins:
+        type: array
+        minItems: 1
+        items: {$ref: github.com/shrav-k/conduit/core#id.v1}
+        uniqueItems: true
+      successorKeyJoins:
+        type: array
+        minItems: 1
+        items: {$ref: github.com/shrav-k/conduit/core#id.v1}
+        uniqueItems: true
+      generation: {$ref: github.com/shrav-k/conduit/core#id.v1}
+    required:
+    - predecessorClients
+    - predecessorKeys
+    - successorClientJoins
+    - successorKeyJoins
+    - generation
+    additionalProperties: false
+  outputSchema:
+    type: object
+    properties:
+      transferId: {$ref: github.com/shrav-k/conduit/core#id.v1}
+      generation: {$ref: github.com/shrav-k/conduit/core#id.v1}
+    required: [transferId, generation]
+    additionalProperties: false
+  effect: Replaces root's clients, keys and recovery codes together, preserving root's ID.
+---
+apiVersion: github.com/shrav-k/conduit/v0
+kind: Operation
+metadata:
+  name: change-steward.v1
+  description: >-
+    Change the steward of the named non-root Interface. Bind all three resolved
+    identities to the signature. Apply CLT-007 and CLT-009 at the change.
+    V-18i must settle the ordinary signer and the revision rule (IFC-064).
+spec:
+  deduplicates: true
+  inputSchema:
+    type: object
+    properties:
+      interface: {$ref: github.com/shrav-k/conduit/core#interface-reference.v1}
+      oldSteward: {$ref: github.com/shrav-k/conduit/core#interface-reference.v1}
+      newSteward: {$ref: github.com/shrav-k/conduit/core#interface-reference.v1}
+    required: [interface, oldSteward, newSteward]
+    additionalProperties: false
+  outputSchema:
+    type: object
+    properties:
+      steward: {$ref: github.com/shrav-k/conduit/core#id.v1}
+    required: [steward]
+    additionalProperties: false
+  effect: Changes oversight without lending or transferring grants.
+---
+apiVersion: github.com/shrav-k/conduit/v0
+kind: Operation
+metadata:
+  name: resume-approval.v1
+  description: >-
+    Root signs the unchanged terms of the named paused approval afresh (CNF-006).
+    Return the fresh approval's `approvalId`, linked to the paused one.
+    Closed grants stay closed.
+spec:
+  deduplicates: true
+  reservedToRoot: true
+  inputSchema:
+    type: object
+    properties:
+      approvalId: {$ref: github.com/shrav-k/conduit/core#id.v1}
+      revision: {$ref: github.com/shrav-k/conduit/core#revision.v1}
+    required: [approvalId, revision]
+    additionalProperties: false
+  outputSchema:
+    type: object
+    properties:
+      approvalId: {$ref: github.com/shrav-k/conduit/core#id.v1}
+    required: [approvalId]
+    additionalProperties: false
+  effect: Resumes only the specified approval.

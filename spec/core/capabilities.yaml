@@ -69,12 +69,15 @@ metadata:
     setting up and retiring what is not a Resource; reconciling an invocation that it
     authorized, an invocation of an operation of an Agent, an Interface or a Pool, an invocation
     of a Resource whose Pool is retired, or an invocation whose object no longer exists;
-    installing packages; and the core package's operations reserved to the root Interface.
+    installing packages and the core package's operations reserved to the root Interface.
+    It also covers client admissions, stewardship, confirmer keys and recovery codes (CLT-009).
 
     Authority follows ACC-033: live Agents use their Fleet for inspection, setup, retirement and
     reconciliation; retired owners fall back to management for inspection and reconciliation
     only. list.v1 lists inspectable objects, installed packages and tombstones (OPS-036).
 spec:
+  # Old build's temporary subset of IFC-064. V-18a replaces this list with its
+  # controller change. Keep existing entries and append missing operations in IFC-064 row order.
   operations:
   - github.com/shrav-k/conduit/core#register.v1
   - github.com/shrav-k/conduit/core#replace.v1

@@ -8,12 +8,12 @@
     {
       "id": "ACC-033",
       "kind": "ahead-of-build",
-      "reason": "first-start-controller-machine and machines-placed-objects exercise placement and inspection. Check management routes for clients, keys and Machine re-key, then V-17d rechecks login Pool routing. V-18p checks one outer decision and internal approval routes per kind on Fleet, Pool and founding management, plus the approver's own effect routes. After V-14m checks placement, V-18p signs a new Machine and placed Resource together as root in both document orders. Count the Machine default only for that registration, publish all three together without a start, deny an unrelated opening and recheck the placer's live grant at each start. V-37a checks asking and answering routes. Give V-18p two eligible approval routes per kind and bind the lowest ID regardless of document order. Compare a live default with one made in this commit. Check answer targets against prompt kind, notice Fleet and login Pool. V-37a verifies both rights for escalated asks. V-18f checks the Agent’s history grant against the named Fleet. V-17d checks one-click acknowledgment with the Pool grant alone. V-31b checks root’s management answer when no Agent participates."
+      "reason": "first-start-controller-machine and machines-placed-objects exercise placement and inspection. Check management routes for clients, keys and Machine re-key, then V-17d rechecks login Pool routing. V-18p checks one outer decision and internal approval routes per kind on Fleet, Pool and founding management, plus the approver's own effect routes. After V-14m checks placement, V-18p signs a new Machine and placed Resource together as root in both document orders. Count the Machine default only for that registration, publish all three together without a start, deny an unrelated opening and recheck the placer's live grant at each start. V-37a checks asking and answering routes. Give V-18p two eligible approval routes per kind and bind the lowest ID regardless of document order. Compare a live default with one made in this commit. Check answer targets against prompt kind, notice Fleet and login Pool. V-37a verifies both rights for escalated asks. V-18f checks the Agent’s history grant against the named Fleet. V-17d checks one-click acknowledgment with the Pool grant alone. V-31b checks root’s management answer when no Agent participates. Check that controller.implements, object-management.v1 and root-management each list every IFC-064 operation exactly once, including admit-client.v1, remove-client.v1, freeze-client.v1, unfreeze-client.v1, freeze-interface.v1, list-clients.v1, enroll-confirmer.v1, list-confirmers.v1, revoke-confirmer.v1 and renew-codes.v1. Until V-18i implements change-steward.v1, transfer-root.v1 and resume-approval.v1, verify ACC-032, ACC-033 and CLT-009 first. Deny a missing management grant without dispatch. For each authorized operation, with or without proof, require unavailable under IFC-064 before any confirmation check. Require the same unavailable result at /client/challenge. Issue no challenge, spend no proof and dispatch nothing. Preserve existing entries and append missing operations in IFC-064 row order in all three lists. Check the same order at first start."
     },
     {
       "id": "CLT-001",
       "kind": "ahead-of-build",
-      "reason": "Its cases were retired by V-03a: access-client-admitted, access-client-removed. The empty client list in machines-placed-objects step 3 cannot show signed admission, guarded issuance, conflict, stale ID rejection or first root attachment. Exercise these through the admitted client API."
+      "reason": "Its cases were retired by V-03a: access-client-admitted, access-client-removed. The empty client list in machines-placed-objects step 3 cannot show signed admission, guarded issuance, conflict, stale ID rejection or first root attachment. Exercise these through the admitted client API. Exercise root-only admit-client.v1 with interface, name, nonempty deviceKind and publicKey and the completed join ID. Reject the old interface and name alone as invalid, and test each missing or empty field. Verify possession, reject a substituted key and return only client, never file."
     },
     {
       "id": "CLT-002",
@@ -23,17 +23,17 @@
     {
       "id": "CLT-003",
       "kind": "unbuilt",
-      "reason": "Its cases were retired by V-03a: access-client-removed. Replace file removal with immediate admission invalidation. Test new IDs, combined exit and interrupted dispatch, then pass multi-client removal to V-18i. With both grants, self-removal and revocation must commit together or neither takes effect. Return only the terminal client receipt. Check no subsequent protected delivery and require fresh authority on retry. Race the last two admitted root clients removing themselves. At most one succeeds. The last gets CLT-003 conflict with no removal or combined revocation. Count frozen admissions and allow self-freeze instead."
+      "reason": "Its cases were retired by V-03a: access-client-removed. Replace file removal with immediate admission invalidation. Test new IDs, combined exit and interrupted dispatch, then pass multi-client removal to V-18i. With both grants, self-removal and revocation must commit together or neither takes effect. Return only the terminal client receipt. Check no subsequent protected delivery and require fresh authority on retry. Race the last two admitted root clients removing themselves. At most one succeeds. The last gets CLT-003 conflict with no removal or combined revocation. Count frozen admissions and allow self-freeze instead. Exercise remove-client.v1 with interface, name and matching clientId, with and without revokeKeyId. Reject the old interface and name alone as invalid. Check conflict for a stale ID after name reuse. Verify a non-root self-removal through management and refusal for an unrelated Interface under CLT-009."
     },
     {
       "id": "CLT-004",
       "kind": "unbuilt",
-      "reason": "Freeze during an open request and reject stale proof after thaw. Serialize the last two clients. V-18i exercises sibling and steward changes and V-18f the open stream. Test no management grant versus authorized self-freeze and the single final receipt. V-18i contrasts the named charge with a resolved ID, one client, later admission and individual signed thaw. With valid proof from a frozen admission expect 401 naming CLT-004 and signed thaw by another active client of that Interface or root. Keep the key. Contrast invalid proof and unreadable state."
+      "reason": "Freeze during an open request and reject stale proof after thaw. Serialize the last two clients. V-18i exercises sibling and steward changes and V-18f the open stream. Test no management grant versus authorized self-freeze and the single final receipt. V-18i contrasts the named charge with a resolved ID, one client, later admission and individual signed thaw. With valid proof from a frozen admission expect 401 naming CLT-004 and signed thaw by another active client of that Interface or root. Keep the key. Contrast invalid proof and unreadable state. Check the ID and state of every affected client in the freeze-client.v1, freeze-interface.v1 and unfreeze-client.v1 receipts."
     },
     {
       "id": "CLT-005",
       "kind": "unbuilt",
-      "reason": "The build shows names and IDs only. Compare last use, kind, state, frozen and removed entries for root and a denied reader. V-18i checks delegated inspection."
+      "reason": "The build shows names and IDs only. Compare last use, kind, state, frozen and removed entries for root and a denied reader. V-18i checks delegated inspection. Compare list-clients.v1 and inspect.v1, including null lastUse before first use. Pause a compromised admission. Require paused in both lists and in freeze and thaw receipts. Thaw cannot resume it. Exclude it from the sole-active check but count it like frozen for last-root removal."
     },
     {
       "id": "CLT-006",
@@ -58,7 +58,7 @@
     {
       "id": "CNF-001",
       "kind": "unbuilt",
-      "reason": "For an otherwise permitted act, refuse missing proof or an ordinary answer to a challenge under CNF-001. For a hidden direct spelling keep the earlier denial. Check no dispatch or charge. Compare the safe console, hardware and Machine re-key repairs with earlier authorization failures at both disclosure tiers."
+      "reason": "For an otherwise permitted act, refuse missing proof or an ordinary answer to a challenge under CNF-001. For a hidden direct spelling keep the earlier denial. Check no dispatch or charge. Compare the safe console, hardware and Machine re-key repairs with earlier authorization failures at both disclosure tiers. For removal by a non-root steward check the separate signer and requester at decision and use with V-18i. Accept root signing as root when also the steward."
     },
     {
       "id": "CNF-002",
@@ -68,22 +68,22 @@
     {
       "id": "CNF-003",
       "kind": "unbuilt",
-      "reason": "Exercise comparison and signed enrollment for another Interface, same key twice and grant without key. The build has no enrolled-key registry."
+      "reason": "Exercise comparison and signed enrollment for another Interface, same key twice and grant without key. The build has no enrolled-key registry. Bind enroll-confirmer.v1 to the compared key, kind and join and reject another purpose."
     },
     {
       "id": "CNF-004",
       "kind": "unbuilt",
-      "reason": "Verify enrollment classes in inspection, records and lists. Compare software and hardware on ordinary acts, root changes and deletion. V-18k checks device custody and V-18h security keys."
+      "reason": "Verify enrollment classes in inspection, records and lists. Compare software and hardware on ordinary acts, root changes and deletion. V-18k checks device custody and V-18h security keys. Compare list-confirmers.v1 and inspection against the recorded class and status. Use the device-p256 join with and without a custody claim. Expect hardware-claimed or software respectively. Only verified attestation from V-18h may give hardware-verified. Reject a class supplied at enrollment."
     },
     {
       "id": "CNF-005",
       "kind": "unbuilt",
-      "reason": "Race the last two root keys and compare unsigned self-exit with another key or compromise. Standalone revocation returns the key ID and revocation time. Combined exit retains both in the revocation record and returns only the CLT-003 client receipt. Reject either extra field beside or inside client. V-18i checks rotation across clients."
+      "reason": "Race the last two root keys and compare unsigned self-exit with another key or compromise. Standalone revocation returns the key ID and revocation time. Combined exit retains both in the revocation record and returns only the CLT-003 client receipt. Reject either extra field beside or inside client. V-18i checks rotation across clients. Distinguish routine, loss and compromise on revoke-confirmer.v1. Exercise the live compromise fence before V-18i checks derivation across Interfaces."
     },
     {
       "id": "CNF-007",
       "kind": "unbuilt",
-      "reason": "Renew a set once and interrupt output. Verify old-code invalidation, no echo or retry disclosure and notices. No code ceremony exists."
+      "reason": "Renew a set once and interrupt output. Verify old-code invalidation, no echo or retry disclosure and notices. No code ceremony exists. Check renew-codes.v1 returns its generation without the codes on repeat."
     },
     {
       "id": "CNF-008",
@@ -93,7 +93,7 @@
     {
       "id": "CNF-010",
       "kind": "unbuilt",
-      "reason": "Test hardware-only purge while present, secret replacement and declared deletion versus empty removal. Recheck the operation set after V-15. Retire an idle Agent unsigned. Verify that deleting only its temporary home, even on a volume, has no destructive declaration and needs no hardware-held key. Contrast ending running work and destructive erasure of Resource data. V-16a and V-18i check deferred Resource home deletion. Reconcile a retirement deleting a Resource home only with a fresh hardware signature binding original invocation, object and deletion. Contrast setup, open, empty removal and previously authorized automatic cleanup."
+      "reason": "Test hardware-only purge while present, secret replacement and declared deletion versus empty removal. Recheck the operation set after V-15. Retire an idle Agent unsigned. Verify that deleting only its temporary home, even on a volume, has no destructive declaration and needs no hardware-held key. Contrast ending running work and destructive erasure of Resource data. V-16a and V-18i check deferred Resource home deletion. Reconcile a retirement deleting a Resource home only with a fresh hardware signature binding original invocation, object and deletion. Contrast setup, open, empty removal and previously authorized automatic cleanup. With no root key change, expect destroysData true and requiredKeyClass hardware for a direct marked package operation with no parts and for a marked nested operation in an unmarked parent. For an unmarked operation with only destructiveHint expect false and any."
     },
     {
       "id": "CNF-011",
@@ -108,7 +108,7 @@
     {
       "id": "CNF-013",
       "kind": "unbuilt",
-      "reason": "Change each resolved field, expiry or prompt in a real controller challenge. No portable input creates one. V-18p rechecks substitution in an exact proposal. Change the task attempt, input revision, continuing client, original grant and response independently."
+      "reason": "Change each resolved field, expiry or prompt in a real controller challenge. No portable input creates one. V-18p rechecks substitution in an exact proposal. Change the task attempt, input revision, continuing client, original grant and response independently. Recompute the resolved destruction and key class at use and invalidate approval on a change."
     },
     {
       "id": "CNF-014",
@@ -128,7 +128,7 @@
     {
       "id": "CTR-002",
       "kind": "unbuilt",
-      "reason": "Keep the strict loader and spec/schemas/examples checks awaiting portable cases (V-39). The Operation schema has only a destructive hint. Test the manifest's marked exports, independent install display and hardware enforcement, then recheck ordinary loader cases with V-39."
+      "reason": "Check destroysData independently of destructiveHint, including absence and false. Install a package with a directly marked operation with no parts, a marked operation used as a part and an unmarked hint-only control. Compare destructiveOperations with the marked exports at the signed version and digest. Require diagnostics and the distinct qualified names, including an empty array when none and on repeat installation. Reject an output missing either required field. Without a root key change check hardware for the direct and nested marks and any for the hint alone. V-18b-c checks the install display. Keep the strict loader and spec/schemas/examples checks awaiting portable cases with V-39."
     },
     {
       "id": "CTR-009",
@@ -183,17 +183,17 @@
     {
       "id": "IFC-062",
       "kind": "unbuilt",
-      "reason": "Replace local file credentials. Verify per-request possession against installation, client, Interface and operation on a live session, including a switched response with V-18e. On self-freeze and self-removal allow only the atomic receipt and block subsequent protected delivery, including on a reused connection. Test that a same-user program cannot use the admitted client's key. Require no local route without non-exportable storage and program-specific access control."
+      "reason": "Replace local file credentials. Verify per-request possession against installation, client, Interface and operation on a live session, including a switched response with V-18e. On self-freeze and self-removal allow only the atomic receipt and block subsequent protected delivery, including on a reused connection. Test that a same-user program cannot use the admitted client's key. Require no local route without non-exportable storage and program-specific access control. Present otherwise valid proof of a paused admission, both alone and also frozen. Require 401 with the authentication challenge, no caller or dispatch and a recorded refusal. Require a CNF-006 diagnostic explaining that the admission is paused pending root's review and only root can resume it with resume-approval.v1. Compare a frozen admission without a pause under CLT-004."
     },
     {
       "id": "IFC-064",
       "kind": "unbuilt",
-      "reason": "Compare every controller export and dynamic operation over HTTP with the MCP decision and record. No HTTP client decoder exists. V-18e checks the caller. Dispatch an Agent turn over HTTP with the local Conduit-Route and compare checks, decision and record. Move root-over-MCP citations including explain-refusal-tiers to IFC-064 parity, keeping Agent and onward Resource checks under IFC-012. With V-17d exercise the narrow lapse mapping before operation lookup. V-31b holds a direct call to DL23 and returns a single HTTP task."
+      "reason": "Compare every controller export and dynamic operation over HTTP with the MCP decision and record. No HTTP client decoder exists. V-18e checks the caller. Dispatch an Agent turn over HTTP with the local Conduit-Route and compare checks, decision and record. Move root-over-MCP citations including explain-refusal-tiers to IFC-064 parity, keeping Agent and onward Resource checks under IFC-012. With V-17d exercise the narrow lapse mapping before operation lookup. V-31b holds a direct call to DL23 and returns a single HTTP task. Compare each request and successful receipt with the binding table and reject missing, extra and wrongly typed fields. Check the same unavailable result across routes for authorized V-18i calls. Reject an extra input on renew-codes.v1 and on install.v1. Reject an undeclared install result member. Require enforcementPending false on every closed grant in list-confirmers.v1 before Network."
     },
     {
       "id": "IFC-065",
       "kind": "unbuilt",
-      "reason": "Reject repeated, malformed, colliding and response-only headers before dispatch. Check idempotency and invocation on a repeat with V-18e."
+      "reason": "Reject repeated, malformed, colliding and response-only headers before dispatch. Check idempotency and invocation on a repeat with V-18e. Bind Conduit-Correlation in the request proof. V-18e saves it before sending."
     },
     {
       "id": "IFC-066",
@@ -218,12 +218,12 @@
     {
       "id": "IFC-070",
       "kind": "unbuilt",
-      "reason": "Exercise all exchanges with missing, additional and swapped fields, denied replies and replay. V-18h checks cross-device choices. Challenge secret-read and secret-write by exchange and secretRef without operation or inputs. Reject a swapped exchange, secret or value, missing final header or reused proof. Check both headers on the unchanged private call. Bind task cancellation and signed input without a secret reference. Reject changed task fields and missing paired proof."
+      "reason": "Exercise all exchanges with missing, additional and swapped fields, denied replies and replay. V-18h checks cross-device choices. Challenge secret-read and secret-write by exchange and secretRef without operation or inputs. Reject a swapped exchange, secret or value, missing final header or reused proof. Check both headers on the unchanged private call. Bind task cancellation and signed input without a secret reference. Reject changed task fields and missing paired proof. V-18e checks destroysData and requiredKeyClass in the challenge. Reject changed terms and a software signature for either hardware requirement."
     },
     {
       "id": "IFC-071",
       "kind": "unbuilt",
-      "reason": "Test possession versus approval, modified subjects and expiry. V-18k checks canonical device signing and V-18h exercises security keys."
+      "reason": "Test possession versus approval, modified subjects and expiry. V-18k checks canonical device signing and V-18h exercises security keys. Check device-p256 for client and confirmer keys and reject unsupported kinds. Bind any custody claim and attestation to the join proof. Reject substitution."
     },
     {
       "id": "IFC-072",
@@ -234,6 +234,16 @@
       "id": "IFC-073",
       "kind": "unbuilt",
       "reason": "Race two fresh input states. Reject stale state and challenge after takeover. Require fresh confirmation bound to the continuing client and reconcile any prior dispatch. Sign exchange task for cancel and input. Void answered but unspent proof only on explicit takeover. Vary attempt, input revision, grant, client, expiry and each paired header. A rejected return spends its bound retry state. Correct with fresh state. Compare the old client’s pre-takeover state, wrong client and passive get. V-17d checks unchanged callback state."
+    },
+    {
+      "id": "IFC-079",
+      "kind": "unbuilt",
+      "reason": "Refresh all eligible IDs including actions outside every Fleet in the closed actions object, even when empty. Check question, ordinary url, proposedTerms and effectiveDifference in review where permitted. Keep protected items on the evidence read. Read one by stable ID with V-18e. Check the local route name, choices, expiry and missing enrollment. Test the Pool lapse mapping and a mixed evidence list. Refuse guessing, inspection alone, expiry and loss of rights before delivery. Check the closed detail and answers, including review and the empty allowedAnswers array for an operation with no answer value."
+    },
+    {
+      "id": "IFC-080",
+      "kind": "unbuilt",
+      "reason": "Lose the first reply. With V-18e look up by saved correlation and scoped key from a sibling. Check task, invocation, attempt, authority and filtered retained result. Deny a foreign Interface and a replaced grant. Neither a miss nor a hit dispatches or changes a challenge. Reject mixed or incomplete selectors. Verify the attempt number, original authority IDs and qualified operation. Omit unassigned taskId. Use correlation after Conduit-Route without knowing the target ID. Omit result in progress. Require the closed result with outcome for failed, unknown and succeeded invocations, even after pruning. Check declared outputs and plain MCP content only where OPS-009 permits."
     },
     {
       "id": "LIF-013",
@@ -263,7 +273,7 @@
     {
       "id": "PND-002",
       "kind": "unbuilt",
-      "reason": "Its cases were retired by V-03a: setup-action-at-root, setup-action-by-scope, setup-retirement-notice. Compare eligible inboxes with inspection alone. V-18p tests proposal visibility. V-31b holds a call to an Agent in another Fleet. Give a responder answer.v1 on the consumer Agent's Fleet but no management grant. Permit only form through the derived args.mode and args.promptKind, refuse url, a supplied classification and a responder for the server's Fleet alone. Relay the first reply, repeat it on an exact held retry and report conflict for root's later reply. Compare equal inspection rights with unequal answering rights on list, inspect and retry, before enrollment and after closure. Read an ordinary URL question through the private inbox with only answer rights, then revoke just before delivery and try a guessed ID. Include a lapse with only the Pool sign-in grant. Check kind restriction on listing, private fetch and delivery, and root alone for a direct call. V-37a checks that even root can list access requests only after escalation. Contrast atomic satisfaction with escalation to responders holding both rights."
+      "reason": "Its cases were retired by V-03a: setup-action-at-root, setup-action-by-scope, setup-retirement-notice. Compare eligible inboxes with inspection alone. V-18p tests proposal visibility. V-31b holds a call to an Agent in another Fleet. Give a responder answer.v1 on the consumer Agent's Fleet but no management grant. Permit only form through the derived args.mode and args.promptKind, refuse url, a supplied classification and a responder for the server's Fleet alone. Relay the first reply, repeat it on an exact held retry and report conflict for root's later reply. Compare equal inspection rights with unequal answering rights on list, inspect and retry, before enrollment and after closure. Read an ordinary URL question through the private inbox with only answer rights, then revoke just before delivery and try a guessed ID. Include a lapse with only the Pool sign-in grant. Check kind restriction on listing, private fetch and delivery, and root alone for a direct call. V-37a checks that even root can list access requests only after escalation. Contrast atomic satisfaction with escalation to responders holding both rights. In both list.v1 pending and inspect.v1 status.pending show an eligible creation with a visible Pool and permitted fact. Require answerState awaiting-enrollment exactly while the matching signer is missing. After enrollment omit answerState. Verify state on detail and on the inspection-only delay, which must omit evidence entirely."
     },
     {
       "id": "PND-003",
@@ -288,7 +298,7 @@
     {
       "id": "PND-009",
       "kind": "unbuilt",
-      "reason": "Its cases were retired by V-03a: requests-login-resource-one-at-a-time, setup-action-answers, setup-retirement-notice. Recheck authority and retained subjects. Let an authorized non-root Interface dismiss a failed setup involving a secret with no dispatch, retry, secret access or disclosure. V-17d compares Pool inspection with sign-in rights after the coordinated lapse changes. V-18p rejects bare creation answers. V-31b checks starter refusal and a Fleet prompt reply. V-37a checks grant end and outputs against denial and unrelated answers. Reject a different later authorized answer with conflict too. Check guessed ID refusal, wrong operation and kind restrictions. V-17d checks that Pool acknowledgment over HTTP records the actual action and grant without signing or dispatching sign-in. Restrict an Agent-free tool question to root through management. V-18a corrects the stale inspection-only description of answer.v1. V-31b extends its schema with optional object content only for accepted forms. Check the stored schema, decline, cancel and URL exclusions."
+      "reason": "Its cases were retired by V-03a: requests-login-resource-one-at-a-time, setup-action-answers, setup-retirement-notice. Recheck authority and retained subjects. Let an authorized non-root Interface dismiss a failed setup involving a secret with no dispatch, retry, secret access or disclosure. V-17d compares Pool inspection with sign-in rights after the coordinated lapse changes. V-18p rejects bare creation answers. V-31b checks starter refusal and a Fleet prompt reply. V-37a checks grant end and outputs against denial and unrelated answers. Reject a different later authorized answer with conflict too. Check guessed ID refusal, wrong operation and kind restrictions. V-17d checks that Pool acknowledgment over HTTP records the actual action and grant without signing or dispatching sign-in. Restrict an Agent-free tool question to root through management. V-18a checks answer.v1 against the authorized route in the private detail. V-31b extends its schema with optional object content only for accepted forms. Check the stored schema, decline, cancel and URL exclusions."
     },
     {
       "id": "PND-012",
@@ -303,7 +313,7 @@
     {
       "id": "PND-019",
       "kind": "unbuilt",
-      "reason": "Test mixed visibility, coordinator-only Fleet status, ordered lapse IDs and absent evidence. V-18f checks the same read during replay. V-37a checks that standing authority never delivers an ask or its evidence to the coordinator Agent."
+      "reason": "Test mixed visibility, coordinator-only Fleet status, ordered lapse IDs and absent evidence. V-18f checks the same read during replay. V-37a checks that standing authority never delivers an ask or its evidence to the coordinator Agent. Validate delay-status.v1 in list and subject inspection alongside an eligible action. Reject even empty evidence on a delay. In both views show awaiting-enrollment when no eligible Interface holds a qualifying key. Enroll one for any eligible Interface and require pending even for an inspector with no key. Name no Interface or key."
     },
     {
       "id": "REC-001",

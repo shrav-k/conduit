@@ -8,9 +8,12 @@
     An act requires confirmation, including a part, answer, alias, setup, replacement, retry or
     newly opened grant.
   then: >-
-    Ordinary approval requires an active client, current grants and a current key enrolled for
-    the acting Interface. Check reservations and restrictions first. Only CNF-002 and CNF-008
-    substitute their console transaction for prior enrollment, grants, client and process token.
+    Ordinary approval requires an active client, current grants and a current key enrolled
+    for the acting Interface. When a non-root steward requests removal under CLT-003,
+    the affected Interface or root approves on its own behalf with its own active client,
+    enrollment and removal grant. Bind and recheck both parties at use. Check reservations
+    and restrictions first. Only CNF-002 and CNF-008 substitute their console transaction
+    for prior enrollment, grants, client and process token.
     Verify exact terms, required signer and class at decision and commit. Refuse missing, wrong,
     denied, expired, changed or spent proof without dispatch or charge. Seeking a challenge
     needs authority for the act but no approval yet. Refuse a challenge submitted as an ordinary
@@ -64,8 +67,11 @@
   then: >-
     Show ID, kind, status and enrollment class in authorized inspection, lists and records.
     Support device and security keys, program keys, mobile devices with a client and passkeys
-    with a domain. Classify attested hardware as `hardware-verified`, hardware custody declared
-    at enrollment without verified attestation as `hardware-claimed`, otherwise `software`.
+    with a domain. The initial client API supports one device key kind, `device-p256`
+    (IFC-071). Read any custody claim and attestation from the verified join. Only V-18h's
+    attestation check can establish `hardware-verified`. Until then, and whenever attestation
+    is unverified, classify declared hardware custody as `hardware-claimed` and all other
+    keys as `software`.
     Allow software for people and programs alike. Both hardware classes qualify after the kind's
     checks. Require a hardware-held signer only for enrolling or revoking a root key, handing
     root over, completing recovery and declared destruction (CNF-010). Bind class to enrollment.
@@ -98,7 +104,8 @@
   layer: convention
   level: must
   when: >-
-    A signing key rotates, retires safely or is reported compromised.
+    A signing key rotates, retires safely or is reported compromised through
+    `revoke-confirmer.v1` with `reason: compromise`.
   then: >-
     Keep standing approvals after routine rotation or safe retirement and notify the steward
     (root for root keys) for review. On compromise record `suspectedSince`, defaulting to
@@ -106,16 +113,25 @@
     and client admissions, pending root's review. Immediately close grants created under those
     approvals in that window. List earlier grants for review. Keep founding grants open even for
     compromise back to first start and list them for root's review during key replacement. Only
-    root may resume a paused approval by signing a fresh approval of the same exact terms.
-    Closed grants stay closed.
+    root may resume a paused approval through `resume-approval.v1` by signing a fresh
+    approval of the same exact terms. Use the pair from `pausedApprovals` unchanged.
+    Report a stale revision as conflict. Closed grants stay closed.
   observable: >-
     A key with a paused enrollment cannot authorize an act (CNF-001). A paused client admission
     cannot authenticate a request (IFC-062). No paused approval resumes automatically. For
-    review by root or the affected Interface's steward, list every enrollment, admission,
-    steward change, transfer and code renewal signed by the compromised key since
-    `suspectedSince`. Link each grant and its creation time to the key, approval revision and
-    signing time. Report disconnected enforcement delay (MCH-034). Closing a grant alone never
-    orders running work to end.
+    root or the affected Interface's steward include `reviews` in `list-confirmers.v1`
+    (IFC-064), empty if none. For each compromised key give one closed object scoped
+    to that Interface. Require `keyId` (`id.v1`), `suspectedSince` (`date-time` string)
+    and all four arrays. In `pausedApprovals` give a closed object requiring `approvalId`
+    (`id.v1`) and `revision` (`revision.v1`) for each paused approval, even one that
+    opened no grant. In `changes` list the record IDs (`id.v1`) of every enrollment,
+    admission, steward change, transfer and code renewal signed by that key since
+    `suspectedSince`. In `closedGrants` and `reviewGrants` use `grant-review.v1` to
+    link each grant and creation time to the key, approval revision and signing time.
+    Require the boolean `enforcementPending` only on each closed grant. Before Network
+    only the local machine role exists and the value is always false. With Network it
+    is true until all affected machine roles report the close (MCH-034), then false.
+    Omit Machine identities. Closing a grant alone never orders running work to end.
 
 - id: CNF-007
   layer: convention
@@ -171,22 +187,26 @@
   when: >-
     The controller resolves an operation or any of its parts.
   then: >-
-    Declare erasure of Resource data, the store, volumes, records or a secret's value
-    destructive and require hardware confirmation. Never declare an operation destructive solely
-    for deleting an Agent's temporary home, even on a volume. Core marks `purge.v1` (records),
-    `set-secret.v1` (irreversible replacement) and Resource home or volume deletion by
-    `retire.v1`, `unregister.v1` or `retire-with-resources.v1` destructive, including deferred
-    removal (LIF-035). The `reconcile.v1` branch confirming retirement and authorizing such
-    deletion is destructive (LIF-028). Bind original invocation, affected object and deletion to
-    fresh hardware confirmation before accepting that reconciliation. Bind all effects before
-    dispatch. Never infer destruction from names, content, client assertions or
+    Mark erasure of Resource data, the store, volumes, records or a secret's value
+    destructive. Exclude deletion of an Agent's temporary home alone, even on a volume.
+    Resolve `destroysData` before prompting. Set it to true if the operation itself or
+    any of its parts has `destroysData: true` under CTR-002 or meets a conditional mark
+    below. Otherwise set it to false. The mark on `purge.v1` applies even without parts.
+    For `retire.v1`, `unregister.v1` and `retire-with-resources.v1` check every affected
+    Resource for authorized home or volume deletion, including deferred removal (LIF-035).
+    For `reconcile.v1` mark only confirmation of retirement authorizing that deletion
+    (LIF-028). Bind original invocation, object and deletion to fresh hardware confirmation.
+    For `set-secret.v1` mark irreversible replacement of the secret value (SEC-026).
+    Bind all effects and the resolved mark before dispatch. Require hardware confirmation
+    for a true mark. Never infer destruction from names, content, client assertions or
     `destructiveHint`.
   observable: >-
     Retiring an Agent, including through `retire-with-agents.v1`, removes its temporary home
     without a hardware-held key (INST-009). Retirement of an idle Agent alone needs no
     signature. Ending running work still requires confirmation (CNF-012). Reconciling setup,
-    open or removal of an empty object declares no deletion. Empty removal alone requires no
-    hardware signature. Show a package's declaration at install (CTR-002).
+    open or removal of an empty object declares no deletion. An object is empty when no
+    home or volume exists. Empty removal alone requires no hardware signature. Show a
+    package's declaration at install (CTR-002).
 
 - id: CNF-011
   layer: convention
@@ -237,7 +257,8 @@
   then: >-
     Resolve installation, acting Interface, requesting client, caller, target IDs and
     revisions, Conduit IDs and terms, constraints, effects, action or proposal and revision,
-    grouped members in order and any idempotency key. Bind qualified versioned operation
+    grouped members in order and any idempotency key. Bind the resolved `destroysData`
+    and `requiredKeyClass` (IFC-070) for every act. Bind qualified versioned operation
     and effective inputs including defaults. For private calls bind the exchange instead,
     with resolved secret reference and CNF-014’s opaque write reference where applicable,
     or IFC-073’s task terms including exact input. Exclude transport retries. Never issue
@@ -269,7 +290,7 @@
   layer: convention
   level: must
   when: >-
-    An active client of the acting Interface answers a challenge.
+    An active client of the signing Interface required by CNF-001 answers a challenge.
   then: >-
     Show the controller's prompt. On another device require selection of the number shown by the
     asking process. Check the signature against the enrolled key and signed decision before

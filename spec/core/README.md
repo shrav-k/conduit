@@ -39,17 +39,10 @@ refers to something in its own package as `#name` (NAM-022).
 Every document here validates against those schemas, and `python3 tools/check_schemas.py`
 checks it.
 
-The unreleased core remains version 0.1.0. Runtime-sensitive contract edits are staged for
-build order 048a under [036b-staged](https://github.com/shrav-k/conduit/tree/ef0c3231c32cb622d2ad4b24efdaabd0d2645cf6/docs/work-orders/036b-staged), and enrollment
-bindings for 049a and provider contract edits for 049b under
-[038b-staged](https://github.com/shrav-k/conduit/tree/ef0c3231c32cb622d2ad4b24efdaabd0d2645cf6/docs/work-orders/038b-staged). Those directories contain exact patches.
-The six enrollment Operation contracts are live. Both `admit-client.v1` and
-`remove-client.v1` are live and bound. The operation tables below distinguish
-active capability bindings from the bindings staged for 049a and 049b. Only the contracts
-and lists present under spec/ are active.
-
-The sign-in build handoff for 048a is also under
-[038c-staged](https://github.com/shrav-k/conduit/tree/ef0c3231c32cb622d2ad4b24efdaabd0d2645cf6/docs/work-orders/038c-staged); it separates the return built after 048b.
+The unreleased core remains version 0.1.0. For the client API use the
+[binding table in IFC-064](../interface/client-api.yaml).
+[Clients and confirmation](#clients-and-confirmation) compares the old build's
+temporary subset with those contracts.
 
 ## Names
 
@@ -129,7 +122,7 @@ socket holders. Their full lists belong to `status.facts`. Unknown means no curr
 observation. A socket holder alone says nothing about the number of neighbors. A neighbor
 neither grants access nor prevents setup. Before admission only reachability and a
 platform mismatch flag can disclose anything about a report. Neither report input is
-an operation. The admission decisions remain staged.
+an operation. The package exports the Machine admission contracts without a capability.
 
 | Operation | Included in | `revision` input | `deduplicates` | Reserved to `root` | Promise |
 | --- | --- | --- | --- | --- | --- |
@@ -154,11 +147,56 @@ an operation. The admission decisions remain staged.
 | `withdraw-access-request.v1` | `access-control.v1` | — | yes | — | ACC-058 |
 | `answer.v1` | `object-management.v1`, `pool-management.v1`, `fleet-management.v1` | — | yes | — | PND-009, ACC-033 |
 | `sign-in.v1` | `pool-management.v1`, `fleet-management.v1` | — | no | — | LGN-004, LGN-005, IFC-049 |
-| `enroll-machine.v1` | No active capability; binding staged for 049a | — | no | yes | MCH-013, ACC-032, IFC-049 |
-| `admit-machine.v1` | No active capability; binding staged for 049a | — | no | yes | MCH-017, MCH-018, ACC-032 |
-| `refuse-machine.v1` | No active capability; binding staged for 049a | — | no | yes | ENR-008, ENR-012, ACC-032 |
+| `enroll-machine.v1` | No capability | — | no | yes | MCH-013, ACC-032, IFC-049 |
+| `admit-machine.v1` | No capability | — | no | yes | MCH-017, MCH-018, ACC-032 |
+| `refuse-machine.v1` | No capability | — | no | yes | ENR-008, ENR-012, ACC-032 |
 | `admit-client.v1` | `object-management.v1` | — | yes | yes | CLT-001, CLT-002, ACC-032 |
-| `remove-client.v1` | `object-management.v1` | — | yes | yes | CLT-003, ACC-032 |
+| `remove-client.v1` | `object-management.v1` | — | yes | — | CLT-003, CLT-009 |
+| `freeze-client.v1`, `unfreeze-client.v1`, `freeze-interface.v1` | `object-management.v1` | — | yes | — | CLT-004 |
+| `list-clients.v1` | `object-management.v1` | — | no | — | CLT-005 |
+| `enroll-confirmer.v1` | `object-management.v1` | — | yes | yes | CNF-003 |
+| `list-confirmers.v1` | `object-management.v1` | — | no | — | CNF-004, CNF-006 |
+| `revoke-confirmer.v1` | `object-management.v1` | — | yes | — | CNF-005, CNF-006 |
+| `renew-codes.v1` | `object-management.v1` | — | yes | yes | CNF-007 |
+| `transfer-root.v1` | `object-management.v1` | — | yes | yes | CNF-009 |
+| `change-steward.v1` | `object-management.v1` | — | yes | — | CLT-007 |
+| `resume-approval.v1` | `object-management.v1` | required | yes | yes | CNF-006 |
+
+### Clients and confirmation
+
+[IFC-064](../interface/client-api.yaml), the [client promises](../promises/clients.yaml)
+and the [confirmer promises](../promises/confirmers.yaml) govern both the controller
+and its clients. The manifest exports all the operations in the table. The middle
+column identifies the old build's temporary subset of the YAML. V-18a replaces
+that subset with its controller change.
+
+| Document | Old build's temporary subset | Governing binding under IFC-064 |
+| --- | --- | --- |
+| [operations.yaml](operations.yaml), `admit-client.v1` input | Only `interface` and `name` as inputs | Also require `deviceKind`, `publicKey` and `join`. Verify possession. Keep the root reservation. |
+| [operations.yaml](operations.yaml), `admit-client.v1` output | `client` and the token file path `file` | Return only the closed client receipt (CLT-001). |
+| [operations.yaml](operations.yaml), `inspect.v1` `status.clients` | `id` and `name` per admission | `client-status.v1` (CLT-005). |
+| [operations.yaml](operations.yaml), `remove-client.v1` | Only `interface` and `name` as inputs, reserved to root | Require `clientId`, allow `revokeKeyId` and remove the reservation only together with enforcement of CLT-003, CLT-009 and CNF-005. |
+| [operations.yaml](operations.yaml), `install.v1` input and output | Open objects | Closed objects (IFC-064 row 13). |
+| [operations.yaml](operations.yaml), `install.v1` output | Only `diagnostics` required | Require both `diagnostics` and `destructiveOperations`, even when empty. |
+| [conduit.yaml](conduit.yaml), `controller.implements` | Only admission and removal for clients | Keep existing entries and append missing operations in IFC-064 row order, each once. |
+| [capabilities.yaml](capabilities.yaml), `object-management.v1` operations | Same client subset | Keep existing entries and append missing operations in IFC-064 row order, each once. |
+| [templates.yaml](templates.yaml), `root-management` operations | Same client subset | Keep existing entries and append missing operations in IFC-064 row order, each once. |
+
+The old build still writes a token file and returns its path as `file`.
+Under the binding table admission and removal return only the CLT-001 receipt.
+The request key and the confirmation key serve separate purposes. V-18i must settle
+who signs an ordinary steward change and which revision rule applies to it.
+Until V-18i implements `change-steward.v1`, `transfer-root.v1` and
+`resume-approval.v1`, apply ACC-032, ACC-033 and CLT-009, then report `unavailable`
+under IFC-064 before any confirmation check. Issue no challenge for them at
+`/client/challenge`, which reports the same unavailable result, and spend no proof.
+
+Initialization (CNF-002) and recovery (CNF-008) are console transactions. Record
+each transaction and its actual signer. Apply CNF-017 to every change here.
+Deliver new recovery codes privately once, excluding them from repeats and records.
+Resolve destruction for the entire act under CNF-010. Show the resolved mark and
+required key class in the challenge (IFC-070). Installation shows all the package's
+marked operations in `destructiveOperations` (CTR-002).
 
 ### Reading the store
 
@@ -183,9 +221,9 @@ no such Conduit. The read takes `{}` and returns only `stateBytes`, `warningAtBy
 | `stop.v1` | `runtime-provider.v1` | The controller, by a provider call | INST-002, INST-005, INST-008, LIF-036 |
 | `inspect-run.v1` | `runtime-provider.v1` | The controller, by a provider call | PRV-009, INST-008, IFC-060, IFC-017 |
 | `list-machines.v1` | `machine-provider.v1` | The controller, by a provider call | MCH-021 |
-| `enroll.v1` | No active capability; binding staged for 049b | The controller, by provider call within root's enrollment | ENR-002, IFC-055 |
-| `accept-machine.v1` | No active capability; binding staged for 049b | The controller, by provider call within root's admission | MCH-018, IFC-055 |
-| `remove-machine.v1` | No active capability; binding staged for 049b | The controller, by provider call within root's refusal | ENR-008, ENR-012, IFC-055 |
+| `enroll.v1` | No capability | The controller, by provider call within root's enrollment | ENR-002, IFC-055 |
+| `accept-machine.v1` | No capability | The controller, by provider call within root's admission | MCH-018, IFC-055 |
+| `remove-machine.v1` | No capability | The controller, by provider call within root's refusal | ENR-008, ENR-012, IFC-055 |
 | `fetch-package.v1` | `package-source.v1` | The controller, by a provider call | PRV-017 |
 | `get-secret.v1` | `secret.v1` | The controller's reads alone, which are requests through the object's own Conduit | SEC-005 to SEC-007, SEC-010, INST-007 |
 
@@ -202,7 +240,8 @@ ENR-008).
 
 ### How to read the columns
 
-- **`revision` input.** A request's `arguments` are exactly the operation's inputs (IFC-001), so
+- **`revision` input.** For `resume-approval.v1` this is the paused approval's revision
+  (CNF-006). A request's `arguments` are exactly the operation's inputs (IFC-001), so
   an operation that changes a stored object takes the object's current revision as an input.
   One that names a revision that is not current reports conflict (REV-002), and one that names
   none reports invalid (REV-011). A revision is an opaque string, compared only for equality
@@ -324,10 +363,10 @@ ENR-008).
 - No operation of the core package starts model work (IMP-002), so none carries `startsModelWork`. No
   operation arranges, through the controller, work that outlasts its invocation, and no contract
   carries a mark for it (ACC-019, CTR-002).
-- Every management verb is implemented by the controller as a rule: `controller` lists it in
-  conduit.yaml, no Operation contract states a default implementation (CTR-002), and no
-  template or type selects one for it (TPL-003, TPL-004). The controller performs it; no process is
-  started and no request crosses the implementation interface.
+- Every management verb that `controller` lists in conduit.yaml is implemented by the controller.
+  Its Operation contract gives no default implementation (CTR-002) and no template or type
+  selects one (TPL-003, TPL-004). The controller starts no process and sends no request across
+  the implementation interface.
 
 ## Results and Conduit's keys
 
@@ -394,8 +433,9 @@ machine the request comes from (IFC-042).
 `inventory.scope` for Interfaces and Agents, `inventory.administrators` for Pools (LIF-013,
 ACC-044), and `values` for an object that a `values` entry filled and whose source map
 still has entries (TPL-113). The
-`core` status also holds `trustDomain` (FST-007). An Interface's status holds `clients`
-(CLT-001). `packages` is a list of each package the object refers to, directly or through a
+`core` status also holds `trustDomain` (FST-007). For authorized readers an Interface's
+status holds `clients` and `confirmers` (CLT-005, CNF-004) and, except on root,
+`steward` (CLT-007). `packages` is a list of each package the object refers to, directly or through a
 contract of its submitted project that it reaches (NAM-022). A package's item has `address`,
 `version` and `digest`; the core package's item has no `digest`; and the item of a submitted
 project has `address`, the digest that identifies the contracts of that submission and
@@ -507,10 +547,12 @@ Root's defaults have both. object-management has answer for subjects inspected t
 Sign-in hooks are required by a Type stating signIn, implemented by its selected client,
 and run only as parts for the initiating Interface's caller and filters (LGN-001).
 
-inspect.v1 adds status.pending and list.v1 adds pending for Interfaces at which an action
-is raised (PND-002). Codes and fingerprints are never serialized in these views or any
-wire message but the evidence read, which gives them only to an admitted client of root;
-the controller records them with the answer (PND-017). The URL exchange is IFC-049:
+`inspect.v1` adds `status.pending` and `list.v1` adds `pending`. An eligible Interface
+sees the action (PND-002). Inspection alone gives only `delay-status.v1` (PND-019).
+Fetch one action privately by ID through the inbox (IFC-079). Only the separate
+evidence read gives protected items to an authorized reader (PND-017).
+After a lost reply, use IFC-080 to look up the request without dispatch.
+The URL exchange is IFC-049:
 integrity-protected requestState, retries that poll, and URL capability errors -32021. No
 completion notification drives a hook.
 
@@ -631,6 +673,11 @@ Every Machine offers `machine-placement.v1` (MCH-023).
 | `sign-out-hook.v1` | Operation | LGN-001, LGN-005: undo the client sign-in, as a part only |
 | `guard-hook.v1` | Operation | LGN-002, LGN-010, LGN-006: answer whether model work may start on a login |
 | `pending-action.v1` | Schema | PND-001 to PND-004: action, evidence, expiry and answer |
+| `delay-status.v1` | Schema | PND-019, PRP-009. Inspection-only status with visible subjects |
+| `client-status.v1` | Schema | CLT-005. One admission including device kind and last use |
+| `client-state.v1` | Schema | CLT-004. Receipt for a freeze or thaw |
+| `confirmer-status.v1` | Schema | CNF-004. One signing key including its enrollment class |
+| `grant-review.v1` | Schema | CNF-006. A reviewed grant and its signed approval |
 | `evidence-item.v1` | Schema | PND-004, MCH-016: kind, value, where and proves; fingerprint has 6 to 8 characters |
 | `refusal.v1` | Schema | ACC-056: the two disclosure tiers |
 | `diagnostic.v1` | Schema | IFC-025, OBJ-008, PKG-006: SARIF 2.1.0's `result`, reduced |
@@ -723,8 +770,19 @@ Every Machine offers `machine-placement.v1` (MCH-023).
 | `enroll.v1` | Operation | ENR-002: provider join action and declared evidence kinds |
 | `accept-machine.v1` | Operation | MCH-018: accept the pending machine at its provider |
 | `remove-machine.v1` | Operation | ENR-008: remove the machine at its provider |
-| `admit-client.v1` | Operation | CLT-001, CLT-002: admit a client and write its token file |
-| `remove-client.v1` | Operation | CLT-003: remove a client and delete its token file |
+| `admit-client.v1` | Operation | CLT-001, CLT-002. Admit a client with its own request key |
+| `remove-client.v1` | Operation | CLT-003. End the identified admission |
+| `freeze-client.v1` | Operation | CLT-004. Freeze one admission |
+| `unfreeze-client.v1` | Operation | CLT-004. Thaw one admission |
+| `freeze-interface.v1` | Operation | CLT-004. Freeze all current admissions |
+| `list-clients.v1` | Operation | CLT-005. List current admissions |
+| `enroll-confirmer.v1` | Operation | CNF-003. Enroll a signing key |
+| `list-confirmers.v1` | Operation | CNF-004, CNF-006. List keys and authorized compromise reviews |
+| `revoke-confirmer.v1` | Operation | CNF-005, CNF-006. Revoke a key and report any compromise |
+| `renew-codes.v1` | Operation | CNF-007. Replace the recovery codes |
+| `transfer-root.v1` | Operation | CNF-009. Hand root over in one transaction |
+| `change-steward.v1` | Operation | CLT-007. Change a non-root Interface's steward |
+| `resume-approval.v1` | Operation | CNF-006. Sign fresh approval of the same terms |
 | `controller` | Implementation | TPL-004 (the controller implements every operation it lists, with no selection), TPL-003 (no template or type selects one of them), MAN-012 (it states none of `command` and `package` and no `supports`) |
 
 ## What this package does not settle

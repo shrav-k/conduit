@@ -3,7 +3,7 @@
     {
       "id": "CLT-007",
       "kind": "unbuilt",
-      "reason": "Verify signed designation and ordinary change, root-only transfer or reinstatement after suspected compromise. Give the steward an active client and a management grant listing freeze-interface.v1. Freeze both current clients by named Interface reference and check both IDs and states. Supplying the resolved ID form reports invalid before dispatch and freezes neither (CLT-004). Recheck the charge, authority and current admissions at the transition. Compare single-client freeze, unaffected later admissions and individual signed thaw. Check Fleet-scoped retirement versus shared survival with V-18p."
+      "reason": "Verify signed designation and ordinary change, root-only transfer or reinstatement after suspected compromise. Give the steward an active client and a management grant listing freeze-interface.v1. Freeze both current clients by named Interface reference and check both IDs and states. Supplying the resolved ID form reports invalid before dispatch and freezes neither (CLT-004). Recheck the charge, authority and current admissions at the transition. Compare single-client freeze, unaffected later admissions and individual signed thaw. Check Fleet-scoped retirement versus shared survival with V-18p. Check change-steward.v1 and status.steward with no steward for root. Give a delegated steward the removal grant and require the affected Interface's other key or root's signature. Reject the delegated steward's key alone and recheck a changed binding. Accept root's own signature as default steward. Settle and test the ordinary signer and revision rule for change-steward.v1."
     },
     {
       "id": "CLT-008",
@@ -13,12 +13,12 @@
     {
       "id": "CNF-006",
       "kind": "unbuilt",
-      "reason": "Compare rotation with compromise at and before the reported instant. Pause in-window approvals, including key enrollments and client admissions. Reject signing and client authentication under those approvals pending root review. Close only grants created under them in that window except founding grants. Check earlier grants, notices and disconnected leases. Reject a steward's approval and changed terms. Only root may freshly approve identical paused terms. Prove closed grants stay closed and founding grants survive first-key compromise with review during recovery. List every enrollment, admission, steward change, transfer and code renewal signed by that key since suspectedSince for root or the affected Interface's steward. Compare earlier changes and another signer."
+      "reason": "Compare rotation with compromise at and before the reported instant. Pause in-window approvals, including key enrollments and client admissions. Reject signing and client authentication under those approvals pending root review. Close only grants created under them in that window except founding grants. Check earlier grants and notices. Reject a steward's approval and changed terms. Only root may freshly approve identical paused terms. Prove closed grants stay closed and founding grants survive first-key compromise with review during recovery. List every enrollment, admission, steward change, transfer and code renewal signed by that key since suspectedSince for root or the affected Interface's steward. Compare earlier changes and another signer. Compare the authorized list-confirmers.v1 review after compromise with a routine revocation. Pause a client admission that opened no grant. With both grant lists empty, require approvalId and revision together in pausedApprovals. Reject a stale revision and use the returned pair unchanged in resume-approval.v1 with root's fresh signature on the same terms. Keep closed grants closed. Require the fresh approvalId linked to the paused one. Before Network require enforcementPending false on each closed grant. Disclose no Machine identities."
     },
     {
       "id": "CNF-009",
       "kind": "unbuilt",
-      "reason": "Exercise successor-first root transfer atomically, including stale predecessor clients, invalidated codes and interrupted publication."
+      "reason": "Exercise successor-first root transfer atomically, including stale predecessor clients, invalidated codes and interrupted publication. Verify transfer-root.v1 covers all predecessor IDs, compared successor joins and code generation. A stale set changes nothing."
     },
     {
       "id": "LIF-035",

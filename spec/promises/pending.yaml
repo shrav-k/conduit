@@ -31,8 +31,11 @@
     or approval rights through current Conduits. For `answer.v1` apply ACC-033 row 17
     before every list and fetch, including its `sign-in.v1` mapping for a Pool lapse.
     Show an otherwise eligible signed item lacking a qualifying enrolled key as
-    `awaiting-enrollment`. Require proof at use. Recheck on every list, detail,
-    inspection, answer, retry and disclosure.
+    `awaiting-enrollment`. Exactly then require `answerState: awaiting-enrollment`
+    on its eligible `pending-action.v1` rows in `list.v1` pending and `inspect.v1`
+    `status.pending`. Otherwise omit `answerState`. Use `state` on the private detail
+    (IFC-079) and on inspection-only delays (PND-019). Require proof at use.
+    Recheck on every list, detail, inspection, answer, retry and disclosure.
     Route every `access-request` exclusively under ACC-062. An access-request is
     eligible at no Interface until PND-022 routes it to people. Apply PRP-004 to
     creation, PRP-008 and PND-020 to attached acts and PRP-009 to status and counts.
@@ -49,10 +52,13 @@
     it only on an exact authorized held-state retry under PROTO-008.
   observable: >-
     PROTO-008 preserves safe forms, separate sign-in, timeouts and older-session withdrawal.
-    Authenticated private POST `/client/inbox` with an empty object lists eligible action
-    IDs. With `action` giving the action ID of a question or elicitation, return the
-    question privately, including an ordinary PROTO-008 URL. This read needs neither
-    listing nor inspection rights. Keep login and enrollment prompts on IFC-049.
+    For authenticated private POST `/client/inbox` with an empty object return a closed
+    object requiring `actions`, an array of every eligible action ID (`id.v1`), including
+    actions outside any Fleet. With `action` giving one stable ID, return its private
+    detail under IFC-079.
+    For a question or elicitation include the question and any ordinary PROTO-008 URL.
+    This read needs neither listing nor inspection rights. Keep login and enrollment
+    prompts on IFC-049.
     Recheck eligibility at delivery and refuse guesses without confirming existence.
     List eligible actions in `list.v1` pending and on inspected subjects in
     `inspect.v1` under `status.pending`. Include `io.github.shrav-k.conduit/unanswered`
@@ -383,8 +389,13 @@
   then: >-
     An Interface that can inspect an affected object may see ID, kind, visible subjects, expiry
     and state only. Give the coordinator Agent just those fields for its own Fleet’s affected
-    objects. Show no question, answer, evidence or global count. Apply this projection in list
-    and subject status outside the inbox. Give no other Agent a pending list. Status conveys no
+    objects. Outside the inbox use `delay-status.v1` for these rows in `list.v1`'s
+    `pending` and `inspect.v1`'s `status.pending` (PRP-009). Show only affected subjects
+    visible to this reader. Set `state` to `awaiting-enrollment` exactly when no Interface
+    eligible under PND-002 holds a qualifying enrolled key. Otherwise set it to `pending`.
+    Name no Interface or key.
+    Omit question, answer and evidence entirely, even an empty array. Show no global
+    count. Give no other Agent a pending list. Status conveys no
     answering or confirmation right. PND-022 uses standing authority without delivering
     an ask or its evidence to the coordinator Agent.
   observable: >-

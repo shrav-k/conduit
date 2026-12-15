@@ -453,12 +453,14 @@
     request that is not dispatched for any of these causes reports refused.
   observable: >-
     Each holds whoever asks: the root Interface itself reports refused where it asks to
-    open or to register, for another consumer, a Conduit that lists a reserved operation. An operation is
-    reserved where its contract is marked `reservedToRoot: true`, in the core package or
-    in any other (CTR-009). Core reserves `declare-lost.v1`, `purge.v1`,
+    open or to register, for another consumer, a Conduit that lists a reserved operation.
+    An operation is reserved where its contract is marked `reservedToRoot: true`,
+    in the core package or in any other (CTR-009).
+    Core reserves `declare-lost.v1`, `purge.v1`,
     `enroll-machine.v1`, `admit-machine.v1`, `refuse-machine.v1`, `rekey-machine.v1`,
-    `admit-client.v1`, `enroll-confirmer.v1`, `renew-codes.v1`, `transfer-root.v1`
-    and the management stop of INST-018. Client exit follows CLT-003 and CNF-005.
+    `admit-client.v1`, `enroll-confirmer.v1`, `renew-codes.v1`, `transfer-root.v1`,
+    `resume-approval.v1` (CNF-006) and the management stop of INST-018.
+    Client exit follows CLT-003 and CNF-005.
     Whether an operation is reserved is read from the contract the target resolves for it
     when each registration, open or request is decided (ACC-036), so an operation of
     another package that shares a core export name is reserved only if its own contract is
@@ -468,9 +470,9 @@
     a Conduit is registered, and each registration of an object made from it is refused.
     A request to open one registered before its operation was marked, by `open.v1` or a
     setup's part (CON-004), is refused; one already open stays open, and each request
-    through it is refused (ACC-036): the mark closes nothing. The root Interface's own Conduits list reserved
-    operations, and its own requests through them are dispatched as for any other
-    operation.
+    through it is refused (ACC-036): the mark closes nothing.
+    The root Interface's own Conduits list reserved operations, and its own requests
+    through them are dispatched as for any other operation.
 
 - id: ACC-033
   layer: convention

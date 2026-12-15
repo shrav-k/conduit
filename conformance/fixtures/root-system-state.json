@@ -161,6 +161,18 @@
       "provenance": {
         "cause": "default"
       }
+    },
+    {
+      "id": "f13a0000-0000-4000-8000-000000000001",
+      "revision": "store-r1",
+      "kind": "Resource",
+      "name": "store",
+      "from": "@core#store",
+      "state": "ready",
+      "config": {},
+      "first_start": true,
+      "type": "@core#store.v1",
+      "owner": "00000000-0000-4000-8000-000000000001"
     }
   ],
   "records": [
@@ -387,6 +399,36 @@
         "previous": "registered",
         "state": "ready"
       }
+    },
+    {
+      "specversion": "1.0",
+      "id": "f13a0000-0000-4000-8000-000000000002",
+      "source": "urn:conduit:first-build",
+      "type": "object-change",
+      "time": "2026-11-09T12:00:00Z",
+      "data": {
+        "target": "f13a0000-0000-4000-8000-000000000001",
+        "cause": "first-start",
+        "action": "registered",
+        "previous": null,
+        "state": "registered"
+      },
+      "epoch": 1
+    },
+    {
+      "specversion": "1.0",
+      "id": "f13a0000-0000-4000-8000-000000000003",
+      "source": "urn:conduit:first-build",
+      "type": "object-change",
+      "time": "2026-11-09T12:00:00Z",
+      "data": {
+        "target": "f13a0000-0000-4000-8000-000000000001",
+        "cause": "first-start",
+        "action": "lifecycle-changed",
+        "previous": "registered",
+        "state": "ready"
+      },
+      "epoch": 1
     }
   ],
   "allocated_ids": [
@@ -414,6 +456,9 @@
     "00000000-0000-4000-8000-000000000050",
     "f1300000-0000-4000-8000-000000000001",
     "f1300000-0000-4000-8000-000000000002",
-    "f1300000-0000-4000-8000-000000000003"
+    "f1300000-0000-4000-8000-000000000003",
+    "f13a0000-0000-4000-8000-000000000001",
+    "f13a0000-0000-4000-8000-000000000002",
+    "f13a0000-0000-4000-8000-000000000003"
   ]
 }

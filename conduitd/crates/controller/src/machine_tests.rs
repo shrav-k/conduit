@@ -74,7 +74,47 @@ fn rule(t: &Transition, reason: &str, rule: &str) {
 #[test]
 fn first_start_keeps_original_ids_and_appends_machine_default() {
     let t = start(&context());
-    assert_eq!(t.state.objects.len(), 9);
+    assert_eq!(t.state.objects.len(), 10);
+    assert_eq!(t.state.allocated_ids.len(), 30);
+    assert_eq!(t.records.len(), 20);
+    assert!(t.external_intents.is_empty());
+    for (i, n) in (1..=8).chain([25, 28]).enumerate() {
+        assert_eq!(
+            t.state.objects[i]["id"],
+            format!("00000000-0000-4000-8000-{n:012}")
+        );
+    }
+    for (i, n) in (9..=24).chain([26, 27, 29, 30]).enumerate() {
+        assert_eq!(
+            t.records[i]["id"],
+            format!("00000000-0000-4000-8000-{n:012}")
+        );
+    }
+    let store = &t.state.objects[9];
+    assert_eq!(store["owner"], t.state.objects[0]["id"]);
+    assert_eq!(store["revision"], "r10");
+    assert_eq!(store["from"], context().qualified("store"));
+    assert_eq!(
+        t.state.objects.iter().filter(|o| o["open"] == true).count(),
+        4
+    );
+    let made = &t.decisions[t.decisions.len() - 2];
+    assert_eq!(made.action, "make-ready-first-start-object");
+    assert_eq!(
+        made.promises,
+        [
+            "FST-001", "FST-002", "FST-003", "FST-005", "NAM-020", "REV-001"
+        ]
+    );
+    assert_eq!(made.implementation_choices, ["DL6"]);
+    assert_eq!(t.decisions.last().unwrap().affected[9], store["id"]);
+    for (j, action) in ["registered", "lifecycle-changed"].iter().enumerate() {
+        let r = &t.records[18 + j];
+        assert_eq!(r["data"]["action"], *action);
+        assert_eq!(r["data"]["target"], store["id"]);
+        assert_eq!(r["data"]["cause"], "first-start");
+        assert_eq!(r["epoch"], 1);
+    }
     let machine = &t.state.objects[1];
     assert_eq!(machine["kind"], "Machine");
     assert_eq!(machine["platform"], "darwin/arm64");
@@ -645,6 +685,7 @@ fn resource_placement_refusal_precedes_bad_arguments_without_mutation() {
 
 fn evidence(n: u64) -> Evidence {
     Evidence {
+        state_bytes: None,
         time: format!("2026-12-01T12:00:{n:02}Z"),
         ids: vec![format!("00000000-0000-4000-8000-9999999999{n:02}")],
         revisions: vec![],

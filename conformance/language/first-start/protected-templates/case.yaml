@@ -15,7 +15,8 @@
     "computer": "computer.json",
     "root-object.json": "root-object.json",
     "computer-documents.json": "computer-documents.json",
-    "computer-manifest.json": "computer-manifest.json"
+    "computer-manifest.json": "computer-manifest.json",
+    "store-object.json": "store-object.json"
   },
   "steps": [
     {
@@ -50,7 +51,10 @@
             "00000000-0000-4000-8000-000000000024",
             "00000000-0000-4000-8000-000000000025",
             "00000000-0000-4000-8000-000000000026",
-            "00000000-0000-4000-8000-000000000027"
+            "00000000-0000-4000-8000-000000000027",
+            "00000000-0000-4000-8000-000000000028",
+            "00000000-0000-4000-8000-000000000029",
+            "00000000-0000-4000-8000-000000000030"
           ],
           "revisions": [
             "r1",
@@ -61,7 +65,8 @@
             "r6",
             "r7",
             "r8",
-            "r9"
+            "r9",
+            "r10"
           ],
           "suffixes": [
             "abc01",
@@ -338,6 +343,279 @@
         "state": {
           "started": true
         }
+      }
+    },
+    {
+      "input": {
+        "kind": "submit-files",
+        "files": [
+          "store-object.json"
+        ],
+        "request": {
+          "sender": "00000000-0000-4000-8000-000000000005",
+          "caller": "00000000-0000-4000-8000-000000000005",
+          "conduit": "00000000-0000-4000-8000-000000000006",
+          "target": "00000000-0000-4000-8000-000000000003",
+          "operation": "@core#register.v1"
+        },
+        "evidence": {
+          "time": "2026-12-01T12:00:00Z",
+          "ids": [
+            "00000000-0000-4000-a013-000003000001",
+            "00000000-0000-4000-a013-000003000002",
+            "00000000-0000-4000-a013-000003000003"
+          ]
+        }
+      },
+      "expect": {
+        "reply": {
+          "reason": "invalid",
+          "diagnostics": [
+            {
+              "ruleId": "FST-006",
+              "locations": [
+                {
+                  "logicalLocations": [
+                    {
+                      "fullyQualifiedName": "/from"
+                    }
+                  ]
+                }
+              ],
+              "message": {
+                "text": "protected core template github.com/shrav-k/conduit/core#store"
+              }
+            }
+          ]
+        },
+        "external_intents": [],
+        "stateUnchanged": true,
+        "required_promises": [],
+        "record_facts": []
+      }
+    },
+    {
+      "input": {
+        "kind": "invoke",
+        "evidence": {
+          "time": "2026-12-01T12:00:00Z",
+          "ids": [
+            "00000000-0000-4000-a013-000004000001",
+            "00000000-0000-4000-a013-000004000002",
+            "00000000-0000-4000-a013-000004000003",
+            "00000000-0000-4000-a013-000004000004",
+            "00000000-0000-4000-a013-000004000005",
+            "00000000-0000-4000-a013-000004000006"
+          ],
+          "stateBytes": 3456
+        },
+        "request": {
+          "identity": {
+            "kind": "object",
+            "id": "00000000-0000-4000-8000-000000000005"
+          },
+          "tool": "core.inspect.v1",
+          "arguments": {
+            "object": {
+              "kind": "Resource",
+              "name": "store"
+            }
+          }
+        }
+      },
+      "expect": {
+        "reply": {
+          "isError": false,
+          "structuredContent": {
+            "declared": {
+              "from": "@core#store"
+            }
+          }
+        },
+        "external_intents": []
+      },
+      "capture": {
+        "storeTemplate": "/reply/structuredContent/declared/from"
+      }
+    },
+    {
+      "input": {
+        "kind": "invoke",
+        "evidence": {
+          "time": "2026-12-01T12:00:00Z",
+          "ids": [
+            "00000000-0000-4000-a013-000005000001",
+            "00000000-0000-4000-a013-000005000002",
+            "00000000-0000-4000-a013-000005000003",
+            "00000000-0000-4000-a013-000005000004",
+            "00000000-0000-4000-a013-000005000005",
+            "00000000-0000-4000-a013-000005000006",
+            "00000000-0000-4000-a013-000005000007",
+            "00000000-0000-4000-a013-000005000008",
+            "00000000-0000-4000-a013-000005000009",
+            "00000000-0000-4000-a013-000005000010"
+          ],
+          "revisions": [
+            "v13-5-0"
+          ]
+        },
+        "request": {
+          "identity": {
+            "kind": "object",
+            "id": "00000000-0000-4000-8000-000000000005"
+          },
+          "tool": "management.register.v1",
+          "arguments": {
+            "documents": [
+              {
+                "apiVersion": "@apiVersion",
+                "kind": "Conduit",
+                "metadata": {
+                  "name": "other-management"
+                },
+                "from": "@core#root-management",
+                "consumer": {
+                  "kind": "Interface",
+                  "name": "root"
+                },
+                "target": {
+                  "kind": "Resource",
+                  "name": "management"
+                },
+                "as": "registrar"
+              }
+            ]
+          }
+        }
+      },
+      "expect": {
+        "reply": {
+          "isError": false,
+          "structuredContent": {
+            "objects": [
+              {
+                "kind": "Conduit",
+                "name": "other-management"
+              }
+            ]
+          }
+        },
+        "external_intents": []
+      }
+    },
+    {
+      "input": {
+        "kind": "invoke",
+        "evidence": {
+          "time": "2026-12-01T12:00:00Z",
+          "ids": [
+            "00000000-0000-4000-a013-000006000001",
+            "00000000-0000-4000-a013-000006000002",
+            "00000000-0000-4000-a013-000006000003",
+            "00000000-0000-4000-a013-000006000004",
+            "00000000-0000-4000-a013-000006000005",
+            "00000000-0000-4000-a013-000006000006",
+            "00000000-0000-4000-a013-000006000007",
+            "00000000-0000-4000-a013-000006000008"
+          ],
+          "revisions": [
+            "v13-6-0"
+          ]
+        },
+        "request": {
+          "identity": {
+            "kind": "object",
+            "id": "00000000-0000-4000-8000-000000000005"
+          },
+          "tool": "access.open.v1",
+          "arguments": {
+            "conduit": "other-management"
+          }
+        }
+      },
+      "expect": {
+        "reply": {
+          "isError": false
+        },
+        "external_intents": []
+      }
+    },
+    {
+      "input": {
+        "kind": "invoke",
+        "evidence": {
+          "time": "2026-12-01T12:00:00Z",
+          "ids": [
+            "00000000-0000-4000-a013-000007000001",
+            "00000000-0000-4000-a013-000007000002",
+            "00000000-0000-4000-a013-000007000003",
+            "00000000-0000-4000-a013-000007000004",
+            "00000000-0000-4000-a013-000007000005",
+            "00000000-0000-4000-a013-000007000006",
+            "00000000-0000-4000-a013-000007000007",
+            "00000000-0000-4000-a013-000007000008"
+          ],
+          "revisions": [
+            "v13-7-0"
+          ]
+        },
+        "request": {
+          "identity": {
+            "kind": "object",
+            "id": "00000000-0000-4000-8000-000000000005"
+          },
+          "tool": "registrar.register.v1",
+          "arguments": {
+            "documents": [
+              {
+                "apiVersion": "@apiVersion",
+                "kind": "Resource",
+                "metadata": {
+                  "name": "second-store"
+                },
+                "from": "$storeTemplate",
+                "owner": "core"
+              }
+            ]
+          }
+        }
+      },
+      "expect": {
+        "reply": {
+          "isError": true,
+          "structuredContent": {
+            "diagnostics": [
+              {
+                "ruleId": "FST-006",
+                "locations": [
+                  {
+                    "logicalLocations": [
+                      {
+                        "fullyQualifiedName": "/documents/0/from"
+                      }
+                    ]
+                  }
+                ],
+                "message": {
+                  "text": "Registration is invalid under FST-006. Only first start makes objects from github.com/shrav-k/conduit/core#store; remove this document or make the object from another template."
+                }
+              }
+            ]
+          },
+          "_meta": {
+            "io.github.shrav-k.conduit/reason": "invalid"
+          }
+        },
+        "external_intents": [],
+        "record_facts": [
+          {
+            "type": "request-ended",
+            "data": {
+              "reason": "invalid",
+              "ruleId": "FST-006"
+            }
+          }
+        ]
       }
     }
   ]

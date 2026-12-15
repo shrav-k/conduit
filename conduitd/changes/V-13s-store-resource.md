@@ -1,0 +1,3 @@
+- Added: Inspect `store` through `core` or open a Conduit with `store-status.v1` to read committed state size and its warning (D-36, D-53).
+- Changed: Earlier file and SQLite controller documents require a new empty store because first start now creates `store` (D-07, D-36).
+- Fixed: SQLite creation refuses an orphan rollback journal that could overwrite the first commit (D-36).

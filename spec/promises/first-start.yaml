@@ -102,3 +102,19 @@
     move of the store to another Machine, and repeated first starts keep the same domain; the
     epoch rises only as MCH-029 says. Inspecting `core` shows the domain and the epoch, never a
     credential.
+
+- id: FST-008
+  layer: convention
+  level: must
+  when: >-
+    The first-start Resource `store` is read through its operation `store-size.v1`, or inspected
+    through its Pool.
+  then: >-
+    The reply reports `stateBytes`, the size of the last committed controller state before the
+    request's deciding transition, counted as DL25 documents, `warningAtBytes`, the threshold
+    the controller documents under DL25, and `warning`, true exactly when `stateBytes` is at
+    least `warningAtBytes`. A warning refuses nothing.
+  observable: >-
+    The direct call's `structuredContent` and the inspection's `status.store` carry the same
+    members, with `message` present exactly when `warning` is true. A request decided at or
+    above the threshold still succeeds. Size appears in no other reply, list or record.

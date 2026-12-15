@@ -453,6 +453,30 @@ the host process and carries no credential. A selected template binding is rejec
 even with different case.
 Inherited values, pass lists and package defaults cannot override the setting.
 
+### Reading the size of the store
+
+First start makes a ready Resource named `store` owned by the Pool `core`. It has no
+Machine or program. Call `core.inspect.v1` with `{"object":{"kind":"Resource","name":"store"}}`
+through the Pool to see its size in `status.store`. Lists omit the observation.
+
+To give a consumer just the size and warning, open a Conduit to this Resource with
+capability `github.com/shrav-k/conduit/core#store-status.v1` and operation
+`github.com/shrav-k/conduit/core#store-size.v1`. No initial grant includes this read.
+For a Conduit named `meter`, run `conduit call meter.store-size.v1 '{}'`. Its
+`structuredContent` has the same fields. Either reader can infer activity from growth.
+
+`stateBytes` counts the last committed document and compact JSON of `output_times`
+before the deciding transition, including durable replay and expiry writes. The current
+request is excluded. A fresh read may count earlier reads. A permitted keyed repeat
+keeps its retained result. This logical size excludes markers, wrappers, SQLite layout,
+free pages and sidecars, separately kept archives, private folders, logs and measurements.
+It gives no measure of remaining disk space.
+
+At `warningAtBytes` (1 GiB, 1,073,741,824 bytes) and above, `warning` is true and
+`message` reads “Stored state reached the review threshold. Check growth and available disk
+space. Work continues (D-36).” Below it, `warning` is false and `message` is absent.
+This threshold prompts review of accumulated history. Size alone never blocks work.
+
 ### Epoch and store formats
 
 The Pool `core` keeps the controller epoch beside its trust domain. The epoch
@@ -476,15 +500,19 @@ The store's `StateBackend` interface supplies the validated marker. Its `StateWr
 reads and commits the encoded State document and its output retention times together.
 The file backend uses atomic, fsynced writes, skipping commits that change nothing.
 The shared store retains the writer lock, cache, kept archives and
-files beside the state. The wrapper contains `format: conduit-store-file/2`, `epoch: 1`,
+files beside the state. The wrapper contains `format: conduit-store-file/3`, `epoch: 1`,
 `state` and `output_times`; an old or foreign wrapper is refused, never converted (D-07).
 
 With `store: sqlite`, the [SQLite store](crates/store-sqlite/README.md) keeps the same
 document and times in `state.db`, mode 0600, created whole by its first commit; a commit
 writes only the rows that changed. Its format is `conduit-store-sqlite/1`, and its marker
-pairs say `epoch: 1` and `controllerDocumentVersion: 2`. Both the controller and the CLI
-refuse a different marker or format by name before recovery, including a store made before
-Machines. On refusal, `state.db` is unchanged. A read of a stopped store may leave
+pairs say `epoch: 1` and `controllerDocumentVersion: 3`. Both the controller and the CLI
+refuse a different marker or format by name before recovery, including an earlier store
+without the founding Resource `store`. Initialize a new empty directory with
+`conduitd controller init`. Creation also refuses an orphan `state.db-wal` or
+`state.db-journal` that is nonempty, linked or not a regular file because it could
+replace the first committed state (D-36).
+On refusal, `state.db` is unchanged. A read of a stopped store may leave
 `state.db-wal` and `state.db-shm` beside it. A commit that drops a value no rule lets
 the store keep (a sign-in hook's request state, PND-013, PND-014) is an erasing commit.
 Removed values can survive in free page space until an erasing commit succeeds.
@@ -519,7 +547,7 @@ nothing at the loopback HTTP address. The supported choices and remaining bounda
 
 ## What increment 2 covers
 
-I2-01 implements deterministic first start: exactly five ready objects and four open
+I2-01 implements deterministic first start: exactly six ready objects and four open
 Conduits for root. The controller's Machine keeps its declared platform and observed facts.
 The fourth Conduit is root's default to that Machine. `conduit-controller::step` takes immutable state, an input and a supplied context,
 and returns state, promise-citing decisions, records, external intents, a semantic reply and

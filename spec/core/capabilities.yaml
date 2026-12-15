@@ -1,8 +1,9 @@
-# The Capability contracts of the core package: what `management`, `access` and a Pool offer
-# through a Conduit (OPS-019, CTR-003), and the provider capabilities (CTR-016). The
+# The Capability contracts of the core package: what `management`, `access`, `store` and a
+# Pool offer through a Conduit (OPS-019, CTR-003), and the provider capabilities (CTR-016). The
 # operations are in operations.yaml.
 #
 # Promises encoded:
+#   store-status.v1       FST-008 (read the size and warning of `store`)
 #   object-management.v1  ACC-033 (what is authorized against `management`, reconciling an
 #                         invocation of an operation of an Agent, an Interface or a Pool
 #                         among it), OPS-019, ACC-032 and CTR-003 (it lists the core package's
@@ -242,3 +243,11 @@ spec:
   - github.com/shrav-k/conduit/core#set-up.v1
   - github.com/shrav-k/conduit/core#inspect.v1
   - github.com/shrav-k/conduit/core#list.v1
+---
+apiVersion: github.com/shrav-k/conduit/v0
+kind: Capability
+metadata:
+  name: store-status.v1
+  description: Read the size and warning of the first-start Resource `store`.
+spec:
+  operations: [github.com/shrav-k/conduit/core#store-size.v1]

@@ -68,6 +68,7 @@ fn same_boundary_values_give_the_same_transition_and_restored_state_keeps_ids() 
         &context,
     )
     .unwrap();
+    assert_eq!(repeat.reply, json!({"started":false}));
     assert_eq!(repeat.state, restored);
     assert!(repeat.records.is_empty());
     assert!(repeat.external_intents.is_empty());
@@ -76,6 +77,34 @@ fn same_boundary_values_give_the_same_transition_and_restored_state_keeps_ids() 
 #[test]
 fn partial_allocations_and_reused_ids_never_publish_partial_state() {
     let (context, mut input) = fixture();
+    for fault in ["27", "28", "29", "reuse", "revision", "suffix"] {
+        let mut partial = input.clone();
+        let e = &mut partial["evidence"];
+        let expected = match fault {
+            "reuse" => {
+                e["ids"][29] = e["ids"][0].clone();
+                "reused"
+            }
+            "revision" => {
+                e["revisions"].as_array_mut().unwrap().pop();
+                "ten revisions"
+            }
+            "suffix" => {
+                e["suffixes"][3] = json!("?");
+                "four five-character suffixes"
+            }
+            _ => {
+                e["ids"]
+                    .as_array_mut()
+                    .unwrap()
+                    .truncate(fault.parse().unwrap());
+                "exhausted "
+            }
+        };
+        let state = State::default();
+        let error = step(&state, serde_json::from_value(partial).unwrap(), &context).unwrap_err();
+        assert!(error.contains(expected), "{fault}: {error}");
+    }
     // Exhaust only after objects and some records were constructed privately.
     input["evidence"]["ids"]
         .as_array_mut()
@@ -179,6 +208,7 @@ fn registration_requires_both_open_conduits_listing_the_operation() {
             &initial,
             Input::Submit {
                 evidence: Evidence {
+                    state_bytes: None,
                     time: "2026-11-09T12:00:00Z".into(),
                     ids: vec![
                         "00000000-0000-4000-8000-000000000100".into(),
@@ -248,6 +278,7 @@ fn registration_allocation_failures_leave_objects_records_and_allocations_untouc
         }
     }
     let evidence = Evidence {
+        state_bytes: None,
         time: "2026-11-09T12:00:00Z".into(),
         ids: (100..112)
             .map(|i| format!("00000000-0000-4000-8000-{i:012}"))
@@ -479,7 +510,7 @@ fn condition_contract_and_first_start_observations_agree() {
     assert!(marked.next().is_none());
     assert_eq!(check["check"], "first-start");
     assert_eq!(check["target"], machine["id"]);
-    assert_eq!(t.state.allocated_ids.len(), 27);
+    assert_eq!(t.state.allocated_ids.len(), 30);
     let mut old = serde_json::to_value(t.state).unwrap();
     old["objects"][0]["status"]["conditions"] = json!([{"type":"Running","reason":"RunStopped","status":"False"},{"type":"SignInUndone","reason":"SignOutFailed","status":"False"}]);
     let loaded: State = serde_json::from_value(old).unwrap();

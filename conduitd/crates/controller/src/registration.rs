@@ -1030,7 +1030,7 @@ impl Builder<'_> {
         };
         let mut spec = template["spec"].clone();
         implicit(&mut spec, kind);
-        let protected = ["core", "management", "access", "root"];
+        let protected = crate::PROTECTED_TEMPLATES;
         if from.as_str().is_some_and(|s| {
             protected
                 .iter()
@@ -1039,7 +1039,10 @@ impl Builder<'_> {
             self.diagnostics.push(expanded_fault(
                 "FST-006",
                 label,
-                "protected core template",
+                &format!(
+                    "protected core template {}; remove this document or make the object from another template",
+                    from.as_str().unwrap()
+                ),
                 "/from",
             ));
             return Ok(());
@@ -2317,6 +2320,13 @@ fn offered(object: &Value, core: &str) -> Checked<BTreeSet<String>> {
             {
                 Some("pool.v1") => format!("{core}#pool-management.v1"),
                 Some("management.v1") => format!("{core}#object-management.v1"),
+                Some("store.v1")
+                    if object["kind"] == "Resource"
+                        && object["first_start"] == true
+                        && object["from"] == format!("{core}#store") =>
+                {
+                    format!("{core}#store-status.v1")
+                }
                 Some("access.v1") => format!("{core}#access-control.v1"),
                 _ => String::new(),
             },
@@ -2752,6 +2762,7 @@ fn registration_restriction(
         object_inputs: BTreeMap::new(),
     };
     let evidence = Evidence {
+        state_bytes: None,
         time: String::new(),
         ids: vec![],
         revisions: vec![],

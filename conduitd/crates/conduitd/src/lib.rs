@@ -306,6 +306,8 @@ pub struct Shell {
     #[cfg(test)]
     evidence: Mutex<VecDeque<Value>>,
     #[cfg(test)]
+    scripted_state_bytes: Option<u64>,
+    #[cfg(test)]
     output_time: Option<DateTime<Utc>>,
     #[cfg(test)]
     trace: Mutex<Option<Vec<Transition>>>,
@@ -409,6 +411,8 @@ impl Shell {
             outcome_unknown: tokio_util::sync::CancellationToken::new(),
             #[cfg(test)]
             evidence: Mutex::new(VecDeque::new()),
+            #[cfg(test)]
+            scripted_state_bytes: None,
             #[cfg(test)]
             output_time: None,
             #[cfg(test)]
@@ -718,6 +722,9 @@ impl Shell {
         };
         // DL6: retry a consumed State only by rereading the last durable commit.
         let repeated_start = kind == "first-start" && state.started;
+        let state_bytes = store.committed_bytes();
+        #[cfg(test)]
+        let state_bytes = self.scripted_state_bytes.or(state_bytes);
         let mut state = Some(state);
         for supply in [256, 16384] {
             if needs_evidence {
@@ -729,6 +736,9 @@ impl Shell {
                 #[cfg(test)]
                 if let Some(ref scripted) = scripted {
                     input["evidence"] = scripted.clone();
+                }
+                if kind == "invoke" {
+                    input["evidence"]["stateBytes"] = json!(state_bytes);
                 }
             }
             let parsed: Input = serde_json::from_value(input.clone())
@@ -1577,7 +1587,7 @@ fn missing(intent: &Value, context: &Context) -> Result<Execution> {
 }
 
 fn evidence(kind: &str, time: &str, supply: usize) -> Result<Value> {
-    let revisions = if kind == "first-start" { 9 } else { supply };
+    let revisions = if kind == "first-start" { 10 } else { supply };
     let suffixes = if kind == "first-start" { 4 } else { supply };
     Ok(
         json!({"time":time,"ids":(0..supply).map(|_|Uuid::new_v4().to_string()).collect::<Vec<_>>(),

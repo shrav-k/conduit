@@ -153,7 +153,7 @@ fn digest_difference<'a>(
         .find_map(|entry| members_difference(&entry.files, files))
 }
 
-// A version 2 document already has the Machine and epoch fields. A
+// A current document already has the Machine and epoch fields. A
 // missing stamp is corrupt. Never synthesize one while reading a store.
 fn check_epoch(state: &State, epoch: u64) -> Result<()> {
     // The flag and the Pool are independent facts from disk. Never trust
@@ -777,7 +777,7 @@ pub(crate) struct Store {
     cached: RefCell<Option<Memory>>,
     // A committed default State and an absent document decode to the same State.
     // Taking the cache for a transition does not change which one we read.
-    committed: std::cell::Cell<bool>,
+    committed_bytes: std::cell::Cell<Option<u64>>,
     backend: RefCell<Box<dyn StateWriter>>,
     // Fields drop in declaration order: the backend must close before releasing the writer lock.
     _lease: File,
@@ -937,7 +937,7 @@ impl Store {
             cleanup,
             _lease: lease,
             cached: RefCell::new(None),
-            committed: std::cell::Cell::new(false),
+            committed_bytes: std::cell::Cell::new(None),
             backend: RefCell::new(backend),
             kept_archives: RefCell::new(BTreeSet::new()),
             unknown: RefCell::new(None),
@@ -964,9 +964,12 @@ impl Store {
     pub fn read(&self) -> Result<Stored> {
         let mut backend = self.backend.borrow_mut();
         let committed = backend.read()?;
-        let present = committed.is_some();
+        // Measure the accepted backend image before restoring separately kept archives.
+        let size = committed
+            .as_ref()
+            .map(|image| backend::state_bytes(&image.document, &image.output_times) as u64);
         let (stored, kept) = decode(&self.directory, committed)?;
-        self.committed.set(present);
+        self.committed_bytes.set(size);
         self.kept_archives.replace(kept);
         self.never_kept.replace(never_kept(&stored.state));
         Ok(stored)
@@ -1044,7 +1047,11 @@ impl Store {
     pub fn has_commit(&self) -> Result<bool> {
         // A failed write may have landed. Reload before deciding, including on retry.
         self.load()?;
-        Ok(self.committed.get())
+        Ok(self.committed_bytes.get().is_some())
+    }
+    // Only the writer can use this, after taking memory and completing prewrites.
+    pub fn committed_bytes(&self) -> Option<u64> {
+        self.committed_bytes.get()
     }
     pub fn snapshot(&self) -> Result<Arc<State>> {
         // DL2/DL13: share the last commit, or the in-memory default before first start.
@@ -1095,6 +1102,8 @@ impl Store {
             });
         }
         self.cached.borrow_mut().take();
+        // Any error leaves the cache empty. Read back before accepting another input.
+        self.committed_bytes.set(None);
         let bytes = self.encode(state).map_err(CommitError::not_landed)?;
         // Ruling 139: a commit that drops or replaces a never-kept value the last commit held is
         // an erasing commit, as is the next one after an erasing commit that may have landed.
@@ -1133,7 +1142,7 @@ impl Store {
                 }
                 error
             })?;
-        self.committed.set(true);
+        self.committed_bytes.set(Some(written.state_bytes as u64));
         self.never_kept.replace(held);
         self.erasure_owed.set(false);
         // An unchanged commit still promises the same bytes and output times on disk.
@@ -1184,7 +1193,7 @@ mod backend_tests {
             json!({"version":1}),
             json!({"format":"foreign/1","epoch":1}),
             json!({"format":"conduit-store-file/1","epoch":1}),
-            json!({"format":"conduit-store-file/2","epoch":2}),
+            json!({"format":"conduit-store-file/3","epoch":2}),
         ] {
             let directory = tempfile::tempdir().unwrap();
             fs::set_permissions(directory.path(), fs::Permissions::from_mode(0o700)).unwrap();
@@ -1197,7 +1206,7 @@ mod backend_tests {
                 .err()
                 .unwrap();
             assert!(error.contains(&directory.path().display().to_string()));
-            assert!(error.contains("found") && error.contains("conduit-store-file/2"));
+            assert!(error.contains("found") && error.contains("conduit-store-file/3"));
             assert!(error.contains("Nothing was opened or changed") && error.contains("D-07"));
             assert!(error.contains("conduitd controller init"));
             assert_eq!(
@@ -1228,8 +1237,8 @@ mod backend_tests {
     fn a_damaged_current_store_is_not_reported_as_foreign() {
         for bytes in [
             b"invalid JSON".to_vec(),
-            br#"{"format":"conduit-store-file/2","epoch":1,"state":{},"output_times":[]}"#.to_vec(),
-            br#"{"format":"conduit-store-file/2","epoch":1,"output_times":{}}"#.to_vec(),
+            br#"{"format":"conduit-store-file/3","epoch":1,"state":{},"output_times":[]}"#.to_vec(),
+            br#"{"format":"conduit-store-file/3","epoch":1,"output_times":{}}"#.to_vec(),
         ] {
             let directory = tempfile::tempdir().unwrap();
             fs::set_permissions(directory.path(), fs::Permissions::from_mode(0o700)).unwrap();
@@ -1337,7 +1346,7 @@ mod backend_tests {
         let disk: Value =
             serde_json::from_slice(&fs::read(directory.path().join("state.json")).unwrap())
                 .unwrap();
-        assert_eq!(disk["format"], "conduit-store-file/2");
+        assert_eq!(disk["format"], "conduit-store-file/3");
         assert_eq!(disk["epoch"], 1);
         assert!(disk.get("version").is_none());
         drop(store);

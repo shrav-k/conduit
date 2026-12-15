@@ -21,8 +21,8 @@ pub(super) fn exists(directory: &Path) -> bool {
     std::fs::symlink_metadata(directory.join(NAME)).is_ok()
 }
 
-// The controller document gained Machines in version 2. SQLite's layout is unchanged.
-const DOCUMENT_VERSION: &str = "2";
+// The controller document includes the founding store in version 3. SQLite's layout is unchanged.
+const DOCUMENT_VERSION: &str = "3";
 
 fn pairs(marker: &Marker) -> sqlite::Marker {
     vec![
@@ -44,7 +44,7 @@ fn foreign(path: &Path, found: &sqlite::Marker, marker: &Marker) -> String {
             .join(", ")
     };
     format!(
-        "{} is not a store this conduitd reads (found {found}; expected format `{}` with epoch {} and controllerDocumentVersion: {DOCUMENT_VERSION}). Nothing was opened; {LEFT}. No older store is converted (D-07); make a new one with conduitd controller init.",
+        "{} is not a store this conduitd reads (found {found}; expected format `{}` with epoch {} and controllerDocumentVersion: {DOCUMENT_VERSION}). Nothing was opened; {LEFT}. No older store is converted (D-07); use conduitd controller init in a new empty directory.",
         path.display(),
         marker.format,
         marker.epoch
@@ -84,23 +84,29 @@ fn validated_marker(path: &Path, found: &sqlite::Marker, expected: &Marker) -> R
     })
 }
 
-// SQLite opens the published name after renaming its temporary database. A WAL
-// at that name could then replace the new image at the very first checkpoint.
-fn check_creation_wal(path: &Path) -> Result<()> {
-    let wal = path.with_file_name("state.db-wal");
-    let reason = match wal.symlink_metadata() {
-        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(()),
-        Err(error) => format!("cannot be inspected safely ({error})"),
-        Ok(meta) if !meta.is_file() || meta.nlink() != 1 => {
-            "is not a regular file with a single link".to_string()
-        }
-        Ok(meta) if meta.len() == 0 => return Ok(()),
-        Ok(meta) => format!("contains {} bytes without a matching database", meta.len()),
-    };
-    Err(format!(
-        "SQLite creation refused (D-36): {} {reason}; an orphan WAL could replace the first committed state. A new state.db was not published; preserve the directory and its sidecars for recovery, and run conduitd controller init in a different empty directory.",
-        wal.display()
-    ))
+// SQLite opens the published name after renaming its temporary database. An orphan
+// WAL or rollback journal at that name could then replace the new image at the very first checkpoint.
+fn check_creation_sidecars(path: &Path) -> Result<()> {
+    for (name, kind) in [
+        ("state.db-wal", "WAL"),
+        ("state.db-journal", "rollback journal"),
+    ] {
+        let sidecar = path.with_file_name(name);
+        let reason = match sidecar.symlink_metadata() {
+            Err(error) if error.kind() == ErrorKind::NotFound => continue,
+            Err(error) => format!("cannot be inspected safely ({error})"),
+            Ok(meta) if !meta.is_file() || meta.nlink() != 1 => {
+                "is not a regular file with a single link".to_string()
+            }
+            Ok(meta) if meta.len() == 0 => continue,
+            Ok(meta) => format!("contains {} bytes without a matching database", meta.len()),
+        };
+        return Err(format!(
+            "SQLite creation refused (D-36): {} {reason}; an orphan {kind} could replace the first committed state. A new state.db was not published; preserve the directory and its sidecars for recovery, and run conduitd controller init in a different empty directory.",
+            sidecar.display()
+        ));
+    }
+    Ok(())
 }
 
 // An empty main file can let a WAL supply even the marker. Check before
@@ -110,7 +116,7 @@ fn check_empty_database(path: &Path) -> Result<()> {
         .symlink_metadata()
         .is_ok_and(|m| m.is_file() && m.len() == 0)
     {
-        check_creation_wal(path)?;
+        check_creation_sidecars(path)?;
     }
     Ok(())
 }
@@ -225,7 +231,7 @@ impl StateWriter for SqliteBackend {
         #[cfg(test)] faults: &mut super::backend::Faults<'_>,
     ) -> std::result::Result<Written, CommitError> {
         if self.creating {
-            check_creation_wal(&self.path).map_err(CommitError::not_landed)?;
+            check_creation_sidecars(&self.path).map_err(CommitError::not_landed)?;
         }
         // An erasing commit's failure after COMMIT is the crate's Landed, naming its erasure
         // rule, and maps to may-have-landed as the per-commit checkpoint's does.

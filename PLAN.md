@@ -317,7 +317,7 @@ day for V-38, then scale and round up. Team accounts may shorten that time.
   order's pull request and checked at the reads. A real behavior difference, scope outside the
   order, or direction still stops the builder ("Builders fix mechanical gaps", owner, 2026-12-13).
 
-**State (12-14, through #708).** V-01 merged (#670, `a6bd8f79`); V-28 merged (#672,
+**State (12-14, through #709).** V-01 merged (#670, `a6bd8f79`); V-28 merged (#672,
 `76de9ef7`); V-02 merged (#673, `1de6b9ba`); V-11s-a merged (#671, `42f4c371`); V-11 merged
 (#676, `fdfa9bb4`); V-03a merged (#677, `844714f7`); V-04 merged (#675, `ec4ce76f`);
 V-03t merged (#678, `26ac7344`); V-05 merged (#679, `4a18131c`); V-12 merged (#680, `1696f1b6`);
@@ -335,7 +335,8 @@ V-08p cut C merged (#705).
 V-16g merged (#707).
 V-08t (V-08b cut B) merged (#706).
 V-18s merged (#708).
-V-14 cut A, V-13s, V-26 cut K and V-21 are in progress.
+V-13s merged (#709).
+V-14 cut A, V-26 cut K and V-21 are in progress.
 V-21 passed S7 in Docker window 5 and is landing.
 
 ### Before the switch
@@ -397,7 +398,7 @@ inspection per restriction. Only the remaining multi-sender proof goes on to V-1
 | V-13d | Machines II, Part B. Pending guest admission, restricted evidence, signed admit or refuse and changed reports invalidating approval. For a keyless guest, the admitted host's role reads the runtime identity locally against a one-use challenge bound to host, guest and runtime. Record the channel. Root signs those facts (items 207, 222, 223, 243, 260 and 263). Show only a mismatch flag before admission outside root evidence, ask afresh after refusal or expiry and notify on new sharing episodes [default] | Codex | XL [estimate] | V-13b, V-08b, V-08t, V-18a | not started |
 | V-13r | Machines I, Part B. Part 1 deletes the Pool-entry code and schemas, PLC-013 with `shared-host.v1`, PLC-024, ENR-010 and PRV-015 with `place.v1` (items 207 and 230) | Codex | L | V-13, after V-25 | merged (#696) |
 | V-13rc | Machines I, Part B. Part 2 moves the commit that creates the store into first start (items 207, 238 and 273) | Codex | M to L [estimate] | V-13r, V-16b | merged (#699) |
-| V-13s | The Resource `store` of the Pool `core`, made at first start. Show its size and let Conduits reach it like any Resource. At first start also refuse a nonempty orphan SQLite rollback journal when the database is absent (item 273) | Codex | XL (about 3.0 with a rebase, item 207) [estimate] | V-13, V-16b | in progress |
+| V-13s | The Resource `store` of the Pool `core`, made at first start. Show its size and let Conduits reach it like any Resource. At first start also refuse a nonempty orphan SQLite rollback journal when the database is absent (item 273) | Codex | XL (about 3.0 with a rebase, item 207) [estimate] | V-13, V-16b | merged (#709) |
 | V-14 | Cut A. Conduit grammar by `protocol:`, held offers and operation identity, the secret-only form and CEL checks on `when:` at registration. Refuse restricted use without its enforcer (item 216, owner, 2026-12-14) | Codex | XL (about 2.8) [estimate] | V-13, V-06, V-16b, V-13r. Start independently of V-13b Part A. Prefer to merge after it so cut A can rebase over its reports and projections | in progress |
 | V-14m | V-14 cut C. Check the placer's own Conduit to the Machine at registration and at every start, including restart and retirement. Keep the original sender even after setup ends. Root may close its default, blocking new placements until it opens another (items 148 and 216) | Codex | XL (about 1.5) [estimate] | V-14 | not started |
 | V-14l | V-14 cut B. The machine role decides locally on per-grant lease state, records before invocation, checks again at send and acts on a pushed close. Cover lapse, renewal and inspection per restriction (items 164 and 216). Supply the per-grant state for V-24's egress files. Show a new folder grant to a running container Agent as unreachable until its next start (item 263, owner, 2026-12-14) | Codex | XL (about 1.6) [estimate] | V-14, V-13b. Build alongside V-14m, land after it [default] | not started |

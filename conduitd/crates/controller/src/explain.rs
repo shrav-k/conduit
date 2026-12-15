@@ -1362,6 +1362,7 @@ pub(crate) mod tests {
     }
     pub(crate) fn evidence() -> Evidence {
         Evidence {
+            state_bytes: None,
             time: "2026-11-09T13:00:00Z".into(),
             ids: (1..50)
                 .map(|n| format!("00000000-0000-4000-8046-a0000000{n:04}"))

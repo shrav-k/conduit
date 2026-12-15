@@ -92,6 +92,7 @@ package(conduitd) & (
     test(=uncreatable_evidence_precedes_registration) |
     test(=store_validation_precedes_stale_evidence) |
     test(=run_refuses_before_opening) |
+    test(=store_grant_through_cli) |
     test(=run_serves_with_its_identity_pinned) |
     test(=the_other_kind_of_store_is_refused_unchanged) |
     test(=two_stores_in_one_directory_are_refused) |

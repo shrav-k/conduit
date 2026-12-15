@@ -302,3 +302,12 @@
     How much work the consumer's enforcer allows the evaluation of one `when:` condition under
     PROTO-006, such as a number of evaluation steps or a cost that the CEL evaluator counts,
     and how it is set. The budget is finite, and a condition that spends it refuses its request.
+
+- id: DL25
+  subject: What the store's size counts and when it warns
+  document: >-
+    The controller documents what `stateBytes` counts and the size at which it warns under
+    FST-008. This controller counts the committed State document, without the members of package
+    archives kept by digest, plus the compact JSON of output retention times. It excludes
+    wrappers, markers, database layout, free pages, sidecars and other files beside the store.
+    It warns from 1 GiB (1,073,741,824 bytes).

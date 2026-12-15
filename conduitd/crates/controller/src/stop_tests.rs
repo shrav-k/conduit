@@ -3,6 +3,7 @@ use crate::login_resource_tests::{complete, invoke, subject};
 
 fn evidence(n: u32) -> Evidence {
     Evidence {
+        state_bytes: None,
         time: "2026-11-24T12:00:00Z".into(),
         ids: (0..256).map(|i| format!("stop-{n}-{i}")).collect(),
         revisions: (0..64).map(|i| format!("stop-revision-{n}-{i}")).collect(),

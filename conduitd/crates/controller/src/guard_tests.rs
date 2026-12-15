@@ -41,6 +41,7 @@ fn variant(prefix: &str) -> packages::Project {
 
 fn evidence(serial: u32) -> Evidence {
     Evidence {
+        state_bytes: None,
         time: "2026-11-21T13:00:00Z".into(),
         ids: (1..100)
             .map(|n| format!("00000000-0000-4000-a317-{serial:06}{n:06}"))

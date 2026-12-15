@@ -138,6 +138,9 @@
               ]
             },
             {
+              "id": "f13a0000-0000-4000-8000-000000000001"
+            },
+            {
               "kind": "Agent",
               "name": "worker",
               "id": "00000000-0000-4000-8000-000000000100",
@@ -325,7 +328,7 @@
           }
         ],
         "absent": [
-          "/state/objects/9/arguments"
+          "/state/objects/10/arguments"
         ]
       }
     }

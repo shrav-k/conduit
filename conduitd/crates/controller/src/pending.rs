@@ -940,6 +940,7 @@ mod tests {
             ..State::default()
         };
         let evidence = crate::Evidence {
+            state_bytes: None,
             time: time.into(),
             ids: (1..=9).map(|n| format!("n{n}")).collect(),
             revisions: vec![],

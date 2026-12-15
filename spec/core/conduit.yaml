@@ -2,11 +2,11 @@
 # fetched (NAM-021), so it has no archive and no digest. Its documents are the files of this
 # directory and the Schema contracts under spec/schemas/. Its one implementation, `controller`,
 # is the controller itself: it states none of `command` and `package` and no `supports`
-# (MAN-012). It implements the management verbs (OPS-019, CON-024), each with no selection in
-# any template or type and no default in its contract (TPL-004, CTR-002), and neither the
-# hooks, nor an operation of a provider capability, nor `get-secret.v1` (MAN-012, SEC-020): the
-# controller's own runner, machine provider and fetching serve where no provider does, without being
-# selected as an implementation (MCH-020).
+# (MAN-012). It implements `store-size.v1` and the management verbs (OPS-019, CON-024), with no
+# selection in any template or type and no default in its contract (TPL-004, CTR-002). It serves
+# none of the hooks, operations of provider capabilities or `get-secret.v1` through this
+# implementation (MAN-012, SEC-020). The controller's own runner, machine provider and
+# fetching serve where no provider does, without being selected as an implementation (MCH-020).
 #
 # The version is the version of the package, not of any contract: each contract carries its
 # own compatibility version in its name (NAM-015). A template or an object that uses the
@@ -45,6 +45,7 @@ exports:
   - value
   - management
   - access
+  - store
   - root
   - root-management
   - root-access
@@ -55,9 +56,11 @@ exports:
   - value.v1
   - management.v1
   - access.v1
+  - store.v1
   # Capabilities (capabilities.yaml).
   - object-management.v1
   - access-control.v1
+  - store-status.v1
   - pool-management.v1
   - machine-placement.v1
   - runtime-provider.v1
@@ -88,6 +91,7 @@ exports:
   - list-machines.v1
   - fetch-package.v1
   - get-secret.v1
+  - store-size.v1
   # Requirements (requirements.yaml).
   - bound.v1
   # Reference schemas (references.yaml).
@@ -218,3 +222,4 @@ implementations:
       - github.com/shrav-k/conduit/core#retire-with-agents.v1
       - github.com/shrav-k/conduit/core#answer.v1
       - github.com/shrav-k/conduit/core#sign-in.v1
+      - github.com/shrav-k/conduit/core#store-size.v1

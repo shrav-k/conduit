@@ -51,7 +51,10 @@
             "00000000-0000-4000-8000-000000000024",
             "00000000-0000-4000-8000-000000000025",
             "00000000-0000-4000-8000-000000000026",
-            "00000000-0000-4000-8000-000000000027"
+            "00000000-0000-4000-8000-000000000027",
+            "00000000-0000-4000-8000-000000000028",
+            "00000000-0000-4000-8000-000000000029",
+            "00000000-0000-4000-8000-000000000030"
           ],
           "revisions": [
             "r1",
@@ -62,7 +65,8 @@
             "r6",
             "r7",
             "r8",
-            "r9"
+            "r9",
+            "r10"
           ],
           "suffixes": [
             "abc01",
@@ -270,6 +274,18 @@
               "provenance": {
                 "cause": "default"
               }
+            },
+            {
+              "id": "00000000-0000-4000-8000-000000000028",
+              "revision": "r10",
+              "kind": "Resource",
+              "name": "store",
+              "from": "@core#store",
+              "state": "ready",
+              "config": {},
+              "first_start": true,
+              "type": "@core#store.v1",
+              "owner": "00000000-0000-4000-8000-000000000001"
             }
           ],
           "records": [
@@ -524,6 +540,36 @@
                 "previous": "registered",
                 "state": "ready"
               }
+            },
+            {
+              "specversion": "1.0",
+              "id": "00000000-0000-4000-8000-000000000029",
+              "source": "urn:conduit:first-build",
+              "type": "object-change",
+              "time": "2026-11-09T12:00:00Z",
+              "data": {
+                "target": "00000000-0000-4000-8000-000000000028",
+                "cause": "first-start",
+                "action": "registered",
+                "previous": null,
+                "state": "registered"
+              },
+              "epoch": 1
+            },
+            {
+              "specversion": "1.0",
+              "id": "00000000-0000-4000-8000-000000000030",
+              "source": "urn:conduit:first-build",
+              "type": "object-change",
+              "time": "2026-11-09T12:00:00Z",
+              "data": {
+                "target": "00000000-0000-4000-8000-000000000028",
+                "cause": "first-start",
+                "action": "lifecycle-changed",
+                "previous": "registered",
+                "state": "ready"
+              },
+              "epoch": 1
             }
           ],
           "allocated_ids": [
@@ -553,7 +599,10 @@
             "00000000-0000-4000-8000-000000000024",
             "00000000-0000-4000-8000-000000000025",
             "00000000-0000-4000-8000-000000000026",
-            "00000000-0000-4000-8000-000000000027"
+            "00000000-0000-4000-8000-000000000027",
+            "00000000-0000-4000-8000-000000000028",
+            "00000000-0000-4000-8000-000000000029",
+            "00000000-0000-4000-8000-000000000030"
           ]
         },
         "records": [
@@ -808,6 +857,36 @@
               "previous": "registered",
               "state": "ready"
             }
+          },
+          {
+            "specversion": "1.0",
+            "id": "00000000-0000-4000-8000-000000000029",
+            "source": "urn:conduit:first-build",
+            "type": "object-change",
+            "time": "2026-11-09T12:00:00Z",
+            "data": {
+              "target": "00000000-0000-4000-8000-000000000028",
+              "cause": "first-start",
+              "action": "registered",
+              "previous": null,
+              "state": "registered"
+            },
+            "epoch": 1
+          },
+          {
+            "specversion": "1.0",
+            "id": "00000000-0000-4000-8000-000000000030",
+            "source": "urn:conduit:first-build",
+            "type": "object-change",
+            "time": "2026-11-09T12:00:00Z",
+            "data": {
+              "target": "00000000-0000-4000-8000-000000000028",
+              "cause": "first-start",
+              "action": "lifecycle-changed",
+              "previous": "registered",
+              "state": "ready"
+            },
+            "epoch": 1
           }
         ],
         "external_intents": [],
@@ -1292,6 +1371,13 @@
                 "id": "00000000-0000-4000-8000-000000000025",
                 "template": false,
                 "state": "ready"
+              },
+              {
+                "kind": "Resource",
+                "name": "store",
+                "id": "00000000-0000-4000-8000-000000000028",
+                "template": false,
+                "state": "ready"
               }
             ],
             "packages": [],
@@ -1367,6 +1453,13 @@
                 "kind": "Resource",
                 "name": "access",
                 "id": "00000000-0000-4000-8000-000000000004",
+                "state": "ready",
+                "template": false
+              },
+              {
+                "kind": "Resource",
+                "name": "store",
+                "id": "00000000-0000-4000-8000-000000000028",
                 "state": "ready",
                 "template": false
               }

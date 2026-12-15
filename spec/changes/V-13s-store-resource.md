@@ -1,0 +1,1 @@
+- Added: First start makes the protected Resource `store` in the Pool `core`. Pool inspection and a separately granted `store-size.v1` read report committed state size and a warning that never blocks work (D-36, D-53).

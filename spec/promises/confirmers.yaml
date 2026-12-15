@@ -31,12 +31,13 @@
     Explicit initialization begins on a new store at the controller Machine.
   then: >-
     At the console verify and compare the first root client and hardware-held root key. In one
-    ceremony have that key sign the installation, epoch, enrollment, first admission, initial
-    code issuance and exact founding set of FST-001 and FST-002 including every grant and
-    operation. Recheck and commit together once before serving. Before commit an interruption
-    permits only resuming that initialization, with no service. Print codes privately once for
-    offline keeping. Warn while root has just one valid key. All later creation requires an
-    ordinary proposal.
+    ceremony have that key sign `founding` under `console-v1` (IFC-069) for this installation
+    and epoch. The terms cover the key's enrollment, the first root client admission,
+    initial code issuance by generation ID and the exact founding set of FST-001 and FST-002,
+    including every grant and operation. Recheck and commit together once before serving.
+    Before commit an interruption permits only resuming that initialization, with no service.
+    Print codes privately once for offline keeping. Warn while root has just one valid key.
+    All later creation requires an ordinary proposal.
   observable: >-
     A missing member or changed grant invalidates the signature. A daemon start, retry, missing
     file or restored store never bootstraps, admits another client or reprints codes.
@@ -155,16 +156,23 @@
   then: >-
     At the controller console spend one unused code atomically on one restricted transaction.
     Give a proved and compared new hardware-held root key provisional authority only to sign
-    completion with mandatory fresh codes and, by separate signature, one optional compared
-    client admission. The code authorizes nothing else. Recheck transaction, key, terms and
-    signatures at commit. Enroll the key, replace codes, freeze old root clients (CLT-004),
-    revoke old root keys for loss (CNF-005) and invalidate unfinished approvals atomically with
-    immediate notice. Limit attempts, lock on exhaustion and clear only at this console. After
-    interruption resume only this transaction or abandon it with the code spent.
+    completion and one optional compared client admission. The code authorizes nothing else.
+    Both signatures use `console-v1` (IFC-069) and identify the transaction that spent the code.
+    For completion require that key's `recovery` signature. The terms identify that transaction,
+    the new key to enroll, the fresh code generation ID, all old root clients to freeze and
+    all old root keys to revoke for loss. Admission requires the same key's separate
+    `recovery-admission` signature over the exact admission.
+
+    Recheck transaction, key, terms and signatures at commit. Enroll the key, replace codes,
+    freeze old root clients (CLT-004), revoke old root keys for loss (CNF-005) and invalidate
+    unfinished approvals atomically with immediate notice. Limit attempts, lock on exhaustion
+    and clear only at this console. After interruption resume only this transaction or abandon
+    it with the code spent.
   observable: >-
-    Completion needs no client. Refuse unrelated use, concurrent or repeated redemption, failed
-    proof and remote recovery under CNF-001. Outside recovery use another root key after loss.
-    Recovery restores neither a store nor its signing material.
+    Completion needs no client and its signature alone admits none. Refuse unrelated use,
+    concurrent or repeated redemption, failed proof and remote recovery under CNF-001. Outside
+    recovery use another root key after loss. Recovery restores neither a store nor its signing
+    material.
 
 - id: CNF-009
   layer: convention

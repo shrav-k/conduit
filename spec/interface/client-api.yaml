@@ -254,7 +254,10 @@
     A client requests a private exchange.
   then: >-
     Use POST under `/client/` with JSON bodies. Only `join` accepts scoped first contact
-    (CLT-010), returning a pending reference. Use `challenge` and `answer` under IFC-070,
+    (CLT-010). A client's first contact spans two exchanges. Redemption returns a fresh
+    nonce and the reserved client ID. Proof of possession on that nonce returns the pending
+    reference. A confirmer join returns a pending reference without reserving a client ID.
+    Use `challenge` and `answer` under IFC-070,
     `evidence` with action or enrollment ID for protected items (PND-017, CLT-012), root-only
     `secret-read` and `secret-write` by secret reference for private delivery or replacement
     (SEC-007, SEC-026), `export` with requested scope for records (DL8), `task` with ID and
@@ -272,16 +275,25 @@
   when: >-
     A participant signs or verifies bytes.
   then: >-
-    Use UTF-8 RFC 8785 JSON of `[purpose,payload]`. Use distinct purposes `request-v1`,
-    `enroll-v1`, `act-v1` and `answer-v1`. Represent digests as lowercase SHA-256 hex and
-    signatures as unpadded base64url. Reject duplicates and lossy or ambiguous encoding as
-    invalid. Hash the resolved CNF-013 terms under `act-v1`. Sign the complete answer under
+    Use UTF-8 RFC 8785 JSON of `[purpose,payload]`. The only purposes are `request-v1`,
+    `enroll-v1`, `act-v1`, `answer-v1` and `console-v1`. Encode digests as lowercase SHA-256
+    hex and signatures as unpadded base64url. Reject duplicates and lossy or ambiguous encoding
+    as invalid. Hash the resolved CNF-013 terms under `act-v1`. Sign the complete answer under
     `answer-v1` with `challengeId`, `actHash`, `requester`, `expires`, `nonce`, `promptRef`,
     `decision`, `client` and `keyId`. Include `pick` only for cross-device approval. Never sign
     the signature field.
+
+    Use `console-v1` only for CNF-002 and CNF-008. Its payload contains exactly `controller`
+    (installation ID), `epoch`, `transaction` (`founding`, `recovery` or `recovery-admission`),
+    `transactionId`, the signing key's `keyId` and `publicKey`, `termsHash`, a fresh `nonce`
+    and `expires`. Encode the key and signature under IFC-071. Show the complete resolved
+    terms at the console before signing. Set `termsHash` to the digest of the UTF-8 RFC 8785
+    JSON of those terms alone. Recompute it when verifying. Accept the signature only for
+    that console transaction before expiry.
   observable: >-
     The same JSON object in another member order gives the same digest. Changing purpose or any
-    resolved value changes the signed bytes.
+    resolved value changes the signed bytes. Never accept a console signature over the socket
+    or as proof of a request, enrollment, act or answer.
 
 - id: IFC-070
   layer: interface

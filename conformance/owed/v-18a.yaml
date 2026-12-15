@@ -13,7 +13,7 @@
     {
       "id": "CLT-001",
       "kind": "ahead-of-build",
-      "reason": "Its cases were retired by V-03a: access-client-admitted, access-client-removed. The empty client list in machines-placed-objects step 3 cannot show signed admission, guarded issuance, conflict, stale ID rejection or first root attachment. Exercise these through the admitted client API. Exercise root-only admit-client.v1 with interface, name, nonempty deviceKind and publicKey and the completed join ID. Reject the old interface and name alone as invalid, and test each missing or empty field. Verify possession, reject a substituted key and return only client, never file."
+      "reason": "Its cases were retired by V-03a: access-client-admitted, access-client-removed. The empty client list in machines-placed-objects step 3 cannot show signed admission, guarded issuance, conflict, stale ID rejection or first root attachment. Exercise these through the admitted client API. Exercise root-only admit-client.v1 with interface, name, nonempty deviceKind and publicKey and the completed join ID. Reject the old interface and name alone as invalid, and test each missing or empty field. Verify possession, reject a substituted key and return only client, never file. Check that root signs the reserved client ID and the receipt returns it unchanged. Refuse a swapped reservation."
     },
     {
       "id": "CLT-002",
@@ -48,7 +48,7 @@
     {
       "id": "CLT-010",
       "kind": "unbuilt",
-      "reason": "Race the invitation itself for setup and recovery. Refuse second, expired, wrong-purpose, wrong-installation and substituted redemptions. Require the separate console code. V-13d checks guest evidence and Network checks Machine joins."
+      "reason": "Race the invitation itself for setup and recovery. Refuse second, expired, wrong-purpose, wrong-installation and substituted redemptions. Require the separate console code. V-13d checks guest evidence and Network checks Machine joins. Create the request key only after redemption. Bind the proof to the reserved ID through its nonce. Never reuse an ID after expiry or refusal."
     },
     {
       "id": "CLT-012",
@@ -63,7 +63,7 @@
     {
       "id": "CNF-002",
       "kind": "unbuilt",
-      "reason": "Interrupt first initialization before and after commit and delivery. Verify the first key, client, warning and codes once, then V-18p checks the exact founding set. Reject a missing founding member or guest operation, a changed epoch and a second bootstrap. Record the console signer without a prior client."
+      "reason": "Interrupt first initialization before and after commit and delivery. Verify the first key, client, warning and codes once, then V-18p checks the exact founding set. Reject a missing founding member or guest operation, a changed epoch and a second bootstrap. Record the console signer without a prior client. Check the displayed founding terms and console-v1 signature. Change the first admission or initial code generation and require fresh approval."
     },
     {
       "id": "CNF-003",
@@ -88,7 +88,7 @@
     {
       "id": "CNF-008",
       "kind": "unbuilt",
-      "reason": "With all clients frozen, complete the restricted console transaction without a client, then with a separately signed compared client. Reject unrelated proof use. Race code spends, interrupt commit and check mandatory replacement, stale proofs and redacted notices. At the same commit require frozen old root clients, old root keys revoked for loss and a usable new root key. Reject an old signature even after signed client thaw."
+      "reason": "With all clients frozen, complete the restricted console transaction without a client, then with a separately signed compared client. Reject unrelated proof use. Race code spends, interrupt commit and check mandatory replacement, stale proofs and redacted notices. At the same commit require frozen old root clients, old root keys revoked for loss and a usable new root key. Reject an old signature even after signed client thaw. Check the displayed recovery terms against the code spend, new key, new generation, freezes and revocations. A recovery signature cannot replace recovery-admission or authorize a different client."
     },
     {
       "id": "CNF-010",
@@ -208,12 +208,12 @@
     {
       "id": "IFC-068",
       "kind": "unbuilt",
-      "reason": "Exercise client-only routes and refusals through ordinary tools and guessed IDs. V-17d checks sign-in evidence and V-18f checks stream cuts. Compare private inbox and history with guessed IDs, filtered catch-up and revoked reads through V-18f."
+      "reason": "Exercise client-only routes and refusals through ordinary tools and guessed IDs. V-17d checks sign-in evidence and V-18f checks stream cuts. Compare private inbox and history with guessed IDs, filtered catch-up and revoked reads through V-18f. Check both client join replies. Redemption returns the nonce and reserved ID. Only the proof returns a pending reference. A confirmer join reserves no client ID."
     },
     {
       "id": "IFC-069",
       "kind": "unbuilt",
-      "reason": "Check canonical encodings with known digests and substitution across purposes. V-18k checks device signatures and V-18e checks the envelope."
+      "reason": "Check canonical encodings with known digests and substitution across purposes. V-18k checks device signatures and V-18e checks the envelope. Check console-v1 for founding, recovery and recovery-admission. Vary each field and the resolved terms. Reject a different transaction, an expired signature and any console signature over the socket."
     },
     {
       "id": "IFC-070",

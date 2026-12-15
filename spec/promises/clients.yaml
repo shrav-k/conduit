@@ -10,7 +10,8 @@
   then: >-
     Verify the join's proof of possession of this client's own request key against
     `interface`, `deviceKind` and `publicKey` (IFC-071).
-    After root signs the exact admission, bind that public key to a fresh ID and the
+    The reserved client ID is fresh because it has never been bound. Require root to sign
+    the exact admission, including that ID. Bind the public key to the reserved ID and the
     resolved Interface ID. A template or retired subject reports invalid. An admitted name there
     reports conflict. Create state privately for the intended client alone, following no link
     and overwriting nothing. Failed creation or handoff leaves no usable admission and ends
@@ -18,8 +19,9 @@
     `name` (`name.v1`) and the resolved `interface` (`object.v1`). Inspection lists
     `status.clients` under CLT-005, empty where none.
   observable: >-
-    Only explicit initialization attaches the first root client (CNF-002). A repeat never issues
-    again. A removed name gets a different ID. A client is neither template nor object.
+    The receipt's `id` matches the reservation. Only explicit initialization attaches the first
+    root client (CNF-002). A repeat never issues again. A removed name gets a different ID.
+    A client is neither template nor object.
 
 - id: CLT-002
   layer: convention

@@ -748,16 +748,32 @@ impl Catalog {
                                 "/from"
                             } else if kind == "Type" && document["spec"]["type"] == reference {
                                 "/spec/type"
-                            } else if kind == "Capability"
-                                && document["spec"]["capability"] == reference
-                            {
-                                "/spec/capability"
+                            } else if document["kind"] == "Conduit" && kind == "Operation" {
+                                "/spec/operations"
                             } else {
                                 ""
                             };
                             document_locations(&mut diagnostics[before..], document, pointer);
                         }
                     }
+                }
+            }
+        }
+        if !diagnostics.is_empty() {
+            return Ok(rejected(diagnostics));
+        }
+        // Check every schema before a default, binding or grant can use a
+        // sibling document's schema, regardless of the order of submission.
+        for (scope, project) in &projects {
+            if scope == "core" {
+                continue;
+            }
+            for document in &project.documents {
+                if let Some(mut fault) = env.cycle_fault(scope, document, core) {
+                    if scope == location_scope {
+                        document_locations(std::slice::from_mut(&mut fault), document, "");
+                    }
+                    diagnostics.push(fault);
                 }
             }
         }
@@ -899,7 +915,30 @@ impl Catalog {
                         }
                     }
                 }
-                diagnostics.extend(env.check_document(scope, d, core)?);
+                if scope != "project"
+                    && (d["kind"] == "Conduit" || d["spec"].get("conduits").is_some())
+                    && d.get("from").is_none()
+                    && let Some((rule, text, pointer)) = crate::registration::package_grant_fault(
+                        &env,
+                        &indexes,
+                        scope,
+                        d["kind"].as_str().unwrap_or(""),
+                        &d["spec"],
+                        core,
+                    )
+                {
+                    let name = d["metadata"]["name"].as_str().unwrap_or("");
+                    let mut diagnostic = diag(
+                        rule,
+                        format!(
+                            "{scope}: {} {name}: {text}",
+                            d["kind"].as_str().unwrap_or("")
+                        ),
+                    );
+                    object_location(&mut diagnostic, name, &pointer);
+                    diagnostics.push(diagnostic);
+                }
+                diagnostics.extend(env.check_after_cycles(scope, d, core)?);
                 if scope == location_scope {
                     document_locations(&mut diagnostics[before..], d, "");
                 }
@@ -1274,6 +1313,38 @@ fn check_type_machines(
                             .then_some(((s, n), item))
                     })
                     .collect();
+                // A host list is transport evidence, never a scalar process input.
+                for ((s, n), item) in &programs {
+                    for (protocol, key) in [
+                        ("filesystem", "path"),
+                        ("git", "repository"),
+                        ("http", "hostnames"),
+                    ] {
+                        let pointer = format!("/{key}");
+                        let supplied = if protocol == "http" {
+                            item["protocols"]["http"]["hostnames"] == pointer
+                        } else {
+                            ["environment", "packageArguments"]
+                                .iter()
+                                .any(|map| items(item, map).any(|(_, v)| v == &pointer))
+                        };
+                        if spec["protocols"].get(protocol).is_some() && !supplied {
+                            let binding = if protocol == "http" {
+                                "protocols.http.hostnames"
+                            } else {
+                                "environment or packageArguments"
+                            };
+                            refuse(
+                                "CTR-018",
+                                "protocols",
+                                format!(
+                                    "{}#{n} does not bind {pointer} for {protocol}. Bind {pointer} in {binding}",
+                                    display_address(&env.scopes[s].address)
+                                ),
+                            );
+                        }
+                    }
+                }
                 if programs.is_empty() {
                     continue;
                 }
@@ -1552,22 +1623,26 @@ fn add(v: &Value, kind: &str, out: &mut Vec<(String, String)>) {
     }
 }
 fn selections_spec(spec: &Value, out: &mut Vec<(String, String)>) {
-    for (key, kind) in [
-        ("type", "Type"),
-        ("capability", "Capability"),
-        ("requirement", "Requirement"),
-    ] {
+    for (key, kind) in [("type", "Type"), ("requirement", "Requirement")] {
         add(&spec[key], kind, out);
     }
     for (key, kind) in [
         ("offers", "Capability"),
         ("requires", "Operation"),
-        ("operations", "Operation"),
         ("implements", "Operation"),
         ("supports", "Requirement"),
     ] {
         for r in strings(spec, key) {
             out.push((r.into(), kind.into()));
+        }
+    }
+    if !matches!(
+        spec["protocol"].as_str(),
+        Some("git" | "http" | "filesystem")
+    ) && let Ok(entries) = crate::grants::entries(spec)
+    {
+        for op in entries {
+            out.push((op.name.to_owned(), "Operation".into()));
         }
     }
     for r in strings(spec, "controls") {

@@ -154,7 +154,7 @@ fn registration_requires_both_open_conduits_listing_the_operation() {
     let operation = format!("{}#register.v1", context.core_package);
     let grant = json!({"id":"00000000-0000-4000-8000-000000000050", "kind":"Conduit",
         "state":"ready", "open":true, "consumer":root, "target":state.objects[0]["id"],
-        "capability":format!("{}#pool-management.v1", context.core_package),
+        "protocol":"mcp",
         "operations":[operation]});
     state.objects.retain(|o| o["local_name"] != "core");
     let grant_index = state.objects.len();

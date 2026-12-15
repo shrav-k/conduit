@@ -24,7 +24,7 @@ Computed on 2026-12-13 from the retained bytes:
 | [filesystem.tar.gz](archives/filesystem.tar.gz) | `8abf71638fc0e0022f9eaa4c481cad98c6b785d239353647a7531684c065399c` |
 | [history.tar.gz](archives/history.tar.gz) | `8b334480d4fde48a3defd9f2f84b5897ff1b8b09535cfc9fa47b6b1bfd525e06` |
 | [agents.tar.gz](archives/agents.tar.gz) | `61fba9e383f37b83db55a7f67724b505faf28ce15cdf9228a4551dfbde531d78` |
-| [agents-0.2.1.tar.gz](archives/agents-0.2.1.tar.gz) | `150589759783ab70738ce38bc32dfaab0ed2b4d9d19a3c4996e83574355b1857`, computed on 2026-12-13. K3's v2 replay fixture selects a scripted Agent implementation whose executable the test supplies. It is hand-built from the two files of [packages/agents-0.2.1/](packages/agents-0.2.1/), byte for byte, with the archive form below; no generator or check ties them. |
+| [agents-0.2.1.tar.gz](archives/agents-0.2.1.tar.gz) | `89c651dbffdd490f7031173bd92c61257eaf850c91386d0caed45485e04b8e1f`, computed on 2026-12-13. K3's v2 replay fixture selects a scripted Agent implementation whose executable the test supplies. It is hand-built from the two files of [packages/agents-0.2.1/](packages/agents-0.2.1/), byte for byte, with the archive form below; no generator or check ties them. |
 
 The older Conduit archives in the table hold `conduit.yaml` and `contracts.yaml` at the archive
 root. The agents 0.2.1 archive holds `conduit.json` and `contracts.json` there. The archives

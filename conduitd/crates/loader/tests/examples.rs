@@ -201,7 +201,7 @@ fn every_invalid_example_is_rejected_by_the_step_its_name_gives() {
                 "bare-target.yaml" => &["/agents/worker/consumes/files/to"],
                 "mixed-consumes.yaml" => &[
                     "/agents/worker/consumes/files/from",
-                    "/agents/worker/consumes/files/capability",
+                    "/agents/worker/consumes/files/protocol",
                     "/agents/worker/consumes/files/operations",
                 ],
                 "pool-operator.yaml" => &["/pools/team/operator"],

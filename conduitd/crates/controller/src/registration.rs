@@ -1,6 +1,6 @@
 //! Atomic registration. All allocation and machine evidence is supplied by the boundary.
 use crate::packages::{self, Catalog, Project, Snapshot};
-use crate::schemas::Environment;
+use crate::schemas::{Domain, Environment, Hole, Holes, Presence};
 use crate::{
     Allocation, Context, Evidence, Request, Result, State, Transition, authorized_path, decision,
     end_request, permits,
@@ -15,6 +15,8 @@ mod installation_values;
 use installation_values::{ValueOrigins, ValueTrace};
 pub(crate) use installation_values::{placement_references, restricted_submission};
 
+#[path = "registration_grants.rs"]
+mod grant;
 #[path = "registration_machines.rs"]
 mod machines;
 pub(crate) use machines::check_documents as check_machine_documents;
@@ -48,6 +50,11 @@ enum FaultPointer {
 }
 
 impl Fault {
+    fn at_spec(mut self, pointer: &str) -> Self {
+        self.pointer = Some(FaultPointer::Configuration(pointer.to_owned()));
+        self
+    }
+
     fn at_argument(mut self, argument: &str) -> Self {
         self.pointer = Some(FaultPointer::Object(format!(
             "/{}",
@@ -497,6 +504,23 @@ fn check_destinations(spec: &Value, kind: &str) -> Checked<()> {
             {
                 return Err(fault("TPL-111", format!("{input}: absent parent of {p}")));
             }
+            if let Some(array) = spec.pointer(parent).and_then(Value::as_array)
+                && spec.pointer(&p).is_none()
+            {
+                let repair = if array.is_empty() {
+                    "Add the element to the empty literal list first".to_owned()
+                } else {
+                    format!(
+                        "Add the element to the literal list or use a canonical index below {}",
+                        array.len()
+                    )
+                };
+                return Err(fault(
+                    "TPL-111",
+                    format!("{input}: destination {p} must replace an existing element. {repair}"),
+                )
+                .at_spec(""));
+            }
             for (other, previous) in &seen {
                 if previous.starts_with(&t) || t.starts_with(previous) {
                     return Err(fault(
@@ -658,7 +682,49 @@ struct ObjectSource {
     value_machine_written: Option<installation_values::WrittenMachine>,
 }
 
+impl ObjectSource {
+    fn argument_pointer(&self, object: &Value, pointer: &str) -> Option<String> {
+        for (input, spec) in items(object, "_inputs") {
+            if self.authored_arguments.contains(&input)
+                && let Some(suffix) = list(&spec, "to")
+                    .iter()
+                    .find_map(|destination| installation_values::below(pointer, destination))
+            {
+                return Some(format!(
+                    "/arguments/{}{suffix}",
+                    crate::schemas::token(&input)
+                ));
+            }
+        }
+        None
+    }
+}
+
 impl Builder<'_> {
+    // A snapshot's nested declaration has no project document of its own.
+    // Follow each forwarded argument back to the instance that wrote it.
+    fn argument_origin<'a>(
+        &'a self,
+        mut object: &'a Value,
+        mut source: &'a ObjectSource,
+        pointer: &str,
+    ) -> Option<(&'a DocumentPlace, String)> {
+        let mut arg = source.argument_pointer(object, pointer)?;
+        while let Some(id) = object["nested"]["parent"].as_str() {
+            let parent = self.sources.get(id)?;
+            if parent.template.is_some() {
+                break;
+            }
+            let nested = &object["nested"];
+            let slot = nested["slot"].as_str()?;
+            let name = crate::schemas::token(nested["name"].as_str()?);
+            object = self.objects.iter().find(|o| o["id"] == id)?;
+            source = parent;
+            arg = source.argument_pointer(object, &format!("/{slot}/{name}{arg}"))?;
+        }
+        Some((source.declaration.as_ref()?, arg))
+    }
+
     fn nested_value_place(&self, parent: &str, slot: &str, name: &str) -> Option<DocumentPlace> {
         Some(DocumentPlace {
             name: self.sources.get(parent)?.template_name.clone(),
@@ -762,21 +828,10 @@ impl Builder<'_> {
         };
         match fault.pointer {
             Some(FaultPointer::Configuration(pointer)) => {
-                if let Some(declaration) = &source.declaration {
-                    for (input, spec) in items(object, "_inputs") {
-                        if source.authored_arguments.contains(&input)
-                            && let Some(suffix) = list(&spec, "to").iter().find_map(|destination| {
-                                pointer
-                                    .strip_prefix(destination.as_str())
-                                    .filter(|p| p.is_empty() || p.starts_with('/'))
-                            })
-                        {
-                            return declaration.locate(
-                                diagnostic,
-                                &format!("/arguments/{}{suffix}", crate::schemas::token(&input)),
-                            );
-                        }
-                    }
+                if let Some((declaration, argument)) =
+                    self.argument_origin(object, source, &pointer)
+                {
+                    return declaration.locate(diagnostic, &argument);
                 }
                 if let Some(template) = &source.template {
                     return DocumentPlace {
@@ -1079,6 +1134,11 @@ impl Builder<'_> {
                         self.replacement_declaration.as_ref(),
                     )
                 } else {
+                    let label = if f.rule == "TPL-104" {
+                        parent.map_or(label, |(_, _, name)| name)
+                    } else {
+                        label
+                    };
                     expanded_fault(f.rule, label, &f.text, "")
                 };
                 self.diagnostics.push(reported);
@@ -1671,6 +1731,415 @@ impl References<'_> {
     }
 }
 
+// With a pending input at the root there is no known part to correct.
+// Keep the validator's withholding decision even when offering a repair.
+fn input_failure(failure: &crate::schemas::SchemaFailure, pending: &Holes) -> String {
+    let message = failure.to_string();
+    if failure.instance_pointer.is_empty()
+        && message != conduit_loader::secret::WITHHELD_VALUE
+        && let Some(hole) = pending.at("")
+    {
+        format!(
+            "No value of {} satisfies the child input schema. Change the schema or remove the declaration",
+            hole.input
+        )
+    } else {
+        message
+    }
+}
+
+// SCH-009 fills properties of present objects even when another property
+// comes from a later input. Keep pointers relative to the supplying document.
+fn known_value(
+    h: &Held,
+    core: &str,
+    input: &Value,
+    value: &Value,
+    source: &str,
+    pending: &Holes,
+) -> Checked<Value> {
+    let invalid = |why| fault("TPL-105", why).at_spec(source);
+    let schema = &input["schema"];
+    let filled = h.fill(schema, value, core).map_err(invalid)?;
+    if let Some(failure) = h
+        .environment
+        .decided_failure(&h.scope, schema, "", &filled, core, pending)
+        .map_err(invalid)?
+    {
+        return Err(fault(
+            "TPL-105",
+            format!("input at {source}: {}", input_failure(&failure, pending)),
+        )
+        .at_spec(&format!("{source}{}", failure.instance_pointer)));
+    }
+    Ok(filled)
+}
+
+fn standard_argument(name: &str) -> bool {
+    ["owner", "machine", "runtime", "consumer", "target", "as"].contains(&name)
+}
+
+// A declaration is the child's complete supplier. Only the enclosing
+// template can still add arguments, and all its definite keys are visible.
+fn check_argument_keys(spec: &Value, declaration: &Value, base: &str) -> Checked<()> {
+    for field in ["values", "arguments"] {
+        for (key, _) in items(declaration, field) {
+            let at = format!("{base}/{field}/{}", crate::schemas::token(&key));
+            let error = if field == "arguments" && standard_argument(&key) {
+                fault(
+                    "OBJ-013",
+                    format!(
+                        "standard argument {key} under arguments. Remove it and use the standard field"
+                    ),
+                )
+            } else if spec["inputs"].get(&key).is_none() {
+                fault(
+                    "TPL-103",
+                    format!(
+                        "undeclared input {key} under {field}. Remove it or declare the input on the Conduit"
+                    ),
+                )
+            } else if field == "values" && declaration["arguments"].get(&key).is_some() {
+                fault(
+                    "TPL-103",
+                    format!(
+                        "input {key} appears under both values and arguments. Remove one of the two entries"
+                    ),
+                )
+            } else {
+                continue;
+            };
+            return Err(error.at_spec(&at));
+        }
+    }
+    Ok(())
+}
+
+// Where the grammar requires an object, every successful assignment must
+// contain at least the keys that SCH-009 would add to an empty map. Their
+// values can still be overridden. Never assume a late map is closed.
+fn required_map_keys(
+    h: &Held,
+    core: &str,
+    input: &Value,
+    value: &mut Value,
+    late: &Holes,
+    source: &str,
+) -> Checked<()> {
+    if late.0.is_empty() {
+        return Ok(());
+    }
+    let mut maps = value.clone();
+    for p in late.0.keys() {
+        assign_root(&mut maps, p, json!({}))?;
+    }
+    let filled = h
+        .fill(&input["schema"], &maps, core)
+        .map_err(|e| fault("TPL-105", e).at_spec(source))?;
+    for p in late.0.keys() {
+        if let Some(keys) = filled
+            .pointer(p)
+            .and_then(Value::as_object)
+            .filter(|keys| !keys.is_empty())
+        {
+            let names = keys.keys().map(|k| (k.clone(), Value::Null)).collect();
+            assign_root(value, p, Value::Object(names))?;
+        }
+    }
+    Ok(())
+}
+fn assign_root(value: &mut Value, p: &str, v: Value) -> Checked<()> {
+    if p.is_empty() {
+        *value = v;
+        Ok(())
+    } else {
+        assign(value, p, v)
+    }
+}
+
+// An optional input can supply an absent argument even though it does
+// not obscure an existing literal. Keep its destinations apart from the
+// values that are already pending.
+#[derive(Default)]
+struct TemplateInputs {
+    pending: Holes,
+    declared: BTreeMap<String, String>,
+}
+
+fn known_inputs(
+    spec: &mut Value,
+    declaration: &Value,
+    h: &Held,
+    core: &str,
+    base: &str,
+    parent: &TemplateInputs,
+) -> Checked<(TemplateInputs, BTreeMap<String, String>)> {
+    let unknown = &parent.pending;
+    let mut pending = Holes::default();
+    let mut declared = BTreeMap::new();
+    let mut sources = BTreeMap::new();
+    let own = declaration.is_null();
+    if !own {
+        check_argument_keys(spec, declaration, base)?;
+    }
+    for (key, input) in items(spec, "inputs") {
+        let destinations = list(&input, "to");
+        let token = crate::schemas::token(&key);
+        let at = format!("{base}/arguments/{token}");
+        // An optional child input is a possible supplier only if the
+        // declaring template can still write that argument or the whole map.
+        let supplier = parent
+            .declared
+            .get(&at)
+            .or_else(|| parent.declared.get(&format!("{base}/arguments")));
+        if own || supplier.is_some() {
+            for p in &destinations {
+                declared.insert(p.clone(), key.clone());
+            }
+        }
+        let supplied = declaration["arguments"].get(&key);
+        let resource = declaration["values"].get(&key).is_some();
+        let required = input.get("default").is_none() && input["optional"] != true;
+        let mut late = unknown.inside(&at);
+        let (source, value) = if resource {
+            late.0.insert(
+                String::new(),
+                Hole {
+                    input: key.clone(),
+                    presence: Presence::Always,
+                    domain: Domain::Scalar,
+                },
+            );
+            (format!("{base}/values/{token}"), &Value::Null)
+        } else if let Some(hole) = unknown.at(&format!("{base}/arguments")) {
+            late.0.insert(String::new(), hole.clone());
+            (at, &Value::Null)
+        } else if let Some(v) = supplied {
+            (at, v)
+        } else if let Some(v) = input.get("default") {
+            (format!("/inputs/{token}/default"), v)
+        } else if required
+            && !own
+            && let Some(name) = supplier
+        {
+            // Every successful instance must supply this value. Treat it as
+            // present so checks on keys and schema defaults still run.
+            late.0.insert(
+                String::new(),
+                Hole {
+                    input: name.clone(),
+                    presence: Presence::Always,
+                    domain: Domain::Any,
+                },
+            );
+            (at, &Value::Null)
+        } else if !required {
+            continue;
+        } else if own {
+            for p in destinations {
+                assign(spec, &p, Value::Null)?;
+                pending.0.insert(
+                    p,
+                    Hole {
+                        input: key.clone(),
+                        presence: Presence::Always,
+                        domain: Domain::Any,
+                    },
+                );
+            }
+            continue;
+        } else {
+            return Err(fault(
+                "TPL-104",
+                format!("missing required input {key}. Supply it under arguments or values"),
+            )
+            .at_spec(base));
+        };
+        let maybe = !required && input.get("default").is_none() && supplied.is_none() && !resource;
+        let mut value = if maybe {
+            Value::Null
+        } else {
+            let location = if !resource && supplied.is_none() && late.at("").is_some() {
+                base
+            } else {
+                &source
+            };
+            known_value(h, core, &input, value, location, &late)?
+        };
+        if !resource && !maybe {
+            required_map_keys(h, core, &input, &mut value, &late, &source)?;
+        }
+        for destination in destinations {
+            if maybe && spec.pointer(&destination).is_none() {
+                let mut hole = late.at("").unwrap().clone();
+                hole.presence = Presence::Maybe;
+                pending.0.insert(destination, hole);
+                continue;
+            }
+            assign(spec, &destination, value.clone())?;
+            pending.write_under(&destination, &late);
+            sources.insert(destination, source.clone());
+        }
+    }
+    Ok((TemplateInputs { pending, declared }, sources))
+}
+
+fn remap(mut f: Fault, sources: &BTreeMap<String, String>) -> Fault {
+    if let Some(FaultPointer::Configuration(pointer)) = &mut f.pointer {
+        for (destination, source) in sources {
+            if let Some(suffix) = installation_values::below(pointer, destination) {
+                *pointer = format!("{source}{suffix}");
+                break;
+            }
+        }
+    }
+    f
+}
+
+// Registration can reject a duplicate before expansion. Preserve the
+// second location a made object would have reported, including a value
+// forwarded from its parent's inputs.
+fn duplicate_locations(template: &Value, project: &Project, pointer: &str) -> Vec<String> {
+    let Some((base, key)) = pointer.rsplit_once("/values/") else {
+        return vec![];
+    };
+    let at = format!("{base}/arguments/{key}");
+    let name = template["name"].as_str().unwrap();
+    let mut places = vec![];
+    for (input, definition) in items(&template["spec"], "inputs") {
+        if !list(&definition, "to").contains(&at) {
+            continue;
+        }
+        for doc in &project.documents {
+            let from = doc["from"]
+                .as_str()
+                .or_else(|| doc["from"]["name"].as_str());
+            if doc["kind"] == template["kind"]
+                && from.is_some_and(|s| s.strip_prefix('#').unwrap_or(s) == name)
+                && let Some(owner) = doc["metadata"]["name"].as_str()
+            {
+                for field in ["values", "arguments"] {
+                    if doc[field].get(&input).is_some() {
+                        places.push(format!(
+                            "/objects/{owner}/{field}/{}",
+                            crate::schemas::token(&input)
+                        ));
+                    }
+                }
+            }
+        }
+    }
+    if places.is_empty() && template["spec"].pointer(&at).is_some() {
+        places.push(format!("/objects/{name}/spec{at}"));
+    }
+    places
+}
+
+fn check_declarations(
+    spec: &Value,
+    h: &Held,
+    core: &str,
+    lookup: impl Fn(&Value) -> Option<(Value, Held)>,
+) -> Checked<Holes> {
+    if spec.get("requirements").is_none() && spec.get("conduits").is_none() {
+        return Ok(Holes::default());
+    }
+    let mut parent = spec.clone();
+    let (inputs, sources) = known_inputs(
+        &mut parent,
+        &Value::Null,
+        h,
+        core,
+        "",
+        &TemplateInputs::default(),
+    )?;
+    check_requirements(
+        &mut parent,
+        h,
+        core,
+        None,
+        false,
+        &ValueOrigins::new(),
+        &inputs,
+    )
+    .map_err(|f| remap(f, &sources))?;
+    for (name, declaration) in items(&parent, "conduits") {
+        // The ordinary reference pass owns unresolved names (OBJ-008).
+        let Some((mut child, ch)) = lookup(&declaration["from"]) else {
+            continue;
+        };
+        implicit(&mut child, "Conduit");
+        let base = format!("/conduits/{}", crate::schemas::token(&name));
+        let (child_inputs, supplied) =
+            known_inputs(&mut child, &declaration, &ch, core, &base, &inputs)
+                .map_err(|f| remap(f, &sources))?;
+        let map_fault = |mut f: Fault| {
+            if let Some(FaultPointer::Configuration(pointer)) = &f.pointer
+                && !supplied
+                    .keys()
+                    .any(|dest| installation_values::below(pointer, dest).is_some())
+            {
+                f = f.at_spec(&base);
+            }
+            remap(remap(f, &supplied), &sources)
+        };
+        if supplied.contains_key("/operations") {
+            child["_inputs"] = child["inputs"].clone();
+            grant::check(&ch, &child, core, false, &child_inputs.pending).map_err(map_fault)?;
+        }
+        check_requirements(
+            &mut child,
+            &ch,
+            core,
+            None,
+            false,
+            &ValueOrigins::new(),
+            &child_inputs,
+        )
+        .map_err(map_fault)?;
+    }
+    Ok(inputs.pending)
+}
+
+/// Installed templates need the same checks even when no object selects them.
+pub(crate) fn package_grant_fault(
+    env: &Environment,
+    indexes: &Indexes,
+    scope: &str,
+    kind: &str,
+    spec: &Value,
+    core: &str,
+) -> Option<(&'static str, String, String)> {
+    let h = Held {
+        environment: env.clone(),
+        indexes: indexes.clone(),
+        scope: scope.to_owned(),
+        contexts: Value::Null,
+        object_inputs: BTreeMap::new(),
+    };
+    // CON-033 and TPL-111 make an omitted requirement arguments map
+    // present and empty on either registration route.
+    let mut spec = spec.clone();
+    implicit(&mut spec, kind);
+    let error = check_destinations(&spec, kind)
+        .and_then(|_| {
+            if kind == "Conduit" {
+                implementations(&h, &spec, kind, core)?;
+            }
+            check_declarations(&spec, &h, core, |from| {
+                let reference = from.as_str().or_else(|| from["name"].as_str())?;
+                let (ch, child, _) = h.select(reference, "Template:Conduit", core).ok()?;
+                Some((child["spec"].clone(), ch))
+            })
+        })
+        .err()?;
+    let suffix = match error.pointer {
+        Some(FaultPointer::Configuration(p)) => p,
+        _ => String::new(),
+    };
+    Some((error.rule, error.text, format!("/spec{suffix}")))
+}
+
 fn implementations(h: &Held, spec: &Value, kind: &str, core: &str) -> Checked<Value> {
     if kind == "Conduit" {
         let bounds: Vec<_> = items(spec, "requirements")
@@ -1685,27 +2154,13 @@ fn implementations(h: &Held, spec: &Value, kind: &str, core: &str) -> Checked<Va
         if bounds.len() > 1 {
             return Err(fault(
                 "CON-028",
-                format!("bound applied more than once: {}", bounds.join(", ")),
+                format!(
+                    "bound applied more than once: {}. Combine the limits into one bound",
+                    bounds.join(", ")
+                ),
             ));
         }
-        let (ch, cap, _) = h.select(
-            spec["capability"].as_str().unwrap_or(""),
-            "Capability",
-            core,
-        )?;
-        let members = list(&cap["spec"], "operations")
-            .iter()
-            .map(|op| ch.select(op, "Operation", core).map(|(_, _, q)| q))
-            .collect::<Checked<BTreeSet<_>>>()?;
-        for op in list(spec, "operations") {
-            let (_, _, q) = h.select(&op, "Operation", core)?;
-            if !members.contains(&q) {
-                return Err(fault(
-                    "CON-017",
-                    format!("operation {q} outside capability"),
-                ));
-            }
-        }
+        grant::check(h, spec, core, true, &Holes::default())?;
         return Ok(json!({}));
     }
     let (th, ty, _) = h.select(spec["type"].as_str().unwrap_or(""), "Type", core)?;
@@ -1906,6 +2361,170 @@ pub(crate) fn guard_control_pair(
     }))
 }
 
+// Registration checks every known argument. Only an instance resolves
+// object references and keeps the filled, qualified requirement.
+fn check_requirements(
+    o: &mut Value,
+    h: &Held,
+    core: &str,
+    refs: Option<&References<'_>>,
+    trusted: bool,
+    destinations: &ValueOrigins,
+    inputs: &TemplateInputs,
+) -> Checked<()> {
+    let pending = &inputs.pending;
+    for (name, mut applied) in items(o, "requirements") {
+        let (rh, requirement, qualified) = h.select(
+            applied["requirement"].as_str().unwrap_or(""),
+            "Requirement",
+            core,
+        )?;
+        let mut arguments = json!({});
+        let base = format!("/requirements/{}/arguments", crate::schemas::token(&name));
+        let whole = pending.at(&base);
+        if let Some(hole) = whole {
+            if hole.domain == Domain::Scalar {
+                return Err(fault(
+                    "OBJ-009",
+                    "the receiving arguments require an object. Supply a map under arguments instead of a scalar value",
+                ).at_spec(&base));
+            }
+            if !applied["arguments"].is_object() {
+                continue;
+            }
+        }
+        // Only an absent map means no arguments (CON-033). A destination
+        // can supply any JSON value, including an explicit null (TPL-109).
+        if let Some(value) = applied.get("arguments")
+            && !value.is_object()
+        {
+            let why = "applied requirement arguments must be an object";
+            if let Some(source) = installation_values::affected(destinations, &base) {
+                return Err(source.failure("CON-033", why, Some(&base)));
+            }
+            return Err(fault("CON-033", format!("requirement {name}: {why}")).at_spec(&base));
+        }
+        for (key, _) in items(&applied, "arguments") {
+            if requirement["spec"]["inputs"].get(&key).is_none() {
+                let at = format!("{base}/{}", crate::schemas::token(&key));
+                if let Some(source) = installation_values::affected(destinations, &at) {
+                    return Err(source.failure(
+                        "TPL-103",
+                        "the receiving requirement does not declare this input",
+                        Some(&at),
+                    ));
+                }
+                let (supplier, repair) = if pending.covers(&at) && pending.at(&at).is_none() {
+                    (
+                        " from the child input schema's defaults".to_owned(),
+                        "Remove the default from the child input schema or declare the input on the requirement",
+                    )
+                } else {
+                    (
+                        pending.supplier(&at),
+                        "Remove it or supply an input declared by the requirement",
+                    )
+                };
+                return Err(fault(
+                    "TPL-103",
+                    format!("requirement {name}: undeclared argument {key}{supplier}. {repair}"),
+                )
+                .at_spec(&at));
+            }
+        }
+        for (key, input) in items(&requirement["spec"], "inputs") {
+            let at = format!("{base}/{}", crate::schemas::token(&key));
+            if whole.is_some()
+                || pending
+                    .at(&at)
+                    .is_some_and(|h| h.presence == Presence::Maybe)
+            {
+                continue;
+            }
+            let value = applied["arguments"]
+                .get(&key)
+                .or_else(|| input.get("default"));
+            let Some(value) = value else {
+                if input["optional"] == true
+                    || inputs.declared.contains_key(&at)
+                    || inputs.declared.contains_key(&base)
+                {
+                    continue;
+                }
+                return Err(fault(
+                    "TPL-104",
+                    format!("requirement {name}: missing input {key}. Supply it under arguments or remove the requirement"),
+                )
+                .at_spec(&at));
+            };
+            let provenance = installation_values::affected(destinations, &at);
+            let failure_for_requirement = |error: String| {
+                provenance.map_or_else(
+                    || fault("TPL-105", error).at_spec(&at),
+                    |source| {
+                        source.failure(
+                            "TPL-105",
+                            "the value does not satisfy the requirement input schema",
+                            Some(&at),
+                        )
+                    },
+                )
+            };
+            let value = rh
+                .fill(&input["schema"], value, core)
+                .map_err(failure_for_requirement)?;
+            if let Some(refs) = refs {
+                refs.guard_schema(&rh, &input["schema"], &value, destinations, &at)?;
+            }
+            let holes = pending.inside(&at);
+            if let Some(failure) = rh
+                .environment
+                .decided_failure(&rh.scope, &input["schema"], "", &value, core, &holes)
+                .map_err(failure_for_requirement)?
+            {
+                let pointer = format!("{at}{}", failure.instance_pointer);
+                if let Some(source) = installation_values::affected(destinations, &pointer) {
+                    return Err(source.failure(
+                        "TPL-105",
+                        &format!("the requirement input schema failed ({})", failure.keyword),
+                        Some(&pointer),
+                    ));
+                }
+                if provenance.is_some() {
+                    return Err(fault(
+                        "TPL-105",
+                        format!(
+                            "requirement {name}, input {key}: the requirement input schema failed ({}) at {pointer}",
+                            failure.keyword
+                        ),
+                    ));
+                }
+                let failure = if qualified == format!("{core}#bound.v1")
+                    && key == "targets"
+                    && failure.keyword.ends_with("/anyOf")
+                {
+                    "the target does not match an allowed reference. Use a target name with kind Agent, Resource, Pool, Fleet or Machine".to_owned()
+                } else {
+                    input_failure(&failure, &holes)
+                };
+                return Err(fault(
+                    "TPL-105",
+                    format!("requirement {name}, input {key}: {failure}"),
+                )
+                .at_spec(&pointer));
+            }
+            if let Some(refs) = refs {
+                arguments[&key] =
+                    refs.schema(&rh, &input["schema"], &input["schema"], &value, !trusted, 0)?;
+            }
+        }
+        applied["requirement"] = json!(qualified);
+        applied["arguments"] = arguments;
+        o["requirements"][&name] = applied;
+    }
+    Ok(())
+}
+
 fn resolve_object(
     state: &State,
     object: &Value,
@@ -2079,6 +2698,9 @@ fn resolve_object(
             .at_configuration(&failure.instance_pointer));
         }
         o["config"] = refs.schema(&th, schema, schema, &config, !trusted, 0)?;
+        if kind == "Resource" {
+            grant::facts(&ty, &o["config"])?;
+        }
         if kind == "Agent"
             && let Some(place) = ty["spec"]["login"].get("place")
         {
@@ -2096,102 +2718,15 @@ fn resolve_object(
         config_schema = Some(schema.clone());
         type_scope = Some(th);
     }
-    for (name, mut applied) in items(&o, "requirements") {
-        let (rh, requirement, qualified) = h.select(
-            applied["requirement"].as_str().unwrap_or(""),
-            "Requirement",
-            core,
-        )?;
-        let mut arguments = json!({});
-        for (key, _) in items(&applied, "arguments") {
-            if requirement["spec"]["inputs"].get(&key).is_none() {
-                let at = format!(
-                    "/requirements/{}/arguments/{}",
-                    crate::schemas::token(&name),
-                    crate::schemas::token(&key)
-                );
-                if let Some(source) = installation_values::affected(destinations, &at) {
-                    return Err(source.failure(
-                        "TPL-103",
-                        "the receiving requirement does not declare this input",
-                        Some(&at),
-                    ));
-                }
-                return Err(fault(
-                    "TPL-103",
-                    format!("requirement {name}: undeclared argument {key}"),
-                ));
-            }
-        }
-        for (key, input) in items(&requirement["spec"], "inputs") {
-            let value = applied["arguments"]
-                .get(&key)
-                .or_else(|| input.get("default"));
-            let Some(value) = value else {
-                if input["optional"] == true {
-                    continue;
-                }
-                return Err(fault(
-                    "TPL-104",
-                    format!("requirement {name}: missing input {key}"),
-                ));
-            };
-            let at = format!(
-                "/requirements/{}/arguments/{}",
-                crate::schemas::token(&name),
-                crate::schemas::token(&key)
-            );
-            let provenance = installation_values::affected(destinations, &at);
-            let failure_for_requirement = |error: String| {
-                provenance.map_or_else(
-                    || fault("TPL-105", error),
-                    |source| {
-                        source.failure(
-                            "TPL-105",
-                            "the value does not satisfy the requirement input schema",
-                            Some(&at),
-                        )
-                    },
-                )
-            };
-            let value = rh
-                .fill(&input["schema"], value, core)
-                .map_err(failure_for_requirement)?;
-            refs.guard_schema(&rh, &input["schema"], &value, destinations, &at)?;
-            if let Some(failure) = rh
-                .environment
-                .failure_at(&rh.scope, &input["schema"], "", &value, core)
-                .map_err(failure_for_requirement)?
-            {
-                let pointer = format!("{at}{}", failure.instance_pointer);
-                if let Some(source) = installation_values::affected(destinations, &pointer) {
-                    return Err(source.failure(
-                        "TPL-105",
-                        &format!("the requirement input schema failed ({})", failure.keyword),
-                        Some(&pointer),
-                    ));
-                }
-                if provenance.is_some() {
-                    return Err(fault(
-                        "TPL-105",
-                        format!(
-                            "requirement {name}, input {key}: the requirement input schema failed ({}) at {pointer}",
-                            failure.keyword
-                        ),
-                    ));
-                }
-                return Err(fault(
-                    "TPL-105",
-                    format!("requirement {name}, input {key}: {failure}"),
-                ));
-            }
-            arguments[&key] =
-                refs.schema(&rh, &input["schema"], &input["schema"], &value, !trusted, 0)?;
-        }
-        applied["requirement"] = json!(qualified);
-        applied["arguments"] = arguments;
-        o["requirements"][&name] = applied;
-    }
+    check_requirements(
+        &mut o,
+        &h,
+        core,
+        Some(&refs),
+        trusted,
+        destinations,
+        &TemplateInputs::default(),
+    )?;
     for (name, value) in items(&o, "_argument_values") {
         let input = o["_inputs"][&name].clone();
         // Reject authored IDs using the original schema-governed value. A Type may
@@ -2255,33 +2790,7 @@ fn resolve_object(
         o["runtime"] = runtime;
     }
     if kind == "Conduit" {
-        let (ch, cap, q) = h.select(o["capability"].as_str().unwrap_or(""), "Capability", core)?;
-        let members = list(&cap["spec"], "operations")
-            .iter()
-            .map(|op| ch.select(op, "Operation", core).map(|(_, _, q)| q))
-            .collect::<Checked<BTreeSet<_>>>()?;
-        let operations = list(&o, "operations")
-            .iter()
-            .map(|op| h.select(op, "Operation", core).map(|(_, _, q)| q))
-            .collect::<Checked<Vec<_>>>()?;
-        if let Some(op) = operations.iter().find(|op| !members.contains(*op)) {
-            return Err(fault(
-                "TPL-123",
-                format!("operation {op} outside capability"),
-            ));
-        }
-        let target = all
-            .iter()
-            .find(|v| v["id"] == o["target"]["id"])
-            .ok_or_else(|| fault("OBJ-009", "target absent"))?;
-        if !offered(target, core)?.contains(&q) {
-            return Err(fault(
-                "CON-021",
-                format!("target {} does not offer {q}", target["name"]),
-            ));
-        }
-        o["capability"] = json!(q);
-        o["operations"] = json!(operations);
+        grant::resolve(&mut o, &h, all, core)?;
     }
     o.as_object_mut().unwrap().remove("_inputs");
     o.as_object_mut().unwrap().remove("_argument_values");
@@ -2339,6 +2848,7 @@ fn template_diagnostics(
     references: &References<'_>,
     template: &Value,
     h: &Held,
+    pending: &Holes,
 ) -> Vec<ReportedFault> {
     let name = template["name"].as_str().unwrap();
     let core = references.core;
@@ -2367,7 +2877,12 @@ fn template_diagnostics(
             unresolved: Some(&unresolved),
             collected: None,
         };
-        if let Err(f) = refs.schema(scope, schema, schema, value, true, 0) {
+        let trace = if path.starts_with("requirements/") || path.starts_with("conduits/") {
+            ValueTrace::Template(pending, format!("/{path}"))
+        } else {
+            ValueTrace::default()
+        };
+        if let Err(f) = refs.schema_with_trace(scope, schema, schema, value, true, 0, trace) {
             report(path, f);
         }
         for f in unresolved.into_inner() {
@@ -2725,22 +3240,26 @@ fn reserved_conduit(object: &Value, objects: &[Value], context: &Context) -> boo
     let held = object
         .get("held")
         .and_then(|h| serde_json::from_value::<Held>(h.clone()).ok());
-    list(object, "operations").iter().any(|operation| {
-        let qualified = if let Some(held) = &held {
-            let Ok((_, _, qualified)) = held.select(operation, "Operation", &context.core_package)
-            else {
-                return false;
+    crate::grants::entries(object).is_ok_and(|ops| {
+        ops.into_iter().any(|entry| {
+            let operation = entry.name;
+            let qualified = if let Some(held) = &held {
+                let Ok((_, _, qualified)) =
+                    held.select(operation, "Operation", &context.core_package)
+                else {
+                    return false;
+                };
+                Some(qualified)
+            } else {
+                None
             };
-            Some(qualified)
-        } else {
-            None
-        };
-        crate::schemas::operation(
-            &target,
-            qualified.as_deref().unwrap_or(operation),
-            &context.core_package,
-        )
-        .is_ok_and(|(_, _, contract)| contract["spec"]["reservedToRoot"] == true)
+            crate::schemas::operation(
+                &target,
+                qualified.as_deref().unwrap_or(operation),
+                &context.core_package,
+            )
+            .is_ok_and(|(_, _, contract)| contract["spec"]["reservedToRoot"] == true)
+        })
     })
 }
 
@@ -3297,6 +3816,7 @@ pub(crate) fn prepare(
         submitted_resources: BTreeMap::new(),
         defer_children: false,
     };
+    let before = b.diagnostics.len();
     for doc in &project.documents {
         if packages::contract(doc) || doc.get("from").is_some() {
             continue;
@@ -3312,14 +3832,53 @@ pub(crate) fn prepare(
         let implementations = match check {
             Ok(i) => i,
             Err(f) => {
-                b.diagnostics
-                    .push(diagnostic(f.rule, name, &f.text, "error"));
+                let mut d = diagnostic(f.rule, name, &f.text, "error");
+                if let Some(FaultPointer::Configuration(pointer)) = f.pointer {
+                    d = DocumentPlace {
+                        name: name.into(),
+                        pointer: "/spec".into(),
+                    }
+                    .locate(d, &pointer);
+                }
+                b.diagnostics.push(d);
                 continue;
             }
         };
         let (id, revision) = b.allocate()?;
         let packages = h.package_list(&spec, kind, &implementations, &context.core_package)?;
         b.templates.push(json!({"kind":kind,"name":name,"id":id,"revision":revision,"metadata":doc["metadata"],"spec":spec,"resolved_implementations":implementations,"held":h,"packages":packages}));
+    }
+    // Do this before expanding objects so an instantiated template and an
+    // unused one report the same authored location, once.
+    let mut pending = Vec::new();
+    for template in &b.templates {
+        match check_declarations(&template["spec"], &h, &context.core_package, |from| {
+            let (child, ch, _) = b.template(from, "Conduit", &h, false).ok()?;
+            Some((child["spec"].clone(), ch))
+        }) {
+            Ok(holes) => pending.push(holes),
+            Err(f) => {
+                let name = template["name"].as_str().unwrap();
+                let mut d = diagnostic(f.rule, name, &f.text, "error");
+                if let Some(FaultPointer::Configuration(pointer)) = f.pointer {
+                    d = DocumentPlace {
+                        name: name.to_owned(),
+                        pointer: "/spec".into(),
+                    }
+                    .locate(d, &pointer);
+                    if f.rule == "TPL-103" {
+                        related_locations(
+                            &mut d,
+                            duplicate_locations(template, &project, &pointer),
+                        );
+                    }
+                }
+                b.diagnostics.push(d);
+            }
+        }
+    }
+    if b.diagnostics.len() != before {
+        return reject(t, b.diagnostics, evidence, request, context);
     }
     b.expand_project_objects(&project, &h)?;
     // Inherit the resolved implementation table from the actual selected template.
@@ -3358,9 +3917,9 @@ pub(crate) fn prepare(
         unresolved: None,
         collected: None,
     };
-    for template in &b.templates {
+    for (template, holes) in b.templates.iter().zip(&pending) {
         b.diagnostics
-            .extend(template_diagnostics(&b, &references, template, &h));
+            .extend(template_diagnostics(&b, &references, template, &h, holes));
     }
     let mut resolved = vec![];
     for object in &b.objects {
@@ -3509,6 +4068,42 @@ pub(crate) fn prepare(
             t.reply = json!({"accepted":false,"reason":"refused","diagnostics":[diagnostic]});
             return Ok(Some(crate::explain::Rejection::new("refused", "CON-036")));
         }
+    }
+    // The named management path cannot be swapped. For the implicit owner
+    // and Machine legs, another open unrestricted path can supply the grant.
+    let sender = json!(request.sender);
+    let selected = t.state.objects.iter().find(|path| {
+        path["id"] == request.conduit
+            && crate::grants::restriction(path, &request.operation).is_some()
+    });
+    let blocked = selected.or_else(|| {
+        resolved
+            .iter()
+            .flat_map(|o| [o.get("owner"), o.get("machine")])
+            .flatten()
+            .find_map(|reference| {
+                let target = crate::access::object(&t.state, reference)?;
+                crate::grants::blocked(&t.state, &sender, &target["id"], &request.operation)
+            })
+    });
+    if let Some(path) = blocked {
+        let mut route = crate::explain::ids(request, json!({"documents":project.documents}));
+        route["conduit"] = path["id"].clone();
+        route["restriction"] = crate::grants::restriction_names(path, &request.operation);
+        let message = crate::grants::unavailable(path, &request.operation);
+        t.decisions.push(decision(
+            "registration-restriction-unavailable",
+            &["ACC-014"],
+            &[],
+            json!({"conduit":path["id"],"operation":request.operation}),
+            vec![],
+        ));
+        end_request(t, evidence, &route, None, "unavailable", "ACC-014", context)?;
+        t.reply = json!({"accepted":false,"reason":"unavailable","diagnostics":[{"ruleId":"ACC-014","level":"error","message":{"text":message}}]});
+        return Ok(Some(crate::explain::Rejection::new(
+            "unavailable",
+            "ACC-014",
+        )));
     }
     // FLEET-005 / CON-036 / IFC-014: defaults are open within registration, so a local-name
     // collision rejects the entire submission before publishing anything.
@@ -3682,11 +4277,11 @@ pub(crate) fn prepare(
             .revisions
             .get(authored_count + i)
             .ok_or("exhausted default revisions")?;
-        let object = json!({"kind":"Conduit","name":name,"id":id,"revision":revision,
+        let mut object = json!({"kind":"Conduit","name":name,"id":id,"revision":revision,
             "from":context.qualified(template_name),"state":"ready","config":{},
             "consumer":root["id"],"target":target["id"],"local_name":target["name"],
-            "capability":template["spec"]["capability"],"operations":template["spec"]["operations"],
             "open":true,"provenance":{"cause":"default"}});
+        crate::grants::install(&mut object, &template["spec"])?;
         b.state.objects.push(object);
         registered.push(json!({"kind":"Conduit","name":name,"id":id,"revision":revision}));
         for (action, previous, state) in [
@@ -4073,14 +4668,46 @@ fn check_conduit(
         .iter()
         .find(|o| o["id"] == *crate::access::id(&path["target"]))
         .ok_or("missing target")?;
-    let bounds = items(path, "requirements")
-        .iter()
+    if path["protocol"] == "filesystem" {
+        let consumer = all
+            .iter()
+            .find(|o| o["id"] == *crate::access::id(&path["consumer"]))
+            .ok_or("missing consumer")?;
+        let placement = |o: &Value| {
+            all.iter()
+                .find(|m| m["kind"] == "Machine" && m["id"] == *crate::access::id(&o["machine"]))
+        };
+        let (a, b) = (placement(consumer), placement(target));
+        if a.is_none() || a.map(|m| &m["id"]) != b.map(|m| &m["id"]) {
+            let name = |m: Option<&Value>| {
+                m.and_then(|m| m["name"].as_str())
+                    .unwrap_or("none")
+                    .to_owned()
+            };
+            return Ok(Some((
+                "PROTO-003",
+                format!(
+                    "Conduit {} requires one Machine for filesystem, consumer on {}, target on {}. Place the consumer and target on the same Machine",
+                    path["name"],
+                    name(a),
+                    name(b)
+                ),
+            )));
+        }
+    }
+    let bounds: Vec<_> = items(path, "requirements")
+        .into_iter()
         .filter(|(_, r)| r["requirement"] == context.qualified("bound.v1"))
-        .count();
-    if bounds > 1 || bounds == 1 && target["from"] != context.qualified("access") {
+        .map(|(name, _)| name)
+        .collect();
+    if bounds.len() > 1 || !bounds.is_empty() && target["from"] != context.qualified("access") {
         return Ok(Some((
             "CON-028",
-            "bound is permitted once on a Conduit to access".into(),
+            format!(
+                "Conduit {} applies bound.v1 in {}. It is permitted once and only to access.",
+                path["name"],
+                bounds.join(", ")
+            ),
         )));
     }
     for (_, restriction) in items(path, "requirements") {
@@ -4090,8 +4717,8 @@ fn check_conduit(
         {
             continue;
         }
-        for op in list(path, "operations") {
-            let supported = supports_filter(target, &op, &restriction["requirement"], context)?;
+        for op in crate::grants::mcp_operations(path)? {
+            let supported = supports_filter(target, op, &restriction["requirement"], context)?;
             if !supported {
                 return Ok(Some((
                     "CON-022",
@@ -4108,23 +4735,34 @@ fn check_conduit(
             .unwrap_or("")
             .to_owned()
     };
-    let names = |p: &Value| -> Result<BTreeSet<String>> {
+    let names = |p: &Value| -> Result<Vec<String>> {
         let target = all
             .iter()
             .find(|o| o["id"] == *crate::access::id(&p["target"]))
             .ok_or("missing target")?;
         let target = publication_object(target, context)?;
-        let mut names = BTreeSet::new();
-        for operation in list(p, "operations") {
-            if crate::schemas::publication_omission(&target, &operation, context)?.is_none()
+        let mut names = Vec::new();
+        for operation in crate::grants::mcp_operations(p)? {
+            if crate::schemas::publication_omission(&target, operation, context)?.is_none()
                 && let Some((_, export)) = operation.split_once('#')
             {
-                names.insert(format!("{}.{export}", local(p)));
+                names.push(format!("{}.{export}", local(p)));
             }
         }
         Ok(names)
     };
-    let presented = names(path)?;
+    let mut presented = BTreeSet::new();
+    for name in names(path)? {
+        if !presented.insert(name.clone()) {
+            return Ok(Some((
+                "IFC-014",
+                format!(
+                    "Conduit {} presents two operations as {name}. Put them on separate Conduits with distinct names",
+                    path["name"]
+                ),
+            )));
+        }
+    }
     for other in all.iter().filter(|o| {
         o["kind"] == "Conduit"
             && o["state"] != "closed"
@@ -4143,7 +4781,7 @@ fn check_conduit(
                 ),
             )));
         }
-        if let Some(name) = names(other)?.intersection(&presented).next() {
+        if let Some(name) = names(other)?.into_iter().find(|n| presented.contains(n)) {
             return Ok(Some((
                 "IFC-014",
                 format!(
@@ -4380,6 +5018,37 @@ pub(crate) fn replacement(
 #[cfg(test)]
 mod explanation_record_tests {
     use super::*;
+    #[test]
+    fn one_conduit_cannot_present_two_operations_under_one_tool_name() {
+        let (mut state, c) = crate::explain::tests::fixture();
+        let target = state
+            .objects
+            .iter_mut()
+            .find(|o| o["id"] == "management")
+            .unwrap();
+        let scopes = &mut target["schema_environment"]["scopes"];
+        scopes["core"]["manifest"]["example.org/second"] = json!("second");
+        scopes["second"] = scopes["core"].clone();
+        scopes["second"]["address"] = json!("example.org/second");
+        let mut path = state
+            .objects
+            .iter()
+            .find(|o| o["id"] == "root-management")
+            .unwrap()
+            .clone();
+        path["operations"] = json!([c.qualified("list.v1"), "example.org/second#list.v1"]);
+        let (rule, message) = check_conduit(&path, &state.objects, &c).unwrap().unwrap();
+        assert_eq!(rule, "IFC-014");
+        assert!(message.contains("management.list.v1"), "{message}");
+        path["requirements"] = json!({"narrow":{"requirement":c.qualified("bound.v1")}});
+        let (rule, message) = check_conduit(&path, &state.objects, &c).unwrap().unwrap();
+        assert_eq!(rule, "CON-028");
+        assert!(
+            message.contains("narrow") && message.contains("root-management"),
+            "{message}"
+        );
+    }
+
     #[test]
     fn registration_record_rule_is_independent_of_serialized_diagnostic() {
         let (state, c) = crate::explain::tests::fixture();

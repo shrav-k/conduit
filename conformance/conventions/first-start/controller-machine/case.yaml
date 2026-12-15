@@ -405,7 +405,7 @@
             "inventory": {
               "targetOf": [
                 {
-                  "capability": "@core#machine-placement.v1",
+                  "protocol": "mcp",
                   "localName": "workbench",
                   "provenance": {
                     "cause": "default"
@@ -950,7 +950,7 @@
             "inventory": {
               "targetOf": [
                 {
-                  "capability": "@core#machine-placement.v1",
+                  "protocol": "mcp",
                   "localName": "workbench",
                   "provenance": {
                     "cause": "default"

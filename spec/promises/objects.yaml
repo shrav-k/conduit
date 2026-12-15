@@ -235,6 +235,11 @@
     leaves out `arguments` supplies no arguments, exactly as one that writes an empty map: the
     map is present and empty, so an input may have a destination inside it under TPL-111. A
     declared Conduit that carries `consumer` is rejected.
+    When the template that holds a declared Conduit is registered, the declaration's `arguments`
+    and `values` are checked against the inputs of the template that `from` names, as TPL-103 to
+    TPL-105 and OBJ-013 check an object document, wherever the template's own values decide the
+    result. A literal is taken as written even where an optional input of the declaring template
+    could replace it. An input of the declaring template may still supply a missing argument.
 
 - id: OBJ-015
   layer: language

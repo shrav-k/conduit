@@ -62,6 +62,7 @@
         "local_name": "use",
         "open": true,
         "state": "ready",
+        "protocol": "mcp",
         "operations": [
           "example.org/e05/main#test.v1"
         ]

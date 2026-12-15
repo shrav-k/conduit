@@ -48,6 +48,7 @@
         "local_name": "use",
         "open": true,
         "state": "ready",
+        "protocol": "mcp",
         "operations": [
           "@core#register.v1"
         ]

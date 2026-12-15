@@ -15,7 +15,7 @@
       "name": "auditor--operator--t"
     },
     "spec": {
-      "capability": "example.org/conformance/tools#catalog.v1",
+      "protocol": "mcp",
       "operations": []
     }
   },

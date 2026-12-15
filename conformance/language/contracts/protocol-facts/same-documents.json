@@ -1,0 +1,233 @@
+[
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Type",
+    "metadata": {
+      "name": "resource.v1"
+    },
+    "spec": {
+      "family": "Resource",
+      "machine": {
+        "kinds": [
+          "computer"
+        ],
+        "platforms": [
+          "darwin/arm64"
+        ]
+      },
+      "schema": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ]
+      },
+      "offers": [
+        "#reader.v1"
+      ],
+      "requires": [],
+      "protocols": {
+        "filesystem": {},
+        "mcp": {}
+      },
+      "implementation": {
+        "#read.v1": "#program"
+      }
+    }
+  },
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Resource",
+    "metadata": {
+      "name": "resource"
+    },
+    "spec": {
+      "type": "#resource.v1",
+      "config": {
+        "path": "relative/../local/~opaque"
+      }
+    }
+  },
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Machine",
+    "metadata": {
+      "name": "lab-host"
+    },
+    "from": "github.com/shrav-k/conduit/core#computer",
+    "platform": "darwin/arm64"
+  },
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Machine",
+    "metadata": {
+      "name": "lab-guest"
+    },
+    "from": "github.com/shrav-k/conduit/core#computer",
+    "platform": "darwin/arm64",
+    "host": "lab-host"
+  },
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Resource",
+    "metadata": {
+      "name": "client"
+    },
+    "from": "#resource",
+    "owner": "core",
+    "machine": "lab-host"
+  },
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Resource",
+    "metadata": {
+      "name": "server"
+    },
+    "from": "#resource",
+    "owner": "core",
+    "machine": "lab-host"
+  },
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Conduit",
+    "metadata": {
+      "name": "transport"
+    },
+    "spec": {
+      "protocol": "filesystem",
+      "operations": [
+        "read"
+      ]
+    }
+  },
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Conduit",
+    "metadata": {
+      "name": "route"
+    },
+    "from": "transport",
+    "consumer": {
+      "kind": "Resource",
+      "name": "client"
+    },
+    "target": {
+      "kind": "Resource",
+      "name": "server"
+    }
+  },
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Type",
+    "metadata": {
+      "name": "worker.v1"
+    },
+    "spec": {
+      "family": "Agent",
+      "machine": {
+        "kinds": [
+          "computer"
+        ],
+        "platforms": [
+          "darwin/arm64"
+        ]
+      },
+      "schema": {
+        "type": "object"
+      },
+      "offers": [],
+      "requires": []
+    }
+  },
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Agent",
+    "metadata": {
+      "name": "worker-t"
+    },
+    "spec": {
+      "type": "#worker.v1",
+      "config": {}
+    }
+  },
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Fleet",
+    "metadata": {
+      "name": "workers"
+    },
+    "from": "github.com/shrav-k/conduit/core#fleet"
+  },
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Agent",
+    "metadata": {
+      "name": "worker"
+    },
+    "from": "#worker-t",
+    "owner": "workers",
+    "machine": "lab-host"
+  },
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Operation",
+    "metadata": {
+      "name": "read.v1"
+    },
+    "spec": {
+      "inputSchema": {
+        "type": "object"
+      }
+    }
+  },
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Capability",
+    "metadata": {
+      "name": "reader.v1"
+    },
+    "spec": {
+      "operations": [
+        "#read.v1"
+      ]
+    }
+  },
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Interface",
+    "metadata": {
+      "name": "viewer-t"
+    },
+    "spec": {
+      "type": "github.com/shrav-k/conduit/core#interface.v1"
+    }
+  },
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Interface",
+    "metadata": {
+      "name": "viewer"
+    },
+    "from": "#viewer-t"
+  },
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Conduit",
+    "metadata": {
+      "name": "pool-only"
+    },
+    "from": "github.com/shrav-k/conduit/core#pool-view",
+    "consumer": {
+      "kind": "Interface",
+      "name": "viewer"
+    },
+    "target": {
+      "kind": "Pool",
+      "name": "core"
+    }
+  }
+]

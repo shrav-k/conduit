@@ -175,7 +175,8 @@
     A Conduit template with no `protocol` that does not list `get-secret.v1` is rejected, and so
     is one with `elicitation` or `rate` over a protocol that does not allow it. So is one that
     has no `operations` where its protocol has operations, and no input whose destination is
-    `/operations`. What is required of an `operations` that an input fills is TPL-123.
+    `/operations`. A list or map may not name the same operation twice, even by different
+    spellings. A map value holds only the restrictions on that operation. What is required of an `operations` that an input fills is TPL-123.
 
 - id: CON-017
   layer: language
@@ -192,8 +193,13 @@
     A Conduit with no protocol lists `get-secret.v1` alone, and its target is a Resource
     whose Type offers the core package's `secret.v1` (SEC-002, SEC-022).
   observable: >-
-    An operation its protocol does not allow is rejected with a diagnostic naming it. A list
+    An operation its protocol does not allow is rejected with a diagnostic naming it. A list or map
     that an input supplies is checked in the same way when the Conduit is made (TPL-123).
+    When a template that declares the Conduit is registered, every part of these checks, and of
+    CON-016, CON-034, PROTO-005 and PROTO-007, that the template's literals and defaults decide
+    whatever its other inputs supply is applied then. A literal is taken as written even where
+    an optional input could replace it. The template is rejected with the diagnostic that making
+    the Conduit would give, at the place the template writes the faulting part.
 
 - id: CON-018
   layer: language
@@ -390,13 +396,17 @@
   layer: language
   level: must
   when: >-
-    A Conduit template is registered, or a Conduit is made, that lists an operation of
+    A Conduit template is registered, a template that declares a Conduit is registered or a
+    Conduit is made, and the Conduit lists an operation of
     `runtime-provider.v1`, `machine-provider.v1` or `package-source.v1`.
   then: >-
     A template is rejected when it is registered, and a Conduit is not made: no Conduit permits
     an operation of those capabilities, each matched by its qualified reference in the core
-    package, whatever capability lists it. A Conduit whose `operations` an input fills (CON-016)
-    is checked when it is made.
+    package, whatever capability lists it.
+    A Conduit whose `operations` an input fills (CON-016) is checked when it is made, and a
+    template that declares it is rejected when it is registered if the declaration's
+    `arguments`, or a default of the declaring template that fills them, already lists such an
+    operation.
   observable: >-
     Resolving returns a diagnostic naming the template or the Conduit, and the operation.
 

@@ -10,8 +10,7 @@
 # implementation (CTR-005, CON-018), so no implementation states it in `supports`, and
 # `controller` states no `supports` (MAN-012).
 #
-# A bound is written in the `requirements` map of a Conduit template whose capability is
-# `access-control.v1`, like any requirement:
+# A bound is written in the `requirements` map of an MCP Conduit template to `access`.
 #
 #   requirements:
 #     bound:

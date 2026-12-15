@@ -133,7 +133,7 @@ metadata:
     The root Interface's Conduit to `management`. It lists every operation of `object-management.v1`,
     those reserved to the root Interface among them.
 spec:
-  capability: github.com/shrav-k/conduit/core#object-management.v1
+  protocol: mcp
   operations:
   - github.com/shrav-k/conduit/core#register.v1
   - github.com/shrav-k/conduit/core#replace.v1
@@ -160,7 +160,7 @@ metadata:
     `lift.v1`, not the two asks of ACC-058, and applies no bound, so it is a right to open with no
     bound, which is unlimited.
 spec:
-  capability: github.com/shrav-k/conduit/core#access-control.v1
+  protocol: mcp
   operations:
   - github.com/shrav-k/conduit/core#open.v1
   - github.com/shrav-k/conduit/core#close.v1
@@ -172,10 +172,10 @@ kind: Conduit
 metadata:
   name: root-pool
   description: >-
-    The root-pool Conduit template. Its operation list is explicit and does not widen when its capability
-    gains an operation. Authority follows FLEET-005, ACC-024.
+    The root-pool Conduit template. Its MCP operation list stays fixed when an offered
+    Capability gains an operation. Authority follows FLEET-005, ACC-024.
 spec:
-  capability: github.com/shrav-k/conduit/core#pool-management.v1
+  protocol: mcp
   operations:
   - github.com/shrav-k/conduit/core#register.v1
   - github.com/shrav-k/conduit/core#register-replacement.v1
@@ -192,10 +192,10 @@ kind: Conduit
 metadata:
   name: pool-manage
   description: >-
-    The pool-manage Conduit template. Its operation list is explicit and does not widen when its capability
-    gains an operation. Authority follows LIF-013, ACC-033, ACC-055.
+    The pool-manage Conduit template. Its MCP operation list stays fixed when an offered
+    Capability gains an operation. Authority follows LIF-013, ACC-033, ACC-055.
 spec:
-  capability: github.com/shrav-k/conduit/core#pool-management.v1
+  protocol: mcp
   operations:
   - github.com/shrav-k/conduit/core#list.v1
   - github.com/shrav-k/conduit/core#inspect.v1
@@ -208,10 +208,10 @@ kind: Conduit
 metadata:
   name: pool-view
   description: >-
-    The pool-view Conduit template. Its operation list is explicit and does not widen when its capability
-    gains an operation. Authority follows LIF-013, ACC-033.
+    The pool-view Conduit template. Its MCP operation list stays fixed when an offered
+    Capability gains an operation. Authority follows LIF-013, ACC-033.
 spec:
-  capability: github.com/shrav-k/conduit/core#pool-management.v1
+  protocol: mcp
   operations:
   - github.com/shrav-k/conduit/core#list.v1
   - github.com/shrav-k/conduit/core#inspect.v1
@@ -221,10 +221,10 @@ kind: Conduit
 metadata:
   name: fleet-manage
   description: >-
-    The fleet-manage Conduit template. Its operation list is explicit and does not widen when its
-    capability gains an operation. Authority follows LIF-013, ACC-033, ACC-055.
+    The fleet-manage Conduit template. Its MCP operation list stays fixed when an offered
+    Capability gains an operation. Authority follows LIF-013, ACC-033, ACC-055.
 spec:
-  capability: github.com/shrav-k/conduit/core#fleet-management.v1
+  protocol: mcp
   operations:
   - github.com/shrav-k/conduit/core#list.v1
   - github.com/shrav-k/conduit/core#inspect.v1
@@ -238,11 +238,11 @@ kind: Conduit
 metadata:
   name: fleet-manage-own
   description: >-
-    The fleet-manage-own Conduit template. Its operation list is explicit and does not widen when
-    its capability gains an operation. For an Agent administering its own Fleet. Authority follows
+    The fleet-manage-own Conduit template. Its MCP operation list stays fixed when an offered
+    Capability gains an operation. For an Agent administering its own Fleet. Authority follows
     LIF-013, ACC-033, ACC-055.
 spec:
-  capability: github.com/shrav-k/conduit/core#fleet-management.v1
+  protocol: mcp
   operations:
   - github.com/shrav-k/conduit/core#list.v1
   - github.com/shrav-k/conduit/core#inspect.v1
@@ -257,7 +257,7 @@ metadata:
     An Agent's asking Conduit to access, listing only the operations to ask for access and withdraw
     its own ask. It has no bound and is no right to open (ACC-058).
 spec:
-  capability: github.com/shrav-k/conduit/core#access-control.v1
+  protocol: mcp
   operations:
   - github.com/shrav-k/conduit/core#request-access.v1
   - github.com/shrav-k/conduit/core#withdraw-access-request.v1
@@ -267,10 +267,10 @@ kind: Conduit
 metadata:
   name: fleet-view
   description: >-
-    The fleet-view Conduit template. Its operation list is explicit and does not widen when its capability
-    gains an operation. Authority follows LIF-013, ACC-033.
+    The fleet-view Conduit template. Its MCP operation list stays fixed when an offered
+    Capability gains an operation. Authority follows LIF-013, ACC-033.
 spec:
-  capability: github.com/shrav-k/conduit/core#fleet-management.v1
+  protocol: mcp
   operations:
   - github.com/shrav-k/conduit/core#list.v1
   - github.com/shrav-k/conduit/core#inspect.v1
@@ -280,10 +280,10 @@ kind: Conduit
 metadata:
   name: retire-pool
   description: >-
-    The retire-pool Conduit template. Its operation list is explicit and does not widen when its capability
-    gains an operation. Authority follows LIF-021.
+    The retire-pool Conduit template. Its MCP operation list stays fixed when an offered
+    Capability gains an operation. It lists only retire-with-resources.v1.
 spec:
-  capability: github.com/shrav-k/conduit/core#pool-management.v1
+  protocol: mcp
   operations:
   - github.com/shrav-k/conduit/core#retire-with-resources.v1
 ---
@@ -310,10 +310,10 @@ kind: Conduit
 metadata:
   name: root-fleet
   description: >-
-    The root-fleet Conduit template. Its explicit operations do not widen when its capability gains
-    an operation. The controller makes root defaults from this template (FLEET-005); it includes no cascade.
+    The root-fleet Conduit template. Its MCP operation list stays fixed when an offered
+    Capability gains an operation. The controller makes root defaults from this template (FLEET-005); it includes no cascade.
 spec:
-  capability: github.com/shrav-k/conduit/core#fleet-management.v1
+  protocol: mcp
   operations:
   - github.com/shrav-k/conduit/core#register.v1
   - github.com/shrav-k/conduit/core#inspect.v1
@@ -329,10 +329,10 @@ kind: Conduit
 metadata:
   name: retire-fleet
   description: >-
-    The retire-fleet Conduit template. Its explicit operations do not widen when its capability gains
-    an operation. A one-time cascade Conduit lists only retire-with-agents.v1 (LIF-021).
+    The retire-fleet Conduit template. Its MCP operation list stays fixed when an offered
+    Capability gains an operation. It lists only retire-with-agents.v1.
 spec:
-  capability: github.com/shrav-k/conduit/core#fleet-management.v1
+  protocol: mcp
   operations:
   - github.com/shrav-k/conduit/core#retire-with-agents.v1
 ---
@@ -342,7 +342,7 @@ metadata:
   name: root-machine
   description: Root's default Conduit to a Machine (CON-036).
 spec:
-  capability: github.com/shrav-k/conduit/core#machine-placement.v1
+  protocol: mcp
   operations:
   - github.com/shrav-k/conduit/core#register.v1
   - github.com/shrav-k/conduit/core#set-up.v1

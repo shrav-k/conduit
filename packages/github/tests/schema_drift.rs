@@ -169,10 +169,7 @@ fn repository_exports_and_tools_match_the_contracts() {
     assert_eq!(named("repository-reading.v1")["spec"]["operations"], names);
     let read = named("read");
     assert_eq!(read["kind"], "Conduit");
-    assert_eq!(
-        read["spec"],
-        json!({"capability":"#repository-reading.v1","operations":names})
-    );
+    assert_eq!(read["spec"], json!({"protocol":"mcp","operations":names}));
     for op in OPERATIONS {
         let contract = &named(op.name)["spec"];
         assert_eq!(contract["inputSchema"], op.input_schema());
@@ -235,7 +232,7 @@ async fn pull_request_exports_and_tools_match_the_contracts() {
     assert_eq!(named("write")["kind"], "Conduit");
     assert_eq!(
         named("write")["spec"],
-        json!({"capability":"#pull-request-writing.v1","operations":names})
+        json!({"protocol":"mcp","operations":names})
     );
     let branch = &ty["schema"]["properties"]["base"];
     let validator = jsonschema::validator_for(branch).unwrap();

@@ -1,0 +1,10 @@
+# Example. A rate needs an integer count and a positive fixed window (CON-016, PROTO-007).
+apiVersion: github.com/shrav-k/conduit/v0
+kind: Conduit
+metadata:
+  name: limited
+spec:
+  protocol: git
+  operations:
+    push:
+      rate: {calls: 1, per: 1d}

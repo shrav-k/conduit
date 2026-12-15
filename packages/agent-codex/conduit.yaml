@@ -4,7 +4,7 @@ version: 0.1.0
 packages:
   example.org/conduit/agent:
     version: 0.1.0
-    digest: sha256:c74c7724d333707d9b0f9cd537381aa2f0721e0746f8b7c740b7740138125cc5
+    digest: sha256:f4fdcc7b471f45c431a4037959022f4673a9f07ff71fbc9d3739dae9c7bf5a66
 exports:
 - codex.v1
 - codex-login.v1

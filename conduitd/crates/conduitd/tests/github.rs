@@ -254,7 +254,7 @@ fn project(directory: &Path, marker_file: &Path, file: &str, github: &str) -> Ve
             "Conduit",
             "use-token",
             json!({"spec":{
-                "capability":format!("{CORE}#secret.v1"),"operations":[format!("{CORE}#get-secret.v1")]
+                "operations":[format!("{CORE}#get-secret.v1")]
             }}),
         ),
         doc(
@@ -287,7 +287,7 @@ fn project(directory: &Path, marker_file: &Path, file: &str, github: &str) -> Ve
             "Conduit",
             "pool-management",
             json!({"spec":{
-                "capability":format!("{CORE}#pool-management.v1"),
+                "protocol":"mcp",
                 "operations":[format!("{CORE}#set-up.v1"),format!("{CORE}#inspect.v1")]
             }}),
         ),
@@ -305,7 +305,7 @@ fn project(directory: &Path, marker_file: &Path, file: &str, github: &str) -> Ve
             "Conduit",
             "issues-only",
             json!({"spec":{
-                "capability":format!("{GITHUB}#repository-reading.v1"),"operations":[format!("{GITHUB}#issue.read.v1")]
+                "protocol":"mcp","operations":[format!("{GITHUB}#issue.read.v1")]
             }}),
         ),
         reader("allowed-issues", "issues-only", allowed),

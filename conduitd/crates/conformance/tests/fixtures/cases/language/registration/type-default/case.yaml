@@ -130,6 +130,7 @@
               "id": "f1300000-0000-4000-8000-000000000001",
               "from": "@core#root-machine",
               "target": "00000000-0000-4000-8000-000000000002",
+              "protocol": "mcp",
               "operations": [
                 "@core#register.v1",
                 "@core#set-up.v1",
@@ -185,6 +186,7 @@
               "provenance": {
                 "cause": "default"
               },
+              "protocol": "mcp",
               "operations": [
                 "@core#register.v1",
                 "@core#inspect.v1",

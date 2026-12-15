@@ -182,6 +182,9 @@ spec:
               kinds:
                 contains: {enum: [computer, container-host, vm, sandbox]}
     protocols:
+      description: >-
+        Concrete facts belong to the Resource. Each selected program binds /path for
+        filesystem, /repository for git and /hostnames for http (CTR-018).
       type: object
       minProperties: 1
       properties:

@@ -7,7 +7,7 @@
 #   template-spec.v1          TPL-001, TPL-002 (`type` is required): the `spec` of an
 #                             Interface, an Agent or a Resource template; TPL-112, OBJ-022
 #   pool-template-spec.v1     TPL-001, TPL-002, TPL-112, OBJ-022
-#   conduit-template-spec.v1  CON-016 (`capability` is required, and `operations` unless an
+#   conduit-template-spec.v1  CON-016 (`operations` unless the protocol has none or an
 #                             input fills it), CON-017, CON-018, CON-020 (no `consumer` or
 #                             `target`), TPL-002 (no `type`), TPL-112, OBJ-022
 #   template-input.v1         TPL-121 (`schema` and a non-empty `to` are required; `default`
@@ -56,7 +56,7 @@
 # or a Pool (TPL-019); that their pointers name places the type's schema requires and confines
 # to a string, a number, a boolean or null (MAN-017); that no selected item binds in its
 # `environment` a variable that `identity` carries (MAN-018); that a control is one the type lists and
-# an input one the control declares (TPL-010); that an operation is in the capability (CON-017);
+# an input one the control declares (TPL-010); that the target offers an operation (CON-017);
 # that a requirement's arguments fit its inputs (CON-033); that a Conduit template applies the
 # bound of a right to open at most once, which is checked when the template is registered
 # (CON-028); that no Conduit lists an operation of a provider capability other than
@@ -260,9 +260,8 @@ kind: Schema
 metadata:
   name: conduit-template-spec.v1
   description: >-
-    The `spec` of a Conduit template, with one capability. It writes `operations`, or else
-    declares `inputs`, one of which fills `operations`. An input may fill `operations` or the
-    `arguments` of an applied requirement.
+    A Conduit names a protocol unless it lists only the secret read. An input may
+    fill the operations or the arguments of an applied requirement.
 spec:
   type: object
   properties:
@@ -273,20 +272,21 @@ spec:
         allOf:
           - $ref: github.com/shrav-k/conduit/core#template-input.v1
           - $ref: '#/$defs/reaches'
-    capability: {$ref: github.com/shrav-k/conduit/core#selection.v1}
-    operations:
-      type: array
-      items: {$ref: github.com/shrav-k/conduit/core#selection.v1}
+    protocol: {enum: [mcp, filesystem, git, http]}
+    operations: {$ref: github.com/shrav-k/conduit/core#conduit-operations.v1}
+    elicitation: {const: agent}
     requirements:
       type: object
       propertyNames: {$ref: github.com/shrav-k/conduit/core#name.v1}
       additionalProperties:
         $ref: github.com/shrav-k/conduit/core#applied-requirement.v1
-  required: [capability]
   additionalProperties: false
   anyOf:
     - required: [operations]
     - required: [inputs]
+    - required: [protocol]
+      properties:
+        protocol: {const: http}
   $defs:
     reaches:
       type: object
@@ -363,3 +363,32 @@ spec:
           required: [schema]
           additionalProperties: false
     additionalProperties: false
+---
+apiVersion: github.com/shrav-k/conduit/v0
+kind: Schema
+metadata:
+  name: conduit-operations.v1
+  description: An explicit list or a map with one set of restrictions per operation (CON-016).
+spec:
+  oneOf:
+  - type: array
+    items: {$ref: '#/$defs/operation'}
+  - type: object
+    propertyNames: {$ref: '#/$defs/operation'}
+    additionalProperties:
+      type: object
+      properties:
+        when: {type: string}
+        rate:
+          type: object
+          properties:
+            calls: {type: integer, minimum: 1, maximum: 9007199254740991}
+            per: {type: string, pattern: '^[1-9][0-9]*[smh]$'}
+          required: [calls, per]
+          additionalProperties: false
+      additionalProperties: false
+  $defs:
+    operation:
+      anyOf:
+      - $ref: github.com/shrav-k/conduit/core#selection.v1
+      - enum: [read, write, fetch, push]

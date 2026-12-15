@@ -26,6 +26,7 @@ mod number;
 mod project;
 mod read;
 pub mod rules;
+mod schema_cycles;
 mod schemas;
 pub mod secret;
 mod sectioned;
@@ -37,6 +38,7 @@ pub use project::{
     FileRole, MANIFEST_NAMES, Project, read_archive_files, read_project, read_submitted_files,
 };
 pub use read::{Document, Syntax, read_bytes, read_file, read_text};
+pub use schema_cycles::{CYCLE_REPAIR, decode_fragment, schema_cycle};
 pub use schemas::{Names, Role, Specification, compile};
 pub use sectioned::{Translation, TranslationSource};
 pub use value::{LARGEST_WHOLE, Node, Value};

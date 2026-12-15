@@ -671,7 +671,7 @@ fn operator(http: &ClientHttp) -> String {
     http.call("management.register.v1", json!({"documents":[
         {"apiVersion":api,"kind":"Interface","metadata":{"name":"operator-template"},"spec":{"type":format!("{core}#interface.v1")}},
         {"apiVersion":api,"kind":"Interface","metadata":{"name":"operator"},"from":"operator-template"},
-        {"apiVersion":api,"kind":"Conduit","metadata":{"name":"operator-grant"},"spec":{"capability":format!("{core}#object-management.v1"),"operations":[format!("{core}#list.v1")]}},
+        {"apiVersion":api,"kind":"Conduit","metadata":{"name":"operator-grant"},"spec":{"protocol":"mcp","operations":[format!("{core}#list.v1")]}},
         {"apiVersion":api,"kind":"Conduit","metadata":{"name":"operator-management"},"from":"operator-grant","consumer":{"kind":"Interface","name":"operator"},"target":{"kind":"Resource","name":"management"}}
     ]}));
     http.call("access.open.v1", json!({"conduit":"operator-management"}));
@@ -973,7 +973,7 @@ async fn a_client_admitted_through_roots_own_conduit_is_root() {
     let api = &http.shell.context.templates["root-management"]["apiVersion"];
     let core = &http.shell.context.core_package;
     http.call("management.register.v1", json!({"documents":[
-        {"apiVersion":api,"kind":"Conduit","metadata":{"name":"client-operations"},"spec":{"capability":format!("{core}#object-management.v1"),"operations":[format!("{core}#admit-client.v1"),format!("{core}#remove-client.v1")]}},
+        {"apiVersion":api,"kind":"Conduit","metadata":{"name":"client-operations"},"spec":{"protocol":"mcp","operations":[format!("{core}#admit-client.v1"),format!("{core}#remove-client.v1")]}},
         {"apiVersion":api,"kind":"Conduit","metadata":{"name":"clients"},"from":"client-operations","consumer":{"kind":"Interface","name":"root"},"target":{"kind":"Resource","name":"management"}}
     ]}));
     http.call("access.open.v1", json!({"conduit":"clients"}));

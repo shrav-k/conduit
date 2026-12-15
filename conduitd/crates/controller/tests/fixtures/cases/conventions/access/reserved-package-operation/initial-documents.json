@@ -130,7 +130,7 @@
       "name": "repo-both"
     },
     "spec": {
-      "capability": "#repo-access.v1",
+      "protocol": "mcp",
       "operations": [
         "#commit.v1",
         "#status.v1"
@@ -144,7 +144,7 @@
       "name": "repo-commit"
     },
     "spec": {
-      "capability": "#repo-access.v1",
+      "protocol": "mcp",
       "operations": [
         "#commit.v1"
       ]
@@ -157,7 +157,7 @@
       "name": "repo-status"
     },
     "spec": {
-      "capability": "#repo-access.v1",
+      "protocol": "mcp",
       "operations": [
         "#status.v1"
       ]
@@ -202,7 +202,7 @@
       "name": "open-access"
     },
     "spec": {
-      "capability": "github.com/shrav-k/conduit/core#access-control.v1",
+      "protocol": "mcp",
       "operations": [
         "github.com/shrav-k/conduit/core#open.v1"
       ]

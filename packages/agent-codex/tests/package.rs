@@ -235,7 +235,7 @@ fn codex_login_v1_keeps_its_shape() {
 
 #[test]
 fn the_package_pins_the_agent_contracts() {
-    assert!(MANIFEST.contains("packages:\n  example.org/conduit/agent:\n    version: 0.1.0\n    digest: sha256:c74c7724d333707d9b0f9cd537381aa2f0721e0746f8b7c740b7740138125cc5\nexports:\n- codex.v1\n- codex-login.v1\nimplementations:\n"));
+    assert!(MANIFEST.contains("packages:\n  example.org/conduit/agent:\n    version: 0.1.0\n    digest: sha256:f4fdcc7b471f45c431a4037959022f4673a9f07ff71fbc9d3739dae9c7bf5a66\nexports:\n- codex.v1\n- codex-login.v1\nimplementations:\n"));
     assert_eq!(CONTRACTS.split("\n---\n").count(), 2);
     let operations = ["turn.v1", "new-conversation.v1", "history.v1"];
     let capabilities = ["conversation.v1", "history-reading.v1"];

@@ -79,8 +79,7 @@ pub(crate) fn make(
             .get("local_name")
             .cloned()
             .unwrap_or_else(|| o["name"].clone());
-        stone["capability"] = o["capability"].clone();
-        stone["operations"] = o["operations"].clone();
+        crate::grants::describe(o, &mut stone);
         if let Some(b) = access::bound(o, c) {
             stone["bound"] = b.clone();
         }
@@ -100,9 +99,8 @@ fn inspect_route(s: &State, actor: &Value, target: &Value, c: &Context) -> bool 
         access::open(p)
             && access::id(&p["consumer"]) == actor
             && access::id(&p["target"]) == &target["id"]
-            && p["operations"]
-                .as_array()
-                .is_some_and(|ops| ops.contains(&json!(c.qualified("inspect.v1"))))
+            && crate::grants::includes(p, &c.qualified("inspect.v1"))
+            && crate::grants::restriction(p, &c.qualified("inspect.v1")).is_none()
     })
 }
 fn management(s: &State, actor: &Value, c: &Context) -> bool {
@@ -155,7 +153,7 @@ pub(crate) fn matching<'a>(s: &'a State, o: &Value) -> Option<&'a Value> {
                         .unwrap_or_else(|| o["name"].clone())
                     || x["target"]["kind"] == target["kind"]
                         && x["target"]["name"] == target["name"]
-                        && x["capability"] == o["capability"])
+                        && x["protocol"] == o["protocol"])
         } else {
             x["object"]["kind"] == o["kind"] && x["object"]["name"] == o["name"]
         }
@@ -176,7 +174,7 @@ pub(crate) fn diagnostic(s: &State, actor: &Value, stone: &Value, c: &Context) -
     }
     diagnostic
 }
-pub(crate) fn covered(s: &State, path: &Value, stone: &Value, c: &Context, opening: bool) -> bool {
+pub(crate) fn covered(s: &State, path: &Value, stone: &Value, c: &Context, _opening: bool) -> bool {
     let Some(b) = access::bound(path, c) else {
         return true;
     };
@@ -185,6 +183,12 @@ pub(crate) fn covered(s: &State, path: &Value, stone: &Value, c: &Context, openi
         target["owner"] = stone["owner"].clone();
         return access::covers(b, &target);
     }
+    let Ok(ops) = crate::grants::listed_in(stone, &c.core_package) else {
+        return false;
+    };
+    if stone["protocol"] != "mcp" {
+        return false;
+    }
     if s.objects
         .iter()
         .any(|o| o["from"] == c.qualified("access") && o["id"] == stone["target"]["id"])
@@ -192,26 +196,16 @@ pub(crate) fn covered(s: &State, path: &Value, stone: &Value, c: &Context, openi
         return stone
             .get("bound")
             .is_some_and(|new| access::subset(new, b, s))
-            // ACC-055 incorporates ACC-030's additional operation-list condition for opens.
-            && (!opening
-                || stone["operations"].as_array().is_some_and(|ops| {
-                    ops.iter().all(|op| {
-                        path["operations"]
-                            .as_array()
-                            .is_some_and(|allowed| allowed.contains(op))
-                    })
-                }));
+            && ops
+                .iter()
+                .all(|entry| crate::grants::includes(path, entry.name));
     }
     access::covers(b, &stone["target"])
-        && stone["operations"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .all(|op| {
-                b["arguments"]["operations"]
-                    .as_array()
-                    .is_some_and(|ops| ops.contains(op))
-            })
+        && ops.iter().all(|entry| {
+            b["arguments"]["operations"]
+                .as_array()
+                .is_some_and(|allowed| allowed.iter().any(|v| v == entry.name))
+        })
 }
 pub(crate) fn lift(
     t: &mut Transition,
@@ -276,9 +270,7 @@ pub(crate) fn provenance(s: &State, v: &Value, c: &Context) -> Result<Value> {
         for p in s.objects.iter().filter(|p| {
             access::open(p)
                 && access::id(&p["consumer"]) == &parent["sender"]
-                && p["operations"]
-                    .as_array()
-                    .is_some_and(|ops| ops.contains(&json!(c.qualified("open.v1"))))
+                && crate::grants::includes(p, &c.qualified("open.v1"))
         }) {
             let request = access::AccessRequest {
                 identity: access::Identity::Object {
@@ -346,10 +338,8 @@ pub(crate) fn is_scope_conduit(
                 && matches!(target["kind"].as_str(), Some("Pool" | "Fleet"))
                 && target["name"] != "core"
         })
-        && conduit["operations"].as_array().is_some_and(|ops| {
-            let inspect = context.qualified("inspect.v1");
-            ops.iter().any(|op| op == &inspect)
-        })
+        && crate::grants::includes(conduit, &context.qualified("inspect.v1"))
+        && crate::grants::restriction(conduit, &context.qualified("inspect.v1")).is_none()
 }
 
 /// Compute each view from current Conduits; no independently mutable scope or administrator set.
@@ -363,7 +353,8 @@ pub(crate) fn read(s: &State, o: &Value, c: &Context) -> Result<Value> {
         .iter()
         .filter(|p| p["kind"] == "Conduit" && p.get("spec").is_none())
     {
-        let mut entry = json!({"conduit":object(p),"consumer":endpoint(s,&p["consumer"]),"target":endpoint(s,&p["target"]),"localName":p.get("local_name").unwrap_or(&p["name"]),"capability":p["capability"],"operations":p["operations"],"state":p["state"]});
+        let mut entry = json!({"conduit":object(p),"consumer":endpoint(s,&p["consumer"]),"target":endpoint(s,&p["target"]),"localName":p.get("local_name").unwrap_or(&p["name"]),"state":p["state"]});
+        crate::grants::describe(p, &mut entry);
         if let Some(provenance) = p.get("provenance") {
             entry["provenance"] = provenance.clone();
         }
@@ -388,7 +379,7 @@ pub(crate) fn read(s: &State, o: &Value, c: &Context) -> Result<Value> {
         }
         if targeted
             && o["kind"] == "Pool"
-            && p["operations"].as_array().into_iter().flatten().any(|op| {
+            && crate::grants::mcp_operations(p)?.any(|op| {
                 [
                     "register.v1",
                     "register-replacement.v1",
@@ -400,7 +391,7 @@ pub(crate) fn read(s: &State, o: &Value, c: &Context) -> Result<Value> {
                     "answer.v1",
                 ]
                 .iter()
-                .any(|name| *op == c.qualified(name))
+                .any(|name| op == c.qualified(name))
             })
         {
             let e = admins

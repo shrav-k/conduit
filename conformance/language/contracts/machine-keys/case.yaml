@@ -47,7 +47,12 @@
     "computer-empty-protocols.json": "computer-empty-protocols.json",
     "computer-invalid-offers.json": "computer-invalid-offers.json",
     "computer-invalid-schema.json": "computer-invalid-schema.json",
-    "computer-guard.json": "computer-guard.json"
+    "computer-guard.json": "computer-guard.json",
+    "service-documents": "service-documents.json",
+    "service-missing": "service-missing.json",
+    "service-bound": "service-bound.json",
+    "service-missing-fixture": "service-missing-fixture.json",
+    "service-bound-fixture": "service-bound-fixture.json"
   },
   "steps": [
     {
@@ -803,6 +808,44 @@
             "pointer": "/dependentSchemas/guard/anyOf/1/required"
           }
         ]
+      }
+    },
+    {
+      "input": {
+        "kind": "resolve-project",
+        "file": "service-missing-fixture"
+      },
+      "expect": {
+        "reply": {
+          "accepted": false,
+          "reason": "invalid",
+          "diagnostics": [
+            {
+              "ruleId": "CTR-018",
+              "level": "error"
+            }
+          ]
+        },
+        "records": [],
+        "external_intents": [],
+        "required_promises": [],
+        "stateUnchanged": true
+      }
+    },
+    {
+      "input": {
+        "kind": "resolve-project",
+        "file": "service-bound-fixture"
+      },
+      "expect": {
+        "reply": {
+          "accepted": true,
+          "diagnostics": []
+        },
+        "records": [],
+        "external_intents": [],
+        "required_promises": [],
+        "stateUnchanged": true
       }
     }
   ]

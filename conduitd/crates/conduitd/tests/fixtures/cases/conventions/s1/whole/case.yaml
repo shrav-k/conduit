@@ -247,7 +247,7 @@
               "consumer": "00000000-0000-4000-8000-000000000005",
               "target": "00000000-0000-4000-8000-000000000003",
               "local_name": "management",
-              "capability": "@core#object-management.v1",
+              "protocol": "mcp",
               "operations": [
                 "@core#register.v1",
                 "@core#replace.v1",
@@ -282,7 +282,7 @@
               "consumer": "00000000-0000-4000-8000-000000000005",
               "target": "00000000-0000-4000-8000-000000000004",
               "local_name": "access",
-              "capability": "@core#access-control.v1",
+              "protocol": "mcp",
               "operations": [
                 "@core#open.v1",
                 "@core#close.v1",
@@ -306,7 +306,7 @@
               "consumer": "00000000-0000-4000-8000-000000000005",
               "target": "00000000-0000-4000-8000-000000000001",
               "local_name": "core",
-              "capability": "@core#pool-management.v1",
+              "protocol": "mcp",
               "operations": [
                 "@core#register.v1",
                 "@core#register-replacement.v1",
@@ -335,7 +335,7 @@
               "consumer": "00000000-0000-4000-8000-000000000005",
               "target": "00000000-0000-4000-8000-000000000002",
               "local_name": "local",
-              "capability": "@core#machine-placement.v1",
+              "protocol": "mcp",
               "operations": [
                 "@core#register.v1",
                 "@core#set-up.v1",
@@ -1530,7 +1530,7 @@
             "name": "directory-read",
             "id": "00000000-0000-4000-8000-000000000102",
             "spec": {
-              "capability": "example.org/s1/filesystem#directory.v1"
+              "protocol": "mcp"
             },
             "packages": [
               {
@@ -1546,7 +1546,7 @@
             "name": "directory-read-write",
             "id": "00000000-0000-4000-8000-000000000103",
             "spec": {
-              "capability": "example.org/s1/filesystem#directory.v1"
+              "protocol": "mcp"
             },
             "packages": [
               {
@@ -1562,7 +1562,7 @@
             "name": "history-post-read",
             "id": "00000000-0000-4000-8000-000000000104",
             "spec": {
-              "capability": "example.org/s1/filesystem#directory.v1"
+              "protocol": "mcp"
             },
             "packages": [
               {
@@ -1578,7 +1578,7 @@
             "name": "workspace-admin",
             "id": "00000000-0000-4000-8000-000000000105",
             "spec": {
-              "capability": "github.com/shrav-k/conduit/core#pool-management.v1"
+              "protocol": "mcp"
             },
             "packages": [
               {
@@ -1903,7 +1903,7 @@
               "kind": "Resource",
               "id": "00000000-0000-4000-8000-000000000118"
             },
-            "capability": "example.org/s1/filesystem#directory.v1",
+            "protocol": "mcp",
             "operations": [
               "example.org/s1/filesystem#file.read.v1",
               "example.org/s1/filesystem#directory.list.v1",
@@ -1937,7 +1937,7 @@
               "kind": "Resource",
               "id": "00000000-0000-4000-8000-000000000119"
             },
-            "capability": "example.org/s1/filesystem#directory.v1",
+            "protocol": "mcp",
             "operations": [
               "example.org/s1/filesystem#file.read.v1",
               "example.org/s1/filesystem#directory.list.v1"
@@ -1992,7 +1992,7 @@
               "kind": "Resource",
               "id": "00000000-0000-4000-8000-000000000118"
             },
-            "capability": "example.org/s1/filesystem#directory.v1",
+            "protocol": "mcp",
             "operations": [
               "example.org/s1/filesystem#file.read.v1",
               "example.org/s1/filesystem#directory.list.v1",
@@ -2026,7 +2026,7 @@
               "kind": "Resource",
               "id": "00000000-0000-4000-8000-000000000119"
             },
-            "capability": "example.org/s1/filesystem#directory.v1",
+            "protocol": "mcp",
             "operations": [
               "example.org/s1/filesystem#file.read.v1",
               "example.org/s1/filesystem#directory.list.v1",
@@ -2055,7 +2055,7 @@
               "kind": "Pool",
               "id": "00000000-0000-4000-8000-000000000117"
             },
-            "capability": "github.com/shrav-k/conduit/core#pool-management.v1",
+            "protocol": "mcp",
             "operations": [
               "github.com/shrav-k/conduit/core#register.v1",
               "github.com/shrav-k/conduit/core#register-replacement.v1",
@@ -3987,7 +3987,7 @@
               "kind": "Resource",
               "id": "00000000-0000-4000-8000-000000000118"
             },
-            "capability": "example.org/s1/filesystem#directory.v1",
+            "protocol": "mcp",
             "operations": [
               "example.org/s1/filesystem#file.read.v1",
               "example.org/s1/filesystem#directory.list.v1",
@@ -4012,7 +4012,7 @@
               "kind": "Resource",
               "id": "00000000-0000-4000-8000-000000000119"
             },
-            "capability": "example.org/s1/filesystem#directory.v1",
+            "protocol": "mcp",
             "operations": [
               "example.org/s1/filesystem#file.read.v1",
               "example.org/s1/filesystem#directory.list.v1"
@@ -4036,7 +4036,7 @@
               "kind": "Resource",
               "id": "00000000-0000-4000-8000-000000000118"
             },
-            "capability": "example.org/s1/filesystem#directory.v1",
+            "protocol": "mcp",
             "operations": [
               "example.org/s1/filesystem#file.read.v1",
               "example.org/s1/filesystem#directory.list.v1",
@@ -4061,7 +4061,7 @@
               "kind": "Resource",
               "id": "00000000-0000-4000-8000-000000000119"
             },
-            "capability": "example.org/s1/filesystem#directory.v1",
+            "protocol": "mcp",
             "operations": [
               "example.org/s1/filesystem#file.read.v1",
               "example.org/s1/filesystem#directory.list.v1",

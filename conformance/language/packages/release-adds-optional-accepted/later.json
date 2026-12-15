@@ -2,7 +2,7 @@
   "name": "release-adds-optional.tar.gz",
   "address": "example.org/s1/filesystem",
   "version": "0.1.2",
-  "digest": "sha256:df2c8d2bab4a798cec1af7b206ac00cde60154e1b31f40fcde33fdf77aae5a48",
+  "digest": "sha256:adc5e633651dd240c6546732caca9e3c87fc1061f28e4caf9182bac0e58bddad",
   "directory": null,
   "completion": {
     "status": "complete",

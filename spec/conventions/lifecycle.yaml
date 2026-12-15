@@ -174,7 +174,7 @@
     `packages`, the list of the packages it holds in the form NAM-009 gives. The output
     `inventory`, in the form `inventory.v1`, holds the Conduits the object consumes and those
     whose target it is, each in full: the Conduit as `object.v1`, consumer, target, local name,
-    capability, operations, state and provenance (ACC-044). It also holds the tombstones of
+    protocol if any, operations, state and provenance (ACC-044). It also holds the tombstones of
     Conduits at either end under LIF-040. Whoever may inspect the object under ACC-033 sees
     this inventory in full, without separate authority to inspect its Conduits, with no count of
     anything omitted. Templates and Conduits have no inventory. Inspecting an Interface also
@@ -593,7 +593,7 @@
     apart from records until lifted under ACC-053. It retains the object's kind, name and ID;
     the time; the tombstone's own ID; the cause; `by`, who closed or retired it; its provenance;
     and its owning Pool or Fleet by kind, name and ID at closing or retirement, where it had one. A Conduit's
-    tombstone also retains both ends by kind, name and ID, its local name, capability and
+    tombstone also retains both ends by kind, name and ID, its local name, protocol if any and
     operations. Optional `within` is absent in this version and means the controller.
   observable: >-
     The cause is the invocation that closed or retired the object. For a Conduit closed because
@@ -618,7 +618,8 @@
   then: >-
     After the access decision and every check giving invalid (OPS-023), the request is not
     dispatched and reports conflict; nothing changes. A Conduit matches where the tombstone has
-    the same consumer and either the same local name or the same target and capability. Another
+    the same consumer and either the same local name or the same target and protocol. Two
+    secret reads match as having no protocol. Another
     object matches the kind and name the tombstone holds. Names are compared controller-wide, as
     `within` absent means the controller.
   observable: >-
@@ -626,7 +627,7 @@
     it also names the tombstone's ID, what it holds and its cause, and says `lift.v1` removes
     it. Other callers learn no tombstone detail. A caller lacking access reports refused first
     and learns nothing. Giving a Conduit another name or local name does not escape its
-    consumer-target-capability match. Opening an already open Conduit succeeds under ACC-006 and
+    match on consumer, target and protocol. Opening an already open Conduit succeeds under ACC-006 and
     is not blocked. Making or opening controller-made first-start and default Conduits is exempt.
     Every client is subject to this check. ACC-056 states the disclosure tiers for the
     diagnostic.

@@ -129,7 +129,7 @@ kind: Conduit
 metadata:
   name: read
 spec:
-  capability: '#repository-reading.v1'
+  protocol: mcp
   operations: ['#issue.read.v1', '#issue.list.v1', '#pull-request.read.v1', '#pull-request.list.v1']
 ---
 apiVersion: github.com/shrav-k/conduit/v0
@@ -258,5 +258,5 @@ kind: Conduit
 metadata:
   name: write
 spec:
-  capability: '#pull-request-writing.v1'
+  protocol: mcp
   operations: ['#pull-request.create.v1', '#pull-request.merge.v1']

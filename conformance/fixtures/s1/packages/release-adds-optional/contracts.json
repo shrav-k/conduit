@@ -145,11 +145,11 @@
       "name": "read"
     },
     "spec": {
-      "capability": "#directory.v1",
       "operations": [
         "#file.read.v1",
         "#directory.list.v1"
-      ]
+      ],
+      "protocol": "mcp"
     }
   },
   {
@@ -159,12 +159,12 @@
       "name": "read-write"
     },
     "spec": {
-      "capability": "#directory.v1",
       "operations": [
         "#file.read.v1",
         "#directory.list.v1",
         "#file.write.v1"
-      ]
+      ],
+      "protocol": "mcp"
     }
   }
 ]

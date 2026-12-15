@@ -1,0 +1,68 @@
+[
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Conduit",
+    "metadata": {
+      "name": "push"
+    },
+    "spec": {
+      "protocol": "git",
+      "operations": {
+        "push": {
+          "when": "refs.all(r, r.name.startsWith(\"refs/heads/topic/\"))",
+          "rate": {
+            "calls": 4,
+            "per": "1h"
+          }
+        }
+      }
+    }
+  },
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Conduit",
+    "metadata": {
+      "name": "limited"
+    },
+    "spec": {
+      "protocol": "mcp",
+      "operations": {
+        "github.com/shrav-k/conduit/core#inspect.v1": {
+          "when": "has(args.object) && consumer != null"
+        }
+      }
+    }
+  },
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Conduit",
+    "metadata": {
+      "name": "whole-host"
+    },
+    "spec": {
+      "protocol": "http"
+    }
+  },
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Conduit",
+    "metadata": {
+      "name": "empty-host"
+    },
+    "spec": {
+      "protocol": "http",
+      "operations": []
+    }
+  },
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Conduit",
+    "metadata": {
+      "name": "empty"
+    },
+    "spec": {
+      "protocol": "mcp",
+      "operations": []
+    }
+  }
+]

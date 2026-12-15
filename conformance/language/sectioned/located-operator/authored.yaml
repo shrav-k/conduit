@@ -4,5 +4,5 @@ resources:
     type: github.com/shrav-k/conduit/core#management.v1
     owner: core
     operator:
-      capability: github.com/shrav-k/conduit/core#object-management.v1
+      protocol: mcp
       operations: []

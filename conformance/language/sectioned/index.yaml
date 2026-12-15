@@ -313,6 +313,15 @@
       ]
     },
     {
+      "id": "sectioned-partial-conduits",
+      "case": "language/sectioned/partial-conduits/case.yaml",
+      "promises": [
+        "SCT-014",
+        "PROTO-005",
+        "CON-033"
+      ]
+    },
+    {
       "id": "sectioned-pool-inline",
       "case": "language/sectioned/pool-inline/case.yaml",
       "promises": [

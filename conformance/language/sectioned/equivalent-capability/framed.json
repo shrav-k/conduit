@@ -24,7 +24,7 @@
       "name": "auditor--view--t"
     },
     "spec": {
-      "capability": "github.com/shrav-k/conduit/core#fleet-management.v1",
+      "protocol": "mcp",
       "operations": [
         "github.com/shrav-k/conduit/core#retire-with-agents.v1"
       ]

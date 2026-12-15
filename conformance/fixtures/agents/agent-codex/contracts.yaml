@@ -189,7 +189,7 @@ kind: Conduit
 metadata:
   name: turn
 spec:
-  capability: '#conversation.v1'
+  protocol: mcp
   operations: ['#turn.v1']
 ---
 apiVersion: github.com/shrav-k/conduit/v0
@@ -197,7 +197,7 @@ kind: Conduit
 metadata:
   name: conversation
 spec:
-  capability: '#conversation.v1'
+  protocol: mcp
   operations: ['#turn.v1', '#new-conversation.v1']
 ---
 apiVersion: github.com/shrav-k/conduit/v0
@@ -474,7 +474,7 @@ kind: Conduit
 metadata:
   name: history
 spec:
-  capability: '#history-reading.v1'
+  protocol: mcp
   operations: ['#history.v1']
 ---
 apiVersion: github.com/shrav-k/conduit/v0
@@ -587,5 +587,5 @@ kind: Conduit
 metadata:
   name: guard
 spec:
-  capability: '#login-guard.v1'
+  protocol: mcp
   operations: ['#set-guard.v1']

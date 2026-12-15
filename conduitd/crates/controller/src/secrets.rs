@@ -6,12 +6,47 @@ use crate::{
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
 
+// Recheck after waits as well as before any secret read. This interim check
+// only fences existing restricted placement paths. Start authority is separate.
+fn restriction(t: &mut Transition, a: &mut Allocation<'_>, c: &Context, i: usize) -> Result<bool> {
+    let v = &t.state.invocations[i];
+    let Some(object) = access::object(&t.state, &v["object"]) else {
+        return Ok(false);
+    };
+    let op = c.qualified("set-up.v1");
+    let sender = v.get("sender").unwrap_or(&v["caller"]);
+    let Some(path) = crate::grants::blocked(&t.state, sender, access::id(&object["machine"]), &op)
+    else {
+        return Ok(false);
+    };
+    let diagnostic = json!({"ruleId":"ACC-014","level":"error","message":{"text":crate::grants::unavailable(path,&op)}});
+    t.decisions.push(decision(
+        "placement-restriction-unavailable",
+        &["ACC-014"],
+        &[],
+        json!({"conduit":path["id"],"operation":op}),
+        vec![],
+    ));
+    let stored = &mut t.state.invocations[i];
+    stored.as_object_mut().unwrap().remove("secret_reads");
+    if stored.get("provider_restart").is_some() {
+        stored["diagnostic"] = diagnostic;
+        restart_ended(t, a, c, i, "unavailable")?;
+    } else {
+        lifecycle::provider_part_unavailable(t, a, c, i, diagnostic)?;
+    }
+    Ok(true)
+}
+
 pub(crate) fn prepare_run(
     t: &mut Transition,
     a: &mut Allocation<'_>,
     c: &Context,
     i: usize,
 ) -> Result<()> {
+    if restriction(t, a, c, i)? {
+        return Ok(());
+    }
     let v = &t.state.invocations[i];
     let object = access::object(&t.state, &v["object"]).ok_or("run subject missing")?;
     if let Some(diagnostic) = directory_rejection(&t.state, object, v) {
@@ -172,6 +207,9 @@ fn emit_run(
     operation: &str,
     (inputs, mut bindings): (Value, Value),
 ) -> Result<()> {
+    if restriction(t, a, c, i)? {
+        return Ok(());
+    }
     let v = t.state.invocations[i].clone();
     let object = access::object(&t.state, &v["object"]).ok_or("run subject missing")?;
     if let Some(diagnostic) = directory_rejection(&t.state, object, &v) {
@@ -239,6 +277,9 @@ fn unavailable(t: &mut Transition, a: &mut Allocation<'_>, c: &Context, i: usize
 }
 
 fn advance(t: &mut Transition, a: &mut Allocation<'_>, c: &Context, i: usize) -> Result<()> {
+    if restriction(t, a, c, i)? {
+        return Ok(());
+    }
     let v = t.state.invocations[i].clone();
     let owner = access::object(&t.state, &v["object"]);
     if v["state"] != "in-progress" || v["cancelled"] == true {
@@ -291,9 +332,11 @@ fn decide(t: &mut Transition, a: &mut Allocation<'_>, c: &Context, i: usize) -> 
         access::open(path)
             && access::id(&path["consumer"]) == &v["sender"]
             && access::id(&path["target"]) == &v["target"]
-            && path["operations"]
-                .as_array()
-                .is_some_and(|ops| ops.contains(&v["operation"]))
+            && path.get("protocol").is_none()
+            && op == c.qualified("get-secret.v1")
+            && crate::grants::listed_in(path, &c.core_package)
+                .is_ok_and(|ops| ops.len() == 1 && ops[0].name == op)
+            && access::object(&t.state, &v["sender"]).is_some_and(|o| o["kind"] == "Resource")
     });
     let first = paths.next();
     let multiple = paths.next().is_some();
@@ -795,7 +838,7 @@ pub(crate) fn restart_if_needed(
         restart["first_read"] = v["id"].clone();
     }
     t.state.invocations.push(json!({
-        "id":id,"attempt":1,"state":"in-progress","object":provider,"caller":setup["caller"],
+        "id":id,"attempt":1,"state":"in-progress","object":provider,"caller":setup["caller"],"sender":setup.get("sender").unwrap_or(&setup["caller"]),
         "setup":{"item":setup["setup"]["item"]},
         "provider_restart":restart
     }));
@@ -1064,7 +1107,7 @@ mod tests {
             .objects
             .push(json!({"kind":"Conduit","id":"second","name":"second",
             "consumer":"agent","target":"management","local_name":"second",
-            "state":"ready","open":true,"operations":[operation]}));
+            "state":"ready","open":true,"protocol":"mcp","operations":[operation]}));
         let read = json!({"id":"read", "caller":"root", "sender":"agent",
             "target":"management", "operation":operation});
         let result = refused_result(&state, &c, &read, "SEC-010", None).unwrap();

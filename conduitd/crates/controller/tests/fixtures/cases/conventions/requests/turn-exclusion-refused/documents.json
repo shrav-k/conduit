@@ -260,7 +260,7 @@
       "name": "turns"
     },
     "spec": {
-      "capability": "#turns.v1",
+      "protocol": "mcp",
       "operations": [
         "#turn.v1"
       ]
@@ -273,7 +273,7 @@
       "name": "copy-access"
     },
     "spec": {
-      "capability": "#copy-ops.v1",
+      "protocol": "mcp",
       "operations": [
         "#seal.v1",
         "#peek.v1"
@@ -287,7 +287,7 @@
       "name": "peeks"
     },
     "spec": {
-      "capability": "#copy-ops.v1",
+      "protocol": "mcp",
       "operations": [
         "#peek.v1"
       ]

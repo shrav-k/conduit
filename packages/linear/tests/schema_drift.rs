@@ -130,7 +130,7 @@ fn bundled_operation_and_filter_schemas_match_pinned_contracts_when_present() {
     assert!(manifest["packages"][address]["version"] == "0.2.0");
     assert!(
         manifest["packages"][address]["digest"]
-            == "sha256:41e00172df0eb68e30273d1c5cffe688b65cc78fa25f0f19b749b0afff0f60f4"
+            == "sha256:a967c860cc7b381ed48b522621476a3d9549ba17353eef541bb6c33b6622d05e"
     );
     let item = &manifest["implementations"]["linear"];
     assert!(item["command"] == json!(["bin/conduit-linear"]));

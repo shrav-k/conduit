@@ -192,7 +192,7 @@
     An object consumes an open Conduit or an object calls a tool by name.
   then: >-
     For the consumer established per request on any connection (IFC-022), take each listed
-    operation of each of its open Conduits (CON-035). Exclude `get-secret.v1`, absent controls
+    operation of each of its open `mcp` Conduits (CON-035). Exclude `get-secret.v1`, absent controls
     and operations lacking target contracts (IFC-033). Decide through the supplying Conduit.
     Serve Interfaces only under IFC-064. Present an MCP server only to Agents and to Resources
     making onward requests (IFC-015). There give exactly one tool per remaining operation per
@@ -203,6 +203,8 @@
   observable: >-
     For an unpresented tool at the MCP baseline return -32602 without result. `message` states
     no such tool is presented and explains any refusal. `data` carries diagnostic and `reason`.
+    A Conduit with `protocol: mcp` may list a control from an offered capability even when
+    the target lacks that control (CON-017). In that case the control has no tool.
     Even the consumer's own grant changes apply on every connection. The template key names a
     declared Conduit locally. A standalone Conduit uses `as` or, by default, its own name. Tier
     1 cannot distinguish closed from never presented beyond the supplied spelling.

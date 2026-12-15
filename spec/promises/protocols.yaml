@@ -39,7 +39,7 @@
     operation, named in full. Over `filesystem`, the protocol of an Agent's login Conduit
     (LGN-013), `read` lets the consumer read the folder and `write` lets it change it. A
     `filesystem` Conduit that lists no `write` is read-only. Over `git`, `fetch` and `push` on
-    the one repository its target names, a push's ref updates passing as PROTO-013 says. Over
+    the one repository its target names in `config.repository`, a nonempty string, a push's ref updates passing as PROTO-013 says. Over
     whole-host `http`, no operation is listed, and the Conduit reaches its target's hosts
     whole (PROTO-004).
   observable: >-
@@ -52,7 +52,9 @@
   when: >-
     A Conduit over `filesystem` is registered.
   then: >-
-    Its target is a Resource placed on the consumer's own Machine, a host and its guest counting
+    Its target is a Resource naming a nonempty opaque folder path in `config.path`. The
+    controller leaves it to the Machine to interpret (MCH-010). The Resource is placed on
+    the consumer's own Machine, a host and its guest counting
     as two Machines: no folder of one Machine reaches an Instance on another through a Conduit.
     A Conduit over `filesystem` whose consumer has no Machine or is a Machine (CON-035), or
     whose target is placed on another Machine, is rejected. An Agent's login Conduit is over
@@ -67,7 +69,8 @@
   when: >-
     A Conduit over whole-host `http` is open.
   then: >-
-    Its consumer reaches only the hosts its target Resource names in `hostnames`, matched by the
+    Its consumer reaches only the hosts its target Resource names in `config.hostnames`,
+    a nonempty list of nonempty strings matched by the
     TLS server name, and TLS passes through unread; a connection to another host does not pass,
     and is recorded. A Conduit over whole-host `http` whose target names no hosts is rejected at
     registration, and only a registration or a replacement of the target sets its hosts
@@ -92,7 +95,9 @@
     elicitation mode (`form` or `url`). For an Agent question set `args.promptKind`
     to `question`. Never accept either classification from the caller.
   observable: >-
-    Resolving returns a diagnostic naming the Conduit, the operation and the clause.
+    Resolving returns a diagnostic naming the Conduit, the operation and the clause. The
+    check includes free variables in dead branches. A comprehension binds its variable only
+    inside its body. Registration neither evaluates the clause nor checks argument types.
     For example, `args.promptKind == "form"` excludes a URL even on the same Fleet.
     Check before listing, fetching, delivery and answering. Missing facts grant nothing.
 
@@ -119,6 +124,9 @@
   then: >-
     The consumer's enforcer counts calls through that Conduit for that operation
     in each window of length `per`. Exclude task continuation reads (IFC-016).
+    A positive integer `calls` fits I-JSON. The length is a
+    positive integer with no leading zero followed by `s`, `m` or `h` for seconds, minutes or
+    hours. Its seconds fit an unsigned 64-bit integer.
     Where the limit spans Machines, `calls` is the limit
     across them in that window. Each role counts against its share under ACC-002.
     A call beyond `calls` in one window does not pass, and reports unavailable, naming
@@ -129,6 +137,9 @@
     Where one role counts the whole limit, the last of `calls` plus one calls in one window
     reports unavailable if every other rule permits all those calls. A call refused for
     another reason leaves the count as it was.
+    A `rate` that is not of this form, or a `rate` on a Conduit over a protocol other than `mcp`
+    or `git` (CON-016), is rejected when the Conduit, or a template that writes it, is
+    registered.
 
 - id: PROTO-008
   layer: interface

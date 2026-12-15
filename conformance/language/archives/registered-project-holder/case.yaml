@@ -175,6 +175,7 @@
               "provenance": {
                 "cause": "default"
               },
+              "protocol": "mcp",
               "operations": [
                 "@core#register.v1",
                 "@core#inspect.v1",

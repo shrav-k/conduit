@@ -177,6 +177,17 @@ spec:
       type: object
       propertyNames: {$ref: github.com/shrav-k/conduit/core#selection.v1}
       additionalProperties: {type: string, minLength: 1}
+    protocols:
+      type: object
+      required: [http]
+      additionalProperties: false
+      properties:
+        http:
+          type: object
+          required: [hostnames]
+          additionalProperties: false
+          properties:
+            hostnames: {const: /hostnames}
     environment: {$ref: '#/$defs/bindings'}
     packageArguments: {$ref: '#/$defs/bindings'}
   required: [implements]

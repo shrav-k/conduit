@@ -402,10 +402,10 @@
       "name": "turn"
     },
     "spec": {
-      "capability": "#conversation.v1",
       "operations": [
         "#turn.v1"
-      ]
+      ],
+      "protocol": "mcp"
     }
   }
 ]

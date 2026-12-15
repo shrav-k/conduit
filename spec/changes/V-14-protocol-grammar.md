@@ -1,0 +1,8 @@
+- Changed: A Conduit lists operations by protocol. MCP and git may restrict each operation by a CEL condition or a fixed rate (D-25, D-29).
+- Changed: MAN-009, MAN-010 and CTR-018 let a selected program declare the HTTP host list separately from scalar process inputs (D-25).
+- Changed: LIF-040 and LIF-041 retain the protocol and operations. REC-002 records only unambiguous operation names (D-25).
+- Removed: ACC-023; ACC-001 retains the requirement for an open Conduit from a new Interface (D-25).
+- Removed: PLC-012; ACC-028 retains the rule that sharing a Machine gives no access (D-25).
+- Changed: CON-017, CON-034, OBJ-014 and PROTO-007 state which faults registration rejects in a declared Conduit. TPL-111 requires a list destination to name an existing item (D-25, D-29).
+- Changed: CON-017 and OBJ-014 check literals even where optional inputs may replace them. CON-034 covers operations supplied by the declaration or a default of the declaring template (D-25, D-29).
+- Changed: The schema profile rejects reference cycles that check the same instance location again (D-25).

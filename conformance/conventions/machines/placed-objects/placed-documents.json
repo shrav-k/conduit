@@ -92,7 +92,7 @@
       "name": "register-t"
     },
     "spec": {
-      "capability": "github.com/shrav-k/conduit/core#object-management.v1",
+      "protocol": "mcp",
       "operations": [
         "github.com/shrav-k/conduit/core#register.v1"
       ]
@@ -122,7 +122,7 @@
       "name": "pool-t"
     },
     "spec": {
-      "capability": "github.com/shrav-k/conduit/core#pool-management.v1",
+      "protocol": "mcp",
       "operations": [
         "github.com/shrav-k/conduit/core#register.v1"
       ]
@@ -200,7 +200,7 @@
       "name": "read-machine"
     },
     "spec": {
-      "capability": "github.com/shrav-k/conduit/core#machine-placement.v1",
+      "protocol": "mcp",
       "operations": [
         "github.com/shrav-k/conduit/core#list.v1",
         "github.com/shrav-k/conduit/core#inspect.v1"

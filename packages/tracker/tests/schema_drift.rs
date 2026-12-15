@@ -383,7 +383,7 @@ fn roles_templates_writes_and_marker_are_portable() {
         ("answer", "issue-answering.v1"),
     ] {
         assert_eq!(docs[name]["kind"], "Conduit");
-        assert_eq!(docs[name]["spec"]["capability"], format!("#{cap}"));
+        assert_eq!(docs[name]["spec"]["protocol"], "mcp");
         assert_eq!(
             docs[name]["spec"]["operations"],
             docs[cap]["spec"]["operations"]

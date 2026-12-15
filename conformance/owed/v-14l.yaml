@@ -1,9 +1,139 @@
 {
   "promises": [
     {
+      "id": "ACC-002",
+      "kind": "unbuilt",
+      "reason": "Its cases were retired by V-03a: access-s1-exact-access. V-06 rewrote it for v0’s protocols and placement. V-14 checks controller decisions before invocation. V-14l rechecks leased enforcement and V-31b allocation of quota slices. V-37a checks the controller holds asks and checks coordinator authority first."
+    },
+    {
+      "id": "ACC-008",
+      "kind": "unbuilt",
+      "reason": "Its cases were retired by V-03a: access-bounds. V-06 rewrote it for v0's protocols and placement; it is not built yet. V-17d exercises restrictions on the authorizing sign-in operation with the stored login and ID."
+    },
+    {
+      "id": "ACC-009",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: access-s1-exact-access."
+    },
+    {
+      "id": "ACC-011",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: access-current-tools, s1-whole, setup-close."
+    },
+    {
+      "id": "ACC-014",
+      "kind": "unbuilt",
+      "reason": "No case cited it before V-03a, though code cites it as a `ruleId`; a case of its `then` is owed. V-06 rewrote it for v0's protocols and placement; it is not built yet."
+    },
+    {
+      "id": "ACC-015",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: access-s1-plain-filter, records-broker, records-broker-filtered."
+    },
+    {
+      "id": "ACC-016",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: access-s1-plain-filter, list-onward-caller, records-broker, records-broker-filtered."
+    },
+    {
+      "id": "ACC-017",
+      "kind": "unbuilt",
+      "reason": "Its cases were retired by V-03a: access-s1-plain-filter, records-broker, records-broker-filtered, setup-close-in-flight. V-17a checks launch filters alone and V-18a the empty list on a private root read."
+    },
+    {
+      "id": "ACC-018",
+      "kind": "uncased",
+      "reason": "No case cited it before V-03a, though code cites it as a `ruleId`; a case of its `then` is owed."
+    },
+    {
+      "id": "ACC-022",
+      "kind": "uncased",
+      "reason": "First start copies the core access template, but no standalone portable assertion explicitly checks the absence of a bound on that path. Add that negative projection."
+    },
+    {
+      "id": "ACC-034",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: access-s1-plain-filter, setup-close-in-flight."
+    },
+    {
+      "id": "ACC-036",
+      "kind": "unbuilt",
+      "reason": "Its cases were retired by V-03a: access-current-tools, e4-provenance-onward, s1-whole, setup-close. V-06 rewrote it for v0's protocols and placement; it is not built yet. Check fresh decisions and close propagation, with disconnected operation and lease expiry at the network stage."
+    },
+    {
+      "id": "ACC-037",
+      "kind": "unbuilt",
+      "reason": "Its cases were retired by V-03a: access-identity, records-authority. V-14 rechecks unavailable decision state, then V-18a tests unreadable admission and signer state without 401 or caller invention."
+    },
+    {
+      "id": "ACC-038",
+      "kind": "unbuilt",
+      "reason": "No case cited it before V-03a, and no reason in the retired S1 inventory or code `ruleId` shows it built; build it or show it built, and write a case of its `then`. V-06 rewrote it for v0's protocols and placement; it is not built yet. Inspect enforcement per restriction here. V-14c then proves multiple senders."
+    },
+    {
+      "id": "ACC-039",
+      "kind": "uncased",
+      "reason": "No case cited it before V-03a, though code cites it as a `ruleId`; a case of its `then` is owed."
+    },
+    {
+      "id": "CON-007",
+      "kind": "uncased",
+      "reason": "No vector crashes a consumer while holding its Conduits open. Core observations must preserve them; add the explicit crash/unreachability observation case."
+    },
+    {
+      "id": "CON-008",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: e4-closed-with-target, fleets-routing-retired."
+    },
+    {
+      "id": "CON-011",
+      "kind": "unbuilt",
+      "reason": "Its cases were retired by V-03a: s1-whole. V-06 rewrote it for v0's protocols and placement; it is not built yet."
+    },
+    {
+      "id": "CON-012",
+      "kind": "uncased",
+      "reason": "The S1 trace V-03a retired, T7 included, used declared slots. A ready consumer receiving an additional standalone Conduit is not independently vectored; add that case."
+    },
+    {
+      "id": "CON-013",
+      "kind": "uncased",
+      "reason": "The S1 trace V-03a retired restored a declared slot via setup, not a new standalone open for a ready consumer. Add the latter independent case."
+    },
+    {
+      "id": "CON-014",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: s1-whole, setup-close."
+    },
+    {
+      "id": "CON-023",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: setup-target-registered."
+    },
+    {
+      "id": "CON-024",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: access-routing, fleets-setup-registered, setup-target-registered."
+    },
+    {
+      "id": "CON-025",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: change-retirement, setup-restore-missing-template, setup-restore-retired-target."
+    },
+    {
+      "id": "CON-031",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: e4-reconcile-open-retired-consumer. Retirement boundaries were observed in the setup-review cases V-03a retired, but no public open of a registered Conduit with a retired consumer was attributed to it. Add it."
+    },
+    {
       "id": "IFC-027",
       "kind": "unbuilt",
       "reason": "Its cases were retired by V-03a: setup-review-hook-refused, setup-review-hook-refused-no-effect, setup-review-hook-unavailable, setup-review-hook-unavailable-no-effect. The controller handles a filter reason. Check the leased enforcer's earlier permission and a later refused or unavailable result with the same reason in the reply and record and no outcome. V-31b checks the applied filter."
+    },
+    {
+      "id": "PROTO-001",
+      "kind": "unbuilt",
+      "reason": "V-14 hands each machine role the leases of its consumers' open Conduits; its case shows a request through an open Conduit enforced by the machine role that serves the consumer's Machine, or the controller's Machine's for a consumer with none. Recheck enforcement with V-14l. V-37a checks the controller holds asks under ACC-058 and ACC-062 with no early Interface inbox."
     }
   ]
 }

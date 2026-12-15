@@ -48,7 +48,7 @@
               "package": {
                 "address": "example.org/s1/filesystem",
                 "version": "0.1.1",
-                "digest": "sha256:09bbb9d7ae8823aeba4d6065930730cebcb82f6545a4a329c0853d5ebf44f687"
+                "digest": "sha256:223219a454a74adda4f5289ffc93c1ea8b8d6a73371d331d01a7c8e57cc75672"
               }
             }
           ]
@@ -130,7 +130,7 @@
                     "name": "read"
                   },
                   "spec": {
-                    "capability": "#directory.v1",
+                    "protocol": "mcp",
                     "operations": [
                       "#file.read.v1",
                       "#directory.list.v1"
@@ -143,7 +143,7 @@
                     "name": "read-write"
                   },
                   "spec": {
-                    "capability": "#directory.v1",
+                    "protocol": "mcp",
                     "operations": [
                       "#file.read.v1",
                       "#directory.list.v1",
@@ -168,14 +168,14 @@
               "package": {
                 "address": "example.org/s1/filesystem",
                 "version": "0.1.1",
-                "digest": "sha256:09bbb9d7ae8823aeba4d6065930730cebcb82f6545a4a329c0853d5ebf44f687"
+                "digest": "sha256:223219a454a74adda4f5289ffc93c1ea8b8d6a73371d331d01a7c8e57cc75672"
               }
             },
             {
               "package": {
                 "address": "example.org/s1/filesystem",
                 "version": "0.2.1",
-                "digest": "sha256:147e83e0df9b06a4dd414b87aedcc47d641e2d2dc7db375c6c12f39e3b8a07ed"
+                "digest": "sha256:76e0f45e4a328838b83f624aa1c2b6a47b1ce4bb6ba6b1df3d65260b5b6c10be"
               }
             }
           ]

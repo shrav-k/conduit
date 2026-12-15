@@ -150,7 +150,7 @@
                     "name": "turn"
                   },
                   "spec": {
-                    "capability": "#conversation.v1",
+                    "protocol": "mcp",
                     "operations": [
                       "#turn.v1"
                     ]

@@ -13,7 +13,8 @@
     "recipe": "empty"
   },
   "files": {
-    "conduit.json": "conduit.json"
+    "conduit.json": "conduit.json",
+    "conduit.yaml": "conduit.yaml"
   },
   "steps": [
     {
@@ -54,6 +55,20 @@
             "root_schema": "manifest.v1"
           }
         ]
+      }
+    },
+    {
+      "input": {
+        "kind": "load",
+        "files": [
+          "conduit.yaml"
+        ]
+      },
+      "expect": {
+        "accepted": true,
+        "diagnostics": [],
+        "manifest": true,
+        "document_count": 0
       }
     }
   ]

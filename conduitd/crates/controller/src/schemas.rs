@@ -2,6 +2,9 @@
 //! All package snapshots are supplied values. No I/O or ambient resolver is used.
 use crate::{Context, Decision, Result, decision};
 use conduit_loader::formats;
+#[path = "schemas_partial.rs"]
+mod partial;
+pub(crate) use partial::{Domain, Hole, Holes, Presence};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 use std::collections::{BTreeMap, BTreeSet};
@@ -40,21 +43,7 @@ fn fragment(s: &str) -> String {
         })
         .collect()
 }
-pub(crate) fn unfragment(s: &str) -> Result<String> {
-    let mut out = Vec::new();
-    let mut bytes = s.bytes();
-    while let Some(b) = bytes.next() {
-        out.push(if b == b'%' {
-            let a = bytes.next().ok_or("incomplete URI escape")?;
-            let b = bytes.next().ok_or("incomplete URI escape")?;
-            u8::from_str_radix(std::str::from_utf8(&[a, b]).map_err(|e| e.to_string())?, 16)
-                .map_err(|e| e.to_string())?
-        } else {
-            b
-        });
-    }
-    String::from_utf8(out).map_err(|e| e.to_string())
-}
+pub(crate) use conduit_loader::decode_fragment as unfragment;
 /// Visit schema positions only, never annotation or object data.
 pub(crate) fn walk<F>(schema: &mut Value, at: &str, visit: &mut F) -> Result<()>
 where
@@ -210,21 +199,38 @@ impl Environment {
     }
     /// Original resource boundaries stay intact. Contract references select supplied exact
     /// releases; local pointers remain relative to their own resource, independent of publication.
-    fn resources(&self, core: &str) -> Result<BTreeMap<String, Value>> {
+    fn adapted(&self, scope: &str, root: &Value, value: &Value, core: &str) -> Result<Adapted> {
         let mut resources = BTreeMap::new();
+        let mut entries = BTreeMap::new();
+        let mut add = |scope: &str, original: &Value, uri: String| -> Result<()> {
+            let contextual = self.contextual_root(scope, original, &uri, core)?;
+            let (schema, redirects) = specialize(&contextual, value, &uri)?;
+            entries.insert(
+                std::ptr::from_ref(original),
+                EntryPoint {
+                    uri: uri.clone(),
+                    redirects,
+                },
+            );
+            resources.insert(uri, schema);
+            Ok(())
+        };
         for (scope, s) in &self.scopes {
             for (name, doc) in &s.contracts {
                 if doc["kind"] == "Schema" {
                     let c = Contract(scope.clone(), name.clone());
-                    let uri = self.uri(&c)?;
-                    resources.insert(
-                        uri.clone(),
-                        self.contextual_root(scope, &doc["spec"], &uri, core)?,
-                    );
+                    add(scope, &doc["spec"], self.uri(&c)?)?;
                 }
             }
         }
-        Ok(resources)
+        add(scope, root, "urn:conduit:root".into())?;
+        // Index every supplied resource once per decision.
+        let registry = jsonschema::Registry::new()
+            .extend(resources)
+            .map_err(|e| e.to_string())?
+            .prepare()
+            .map_err(|e| e.to_string())?;
+        Ok(Adapted { registry, entries })
     }
     pub fn publish_schema(&self, scope: &str, schema: &Value, core: &str) -> Result<Value> {
         let mut root = schema.clone();
@@ -301,17 +307,31 @@ impl Environment {
     }
 }
 
-/// A resolver for authored resources only; it cannot fetch or open anything.
-struct Supplied(BTreeMap<String, Value>);
-impl jsonschema::Retrieve for Supplied {
-    fn retrieve(
-        &self,
-        uri: &jsonschema::Uri<String>,
-    ) -> std::result::Result<Value, Box<dyn std::error::Error + Send + Sync>> {
-        self.0
-            .get(uri.as_str())
-            .cloned()
-            .ok_or_else(|| format!("no supplied resource: {uri}").into())
+// Every entry refers to one original root in this decision. Keep its own
+// redirects when a partial check crosses a held Schema contract.
+struct EntryPoint {
+    uri: String,
+    redirects: BTreeMap<String, String>,
+}
+
+struct Adapted {
+    registry: jsonschema::Registry<'static>,
+    entries: BTreeMap<*const Value, EntryPoint>,
+}
+
+impl Adapted {
+    fn validator(&self, root: &Value, pointer: &str) -> Result<jsonschema::Validator> {
+        let resource = self
+            .entries
+            .get(&std::ptr::from_ref(root))
+            .ok_or("missing schema resource")?;
+        let pointer = redirected(pointer.to_owned(), &resource.redirects);
+        let entry = json!({"$ref":format!("{}#{}", resource.uri, fragment(&pointer))});
+        formats::options()
+            .with_registry(&self.registry)
+            .offline()
+            .build(&entry)
+            .map_err(|e| e.to_string())
     }
 }
 
@@ -427,6 +447,12 @@ pub(crate) fn standalone_validator(schema: &Value, value: &Value) -> Result<json
         }
         Ok(())
     })?;
+    if let Some(site) = conduit_loader::schema_cycle("", schema, |_, _| None) {
+        return Err(format!(
+            "SUB-005 at {site}: {}",
+            conduit_loader::CYCLE_REPAIR
+        ));
+    }
     let (schema, _) = specialize(schema, value, "")?;
     conduit_loader::compile(&schema).map_err(|e| e.to_string())
 }
@@ -498,56 +524,57 @@ impl Environment {
         value: &Value,
         core: &str,
     ) -> Result<Option<SchemaFailure>> {
-        let uri = "urn:conduit:root";
-        let mut resources = self.resources(core)?;
-        resources.insert(uri.into(), self.contextual_root(scope, root, uri, core)?);
-        let mut adapted = BTreeMap::new();
-        let mut entry_pointer = pointer.to_owned();
-        for (resource_uri, schema) in resources {
-            let (schema, redirects) = specialize(&schema, value, &resource_uri)?;
-            if resource_uri == uri {
-                entry_pointer = redirected(entry_pointer, &redirects);
-            }
-            adapted.insert(resource_uri, schema);
-        }
-        let entry = json!({"$ref":format!("{uri}#{}",fragment(&entry_pointer))});
-        let validator = formats::options()
-            .with_retriever(Supplied(adapted))
-            .build(&entry)
-            .map_err(|e| e.to_string())?;
-        Ok(validator.iter_errors(value).next().map(|error| {
+        let validator = self
+            .adapted(scope, root, value, core)?
+            .validator(root, pointer)?;
+        let failure = validator.iter_errors(value).next();
+        Ok(failure.map(|error| {
             let at = error.instance_path().as_str();
-            let protected = root.pointer(pointer).map_or_else(
-                || BTreeSet::from([String::new()]),
-                |schema| self.secret_paths(scope, root, schema, value, core),
-            );
-            let mut instance_pointer = at;
-            let mut withhold = false;
-            for path in &protected {
-                if at == path || below_pointer(at, path) {
-                    withhold = true;
-                    // A property or index inside a protected value can itself
-                    // disclose part of that value. Name the protected field.
-                    if path.len() < instance_pointer.len() {
-                        instance_pointer = path;
-                    }
-                } else if below_pointer(path, at) {
-                    // An error at the containing value can print its children.
-                    withhold = true;
-                }
-            }
+            let (instance_pointer, withhold) =
+                self.protect_failure(scope, root, pointer, value, core, at);
             let message = if withhold {
                 conduit_loader::secret::WITHHELD_VALUE.into()
             } else {
                 format!("{error}; failing schema keyword {}", error.schema_path())
             };
             SchemaFailure {
-                instance_pointer: instance_pointer.to_owned(),
+                instance_pointer,
                 keyword: error.schema_path().to_string(),
                 message,
             }
         }))
     }
+    fn protect_failure(
+        &self,
+        scope: &str,
+        root: &Value,
+        pointer: &str,
+        value: &Value,
+        core: &str,
+        at: &str,
+    ) -> (String, bool) {
+        let protected = root.pointer(pointer).map_or_else(
+            || BTreeSet::from([String::new()]),
+            |schema| self.secret_paths(scope, root, schema, value, core),
+        );
+        let mut instance_pointer = at;
+        let mut withhold = false;
+        for path in &protected {
+            if at == path || below_pointer(at, path) {
+                withhold = true;
+                // A property or index inside a protected value can itself
+                // disclose part of that value. Name the protected field.
+                if path.len() < instance_pointer.len() {
+                    instance_pointer = path;
+                }
+            } else if below_pointer(path, at) {
+                // An error at the containing value can print its children.
+                withhold = true;
+            }
+        }
+        (instance_pointer.to_owned(), withhold)
+    }
+
     pub(crate) fn valid_at(
         &self,
         scope: &str,
@@ -567,6 +594,12 @@ impl Environment {
         {
             return Err(format!(
                 "SUB-005: authored schema is outside the profile: {why}"
+            ));
+        }
+        if let Some(site) = self.schema_cycle(scope, schema, core) {
+            return Err(format!(
+                "SUB-005 at {site}: {}",
+                conduit_loader::CYCLE_REPAIR
             ));
         }
         Ok(())
@@ -1198,8 +1231,39 @@ impl Environment {
         None
     }
 
+    fn schema_cycle(&self, scope: &str, root: &Value, core: &str) -> Option<String> {
+        conduit_loader::schema_cycle(scope, root, |scope, reference| {
+            let contract = self.resolve(scope, reference, core).ok()?;
+            let name = self.scopes.get_key_value(&contract.0)?.0;
+            Some((name, self.schema(&contract).ok()?))
+        })
+    }
+
+    pub(crate) fn cycle_fault(&self, scope: &str, document: &Value, core: &str) -> Option<Value> {
+        roots(document).into_iter().find_map(|(at, root)| {
+            let site = self.schema_cycle(scope, &root, core)?;
+            Some(diagnostic(
+                "SUB-005",
+                &format!("{at}{site}"),
+                conduit_loader::CYCLE_REPAIR,
+            ))
+        })
+    }
+
     /// Admission checks after the strict document loader, shared by installation/submission.
     pub fn check_document(&self, scope: &str, document: &Value, core: &str) -> Result<Vec<Value>> {
+        if let Some(fault) = self.cycle_fault(scope, document, core) {
+            return Ok(vec![fault]);
+        }
+        self.check_after_cycles(scope, document, core)
+    }
+
+    pub(crate) fn check_after_cycles(
+        &self,
+        scope: &str,
+        document: &Value,
+        core: &str,
+    ) -> Result<Vec<Value>> {
         let mut diagnostics = vec![];
         // The grammar comes from the specification, supplied as its Schema contract.
         let qualified = self.resolve(scope, &format!("{core}#qualified-reference.v1"), core)?;
@@ -1380,40 +1444,86 @@ pub(crate) fn operation(
     Ok((env, contract.0, doc))
 }
 
-/// NAM-026 compares selections in the Capability's own held scope.
-pub(crate) fn capability_includes(
+pub(crate) fn held_spellings(
     target: &Value,
-    capability: &Value,
-    operation: &str,
+    name: &str,
     core: &str,
-) -> Result<bool> {
-    let (env, scope, contract) = self::operation(
-        target,
-        capability.as_str().ok_or("missing Capability")?,
-        core,
-    )?;
-    if contract["kind"] != "Capability" {
-        return Err("Conduit contract is not a Capability".into());
-    }
-    let wanted = env.resolve(
-        target["contract_scope"]
-            .as_str()
-            .ok_or("missing contract scope")?,
-        operation,
-        core,
-    )?;
-    for member in contract["spec"]["operations"]
-        .as_array()
-        .into_iter()
-        .flatten()
-    {
-        if env.resolve(
-            &scope,
-            member.as_str().ok_or("invalid Capability operation")?,
-            core,
-        )? == wanted
+) -> Result<(BTreeSet<String>, BTreeSet<String>)> {
+    let mut members = BTreeSet::new();
+    let mut packages = BTreeSet::new();
+    let Some(ty) = target["type"].as_str() else {
+        return Ok((members, packages));
+    };
+    let (env, scope, doc) = operation(target, ty, core)?;
+    for cap in doc["spec"]["offers"].as_array().into_iter().flatten() {
+        let Contract(s, n) = env.resolve(&scope, cap.as_str().ok_or("invalid offer")?, core)?;
+        let package = env.scope(&s)?;
+        if package
+            .contracts
+            .get(name)
+            .is_some_and(|v| v["kind"] == "Operation")
         {
-            return Ok(true);
+            packages.insert(format!("{}#{name}", package.address));
+        }
+        for op in package.contracts[&n]["spec"]["operations"]
+            .as_array()
+            .into_iter()
+            .flatten()
+        {
+            if let Some(reference) = op
+                .as_str()
+                .filter(|r| r.rsplit_once('#').is_some_and(|(_, n)| n == name))
+            {
+                let Contract(declared, n) = env.resolve(&s, reference, core)?;
+                members.insert(format!("{}#{n}", env.scope(&declared)?.address));
+            }
+        }
+    }
+    Ok((members, packages))
+}
+
+/// Resolve offers in the target's held scope, including each Capability's own pins.
+pub(crate) fn offered_operation(target: &Value, operation: &str, core: &str) -> Result<bool> {
+    if target["kind"] == "Machine" {
+        return Ok(["register.v1", "set-up.v1", "inspect.v1", "list.v1"]
+            .iter()
+            .any(|n| operation == format!("{core}#{n}")));
+    }
+    let (env, scope, _) = self::operation(target, operation, core)?;
+    let type_scope = target["contract_scope"]
+        .as_str()
+        .ok_or("missing contract scope")?;
+    let desired = env.resolve(type_scope, operation, core)?;
+    let ty = target["type"]
+        .as_str()
+        .map(|ty| env.resolve(type_scope, ty, core))
+        .transpose()?;
+    let offers = if let Some(Contract(s, n)) = ty {
+        let spec = &env.scope(&s)?.contracts[&n]["spec"];
+        spec["offers"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|cap| env.resolve(&s, cap.as_str().ok_or("invalid offer")?, core))
+            .collect::<Result<Vec<_>>>()?
+    } else {
+        // A standalone publication fixture can supply a held contract scope directly.
+        env.scope(&scope)?
+            .contracts
+            .iter()
+            .filter(|(_, v)| v["kind"] == "Capability")
+            .map(|(n, _)| Contract(scope.clone(), n.clone()))
+            .collect()
+    };
+    for Contract(s, n) in offers {
+        let cap = &env.scope(&s)?.contracts[&n];
+        for op in cap["spec"]["operations"]
+            .as_array()
+            .ok_or("invalid held Capability")?
+        {
+            if env.resolve(&s, op.as_str().ok_or("invalid held operation")?, core)? == desired {
+                return Ok(true);
+            }
         }
     }
     Ok(false)
@@ -1464,9 +1574,7 @@ pub fn publish(
         || path["consumer"] != consumer
         || path["open"] != true
         || path["state"] != "ready"
-        || !path["operations"]
-            .as_array()
-            .is_some_and(|ops| ops.contains(&json!(operation)))
+        || !crate::grants::includes(path, operation)
     {
         return Ok((
             json!({"tool":null,"reason":"refused"}),
@@ -1705,3 +1813,7 @@ mod tests {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "schemas_partial_tests.rs"]
+pub(crate) mod partial_tests;

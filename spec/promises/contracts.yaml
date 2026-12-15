@@ -329,7 +329,13 @@
   observable: >-
     A Type that breaks this, or states an empty map or another protocol, is rejected at install
     or submission, naming the Type and the key. What a protocol's facts hold is that protocol's
-    own promise.
+    own promise. The Type's protocol maps are empty. The Resource holds the facts. Each
+    selected program implements its selected MCP operations and binds the configuration
+    pointer `/repository` for git or `/path` for filesystem in `environment` or
+    `packageArguments` (PROTO-002, PROTO-003). For whole-host HTTP each selected item
+    states `protocols: {http: {hostnames: /hostnames}}` (MAN-010). The pointer selects
+    the entire list in the Resource's configuration (PROTO-004). Registration rejects
+    missing evidence before starting the program.
 
 - id: CTR-019
   layer: language

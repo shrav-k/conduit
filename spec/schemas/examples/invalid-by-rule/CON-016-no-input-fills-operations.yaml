@@ -14,7 +14,7 @@ spec:
       schema: {type: integer, minimum: 1}
       to: [/requirements/rate/arguments/limit]
       default: 20
-  capability: example.org/files#directory-access.v1
+  protocol: mcp
   requirements:
     rate:
       requirement: example.org/files#rate-limit.v1

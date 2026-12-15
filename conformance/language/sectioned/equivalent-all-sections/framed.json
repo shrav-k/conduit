@@ -128,7 +128,7 @@
       "name": "catalog"
     },
     "spec": {
-      "capability": "github.com/shrav-k/conduit/core#pool-management.v1",
+      "protocol": "mcp",
       "operations": []
     }
   },

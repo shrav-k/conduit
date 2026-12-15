@@ -38,7 +38,7 @@ spec:
       schema: {type: integer, minimum: 1}
       to: [/requirements/rate/arguments/limit]
       default: 0
-  capability: example.org/files#directory-access.v1
+  protocol: mcp
   operations:
     - example.org/files#directory.read.v1
   requirements:

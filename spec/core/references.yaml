@@ -12,7 +12,7 @@
 #   resource-reference.v1    OBJ-006
 #   actor-reference.v1       the definition of actor: an Interface or an Agent
 #   consumer-reference.v1    OBJ-013, CON-027 (an Interface, an Agent or a Resource)
-#   target-reference.v1      OBJ-013, CON-027 (an Interface, an Agent, a Resource, a Pool,
+#   target-reference.v1      OBJ-013, CON-027 (an Agent, a Resource, a Pool,
 #                            a Fleet or a Machine)
 #   secret-reference.v1      SEC-001 (a reference to a Resource, written with its kind, and
 #                            never a bare name or a literal), SEC-002, OBJ-021
@@ -256,7 +256,7 @@ kind: Schema
 metadata:
   name: target-reference.v1
   description: >-
-    A reference to an object that may be the target of a Conduit: an Interface, an Agent, a Resource,
+    A reference to an object that may be the target of a Conduit: an Agent, a Resource,
     a Pool, a Fleet or a Machine, written with its kind. The controller stores `{kind, id}` in its place, the resolved
     form, which only the controller writes.
 spec:
@@ -265,7 +265,6 @@ spec:
     properties:
       kind:
         enum:
-        - Interface
         - Agent
         - Resource
         - Pool
@@ -281,7 +280,6 @@ spec:
     properties:
       kind:
         enum:
-        - Interface
         - Agent
         - Resource
         - Pool

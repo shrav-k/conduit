@@ -58,8 +58,9 @@
     each record of a request that was not dispatched wherever the request's tool resolves to
     one: where the tool's local name is that of a Conduit whose consumer is the object that
     sent the request and which has not closed, and the rest of the tool is the name of an
-    Operation that the Conduit lists, that its Capability includes, that the package holding
-    its Capability declares, or that the core package declares, taken in that order. The
+    Operation that the MCP Conduit lists, that a capability the target holds and offers
+    includes, that a package declaring such a capability declares, or that core declares,
+    taken in that order. An ambiguous match stops the lookup and gives no operation. The
     record names that Operation by its qualified reference. A record of a request whose tool
     resolves to none holds no operation; a controller may keep the tool as the request spelled it.
     The inputs and outputs of the operation need not be; what content is kept is stated by

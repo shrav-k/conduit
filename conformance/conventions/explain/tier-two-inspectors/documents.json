@@ -141,7 +141,7 @@
       "name": "ping"
     },
     "spec": {
-      "capability": "#item-access.v1",
+      "protocol": "mcp",
       "operations": [
         "#ping.v1"
       ]
@@ -154,7 +154,7 @@
       "name": "read-pool"
     },
     "spec": {
-      "capability": "github.com/shrav-k/conduit/core#pool-management.v1",
+      "protocol": "mcp",
       "operations": [
         "github.com/shrav-k/conduit/core#inspect.v1",
         "github.com/shrav-k/conduit/core#list.v1",
@@ -169,7 +169,7 @@
       "name": "read-fleet"
     },
     "spec": {
-      "capability": "github.com/shrav-k/conduit/core#fleet-management.v1",
+      "protocol": "mcp",
       "operations": [
         "github.com/shrav-k/conduit/core#inspect.v1",
         "github.com/shrav-k/conduit/core#list.v1",
@@ -185,7 +185,7 @@
       "name": "delegate-access"
     },
     "spec": {
-      "capability": "github.com/shrav-k/conduit/core#access-control.v1",
+      "protocol": "mcp",
       "operations": [
         "github.com/shrav-k/conduit/core#open.v1",
         "github.com/shrav-k/conduit/core#close.v1",
@@ -225,7 +225,7 @@
       "name": "no-lift"
     },
     "spec": {
-      "capability": "github.com/shrav-k/conduit/core#access-control.v1",
+      "protocol": "mcp",
       "operations": [
         "github.com/shrav-k/conduit/core#open.v1",
         "github.com/shrav-k/conduit/core#reconcile.v1"
@@ -538,7 +538,7 @@
       "name": "manage-pool"
     },
     "spec": {
-      "capability": "github.com/shrav-k/conduit/core#pool-management.v1",
+      "protocol": "mcp",
       "operations": [
         "github.com/shrav-k/conduit/core#inspect.v1",
         "github.com/shrav-k/conduit/core#list.v1",
@@ -687,7 +687,7 @@
       "name": "kept-other"
     },
     "spec": {
-      "capability": "github.com/shrav-k/conduit/core#access-control.v1",
+      "protocol": "mcp",
       "operations": [
         "github.com/shrav-k/conduit/core#lift.v1"
       ],
@@ -751,7 +751,7 @@
       "name": "list-management"
     },
     "spec": {
-      "capability": "github.com/shrav-k/conduit/core#object-management.v1",
+      "protocol": "mcp",
       "operations": [
         "github.com/shrav-k/conduit/core#list.v1"
       ]

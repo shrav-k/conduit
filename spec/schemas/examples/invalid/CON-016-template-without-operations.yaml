@@ -9,4 +9,4 @@ kind: Conduit
 metadata:
   name: directory-read
 spec:
-  capability: example.org/files#directory-access.v1
+  protocol: mcp

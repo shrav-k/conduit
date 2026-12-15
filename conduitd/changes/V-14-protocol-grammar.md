@@ -1,0 +1,6 @@
+- Changed: Registration checks a Conduit's protocol, offered operations, restrictions and placements. An operation that needs an unavailable enforcer reports ACC-014 before dispatch (D-25, D-29).
+- Changed: Both stores require a new controller document for protocol grants. Older stores require a fresh start (D-07).
+- Changed: Registration rejects even an unused template when its literals or defaults already decide a fault in a declared Conduit or requirement (D-25, D-29).
+- Changed: Registration reports missing requirement inputs and the arguments that supplied invalid restrictions (D-25, D-29).
+- Changed: Registration rejects a schema reference cycle at one instance location and shares schema resources across known siblings of a pending input (D-25, D-29).
+- Changed: A Conduit to `store` states `protocol: mcp` and lists `store-size.v1` (D-25).

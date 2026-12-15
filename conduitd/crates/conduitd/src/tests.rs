@@ -2550,6 +2550,13 @@ fn a_write_that_fails_after_its_rename_ends_the_undispatched_request_unavailable
     assert_memory_equals_disk(&shell);
 }
 
+#[test]
+fn a_dispatched_agent_read_cannot_deliver_a_client_token() {
+    for newline in [false, true] {
+        secret_read_record_fault(SecretReadFault::AgentToken(newline));
+    }
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum SecretReadFault {
     Inspect,
@@ -2557,6 +2564,7 @@ enum SecretReadFault {
     Restart,
     NullRestriction,
     DirectorySync,
+    AgentToken(bool),
 }
 
 // SEC-016: inject the fault as the secret provider answers discovery, or
@@ -2583,15 +2591,17 @@ fn secret_read_record_fault(fault: SecretReadFault) {
                     } else {
                         store::WriteFault::Write
                     };
-                    fail_writes(
-                        self.shell,
-                        stage,
-                        if self.fault == SecretReadFault::Restart {
-                            2
-                        } else {
-                            1
-                        },
-                    );
+                    if !matches!(self.fault, SecretReadFault::AgentToken(_)) {
+                        fail_writes(
+                            self.shell,
+                            stage,
+                            if self.fault == SecretReadFault::Restart {
+                                2
+                            } else {
+                                1
+                            },
+                        );
+                    }
                     if self.fault == SecretReadFault::NullRestriction {
                         let prefix = &self.shell.context.meta_prefix;
                         return Ok(Execution::Complete(json!({"kind":"result","result":{
@@ -2607,6 +2617,21 @@ fn secret_read_record_fault(fault: SecretReadFault) {
                 "tools/call" => {
                     assert_eq!(intent["call"]["params"]["name"], "get-secret.v1");
                     self.reads.fetch_add(1, Ordering::SeqCst);
+                    if matches!(self.fault, SecretReadFault::AgentToken(_)) {
+                        // SEC-009 now prevents making an Agent's secret grant.
+                        // Exercise CLT-002 on an already dispatched read by
+                        // changing only its sender's family in this test store.
+                        let writer = self.shell.writer.lock().unwrap();
+                        let mut stored = writer.store.read().unwrap();
+                        let consumer = stored
+                            .state
+                            .objects
+                            .iter_mut()
+                            .find(|o| o["kind"] == "Resource" && o["name"] == "consumer")
+                            .unwrap();
+                        consumer["kind"] = json!("Agent");
+                        writer.store.write(&stored).unwrap();
+                    }
                     let outcome = format!("{}outcome", self.shell.context.meta_prefix);
                     Ok(Execution::Complete(json!({"kind":"result","result":{
                         "structuredContent":{"value":self.withheld},"_meta":{outcome:"succeeded"}
@@ -2683,7 +2708,22 @@ fn secret_read_record_fault(fault: SecretReadFault) {
         inspections: AtomicUsize::new(0),
         reads: AtomicUsize::new(0),
         consumer_runs: AtomicUsize::new(0),
-        withheld: format!("withheld-{}", Uuid::new_v4()),
+        withheld: if let SecretReadFault::AgentToken(newline) = fault {
+            let mut value = shell
+                .authority
+                .admitted_client_token(
+                    &root,
+                    &Uuid::new_v4().to_string(),
+                    &shell.config.controller_url,
+                )
+                .unwrap();
+            if newline {
+                value.push('\n');
+            }
+            value
+        } else {
+            format!("withheld-{}", Uuid::new_v4())
+        },
         fault,
     };
     let setup = |name: &str| {
@@ -2708,7 +2748,8 @@ fn secret_read_record_fault(fault: SecretReadFault) {
         probe.discoveries.load(Ordering::SeqCst),
         usize::from(!inspect_fault)
     );
-    assert_eq!(probe.reads.load(Ordering::SeqCst), 0);
+    let token = matches!(fault, SecretReadFault::AgentToken(_));
+    assert_eq!(probe.reads.load(Ordering::SeqCst), usize::from(token));
     assert_eq!(probe.consumer_runs.load(Ordering::SeqCst), 0);
     assert!(shell.writer.lock().unwrap().read_values.is_empty());
     let context = shell.context.clone();
@@ -2773,6 +2814,20 @@ fn secret_read_record_fault(fault: SecretReadFault) {
         .iter()
         .filter(|record| record["data"]["invocation"] == read["id"])
         .collect();
+    if token {
+        let ended: Vec<_> = read_records
+            .iter()
+            .filter(|r| r["type"] == "request-ended")
+            .collect();
+        assert_eq!(ended.len(), 1);
+        assert_eq!(ended[0]["data"]["ruleId"], "CLT-002");
+        assert_eq!(ended[0]["data"]["reason"], "unavailable");
+        let kept = serde_json::to_string(&state.records).unwrap();
+        for part in withheld.trim().split('.') {
+            assert!(!kept.contains(part));
+        }
+        return;
+    }
     let read_back = fault == SecretReadFault::DirectorySync;
     assert_eq!(read_records.len(), if read_back { 3 } else { 2 });
     assert_eq!(read_records[0]["type"], "access-decision");
@@ -4423,7 +4478,7 @@ fn committed_store_observations() {
     let grant = request(
         "management.register.v1",
         json!({"manifest":{"apiVersion":api,"address":"example.org/meter"},"documents":[
-            {"apiVersion":api,"kind":"Conduit","metadata":{"name":"measure","description":"private-payload-sentinel"},"spec":{"capability":format!("{}#store-status.v1",shell.context.core_package),"operations":[format!("{}#store-size.v1",shell.context.core_package)]}},
+            {"apiVersion":api,"kind":"Conduit","metadata":{"name":"measure","description":"private-payload-sentinel"},"spec":{"protocol":"mcp","operations":[format!("{}#store-size.v1",shell.context.core_package)]}},
             {"apiVersion":api,"kind":"Conduit","metadata":{"name":"meter"},"from":"measure","consumer":{"kind":"Interface","name":"root"},"target":{"kind":"Resource","name":"store"}}
         ]}),
     );

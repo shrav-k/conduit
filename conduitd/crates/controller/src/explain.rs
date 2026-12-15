@@ -22,6 +22,18 @@ impl Rejection {
 
 pub const REFUSAL_CAUSES: &[(&str, &str)] = &[
     (
+        "PROTO-006",
+        "The operation's when: condition does not hold for this request.",
+    ),
+    (
+        "PROTO-008",
+        "The question waited past its bound on a session that cannot hold it.",
+    ),
+    (
+        "PROTO-013",
+        "Each update a push carries must be readable and under refs/heads/.",
+    ),
+    (
         "CON-036",
         "Placing on a Machine needs an open Conduit to it listing the operation.",
     ),
@@ -120,7 +132,7 @@ pub const REFUSAL_CAUSES: &[(&str, &str)] = &[
     ),
     (
         "SEC-008",
-        "Only root on its own behalf opens a secret Conduit, for a Resource or Agent consumer.",
+        "Only root on its own behalf opens a secret Conduit, for a Resource consumer.",
     ),
     (
         "SEC-010",
@@ -137,6 +149,14 @@ pub(crate) fn dispatch_record_read_back(operation: &str, rule: &str) -> Value {
 }
 
 pub const REASON_CAUSES: &[(&str, &str)] = &[
+    (
+        "ACC-014",
+        "The enforcer cannot evaluate a required restriction on this operation.",
+    ),
+    (
+        "PROTO-007",
+        "The operation has reached its rate limit for this window.",
+    ),
     ("MCH-005", "An object's Machine is fixed for its life."),
     (
         "MCH-009",
@@ -397,11 +417,11 @@ fn closed_operation<'a>(
 ) -> std::borrow::Cow<'a, str> {
     let operation = route["operation"].as_str().unwrap_or_default();
     if let Some((_, name)) = route["tool"].as_str().and_then(|tool| tool.split_once('.')) {
-        if let Some(listed) = stone["operations"]
-            .as_array()
+        if let Some(listed) = crate::grants::entries(stone)
+            .ok()
             .into_iter()
             .flatten()
-            .filter_map(Value::as_str)
+            .map(|e| e.name)
             .find(|op| op.rsplit_once('#').is_some_and(|(_, n)| n == name))
         {
             return listed.into();
@@ -551,7 +571,7 @@ fn tool_path<'a>(state: &'a State, sender: &Value, tool: &str) -> Option<&'a Val
 }
 
 /// REC-002: resolve only through the sender's Conduit and the contracts it names.
-/// The target's Type and its offered operations do not participate.
+/// Only an unambiguous held identity is evidence for an unlisted spelling.
 pub(crate) fn tool_operation(
     state: &State,
     sender: &Value,
@@ -560,52 +580,28 @@ pub(crate) fn tool_operation(
 ) -> Option<String> {
     let path = tool_path(state, sender, tool)?;
     let (_, name) = tool.split_once('.')?;
-    if let Some(op) = path["operations"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(Value::as_str)
-        .find(|op| {
-            op.rsplit_once('#')
-                .is_some_and(|(address, n)| !address.is_empty() && n == name)
-        })
-    {
-        return Some(op.to_owned());
+    if path["protocol"] != "mcp" {
+        return None;
     }
-    let mut contracts = if let Some(held) = path.get("held") {
-        json!({"schema_environment":held["environment"],"contract_scope":held["scope"]})
-    } else if path.get("schema_environment").is_some() {
-        json!({"schema_environment":path["schema_environment"],"contract_scope":path["contract_scope"]})
-    } else {
-        json!({"schema_environment":c.core_environment,"contract_scope":"core"})
+    let matches = |op: &str| {
+        op.rsplit_once('#')
+            .is_some_and(|(a, n)| !a.is_empty() && n == name)
     };
-    if let Some(cap) = path["capability"].as_str()
-        && let Ok((env, scope, doc)) = schemas::operation(&contracts, cap, &c.core_package)
-        && doc["kind"] == "Capability"
-    {
-        contracts["contract_scope"] = json!(scope);
-        // Capability members resolve in the Capability's own pinned scope.
-        for member in doc["spec"]["operations"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter_map(Value::as_str)
-            .filter(|member| member.rsplit_once('#').is_some_and(|(_, n)| n == name))
-        {
-            if let Ok((env, scope, op)) = schemas::operation(&contracts, member, &c.core_package)
-                && op["kind"] == "Operation"
-            {
-                return Some(format!("{}#{name}", env.scopes.get(&scope)?.address));
+    let listed: std::collections::BTreeSet<_> = crate::grants::mcp_operations(path)
+        .ok()?
+        .filter(|s| matches(s))
+        .collect();
+    if !listed.is_empty() {
+        return (listed.len() == 1).then(|| listed.first().unwrap().to_string());
+    }
+    if let Some(target) = access::object(state, &path["target"]) {
+        let published = crate::registration::publication_object(target, c).ok()?;
+        let (members, packages) =
+            schemas::held_spellings(&published, name, &c.core_package).ok()?;
+        for names in [members, packages] {
+            if !names.is_empty() {
+                return (names.len() == 1).then(|| names.first().unwrap().clone());
             }
-        }
-        // Then the package holding that Capability, independent of the target's Type.
-        if let Some(held) = env.scopes.get(&scope)
-            && held
-                .contracts
-                .get(name)
-                .is_some_and(|op| op["kind"] == "Operation")
-        {
-            return Some(format!("{}#{name}", held.address));
         }
     }
     c.core_environment
@@ -808,13 +804,17 @@ pub(crate) fn diagnostic(
     let subject = tool.as_deref().unwrap_or(operation);
     let cause = cause(reason, rule)?;
     if reason != "refused" {
-        let detail = if rule == "MCH-009" {
+        let detail = if rule == "ACC-014" {
+            path.map(|p| crate::grants::unavailable(p, operation))
+                .unwrap_or_default()
+        } else if rule == "MCH-009" {
             access::object(state, &route["arguments"]["object"])
                 .and_then(|o| crate::lifecycle::machine_unready(state, o))
                 .unwrap_or_default()
         } else {
             String::new()
         };
+        let detail = detail.trim_end_matches('.');
         let cause = if detail.is_empty() {
             cause.to_owned()
         } else {
@@ -905,15 +905,37 @@ pub(crate) fn diagnostic(
                     crate::login_resource::label(target)
                 ));
             }
-            conduits.extend(state.objects.iter()
-                .filter(|p| sender_live_path(p, conduit_consumer) && access::id(&p["target"]) == &target["id"])
-                .map(|p| json!({"name":p["name"],"as":p.get("local_name").or_else(|| p["nested"].get("name")).unwrap_or(&p["name"]),"state":if p["open"] == true {"open"} else {"registered"},"operations":p["operations"]})));
+            conduits.extend(
+                state
+                    .objects
+                    .iter()
+                    .filter(|p| {
+                        sender_live_path(p, conduit_consumer)
+                            && access::id(&p["target"]) == &target["id"]
+                    })
+                    .map(|p| {
+                        let local = p
+                            .get("local_name")
+                            .or_else(|| p["nested"].get("name"))
+                            .unwrap_or(&p["name"]);
+                        let mut result = json!({
+                            "name":p["name"], "as":local,
+                            "state":if p["open"] == true { "open" } else { "registered" }
+                        });
+                        crate::grants::describe(p, &mut result);
+                        result
+                    }),
+            );
             let mut closed: Vec<_> = visible_closed(state, conduit_consumer, c)
                 .filter(|(_, stone)| stone["target"]["id"] == target["id"])
                 .collect();
             closed.sort_by_cached_key(|(id, stone)| (closed_time(stone), *id));
             conduits.extend(closed.into_iter().map(|(_, stone)| {
-                json!({"name":stone["object"]["name"],"as":stone["localName"],"state":"closed","operations":stone["operations"]})
+                let mut result = json!({
+                    "name":stone["object"]["name"], "as":stone["localName"], "state":"closed"
+                });
+                crate::grants::describe(stone, &mut result);
+                result
             }));
         }
         refusal["exists"] = json!(
@@ -1316,7 +1338,16 @@ pub(crate) mod tests {
         }
         contracts.insert(
             "type.v1".into(),
-            json!({"kind":"Type","metadata":{"name":"type.v1"},"spec":{"controls":[]}}),
+            json!({"kind":"Type","metadata":{"name":"type.v1"},"spec":{"controls":[],"offers":["#test.v1"]}}),
+        );
+        let operations = contracts
+            .iter()
+            .filter(|(_, d)| d["kind"] == "Operation")
+            .map(|(name, _)| format!("#{name}"))
+            .collect::<Vec<_>>();
+        contracts.insert(
+            "test.v1".into(),
+            json!({"kind":"Capability","spec":{"operations":operations}}),
         );
         let env = schemas::Environment {
             scopes: BTreeMap::from([(
@@ -1355,7 +1386,7 @@ pub(crate) mod tests {
         for consumer in ["root", "agent", "other"] {
             for target in ["management", "access"] {
                 state.objects.push(json!({"kind":"Conduit","id":format!("{consumer}-{target}"),"name":format!("{consumer}-{target}"),"consumer":consumer,"target":target,"local_name":target,"state":"ready","open":true,
-                    "operations":[c.qualified("list.v1"),c.qualified("retire.v1"),c.qualified("register.v1"),c.qualified("register-replacement.v1"),c.qualified("reconcile.v1"),c.qualified("open.v1"),c.qualified("close.v1"),c.qualified("set-up.v1"),c.qualified("get-secret.v1"),c.qualified("reserved.v1")] }));
+                    "protocol":"mcp","operations":[c.qualified("list.v1"),c.qualified("retire.v1"),c.qualified("register.v1"),c.qualified("register-replacement.v1"),c.qualified("reconcile.v1"),c.qualified("open.v1"),c.qualified("close.v1"),c.qualified("set-up.v1"),c.qualified("get-secret.v1"),c.qualified("reserved.v1")] }));
             }
         }
         (state, c)
@@ -1415,6 +1446,9 @@ pub(crate) mod tests {
         }});
         environment["scopes"]["core"] =
             serde_json::to_value(&c.core_environment.scopes["core"]).unwrap();
+        environment["scopes"]["implementation"]["contracts"]["worker.v1"] =
+            json!({"kind":"Type","spec":{"offers":["example.org/tracker#working.v1"]}});
+        item_mut(&mut s, "x")["type"] = json!("example.org/implementation#worker.v1");
         item_mut(&mut s, "x")["schema_environment"] = environment.clone();
         item_mut(&mut s, "x")["contract_scope"] = json!("implementation");
         item_mut(&mut s, "x")["schema_environment"]["scopes"]["implementation"]["contracts"]["only-target.v1"] =
@@ -1422,7 +1456,7 @@ pub(crate) mod tests {
         let path = item_mut(&mut s, "v-x");
         path["schema_environment"] = environment;
         path["contract_scope"] = json!("implementation");
-        path["capability"] = json!("example.org/tracker#working.v1");
+        path["protocol"] = json!("mcp");
         path["operations"] = json!(["example.org/tracker#read.v1"]);
         assert!(tool_operation(&s, &json!("v"), "x.only-target.v1", &c).is_none());
         for (tool, operation) in [
@@ -1530,9 +1564,9 @@ pub(crate) mod tests {
                 assert_eq!(record["data"]["ruleId"], "OPS-037");
             }
         }
-        // Root has the same resolution, and target contracts contribute nothing.
+        // Root uses the same held offers. Clearing the path's own scope changes nothing.
         item_mut(&mut s, "v-x")["consumer"] = json!("root");
-        item_mut(&mut s, "x")["schema_environment"] = json!({});
+        item_mut(&mut s, "v-x")["schema_environment"] = json!({});
         assert_eq!(
             tool_operation(&s, &json!("root"), "x.create.v1", &c).as_deref(),
             Some("example.org/tracker#create.v1")
@@ -1558,7 +1592,7 @@ pub(crate) mod tests {
         item_mut(&mut s, "management")["owner"] = json!("sys");
         s.objects.push(
             json!({"kind":"Conduit","id":"v-x","name":"v-x","local_name":"x",
-            "consumer":"v","target":"x","open":true,"state":"ready","operations":[]}),
+            "consumer":"v","target":"x","open":true,"state":"ready","protocol":"mcp","operations":[]}),
         );
         (s, c)
     }
@@ -1571,7 +1605,7 @@ pub(crate) mod tests {
         let id = format!("v-{target}");
         s.objects.push(
             json!({"kind":"Conduit","id":id,"name":id,"local_name":target,"consumer":"v",
-            "target":target,"open":true,"state":"ready","operations":[c.qualified("inspect.v1")]}),
+            "target":target,"open":true,"state":"ready","protocol":"mcp","operations":[c.qualified("inspect.v1")]}),
         );
     }
 
@@ -1594,7 +1628,8 @@ pub(crate) mod tests {
         let (mut s, c) = inspector_fixture();
         let route = access_route(&s, &request("v", "x.ping.v1", json!({})), &c);
         inspection(&mut s, "p", &c);
-        let expected = json!([{"name":"v-x","as":"x","state":"open","operations":[]}]);
+        let expected =
+            json!([{"name":"v-x","as":"x","state":"open","protocol":"mcp","operations":[]}]);
         for kind in ["Interface", "Agent"] {
             item_mut(&mut s, "v")["kind"] = json!(kind);
             expected_inspection(&s, &c, "v", "x", true);
@@ -1814,6 +1849,8 @@ pub(crate) mod tests {
                     "spec":{"operations":[operation]}}),
             );
         }
+        contracts.get_mut("type.v1").unwrap()["spec"]["offers"] =
+            json!(["#test.v1", "#fleet-management.v1", "#pool-management.v1"]);
         for (id, name, kind, owner) in [
             ("f", "f", "Fleet", None),
             ("f2", "f2", "Fleet", None),
@@ -1832,23 +1869,23 @@ pub(crate) mod tests {
             }
             state.objects.push(object);
         }
-        for (id, consumer, target, capability) in [
-            ("r-f", "root", "f", "fleet-management.v1"),
-            ("r-p", "root", "p", "pool-management.v1"),
-            ("v-f", "v", "f", "fleet-management.v1"),
-            ("v-f2", "v", "f2", "fleet-management.v1"),
-            ("v-p", "v", "p", "pool-management.v1"),
-            ("s2-f", "s2", "f", "fleet-management.v1"),
+        for (id, consumer, target) in [
+            ("r-f", "root", "f"),
+            ("r-p", "root", "p"),
+            ("v-f", "v", "f"),
+            ("v-f2", "v", "f2"),
+            ("v-p", "v", "p"),
+            ("s2-f", "s2", "f"),
         ] {
             state.objects.push(
                 json!({"kind":"Conduit","id":id,"name":id,"local_name":target,
                 "consumer":consumer,"target":target,"state":"ready","open":true,
-                "capability":c.qualified(capability),"operations":[operation]}),
+                "protocol":"mcp","operations":[operation]}),
             );
         }
         state.objects.push(
             json!({"kind":"Conduit","id":"w-v","name":"w-v","local_name":"v",
-            "consumer":"w","target":"v","state":"ready","open":true,"operations":[]}),
+            "consumer":"w","target":"v","state":"ready","open":true,"protocol":"mcp","operations":[]}),
         );
         state
             .invocations
@@ -1867,7 +1904,7 @@ pub(crate) mod tests {
                 .push(json!({"kind":"Conduit","id":format!("v-inspect-{target}"),
                 "name":format!("v-inspect-{target}"),"local_name":format!("inspect-{target}"),
                 "consumer":"v","target":target,"open":true,"state":"ready",
-                "operations":[c.qualified("inspect.v1")]}));
+                "protocol":"mcp","operations":[c.qualified("inspect.v1")]}));
         }
         let signed = json!({"kind":"Agent","name":"signed"});
         let resource = json!({"kind":"Resource","name":"x"});
@@ -2185,7 +2222,7 @@ pub(crate) mod tests {
         s.objects.push(
             json!({"kind":"Conduit","id":"v-register","name":"v-register",
             "local_name":"register","consumer":"v","target":"management","open":true,
-            "state":"ready","operations":[c.qualified("register.v1")]}),
+            "state":"ready","protocol":"mcp","operations":[c.qualified("register.v1")]}),
         );
         inspection(&mut s, "sys", &c);
         (s, c)
@@ -2254,7 +2291,7 @@ pub(crate) mod tests {
     fn stone(s: &State, id: &str, consumer: &str, target: &str, time: &str) -> Value {
         json!({"id":id,"object":{"kind":"Conduit","id":format!("closed-{id}"),"name":id},
             "consumer":inventory::endpoint(s, &json!(consumer)),"target":inventory::endpoint(s, &json!(target)),
-            "time":time,"localName":"y","operations":["example.org/p#op"]})
+            "time":time,"localName":"y","protocol":"mcp","operations":["example.org/p#op"]})
     }
 
     #[test]
@@ -2271,7 +2308,7 @@ pub(crate) mod tests {
         assert_eq!(r["exists"], false);
         assert_eq!(
             r["conduits"],
-            json!([{"name":"a-later","as":"y","state":"closed","operations":["example.org/p#op"]}])
+            json!([{"name":"a-later","as":"y","state":"closed","protocol":"mcp","operations":["example.org/p#op"]}])
         );
         item_mut(&mut s, "v-x")["consumer"] = json!("root");
         s.tombstones.insert(
@@ -2350,7 +2387,7 @@ pub(crate) mod tests {
         assert_eq!(r["tier"], 2);
         assert_eq!(
             r["conduits"],
-            json!([{"name":"v-x","as":"x","state":"open","operations":[]}])
+            json!([{"name":"v-x","as":"x","state":"open","protocol":"mcp","operations":[]}])
         );
         let hidden_route = access_route(&s, &request("v", "y.op", json!({})), &c);
         assert_eq!(refusal(&s, &c, &hidden_route, "ACC-001")["tier"], 1);
@@ -2592,9 +2629,13 @@ pub(crate) mod tests {
             "cap.v1".into(),
             json!({"kind":"Capability","spec":{"operations":[]}}),
         );
+        project.contracts.insert(
+            "type.v1".into(),
+            json!({"kind":"Type","spec":{"offers":["#cap.v1"]}}),
+        );
         env.scopes.insert("project".into(), project);
-        s.objects.push(json!({"kind":"Resource","id":"files","name":"files","from":c.qualified("files"),"type":c.qualified("type.v1"),"state":"ready","config":{},"schema_environment":env,"contract_scope":"project"}));
-        s.objects.push(json!({"kind":"Conduit","id":"agent-files","name":"agent-files","consumer":"agent","target":"files","local_name":"files","state":"ready","open":true,"operations":["example.org/p#list.v1"],"capability":"example.org/p#cap.v1","schema_environment":env,"contract_scope":"project"}));
+        s.objects.push(json!({"kind":"Resource","id":"files","name":"files","from":c.qualified("files"),"type":"example.org/p#type.v1","state":"ready","config":{},"schema_environment":env,"contract_scope":"project"}));
+        s.objects.push(json!({"kind":"Conduit","id":"agent-files","name":"agent-files","consumer":"agent","target":"files","local_name":"files","state":"ready","open":true,"operations":["example.org/p#list.v1"],"protocol":"mcp","schema_environment":env,"contract_scope":"project"}));
         let want = json!("example.org/p#list.v1");
         let r = request("agent", "files.list.v1", json!({}));
         assert_eq!(access_route(&s, &r, &c)["operation"], want);
@@ -2658,11 +2699,15 @@ pub(crate) mod tests {
             .manifest
             .insert("example.org/dep".into(), "dep".into());
         env.scopes.insert("dep".into(), dep);
+        adapter.contracts.insert(
+            "type.v1".into(),
+            json!({"kind":"Type","spec":{"offers":["#cap.v1"]}}),
+        );
         env.scopes.insert("adapter".into(), adapter);
         let target = json!({"schema_environment":env,"contract_scope":"adapter"});
         assert!(schemas::operation(&target, "example.org/dep#fetch.v1", &c.core_package).is_ok());
-        s.objects.push(json!({"kind":"Resource","id":"files","name":"files","from":c.qualified("files"),"type":c.qualified("type.v1"),"state":"ready","config":{},"schema_environment":env,"contract_scope":"adapter"}));
-        s.objects.push(json!({"kind":"Conduit","id":"agent-files","name":"agent-files","consumer":"agent","target":"files","local_name":"files","state":"ready","open":false,"capability":"example.org/adapter#cap.v1","operations":[],"schema_environment":env,"contract_scope":"adapter"}));
+        s.objects.push(json!({"kind":"Resource","id":"files","name":"files","from":c.qualified("files"),"type":"example.org/adapter#type.v1","state":"ready","config":{},"schema_environment":env,"contract_scope":"adapter"}));
+        s.objects.push(json!({"kind":"Conduit","id":"agent-files","name":"agent-files","consumer":"agent","target":"files","local_name":"files","state":"ready","open":false,"protocol":"mcp","operations":[],"schema_environment":env,"contract_scope":"adapter"}));
         let r = request("agent", "files.fetch.v1", json!({}));
         assert_eq!(
             access_route(&s, &r, &c)["operation"],
@@ -3208,5 +3253,206 @@ pub(crate) mod tests {
             && r["data"]["reason"] == "conflict"
             && r["data"]["ruleId"] == "LIF-029"));
         assert!(result.external_intents.is_empty());
+    }
+    #[test]
+    fn held_offer_skew_is_unavailable_but_a_missing_contract_omits_the_tool() {
+        let (mut state, c) = fixture();
+        let op = c.qualified("list.v1");
+        let r = request("root", "management.list.v1", json!({}));
+        // Resolve the same listed operation against the target's held version.
+        let scope = &mut item_mut(&mut state, "management")["schema_environment"]["scopes"]["core"];
+        scope["version"] = json!("1.0.0");
+        scope["contracts"]["test.v1"]["spec"]["operations"] = json!([]);
+        for missing in [false, true] {
+            if missing {
+                item_mut(&mut state, "management")["schema_environment"]["scopes"]["core"]
+                    ["contracts"].as_object_mut().unwrap().remove("list.v1").unwrap();
+            }
+            let view = access::PublicationView::new(&state, &c);
+            let (published, _) =
+                schemas::publish(&view, "root", "root-management", &op, &c).unwrap();
+            assert_eq!(published["tool"].is_null(), missing, "{published}");
+            let (reason, rule) = if missing {
+                ("refused", "ACC-001")
+            } else {
+                ("unavailable", "NAM-026")
+            };
+            for invoke in [false, true] {
+                let mut t = transition(state.clone());
+                if invoke {
+                    crate::requests::invoke(&mut t, &evidence(), &r, None, &c).unwrap()
+                } else {
+                    access::decide(&mut t, &evidence(), &r, &c).unwrap()
+                }
+                let reply = t.reply.to_string();
+                assert!(reply.contains(reason) && reply.contains(rule), "{reply}");
+                assert!(t.external_intents.is_empty());
+                assert_eq!(state.objects, t.state.objects);
+                assert!(t.records.iter().all(|r| r["data"]["event"] != "dispatched"));
+            }
+        }
+    }
+
+    #[test]
+    fn tombstone_matches_names_across_replacement_and_distinguishes_protocols() {
+        let (mut state, c) = fixture();
+        let old = stone(
+            &state,
+            "kept",
+            "other",
+            "management",
+            "2026-11-11T13:00:00Z",
+        );
+        state.tombstones.insert("kept".into(), old);
+        item_mut(&mut state, "management")["id"] = json!("new-target");
+        let mut path = json!({"kind":"Conduit","consumer":"other","target":"new-target",
+            "local_name":"renamed","protocol":"mcp","operations":{(c.qualified("list.v1")):{}}});
+        assert!(inventory::matching(&state, &path).is_some());
+        path["protocol"] = json!("http");
+        path["operations"] = json!([]);
+        assert!(inventory::matching(&state, &path).is_none());
+        path["local_name"] = json!("y");
+        assert!(inventory::matching(&state, &path).is_some());
+        path["consumer"] = json!("root");
+        assert!(inventory::matching(&state, &path).is_none());
+        path["consumer"] = json!("other");
+        path["local_name"] = json!("renamed");
+        path.as_object_mut().unwrap().remove("protocol");
+        path["operations"] = json!([c.qualified("get-secret.v1")]);
+        assert!(inventory::matching(&state, &path).is_none());
+        let kept = state.tombstones.get_mut("kept").unwrap();
+        kept.as_object_mut().unwrap().remove("protocol");
+        kept["operations"] = path["operations"].clone();
+        assert!(inventory::matching(&state, &path).is_some());
+    }
+
+    #[test]
+    fn restricted_direct_open_and_raw_spelling_have_no_effect() {
+        let (mut state, c) = fixture();
+        let op = c.qualified("open.v1");
+        state.objects.push(json!({"kind":"Conduit","name":"sample","id":"sample","local_name":"sample",
+            "target":"management","consumer":"other","state":"registered","protocol":"mcp","operations":[]}));
+        for (limits, names) in [
+            (json!({"when":"true"}), json!(["when"])),
+            (json!({"rate":{"calls":1,"per":"5m"}}), json!(["rate"])),
+            (
+                json!({"when":"true","rate":{"calls":1,"per":"5m"}}),
+                json!(["when", "rate"]),
+            ),
+        ] {
+            item_mut(&mut state, "root-access")["operations"] = json!({(&op):limits});
+            for local in ["access", "guessed"] {
+                item_mut(&mut state, "root-access")["local_name"] = json!(local);
+                let r = request(
+                    "root",
+                    &format!("{local}.open.v1"),
+                    json!({"conduit":"sample"}),
+                );
+                for invoke in [false, true] {
+                    let mut t = transition(state.clone());
+                    if invoke {
+                        crate::requests::invoke(&mut t, &evidence(), &r, None, &c).unwrap()
+                    } else {
+                        access::decide(&mut t, &evidence(), &r, &c).unwrap()
+                    }
+                    let result = t.reply.to_string();
+                    for expected in ["unavailable", "ACC-014", "root-access", "open.v1"] {
+                        assert!(result.contains(expected), "{result}");
+                    }
+                    assert_eq!(t.state.objects, state.objects);
+                    assert!(t.external_intents.is_empty());
+                    assert_eq!(t.records.len(), 2);
+                    for record in &t.records {
+                        assert_eq!(record["data"]["restriction"], names);
+                        assert_ne!(record["type"], "invocation-dispatched");
+                    }
+                    if invoke {
+                        first_text(&mut t.reply, &c);
+                        assert_eq!(
+                            t.reply["content"][0]["text"],
+                            format!(
+                                "unavailable: {local}.open.v1 reports unavailable under ACC-014: The enforcer cannot evaluate a required restriction on this operation. ACC-014: Conduit root-access cannot evaluate the restriction on {op}. Nothing was dispatched."
+                            )
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn bound_covers_the_whole_map_for_open_close_and_nested_access() {
+        let (mut state, c) = fixture();
+        let read = c.qualified("list.v1");
+        let write = c.qualified("inspect.v1");
+        let bound = json!({"requirement":c.qualified("bound.v1"),"arguments":{"targets":["management"],"operations":[read]}});
+        let path = item_mut(&mut state, "root-access");
+        path["requirements"] = json!({"limit":bound});
+        path["operations"] = json!([c.qualified("open.v1"), c.qualified("close.v1"), read]);
+        state.objects.push(json!({"kind":"Conduit","name":"sample","id":"sample","local_name":"sample","consumer":"other","state":"registered","requirements":{"narrow":bound}}));
+        for (protocol, target, operations, rule) in [
+            (
+                "mcp",
+                "management",
+                json!({(&read):{},(&write):{}}),
+                "ACC-029",
+            ),
+            ("mcp", "access", json!({(&read):{},(&write):{}}), "ACC-030"),
+            ("http", "management", json!([]), "ACC-029"),
+            ("filesystem", "management", json!(["read"]), "ACC-029"),
+            ("git", "management", json!({"fetch":{}}), "ACC-029"),
+        ] {
+            for tool in ["access.open.v1", "access.close.v1"] {
+                let o = item_mut(&mut state, "sample");
+                o["target"] = json!(target);
+                o["protocol"] = json!(protocol);
+                o["operations"] = operations.clone();
+                o["open"] = json!(tool == "access.close.v1");
+                o["state"] = if o["open"] == true {
+                    json!("ready")
+                } else {
+                    json!("registered")
+                };
+                let mut t = transition(state.clone());
+                access::decide(
+                    &mut t,
+                    &evidence(),
+                    &request("root", tool, json!({"conduit":"sample"})),
+                    &c,
+                )
+                .unwrap();
+                assert_eq!(
+                    t.reply["diagnostics"][0]["ruleId"], rule,
+                    "{tool} {protocol}: {}",
+                    t.reply
+                );
+                assert_eq!(t.state.objects, state.objects);
+                assert!(t.external_intents.is_empty());
+            }
+        }
+    }
+
+    #[test]
+    fn pool_cannot_route_register_replacement() {
+        let (mut state, c) = fixture();
+        state.objects.push(json!({"kind":"Conduit","name":"pool","id":"pool","local_name":"pool","consumer":"root","target":"owners","protocol":"mcp","operations":[c.qualified("register-replacement.v1")],"open":true,"state":"ready"}));
+        let mut t = transition(state);
+        access::decide(
+            &mut t,
+            &evidence(),
+            &request(
+                "root",
+                "pool.register-replacement.v1",
+                json!({"object":"other"}),
+            ),
+            &c,
+        )
+        .unwrap();
+        assert_eq!(
+            t.reply["diagnostics"][0]["ruleId"], "ACC-033",
+            "{}",
+            t.reply
+        );
+        assert!(t.external_intents.is_empty());
     }
 }

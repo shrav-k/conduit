@@ -455,18 +455,12 @@ pub fn set_up_objects(
             }
             // ACC-033 rows 4/4A: member setup uses its owning container.
             let tool = if kind == "Resource" || kind == "Agent" {
-                let route = state.objects.iter().find(|v| {
-                    v["kind"] == "Conduit"
-                        && reference_id(&v["consumer"]) == &json!(root)
-                        && reference_id(&v["target"]) == reference_id(&object["owner"])
-                        && v["open"] == true
-                        && v["operations"].as_array().is_some_and(|ops| {
-                            ops.contains(&json!(format!(
-                                "{}#set-up.v1",
-                                shell.context.core_package
-                            )))
-                        })
-                });
+                let route = conduit_controller::grants::implicit_route(
+                    &state.objects,
+                    &json!(root),
+                    reference_id(&object["owner"]),
+                    &format!("{}#set-up.v1", shell.context.core_package),
+                );
                 route
                     .and_then(local_name)
                     .map(|name| format!("{name}.set-up.v1"))

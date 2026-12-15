@@ -317,7 +317,7 @@ impl<'a> PublicationView<'a> {
         }
         for path in self.paths(consumer) {
             let path = path?;
-            if id(&path["target"]) == &target["id"] && values(path, "operations").any(|v| v == op) {
+            if id(&path["target"]) == &target["id"] && crate::grants::includes(path, op) {
                 return Ok(true);
             }
         }
@@ -371,12 +371,12 @@ fn visit_tools(
     let consumer = json!(object);
     for path in view.paths(&consumer) {
         let path = path?;
-        for op in values(path, "operations") {
+        for op in crate::grants::mcp_operations(path)? {
             let (published, _) = schemas::publish(
                 view,
                 object,
                 path["id"].as_str().ok_or("missing Conduit ID")?,
-                op.as_str().ok_or("missing operation name")?,
+                op,
                 context,
             )?;
             if let Some(tool) = published.get("tool").filter(|v| !v.is_null()) {
@@ -549,7 +549,8 @@ fn has_current_path(
             open(p)
                 && id(&p["consumer"]) == consumer
                 && id(&p["target"]) == &target["id"]
-                && values(p, "operations").any(|v| v == op)
+                && crate::grants::includes(p, op)
+                && crate::grants::restriction(p, op).is_none()
                 && accepts(p)
         })
 }
@@ -874,7 +875,7 @@ pub(crate) fn evaluate(
     for path in view.paths(&object["id"]) {
         let path = path?;
         let local = path["local_name"].as_str().ok_or("missing local name")?;
-        for op in values(path, "operations").filter_map(Value::as_str) {
+        for op in crate::grants::mcp_operations(path)? {
             if op
                 .rsplit_once('#')
                 .is_some_and(|(_, name)| request.tool == format!("{local}.{name}"))
@@ -891,6 +892,14 @@ pub(crate) fn evaluate(
     )?;
     if verdict.route.is_null() {
         verdict.route = json!({"consumer":object["id"],"caller":caller,"conduit":path["id"],"target":path["target"],"operation":op});
+    }
+    if verdict.rules.contains(&"ACC-014")
+        && let Some(blocked) = state
+            .objects
+            .iter()
+            .find(|p| p["id"] == verdict.route["conduit"])
+    {
+        verdict.route["restriction"] = crate::grants::restriction_names(blocked, op);
     }
     Ok(verdict)
 }
@@ -1103,6 +1112,7 @@ fn evaluate_path(
     {
         return Ok(Verdict::reason("refused", "ACC-033"));
     }
+    let mut blocked_leg = None;
     if registration {
         for doc in values(&request.arguments, "documents").filter(|d| {
             (d["kind"] == "Resource" || d["kind"] == "Agent") && d.get("from").is_some()
@@ -1115,8 +1125,12 @@ fn evaluate_path(
             if let Some(pool) = view
                 .fixed(&doc["owner"], family)?
                 .filter(|p| p["kind"] == family && p["state"] != "retired")
-                && !view.current_path(&object["id"], pool, op)?
             {
+                if view.current_path(&object["id"], pool, op)? {
+                    blocked_leg = blocked_leg
+                        .or_else(|| crate::grants::blocked(state, &object["id"], &pool["id"], op));
+                    continue;
+                }
                 return Ok(Verdict::reason("refused", "ACC-033"));
             }
         }
@@ -1129,13 +1143,29 @@ fn evaluate_path(
             if let Some(machine) = view.fixed(reference, "Machine")?
                 && machine_object(machine)
                 && machine["state"] != "retired"
-                && !view.current_path(&object["id"], machine, op)?
             {
+                if view.current_path(&object["id"], machine, op)? {
+                    blocked_leg = blocked_leg.or_else(|| {
+                        crate::grants::blocked(state, &object["id"], &machine["id"], op)
+                    });
+                    continue;
+                }
                 let mut verdict = Verdict::reason("refused", "CON-036");
                 verdict.route = json!({"consumer":object["id"],"caller":caller,"conduit":path["id"],"target":path["target"],"operation":op,"deniedMachine":machine["name"]});
                 return Ok(verdict);
             }
         }
+    }
+    if op == context.qualified("set-up.v1")
+        && let Some(subject) = view.object(&request.arguments["object"])?
+        && let Some(machine) = subject.get("machine")
+    {
+        blocked_leg = crate::grants::blocked(state, &object["id"], id(machine), op);
+    }
+    if let Some(p) = blocked_leg {
+        let mut verdict = Verdict::reason("unavailable", "ACC-014");
+        verdict.route = json!({"consumer":object["id"],"caller":caller,"conduit":p["id"],"target":p["target"],"operation":op});
+        return Ok(verdict);
     }
     let opening = op == context.qualified("open.v1");
     let closing = op == context.qualified("close.v1");
@@ -1143,22 +1173,29 @@ fn evaluate_path(
         let access_target = id(&conduit["target"]) == &view.management("access")?["id"];
         let old = bound(path, context);
         let new = bound(conduit, context);
-        let allowed = if access_target {
+        // Compare the named operations before disclosing validity. The
+        // caller's bound precedes both root and secret restrictions.
+        let subject = crate::grants::entries(conduit)?;
+        let allowed = if old.is_some() && conduit["protocol"] != "mcp" {
+            false
+        } else if access_target {
             (match (new, old) {
                 (_, None) => true,
                 (None, Some(_)) => false,
                 (Some(new), Some(old)) => subset_in_view(new, old, view, state)?,
-            }) && (!opening
-                || values(conduit, "operations")
-                    .all(|op| values(path, "operations").any(|v| v == op)))
+            }) && (!opening && old.is_none()
+                || subject
+                    .iter()
+                    .all(|entry| crate::grants::includes(path, entry.name)))
         } else {
             match old {
                 None => true,
                 Some(b) => {
                     view.object(&conduit["target"])?
                         .is_some_and(|t| covers(b, t))
-                        && values(conduit, "operations")
-                            .all(|op| values(&b["arguments"], "operations").any(|v| v == op))
+                        && subject.iter().all(|entry| {
+                            values(&b["arguments"], "operations").any(|v| v == entry.name)
+                        })
                 }
             }
         };
@@ -1200,7 +1237,7 @@ fn evaluate_path(
                 let held = if v["operation"] == context.qualified("lift.v1") {
                     v.get("lifted_tombstone").or_else(|| v["arguments"]["id"].as_str().and_then(|id| state.tombstones.get(id))).cloned()
                 } else {
-                    v.get("access_subject").cloned().or_else(|| self::object(state, &v["arguments"]["conduit"]).map(|o| json!({"object":{"kind":"Conduit"},"target":crate::inventory::object(self::object(state,&o["target"]).unwrap_or(&Value::Null)),"operations":o["operations"],"bound":bound(o, context)})))
+                    v.get("access_subject").cloned().or_else(|| self::object(state, &v["arguments"]["conduit"]).map(|o| json!({"object":{"kind":"Conduit"},"target":crate::inventory::object(self::object(state,&o["target"]).unwrap_or(&Value::Null)),"operations":o["operations"],"protocol":o["protocol"],"bound":bound(o, context)})))
                 };
                 held.is_some_and(|stone| crate::inventory::covered(state,path,&stone,context,v["operation"] == context.qualified("open.v1")))
             })
@@ -1297,27 +1334,26 @@ fn evaluate_path(
             {
                 return Ok(Verdict::reason("refused", "ACC-054"));
             }
-            for operation in values(conduit, "operations").filter_map(Value::as_str) {
-                if operation == context.qualified("get-secret.v1")
+            for entry in crate::grants::entries(conduit)? {
+                if entry.name == context.qualified("get-secret.v1")
                     && (object["id"] != root["id"]
                         || request.serving.is_some()
                         || view
                             .object(&conduit["consumer"])?
-                            .is_none_or(|c| c["kind"] != "Resource" && c["kind"] != "Agent"))
+                            .is_none_or(|c| c["kind"] != "Resource"))
                 {
                     return Ok(Verdict::reason("refused", "SEC-008"));
                 }
             }
             // ACC-056: SEC-008 precedes ACC-032 regardless of operation-list order.
+            let subject = crate::grants::listed_in(conduit, &context.core_package)?;
             if id(&conduit["consumer"]) != &root["id"]
                 && view.object(&conduit["target"])?.is_some_and(|target| {
-                    values(conduit, "operations")
-                        .filter_map(Value::as_str)
-                        .any(|operation| {
-                            schemas::operation(target, operation, &context.core_package).is_ok_and(
-                                |(_, _, contract)| contract["spec"]["reservedToRoot"] == true,
-                            )
-                        })
+                    subject.iter().map(|e| e.name).any(|operation| {
+                        schemas::operation(target, operation, &context.core_package).is_ok_and(
+                            |(_, _, contract)| contract["spec"]["reservedToRoot"] == true,
+                        )
+                    })
                 })
             {
                 return Ok(Verdict::reason("refused", "ACC-032"));
@@ -1327,7 +1363,7 @@ fn evaluate_path(
                 .is_some_and(|consumer| consumer["kind"] == "Agent")
                 && let Some(target) = view.object(&conduit["target"])?
                 && let Some(control) = crate::guard::control(target, context)?
-                && values(conduit, "operations").any(|operation| *operation == control["control"])
+                && subject.iter().any(|e| e.name == control["control"])
             {
                 let mut verdict = Verdict::reason("refused", "LGN-002");
                 verdict.route = json!({"consumer":object["id"],"caller":caller,
@@ -1497,10 +1533,11 @@ fn evaluate_path(
     if !defer && target["state"] != "ready" && !management_verb {
         return Ok(Verdict::reason("unavailable", "CON-024"));
     }
-    if !defer
-        && !schemas::capability_includes(target, &path["capability"], op, &context.core_package)?
-    {
+    if !defer && !schemas::offered_operation(target, op, &context.core_package)? {
         return Ok(Verdict::reason("unavailable", "NAM-026"));
+    }
+    if let Some((reason, rule)) = crate::grants::restriction(path, op) {
+        return Ok(Verdict::reason(reason, rule));
     }
     for filter in &filters {
         if !defer
@@ -1570,6 +1607,8 @@ pub(crate) fn decide(
                 }
                 refusal_tier = Some(crate::explain::tier(&t.state, &route, context)?);
                 route
+            } else if verdict.rules.contains(&"ACC-014") {
+                verdict.route.clone()
             } else {
                 json!({"tool":request.tool,"operation":request.tool})
             };
@@ -1595,7 +1634,14 @@ pub(crate) fn decide(
         return Ok(());
     }
     let mut data = json!({"tool":request.tool,"permitted":reason.is_none(),"dispatched":false});
-    for key in ["caller", "consumer", "conduit", "target", "operation"] {
+    for key in [
+        "caller",
+        "consumer",
+        "conduit",
+        "target",
+        "operation",
+        "restriction",
+    ] {
         if let Some(value) = verdict.route.get(key) {
             data[key] = value.clone();
         }
@@ -1707,10 +1753,10 @@ mod notification_tests {
             objects: vec![
                 json!({"kind":"Resource","id":"target"}),
                 json!({"kind":"Conduit","id":"first-path","consumer":"a-first",
-                    "target":"target","state":"ready","open":true,"operations":[]}),
+                    "target":"target","state":"ready","open":true,"protocol":"mcp","operations":[]}),
                 json!({"kind":"Conduit","id":"invalid-path","consumer":"b-failing",
                     "target":"target","state":"ready","open":true,
-                    "operations":["example.org/list#act.v1"]}),
+                    "protocol":"mcp","operations":["example.org/list#act.v1"]}),
             ],
             ..State::default()
         };

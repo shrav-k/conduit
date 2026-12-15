@@ -8,7 +8,8 @@
 # process (INST-007).
 # Open issues include admission and notices (V-13d), provider discovery (V-22), loss and
 # retirement beyond MCH-006 (V-13c), Instances (V-16a) and joins (the network stage).
-# PLC-012 is V-14's.
+# Placement checks belong to V-14m, leased decisions to V-14l and Machine consumers to V-14c.
+# Sharing a Machine gives no access (ACC-028).
 # This file carries no change narrative; the reasons are in the records listed in
 # spec/README.md, 'Where the reasons are'.
 

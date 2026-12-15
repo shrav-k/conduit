@@ -1,0 +1,17 @@
+[
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Conduit",
+    "metadata": {
+      "name": "bad"
+    },
+    "spec": {
+      "protocol": "mcp",
+      "operations": [],
+      "consumer": {
+        "kind": "Interface",
+        "name": "viewer"
+      }
+    }
+  }
+]

@@ -155,7 +155,7 @@
     `implementations` is a map keyed by each implementation's name. An item holds the keys that
     PKG-019 and PKG-020 name, and no other: `implements`; exactly one of `command` and
     `package`; and, where they are given, `plain`, `keyed`, `attributed`, `tools`, `supports`,
-    `environment` and `packageArguments` as MAN-010 allows.
+    `environment`, `packageArguments` and `protocols` as MAN-010 allows.
   observable: >-
     An item with both `command` and `package`, with neither, or with any other key, such as
     `url` or `graph`, is rejected with a diagnostic naming the item. What leaving out `supports`
@@ -178,7 +178,10 @@
     each name. `packageArguments` maps a declared Package argument, by its `name`, dashes
     included, or positional `valueHint`, to one pointer; each key names exactly one argument,
     with no fixed `value`. It occurs only with `package` and binds no `runtimeArguments` or
-    variable inside an argument's value. `plain` is boolean, with absent meaning false; `keyed`,
+    variable inside an argument's value. For either kind of item the optional `protocols`
+    holds only `http: {hostnames: /hostnames}` (CTR-018). This declares the Resource's
+    host list to the transport and passes no value to the process.
+    `plain` is boolean, with absent meaning false; `keyed`,
     `attributed` and `tools` follow PKG-020, with non-empty tool names. A relative command holds
     `/` and does not start with `/`; it is resolved against the manifest directory, and one in a
     manifest handed over without a directory (MAN-006) is rejected. It is one executable at that

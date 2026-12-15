@@ -183,13 +183,13 @@ impl Specification {
     }
 
     /// Check one document as the loader checks every document it reads: against the schemas,
-    /// by [`Specification::validate`], and then, where the schemas accept it, each pattern
-    /// its own schemas hold, which must be one of ECMA-262 (SCH-016). This is the verdict that
+    /// by [`Specification::validate`], and then, where the schemas accept it, local
+    /// reference cycles and ECMA-262 patterns in authored schemas. This is the verdict that
     /// [`crate::read_project`] gives a document.
     pub fn check(&self, document: &Document, role: Role) -> Result<(), Diagnostics> {
         self.validate(document, role)?;
         let faults = match role {
-            Role::Document => authored::check_patterns(document),
+            Role::Document => authored::check_schemas(document),
             Role::Manifest => Vec::new(),
         };
         if faults.is_empty() {

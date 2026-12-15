@@ -16,7 +16,10 @@
   "files": {
     "authored.json": "authored.json",
     "framed.json": "framed.json",
-    "mixed.json": "mixed.json"
+    "mixed.json": "mixed.json",
+    "map.json": "map.json",
+    "map-framed.json": "map-framed.json",
+    "empty.json": "empty.json"
   },
   "steps": [
     {
@@ -54,6 +57,53 @@
         "kind": "translate",
         "files": [
           "mixed.json"
+        ]
+      },
+      "expect": {
+        "accepted": false,
+        "diagnostics": [
+          {
+            "ruleId": "SCT-008",
+            "level": "error"
+          }
+        ]
+      }
+    },
+    {
+      "input": {
+        "kind": "translate",
+        "files": [
+          "map.json"
+        ]
+      },
+      "expect": {
+        "accepted": true,
+        "diagnostics": [],
+        "framed": "map-framed.json",
+        "translations": [
+          {
+            "kind": "Agent",
+            "name": "agent-a",
+            "rule": "SCT-006"
+          },
+          {
+            "kind": "Conduit",
+            "name": "agent-a--ask",
+            "rule": "SCT-007"
+          },
+          {
+            "kind": "Conduit",
+            "name": "agent-a--ask--t",
+            "rule": "SCT-007"
+          }
+        ]
+      }
+    },
+    {
+      "input": {
+        "kind": "translate",
+        "files": [
+          "empty.json"
         ]
       },
       "expect": {

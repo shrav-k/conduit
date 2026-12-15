@@ -135,6 +135,27 @@
         "plain": {
           "type": "boolean"
         },
+        "protocols": {
+          "additionalProperties": false,
+          "properties": {
+            "http": {
+              "additionalProperties": false,
+              "properties": {
+                "hostnames": {
+                  "const": "/hostnames"
+                }
+              },
+              "required": [
+                "hostnames"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "http"
+          ],
+          "type": "object"
+        },
         "supports": {
           "$ref": "#/$defs/implementation-item.v1/$defs/references"
         },

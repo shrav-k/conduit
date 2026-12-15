@@ -1,0 +1,55 @@
+[
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Conduit",
+    "metadata": {
+      "name": "grant"
+    },
+    "spec": {
+      "protocol": "mcp",
+      "operations": [
+        "github.com/shrav-k/conduit/core#open.v1"
+      ],
+      "requirements": {
+        "limit": {
+          "requirement": "github.com/shrav-k/conduit/core#bound.v1",
+          "arguments": {
+            "targets": [
+              {
+                "kind": "Interface",
+                "name": "root"
+              }
+            ]
+          }
+        }
+      },
+      "inputs": {
+        "later": {
+          "schema": {},
+          "to": [
+            "/requirements/limit/arguments/targets/0/name"
+          ]
+        }
+      }
+    }
+  },
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Conduit",
+    "metadata": {
+      "name": "route"
+    },
+    "from": "grant",
+    "consumer": {
+      "kind": "Interface",
+      "name": "root"
+    },
+    "target": {
+      "kind": "Resource",
+      "name": "access"
+    },
+    "arguments": {
+      "later": "root"
+    }
+  }
+]

@@ -403,7 +403,7 @@
                   "name": "filtered-t"
                 },
                 "spec": {
-                  "capability": "github.com/shrav-k/conduit/core#access-control.v1",
+                  "protocol": "mcp",
                   "operations": [],
                   "inputs": {
                     "setting": {

@@ -21,11 +21,10 @@
 - id: DL3
   subject: An invocation that does not end until an actor replies
   document: >-
-    How long the controller waits for the reply, and what happens to a reply given twice or given
-    while the controller cannot receive it. No promise limits how long an invocation is in
-    progress, apart from LGN-006's ask, which DL21 bounds, and OPS-037 at a stop of the controller:
-    until it ends, a repeat of its request reports conflict under OPS-032, and one for which the
-    controller stops waiting has the outcome OPS-007 gives where no result arrives.
+    Document remaining wait and delivery choices within DL10, DL18, DL19, DL21 and DL23.
+    Document duplicate replies and attempts while the controller cannot receive replies,
+    subject to PND-003 and OPS-037 at stop. A repeat during the wait
+    reports conflict under OPS-032. OPS-007 governs missing results.
 - id: DL4
   subject: Access decisions that cannot be made
   document: >-
@@ -62,13 +61,11 @@
 - id: DL8
   subject: Delivery of observations and records
   document: >-
-    Feeds, positions within them, and snapshots, and whether records are exported in the
-    form of `record.v1`, under REC-002. Also how the records that name no object that still
-    exists are read, once every object they name has been unregistered or removed and no
-    request for `inspect.v1` returns them, under LIF-019 and REC-003. Also which losses of
-    records outside the controller it can tell, under REC-006. How an admitted root client
-    obtains a full export through IFC-068, recorded under REC-001. Only root can export
-    all records. Exclude protected evidence.
+    Document journal retention, page, frame and polling bounds and snapshots (REC-009,
+    IFC-074 to IFC-078). State whether exports use `record.v1`, how root reads records
+    naming only removed objects and which outside losses can be detected (REC-003, REC-006).
+    Document filtered delivery and active root’s full export (IFC-068, REC-008).
+    Exclude protected evidence. Record both under REC-001.
 - id: DL9
   subject: Order of failed checks
   document: >-
@@ -248,11 +245,9 @@
 - id: DL18
   subject: A URL action's wait
   document: >-
-    How long sign-in.v1 and other URL actions wait for a person's completion within their
-    invocation, including polling across retries or task updates (IFC-049) and the return
-    (PND-013). Accept does not
-    complete a sign-in. The wait is finite; on its end the invocation ends unknown and no
-    later hook runs. The wait is distinct from the pending action's expiry (DL19).
+    Document the finite wait across input, handoff, polling and returns (IFC-049, PND-013).
+    Acceptance alone never completes sign-in. At timeout end unknown and start no later
+    callback. Enrollment already open succeeds with its IDs. Action expiry is separate.
 - id: DL19
   subject: Pending-action expiry
   document: >-
@@ -288,17 +283,18 @@
 - id: DL22
   subject: The evidence read
   document: >-
-    How IFC-068's evidence read represents the requested action or enrollment and returns
-    protected items (PND-017, CLT-012) within IFC-067's response rules.
-
+    Document POST `/client/evidence` by action or enrollment ID, optional issuance ID and
+    the protected representation of each allowed item under IFC-067, IFC-068, PND-017
+    and CLT-012. State how the client
+    distinguishes historical from current items. Never return a reusable join secret after
+    use or expiry.
 - id: DL23
   subject: How long a server's question holds a call
   document: >-
-    How long the consumer's gateway holds an `mcp` call while a server's question waits for root
-    under PROTO-008, counted from when the question is raised, and how that bound is set. The
-    bound is finite and below the time limit of each pinned client that may make the call; past
-    it, PROTO-008 says what the gateway answers. Vectors supply clock input rather than relying
-    on elapsed wall time.
+    Document the finite hold from raising a tool question until PROTO-008 returns
+    an HTTP task, requests an MCP retry or refuses. Keep it below each applicable
+    client timeout. Distinguish action expiry (DL19) and the Agent question’s turn
+    bound (PND-021). Vectors supply clock input.
 
 - id: DL24
   subject: The iteration budget of a `when:` condition

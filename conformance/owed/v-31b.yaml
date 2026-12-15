@@ -8,12 +8,37 @@
     {
       "id": "IFC-018",
       "kind": "unbuilt",
-      "reason": "Carry and check the complete ordered list of filter requirements and their arguments on each applicable call."
+      "reason": "Carry and check the complete ordered list of filter requirements and their arguments on each applicable call. Contrast launch filters and an empty private root read list."
     },
     {
       "id": "IFC-019",
       "kind": "unbuilt",
       "reason": "Apply every carried filter and check that an unapplied filter prevents the operation."
+    },
+    {
+      "id": "IFC-025",
+      "kind": "ahead-of-build",
+      "reason": "The explain cases lack live restrictions. Check filter and bound details versus failed or unevaluable conditions, rate window and share resets, and git reporting. V-18a checks eligible counts, pending IDs and repeat disclosure."
+    },
+    {
+      "id": "IFC-045",
+      "kind": "unbuilt",
+      "reason": "Exercise form and URL declarations for supported tool sessions, provider exclusion, sign-in exception and plain versus keyed errors. V-31g checks negotiation and V-31h the older server decline. V-17d verifies that even one selectable carried login prevents negotiation of implementation tasks from the outset. Pair an HTTP request with a nondeclaring MCP request against the same task-capable implementation."
+    },
+    {
+      "id": "OPS-006",
+      "kind": "unbuilt",
+      "reason": "Its cases were retired by V-03a: requests-aware-failed, requests-aware-malformed, requests-aware-unknown. Hold a keyed negotiated form without terminal metadata. Apply final checks on completion. V-31g checks malformed results and V-17d checks URL and typed sign-in."
+    },
+    {
+      "id": "OPS-007",
+      "kind": "unbuilt",
+      "reason": "Its cases were retired by V-03a: requests-aware-capability-extension, requests-aware-capability-undeclared, requests-aware-failed, requests-aware-malformed, requests-aware-unknown, requests-invalid-outputs, requests-metadata-failed-reason-array, requests-metadata-failed-reason-null, requests-metadata-failed-reason-number, requests-metadata-failed-reason-object, requests-metadata-outcome-null, requests-metadata-outcome-number, requests-metadata-succeeded-reason-array, requests-metadata-succeeded-reason-null, requests-metadata-succeeded-reason-number, requests-metadata-succeeded-reason-object, requests-plain-model-work. Hold a keyed negotiated form without terminal metadata. Apply final checks on completion. V-31g checks malformed results and V-17d checks URL and typed sign-in."
+    },
+    {
+      "id": "PND-021",
+      "kind": "unbuilt",
+      "reason": "Race a timely answer against the turn bound. V-08f defines the answer-read operation used by the resumed turn through its still-authorized asking Conduit alone. After V-08f, V-30f checks declared resumption and the exhausted budget with V-35. With question deadline 5, turn bound 10 and expiry 20 reject at 5 and 6. Swap deadline and expiry. With deadline 30 and DL19 expiry 60, an answer before 10 continues the turn. End cleanly at 10 and answer at 20. Expect one new turn in the same session with the answer as cause, no reply to the old invocation and no second start."
     },
     {
       "id": "PROTO-006",
@@ -23,12 +48,12 @@
     {
       "id": "PROTO-007",
       "kind": "unbuilt",
-      "reason": "V-31b builds `rate:`; its case shows the call beyond `calls` in one window reporting unavailable, naming the window and when it resets."
+      "reason": "V-31b builds `rate:`; its case shows the call beyond `calls` in one window reporting unavailable, naming the window and when it resets. A continuation read passes in an exhausted window and consumes no call in a fresh one."
     },
     {
       "id": "PROTO-008",
       "kind": "unbuilt",
-      "reason": "V-31b raises elicitation at root and eligible consumer Fleet Interfaces under PND-002. Check answer.v1's prompt reply schema and description, relay the first valid answer, match an exact retry, withhold it on mismatch and refuse and withdraw on an older session past the bound. Preserve safe forms and separate sign-in."
+      "reason": "V-31b raises elicitation at root and eligible consumer Fleet Interfaces under PND-002. Check answer.v1's prompt reply schema and description, relay the first valid answer, match an exact retry, withhold it on mismatch and refuse and withdraw on an older session past the bound. Preserve safe forms and separate sign-in. Contrast current and older consumers, wrong Fleet, unauthorized starter, racing answers, sensitive and safe forms, exact retry and timeout. V-31h checks immediate decline on an older server. Distinguish unsolicited login from ordinary URL and check private delivery to an answer-only Interface. V-18a and V-31b compare direct HTTP and Agent calls at DL23. Check one authorized management relay after 202, duplicate, expiry, cancellation and original-grant loss. On the same Fleet allow form and verify URL is excluded before disclosure. V-31b adds optional content to the answer.v1 schema. Relay one accepted form matching the stored schema. Refuse content on decline, cancel or URL. Compare withdrawal on tool invocation end with the PND-021 exception at clean turn end."
     }
   ]
 }

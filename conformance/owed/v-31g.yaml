@@ -23,7 +23,17 @@
     {
       "id": "IFC-007",
       "kind": "unbuilt",
-      "reason": "Its cases were retired by V-03a: requests-attributed-plain-call, requests-keyed-hook-dispatch, requests-sign-in-login-plain-hook, requests-sign-in-plain-hook-part, s1-whole. The dispatch path omits attribution on plain calls. Verify both IDs and no other Conduit keys for an attributed operation, no keys for an ordinary one and extension negotiation only for keyed hooks. Recheck the capability declaration with V-31h."
+      "reason": "Its cases were retired by V-03a: requests-attributed-plain-call, requests-keyed-hook-dispatch, requests-sign-in-login-plain-hook, requests-sign-in-plain-hook-part, s1-whole. The dispatch path omits attribution on plain calls. Verify both IDs and no other Conduit keys for an attributed operation, no keys for an ordinary one and extension negotiation only for keyed hooks. Recheck the capability declaration with V-31h. V-31b verifies supported form and URL negotiation without changing plain metadata."
+    },
+    {
+      "id": "IFC-009",
+      "kind": "unbuilt",
+      "reason": "Its cases were retired by V-03a: requests-keyed-hook-dispatch, requests-metadata-failed-reason-array, requests-metadata-failed-reason-null, requests-metadata-failed-reason-number, requests-metadata-failed-reason-object, requests-metadata-outcome-null, requests-metadata-outcome-number, requests-metadata-succeeded-reason-array, requests-metadata-succeeded-reason-null, requests-metadata-succeeded-reason-number, requests-metadata-succeeded-reason-object. Add a case for valid and malformed outcome and reason metadata on keyed results. V-31b contrasts intermediate elicitation with malformed final metadata. V-17d checks the keyed login exception."
+    },
+    {
+      "id": "IFC-010",
+      "kind": "ahead-of-build",
+      "reason": "The explain cases lack intermediate form handling. Preserve the missing plain-read diagnostic recheck, then V-31b tests held input and V-17d checks typed login input versus other parts."
     },
     {
       "id": "IFC-017",

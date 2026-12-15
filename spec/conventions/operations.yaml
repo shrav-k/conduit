@@ -82,12 +82,13 @@
   layer: convention
   level: must
   when: >-
-    An implementation that carries Conduit's keys returns a result. IFC-010 governs a URL-mode
-    `input_required` result from a part of sign-in.v1 in place of this rule.
+    A keyed implementation returns a final result. Exclude valid negotiated PROTO-008
+    intermediate questions and IFC-010 URL and typed sign-in steps. Resume on the final
+    result.
   then: >-
     The result states its outcome, or a reason in place of one where IFC-026 has it give one.
   observable: >-
-    Every result such an implementation returns across the implementation interface carries one
+    Every final result such an implementation returns carries one
     of the three outcome values, in the key IFC-009 names, or the reason refused or unavailable,
     in the key IFC-026 names. An implementation marked `plain` states neither, and the outcome
     of its result is the one IFC-010 gives.
@@ -105,8 +106,10 @@
     one; a result from an implementation that carries Conduit's keys states neither an outcome
     nor a reason under IFC-026, or states both; such a result states an outcome with which its
     `isError` disagrees; or a declared output fails validation in a result that would otherwise
-    have the outcome succeeded, whether or not the implementation is marked `plain`. IFC-010
-    governs a URL-mode `input_required` result from a part of sign-in.v1 in place of this rule.
+    have the outcome succeeded, whether or not the implementation is marked `plain`.
+    Exclude valid negotiated PROTO-008 intermediate questions and IFC-010 URL and typed
+    sign-in steps. Resume checks on the final result. Apply IFC-009 or IFC-010 to malformed
+    or unhandled input.
   then: >-
     The invocation's outcome is unknown.
   observable: >-
@@ -178,19 +181,21 @@
     states an `effect`, it is a control, or its contract is marked `startsModelWork: true`.
   then: >-
     The request is a repeat, not a new request. Nothing is dispatched, and the result is that
-    invocation's: the outcome succeeded, its outputs and any plain content.
+    invocation’s outcome, outputs and plain content, subject to current disclosure checks.
+    Reapply PND-002 and REC-008 before delivery. For a retained task result, including a
+    repeat or journal reference, require IFC-016 get authority on the dispatch grant before
+    releasing any content. A closed grant refuses under ACC-001 even after same-name
+    replacement. Preserve ACC-034 for original delivery and OPS-024 for new attempts.
+    Never replay private values or input state.
   observable: >-
     For this promise and OPS-034, the content of a succeeded plain invocation counts as
-    outputs that
-    must be kept, whether or not the operation declares outputs. The controller keeps and gives that
-    content again unchanged, together with any declared outputs, for as long as DL10 keeps them.
+    outputs to keep even where the operation declares none. While DL10 retains them,
+    release that content and any declared outputs. Withhold only the pending items and
+    record fields that the current checks hide. Release everything else unchanged.
     After it no longer keeps the content, a repeat reports conflict under OPS-034, and is never
     dispatched to recover it. A reconciliation supplies no content. The implementation
-    receives no
-    further call for the invocation, and the result holds the outputs that the invocation
-    returned
-    and the controller's ID for it, under IFC-025. Two requests have the same contents when they
-    name
+    receives no further call. An authorized result includes the invocation’s outputs and
+    controller ID (IFC-025). Two requests have the same contents when they name
     the same operation and their arguments are equal under SCH-007, judged after the
     defaults are
     filled in under OPS-026: that of an input that was left out, and that of a property that is
@@ -567,20 +572,22 @@
   layer: convention
   level: must
   when: >-
-    An invocation is cancelled while it is in progress: the request that dispatched it is
-    cancelled by the protocol's own means, which are `notifications/cancelled` on stdio, the
-    close of the response stream on Streamable HTTP, and `tasks/cancel` for a task.
+    An invocation in progress receives an authorized cancellation or its own MCP cancellation
+    signal (stdio `notifications/cancelled`, Streamable HTTP response stream closure or
+    `tasks/cancel`).
   then: >-
-    The controller passes the cancellation on to the implementation by the protocol's means. The
-    invocation's outcome is unknown, unless its implementation confirms that nothing was done.
+    A client wait, app or feed disconnect only detaches. Require confirmation to end running
+    work by client request (IFC-073). Serialize proof spend and cancellation with completion.
+    If completion won, preserve its result without spending proof. Otherwise propagate
+    cancellation once by MCP and record unknown unless the
+    implementation confirms no effect. Keep OPS-022 for composite outcomes.
   observable: >-
-    The record of the invocation's end states unknown, or failed where the implementation's
-    result states that outcome, which under OPS-003 says that the effect has not occurred in
-    whole or in part. Asking for a cancellation never makes an outcome failed by itself. No
-    other form of confirmation is defined, and the protocol has a receiver that stops send no
-    response to the request, so a cancelled invocation is usually unknown until it is reconciled
-    under OPS-014, as OPS-013 states. A connection over Streamable HTTP that the controller sees
-    drop while the request is in progress closes its stream, and so cancels the invocation,
+    If cancellation wins, record unknown, or failed where the implementation reports
+    failed and thus no effect even in part (OPS-003). The request alone proves no absence
+    of effect. A receiver that stops sends no response, so a cancelled invocation is
+    usually unknown until it is reconciled
+    under OPS-014, as OPS-013 states. Loss of the invocation’s own Streamable HTTP
+    connection closes its response stream and cancels the invocation,
     whose outcome is then unknown for the controller. Whether and when the implementation learns of
     the cancellation is its transport's and, behind a gate, the gate's, whose provider's
     contract states how soon it closes a server's stream once the connection from the
@@ -800,13 +807,15 @@
     An actor asks for `list.v1` through an open Conduit to `management`, a Pool, a Fleet
     or a Machine that lists it.
   then: >-
-    The controller lists only items that the actor may inspect through any open Conduit it holds,
-    under ACC-033 for templates or objects and the authority below for installed packages and tombstones.
-    Through `management`, candidates are templates or objects of every kind, installed
-    packages and tombstones. A Pool lists its Resources and a Fleet its Agents. A Machine
-    lists only the Agents and Resources placed on it that the actor may independently inspect.
-    Optional input `kind` narrows the list. No result contains a count, total, cursor, position
-    or anything from which a hidden count could be read.
+    List only items independently inspectable through open Conduits under ACC-033 or
+    the rules below for packages and tombstones. Candidates through `management` are
+    templates, objects, installed packages and tombstones. A Pool lists its Resources,
+    a Fleet its Agents and a Machine the Agents and Resources placed on it.
+    Optional input `kind` narrows the list. Show pending items separately under PND-002
+    and delays under PND-019. Omit inventory counts, totals, cursors, positions and
+    hidden-count hints. On the Interface’s own result include only PND-002’s nonzero
+    eligible count as metadata. Omit it for zero and for an Agent. Exclude inspection-only
+    delays. Keep request-specific `pendingAction` IDs separate (IFC-025).
   observable: >-
     The container authorizes listing (ACC-033 row 15), and listing adds no inspection authority.
     Items give kind, name, ID and whether they are templates. Objects also give state and,

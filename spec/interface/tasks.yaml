@@ -1,0 +1,138 @@
+# Client API continuations and journal reads. Clients use authenticated HTTP.
+# Standing: draft specification. See spec/README.md for coverage.
+
+- id: IFC-072
+  layer: interface
+  level: must
+  when: >-
+    A client starts or follows a long operation.
+  then: >-
+    The controller owns the invocation even without MCP tasks. Return 202 with stable
+    `taskId` while pending. POST `/client/task` takes `taskId` and `action` (`get`, `wait`,
+    `listen`, `detach`, `cancel` or `input`). Bind ID, invocation, any idempotency key,
+    initiating Interface and dispatch Conduit by identity. Recheck active admission and
+    IFC-016 on every request and release, including queued changes. Only continuation
+    reads bypass `rate:`. Refuse another Interface under IFC-016, even root on the same
+    device. Say “Continue from an active client of the initiating Interface. No other
+    Interface can.” Never restart on loss (IMP-007). At DL23 keep the HTTP task
+    pending and PROTO-008 prompts in the authorized inbox outside task input.
+  observable: >-
+    Get returns state and any available result. Only `get` with `takeover: true` takes
+    over. Resolve prior dispatch first (OPS-008). Atomically supersede all earlier input
+    states for this task, void unspent challenges even if answered and bind fresh ones
+    to the continuing client (IFC-073, CNF-016). Passive reads change neither. Wait until
+    input or completion. Listen waits for one change and returns JSON with `taskId` and
+    state while pending, or the final result. A closed grant cuts the wait, discards
+    queued content and returns refused (ACC-001).
+    Detach returns the ID. Losing a reader detaches (OPS-027).
+
+- id: IFC-073
+  layer: interface
+  level: must
+  when: >-
+    A client requests task input, supplies it or seeks to cancel work.
+  then: >-
+    On get for input issue fresh opaque single-use `requestState` bound to client,
+    Interface, task, invocation, input revision and expiry. Require it unchanged with
+    private `response` on `input` (IFC-049 for sign-in). After authorization reject
+    mismatches or tampering as invalid, expired, used or superseded state as conflict.
+    Atomically consume each properly bound retry’s state even for a rejected return. Require
+    fresh state to correct it. Acceptance invalidates all competing states for that
+    revision.
+    For effective `cancel` or signed `input` use private POST `/client/challenge` with
+    `exchange: task` and the exact final task fields (`taskId`, `action` and, only for
+    input, `requestState` and `response`). Omit `route` and `secretRef`.
+  observable: >-
+    Bind task, invocation, attempt, action, applicable input revision, effective terms,
+    original grant, continuing client and expiry under CNF-013. Include inputs and effects.
+    On takeover the continuing client supplies fresh input before challenging.
+    Recheck rights before proof. Require `Conduit-Challenge-Id` and `Conduit-Request-Token`
+    together on the unchanged final task request only. Refuse invalid confirmation under
+    CNF-001 and direct the eligible client to obtain fresh proof. Serialize spend with
+    acceptance or cancellation (OPS-027). Racing replies advance once. Never transfer
+    proof, match number, process token, private input or consumed return.
+
+- id: IFC-074
+  layer: interface
+  level: must
+  when: >-
+    A client pages through committed journal events (REC-009).
+  then: >-
+    Use private POST `/client/history` with `fleet`, optional filter and page limit.
+    Return a bounded recent page of `events` oldest first, `through` at one committed cut
+    and an exclusive `older` cursor if earlier visible events remain.
+    Backfill with `older` against that cut without
+    moving the live cursor. For catch-up supply `after` instead, optionally with bounded `wait`
+    for long polling. Return visible events strictly after that cursor, the new `through` and
+    `more` for remaining visible matches. Recheck after registering for changes.
+  observable: >-
+    Advance over hidden events at normal cadence. No count, position or wake reveals them.
+    Poll and stream cover changes committed between page and subscription. Return event
+    ID, kind and authorized change on pages as in IFC-075.
+
+- id: IFC-075
+  layer: interface
+  level: must
+  when: >-
+    A client follows a journal over HTTP/2 or HTTP/3.
+  then: >-
+    POST `/client/stream` with the same scope and filter, sending the saved `through` as
+    `Last-Event-ID` and matching body `cursor`. Reject disagreement as invalid. Return 200
+    `text/event-stream` instead of JSON on success. Send Server-Sent Events strictly
+    after that cursor. Each complete frame ends with a blank line and carries the next
+    cursor as `id` and JSON data with `prev`
+    (previous cursor), stable `eventId`, kind and permitted change. For empty progress use a
+    bookmark without an event ID. Ignore comments. Bound queues and cut slow readers.
+  observable: >-
+    Fall back to IFC-074 long polling. Disconnection leaves work running. Reconnect from
+    committed progress even on another verified route.
+
+- id: IFC-076
+  layer: interface
+  level: must
+  when: >-
+    A reader opens or resumes history, polling, a stream or an Agent subscription.
+  then: >-
+    Authorize afresh before examining the cursor and at every release (REC-008). Authenticate
+    opaque cursors bound to controller, Fleet, journal generation, filter and position.
+    They grant nothing. A sibling or another independently authorized Interface can resume
+    at the same position under its own view only. Refuse missing grants under ACC-001.
+    Reject malformed cursors as invalid and incompatible scopes as conflict. Report lost
+    history or any unservable position as an explicit gap. Never restart silently.
+  observable: >-
+    Name IFC-076 as the deciding rule for invalid, conflict or unavailable. For invalid
+    say “Send the cursor exactly as issued.” For conflict say “Open a new history read
+    for this scope.” For gaps give unavailable with `gap` identifying only the visible
+    missing range. Say “Start a fresh history read. The missing range is no longer
+    retained.” Use RFC 9457 over HTTP (400, 409 or 503). After headers signal the gap
+    if still authorized and end.
+
+- id: IFC-077
+  layer: interface
+  level: must
+  when: >-
+    A reader receives events or reconnects.
+  then: >-
+    Deliver retained events at least once. Apply each once by ID in the authorized view. Commit
+    application, seen IDs and cursor together after a complete frame or page. Verify `prev`
+    against committed progress on a stream. Ignore duplicates without rewinding and discard
+    partial frames and replies from superseded connections. Stop on a broken link, inconsistent
+    duplicate or unknown kind and request catch-up from the last commit.
+  observable: >-
+    Two identical changes with different IDs both apply. A crash after applying one cannot apply
+    it twice or skip the other.
+
+- id: IFC-078
+  layer: interface
+  level: must
+  when: >-
+    An Agent follows permitted changes.
+  then: >-
+    Use MCP `subscriptions/listen` on revision 2026-07-28. Check the subset accepted in
+    `notifications/subscriptions/acknowledged`. Treat notifications only as hints. Use the same
+    cursor read as IFC-074 via `history.v1` on the Agent’s own Conduit at subscription,
+    periodically even without a hint and on reconnect. Poll instead for an older session or
+    unsupported subscription.
+  observable: >-
+    No transport resume, client credential or client stream is needed. Tool-list notifications
+    stay independent. Recheck IFC-016 for task updates.

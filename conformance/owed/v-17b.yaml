@@ -6,16 +6,6 @@
       "reason": "LGN-001 now covers only Resource `signIn`. The build still accepts Agent `signIn` and requires `carried` for page and redirect logins in contracts-sign-in-logins. V-17b builds the login Conduit and sign-in flow, replaces the interim `login.place` checks in contracts-login-resource-misplaced and aligns those sign-in cases. Cross-address client IDs are already checked under LGN-012."
     },
     {
-      "id": "LGN-003",
-      "kind": "uncased",
-      "reason": "Its cases were retired by V-03a: requests-login-resource-lapse, requests-login-resource-one-at-a-time, requests-sign-in-account-first, requests-sign-in-device-code, requests-sign-in-hold, requests-sign-in-lapse-and-conflict, requests-sign-in-late-expected-account, requests-sign-in-other-account-undone, requests-sign-in-setup-account, requests-sign-in-setup-check-failed, requests-sign-in-setup-check-failed-hook."
-    },
-    {
-      "id": "LGN-005",
-      "kind": "uncased",
-      "reason": "Its cases were retired by V-03a: requests-keyed-hook-dispatch, requests-sign-in-account-first, requests-sign-in-late-first-account, requests-sign-in-late-other-account, requests-sign-in-other-account-undone, requests-sign-in-polling, requests-sign-in-setup-account, requests-sign-in-setup-check-failed, requests-sign-in-setup-check-failed-hook."
-    },
-    {
       "id": "LGN-006",
       "kind": "uncased",
       "reason": "Its cases were retired by V-03a: requests-guard-hold, requests-guard-no-report, requests-guard-not-checked, requests-guard-report-kept, requests-guard-single-use, requests-guard-wait-ends, requests-guard-warning."
@@ -44,11 +34,6 @@
       "id": "LGN-011",
       "kind": "uncased",
       "reason": "Its cases were retired by V-03a: fleets-retire-login-resource, fleets-retire-with-resources."
-    },
-    {
-      "id": "LGN-014",
-      "kind": "unbuilt",
-      "reason": "The build has no device-code sign-in that runs the sign-in hook in an Instance of the login on a Machine whose `isolation` is `container` or `vm`, or on a Machine other than the controller's, and writes the login into its login volume; V-17b builds it and gives it a case."
     }
   ]
 }

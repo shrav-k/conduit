@@ -101,7 +101,8 @@
   then: >-
     The call declares the extension (IFC-037). In `_meta` alone it carries
     `io.github.shrav-k.conduit/object` and `io.github.shrav-k.conduit/caller` IDs (SEC-011 for
-    secret reads), qualified `io.github.shrav-k.conduit/operation` (SUB-008),
+    launch reads, root for private reads under SEC-007), qualified
+    `io.github.shrav-k.conduit/operation` (SUB-008),
     controller-assigned `io.github.shrav-k.conduit/invocation` ID,
     `io.github.shrav-k.conduit/filters` (IFC-018), stored `io.github.shrav-k.conduit/config`
     with resolved references and only references for secrets (OBJ-009), and object
@@ -128,9 +129,9 @@
     anything in `_meta` beyond MCP's own keys and, for `attributed` operations, `invocation` and
     `caller`, or omits either of those two on an `attributed` operation (IFC-006).
   observable: >-
-    A plain call outside `attributed` carries no Conduit keys. Capabilities follow IFC-045 and
-    URL requests follow IFC-016 and IFC-049. Error -32021 from either kind of plain call follows
-    IFC-010.
+    A plain call outside `attributed` carries no Conduit keys. Declare elicitation only under
+    IFC-045. Handle negotiated tool questions under PROTO-008 and sign-in under IFC-049.
+    Error -32021 from either kind of plain call follows IFC-010.
 
 - id: IFC-008
   layer: interface
@@ -150,7 +151,8 @@
   level: must
   when: >-
     An implementation carrying Conduit's keys returns a result, including for a plain item's
-    keyed hook. IFC-010 governs URL-mode `input_required` within `sign-in.v1` instead.
+    keyed hook. Exclude valid negotiated intermediate questions (PROTO-008) and IFC-010
+    URL and typed sign-in steps. Resume on the final result.
   then: >-
     Result `_meta` holds exactly one of `outcome` (succeeded, failed or unknown) and IFC-026's
     `reason`. Set `isError` true for failed, unknown or a reason, never for succeeded. Only
@@ -166,12 +168,12 @@
   layer: interface
   level: must
   when: >-
-    A plain call (IFC-007) ends or a part of `sign-in.v1`, plain or keyed, returns URL-mode
-    `input_required`.
+    A plain call ends after any PROTO-008 exchange, or a plain or keyed sign-in part returns
+    URL-mode `input_required` or asks for LGN-004's typed input.
   then: >-
-    Ignore returned caller, invocation and trace claims. For sign-in URL input skip only the
-    terminal outcome and output checks of IFC-009, OPS-006 and OPS-007. Relay valid
-    `sign-in-hook.v1` input under IFC-049, keeping hook and sign-in in progress. A failed
+    Ignore returned caller, invocation and trace claims. For sign-in input skip only the
+    terminal outcome and output checks of IFC-009, OPS-006 and OPS-007. Keep the hook
+    and sign-in in progress for IFC-049 input or a valid LGN-004 typed step. A failed
     IFC-049 check fails sign-in. URL input from another part ends that part unknown (LGN-004,
     LGN-005). Otherwise, after IFC-046, a complete result (`resultType` absent or `complete`)
     without `isError: true` succeeds subject to OPS-007. Complete errors and JSON-RPC errors
@@ -180,8 +182,8 @@
     errors, counting canceled or lost tasks as missing.
   observable: >-
     Errors -32602 and -32021 both give failed for a read and unknown for a write. A repeat of a
-    write that ended unknown is not dispatched (OPS-012). Outside sign-in, IFC-016 governs URL
-    input, including when to raise LGN-003.
+    write that ended unknown is not dispatched (OPS-012). IFC-016 governs login URLs outside
+    sign-in. A negotiated tool question alone never ends a call.
 
 - id: IFC-012
   layer: interface
@@ -250,54 +252,29 @@
   layer: interface
   level: must
   when: >-
-    One invocation outlasts its call: the operation's work finishes after its call returns.
+    An invocation outlasts its call, a sender follows a task or a tool asks for login.
   then: >-
-    The protocol's tasks extension, `io.modelcontextprotocol/tasks`, which is an official
-    extension outside the baseline revision, may be used where both sides of a call declare it,
-    and the controller declares it on a call to an implementation only where the request that the
-    call serves declared it. A `tasks/get`, `tasks/update` or `tasks/cancel` for the
-    invocation's task, and a `subscriptions/listen` that names the task in `taskIds`, is decided
-    anew, as a request of the object whose request began the invocation through the Conduit
-    through which the invocation was dispatched, and from any other object reports refused.
-    The extension never stands in for the idempotency key.
+    Use `io.modelcontextprotocol/tasks` only if both MCP sides declare it. Require an
+    upstream declaration before offering it downstream. HTTP counts as declaring tasks
+    only for downstream negotiation. Exclude hooks allowing carried returns (IFC-049).
+    For `tasks/get`, `tasks/update`, `tasks/cancel` and
+    `subscriptions/listen` naming the task in `taskIds`, recheck the originating object,
+    operation, original grant and restrictions (ACC-002, ACC-036). Require the grant
+    still open and its filters and `when:` to admit the original arguments. Continuation
+    reads neither consume nor are refused by the operation’s `rate:`. Refuse others
+    under IFC-016, closed grants under ACC-001 even after same-name replacement.
+    Require get authority for results and `notifications/tasks`. IDs confer nothing.
+    ACC-034 preserves only original delivery with active admission.
   observable: >-
-    A caller that has no task, or that lost its result, learns the result by repeating its
-    request with the same idempotency key through an open Conduit: the repeat reports
-    conflict under OPS-032 while the invocation has not ended. Once it has succeeded, a
-    repeat to which no filter applies is answered with the invocation's outputs under
-    OPS-009 while the controller keeps them, and reports conflict under OPS-034 once it does
-    not. Where a filter applies to the repeat, it is dispatched as a new attempt under
-    OPS-024 where the operation states no `effect`, is not a control and does not start
-    model work, and otherwise reports conflict under OPS-034, or, for an operation that
-    declares no outputs and is not implemented by a plain server, is answered with the
-    outcome alone under OPS-009. A `tasks/get`
-    through a Conduit that is no longer open reports refused, as any request through it
-    does: a result that the response to the call did not carry is then not delivered, and
-    the caller learns the outcome from the records, under ACC-034. This is one invocation,
-    whose result is its own. Until it ends it is in progress: the object that serves it
-    may make onward requests that name it, under IFC-020, and they are decided like any
-    other. Once it has ended no request is dispatched on its behalf, under ACC-019: no
-    operation arranges, through the controller, work that outlasts its invocation. A task's ID
-    establishes nothing: the protocol lets a server treat one as a bearer token, and the
-    controller decides each such request for the object that sent it, under IFC-022. A request
-    of the extension for the task, or a `subscriptions/listen` that names it, that does not
-    proceed, as a `tasks/get` through a Conduit that is no longer open, is answered with the
-    JSON-RPC error for invalid parameters, code -32602, which the extension gives for a task
-    that a server does not hold, and with no result, and the error's `data` holds
-    `io.github.shrav-k.conduit/reason`, as IFC-012 answers a call to a tool that is not
-    presented. The controller sends no `notifications/tasks` for the task to an object whose
-    `tasks/get` for it would be refused, as once that Conduit is no longer open, so a result
-    that the response to the call did not carry reaches the caller in no notification
-    either, under ACC-034. Only URL-mode elicitation arising as a part of sign-in.v1 is
-    relayed, under IFC-049, to the requesting person's Interface. A URL elicitation at any
-    other point ends the call unknown, raises LGN-003 only for a Type stating signIn with a
-    string account, or for the login Resource of an Agent where that Resource has one
-    (LGN-001, LGN-003), and reaches no consumer inline, even root. Without either it ends
-    unknown with a diagnostic naming the absent signIn or expected account, and raises
-    nothing. Other input requests are not answered or passed on; IFC-009 and IFC-010 read
-    their results. Task input requests use tasks/get and tasks/update as IFC-049 states. A
-    task request that does not proceed carries the same explanation and deciding diagnostic
-    in the error as IFC-012.
+    Onward work needs a live invocation (IFC-020, ACC-019). MCP task failures to
+    proceed give -32602 without result, with reason, explanation and deciding diagnostic
+    in `data` (IFC-012). Without a task or result retry by idempotency key (OPS-009,
+    OPS-024, OPS-032, OPS-034).
+    Only IFC-049 relays login URLs. Outside sign-in treat MCP’s URL-elicitation-required
+    error or a URL whose origin and path match a login any stated Type declares as
+    unsolicited login. End unknown. Raise LGN-003 only with expected model account,
+    including an Agent’s linked login. Otherwise diagnose missing signIn or expected
+    model account. Apply PROTO-008 to other questions, IFC-009 or IFC-010 otherwise.
 
 - id: IFC-017
   layer: interface
@@ -338,9 +315,10 @@
     A call carries `filters` under IFC-006.
   then: >-
     List each applicable filter once per occurrence, without marking its source. Include the
-    request's own and inherited filters (ACC-017), or the hook's inherited filters (ACC-018). A
-    secret read carries only the filters of the object's own Conduit (SEC-011). The controller
-    applies core requirements and never sends them. Each item holds `requirement`, its qualified
+    request's own and inherited filters (ACC-017), or the hook's inherited filters (ACC-018).
+    A launch read carries only the object's own Conduit filters (SEC-011). A private read
+    carries an empty list (SEC-007). Apply core requirements without sending them.
+    Each item holds `requirement`, its qualified
     reference (`address#name` for a submitted project under SUB-008), and stored `arguments`,
     with references resolved (OBJ-009) and defaults filled (CON-033, SCH-009). Match the
     selected implementation's `supports` by address and export name (CON-022, ACC-015). Send an
@@ -426,98 +404,26 @@
   layer: interface
   level: must
   when: >-
-    The controller answers a consumer's request.
+    The controller returns a final tool result.
   then: >-
-    When the request has an outcome, the result's `_meta` holds
-    `io.github.shrav-k.conduit/outcome`, with the value succeeded, failed or unknown. When
-    it ended with a reason, whether the controller did not dispatch it or the implementation
-    gave the reason under IFC-026, the result's `_meta` holds
-    `io.github.shrav-k.conduit/reason`, with the value refused, invalid, conflict or
-    unavailable. Where a restriction is why the request ended with a reason, the result's
-    `_meta` also holds `io.github.shrav-k.conduit/restriction`, which names that restriction
-    by its `requirement` and its `arguments`: the controller's own result carries it under the
-    same key that an implementation uses under IFC-026. When the request has an outcome, or
-    is a repeat that reports conflict under OPS-032 or OPS-034, the result's `_meta` also
-    holds `io.github.shrav-k.conduit/invocation`, the controller's ID for the invocation that
-    the request began or repeats. The result's `isError` is true where the request ended
-    with a reason or its outcome is failed or unknown, and in no other case, and such a
-    result carries none of the operation's outputs, `diagnostics` apart. A result whose
-    `isError` is not true holds the operation's outputs in its `structuredContent` where the
-    operation declares outputs. Where it declares no outputs, the result carries no
-    `structuredContent`, except for error diagnostics as stated below. Where its `isError`
-    is true, its `content` holds first one text block that states its reason or outcome and
-    each error diagnostic's message, under IFC-050, disclosing only what the rest of the
-    result says. Where its outcome came from a result of an implementation marked `plain`,
-    its `content` holds that result's `content`, unchanged, after that block where there is
-    one.
+    In `_meta` give `io.github.shrav-k.conduit/outcome` or `io.github.shrav-k.conduit/reason`,
+    never both (OPS-001, OPS-005, IFC-026). Give the controller’s `invocation` for outcomes
+    and OPS-032 or OPS-034 conflicts. Set `isError` true exactly for a reason, failed or
+    unknown. On success include `structuredContent` exactly for declared outputs (IFC-033).
+    Errors give no outputs, only `diagnostics` there with `diagnostic.v1` errors naming the
+    deciding `ruleId` (IFC-050). Keep ACC-056 tiers, OBJ-023 locations and LIF-020 blockers.
+    Always include `content`. Start errors with one text block stating reason or outcome and
+    all permitted error messages. Append plain outcome content unchanged. DL12 governs the rest.
   observable: >-
-    A result for a request that has an outcome never carries
-    `io.github.shrav-k.conduit/reason`, and a result for one that ended with a reason
-    never carries `io.github.shrav-k.conduit/outcome`. The values are those of OPS-001 and
-    OPS-005. `isError` keeps the protocol's meaning, the mark of a call that ended in an
-    error, and the keys beside it say why: `io.github.shrav-k.conduit/reason`, or an
-    outcome that is failed or unknown. A result whose `isError` is not true has the
-    outcome succeeded. Where the operation declares outputs, its `structuredContent`
-    conforms to the `outputSchema` of IFC-033, as the protocol requires of a tool that
-    declares one. The protocol makes `outputSchema` optional. A client that sees one may
-    prefer `structuredContent`; an empty map for an operation that declares no outputs
-    would hide its `content`. Such a tool has no `outputSchema` and its successful result
-    no `structuredContent`, preserving a plain result's content unchanged. The protocol's
-    revision 2026-07-28 does not say whether a result whose `isError` is true must conform
-    to `outputSchema`. This specification takes it that it need not: such a result carries
-    no outputs, and may carry `diagnostics`. A result whose outcome is succeeded holds its
-    outputs even where the Conduit through which its invocation was dispatched was closed
-    before it ended, under ACC-034: the result of `retire-with-resources.v1`, whose
-    Conduit CON-008 closes before it ends, is one. A repeat of an invocation that has not
-    ended reports conflict under OPS-032, and one of an invocation that succeeded, of an
-    operation that declares outputs or is implemented by a plain server, where no filter
-    applies and the controller no longer keeps its outputs, or where a filter applies to the
-    repeat and OPS-024 does not dispatch it, reports conflict under OPS-034; the `ruleId`
-    of its error diagnostic tells the two apart, and its `isError` is true. What a request
-    that is not dispatched says beyond its reason, and beyond the restriction it names, it
-    says there: `diagnostics` in the `structuredContent` of its result is a list of
-    diagnostics in the form of `diagnostic.v1`, whether or not the operation's contract
-    declares an output of that name, as that of `register.v1` does. A result that ends
-    with a reason carries there an error diagnostic: one whose `level` is `error` and
-    whose `ruleId` is the ID of the promise that decided the reason. A refused result
-    carries ACC-056's diagnostic; an unavailable result carries its deciding rule's
-    diagnostic, under IFC-050. The result of a rejected registration carries its
-    diagnostics under OBJ-023, and that of a request to retire a Pool or Fleet whose
-    members are in the way names those Resources or Agents there, under LIF-020. A request
-    that the controller does not dispatch because a restriction forbids it, or cannot be
-    evaluated or applied, names that restriction in
-    `io.github.shrav-k.conduit/restriction`, as ACC-008, ACC-014 and ACC-015 require. The
-    ID in `io.github.shrav-k.conduit/invocation` is the one by which `reconcile.v1` names
-    the invocation, under OPS-014, so a consumer learns it from the result, and a caller
-    that lost a result repeats its request under OPS-009. A call that names a tool the
-    controller does not present is answered as IFC-012 states: at the baseline revision with
-    no tool result, its reason being in the `data` of the protocol's error. IFC-032 names
-    another, and IFC-036 the requests that the protocol has a server reject with an error
-    of its own. The `content` member is always present in a tool result, as the protocol
-    requires, and may be an empty list where the result is not an error and its outcome
-    did not come from a plain implementation. The text block of an error is there because
-    the protocol has a client give its model a tool result that is an error, and lets it
-    keep `_meta`, and a protocol error, from the model. The protocol recommends that a
-    result with `structuredContent` also carry it serialized in `content`; whether the
-    controller does so, and what else it puts there, is DL12 of the implementation-defined
-    list. A plain implementation's `content` is passed on because an existing server
-    answers in text, which no contract can describe, under CTR-012. The content of a
-    succeeded plain invocation is kept and returned unchanged on a repeat under OPS-009
-    for as long as DL10 keeps outputs, whether or not the operation declares outputs;
-    after its expiry a repeat reports conflict under OPS-034. It is never dispatched again
-    to recover that content. This specification gives `content` no other meaning: an
-    operation's outputs are in `structuredContent`.
-    io.github.shrav-k.conduit/pendingAction names the action IDs raised or holding the
-    request (LGN-003, PND-007) and, in a sign-in.v1 result for a device login, the sign-in
-    action IFC-049 names. A call reporting a lapsed login of a login Resource also names
-    in pendingAction the Resource's unanswered sign-in action and unanswered one-at-a-time
-    notice, in that order where present, whether the report raised them or found them
-    unanswered (LGN-003). For an Interface's own result
-    io.github.shrav-k.conduit/unanswered is the nonzero count under PND-002; it is absent
-    for Agents. Neither key holds evidence values or prompts (PND-004). pendingAction is a
-    list of action IDs, including when it names one action, and carries no evidence value.
-
-
+    Include `io.github.shrav-k.conduit/restriction` with `requirement` and `arguments` only for
+    deciding filters or bounds, even on evaluation or application failure (IFC-026, ACC-014).
+    After state and lease checks, false, failed or over-budget `when:` refuses under
+    PROTO-006 naming Conduit, operation and clause. No evaluator gives ACC-014 unavailable.
+    Exhausted windows or unextended shares give PROTO-007 unavailable naming Conduit,
+    operation, window and reset. Keep git’s report. ACC-034 preserves in-flight outputs.
+    OPS-009 keeps plain content until OPS-034 expiry conflict. Protocol errors follow IFC-012,
+    IFC-032 and IFC-036. Give `io.github.shrav-k.conduit/unanswered` per PND-002
+    and the `pendingAction` list per PND-019 without prompts or evidence.
 
 - id: IFC-026
   layer: interface
@@ -762,29 +668,19 @@
   layer: interface
   level: must
   when: >-
-    The controller sends a call to an implementation, for a request or a hook, whether or not the
-    call carries Conduit's keys, or makes a provider call under IFC-055.
+    The controller declares `io.modelcontextprotocol/clientCapabilities` to an implementation.
   then: >-
-    In the call's `io.modelcontextprotocol/clientCapabilities` it declares no capability but
-    Conduit's extension, where IFC-037 has it declare it, the tasks extension where IFC-016
-    lets it, and elicitation URL mode {"url": {}} only for requests and hooks to objects
-    whose Type states signIn. It declares no form-mode elicitation and no elicitation for
-    provider calls.
+    Declare only IFC-037’s extension where applicable, tasks under IFC-016 and supported
+    elicitation modes. Offer form and URL for PROTO-008 tool calls on 2026-07-28 sessions.
+    Separately offer URL for signIn requests and hooks with a supporting revision.
+    Withhold implementation tasks from the first call of a hook that may select a
+    carried return (IFC-049). No elicitation on older sessions or provider calls.
+    Never offer roots or sampling (PROTO-009).
+    Apply the same tests to plain calls, omitting Conduit’s extension under IFC-007.
   observable: >-
-    A call to an implementation marked `plain`, other than one for a hook that its item's
-    `keyed` lists (PKG-020), declares no extension of Conduit's, under IFC-007 and IFC-037, so
-    it declares only tasks where allowed and URL elicitation where
-    that Type states signIn. A plain OAuth server whose Type states no signIn therefore sees
-    the same capability declaration as before. IFC-016 and IFC-049 limit the relay. The
-    protocol has a server rely on no capability that a request does not declare, and answer
-    with the error -32021, whose `data.requiredCapabilities` names what it needs, where
-    processing the request needs one. It does not say that a server answers so before it
-    acts, so the error shows nothing of an effect by itself: from a plain implementation it
-    is read as IFC-010 reads any other error, failed for an operation whose contract states
-    no `effect`, that is not a control and whose contract is not marked `startsModelWork:
-    true`, and unknown for any other. An implementation that carries Conduit's keys answers
-    so only where it has performed nothing, under IFC-047, so the outcome is then failed
-    under OPS-007, as for the error of IFC-008 that names Conduit's extension.
+    A server relies only on declared capabilities. Missing support gives -32021 naming
+    `data.requiredCapabilities`. For plain reads that means failed, otherwise unknown (IFC-010).
+    Keyed implementations must have done nothing and report failed (IFC-047).
 
 - id: IFC-046
   layer: interface
@@ -844,108 +740,51 @@
   layer: interface
   level: must
   when: >-
-    A person's Interface requests sign-in.v1 or enroll-machine.v1 with a secret-free URL
-    action that can be relayed under this rule.
+    An authorized Interface signs in or enrolls a Machine with a secret-free URL action.
   then: >-
-    For sign-in.v1 the request must declare {"elicitation": {"url": {}}} in
-    _meta.io.modelcontextprotocol/clientCapabilities; without it the controller answers -32021
-    with data.requiredCapabilities naming URL elicitation, sending no elicitation. It does
-    so after the access decision and before any part is dispatched; the request is not
-    dispatched and reports invalid, recorded so, and the error holds in its data
-    io.github.shrav-k.conduit/reason with the value invalid, as IFC-036 has such an error
-    hold it. An enroll-machine.v1 request without it succeeds with enrollment and
-    pendingAction IDs at once and the action is given only by the evidence read (MCH-014,
-    PND-017). With that capability tools/call may return InputRequiredResult with
-    resultType input_required and exactly one inputRequests entry: elicitation/create with
-    mode url, message and url. The message for enrollment names the enrollment and what
-    follows, but holds no code, fingerprint or part of an enrollment action. For sign-in
-    the controller writes the message: it names the object, its Type and package, its node,
-    the URL's host, the expected account and what the person brings back, if anything; for
-    device it says, where the hook gave a code, that an admitted client of root shows it
-    and no message does, and otherwise that the person reads the code where the program
-    shows it on the object's node. For carried: false it says that nothing comes back
-    through the Interface, and that the person completes the login on that node's machine,
-    at it or over a connection Conduit manages. No text from the hook is relayed. A
-    sign-in-hook.v1 part that carries Conduit's keys may give a device login's user code
-    in its InputRequiredResult's `_meta` as `io.github.shrav-k.conduit/deviceCode`, a
-    string of 1 to 64 characters, which the controller keeps under LGN-003 and relays nowhere;
-    a value of another form is not kept, and the message then says that the hook gave no
-    usable code and where the person reads it. A plain sign-in-hook.v1 part's deviceCode
-    is not kept, and the message says where the program shows the code on the object's
-    node. No message holds a code or fingerprint. The URL is HTTPS only, contains no
-    credential or personal data and is not pre-authenticated. No tool content,
-    structuredContent or record holds it. Every command action and any enrollment action
-    carrying a secret is given only by the evidence read, never relayed (MCH-014,
-    PND-017).
+    Clients declare `elicitation: {url: {}}` in HTTP `Conduit-Client-Capabilities`.
+    Require client proof and IFC-073 input state even with negotiated implementation
+    tasks. Check support after access before dispatch. Without support report invalid
+    (400) for sign-in or return enrollment and pending IDs immediately for enrollment.
+    Otherwise relay only a controller message and URL as private task input.
+    Only on the implementation side use MCP `clientCapabilities`, -32021 with invalid
+    `reason` and `requiredCapabilities` for missing URL support, and `tools/call`
+    `input_required` with one `elicitation/create` in `inputRequests` (`mode` url),
+    or negotiated `tasks/get` and `tasks/update` without MCP requestState (IFC-016).
+    Keep the HTTP task in either case.
   observable: >-
-    There is no elicitationId or completion notification. The controller correlates retries
-    through its own integrity-protected requestState, an opaque value bound to the
-    Interface that the request establishes under IFC-022, to the admitted client whose
-    token it presented, or none (CLT-001), and to the originating invocation, expiring
-    with DL18. The client echoes it exactly; the controller treats it as attacker-controlled
-    and rejects tampering, replay of a consumed state or another principal. Each retry
-    consumes its state; another input-required response issues a fresh state for that same
-    invocation. For sign-in, accept means consent, not completion: retries poll under
-    LGN-004, blocking or returning another InputRequiredResult until the account appears
-    or the wait ends. The controller checks the expected account under LGN-005. A client need
-    never retry; no later hook runs on its behalf. Enrollment differs: once enroll.v1
-    succeeds and MCH-013's evidence-kind checks pass, the enrollment opens and its pending
-    action is raised once. No subsequent client action changes either. A retry, accepting,
-    declining or cancelling, gets the two IDs immediately with no polling, and the
-    invocation succeeds; the person sees the join through the evidence read (MCH-015). If
-    no retry arrives within DL18, the invocation ends succeeded with those same outputs,
-    returned on a repeat under OPS-009. This is the enrollment exception to DL18's unknown
-    ending. Task input requests are surfaced by tasks/get and fulfilled by tasks/update
-    with no requestState, subject to IFC-016's access checks and the same expiry: sign-in
-    polls the account; enrollment returns its IDs on any answer or at DL18. Only
-    tools/call, resources/read and prompts/get support the protocol's InputRequiredResult;
-    this specification exposes the URL action by tools/call. Codes and fingerprints go
-    only to the evidence read and the recorded answer (PND-004, PND-017); no pending
-    machine evidence is relayed (MCH-022). A sign-in-hook.v1 URL matches exactly one login
-    the object's Type states, and the one asked for where present (LGN-004). Its origin
-    and path equal authorization; it has no user information, fragment or repeated
-    parameter. For device it is authorization itself, with no query, code or client. For
-    redirect, page and service, client_id equals clientId, response_type is code, and
-    redirect_uri is for redirect http:// with the stated host, one stated port (or 1024 to
-    65535 for any) and stated path, without query; for page and service it is the stated
-    page. For redirect and page, code_challenge_method is S256, code_challenge is 43
-    base64url-alphabet characters (RFC 7636), and state is at least 22 RFC 3986 unreserved
-    characters. A URL failing a check is not relayed: sign-in.v1 ends failed with a
-    diagnostic naming IFC-049, the check and field, holding no URL value, code or state.
-    The controller never opens, fetches or follows a relayed URL.
-    `io.github.shrav-k.conduit/signInLogin` optionally holds {name} in an Interface's
-    sign-in.v1 request _meta, asking for that login. In each sign-in.v1
-    InputRequiredResult and its final result it holds {name, return, node, acceptsReturn}
-    for the relayed login: node names the object's node as object.v1 names an object;
-    acceptsReturn is true exactly where PND-013's first check passes. After a retry
-    carrying a return it also holds returned and, where PND-013 gives them, reason or
-    error. It is in the result's own _meta, never in its input request, which holds only
-    mode, message and url. Where the relayed login's return is device, each
-    InputRequiredResult and the final result also name, in their own `_meta` as
-    `io.github.shrav-k.conduit/pendingAction`, the object's sign-in action that holds
-    its code or, where the hook gave none, the one unanswered when the login was relayed,
-    where there is one (IFC-025). `io.github.shrav-k.conduit/signInReturn` holds {value,
-    via} in an Interface's retry _meta, via being listener or paste, and {value} in the
-    controller's sign-in-hook.v1 retry (IFC-006). It is kept nowhere (PND-014). PND-013 alone
-    accepts it, only from the Interface and the client, or none, that received the
-    sign-in, in its bound invocation. No Agent receives a sign-in's URL, login metadata or
-    return (PND-002, IFC-016). Where Conduit manages the connection over which a person
-    completes a login stating carried: false (spec/README.md), the connection meets these
-    conditions; nothing here changes a login stating carried: true. The channel that
-    carries the return ends at each end in a program that is not Conduit's: the node's own
-    server for the route, and that route's client on the person's side. No process running
-    Conduit's code decrypts, terminates or copies it, and no controller, Interface or provider
-    log, record or diagnostic holds what passes over it. A forward opens only after the
-    controller relayed this sign-in's URL under this rule, for the port its redirect_uri
-    names, to that node's loopback only, and closes when sign-in.v1 ends, signed in,
-    failed or unknown at DL18. Where the local port cannot be bound, the Interface says
-    so, naming the port, and opens no forward on another port. A carried: false login's
-    paste route, the person's own delivery, on the node, of the return or of a page
-    login's code, is held by no controller or Interface process, and no result, record,
-    diagnostic or log of either holds a page login's code, as PND-014 holds for a carried
-    value. The connection Conduit manages for a carried: false sign-in does not bind the
-    person who completes the login; the expected account (LGN-005) remains the
-    only binding.
+    If the hook may select any `carried: true` redirect or page login, use stateful
+    `tools/call` from the start, even with task support. Require the hook’s own
+    `requestState` before relay. Fail the sign-in under IFC-049 if absent. Never restart
+    to obtain it. Retry only under PND-013. Keep HTTP input state separate.
+    Never send elicitationId or completion notification. Never fetch, follow or log the
+    URL or put it in records, tool content or structured outputs. Require HTTPS without
+    credentials, personal data or preauthorization. For sign-in match
+    exactly one declared login by authorization origin and path, respecting any selection.
+    Forbid user information, fragment and repeated parameters. Device requires the exact
+    verification page without query.
+    Otherwise require client_id matching clientId, response_type code and redirect_uri matching
+    the page for page or service, or HTTP with stated host, port (1024–65535 for any), path and
+    no query for redirect. Redirect and page require `code_challenge_method` S256, 43 base64url
+    characters in `code_challenge` and at least 22 unreserved in state. Fail before relay
+    on mismatch naming IFC-049, check and field without values. Show login Resource, Type,
+    package, Machine, host, expected model account and required return. Never forward callback
+    text. Accept `io.github.shrav-k.conduit/deviceCode` only in the keyed
+    `sign-in-hook.v1` device `InputRequiredResult`’s `_meta`. Require a string of 1–64
+    characters. Ignore malformed codes and every other carrier, including plain and
+    terminal results. Such values raise nothing. Protect each issuance and replacement
+    under LGN-003 and PND-017. Explain private display without echo or, if none is usable,
+    say so and give the program’s display location. Bind retries to IFC-073 through DL18.
+    For sign-in, consent allows polling only. Without retry run no later part.
+    Enrollment prompts name enrollment and next step only (MCH-014). After checked opening
+    under MCH-013 no client reply changes enrollment or its action. Accept, decline and
+    cancel each succeed immediately with both IDs without polling. DL18 succeeds with
+    the same IDs. Apply OPS-009 and OPS-034 on repeat. For sign-in, request
+    `signInLogin` may select {name}. On each input and final result for a relayed login give
+    `signInLogin` {name, return, machine, acceptsReturn} as result metadata only. Use object.v1
+    for the Machine. Set acceptsReturn exactly by PND-013’s first check and add its delivery
+    fields. Withhold URL, login metadata and return from Agents. For carried false require
+    direct completion on that Machine under PND-013.
 
 - id: IFC-055
   layer: convention

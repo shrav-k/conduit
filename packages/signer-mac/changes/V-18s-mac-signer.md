@@ -1,0 +1,1 @@
+- Added: the Mac signer package creates a Secure Enclave confirmer key and signs the client's exact possession and answer bytes with fresh local authentication (D-72, D-73).

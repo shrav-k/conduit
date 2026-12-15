@@ -1,0 +1,25 @@
+[package]
+name = "conduit-signer-mac"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.97.1"
+publish = false
+autotests = false
+
+[dependencies]
+anyhow = "1"
+flate2 = "1"
+serde_json = "1"
+sha2 = "0.10"
+tar = { version = "0.4", default-features = false }
+tempfile = "3"
+toml = { version = "1", default-features = false, features = ["std", "parse", "serde"] }
+
+[dev-dependencies]
+base64 = "0.22"
+jsonschema = { version = "=0.61.0", default-features = false }
+p256 = { version = "0.13", features = ["ecdsa"] }
+semver = "1"
+
+[package.metadata.conduit]
+reads = ["spec/core/conduit.yaml", "conduitd/crates/conduitd/Cargo.toml"]

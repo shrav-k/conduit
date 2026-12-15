@@ -37,6 +37,7 @@ Statuses are `built` (in use), `partial` (in use with a named piece still to bui
 | [runtime-provider-kit](../packages/runtime-provider-kit/AGENTS.md) | `packages/runtime-provider-kit` | crate | packages | built | `runtime-provider-kit` | `core-package` |
 | [secrets-file](../packages/secrets-file/AGENTS.md) | `packages/secrets-file` | package | packages | built | `example.org/conduit/secrets-file` | `core-package` |
 | [secrets-keychain](../packages/secrets-keychain/AGENTS.md) | `packages/secrets-keychain` | package | packages | partial | `example.org/conduit/secrets-keychain` | `core-package` |
+| [signer-mac](../packages/signer-mac/AGENTS.md) | `packages/signer-mac` | package | packages | built | `example.org/conduit/signer-mac` | `core-package`, `conduitd` |
 | [tracker](../packages/tracker/AGENTS.md) | `packages/tracker` | package | packages | built | `example.org/conduit/tracker` |  |
 | [spec](../spec/AGENTS.md) | `spec` | spec | core | partial | `promises`, `core-package` |  |
 | [tools](../tools/AGENTS.md) | `tools` | tools | coordinator | built |  | `promises`, `core-package`, `cases` |

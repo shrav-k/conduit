@@ -317,7 +317,7 @@ day for V-38, then scale and round up. Team accounts may shorten that time.
   order's pull request and checked at the reads. A real behavior difference, scope outside the
   order, or direction still stops the builder ("Builders fix mechanical gaps", owner, 2026-12-13).
 
-**State (12-14, through #707).** V-01 merged (#670, `a6bd8f79`); V-28 merged (#672,
+**State (12-14, through #708).** V-01 merged (#670, `a6bd8f79`); V-28 merged (#672,
 `76de9ef7`); V-02 merged (#673, `1de6b9ba`); V-11s-a merged (#671, `42f4c371`); V-11 merged
 (#676, `fdfa9bb4`); V-03a merged (#677, `844714f7`); V-04 merged (#675, `ec4ce76f`);
 V-03t merged (#678, `26ac7344`); V-05 merged (#679, `4a18131c`); V-12 merged (#680, `1696f1b6`);
@@ -334,6 +334,7 @@ Plan sync 6 (items 253 to 282) merged (#704).
 V-08p cut C merged (#705).
 V-16g merged (#707).
 V-08t (V-08b cut B) merged (#706).
+V-18s merged (#708).
 V-14 cut A, V-13s, V-26 cut K and V-21 are in progress.
 V-21 passed S7 in Docker window 5 and is landing.
 
@@ -416,7 +417,7 @@ inspection per restriction. Only the remaining multi-sender proof goes on to V-1
 | V-18i | Interface lifecycle beyond the trial. Prove recorded root transfer, replacement of a delegated steward, key rotation and compromise, client exit and retirement across Interfaces. Require root to sign for a suspect steward. If compromise of the first root key dates back to first start, preserve and list founding grants for root review while replacing the key. Keep each path closed until proved. Finish before V-29 (items 217, 228 to 235, 242, 248, 256 and 261, owner, 2026-12-14) | Codex | XL (about 2.5) [estimate] | V-18p | not started |
 | V-18e | `conduit-client`, the crate shared by the CLI and app. Bind a proof to each socket request using V-18k's separate client key provider. Handle typed HTTP calls, challenges, handoff, tasks and errors (items 232, 245, 254 and 260, owner, 2026-12-14) | Codex until Claude 2 signs in | L (1.5) [estimate] | V-02, V-08b, V-08t | not started |
 | V-18k | The Mac's separate request key provider and Secure Enclave confirmer. At S3 test whether Rust alone ensures user presence on every signature and keeps key material in the Enclave. If either fails, integrate V-18s. Before V-18b allow 15 minutes with the owner on a disposable installation. Test Touch ID and login password separately, cancellation and wrong-act refusal, then delete the test key (items 254 and 266, owner, 2026-12-14) | Codex on the Mac [default] | M (1), L (1.5) only with V-18s [estimate] | V-08b. If S3 requires Swift, V-18s before final integration and the attended check | not started |
-| V-18s | **Conditional** Mac signer package. If V-18k's S3 finds Rust cannot guarantee both presence and confinement, ship a separate versioned, digest-pinned Swift program. It creates the Enclave key and signs exact bytes after confirmation over a narrow local client-side signer contract. The Rust client and app retain parsing, act binding, custody decisions and errors (item 266, owner, 2026-12-14) | Codex on the Mac [default] | M (1 for the package alone) [estimate] | V-08b and the S3 finding. Release before final integration and the switch if needed | not started |
+| V-18s | **Conditional** Mac signer package. If V-18k's S3 finds Rust cannot guarantee both presence and confinement, ship a separate versioned, digest-pinned Swift program. It creates the Enclave key and signs exact bytes after confirmation over a narrow local client-side signer contract. The Rust client and app retain parsing, act binding, custody decisions and errors (item 266, owner, 2026-12-14) | Codex on the Mac [default] | M (1 for the package alone) [estimate] | V-08b and the S3 finding. Release before final integration and the switch if needed | merged (#708) |
 | V-18b | Seed CLI, B1. One binary also installed as `conduit`. Shared request handling, private input, JSON lines and refusals naming their rules. Show evidence only to authorized clients. `list`, `inspect`, `close`, `call`, task handoff, `records`, `pending`, `answer` and exact signed approvals (items 231, 237, 239, 260 and 267) | Codex until Claude 2 signs in | L (1.5) [estimate] | V-18a, V-18e, V-18k, V-18p. Check V-13d and V-16v before merge | not started |
 | V-18b-b | Seed CLI, B2. Machine list, inspect and admit, Instance list and start, `sign-in` with device codes only for authorized clients and `conduit confirmer` enroll, list, revoke and renew-codes (items 100, 231, 257 and 267) | Codex until Claude 2 signs in | L (1.5) [estimate] | V-18b, V-13d, V-16v, V-17d. Parallel with B3 | not started |
 | V-18b-c | Seed CLI, B3. `apply`, `remove`, `package install`, `value set`, `secret set` and `conduitd` run, start, stop and status. Show declared destruction at install (items 234, 237, 257 and 267) | Codex until Claude 2 signs in | L (1.5) [estimate] | V-18b, V-26s. Use V-19's service contract even if installation slips. Parallel with B2 | not started |

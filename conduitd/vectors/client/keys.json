@@ -1,0 +1,15 @@
+{
+  "confirmer": {
+    "publicKey": "BG4OHODjVCOEI3XoTFDFQMBH8m54cIMhMUBEmmDgA3XMNmjNmFK_ienbgnV3OQRazFx9KwU_tY9th2pKTD-Dbjc"
+  },
+  "request": {
+    "publicKey": "BDY5AkkUKO5fIJEKmuJ2b8ZS8ZO-14aPf4c1vZTD50g23B7vpHzpRoYQ0xiwBgVBn-etnyzfCuNLvbR93KIuU24"
+  },
+  "signatureTests": {
+    "compressedPoint": "AjY5AkkUKO5fIJEKmuJ2b8ZS8ZO-14aPf4c1vZTD50g2",
+    "highS": "MEYCIQCTzqJ9lmKqAVDz8EsBTEutmnHlKSkAZvWYeNYDzqQuHQIhAPcb-pJ27CCSTGopNiYCgU-ehV8vXAHLDsTqlQqwN0wW",
+    "lowS": "MEUCIQCTzqJ9lmKqAVDz8EsBTEutmnHlKSkAZvWYeNYDzqQuHQIgCOQFbIkT326zldbJ2f1-sB5hm35LFdN2Ls81uEwr2Ts",
+    "nonCanonicalDer": "MEcCIgAAk86ifZZiqgFQ8_BLAUxLrZpx5SkpAGb1mHjWA86kLh0CIQD3G_qSduwgkkxqKTYmAoFPnoVfL1wByw7E6pUKsDdMFg",
+    "signed": "request.json"
+  }
+}

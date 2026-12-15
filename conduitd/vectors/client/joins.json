@@ -1,0 +1,116 @@
+[
+  {
+    "name": "enroll-client",
+    "negatives": [
+      {
+        "name": "compressed-point",
+        "request": {
+          "proof": {
+            "controller": "installation",
+            "expires": "2030-01-01T00:01:00Z",
+            "kind": "device-p256",
+            "nonce": "client-join-nonce-00000000000001",
+            "publicKey": "AjY5AkkUKO5fIJEKmuJ2b8ZS8ZO-14aPf4c1vZTD50g2",
+            "purpose": "enroll-client",
+            "signature": "MEUCIERFfL0nQDzgNY_NgRy-LoQzFhVf-mutn8IDJZvVhn-dAiEA-k9ERgUfsOP7uRsFzGjuU79Q4L4LI7agfmGaned69VQ",
+            "subject": "interface-0001"
+          }
+        },
+        "ruleId": "IFC-071",
+        "status": 400
+      },
+      {
+        "name": "wrong-key",
+        "request": {
+          "proof": {
+            "controller": "installation",
+            "expires": "2030-01-01T00:01:00Z",
+            "kind": "device-p256",
+            "nonce": "client-join-nonce-00000000000001",
+            "publicKey": "BDY5AkkUKO5fIJEKmuJ2b8ZS8ZO-14aPf4c1vZTD50g23B7vpHzpRoYQ0xiwBgVBn-etnyzfCuNLvbR93KIuU24",
+            "purpose": "enroll-client",
+            "signature": "MEUCIAaFoOv6R8rThTeh2AG1gC1R6VxEMIT-Z7amHxVHjbMeAiEAtHms1rNEjsUtcIlpeNyhla32c7Q-DLd0pflTbvv6G_0",
+            "subject": "interface-0001"
+          }
+        },
+        "ruleId": "CLT-010",
+        "status": 403
+      }
+    ],
+    "prove": {
+      "request": {
+        "proof": {
+          "controller": "installation",
+          "expires": "2030-01-01T00:01:00Z",
+          "kind": "device-p256",
+          "nonce": "client-join-nonce-00000000000001",
+          "publicKey": "BDY5AkkUKO5fIJEKmuJ2b8ZS8ZO-14aPf4c1vZTD50g23B7vpHzpRoYQ0xiwBgVBn-etnyzfCuNLvbR93KIuU24",
+          "purpose": "enroll-client",
+          "signature": "MEYCIQCZ7Ug3D146DPY_kIr1N9ibRQ3sw76eO1451Mx15jbjkAIhAIE4JEz1pdfNnVIOp-VGOqDpMU9ycTMqrn2t_ioYXteQ",
+          "subject": "interface-0001"
+        }
+      },
+      "result": {
+        "join": "pending-client"
+      }
+    },
+    "redeem": {
+      "request": {
+        "invitation": "test-invitation-enroll-client",
+        "kind": "device-p256",
+        "purpose": "enroll-client",
+        "subject": "interface-0001"
+      },
+      "result": {
+        "clientId": "client",
+        "controller": "installation",
+        "expires": "2030-01-01T00:01:00Z",
+        "kind": "device-p256",
+        "nonce": "client-join-nonce-00000000000001",
+        "purpose": "enroll-client",
+        "subject": "interface-0001"
+      }
+    },
+    "sha256": "6403cbaa1b3217fa8f399f91319fddfff7620bbcbcd64e217839c39438d392a4",
+    "signed": "enroll-client.json"
+  },
+  {
+    "name": "enroll-confirmer",
+    "prove": {
+      "request": {
+        "custody": "software",
+        "proof": {
+          "controller": "installation",
+          "expires": "2030-01-01T00:01:00Z",
+          "kind": "device-p256",
+          "nonce": "confirmer-join-nonce-0000000002",
+          "publicKey": "BG4OHODjVCOEI3XoTFDFQMBH8m54cIMhMUBEmmDgA3XMNmjNmFK_ienbgnV3OQRazFx9KwU_tY9th2pKTD-Dbjc",
+          "purpose": "enroll-confirmer",
+          "signature": "MEUCIQDT-iOR0s8nT06eCZoJ1aCEnkkhReoZDMz21iWZ2GXx7AIgbhLj2PpwzOl72G2ZirDScIdUmCmomQ22qjF8VXU2m_c",
+          "subject": "interface-0001"
+        }
+      },
+      "result": {
+        "join": "pending-confirmer"
+      }
+    },
+    "redeem": {
+      "request": {
+        "invitation": "test-invitation-enroll-confirmer",
+        "kind": "device-p256",
+        "purpose": "enroll-confirmer",
+        "subject": "interface-0001"
+      },
+      "result": {
+        "controller": "installation",
+        "expires": "2030-01-01T00:01:00Z",
+        "kind": "device-p256",
+        "nonce": "confirmer-join-nonce-0000000002",
+        "purpose": "enroll-confirmer",
+        "subject": "interface-0001"
+      }
+    },
+    "sha256": "fa636d9b7133333a51bbc2ee3f719fd0a4c82e278199b6af450c3ab21d2adf36",
+    "signed": "enroll.json"
+  }
+]

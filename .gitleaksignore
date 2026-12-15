@@ -1,0 +1,10 @@
+# requests.json final request token is public test data from public seeds (item 370).
+conduitd/vectors/client/requests.json:generic-api-key:64
+# request-final.json signed request token is public test data from public seeds (item 370).
+conduitd/vectors/client/request-final.json:generic-api-key:1
+# tasks.json cancellation token is public test data from public seeds (item 370).
+conduitd/vectors/client/tasks.json:generic-api-key:246
+# exchanges.json read token is public test data from public seeds (item 370).
+conduitd/vectors/client/exchanges.json:generic-api-key:359
+# exchanges.json write token is public test data from public seeds (item 370).
+conduitd/vectors/client/exchanges.json:generic-api-key:383

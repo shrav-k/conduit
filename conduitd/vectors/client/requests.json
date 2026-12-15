@@ -1,0 +1,92 @@
+[
+  {
+    "name": "operation",
+    "request": {
+      "authorization": "Conduit eyJjbGllbnQiOiJjbGllbnQiLCJjb250cm9sbGVyIjoiaW5zdGFsbGF0aW9uIiwiZXhwaXJlcyI6IjIwMzAtMDEtMDFUMDA6MDE6MDBaIiwiaW50ZXJmYWNlIjoiaW50ZXJmYWNlLTAwMDEiLCJub25jZSI6IjEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDEyIiwic2lnbmF0dXJlIjoiTUVZQ0lRQ1R6cUo5bG1LcUFWRHo4RXNCVEV1dG1uSGxLU2tBWnZXWWVOWUR6cVF1SFFJaEFQY2ItcEoyN0NDU1RHb3BOaVlDZ1UtZWhWOHZYQUhMRHNUcWxRcXdOMHdXIn0",
+      "body": "{\"interface\":\"root\"}",
+      "headers": {
+        "conduit-client": "ImNsaWVudCI",
+        "conduit-interface": "ImludGVyZmFjZS0wMDAxIg",
+        "conduit-route": "Im1hbmFnZW1lbnQi"
+      },
+      "method": "POST",
+      "path": "/operations/list-clients.v1"
+    },
+    "sha256": "d99ad6fcadaaafaac26a6aeafed5fc40ac26bd239cbebfc970e29e7762ef9fc0",
+    "signature": "MEYCIQCTzqJ9lmKqAVDz8EsBTEutmnHlKSkAZvWYeNYDzqQuHQIhAPcb-pJ27CCSTGopNiYCgU-ehV8vXAHLDsTqlQqwN0wW",
+    "signed": "request.json"
+  },
+  {
+    "name": "correlation",
+    "request": {
+      "authorization": "Conduit eyJjbGllbnQiOiJjbGllbnQiLCJjb250cm9sbGVyIjoiaW5zdGFsbGF0aW9uIiwiZXhwaXJlcyI6IjIwMzAtMDEtMDFUMDA6MDE6MDBaIiwiaW50ZXJmYWNlIjoiaW50ZXJmYWNlLTAwMDEiLCJub25jZSI6Im5leHQtY29ubmVjdGlvbi1ub25jZS0wMDAwMDAwMDAyIiwic2lnbmF0dXJlIjoiTUVVQ0lRRHFwTkxBTmFqUTh6c01QdzdwZjZWd0FONHptVzBad2YwQUd5UTQ3ZVB3b0FJZ0dBQ3RSS0huVThIUFVwRWxMdERseW9rcGs1TGhYR1NKa0dCaU9fcUg1cDgifQ",
+      "body": "{\"interface\":\"root\"}",
+      "headers": {
+        "conduit-client": "ImNsaWVudCI",
+        "conduit-correlation": "Imxpc3QtcmVjZWlwdCI",
+        "conduit-interface": "ImludGVyZmFjZS0wMDAxIg",
+        "conduit-route": "Im1hbmFnZW1lbnQi"
+      },
+      "method": "POST",
+      "path": "/operations/list-clients.v1"
+    },
+    "sha256": "d5ecbca76b5c6bd95db73101dda69ce27e1c432582b512bb9e4f5e9f66226aec",
+    "signature": "MEUCIQDqpNLANajQ8zsMPw7pf6VwAN4zmW0Zwf0AGyQ47ePwoAIgGACtRKHnU8HPUpElLtDlyokpk5LhXGSJkGBiO_qH5p8",
+    "signed": "request-correlation.json"
+  },
+  {
+    "name": "challenge",
+    "request": {
+      "authorization": "Conduit eyJjbGllbnQiOiJjbGllbnQiLCJjb250cm9sbGVyIjoiaW5zdGFsbGF0aW9uIiwiZXhwaXJlcyI6IjIwMzAtMDEtMDFUMDA6MDE6MDBaIiwiaW50ZXJmYWNlIjoiaW50ZXJmYWNlLTAwMDEiLCJub25jZSI6InJlcXVlc3Qtbm9uY2UtMDAwMDAwMDAwMDAwMDAwMDAzIiwic2lnbmF0dXJlIjoiTUVRQ0lDd1B1ZkRZZVhwSHJWT2pMMXhPRlVhTE85cmRIWEZEcDVBbHZ0NTlYZk04QWlCRmpGZmRxVXg3M1ZSM0xoa1BpRVM2anlMOF9YVWJLc245V04yaXNBdzRfQSJ9",
+      "body": "{\"inputs\":{\"clientId\":\"target-a\",\"interface\":\"root\",\"name\":\"sample\"},\"operation\":\"remove-client.v1\",\"route\":\"management\"}",
+      "headers": {
+        "conduit-client": "ImNsaWVudCI",
+        "conduit-idempotency-key": "Im9uY2Ui",
+        "conduit-interface": "ImludGVyZmFjZS0wMDAxIg"
+      },
+      "method": "POST",
+      "path": "/client/challenge"
+    },
+    "sha256": "e4c9d61e256e95e5bf955b01fe8195ffedc97895313b86eb2fd1bd5b43855773",
+    "signature": "MEQCICwPufDYeXpHrVOjL1xOFUaLO9rdHXFDp5Alvt59XfM8AiBFjFfdqUx73VR3LhkPiES6jyL8_XUbKsn9WN2isAw4_A",
+    "signed": "request-challenge.json"
+  },
+  {
+    "name": "final",
+    "request": {
+      "authorization": "Conduit eyJjbGllbnQiOiJjbGllbnQiLCJjb250cm9sbGVyIjoiaW5zdGFsbGF0aW9uIiwiZXhwaXJlcyI6IjIwMzAtMDEtMDFUMDA6MDE6MDBaIiwiaW50ZXJmYWNlIjoiaW50ZXJmYWNlLTAwMDEiLCJub25jZSI6InJlcXVlc3Qtbm9uY2UtMDAwMDAwMDAwMDAwMDAwMDA0Iiwic2lnbmF0dXJlIjoiTUVVQ0lRQ2ZQYzZhN1d0ZkZ0Qzd4VEFHVnhjbW9BVWRTZzJRdXZpMl8tRTlRUjU3ZVFJZ2M0VXFxNEZRSDJIemZaVjFUVmJ0eThocDRadUNYckdRS3JWVXFLaURBeGMifQ",
+      "body": "{\"clientId\":\"target-a\",\"interface\":\"root\",\"name\":\"sample\"}",
+      "headers": {
+        "conduit-challenge-id": "ImNoYWxsZW5nZS1hIg",
+        "conduit-client": "ImNsaWVudCI",
+        "conduit-idempotency-key": "Im9uY2Ui",
+        "conduit-interface": "ImludGVyZmFjZS0wMDAxIg",
+        "conduit-request-token": "InRlc3QtcHJvY2Vzcy10b2tlbi1hIg",
+        "conduit-route": "Im1hbmFnZW1lbnQi"
+      },
+      "method": "POST",
+      "path": "/operations/remove-client.v1"
+    },
+    "sha256": "230644775305e0424b9efcd582c7c84202e40ceee7bd941522898642574c3d38",
+    "signature": "MEUCIQCfPc6a7WtfFtC7xTAGVxcmoAUdSg2Quvi2_-E9QR57eQIgc4Uqq4FQH2HzfZV1TVbty8hp4ZuCXrGQKrVUqKiDAxc",
+    "signed": "request-final.json"
+  },
+  {
+    "name": "capabilities",
+    "request": {
+      "authorization": "Conduit eyJjbGllbnQiOiJjbGllbnQiLCJjb250cm9sbGVyIjoiaW5zdGFsbGF0aW9uIiwiZXhwaXJlcyI6IjIwMzAtMDEtMDFUMDA6MDE6MDBaIiwiaW50ZXJmYWNlIjoiaW50ZXJmYWNlLTAwMDEiLCJub25jZSI6InJlcXVlc3Qtbm9uY2UtMDAwMDAwMDAwMDAwMDAwMDA1Iiwic2lnbmF0dXJlIjoiTUVVQ0lIR2o0aVZuaHg2bGhzVXU2TE41RjFLM1pnbEJJazJVR2pNN0ZwTjNMU0VMQWlFQWlSSVMtb1dVNDRjVVJSYzk2eDhDckVIemZsSTRvNjVldHk1dVZiSHZIUTAifQ",
+      "body": "{\"inputs\":{\"object\":{\"kind\":\"Resource\",\"name\":\"login\"}},\"operation\":\"sign-in.v1\",\"route\":\"core\"}",
+      "headers": {
+        "conduit-client": "ImNsaWVudCI",
+        "conduit-client-capabilities": "eyJlbGljaXRhdGlvbiI6eyJ1cmwiOnt9fX0",
+        "conduit-interface": "ImludGVyZmFjZS0wMDAxIg",
+        "conduit-sign-in-login": "eyJuYW1lIjoiZGV2aWNlIn0"
+      },
+      "method": "POST",
+      "path": "/client/challenge"
+    },
+    "sha256": "45ddac111bbeec42f534ff13b5e533c5e765b7106e5ad75a56e202cfa0031247",
+    "signature": "MEUCIHGj4iVnhx6lhsUu6LN5F1K3ZglBIk2UGjM7FpN3LSELAiEAiRIS-oWU44cURRc96x8CrEHzflI4o65ety5uVbHvHQ0",
+    "signed": "request-capabilities.json"
+  }
+]

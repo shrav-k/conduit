@@ -1,0 +1,173 @@
+[
+  {
+    "name": "changed-header",
+    "nonceState": "fresh",
+    "request": {
+      "authorization": "Conduit eyJjbGllbnQiOiJjbGllbnQiLCJjb250cm9sbGVyIjoiaW5zdGFsbGF0aW9uIiwiZXhwaXJlcyI6IjIwMzAtMDEtMDFUMDA6MDE6MDBaIiwiaW50ZXJmYWNlIjoiaW50ZXJmYWNlLTAwMDEiLCJub25jZSI6IjEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDEyIiwic2lnbmF0dXJlIjoiTUVZQ0lRQ1R6cUo5bG1LcUFWRHo4RXNCVEV1dG1uSGxLU2tBWnZXWWVOWUR6cVF1SFFJaEFQY2ItcEoyN0NDU1RHb3BOaVlDZ1UtZWhWOHZYQUhMRHNUcWxRcXdOMHdXIn0",
+      "body": "{\"interface\":\"root\"}",
+      "headers": {
+        "conduit-client": "ImNsaWVudCI",
+        "conduit-interface": "ImludGVyZmFjZS0wMDAxIg",
+        "conduit-route": "ImFjY2VzcyI"
+      },
+      "method": "POST",
+      "path": "/operations/list-clients.v1"
+    },
+    "ruleId": "IFC-032",
+    "status": 401
+  },
+  {
+    "name": "changed-body",
+    "nonceState": "fresh",
+    "request": {
+      "authorization": "Conduit eyJjbGllbnQiOiJjbGllbnQiLCJjb250cm9sbGVyIjoiaW5zdGFsbGF0aW9uIiwiZXhwaXJlcyI6IjIwMzAtMDEtMDFUMDA6MDE6MDBaIiwiaW50ZXJmYWNlIjoiaW50ZXJmYWNlLTAwMDEiLCJub25jZSI6IjEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDEyIiwic2lnbmF0dXJlIjoiTUVZQ0lRQ1R6cUo5bG1LcUFWRHo4RXNCVEV1dG1uSGxLU2tBWnZXWWVOWUR6cVF1SFFJaEFQY2ItcEoyN0NDU1RHb3BOaVlDZ1UtZWhWOHZYQUhMRHNUcWxRcXdOMHdXIn0",
+      "body": "{\"interface\":\"root\"} ",
+      "headers": {
+        "conduit-client": "ImNsaWVudCI",
+        "conduit-interface": "ImludGVyZmFjZS0wMDAxIg",
+        "conduit-route": "Im1hbmFnZW1lbnQi"
+      },
+      "method": "POST",
+      "path": "/operations/list-clients.v1"
+    },
+    "ruleId": "IFC-032",
+    "status": 401
+  },
+  {
+    "name": "changed-path",
+    "nonceState": "fresh",
+    "request": {
+      "authorization": "Conduit eyJjbGllbnQiOiJjbGllbnQiLCJjb250cm9sbGVyIjoiaW5zdGFsbGF0aW9uIiwiZXhwaXJlcyI6IjIwMzAtMDEtMDFUMDA6MDE6MDBaIiwiaW50ZXJmYWNlIjoiaW50ZXJmYWNlLTAwMDEiLCJub25jZSI6IjEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDEyIiwic2lnbmF0dXJlIjoiTUVZQ0lRQ1R6cUo5bG1LcUFWRHo4RXNCVEV1dG1uSGxLU2tBWnZXWWVOWUR6cVF1SFFJaEFQY2ItcEoyN0NDU1RHb3BOaVlDZ1UtZWhWOHZYQUhMRHNUcWxRcXdOMHdXIn0",
+      "body": "{\"interface\":\"root\"}",
+      "headers": {
+        "conduit-client": "ImNsaWVudCI",
+        "conduit-interface": "ImludGVyZmFjZS0wMDAxIg",
+        "conduit-route": "Im1hbmFnZW1lbnQi"
+      },
+      "method": "POST",
+      "path": "/operations/list-confirmers.v1"
+    },
+    "ruleId": "IFC-032",
+    "status": 401
+  },
+  {
+    "name": "identical-replay",
+    "nonceState": "operation-accepted",
+    "request": {
+      "authorization": "Conduit eyJjbGllbnQiOiJjbGllbnQiLCJjb250cm9sbGVyIjoiaW5zdGFsbGF0aW9uIiwiZXhwaXJlcyI6IjIwMzAtMDEtMDFUMDA6MDE6MDBaIiwiaW50ZXJmYWNlIjoiaW50ZXJmYWNlLTAwMDEiLCJub25jZSI6IjEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDEyIiwic2lnbmF0dXJlIjoiTUVZQ0lRQ1R6cUo5bG1LcUFWRHo4RXNCVEV1dG1uSGxLU2tBWnZXWWVOWUR6cVF1SFFJaEFQY2ItcEoyN0NDU1RHb3BOaVlDZ1UtZWhWOHZYQUhMRHNUcWxRcXdOMHdXIn0",
+      "body": "{\"interface\":\"root\"}",
+      "headers": {
+        "conduit-client": "ImNsaWVudCI",
+        "conduit-interface": "ImludGVyZmFjZS0wMDAxIg",
+        "conduit-route": "Im1hbmFnZW1lbnQi"
+      },
+      "method": "POST",
+      "path": "/operations/list-clients.v1"
+    },
+    "ruleId": "IFC-032",
+    "status": 401
+  },
+  {
+    "name": "reused-nonce",
+    "nonceState": "operation-accepted",
+    "request": {
+      "authorization": "Conduit eyJjbGllbnQiOiJjbGllbnQiLCJjb250cm9sbGVyIjoiaW5zdGFsbGF0aW9uIiwiZXhwaXJlcyI6IjIwMzAtMDEtMDFUMDA6MDE6MDBaIiwiaW50ZXJmYWNlIjoiaW50ZXJmYWNlLTAwMDEiLCJub25jZSI6IjEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDEyIiwic2lnbmF0dXJlIjoiTUVVQ0lRQ1R6cUo5bG1LcUFWRHo4RXNCVEV1dG1uSGxLU2tBWnZXWWVOWUR6cVF1SFFJZ0NPUUZiSWtUMzI2emxkYkoyZjEtc0I1aG0zNUxGZE4yTHM4MXVFd3IyVHMifQ",
+      "body": "{\"interface\":\"root\"}",
+      "headers": {
+        "conduit-client": "ImNsaWVudCI",
+        "conduit-interface": "ImludGVyZmFjZS0wMDAxIg",
+        "conduit-route": "Im1hbmFnZW1lbnQi"
+      },
+      "method": "POST",
+      "path": "/operations/list-clients.v1"
+    },
+    "ruleId": "IFC-032",
+    "status": 401
+  },
+  {
+    "name": "wrong-connection",
+    "nonceState": "different-connection",
+    "request": {
+      "authorization": "Conduit eyJjbGllbnQiOiJjbGllbnQiLCJjb250cm9sbGVyIjoiaW5zdGFsbGF0aW9uIiwiZXhwaXJlcyI6IjIwMzAtMDEtMDFUMDA6MDE6MDBaIiwiaW50ZXJmYWNlIjoiaW50ZXJmYWNlLTAwMDEiLCJub25jZSI6IjEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDEyIiwic2lnbmF0dXJlIjoiTUVZQ0lRQ1R6cUo5bG1LcUFWRHo4RXNCVEV1dG1uSGxLU2tBWnZXWWVOWUR6cVF1SFFJaEFQY2ItcEoyN0NDU1RHb3BOaVlDZ1UtZWhWOHZYQUhMRHNUcWxRcXdOMHdXIn0",
+      "body": "{\"interface\":\"root\"}",
+      "headers": {
+        "conduit-client": "ImNsaWVudCI",
+        "conduit-interface": "ImludGVyZmFjZS0wMDAxIg",
+        "conduit-route": "Im1hbmFnZW1lbnQi"
+      },
+      "method": "POST",
+      "path": "/operations/list-clients.v1"
+    },
+    "ruleId": "IFC-032",
+    "status": 401
+  },
+  {
+    "name": "non-canonical-der",
+    "nonceState": "fresh",
+    "request": {
+      "authorization": "Conduit eyJjbGllbnQiOiJjbGllbnQiLCJjb250cm9sbGVyIjoiaW5zdGFsbGF0aW9uIiwiZXhwaXJlcyI6IjIwMzAtMDEtMDFUMDA6MDE6MDBaIiwiaW50ZXJmYWNlIjoiaW50ZXJmYWNlLTAwMDEiLCJub25jZSI6IjEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDEyIiwic2lnbmF0dXJlIjoiTUVjQ0lnQUFrODZpZlpaaXFnRlE4X0JMQVV4THJacHg1U2twQUdiMW1IaldBODZrTGgwQ0lRRDNHX3FTZHV3Z2treHFLVFltQW9GUG5vVmZMMXdCeXc3RTZwVUtzRGRNRmcifQ",
+      "body": "{\"interface\":\"root\"}",
+      "headers": {
+        "conduit-client": "ImNsaWVudCI",
+        "conduit-interface": "ImludGVyZmFjZS0wMDAxIg",
+        "conduit-route": "Im1hbmFnZW1lbnQi"
+      },
+      "method": "POST",
+      "path": "/operations/list-clients.v1"
+    },
+    "ruleId": "IFC-032",
+    "status": 401
+  },
+  {
+    "name": "unknown-header",
+    "nonceState": "fresh",
+    "request": {
+      "authorization": "Conduit eyJjbGllbnQiOiJjbGllbnQiLCJjb250cm9sbGVyIjoiaW5zdGFsbGF0aW9uIiwiZXhwaXJlcyI6IjIwMzAtMDEtMDFUMDA6MDE6MDBaIiwiaW50ZXJmYWNlIjoiaW50ZXJmYWNlLTAwMDEiLCJub25jZSI6Im5lZ2F0aXZlLXJlcXVlc3Qtbm9uY2UtMDAxIiwic2lnbmF0dXJlIjoiTUVVQ0lCcFlZYUdHdm5BZ2xvRjZpaTE1dUxra3lIYzRLZHJRNnhSYXFXemo1VWNqQWlFQXZOZU9FVjlBX01TX2k4RFFaVWZmMmJnT3AtaGFJTFpOd1FPbzRsMTdwWVkifQ",
+      "body": "{\"interface\":\"root\"}",
+      "headers": {
+        "conduit-client": "ImNsaWVudCI",
+        "conduit-extra": "InVua25vd24i",
+        "conduit-interface": "ImludGVyZmFjZS0wMDAxIg",
+        "conduit-route": "Im1hbmFnZW1lbnQi"
+      },
+      "method": "POST",
+      "path": "/operations/list-clients.v1"
+    },
+    "ruleId": "IFC-065",
+    "status": 400
+  },
+  {
+    "name": "duplicate-member",
+    "nonceState": "fresh",
+    "request": {
+      "authorization": "Conduit eyJjbGllbnQiOiJjbGllbnQiLCJjb250cm9sbGVyIjoiaW5zdGFsbGF0aW9uIiwiZXhwaXJlcyI6IjIwMzAtMDEtMDFUMDA6MDE6MDBaIiwiaW50ZXJmYWNlIjoiaW50ZXJmYWNlLTAwMDEiLCJub25jZSI6Im5lZ2F0aXZlLXJlcXVlc3Qtbm9uY2UtMDAyIiwic2lnbmF0dXJlIjoiTUVZQ0lRQ3l4M0hGUGY1M2tlLWdkcTV1UVBJQXZFR01OZGl4dnJNaGE4QU5MQ25LQmdJaEFOVmtMNXhSTDROU2VJajlPUURPckQzNjhTWUdCMlJ6SFh4cGJ0NlFpMUNuIn0",
+      "body": "{\"interface\":\"root\",\"interface\":\"root\"}",
+      "headers": {
+        "conduit-client": "ImNsaWVudCI",
+        "conduit-interface": "ImludGVyZmFjZS0wMDAxIg",
+        "conduit-route": "Im1hbmFnZW1lbnQi"
+      },
+      "method": "POST",
+      "path": "/operations/list-clients.v1"
+    },
+    "ruleId": "IFC-065",
+    "status": 400
+  },
+  {
+    "name": "lossy-number",
+    "nonceState": "fresh",
+    "request": {
+      "authorization": "Conduit eyJjbGllbnQiOiJjbGllbnQiLCJjb250cm9sbGVyIjoiaW5zdGFsbGF0aW9uIiwiZXhwaXJlcyI6IjIwMzAtMDEtMDFUMDA6MDE6MDBaIiwiaW50ZXJmYWNlIjoiaW50ZXJmYWNlLTAwMDEiLCJub25jZSI6Im5lZ2F0aXZlLXJlcXVlc3Qtbm9uY2UtMDAzIiwic2lnbmF0dXJlIjoiTUVRQ0lCcERXOXNJeDg4VDNxcy1LNGZBOWFjeDU2WTN0aUxMYUc1M3FFVjktbHJ0QWlCUnpJZV9MakdhLW9uNC1Tb21zcmxIcDFiT0FCRGNwZ2lBVzBZb1UxSU1pQSJ9",
+      "body": "{\"units\":9007199254740993}",
+      "headers": {
+        "conduit-client": "ImNsaWVudCI",
+        "conduit-interface": "ImludGVyZmFjZS0wMDAxIg",
+        "conduit-route": "InJlcG9ydHMi"
+      },
+      "method": "POST",
+      "path": "/operations/report.v1"
+    },
+    "ruleId": "IFC-069",
+    "status": 400
+  }
+]

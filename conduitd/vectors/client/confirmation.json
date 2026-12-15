@@ -1,0 +1,74 @@
+{
+  "answer": {
+    "request": {
+      "actHash": "3a9830d2b1bbc30deb01fd2b782f27ed05e8ba3d16735ca0fdf20b8df3ec5fdc",
+      "challengeId": "challenge-a",
+      "client": "client",
+      "decision": "approve",
+      "expires": "2030-01-01T00:01:00Z",
+      "keyId": "key-a",
+      "nonce": "act-nonce-0000000000000000000001",
+      "promptRef": "display-a",
+      "requester": "client",
+      "signature": "MEUCICYWYAi3rdIu7yQRjaz19sXYNL3LhW9XDteUnZcIPTcmAiEAyqO9c1A7ws71TUXMFUEipqfpHxUSOcyGEIzJTssDhP8"
+    },
+    "result": {
+      "acknowledged": true
+    },
+    "sha256": "fd4a3134099533a90d03fef83d9fe59ea899714bbe4695ac791aeab4a8e5dee0"
+  },
+  "challenge": {
+    "headers": {
+      "Conduit-Idempotency-Key": "Im9uY2Ui"
+    },
+    "request": {
+      "inputs": {
+        "clientId": "target-a",
+        "interface": "root",
+        "name": "sample"
+      },
+      "operation": "remove-client.v1",
+      "route": "management"
+    },
+    "result": {
+      "challenge": {
+        "actHash": "3a9830d2b1bbc30deb01fd2b782f27ed05e8ba3d16735ca0fdf20b8df3ec5fdc",
+        "challengeId": "challenge-a",
+        "destroysData": false,
+        "expires": "2030-01-01T00:01:00Z",
+        "nonce": "act-nonce-0000000000000000000001",
+        "prompt": "Client “client” of Interface root requests remove-client.v1 through management (grant-a) on installation. End admission for sample (target-a) on root. Stop its requests and open responses. Keep its confirmer keys. This act preserves data (destroysData=false). Any enrolled key class qualifies (requiredKeyClass=any). Expires 2030-01-01T00:01:00Z.",
+        "promptRef": "display-a",
+        "requester": "client",
+        "requiredKeyClass": "any"
+      },
+      "matchNumber": "042",
+      "requestToken": "test-process-token-a"
+    }
+  },
+  "final": {
+    "request": "final",
+    "response": {
+      "body": {
+        "client": {
+          "id": "target-a",
+          "interface": {
+            "id": "interface-0001",
+            "kind": "Interface",
+            "name": "root"
+          },
+          "name": "sample"
+        }
+      },
+      "headers": {
+        "Cache-Control": "no-store",
+        "Conduit-Interface": "ImludGVyZmFjZS0wMDAxIg",
+        "Conduit-Invocation": "Imludm9jYXRpb24tYSI",
+        "Conduit-Outcome": "succeeded",
+        "Content-Type": "application/json",
+        "WWW-Authenticate": "Conduit controller=\"installation\", nonce=\"next-after-final-00000000000001\", expires=\"2030-01-01T00:01:00Z\""
+      },
+      "status": 200
+    }
+  }
+}

@@ -1,0 +1,309 @@
+[
+  {
+    "client": "client",
+    "name": "get-pending",
+    "request": {
+      "action": "get",
+      "taskId": "task-login"
+    },
+    "response": {
+      "body": {
+        "state": "pending",
+        "taskId": "task-login"
+      },
+      "headers": {
+        "Cache-Control": "no-store",
+        "Conduit-Interface": "ImludGVyZmFjZS0wMDAxIg",
+        "Content-Type": "application/json",
+        "WWW-Authenticate": "Conduit controller=\"installation\", nonce=\"task-next-nonce-get-pending\", expires=\"2030-01-01T00:01:00Z\""
+      },
+      "status": 202
+    }
+  },
+  {
+    "client": "client",
+    "name": "detach",
+    "request": {
+      "action": "detach",
+      "taskId": "task-login"
+    },
+    "response": {
+      "body": {
+        "taskId": "task-login"
+      },
+      "headers": {
+        "Cache-Control": "no-store",
+        "Conduit-Interface": "ImludGVyZmFjZS0wMDAxIg",
+        "Content-Type": "application/json",
+        "WWW-Authenticate": "Conduit controller=\"installation\", nonce=\"task-next-nonce-detach\", expires=\"2030-01-01T00:01:00Z\""
+      },
+      "status": 202
+    }
+  },
+  {
+    "client": "client",
+    "name": "listen",
+    "request": {
+      "action": "listen",
+      "taskId": "task-login"
+    },
+    "response": {
+      "body": {
+        "state": "input",
+        "taskId": "task-login"
+      },
+      "headers": {
+        "Cache-Control": "no-store",
+        "Conduit-Interface": "ImludGVyZmFjZS0wMDAxIg",
+        "Conduit-Sign-In-Login": "eyJhY2NlcHRzUmV0dXJuIjpmYWxzZSwibWFjaGluZSI6eyJpZCI6Im1hY2hpbmUtMSIsImtpbmQiOiJNYWNoaW5lIiwibmFtZSI6Im1hY2hpbmUtYSJ9LCJuYW1lIjoiZGV2aWNlIiwicmV0dXJuIjoiZGV2aWNlIn0",
+        "Content-Type": "application/json",
+        "WWW-Authenticate": "Conduit controller=\"installation\", nonce=\"task-next-nonce-listen\", expires=\"2030-01-01T00:01:00Z\""
+      },
+      "status": 202
+    }
+  },
+  {
+    "client": "client",
+    "name": "wait-input",
+    "request": {
+      "action": "wait",
+      "taskId": "task-login"
+    },
+    "response": {
+      "body": {
+        "state": "input",
+        "taskId": "task-login"
+      },
+      "headers": {
+        "Cache-Control": "no-store",
+        "Conduit-Interface": "ImludGVyZmFjZS0wMDAxIg",
+        "Conduit-Sign-In-Login": "eyJhY2NlcHRzUmV0dXJuIjpmYWxzZSwibWFjaGluZSI6eyJpZCI6Im1hY2hpbmUtMSIsImtpbmQiOiJNYWNoaW5lIiwibmFtZSI6Im1hY2hpbmUtYSJ9LCJuYW1lIjoiZGV2aWNlIiwicmV0dXJuIjoiZGV2aWNlIn0",
+        "Content-Type": "application/json",
+        "WWW-Authenticate": "Conduit controller=\"installation\", nonce=\"task-next-nonce-wait-input\", expires=\"2030-01-01T00:01:00Z\""
+      },
+      "status": 202
+    }
+  },
+  {
+    "client": "client",
+    "name": "get-input",
+    "request": {
+      "action": "get",
+      "taskId": "task-login"
+    },
+    "response": {
+      "body": {
+        "input": {
+          "message": "Review the device login for the login Resource, Type example.invalid/services#login.v1, package example.invalid/services, on machine-a at example.invalid. The expected model account is sample. Read the device code privately, then accept to poll. No return is required.",
+          "url": "https://example.invalid/device"
+        },
+        "requestState": "test-input-state-a",
+        "state": "input",
+        "taskId": "task-login"
+      },
+      "headers": {
+        "Cache-Control": "no-store",
+        "Conduit-Interface": "ImludGVyZmFjZS0wMDAxIg",
+        "Conduit-Sign-In-Login": "eyJhY2NlcHRzUmV0dXJuIjpmYWxzZSwibWFjaGluZSI6eyJpZCI6Im1hY2hpbmUtMSIsImtpbmQiOiJNYWNoaW5lIiwibmFtZSI6Im1hY2hpbmUtYSJ9LCJuYW1lIjoiZGV2aWNlIiwicmV0dXJuIjoiZGV2aWNlIn0",
+        "Content-Type": "application/json",
+        "WWW-Authenticate": "Conduit controller=\"installation\", nonce=\"task-next-nonce-get-input\", expires=\"2030-01-01T00:01:00Z\""
+      },
+      "status": 202
+    }
+  },
+  {
+    "client": "sibling",
+    "name": "takeover",
+    "request": {
+      "action": "get",
+      "takeover": true,
+      "taskId": "task-login"
+    },
+    "response": {
+      "body": {
+        "input": {
+          "message": "Review the device login for the login Resource, Type example.invalid/services#login.v1, package example.invalid/services, on machine-a at example.invalid. The expected model account is sample. Read the device code privately, then accept to poll. No return is required.",
+          "url": "https://example.invalid/device"
+        },
+        "requestState": "test-input-state-b",
+        "state": "input",
+        "taskId": "task-login"
+      },
+      "headers": {
+        "Cache-Control": "no-store",
+        "Conduit-Interface": "ImludGVyZmFjZS0wMDAxIg",
+        "Conduit-Sign-In-Login": "eyJhY2NlcHRzUmV0dXJuIjpmYWxzZSwibWFjaGluZSI6eyJpZCI6Im1hY2hpbmUtMSIsImtpbmQiOiJNYWNoaW5lIiwibmFtZSI6Im1hY2hpbmUtYSJ9LCJuYW1lIjoiZGV2aWNlIiwicmV0dXJuIjoiZGV2aWNlIn0",
+        "Content-Type": "application/json",
+        "WWW-Authenticate": "Conduit controller=\"installation\", nonce=\"task-next-nonce-takeover\", expires=\"2030-01-01T00:01:00Z\""
+      },
+      "status": 202
+    }
+  },
+  {
+    "client": "client",
+    "name": "superseded",
+    "request": {
+      "action": "input",
+      "requestState": "test-input-state-a",
+      "response": {
+        "action": "accept"
+      },
+      "taskId": "task-login"
+    },
+    "response": {
+      "body": {
+        "detail": "Another client took over this input. Get fresh request state before replying.",
+        "diagnostic": {
+          "level": "error",
+          "message": {
+            "text": "Another client took over this input. Get fresh request state before replying."
+          },
+          "ruleId": "IFC-073"
+        },
+        "status": 409,
+        "title": "Request conflict",
+        "type": "/problems/conflict"
+      },
+      "headers": {
+        "Cache-Control": "no-store",
+        "Conduit-Interface": "ImludGVyZmFjZS0wMDAxIg",
+        "Conduit-Reason": "conflict",
+        "Content-Type": "application/problem+json",
+        "WWW-Authenticate": "Conduit controller=\"installation\", nonce=\"test-next-nonce-superseded\", expires=\"2030-01-01T00:01:00Z\""
+      },
+      "status": 409
+    }
+  },
+  {
+    "client": "sibling",
+    "name": "input",
+    "request": {
+      "action": "input",
+      "requestState": "test-input-state-b",
+      "response": {
+        "action": "accept"
+      },
+      "taskId": "task-login"
+    },
+    "response": {
+      "body": {
+        "state": "pending",
+        "taskId": "task-login"
+      },
+      "headers": {
+        "Cache-Control": "no-store",
+        "Conduit-Interface": "ImludGVyZmFjZS0wMDAxIg",
+        "Content-Type": "application/json",
+        "WWW-Authenticate": "Conduit controller=\"installation\", nonce=\"task-next-nonce-input\", expires=\"2030-01-01T00:01:00Z\""
+      },
+      "status": 202
+    }
+  },
+  {
+    "client": "sibling",
+    "name": "used",
+    "request": {
+      "action": "input",
+      "requestState": "test-input-state-b",
+      "response": {
+        "action": "accept"
+      },
+      "taskId": "task-login"
+    },
+    "response": {
+      "body": {
+        "detail": "This input state has already been used. Get fresh state for the next input.",
+        "diagnostic": {
+          "level": "error",
+          "message": {
+            "text": "This input state has already been used. Get fresh state for the next input."
+          },
+          "ruleId": "IFC-073"
+        },
+        "status": 409,
+        "title": "Request conflict",
+        "type": "/problems/conflict"
+      },
+      "headers": {
+        "Cache-Control": "no-store",
+        "Conduit-Interface": "ImludGVyZmFjZS0wMDAxIg",
+        "Conduit-Reason": "conflict",
+        "Content-Type": "application/problem+json",
+        "WWW-Authenticate": "Conduit controller=\"installation\", nonce=\"test-next-nonce-used\", expires=\"2030-01-01T00:01:00Z\""
+      },
+      "status": 409
+    }
+  },
+  {
+    "challenge": {
+      "action": "cancel",
+      "exchange": "task",
+      "taskId": "task-cancel"
+    },
+    "client": "reader-client",
+    "headers": {
+      "Conduit-Challenge-Id": "ImNoYWxsZW5nZS1jYW5jZWwi",
+      "Conduit-Request-Token": "InRlc3QtcHJvY2Vzcy10b2tlbi1jYW5jZWwi"
+    },
+    "name": "cancel",
+    "request": {
+      "action": "cancel",
+      "taskId": "task-cancel"
+    },
+    "response": {
+      "body": {
+        "detail": "Cancellation reached the implementation. It did not confirm the absence of effects. Check the invocation before deciding what to do next.",
+        "diagnostic": {
+          "level": "error",
+          "message": {
+            "text": "Cancellation reached the implementation. It did not confirm the absence of effects. Check the invocation before deciding what to do next."
+          },
+          "ruleId": "OPS-027"
+        },
+        "state": "ended",
+        "status": 502,
+        "taskId": "task-cancel",
+        "title": "Outcome unknown",
+        "type": "/problems/unknown"
+      },
+      "headers": {
+        "Cache-Control": "no-store",
+        "Conduit-Interface": "InJlYWRlciI",
+        "Conduit-Invocation": "Imludm9jYXRpb24tY2FuY2VsIg",
+        "Conduit-Outcome": "unknown",
+        "Content-Type": "application/problem+json",
+        "WWW-Authenticate": "Conduit controller=\"installation\", nonce=\"test-next-nonce-cancelled\", expires=\"2030-01-01T00:01:00Z\""
+      },
+      "status": 502
+    }
+  },
+  {
+    "client": "reader-client",
+    "name": "wait-ended",
+    "request": {
+      "action": "wait",
+      "taskId": "task-report"
+    },
+    "response": {
+      "body": {
+        "result": {
+          "outcome": "succeeded",
+          "outputs": {
+            "summary": "Report ready."
+          }
+        },
+        "state": "ended",
+        "taskId": "task-report"
+      },
+      "headers": {
+        "Cache-Control": "no-store",
+        "Conduit-Interface": "InJlYWRlciI",
+        "Conduit-Invocation": "Imludm9jYXRpb24tcmVwb3J0Ig",
+        "Conduit-Outcome": "succeeded",
+        "Content-Type": "application/json",
+        "WWW-Authenticate": "Conduit controller=\"installation\", nonce=\"task-next-nonce-wait-ended\", expires=\"2030-01-01T00:01:00Z\""
+      },
+      "status": 200
+    }
+  }
+]

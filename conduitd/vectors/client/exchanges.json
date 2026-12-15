@@ -1,0 +1,400 @@
+[
+  {
+    "path": "/client/inbox",
+    "request": {},
+    "result": {
+      "actions": [
+        "action-a",
+        "action-b"
+      ]
+    }
+  },
+  {
+    "path": "/client/inbox",
+    "request": {
+      "action": "action-a"
+    },
+    "result": {
+      "answers": [
+        {
+          "allowedAnswers": [
+            "acknowledged"
+          ],
+          "operation": "answer.v1",
+          "route": "management"
+        }
+      ],
+      "expiry": "2030-01-01T00:10:00Z",
+      "id": "action-a",
+      "kind": "notice",
+      "review": {},
+      "state": "pending"
+    }
+  },
+  {
+    "path": "/client/inbox",
+    "request": {
+      "action": "action-b"
+    },
+    "result": {
+      "answers": [
+        {
+          "allowedAnswers": [
+            "accept",
+            "decline",
+            "cancel"
+          ],
+          "operation": "answer.v1",
+          "route": "project"
+        }
+      ],
+      "expiry": "2030-01-01T00:01:00Z",
+      "id": "action-b",
+      "kind": "elicitation",
+      "review": {
+        "question": "Which summary should the report include?",
+        "requestedSchema": {
+          "properties": {
+            "summary": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "summary"
+          ],
+          "type": "object"
+        }
+      },
+      "state": "pending"
+    }
+  },
+  {
+    "path": "/client/lookup",
+    "request": {
+      "correlation": "list-receipt"
+    },
+    "result": {
+      "attempt": 1,
+      "authority": {
+        "conduit": "grant-a",
+        "interface": "interface-0001",
+        "operation": "github.com/shrav-k/conduit/core#list-clients.v1",
+        "target": "resource-0001"
+      },
+      "invocation": "invocation-list-2",
+      "result": {
+        "outcome": "succeeded",
+        "outputs": {
+          "clients": [
+            {
+              "deviceKind": "device-p256",
+              "id": "client",
+              "lastUse": "2030-01-01T00:00:00Z",
+              "name": "console",
+              "state": "active"
+            },
+            {
+              "deviceKind": "device-p256",
+              "id": "target-a",
+              "lastUse": null,
+              "name": "sample",
+              "state": "active"
+            }
+          ]
+        }
+      }
+    }
+  },
+  {
+    "path": "/client/lookup",
+    "request": {
+      "idempotencyKey": "once",
+      "target": "resource-0001"
+    },
+    "result": {
+      "attempt": 1,
+      "authority": {
+        "conduit": "grant-a",
+        "interface": "interface-0001",
+        "operation": "github.com/shrav-k/conduit/core#remove-client.v1",
+        "target": "resource-0001"
+      },
+      "invocation": "invocation-a",
+      "result": {
+        "outcome": "succeeded",
+        "outputs": {
+          "client": {
+            "id": "target-a",
+            "interface": {
+              "id": "interface-0001",
+              "kind": "Interface",
+              "name": "root"
+            },
+            "name": "sample"
+          }
+        }
+      }
+    }
+  },
+  {
+    "path": "/client/lookup",
+    "request": {
+      "correlation": "report-receipt"
+    },
+    "result": {
+      "attempt": 1,
+      "authority": {
+        "conduit": "grant-report",
+        "interface": "reader",
+        "operation": "example.invalid/reports#report.v1",
+        "target": "reporter"
+      },
+      "invocation": "invocation-report",
+      "taskId": "task-report"
+    }
+  },
+  {
+    "path": "/client/evidence",
+    "request": {
+      "action": "device-action"
+    },
+    "result": {
+      "items": [
+        {
+          "current": false,
+          "issuanceId": "issuance-a",
+          "item": {
+            "kind": "code",
+            "proves": "sign-in-a",
+            "value": "TEST-OLD",
+            "where": "sha256:a6319284f604103114b051cb07ab38b5654575f1c3ed3282029d55741db18d6d#login.v1/device"
+          },
+          "verificationPage": "https://example.invalid/device"
+        },
+        {
+          "current": true,
+          "issuanceId": "issuance-b",
+          "item": {
+            "kind": "code",
+            "proves": "sign-in-b",
+            "value": "TEST-NEW",
+            "where": "sha256:a6319284f604103114b051cb07ab38b5654575f1c3ed3282029d55741db18d6d#login.v1/device"
+          },
+          "verificationPage": "https://example.invalid/device"
+        }
+      ]
+    }
+  },
+  {
+    "path": "/client/evidence",
+    "request": {
+      "action": "device-action",
+      "issuanceId": "issuance-a"
+    },
+    "result": {
+      "items": [
+        {
+          "current": false,
+          "issuanceId": "issuance-a",
+          "item": {
+            "kind": "code",
+            "proves": "sign-in-a",
+            "value": "TEST-OLD",
+            "where": "sha256:a6319284f604103114b051cb07ab38b5654575f1c3ed3282029d55741db18d6d#login.v1/device"
+          },
+          "verificationPage": "https://example.invalid/device"
+        }
+      ]
+    }
+  },
+  {
+    "path": "/client/evidence",
+    "request": {
+      "enrollment": "pending-confirmer"
+    },
+    "result": {
+      "items": [
+        {
+          "current": false,
+          "item": {
+            "kind": "fact",
+            "proves": "pending-confirmer",
+            "value": {
+              "challenge": {
+                "controller": "installation",
+                "expires": "2030-01-01T00:01:00Z",
+                "kind": "device-p256",
+                "nonce": "confirmer-join-nonce-0000000002",
+                "purpose": "enroll-confirmer",
+                "subject": "interface-0001"
+              },
+              "proof": {
+                "controller": "installation",
+                "expires": "2030-01-01T00:01:00Z",
+                "kind": "device-p256",
+                "nonce": "confirmer-join-nonce-0000000002",
+                "publicKey": "BG4OHODjVCOEI3XoTFDFQMBH8m54cIMhMUBEmmDgA3XMNmjNmFK_ienbgnV3OQRazFx9KwU_tY9th2pKTD-Dbjc",
+                "purpose": "enroll-confirmer",
+                "signature": "MEUCIQDT-iOR0s8nT06eCZoJ1aCEnkkhReoZDMz21iWZ2GXx7AIgbhLj2PpwzOl72G2ZirDScIdUmCmomQ22qjF8VXU2m_c",
+                "subject": "interface-0001"
+              }
+            },
+            "where": "controller"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "path": "/client/export",
+    "request": {
+      "scope": "full"
+    },
+    "result": {
+      "complete": false,
+      "gaps": [],
+      "next": "test-next-page",
+      "records": [
+        {
+          "data": {
+            "approvalMode": "signature",
+            "approver": "interface-0001",
+            "attempt": 1,
+            "caller": "interface-0001",
+            "channel": "local-socket",
+            "client": {
+              "id": "client",
+              "name": "console"
+            },
+            "conduit": "grant-a",
+            "consumer": "interface-0001",
+            "decision": "approve",
+            "effect": "client-removed",
+            "idempotencyKey": "once",
+            "interface": "interface-0001",
+            "invocation": "invocation-a",
+            "keyClass": "software",
+            "keyId": "key-a",
+            "keyKind": "device-p256",
+            "keyStatus": "active",
+            "operation": "github.com/shrav-k/conduit/core#remove-client.v1",
+            "outcome": "succeeded",
+            "outputs": {
+              "client": {
+                "id": "target-a",
+                "interface": {
+                  "id": "interface-0001",
+                  "kind": "Interface",
+                  "name": "root"
+                },
+                "name": "sample"
+              }
+            },
+            "peerCheck": {
+              "owner": true,
+              "program": "cdhash"
+            },
+            "requester": "client",
+            "revisions": {
+              "grant-a": "g1",
+              "interface-0001": "r2",
+              "resource-0001": "m1"
+            },
+            "subjectIds": [
+              "interface-0001",
+              "target-a"
+            ],
+            "target": "resource-0001"
+          },
+          "id": "record-a",
+          "source": "/controllers/installation",
+          "specversion": "1.0",
+          "time": "2030-01-01T00:00:00Z",
+          "type": "invocation-ended"
+        }
+      ]
+    }
+  },
+  {
+    "path": "/client/export",
+    "request": {
+      "after": "test-next-page",
+      "scope": "full"
+    },
+    "result": {
+      "complete": false,
+      "gaps": [
+        {
+          "cause": "unreadable",
+          "ids": [
+            "record-b"
+          ],
+          "source": "/controllers/installation"
+        }
+      ],
+      "records": []
+    }
+  },
+  {
+    "path": "/client/export",
+    "request": {
+      "scope": "filtered"
+    },
+    "result": {
+      "complete": true,
+      "gaps": [],
+      "records": []
+    }
+  },
+  {
+    "challenge": {
+      "exchange": "secret-read",
+      "secretRef": {
+        "kind": "Resource",
+        "name": "sample-secret"
+      }
+    },
+    "headers": {
+      "Conduit-Challenge-Id": "ImNoYWxsZW5nZS1yZWFkIg",
+      "Conduit-Request-Token": "InRlc3QtcHJvY2Vzcy10b2tlbi1yZWFkIg"
+    },
+    "path": "/client/secret-read",
+    "request": {
+      "secretRef": {
+        "kind": "Resource",
+        "name": "sample-secret"
+      }
+    },
+    "result": {
+      "value": "synthetic-read"
+    }
+  },
+  {
+    "challenge": {
+      "exchange": "secret-write",
+      "secretRef": {
+        "kind": "Resource",
+        "name": "sample-secret"
+      },
+      "value": "synthetic-replacement"
+    },
+    "headers": {
+      "Conduit-Challenge-Id": "ImNoYWxsZW5nZS13cml0ZSI",
+      "Conduit-Request-Token": "InRlc3QtcHJvY2Vzcy10b2tlbi13cml0ZSI"
+    },
+    "path": "/client/secret-write",
+    "request": {
+      "secretRef": {
+        "kind": "Resource",
+        "name": "sample-secret"
+      },
+      "value": "synthetic-replacement"
+    },
+    "result": {
+      "instances": [
+        "instance-a"
+      ],
+      "message": "The old value was replaced. There is no undo. Each listed Instance keeps the old value until it ends."
+    }
+  }
+]

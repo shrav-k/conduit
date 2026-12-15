@@ -5,10 +5,9 @@
 Conduit is a configuration language for the relationships between independent agents and the
 things they share. This directory is its specification: the documents that bind every build.
 
-A set of documents declares templates and objects of six families: Interface, Agent, Resource, Pool,
-Fleet and Conduit. An Interface is where a person, or a system outside, acts, and an Agent
-is a participant whose model decides its own actions: the two actors, which make requests
-on their own behalf. A Resource is a shared thing that objects use, owned by exactly one
+Documents declare Interfaces, Agents, Resources, Pools, Fleets, Conduits and Machines.
+An Interface acts on decisions made outside Conduit. An Agent decides its own actions.
+A Resource is a shared thing that objects use, owned by exactly one
 Pool, and a Fleet owns Agents as a Pool owns Resources. A Conduit is the relationship of
 one consumer to one target over one protocol, except for a Conduit listing `get-secret.v1`,
 which names none. Every permission is an open Conduit. An object is made from a template
@@ -34,7 +33,7 @@ belongs to.
 | --- | --- |
 | `language` | What a set of documents means: which objects they make, how those relate, and what is valid. Everything here is answered by resolving, which reads the documents against what already exists, the lifecycle state and the status of the objects that exist among it, such as the labels fixed for a node under ENR-010, and runs nothing. |
 | `convention` | The few behaviors every part must agree on, stated as invariants. There are seven shared conventions: idempotency keys and outcomes; revision-checked change; access; declared against observed state; ownership and lifecycle; records; and that nothing starts model work or repeats an effect implicitly. |
-| `interface` | The wire: MCP between the controller and package implementations and from Agents and Resources making onward requests to the controller, with Conduit's keys as an MCP extension, and how each party proves who it is. The client API is separate. |
+| `interface` | The implementation protocol over MCP, the separate HTTP client API for Interface clients and how each party proves who it is. The controller calls package implementations over MCP. Agents, and Resources making onward requests, call the controller over MCP. Conduit's keys form an MCP extension. |
 
 The provider contracts are not a fourth layer. Each is a capability of the core package whose
 operations are written as any operation is, and its promises fall in the three layers: what a
@@ -45,16 +44,13 @@ must do are `convention`, as in IFC-055, INST-001, SEC-025, IFC-057 and SEC-010;
 implementation of `get-secret.v1` must do with a secret, and what any implementation that is
 given one must not do with it, are `interface`, as in SEC-006 and SEC-019.
 
-The storage of records and the controller's own state stay each controller's choice for now, in
-standard formats (DL2, DL8), and so does the mechanism that proves who is who, by a
-cryptographic proof wherever a request crosses machines, within two standard forms: mutual
-TLS with certificates in the form of an X509-SVID, and signed tokens in the form of a
-JWT-SVID, which the controller's address at an `https` URL always accepts as the protocol's
-own authorization (IFC-022, IFC-042, DL13). A run is given what it presents, and the
-controller's address, in the input `identity` of `run.v1`, under names fixed for every controller
-(IFC-057). Every server that the controller does not run itself stands behind a gate. It admits only
-the proof of an enforcement point, and the controller sends it nothing until it has proved
-who it is (IFC-059, IFC-060, IFC-017). Whether a restriction can be enforced depends on the
+Records and controller state use implementation-defined storage (DL2, DL8).
+Admitted clients use the [client API](interface/client-api.yaml). Agents and implementations
+use the [implementation protocol](interface/implementation.yaml). DL13 fixes the forms of
+Instance proof. Only an eligible native Instance gets a controller URL (IFC-057).
+Other Instances use their machine role, with a gate proving each start and admitting only
+the enforcement point's proof (IFC-059, IFC-060, IFC-017).
+Whether a restriction can be enforced depends on the
 isolation of the consumer's Instance (INST-011, ACC-038).
 
 The following are deliberately outside it. How one type behaves, such as the conditions it defines
@@ -231,7 +227,9 @@ none.
 | [promises/pending.yaml](promises/pending.yaml) | Pending actions, scope delivery, evidence, answers, sign-in, setup and notices | Draft |
 | [promises/logins.yaml](promises/logins.yaml) | Logins: login Resources, one model account's subscription login each, kept in a login volume on one Machine; how a login is signed in through the controller; how an Agent reaches its login; the guard that decides each turn on the login's report; the usage and limits a call reports | Draft |
 | [promises/secrets.yaml](promises/secrets.yaml) | Secrets: how a document marks one, which Resources hold one and what else their Type may offer, who may have one read, how the controller reads one before an Instance starts, how a person sets one, and where the value may and may not go | Draft |
-| [promises/clients.yaml](promises/clients.yaml) | Admitted clients: admission, a token only a file holds, removal | Draft; no vectors yet |
+| [promises/interfaces.yaml](promises/interfaces.yaml) | Interfaces, stewards and first contact | Draft |
+| [promises/clients.yaml](promises/clients.yaml) | Client admission, inspection, freeze and removal | Draft |
+| [promises/confirmers.yaml](promises/confirmers.yaml) | Signing, recovery and the acts requiring confirmation | Draft |
 | [core/](core/README.md) | The core package, written out as documents: what it exports, and the promise that needs each export | Draft; its one implementation is also an export |
 | [core/conduit.yaml](core/conduit.yaml) | The core package's manifest: its address, its version, its exports and its one implementation, the controller itself | Draft |
 | [core/operations.yaml](core/operations.yaml) | The Operation contracts: every management verb, the setup, retire and sign-in hooks and the guard hook, the operations of the three provider capabilities that the controller invokes by provider calls, and `get-secret.v1` | Draft |
@@ -240,7 +238,7 @@ none.
 | [core/requirements.yaml](core/requirements.yaml) | The Requirement contracts `bound.v1` and `shared-host.v1`, which the controller applies itself | Draft |
 | [core/references.yaml](core/references.yaml) | The reference schemas: the Schema contracts that make a value a reference, `secret-reference.v1` among them | Draft |
 | [core/results.yaml](core/results.yaml) | Also pending-action.v1, evidence-item.v1 and refusal.v1; the Schema contracts `object.v1`, `diagnostic.v1`, `condition.v1`, `record.v1`, `usage.v1`, `limit-report.v1`, `limit-status.v1`, `guard-report.v1`, `guard-hold.v1`, `guard-status.v1`, `inventory.v1`, `tombstone.v1`, `provenance.v1` and `trust-domain.v1`: an object as a result names it, a diagnostic, a condition, a record, a call's usage, a call's limits, an object's limits, a login's guard report, why a call on a login was held, a login's guard state, an inventory, a tombstone, opening provenance and a trust domain | Draft |
-| [core/templates.yaml](core/templates.yaml) | The core templates, including those of the five first-start objects, root's declared Conduits and a value Resource | Draft |
+| [core/templates.yaml](core/templates.yaml) | The core templates, including the first-start templates, root's declared Conduits and a value Resource | Draft |
 | [schemas/](schemas/README.md) | The JSON Schemas of every document and of the manifest, each a Schema contract of the core package; which schema to use; and what a schema cannot express | Draft |
 | [schemas/document.yaml](schemas/document.yaml) | `document.v1`: any template, object or contract document | Draft |
 | [schemas/sectioned.yaml](schemas/sectioned.yaml) | `sectioned.v1` and the parts of the short form | Draft |
@@ -262,6 +260,7 @@ none.
 | [conventions/records.yaml](conventions/records.yaml) | The convention on records | Draft |
 | [conventions/implicit.yaml](conventions/implicit.yaml) | The convention that nothing starts model work or repeats an effect implicitly | Draft |
 | [interface/implementation.yaml](interface/implementation.yaml) | The implementation protocol, Conduit's MCP extension and the tools presented to consumers | Draft |
+| [interface/client-api.yaml](interface/client-api.yaml) | HTTP operations and private exchanges | Draft |
 | [interface/identity.yaml](interface/identity.yaml) | Identity: authenticating requests, carrying run credentials and proving who answers | Draft |
 | [implementation-defined.yaml](implementation-defined.yaml) | What is left to each controller, which it documents as its conformance document | Draft |
 
@@ -279,10 +278,10 @@ Schema contracts of the same package, because one schema can use another only as
 contract (SCH-015).
 
 Files under `promises/` are organized by topic, files under `conventions/` by convention, and
-`interface/` holds the implementation protocol. A file's place does not fix the layer of what
-it holds: several topic files hold promises of the layer `convention`, two hold promises of the
-layer `interface`, and a few rules on documents in the other two directories have the layer
-`language`. A promise's own `layer` field decides.
+`interface/` holds the implementation protocol, identity and client API. A file's place
+does not fix the layer of what it holds. Topic files can include `convention` and
+`interface` promises. The other two directories include `language` rules on documents
+and `convention` rules on controller behavior. A promise's own `layer` field decides.
 
 ### Promise files that rulings removed
 
@@ -383,10 +382,9 @@ existing Fleet, and in this version root alone sends that registration on its ow
 
 Two named exceptions to the [preservation tests](../HOW-WE-WORK.md#preservation-tests) apply.
 For test 2, only retiring a Pool or Fleet revokes root's default Conduit to it (FLEET-005,
-ACC-024). Root may close its default Conduit to a Machine (CON-036). For test 5, sign-in and
-answering pending actions are for Interfaces only. An Agent's own-Fleet management scope
-carries neither operation. Root's defaults under FLEET-005 list both. Those contracts and the
-restrictions on answering them belong with the pending-action and sign-in promises.
+ACC-024). Root may close its default Conduit to a Machine (CON-036). For test 5, Agents cannot
+sign, answer pending actions or sign in. The applicable confirmation still holds
+(CNF-001, CNF-011, CNF-012, PND-009, LGN-004).
 
 Discovery lists only what the holder may inspect and gives no hidden counts (OPS-036).
 An object's inventory shows its Conduits in full to whoever may inspect the object, including
@@ -403,22 +401,12 @@ ACC-055. Reconciliation through `management` has no sender limit under that prom
 
 ### Pending actions, sign-in and the network
 
-An Interface is a control panel only where its client shows the controller's pending actions.
-The controller renders nothing itself; it gives what a client shows. URL elicitation relies on
-that client honoring consent and opening the URL without letting it or the model inspect
-the page. The protocol does not keep a message or URL from a model; audience annotations
-are hints. Codes, fingerprints, enrollment commands and join actions that carry a secret
-therefore appear in no tool result or message: only the evidence read, which is no tool,
-gives them, to an admitted client of root, and codes and fingerprints are recorded with
-the answer (PND-004, PND-017, IFC-049). A secret-free join URL may also be relayed as URL
-elicitation, outside tool content (IFC-049, MCH-014). A request presenting the root
-Interface's own token (DL13) gets none, so a program that holds only that token sees no
-code; a program under the controller's operating-system user that reads a client token's file
-reads them, as it can read that token, until Agents are confined (INST-009, DL16). In v0 no
-client of another Interface receives them. A model-driven console can misrepresent
-evidence: the person compares what an admitted client of root shows with what the machine
-or the service shows. Visibility of an action supplies no authority to answer it (PND-002,
-PND-009, LGN-004).
+A client displays pending actions. A misleading client can misrepresent evidence or consent.
+Compare Machine evidence through the protected read against the independent source
+(MCH-017, PND-017). URL elicitation relies on client consent and on keeping
+the page out of model context. Model annotations provide no secrecy. A secret-free join URL may
+also travel outside tool content (IFC-049, MCH-014).
+Visibility of an action supplies no authority to answer it (PND-002, PND-009, LGN-004).
 
 A missing login ends the request that encountered it; nothing is queued. After signing in,
 the caller sends a new request. A wrong account is undone, and a failed undo, or an account other
@@ -438,16 +426,16 @@ A model-driven console could fill signInReturn; the controller cannot tell its s
 A device URL names no client, so only its stated page is checked. A service return reaches
 its program without Conduit's part, so only its URL is checked (IFC-049).
 
-On the controller's machine a process under the same operating-system user can read the root
-Interface's token (DL13) and every state directory, an unconfined Agent among them (INST-009,
-DL16). Until Agents are confined, a package keeping a Resource's login runs where no
-unconfined Agent runs, but for a login Resource, which by design runs beside its
-unconfined Agents, any of which can read it, including the shared client files that LGN-001
-describes (INST-009; DEC-042); the controller does not check that placement in v0 (ruling 75 C1).
+Without program-specific access control, a process under the same OS user could use
+a non-exportable key even though it cannot copy it. Local access therefore requires both
+the OS user and the admitted program's identity, including its code-signing identity
+where available. The platform restricts key use to that program (IFC-061, IFC-062).
+This does not protect files readable by another process under that user, including a
+native Agent. Keep a Resource's login away from
+unconfined Agents. A login Resource deliberately shares its Machine with its Agents.
+Unconfined Agents there can read its login volume and shared client files (LGN-001,
+LGN-013, INST-009). The controller does not enforce that separation in v0.
 
-In v0 the person's Interface runs on the controller's machine. From another machine or a phone,
-the person reaches it over SSH and pastes the return, or uses a device code. A phone
-Interface is v1's; root on another machine waits until Agents are confined (ruling 75 C4, C5).
 In v0 a login whose return the controller may not carry states carried: false: Conduit never
 reads, holds or relays the credential that such a sign-in returns. The person completes
 the login on the Agent's own machine, at it or over a connection that Conduit opens,
@@ -476,29 +464,24 @@ an outbound connector behind a provider, never a shared overlay. A2A, ANP and NA
 with none adopted in v0. A partner's caller chain is recorded and is not used in access decisions
 (ruling 51, decisions 1, 4, 6, 7, 9 and 10).
 
-Managed mode enrolls an owner-controlled machine as a node under
-[promises/enrollment.yaml](promises/enrollment.yaml), with evidence given only by the
-evidence read to an admitted client of root (PND-017) and the fingerprint comparison of
-MCH-017. Peer mode is written in batch 2 with appointment, keep and withhold (ruling 68,
-point 3); it keeps each controller's own decisions, records and trust domain. Another party's
-machine is only a peer, never a node.
+A managed Machine joins under MCH-013 to MCH-018. Another party retains its own
+controller, records and trust domain. A peer has a dedicated local Interface.
+Its grants cover routed callers together.
+Peer trust does not authorize administrative forwarding (CLT-008).
 
 ### An Interface's clients
 
-A client speaks for its Interface with an admitted client's token (CLT-001) and adds no
-rule of its own: the Interface's open Conduits decide, and it shows what the controller served
-(IFC-022; DEC-075). The evidence read answers by the token a request presents, not by
-Conduits: an admitted client of root's, never root's own or another Interface's client's
-(PND-017; DEC-128, DEC-129). DEC-156 sets the records export and DEC-155's secret read
-beside it, each an endpoint for root's admitted clients outside the operation model,
-settled by its own order. Root admits one with admit-client.v1 and hands over the file its
-result names (DEC-127). The token never expires in this version: a copy works until root
-removes the client (CLT-003; DEC-125, DEC-126). It goes over plain http on loopback: sent
-while the controller is down, it goes to whatever program holds that address (DL13; DEC-131).
-Root's own token is unchanged: a copy is root until the store is replaced (DL13; DEC-129).
-A program of the controller's operating-system user can read either. No Agent's run is given a
-client's token (CLT-002): a program a model drives acts through an Interface of its own,
-never as root's client (DEC-128).
+Choose a separate Interface for narrower access. Clients can share current access
+without sharing their admission keys (CLT-006). The local socket and peer check establish
+neither human presence nor isolation of native work. A program under the same OS user
+can still read available Instance credentials or controller files (DL16, IFC-022).
+Use an isolated Machine for work outside that trust boundary (INST-011).
+
+The controller checks an act signature separately. Hardware custody alone cannot attest
+which program supplied the prompt. A software key can be copied.
+A hardware claim without attestation relies on the enrollment check (CNF-004).
+The first build's file-based credentials and operation documents predate these ceremonies.
+A recovery code cannot restore a store or replace its separately held signing material.
 
 ### What access does not narrow
 
@@ -623,8 +606,8 @@ it. Each point cites the promises that state its parts; the reasons are in the
 - A run is given, in `identity`, a credential that presents as its object and lasts as long
   as the object, and the place where its runtime provider keeps it, and the run's machine,
   hold that credential while the object exists (IFC-057, DL13). The time at which it lapses
-  is set so far ahead that it does not lapse meanwhile, so whoever holds it can present as the
-  object from anywhere until the object is removed. Once the object is removed it
+  is beyond the object's life. Its audience still limits where it works (IFC-042).
+  Once the object is removed it
   establishes no object, since the controller checks on every request that the object it names
   still exists, which is the only revocation (IFC-022, IFC-032, DL13).
 - Once the controller has restarted, or the part that held a run of its own runner has

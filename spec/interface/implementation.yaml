@@ -1,12 +1,13 @@
 # Implementation protocol. The controller calls package implementations over the Model Context
 # Protocol (MCP). Agents, and Resources making onward requests (IFC-015), call the controller
-# over MCP. The client API is separate.
+# over MCP. Interface clients use the separate HTTP client API (IFC-064).
+# MCP wire rules apply only on MCP. Both routes keep the same access and record rules.
 # The controller decides changes to system objects, signs and keeps records. The consumer's
 # enforcer decides other requests through open Conduits under lease (ACC-002, PROTO-001).
 # The machine role starts Instances, reaches their programs and enforces the decisions.
 # MCP field names follow revision 2026-07-28. Conduit's keys below use the prefix
 # `io.github.shrav-k.conduit/` even where only the suffix is shown (names.yaml).
-# A hook here is a package callback (PKG-020).
+# A hook here is a package callback (PKG-020). IFC-014 applies to documents.
 # Standing: draft specification. See spec/README.md for status and coverage.
 # This file carries no change narrative; the reasons are in the records listed in
 # spec/README.md, 'Where the reasons are'.
@@ -25,11 +26,12 @@
     hook that its `keyed` lists among them. Its `arguments` are the operation's inputs, and the
     result's `structuredContent` is the operation's outputs, keyed by name. Each side keeps
     every requirement of the protocol at the revision in use, and so does the server that the
-    controller presents to a consumer (IFC-012). Over Streamable HTTP the machine role mirrors
-    into `Mcp-Param` headers the arguments that the program's own tool definition marks with
-    `x-mcp-header`, so it reads the program's `tools/list` before its first call to each
-    Instance and to each start of a provider program, and sends nothing where that list cannot
-    be read or does not hold the tool that a call names.
+    controller presents to Agents and to Resources making onward requests (IFC-012). Over
+    Streamable HTTP the machine role mirrors into `Mcp-Param` headers the arguments that the
+    program's own tool definition marks with `x-mcp-header`, so it reads the program's
+    `tools/list` before its first call to each Instance and to each start of a provider program,
+    and sends nothing where that list cannot be read or does not hold the tool that a call
+    names.
   observable: >-
     A `tools/call` request carries exactly the operation's inputs as its `arguments`.
     Operations of two packages may share an export name: a program that implements both has
@@ -187,16 +189,18 @@
   when: >-
     An object consumes an open Conduit or an object calls a tool by name.
   then: >-
-    Present an MCP server to each such object. On any connection, serve the object established
-    for each request (IFC-022) exactly one tool per listed operation of each of its open
-    Conduits (CON-035). Join local and versioned export names with a dot. Exclude
-    `get-secret.v1`, absent controls and operations lacking target contracts (IFC-033). Decide
-    through the supplying Conduit. For unpresented names apply OPS-023 and ACC-056. Default to
-    refused (ACC-001). Absent controls with held contracts on open Conduits give invalid
-    (TPL-013). Record the reason. Follow MCP's unknown-tool response (IFC-025 for results). At
-    baseline return -32602 without result. `message` states no such tool is presented and
-    explains any refusal. `data` carries diagnostic and `reason`.
+    For the consumer established per request on any connection (IFC-022), take each listed
+    operation of each of its open Conduits (CON-035). Exclude `get-secret.v1`, absent controls
+    and operations lacking target contracts (IFC-033). Decide through the supplying Conduit.
+    Serve Interfaces only under IFC-064. Present an MCP server only to Agents and to Resources
+    making onward requests (IFC-015). There give exactly one tool per remaining operation per
+    Conduit, joining local and versioned export names with a dot. For unpresented names apply
+    OPS-023 and ACC-056. Default to refused (ACC-001). Absent controls with held contracts on
+    open Conduits give invalid (TPL-013). Record the reason. On MCP follow the unknown-tool
+    response (IFC-025 for results).
   observable: >-
+    For an unpresented tool at the MCP baseline return -32602 without result. `message` states
+    no such tool is presented and explains any refusal. `data` carries diagnostic and `reason`.
     Even the consumer's own grant changes apply on every connection. The template key names a
     declared Conduit locally. A standalone Conduit uses `as` or, by default, its own name. Tier
     1 cannot distinguish closed from never presented beyond the supplied spelling.
@@ -379,68 +383,31 @@
   layer: interface
   level: must
   when: >-
-    An object that is not an actor, which is to say neither an Interface nor an Agent, makes a
-    request that names no invocation in `io.github.shrav-k.conduit/serving`.
+    A request names no invocation in `io.github.shrav-k.conduit/serving`.
   then: >-
-    The request is not dispatched, and reports refused.
+    An Interface through its admitted client or an Agent acts on its own behalf as caller. For
+    any other sender report refused without dispatch.
   observable: >-
-    A Resource's implementation that calls onward without naming the invocation it serves
-    reports refused, whatever open Conduits the Resource is the consumer of. An Interface or
-    an Agent that names none makes the request on its own behalf and is its caller. What a
-    request reports that names an invocation which the sending object does not serve is
-    IFC-028. A request presenting an admitted client's token is its Interface's, whatever
-    program sent it, a Resource's run among them (IFC-022).
+    A Resource needs an invocation it serves even with open Conduits. IFC-028 governs a falsely
+    claimed invocation. Client proof is unavailable to a Resource run (CLT-002).
 
 - id: IFC-022
   layer: interface
   level: must
   when: >-
-    The controller receives a request on a server it presents to a consumer under IFC-012.
+    The controller receives a consumer request.
   then: >-
-    The controller establishes which object the consumer is for that request, from what that
-    request presents and not from the address, Machine, network, Machine's provider or Instance
-    it came from. The mechanism by which it does so establishes, from what the request presents,
-    exactly one object or none: the object whose ID it names, while that object exists, and none
-    once it is removed, even where another object has since taken its name. An admitted client's
-    token establishes the Interface its `sub` names only while that Interface exists and the
-    client its `client_id` names is admitted under it, none once either is removed (CLT-003),
-    and neither where only that admission cannot be read. A token naming no client, as root's
-    own (DL13), establishes its object as this rule states only where DL13 permits that
-    audience. Where only whether that object still exists cannot be read, the request
-    establishes neither, and is decided under ACC-037.
-    Wherever the request crosses machines it does so by a cryptographic proof of the object that
-    sent it. No consumer can present as another, except a program that can read the credential
-    of another object's Instance, as root and every program of the operating-system user that
-    the Instance runs as can, or the file of an admitted client's token (CLT-001), as the
-    operating system's superuser and every program of the controller's operating-system user
-    can. What a request presents says who is asking and nothing more: the Conduits still decide
-    what the request may do.
+    Establish exactly one existing object by ID from that request's proof, never from origin or
+    a prior request (IFC-056). Check active client admission under IFC-062 or verify the
+    Instance's DL13 proof, including any mutual TLS connection certificate. Require
+    cryptographic proof across Machines. Accept a non-native token addressed to the controller's
+    credential ID only through that Instance's own machine role, at no listener. Removal
+    establishes none despite name reuse. Unreadable existence or admission state with otherwise
+    valid proof gives ACC-037.
   observable: >-
-    Every request the controller accepts is attributed to exactly one object, established for
-    that request alone and not from an earlier request: under mutual TLS, the certificate with
-    which the request's TLS connection was made is part of what that request presents. Nothing
-    that one consumer is able to present attributes a request to another object, apart from the
-    exception that the `then` states. The two forms of proof of DL13 each count as the
-    cryptographic proof: mutual TLS, with certificates in the form of an X509-SVID, and a signed
-    token in the form of a JWT-SVID, whose audience names the controller's address, which is the
-    protocol's own authorization and which the controller's address always accepts, over TLS at
-    an `https` URL, and without TLS at an `http` URL on loopback that DL13 gives a native
-    Instance on a computer Machine (MCH-020), under IFC-042; or, for an Instance that is not
-    native, the controller's credential ID (IFC-057), which the controller accepts only from
-    that Instance's machine role and at none of its addresses. What a request presents, and how
-    the controller establishes the object from it, is DL13 of the implementation-defined list.
-    An Instance is given what it presents, and a native Instance the controller's address, in
-    the input `identity` of `start-instance.v1` (INST-001), under the names that IFC-057 fixes,
-    and its Machine's provider delivers them by its launch message, on any Machine. Which
-    Machine's provider started an object's Instance, or on which Machine, establishes nothing,
-    under IFC-056. A native Instance runs as its machine role's operating-system user, the
-    controller's in this version, unless DL16 states otherwise, and a program of that user can
-    read the controller's keys and what every such Instance presents: it is inside the domain of
-    trust, can present as any object whose Instance is under that user, and can make the
-    controller's proof to every gate, under IFC-059. An object that is not to be trusted that
-    far is placed on a Machine whose `isolation` is not `none` (INST-011). What a request
-    reports from which no object can be established is IFC-032, and what the controller does not
-    pass on is IFC-030.
+    No consumer can impersonate another with its own proof. Record the established caller.
+    Shared-user access to Instance credentials and controller keys limits this guarantee (DL16).
+    Only current Conduits permit operations.
 
 - id: IFC-023
   layer: interface
@@ -646,35 +613,17 @@
   layer: interface
   level: must
   when: >-
-    The controller receives a request on a server it presents under IFC-012, other than one
-    that the protocol has a server reject with an error or an HTTP status of its own under
-    IFC-036, and what the request presents establishes no object, under IFC-022.
+    No object is established under IFC-022, apart from the protocol's own errors under IFC-036
+    and otherwise valid proof of a frozen admission (IFC-062).
   then: >-
-    The request is not dispatched, and reports refused.
+    Report refused without dispatch or tool presentation. Answer MCP calls under IFC-012.
+    Missing or invalid HTTP credentials get 401 with the authentication challenge and no tool
+    result. Record refusal with no caller under REC-002. If valid proof needs unreadable
+    admission or existence state, report unavailable under ACC-037 without 401. Explain that no
+    object was established (ACC-056). Any RFC 6750 `error_description` discloses no objects.
   observable: >-
-    A client of the Model Context Protocol that is not an object, or that presents nothing from
-    which the controller establishes one under IFC-022, can use no tool: each of its calls
-    reports refused, and no implementation receives a call. The controller presents no tool to
-    such a client, so it answers each call as IFC-012 states for a tool that is not presented.
-    The record of such a request holds no caller, and says that none could be established, under
-    REC-002. A credential that names an object that has been removed establishes none, under
-    IFC-022, so an Instance left on a Machine after its object was removed reaches nothing
-    through the controller. Where what a request presents is a credential of the protocol's own
-    authorization on an HTTP transport, a request whose credential is missing or invalid is
-    answered as the protocol requires, with the HTTP status it prescribes, which is 401 for a
-    credential that is missing or invalid, and with no tool result. It is recorded as refused
-    all the same. A request that the protocol has a server reject with an error of its own,
-    because it cannot be read as a request for a tool, is IFC-036, whoever sent it. Where what a
-    request presents is a credential that is valid in every other way, and only whether the
-    object it names still exists cannot be read, as where the part of the controller that
-    receives it is cut off from the store of the controller's state, under DL17, it has
-    established neither that object nor none: the request is decided under ACC-037, reports
-    unavailable, and is answered with no 401, so that a client does not discard a credential
-    that is good. Its record holds no caller, under REC-002. The refusal explains that no object
-    was established (ACC-056). An HTTP 401 may carry error_description as RFC 6750 allows,
-    without disclosing objects.
-
-
+    An orphaned Instance reaches nothing. The record distinguishes unknown identity from
+    unreadable state. Neither invents a caller.
 
 - id: IFC-033
   layer: interface
@@ -797,40 +746,17 @@
   layer: interface
   level: must
   when: >-
-    A consumer sends a request to the controller's address at an `https` URL, or at an `http`
-    URL on loopback that DL13 gives a native Instance on a computer Machine (MCH-020) in
-    `CONDUIT_URL`.
+    A consumer connects over MCP to the controller's canonical HTTPS address or to the native
+    Instance loopback URL of DL13.
   then: >-
-    The controller accepts, as what the request presents under IFC-022, a signed token in the
-    form of a JWT-SVID, sent as the protocol's own authorization in the `Authorization` header,
-    whose `sub` names the object and whose audience is the controller's address as its canonical
-    `https` URI, whatever other form of proof DL13 offers beside it. At such an `http` URL it
-    accepts in the same way the token that a native Instance was given in `token`. It accepts
-    there too an admitted client's token, whose audience is that `http` address (CLT-001).
+    Accept a valid JWT-SVID in `Authorization` with object `sub` and that exact URL as audience.
+    Refuse Interface credentials and wrong audiences with 401 (IFC-032). Publish RFC 9728
+    protected resource metadata naming the authorization server at HTTPS. Its grants name only
+    the object DL13 determines for that receiver. Mutual TLS may also be offered. Accept valid
+    HTTPS tokens from any Machine without requiring client certificates.
   observable: >-
-    So any client of the protocol that supports its authorization, or that can be configured to
-    send an `Authorization` header, can connect as an Agent from another machine, with no client
-    certificate, which many clients cannot present. An Instance finds its token in the file of
-    `identity` that IFC-057 names for it, which every Instance is given, under INST-001. A
-    consumer that follows the protocol's authorization gets its token from the authorization
-    server that DL13 states, by a grant that DL13 states, which names the object that DL13
-    decides and has the controller's address as its audience, and no consumer is issued one for
-    another receiver, under DL13. The controller's address, as a consumer on another machine
-    reaches it, is an `https` URL, and the server there publishes the protected resource
-    metadata of RFC 9728 that the protocol's authorization requires, naming that authorization
-    server. A token whose audience is another receiver, or the controller's credential ID
-    (IFC-057), or that names an object that has been removed, establishes no object, and the
-    request is answered with the HTTP status 401, under IFC-032. Mutual TLS may be accepted
-    beside it, under DL13. The controller establishes nothing from the machine that a request
-    came from (IFC-056), so its `https` address accepts a valid token whose audience is that
-    address whichever machine the request comes from. Where DL13 gives a native
-    Instance an `http` URL on loopback, under the condition that it states, the controller
-    accepts that Instance's `token` there too, beside any other means that DL13 offers there, so
-    that a harness that sends `token` to `CONDUIT_URL` works under every controller, under
-    IFC-057. An admitted client's token is a JWT-SVID: `sub` its Interface's SPIFFE ID
-    (FST-007), audience that `http` address, `client_id` the client's ID (RFC 9068 section 2.2,
-    RFC 8693 section 4.3), no scope. No authorization server issues one, and the `https` address
-    answers it with the HTTP status 401 (IFC-032).
+    Another audience, including the controller's credential ID, or a removed object gets 401. A
+    native Instance presents its `token` to the whole `CONDUIT_URL` (IFC-057).
 
 - id: IFC-045
   layer: interface

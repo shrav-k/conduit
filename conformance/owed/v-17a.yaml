@@ -27,8 +27,8 @@
     },
     {
       "id": "SEC-010",
-      "kind": "uncased",
-      "reason": "Its cases were retired by V-03a: secret-reads-nonroot-optional, secret-reads-pool-run, secret-reads-retire-run, secret-reads-retire-unavailable, secret-reads-rotate-close, secret-reads-setup-filter-isolation, secret-reads-two-conduits."
+      "kind": "unbuilt",
+      "reason": "Its cases were retired by V-03a: secret-reads-nonroot-optional, secret-reads-pool-run, secret-reads-retire-run, secret-reads-retire-unavailable, secret-reads-rotate-close, secret-reads-setup-filter-isolation, secret-reads-two-conduits. Reject delivery of a client credential through a readable secret without losing ordinary authorized reads. V-26 and V-17c recheck both launch paths."
     },
     {
       "id": "SEC-011",

@@ -143,10 +143,9 @@
     An Interface calls `sign-in.v1` for a login Resource.
   then: >-
     The controller serves it only for root, or for an Interface scoped to the login's Pool, each
-    on its own behalf and authorized through that Pool (ACC-033), as a person-only act served to
-    an admitted client of that Interface with a confirmation of that act signed by an enrolled
-    confirmer key; a request from root's helper or from any other Interface reports refused,
-    naming this promise. The record of a served request names the admitted client that asked and
+    on its own behalf and authorized through that Pool (ACC-033), through an admitted client
+    with confirmation under CNF-001. Any other Interface reports refused under LGN-004.
+    The record of a served request names the admitted client that asked and
     the confirmer that signed. It first dispatches `model-account-hook.v1` as a part. Where that
     reports the expected model account, compared ignoring ASCII case, `sign-in.v1` succeeds with
     the output `modelAccount` and answers the sign-in action `signed-in`. Otherwise it

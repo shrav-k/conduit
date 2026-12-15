@@ -268,7 +268,7 @@ day for V-38, then scale and round up. Team accounts may shorten that time.
   order's pull request and checked at the reads. A real behavior difference, scope outside the
   order, or direction still stops the builder ("Builders fix mechanical gaps", owner, 2026-12-13).
 
-**State (12-14, through #702).** V-01 merged (#670, `a6bd8f79`); V-28 merged (#672,
+**State (12-14, through #703).** V-01 merged (#670, `a6bd8f79`); V-28 merged (#672,
 `76de9ef7`); V-02 merged (#673, `1de6b9ba`); V-11s-a merged (#671, `42f4c371`); V-11 merged
 (#676, `fdfa9bb4`); V-03a merged (#677, `844714f7`); V-04 merged (#675, `ec4ce76f`);
 V-03t merged (#678, `26ac7344`); V-05 merged (#679, `4a18131c`); V-12 merged (#680, `1696f1b6`);
@@ -281,6 +281,7 @@ V-13b Part A merged (#698). V-13rc merged (#699). V-08i merged (#700).
 V-14 cut A and V-21 are in progress.
 V-21's S7 waits for a Docker window (item 238). V-22a merged (#701).
 V-27 merged (#702).
+V-08b cut A merged (#703).
 
 ### Before the switch
 
@@ -318,7 +319,7 @@ inspection per restriction. Only the remaining multi-sender proof goes on to V-1
 | V-07 | Spec: lifecycle, operations, records, pending actions, secrets; logins (one login volume per model account per Machine, signed in by device code); who may read a secret; the write behind `conduit secret set`; `condition.v1`'s values lowercase with hyphens (`sign-in-undone`; statuses `true`, `false`, `unknown` [default]); the request files' design rewrites go to V-07b | Claude | L (1.5) | V-04, V-05 | merged (#683) |
 | V-07b | The request files' design rewrites (V-07's brief, Appendix C). **May slip** | Claude | L | V-07 | not started |
 | V-08a | Spec, interface I: `start-instance.v1`, the attach stream, conduitd's two roles | Claude | M | V-05 | merged (#685) |
-| V-08b | Spec, Interface cut A. Each admitted client carries one whole Interface. Cover stewardship, the owner-only socket, D-46's plain HTTP binding of every controller operation, enrollment, listing and revocation of confirmer keys, freeze, recovery codes and console recovery. Bind a signature to the exact act (items 217, 218, 228, 229, 232, 242 and 245, owner, 2026-12-14) | Codex | L (1.5) | V-06, V-07. First of A to D | not started |
+| V-08b | Spec, Interface cut A. Each admitted client carries one whole Interface. Cover stewardship, the owner-only socket, D-46's plain HTTP binding of every controller operation, enrollment, listing and revocation of confirmer keys, freeze, recovery codes and console recovery. Bind a signature to the exact act (items 217, 218, 228, 229, 232, 242 and 245, owner, 2026-12-14) | Codex | L (1.5) | V-06, V-07. First of A to D | merged (#703) |
 | V-08t | Spec, V-08b cut B. Long tasks and handoff including new input, the authorized inbox, protected sign-in codes and secrets, filtered status, records and exports, and V-18f's journal and stream contract covering coordinator and Agent turns (items 231, 232, 241 and 250, owner, 2026-12-14) | Codex | L (1.5) | V-06, V-07. Draft alongside A, merge after V-08b | not started |
 | V-08p | Spec, V-08b cut C. Proposals, signed approval of a whole bundle, invitations, grants and expiry, eligible targets and the peer boundary (items 227, 235 to 237, 239 and 243, owner, 2026-12-14) | Codex | L (1.5) | V-06, V-07. Draft alongside A, merge after V-08b | not started |
 | V-08f | Spec, V-08b cut D. Fleet rights, signed roles, Hook as the eighth family, assignment bounds, budgets, causes, questions and resuming work (items 227, 231, 234, 239 and 240, owner, 2026-12-14). Hook execution follows the switch | Codex | M (1) | V-08t, V-08p | not started |

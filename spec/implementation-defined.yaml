@@ -66,8 +66,9 @@
     form of `record.v1`, under REC-002. Also how the records that name no object that still
     exists are read, once every object they name has been unregistered or removed and no
     request for `inspect.v1` returns them, under LIF-019 and REC-003. Also which losses of
-    records outside the controller it can tell, under REC-006. Also which callers may read an
-    export; a read that presents an admitted client's token is recorded under REC-001.
+    records outside the controller it can tell, under REC-006. How an admitted root client
+    obtains a full export through IFC-068, recorded under REC-001. Only root can export
+    all records. Exclude protected evidence.
 - id: DL9
   subject: Order of failed checks
   document: >-
@@ -101,8 +102,8 @@
 - id: DL13
   subject: Proof of who is who
   document: >-
-    The mechanism by which the controller establishes, under IFC-022, which object a request
-    comes from, and by which the enforcement point proves itself to a gate, under
+    How the controller authenticates Instance requests (IFC-022) and how the enforcement
+    point proves itself to a gate under
     IFC-059 and IFC-017: in this version one root of trust that issues every credential, for
     both directions. What a request presents, and how the controller establishes from it exactly
     one object or none, or neither where whether that object still exists cannot be
@@ -155,18 +156,14 @@
     lapses, its `exp` or its `notAfter`, is set so far ahead that it does not lapse while the
     object exists, and the controller's check on every request that the object still exists,
     with the enforcing machine role's check that a certificate is its Instance's, is the only
-    revocation. An admitted client's token (CLT-001, IFC-042) lasts as long as its admission in
-    the same way, its only revocation the check that the client is
-    still admitted (CLT-003): it has no expiry of its own in this version. It is accepted at
-    the `http` address on loopback alone, and no token endpoint issues one; a client that
-    sends it there while the controller does not hold that address gives it to whatever program
-    has taken it. Where the file of CLT-001 is made. Root's own token names no client and
-    lasts as long as the store: a copy is root until the store is replaced. A program of the
-    controller's operating-system user, an Agent's native Instance among them (DL16), can read
-    either, though no Agent's Instance is given a client's token (CLT-002). Each root, and each
-    key in `jwks.json`, is kept for as long as an Instance that holds it lasts. On a controller
-    of several parts, under DL17, the controller's own credential is short-lived, and the
-    conformance document states its lifetime; on any other controller it may be.
+    revocation. Each root and each key in `jwks.json` is kept for as long as an Instance
+    that holds it lasts. On a controller of several parts (DL17), the controller's own
+    credential is short-lived and the conformance document states its lifetime.
+    On any other controller it may be.
+    Separately document the private client socket, peer identity check, device verification
+    methods, connection nonce, proof lifetime and signature formats (IFC-061 to IFC-066).
+    Client keys remain bound only during admission and usable only while active. Neither
+    root nor another Interface has an Instance credential.
 
 - id: DL15
   subject: Generated names
@@ -244,9 +241,9 @@
     service and its Pods are made again elsewhere. The controller's own
     fetching of a `file:` URL, under MCH-020, reads one file whichever part makes it: every
     machine that may run the controller holds each file that an install names, or one part alone
-    fetches them. The controller's address in `identity` keeps reaching a controller after a move, as a
-    Pod reaches the Kubernetes API server at `kubernetes.default.svc`. The signing keys of DL13
-    survive the move, and so do the stops that a runtime provider owes, under INST-005.
+    fetches them. No movable or multipart configuration qualifies for native loopback
+    (IFC-057). The signing keys of DL13 survive a move and so do outstanding stops under
+    INST-005. Recheck admission state after a move. A restart never admits a client.
 
 - id: DL18
   subject: A URL action's wait
@@ -291,10 +288,8 @@
 - id: DL22
   subject: The evidence read
   document: >-
-    Where the evidence read of PND-017 is served, beside the controller's protocol endpoint at
-    the address where a client token is accepted; how a request names the action; the form
-    of what it gives, such as a JSON object holding evidence-item.v1 items; and the form
-    of its refusals.
+    How IFC-068's evidence read represents the requested action or enrollment and returns
+    protected items (PND-017, CLT-012) within IFC-067's response rules.
 
 - id: DL23
   subject: How long a server's question holds a call

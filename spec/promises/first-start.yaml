@@ -1,7 +1,7 @@
 # First start: the objects that exist before an author declares anything.
-# Following Kubernetes's practice of a small fixed set of well-known names. What first start
-# does when it is interrupted or repeated, and how repair works, belong to the controller's
-# conformance document. The objects are made from templates the core package exports.
+# Following Kubernetes's practice of a small fixed set of well-known names. CNF-002 governs
+# interruption and repetition. The conformance document explains repair.
+# The objects are made from templates the core package exports.
 # Standing: draft specification; see spec/README.md for status and coverage.
 #
 # This file carries no change narrative; the reasons are in the records listed in spec/README.md, 'Where the reasons are'.
@@ -10,13 +10,13 @@
   layer: language
   level: must
   when: >-
-    The controller has been started for the first time.
+    Initial setup on the controller Machine completes (CNF-002).
   then: >-
-    These objects exist: the Pool `core`; the controller's own Machine, named by
-    `conduitd.yaml`; the Resources `management` and `access`, owned by `core` and naming no
-    Machine; and the Interface `root`.
+    Create the Pool `core`, the controller's Machine named by `conduitd.yaml`, the Resources
+    `management`, `access` and `store` owned by `core` and naming no Machine, and the Interface
+    `root` with its first admitted client and enrolled key.
   observable: >-
-    Inspection lists exactly those five objects, apart from Conduits. Each is identified by its
+    Inspection lists exactly those six objects, apart from Conduits. Each is identified by its
     ID: a promise naming a first-start object means the object made at first start. A name is
     fixed under OBJ-011. The controller's Machine is ready, from `computer`, with its configured
     name, platform and lease (OBJ-029, MCH-023). Its status shows its reported hostname, OS,
@@ -27,25 +27,26 @@
   layer: convention
   level: must
   when: >-
-    The controller has been started for the first time.
+    Initial setup on the controller Machine completes (CNF-002).
   then: >-
-    The Interface `root` has three declared open Conduits, to `management`, `access` and `core`,
-    and a default open Conduit to the controller's Machine. Every first-start object is ready.
+    Open root's declared Conduits to `management`, `access` and `core` and its default to the
+    controller's Machine in the founding commit. Include `admit-machine.v1` and
+    `refuse-machine.v1` for guest admission and refusal in root's management grant from that
+    commit. All first-start objects are ready.
   observable: >-
-    Inspection lists those four Conduits with root as consumer and the five ready objects of
-    FST-001. The declared Conduits `management`, `access` and `core` of the template `root` are
-    made with it under CON-002, from `root-management`, `root-access` and `root-pool`.
-    Their provenance cause is `first-start` (ACC-044). The default to the Machine is from
-    `root-machine`, with its name as the local name and provenance cause `default` (CON-036).
-    The Conduits are not first-start objects. The `core` Conduit serves as root's default to
-    that Pool, with FLEET-005's list. No request closes the three declared Conduits. Root may
-    close its own default Conduit to the Machine on its own behalf (ACC-024).
+    Inspection lists those four Conduits with root as consumer and six ready objects (FST-001).
+    The template `root` declares `management`, `access` and `core` from `root-management`,
+    `root-access` and `root-pool` (CON-002), with cause `first-start` (ACC-044). The Machine
+    default from `root-machine` uses the Machine's name locally and cause `default` (CON-036).
+    These Conduits are separate from first-start objects. The `core` grant serves as that Pool's
+    default with FLEET-005's list. No request closes the declared three. Root acting for itself
+    may close its Machine default (ACC-024).
 
 - id: FST-003
   layer: convention
   level: must not
   when: >-
-    The controller has been started for the first time.
+    Initial setup on the controller Machine completes (CNF-002).
   then: >-
     Any other Pool, Fleet, Machine, Resource, Agent, Interface or Conduit exists, or any
     implementation other than those behind the first-start objects has received a call.
@@ -63,15 +64,15 @@
   observable: >-
     Each of the objects of FST-001 and FST-002 reports a `from` that is a qualified reference
     into `github.com/shrav-k/conduit/core`. The templates are `core`, `computer`, `management`,
-    `access` and `root`, and for the four Conduits `root-management`, `root-access`, `root-pool`
-    and `root-machine`.
+    `access`, `store` and `root`, and for the four Conduits `root-management`, `root-access`,
+    `root-pool` and `root-machine`.
 
 - id: FST-006
   layer: language
   level: must
   when: >-
     An object document's `from` resolves to the core package's template `core`, `management`,
-    `access` or `root`.
+    `access`, `store` or `root`.
   then: >-
     The document is rejected. Only first start makes the objects from those templates.
   observable: >-
@@ -84,12 +85,12 @@
   layer: convention
   level: must
   when: >-
-    The controller starts for the first time on a new store.
+    Initialization begins on a new store (CNF-002).
   then: >-
-    It generates a SPIFFE trust domain from at least 128 random bits and records it in `core`'s
-    status as `trustDomain`: a nonempty string of at most 255 lowercase letters, digits, dots,
-    hyphens and underscores. The store's epoch is 1. The trust domain never changes for the
-    store's life.
+    The controller generates a SPIFFE trust domain from at least 128 random bits and records it
+    in `core`'s status as `trustDomain`, a nonempty string of at most 255 lowercase letters,
+    digits, dots, hyphens and underscores. The store's epoch is 1. The trust domain never
+    changes for the store's life.
   observable: >-
     The domain is never configured; the system's name, such as `home`, is a separate label. A
     malformed domain read back from the store is rejected. A generated domain is never a shared

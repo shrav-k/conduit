@@ -156,13 +156,13 @@
   when: >-
     An object that runs is set up for the first time.
   then: >-
-    Its Machine's provider gives it a home: a volume on a container host, a directory on a
-    computer, private to the object and empty before its first Instance. Every later Instance of
-    the object, after a controller restart included, gets the same home, named by
-    `CONDUIT_HOME`. Its name or path holds the object's ID and is never reused for another
-    object, and the controller reads, records and passes on none of its contents. Removing or
-    unregistering the object removes its home with its contents (LIF-035). A login Resource's
-    home is its login volume (LGN-013); an Agent's home holds no model login.
+    The Machine's provider supplies a private home, a volume on a container host or a directory
+    on a computer, empty before the first Instance. Every later Instance of the object gets the
+    same `CONDUIT_HOME`, even after controller restart. Its name or path includes the object's
+    ID and is never reused for another object. The controller never reads, records or passes on
+    its contents. An Agent's home holds temporary working files and no model login. Retirement
+    removes it (LIF-035). Track anything that must persist in a Resource. A login Resource's
+    home is its login volume (LGN-013).
   observable: >-
     An Agent reaches its login only through its login Conduit (LGN-013). An Agent's retire or
     sign-out hook never logs out its login Resource's login; only that Resource's own hooks
@@ -305,13 +305,13 @@
   when: >-
     Root asks to stop an Instance, naming its ID or its label.
   then: >-
-    The controller asks the Machine's provider to stop that Instance (INST-008) without retiring
-    its object. The Instance ends with cause `stopped`, and the record of its end names who
-    asked: the admitted client of root, or root's helper. The object stays ready, and its next
-    setup makes a new Instance. The operation is a controller operation reserved to root
-    (ACC-032): no other consumer's Conduit lists it, and root's helper may call it. Stopping an
-    Instance that has ended succeeds and changes nothing. Where the provider cannot tell whether
-    the Instance ended, the stop ends unknown.
+    Reserve the management stop to root acting for itself (ACC-032). It is distinct from the
+    provider's `stop-instance.v1`, which no Conduit may list (CON-034). Resolve the ID before
+    approval. Stopping an ended Instance succeeds without change. Otherwise require root's
+    admitted client and confirmation (CNF-001) before the distinct provider call (INST-008). End
+    the Instance as `stopped` and record the client and signer. Leave its object ready for a new
+    Instance at next setup. If the provider cannot tell whether the Instance ended, the stop
+    ends unknown.
   observable: >-
     Inspecting the Instance shows `endCause: stopped`, and its object `ready`.
 

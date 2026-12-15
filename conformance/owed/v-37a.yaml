@@ -1,6 +1,11 @@
 {
   "promises": [
     {
+      "id": "ACC-058",
+      "kind": "ahead-of-build",
+      "reason": "sectioned-consumes-asking tests translation only. Compare the complete reserved refusal and first text block for purge and contrast client exit after V-18a updates reservations."
+    },
+    {
       "id": "ACC-060",
       "kind": "unbuilt",
       "reason": "V-37a builds asks and expiry; its case shows a Conduit opened to answer an ask permitting nothing past its end and reading closed, its end recorded as the cause."

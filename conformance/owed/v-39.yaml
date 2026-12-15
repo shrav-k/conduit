@@ -6,11 +6,6 @@
       "reason": "Strict-loader document/reader acceptance and rejection are workspace tests, including spec/schemas/examples; not yet ported individually to a portable case for this promise. Re-pointed by V-12, which wrote no case for it; owed after the switch (item 105)."
     },
     {
-      "id": "CTR-002",
-      "kind": "uncased",
-      "reason": "Strict-loader document/reader acceptance and rejection are workspace tests, including spec/schemas/examples; not yet ported individually to a portable case for this promise. Re-pointed by V-12, which wrote no case for it; owed after the switch (item 105)."
-    },
-    {
       "id": "CTR-003",
       "kind": "uncased",
       "reason": "Capability-member resolution is exercised by S1, but no case rejects a capability listing another package's reserved operation; add it. Re-pointed by V-12, which wrote no case for it; owed after the switch (item 105)."
@@ -34,11 +29,6 @@
       "id": "CTR-008",
       "kind": "uncased",
       "reason": "E05 evaluates Schema spec values, but no isolated case asserts the entire-spec rule against an incorrectly unwrapped spec. Add this distinction. Re-pointed by V-12, which wrote no case for it; owed after the switch (item 105)."
-    },
-    {
-      "id": "CTR-009",
-      "kind": "uncased",
-      "reason": "Its cases were retired by V-03a: access-reserved-package-operation. Re-pointed by V-12, which wrote no case for it; owed after the switch (item 105)."
     },
     {
       "id": "CTR-012",
@@ -106,16 +96,6 @@
       "reason": "Its cases were retired by V-03a: access-s1-plain-filter, fleets-list-fleet, fleets-list-pool, fleets-partial-authority-no-count, list-onward-caller, records-broker, records-broker-filtered, requests-identity-scope. Add a case for an onward request naming the invocation it serves."
     },
     {
-      "id": "IFC-021",
-      "kind": "uncased",
-      "reason": "Its cases were retired by V-03a: access-s1-plain-filter, list-onward-caller. Add a case for a non-actor omitting the serving invocation."
-    },
-    {
-      "id": "IFC-022",
-      "kind": "uncased",
-      "reason": "Its cases were retired by V-03a: access-identity, fleet-consumer, records-expected-id. Add a case for establishing the consumer from each request's own proof."
-    },
-    {
       "id": "IFC-023",
       "kind": "uncased",
       "reason": "The server validates the optional nonempty key and the controller passes it in metadata only. Exercise repeats, omitted keys and the implementation arguments together."
@@ -139,11 +119,6 @@
       "id": "IFC-031",
       "kind": "no-input",
       "reason": "Cases cannot capture an implementation's outbound request to a service outside Conduit. Capture that wire across implementations and check for Conduit keys."
-    },
-    {
-      "id": "IFC-032",
-      "kind": "uncased",
-      "reason": "Its cases were retired by V-03a: access-identity. Add a case for a client that establishes no object, including the refusal record."
     },
     {
       "id": "IFC-036",
@@ -284,11 +259,6 @@
       "id": "LIF-032",
       "kind": "uncased",
       "reason": "Its cases were retired by V-03a: fleets-agent-template-lifecycle. No dedicated actor request targets both a template and a Conduit with set-up/retire. Add the four rejection cases."
-    },
-    {
-      "id": "LIF-035",
-      "kind": "uncased",
-      "reason": "Its cases were retired by V-03a: change-retirement, fleets-retire-with-agents, s1-whole, setup-close."
     },
     {
       "id": "LIF-036",
@@ -761,11 +731,6 @@
       "reason": "Its cases were retired by V-03a: requests-sign-in-return-kept-nowhere, requests-sign-in-return-not-taken."
     },
     {
-      "id": "PND-017",
-      "kind": "uncased",
-      "reason": "Its cases were retired by V-03a: requests-sign-in-device-code."
-    },
-    {
       "id": "PND-018",
       "kind": "uncased",
       "reason": "Its cases were retired by V-03a: requests-turn-exclusion-ends, requests-turn-exclusion-held, requests-turn-exclusion-refused."
@@ -779,16 +744,6 @@
       "id": "POOL-004",
       "kind": "uncased",
       "reason": "Its cases were retired by V-03a: registration-owner, registration-owner-retired. Re-pointed by V-13, which built Machine documents and explicit placement and not this; V-39 owes its case."
-    },
-    {
-      "id": "REC-001",
-      "kind": "uncased",
-      "reason": "Its cases were retired by V-03a: defaults-ids-last, first-start, first-start-lifecycle-pool-target, first-start-lifecycle-protected, first-start-protected, first-start-protected-authorized, records-authority, records-input-reference, records-inspection, records-purge, records-purge-succeeded, requests-stop-takes-no-new-request, s1-whole, secret-reads-pool-run, secret-reads-two-conduits."
-    },
-    {
-      "id": "REC-002",
-      "kind": "uncased",
-      "reason": "Its cases were retired by V-03a: access-client-admitted, access-client-removed, e4-lift-root, first-start, first-start-lifecycle-pool-target, first-start-lifecycle-protected, first-start-protected, first-start-protected-authorized, records-authority, records-input-reference, records-inspection, records-keyed-conflict, records-keyed-invalid, records-keyed-refused, records-purge, records-purge-succeeded, records-refused-operation, records-replay-register, records-replay-replace, requests-limits-kept, requests-limits-paid-usage, requests-records-disabled, requests-records-inputs, requests-records-inputs-invalid, requests-records-key, requests-turn-names-fleet-and-login, requests-usage-kept, s1-whole, secret-reads-pool-run, setup-close-in-flight, setup-review-provider-records, setup-run-v2."
     },
     {
       "id": "REC-003",

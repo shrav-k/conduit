@@ -48,7 +48,7 @@
     {
       "id": "INST-009",
       "kind": "unbuilt",
-      "reason": "V-05 rewrote it for Instances: the home is built only as the controller's own runner's state directory; a container host's volume, and one home kept across an object's Instances, are unbuilt. Its case comes with the Instance."
+      "reason": "V-05 rewrote it for Instances: the home is built only as the controller's own runner's state directory; a container host's volume, and one home kept across an object's Instances, are unbuilt. Its case comes with the Instance. Check that retirement stops the Agent, prevents scheduling and removes its temporary home without a hardware-held key (LIF-035). Reuse the name with a fresh empty home. Persistent data tracked in a Resource must survive."
     },
     {
       "id": "INST-010",
@@ -59,6 +59,11 @@
       "id": "INST-011",
       "kind": "unbuilt",
       "reason": "Inspection reports `mediated` in the records implementation; real routes around the controller and runtime confinement have no core-only proof. The owing order must report native, isolated or shared, and inventory those routes."
+    },
+    {
+      "id": "INST-018",
+      "kind": "ahead-of-build",
+      "reason": "instances-root-stops-an-instance currently fails before stop at step 5. Prove the provider stop, then V-18a checks root-only signed management separately and V-18c the command and step 9. V-16a and V-18c name the management stop separately from the barred provider operation. V-18c replaces the case's management.stop-instance.v1 tool spelling."
     },
     {
       "id": "LIF-005",
@@ -93,7 +98,7 @@
     {
       "id": "LIF-022",
       "kind": "unbuilt",
-      "reason": "No case cited it before V-03a, and no reason in the retired S1 inventory or code `ruleId` shows it built; build it or show it built, and write a case of its `then`."
+      "reason": "No case cited it before V-03a, and no reason in the retired S1 inventory or code `ruleId` shows it built; build it or show it built, and write a case of its `then`. Keep the V-16a lifecycle check and coordinate refusal of store retirement and unregistration with V-13s."
     },
     {
       "id": "LIF-023",

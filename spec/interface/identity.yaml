@@ -45,7 +45,9 @@
     controller's credential ID alone; and `token`, a JWT-SVID alone, which names the object by
     its ID, each ID in the form that FST-007 fixes. The audience of `token` is, for an Instance
     that is not native, the controller's credential ID, never an address, and for a native one
-    the controller's local address. For an Instance that is not native, `tls.crt` and `tls.key`,
+    the whole `CONDUIT_URL`. Use only DL13 loopback on the controller's computer. If that
+    route is ineligible or unavailable, report unavailable before native launch or issuance.
+    For an Instance that is not native, `tls.crt` and `tls.key`,
     in PEM an X509-SVID that names the object and its private key, are issued for this start
     alone and go only to the Instance's gate (IFC-059), never into the Instance. The provider
     puts none of these values anywhere else, apart from that gate, which uses them only for its
@@ -56,9 +58,8 @@
     identity it started with. `tls.crt` proves only the Instance it was issued for (IFC-060).
     Its `notAfter`, like the `exp` of `token`, is set past the object's life (DL13), so the
     enforcing machine role's check that a certificate is its Instance's, and the controller's
-    check on every request that the object still exists (IFC-022), are the only revocation. A
-    native Instance's `CONDUIT_URL` is an `http` URL on loopback only under the condition that
-    DL13 states.
+    check on every request that the object still exists (IFC-022), are the only revocation.
+    No client socket or substituted URL reaches the Instance.
 
 - id: IFC-058
   layer: convention

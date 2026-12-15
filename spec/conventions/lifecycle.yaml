@@ -307,9 +307,9 @@
   layer: convention
   level: must not
   when: >-
-    An actor asks to retire or to unregister a first-start object, which is the Pool `core`,
-    the controller's Machine, the Resource `management`, the Resource `access` or the Interface
-    `root`, or asks to declare the controller's Machine lost.
+    An actor asks to retire or unregister a first-start object (Pool `core`, controller Machine,
+    Resources `management`, `access` and `store`, Interface `root`) or to declare the
+    controller's Machine lost.
   then: >-
     The object is retired or unregistered.
   observable: >-
@@ -516,8 +516,14 @@
   when: >-
     The shutdown of a retired object is confirmed, under LIF-024.
   then: >-
-    The object is removed: it no longer exists, and its records are kept as LIF-019 states. A
-    Conduit is so removed when it is closed.
+    Remove the object and retain its records (LIF-019). A Conduit is removed on close.
+    Retirement stops an Agent and makes it ineligible for scheduling. On removal or
+    unregistration delete the Agent's temporary home and contents without a hardware-held key
+    (INST-009). Removing or unregistering a Resource deletes its home and contents. Erasing
+    Resource data is destructive. Require hardware confirmation under CNF-010 at the act
+    authorizing that deletion, including reconciliation (LIF-028). Automatic cleanup already
+    covered by the signed retirement needs no second prompt. Retirement voids a pending sign-in
+    (PND-003).
   observable: >-
     No request is needed to remove it, and its removal is not a retirement, under LIF-023. The
     removal is recorded, under REC-001. Afterwards a request that names the object reports
@@ -526,8 +532,6 @@
     and the templates or objects that held its ID report it missing, under LIF-019. An object whose
     shutdown is pending or unknown is not removed: it stays, retired, until its shutdown is
     confirmed or a request to unregister it removes it, under LIF-017.
-    Removing or unregistering an object removes its home and contents under
-    INST-009. Retirement makes a pending sign-in void (PND-003).
 
 
 

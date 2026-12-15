@@ -262,33 +262,23 @@
   layer: interface
   level: must
   when: >-
-    A request asks the controller for a pending action's evidence by the evidence read (DL22).
+    A client requests present or historical protected evidence by action or enrollment ID
+    (DL22).
   then: >-
-    The controller answers it only where the request presents the client token of an admitted
-    client of root and names a pending action. It gives, while the action is unanswered,
-    its evidence in full, each item with its value; for an open enrollment, its join
-    action while MCH-014 lets it be given; for a pending machine, its hostname, id, labels
-    and each admission check that does not hold (MCH-015); for an expired or void action,
-    the evidence it held when it expired or became void; and for any other answered action,
-    the evidence its answer recorded (PND-012). Any other request, such as one
-    presenting the root Interface's own token (DL13), a run's token or another Interface's
-    client token, reports refused under this promise and gives nothing of the action, not
-    even whether it exists; one from which no object is established is answered under
-    IFC-032.
+    Recheck each item on every read. An active admitted root client may read all items. Only
+    root may read Machine and enrollment evidence (CLT-012). Active admitted clients of the
+    originating Interface that started sign-in may also read its device code alone, never a
+    mixed list. Keep past codes protected with those same readers. Refuse other readers under
+    PND-017 with no existence hint. IFC-032 governs missing identity. Make exactly one
+    evidence-read record per delivery or refusal with established caller and client, action in
+    `pendingAction` or enrollment ID as applicable, and result without evidence.
   observable: >-
-    The evidence read is no tool, resource or prompt of the protocol, so no host places
-    what it gives into a model's context, and no operation gives it. It is the one way a
-    code, a fingerprint, an enrollment command or a join action that carries a secret
-    leaves the controller, which renders nothing itself (PND-004); a secret-free join URL may
-    also be relayed as URL elicitation under IFC-049 (MCH-014). The controller gives no Agent
-    a client token (CLT-002), and no code, fingerprint, enrollment command or
-    secret-bearing join action is given to an Agent or placed in the inputs or _meta of
-    any call, a call that starts model work among them; until Agents are confined, a
-    program under the controller's operating-system user that reads a client token's file can
-    make the evidence read, as that client's Interface (IFC-021, INST-009, DL16). Each read
-    that gives evidence or reports refused is recorded in one record that names the
-    caller, the client where the token was one (REC-002), the action in pendingAction and
-    how the read ended, and holds no part of the evidence (REC-001).
+    Root sees current values, permitted join action (MCH-014), pending Machine hostname, ID,
+    labels and unmet checks, or evidence at expiry, voiding or answer (PND-012). Only this read
+    discloses codes, fingerprints, enrollment commands and secret-bearing join actions. Keep
+    them out of outbound MCP tools, resources, prompts, model context, operation inputs and
+    `_meta`. Preserve protected inbound comparisons and hook results to the controller (MCH-017,
+    IFC-049). A secret-free join URL may be relayed under IFC-049.
 
 - id: PND-018
   layer: convention

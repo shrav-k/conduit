@@ -1,0 +1,131 @@
+# Interfaces, their clients and stewardship.
+# Standing: draft specification. See spec/README.md for coverage.
+
+- id: CLT-006
+  layer: convention
+  level: must
+  when: >-
+    A decision made outside Conduit enters through an Interface.
+  then: >-
+    Attribute it to that Interface and its active client. Each client speaks for exactly one
+    Interface with all its current Conduits and no narrower rights. Give each contributor and
+    each independent unattended program its own Interface, except a relay that only forwards. An
+    app may hold one client per supported Interface. Show the acting Interface on every screen
+    and request. Any device may attach to root after signed admission. Use only the Interface's
+    effective grants. Root uses its protected grants.
+  observable: >-
+    A read-only participant needs no confirmer key. Non-root starts with no permissions beyond
+    effective grants. A program can sign with an enrolled key. Switching Interfaces on one
+    device neither transfers proof nor carries access across.
+
+- id: CLT-007
+  layer: convention
+  level: must
+  when: >-
+    A non-root Interface is registered or its stewardship changes.
+  then: >-
+    Record root as steward unless root signs the exact designation of another Interface. Require
+    a signature for `change-steward.v1` binding the charge, old and new stewards (CLT-009). Only
+    root may sign transfer or reinstatement of a steward suspected of compromise. Return the new
+    steward ID and show the current steward as `status.steward` on inspection. A Fleet proposal
+    specifies `shared` to survive the Fleet or `fleet-scoped` to retire with it and close the
+    grants. Apply retirement checks to each affected Interface.
+  observable: >-
+    Root has no steward. Stewardship conveys oversight only, with no borrowed grants, transitive
+    authority or right to sign as the charge.
+
+- id: CLT-008
+  layer: convention
+  level: must
+  when: >-
+    Installations pair, grant access through a peer or unpair.
+  then: >-
+    Before signing its own half, each root obtains the peer trust bundle's fingerprint over an
+    independently trusted route and types and compares at least 100 bits (20 characters). A
+    short, untrusted or mismatched comparison reports invalid under CLT-008. Name the failed
+    check and require a fresh trusted comparison. Leave that half unpaired without admission or
+    grant. With its dedicated Interface approved, pairing admits the peer as sole client. Apply
+    ordinary records and freeze. An extra admission reports conflict. Unpairing removes that
+    client, retires the Interface and closes its grants.
+  observable: >-
+    Trust opens nothing. Ordinary grant and signature rules apply. Show each grant as covering
+    all callers routed through the peer and remote worker names as claims. Administrators
+    connect directly with separate admissions at each installation. No controller forwards
+    another's administration.
+
+- id: CLT-009
+  layer: convention
+  level: must
+  when: >-
+    An operation manages an Interface's clients, keys or stewardship.
+  then: >-
+    Require the acting Interface's current Conduit to `management` listing that operation
+    (ACC-033). Allow the affected Interface or root. Its recorded steward may inspect, freeze
+    and retire its charge through corresponding grants. Stewardship alone cannot change the
+    steward. Apply ACC-032 first for reserved acts. Require the applicable signature as well
+    (CNF-001). Refuse other callers under CLT-009. An Interface sends requests and is never a
+    Conduit target.
+  observable: >-
+    Return the affected identity and change. Without the required management grant even
+    immediate self-freeze reports refused under ACC-033 or the earlier applicable rule. Equal
+    grants alone cannot authorize managing another Interface's clients.
+
+- id: CLT-010
+  layer: convention
+  level: must
+  when: >-
+    A client, confirmer key or joining Machine makes first contact, including an invitation to
+    start setup or recovery.
+  then: >-
+    The invitation is the expiring single-use join code. Pin the controller. Bind redemption
+    atomically to installation, purpose, exact subject and possession proof on a fresh expiring
+    nonce. Waive prior admission and Conduit checks only for this exchange. MCH-015 decides bad
+    Machine tokens first. Otherwise refuse reuse, expiry, substitution, wrong purpose, missing
+    proof or failed comparison under CLT-010. Require a fresh invitation. Verify as the kind or
+    Machine Type declares. Compare client or key fingerprint or match code before root signs.
+    Bind proof, key and Interface or Machine to approval. Record redemption without the code.
+    Return a pending reference.
+  observable: >-
+    At most one concurrent redemption succeeds. Name acceptable steps (CLT-011, MCH-017). An
+    invitation grants no admission, enrollment, signature or access. Recovery still requires
+    CNF-008's separate unused console code. Neither console ceremony requires an invitation.
+
+- id: CLT-011
+  layer: convention
+  level: must
+  when: >-
+    A Machine joins, replaces a key or returns for certificate renewal.
+  then: >-
+    Each Machine Type declares its verification steps strongest first. At join choose the first
+    mutually supported step meeting the overall or per-kind minimum, regardless of offer order.
+    If none qualifies refuse under CLT-011 and name acceptable steps. For `rekey-machine.v1`
+    compare the replacement fingerprint. Require one root signature binding Machine ID, both
+    fingerprints and exact replacement. ACC-032 refuses delegates first. Renew certificates only
+    on the still-admitted key, matching platform and current epoch. Refuse retired, lost or
+    revoked Machines, superseded keys and platform or epoch mismatches under CLT-011. Loss stops
+    renewal immediately. Reject the old identity and direct the caller to the current admission
+    or authorized replacement where available.
+  observable: >-
+    Re-key returns unchanged Machine ID and new key ID, preserves placement and history and
+    immediately invalidates the old key. A provisioned image consumes the code at first boot and
+    shows name, platform and key before approval. Compare on an existing headless computer over
+    a secure shell. Guests retain MCH-026's host and runtime checks. Certificate renewal grants
+    no lease (MCH-035).
+
+- id: CLT-012
+  layer: convention
+  level: must
+  when: >-
+    An enrollment or admission succeeds.
+  then: >-
+    Record subject IDs, verification step, actual channel, approving client and signing key. For
+    initialization or recovery record the console transaction and actual signer instead of an
+    approving client. Protect the spent challenge, signed possession response and public
+    verification material as enrollment evidence. For a keyless guest use the host's
+    authenticated response instead (MCH-026). Only active root clients may retrieve this proof
+    through the evidence read. Exclude it from request records, inspection, general and filtered
+    exports, feeds and model work. Keep no invitation secret, recovery code, join line, typed
+    fingerprint or private key bytes.
+  observable: >-
+    Root can verify the original signature after revocation. A spent challenge cannot enroll
+    again.

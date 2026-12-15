@@ -1,0 +1,9 @@
+{
+  "promises": [
+    {
+      "id": "CNF-015",
+      "kind": "unbuilt",
+      "reason": "Exercise a second device, swapped numbers, bad signatures before counters, lock persistence and local clearing. V-18a checks same-device answers with V-18k. V-18k checks device presence and non-exportability, cancellation and wrong-act rejection on the client signer path."
+    }
+  ]
+}

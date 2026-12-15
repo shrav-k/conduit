@@ -10,15 +10,16 @@
   layer: convention
   level: must
   when: >-
-    Any of these happens: an access decision; a request ends without being dispatched; an
-    invocation is dispatched; an invocation ends; a provider call is made, or ends; an
-    object's lifecycle state changes; a template or object is registered, unregistered or removed; a
-    template's or object's revision changes; a read of the records export of DL8 presents an admitted
-    client's token; an evidence read gives evidence or reports refused (PND-017); an
-    enrollment opens, closes or expires (MCH-013, MCH-018 to ENR-009, PRV-013); the controller
-    is asked to stop, or stops (OPS-037).
+    Access is decided, a request ends, an invocation or provider call starts or ends, or
+    lifecycle, registration, revision, trust, confirmation, an export, an evidence read or
+    controller shutdown changes or occurs.
   then: >-
-    A record of it is kept.
+    Record each decision, undispatched request, dispatch, completion and provider call.
+    Include each lifecycle change, registration, unregistration, removal or revision of
+    a template or object, every export request (DL8), evidence delivery or refusal
+    (PND-017), join and trust or confirmation step (CNF-017), opening, closing or expiry
+    of enrollment (MCH-013, MCH-018, ENR-009, PRV-013), stop request and controller stop
+    (OPS-037).
   observable: >-
     Each such occurrence can be found by inspecting the templates or objects it names. Every request can
     be found with how it ended: its outcome, or its reason where it has no outcome under
@@ -33,9 +34,8 @@
     actions are recorded as PND-012 states. An enrollment record names its provider,
     enrollment ID and transition; its answer holds the evidence shown and weaker-check flag
     (MCH-022, PND-012). Neither a join action nor the typed fingerprint is recorded
-    (MCH-014, MCH-018). The record of a read of the records export that presents an admitted
-    client's token holds the client's Interface as caller, the client and none of the
-    records read; a read with no client's token need not be recorded.
+    (MCH-014, MCH-018).
+    Export records identify the established client and Interface, never the records read.
 
 - id: REC-002
   layer: convention
@@ -43,13 +43,11 @@
   when: >-
     A record is kept.
   then: >-
-    It holds the caller, the admitted client whose token the request presented where it
-    presented one (CLT-001), the Conduit used and its consumer if a Conduit was used, the
-    target, the operation, the controller's ID for the invocation, the controller's ID for the
-    invocation that it serves where it serves one, the idempotency key if the caller
-    supplied one or the controller gave one under OPS-028, the time, and how it ended. The
-    record of an invocation's end, where the operation's contract is marked
-    `startsModelWork: true` and the target is an Agent, also holds the Agent's owning Fleet
+    Record caller, authenticated client if any, Conduit and consumer where used, target,
+    operation, invocation ID and any served invocation ID, caller-supplied or OPS-028
+    idempotency key, time and result. Apply CNF-017 even where a Type retains inputs or
+    outputs. The end record of an invocation whose operation is marked
+    `startsModelWork: true` and whose target is an Agent also holds the Agent's owning Fleet
     and, where the Agent's Type states `login`, the login its login Conduit targeted when the
     call was made (LGN-013).
   observable: >-
@@ -103,7 +101,7 @@
     caller. Outside an invocation the record states the cause. The record of a request
     from which the controller could establish no object, under IFC-032,
     holds no caller, and says that none could be established. The record of a request that ACC-037
-    decides because whether the object that its credential names still exists cannot be read,
+    decides because object existence or client admission cannot be read,
     under IFC-022 and IFC-032, holds no caller either, and says that this could not be read. Every
     other request has a caller: a read of a secret has the caller of the setup or the retirement
     it belongs to, under SEC-011, and a read for a run under INST-007 that of the setup that
@@ -119,11 +117,9 @@
     prompt, code or fingerprint; the answer records its evidence separately (PND-004). Exception
     to management's keeping no inputs: an install.v1 request confirming shared client IDs
     (LGN-012) keeps data.inputs.confirmClientIds, the client IDs confirmed, and no other input.
-    A return under PND-013 is none of the _meta values this rule keeps. Each record of a
-    request that presents an admitted client's token (CLT-001) names that client in `client`,
-    its ID and name, not `usage.client` (LGN-007); a token naming no client, as root's own
-    (DL13), gives none. Exception to management's keeping no outputs: the record of
-    admit-client.v1 or remove-client.v1 keeps data.outputs.client alone.
+    Exclude returns under PND-013. Each authenticated client request names the client's ID
+    and name in `client`, distinct from `usage.client` (LGN-007). The only outputs kept for
+    `admit-client.v1` and `remove-client.v1` are `data.outputs.client`.
 
 - id: REC-003
   layer: convention

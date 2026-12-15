@@ -1,56 +1,100 @@
-# Admitted clients: admission, one token and removal.
-# Existing practice: RFC 7591 client registration, RFC 9068 client_id and RFC 8693 claims.
-# Standing: draft specification; see spec/README.md for status and coverage.
+# Client admission, inspection and exit. A client is state of one Interface.
+# Standing: draft specification. See spec/README.md for coverage.
 
 - id: CLT-001
   layer: convention
   level: must
   when: >-
-    The root Interface, on its own behalf, requests admit-client.v1 naming an Interface and
-    a name.
+    Root requests `admit-client.v1` on its own behalf with an Interface, client name, device
+    kind and completed join (CLT-010).
   then: >-
-    The controller admits one client of that Interface under that name: it gives the client an
-    ID, keeps it as state of that Interface, makes its one token (IFC-042) and writes the
-    token into a new file that only the controller's operating-system user can read, at the
-    place DL13 states. The result gives the client's ID, its name, its Interface and the
-    file's path, never its content.
+    After root signs the exact admission, bind that client's public key to a fresh ID and the
+    resolved Interface ID. A template or retired subject reports invalid. An admitted name there
+    reports conflict. Create state privately for the intended client alone, following no link
+    and overwriting nothing. Failed creation or handoff leaves no usable admission and ends
+    failed. On success return `client` with `id`, `name` and `interface`. Inspection lists
+    `status.clients` under CLT-005, empty where none.
   observable: >-
-    A client is no template or object, and first start admits none; its requests are its Interface's,
-    with no scope (IFC-022). A name admitted there reports conflict, a template or a retired
-    Interface invalid, and a controller that gives no `http` URL on loopback (DL13, DL17)
-    unavailable, each under CLT-001. A removed name may return under a new ID. The file is
-    made new, through no link, or nothing is admitted and the outcome is failed. The
-    Interface's inspection lists its clients in `status.clients`, ID and name, empty where
-    none; records keep the client (REC-002).
+    Only explicit initialization attaches the first root client (CNF-002). A repeat never issues
+    again. A removed name gets a different ID. A client is neither template nor object.
 
 - id: CLT-002
   layer: convention
   level: must not
   when: >-
-    The controller makes an admitted client's token (CLT-001), reads one for an Agent's run, or
-    receives one in a request (IFC-042):
-    a JWT-SVID it signed whose `client_id` names a client.
+    A client credential is created, used or encountered in a secret read. Recognize any
+    controller-issued credential in its issued encoding or a private key matching an admitted
+    client's public key.
   then: >-
-    It puts any part of the token in a result, a record, a diagnostic, an inspection or a
-    log, in any file but the one CLT-001 writes, or in an Agent's run.
+    The credential or reusable proof enters an Agent or Resource run, including by readable
+    secret, configuration or launch message, or appears in an inspection, result, record,
+    diagnostic or log.
   observable: >-
-    A secret Resource whose store holds that file is read for a Resource's run as any secret
-    is (SEC-010), as the web UI's is; a read for an Agent's run counts as one that does not
-    succeed, naming CLT-002 (SEC-012). A repeat writes no file (OPS-009); a client whose
-    file is lost is removed and admitted again.
+    Client proof from an Instance fails (IFC-032). After ordinary access checks, a secret read
+    encountering a client credential ends failed with no value. Its CLT-002 diagnostic directs
+    the caller to remove the credential and use an external Interface. SEC-012 prevents start
+    and reports unavailable for the dependent request. Other authorized reads remain available
+    (SEC-010). Independent integrations run outside Conduit with their own Interface.
 
 - id: CLT-003
   layer: convention
   level: must
   when: >-
-    The root Interface, on its own behalf, requests remove-client.v1 naming an Interface and
-    the name of one of its admitted clients, or that Interface is removed.
+    An Interface requests `remove-client.v1` by Interface reference, name and client ID, or the
+    Interface retires or disappears.
   then: >-
-    The client is no longer admitted, and the controller deletes its token's file where it still
-    holds it. From then on the client's token establishes no object (IFC-022): a request
-    presenting it is answered with the HTTP status 401 (IFC-032).
+    End admission, invalidate outstanding proof, cut delivery and dispose of all controlled
+    credential copies. Return only CLT-001's `client` receipt on removal. On self-removal
+    authorize this last reply atomically under the pre-removal active check (IFC-062). An
+    unknown name reports invalid and a mismatched ID reports conflict. Except for root's last
+    admitted client, a client may remove itself unsigned and request its own device key's
+    revocation under CNF-005. Removing another client requires another valid key of its
+    Interface or root's signature. Revoking a key is a separate change even when requested
+    together. Apply a combined request atomically.
   observable: >-
-    This is the token's one revocation, as it has no expiry of its own in this version
-    (DL13). The result gives `client` as CLT-001's; a name no admitted client there holds
-    reports invalid under CLT-003. A dispatched invocation runs to its end, as under
-    ACC-034; root's clients end by remove-client.v1 alone (LIF-034).
+    Serialize removal with admission changes. If root's last admitted client requests
+    self-removal, report conflict under CLT-003 and change nothing. Direct it to admit another
+    root client first or freeze instead. Count frozen admissions too. After removal the old
+    proof gets 401 even after name reuse. Dispatch already committed stands (ACC-034). Root is
+    protected by LIF-034.
+
+- id: CLT-004
+  layer: convention
+  level: must
+  when: >-
+    An active client requests `freeze-client.v1` or `unfreeze-client.v1` by Interface reference
+    and client ID, or root or the recorded steward requests `freeze-interface.v1` for the charge
+    by named Interface reference, or a frozen client presents otherwise valid proof.
+  then: >-
+    Refuse a frozen client's request under CLT-004 (IFC-062). Otherwise the controller resolves
+    the reference and binds the resulting Interface ID internally. At the transition recheck the
+    charge, CLT-009 authority and current admissions. Serialize active-set checks with changes.
+    Allow immediate self-freeze even if last. Another active client of that Interface, its
+    steward or root may freeze unsigned unless the requester becomes that Interface's sole
+    active client. Then require confirmation. Freezing a charge atomically freezes every current
+    admission, leaving later admissions unaffected. Resume only by explicit individual thaw and
+    fresh checks. Require another valid enrolled key of that Interface or root's signature for
+    thaw. Never use the lost key.
+  observable: >-
+    An authorized steward can name the charge as `{kind: Interface, name: viewer}`. Supplying
+    the resolved form reports invalid before dispatch and changes nothing (LIF-031). Immediately
+    cut requests, streams, pushes and unfinished approvals involving each frozen client even on
+    open connections. Return ID and state for each affected client. Authorize only that final
+    receipt atomically with self-freeze under the pre-freeze active check (IFC-062). An unknown
+    client reports invalid. Notify the steward of remaining clients and keys. Other Interfaces
+    on the device and enrolled keys stay distinct.
+
+- id: CLT-005
+  layer: convention
+  level: must
+  when: >-
+    An Interface requests `list-clients.v1` for an Interface, or inspection includes its
+    clients.
+  then: >-
+    List every admission there, including frozen ones, with `id`, `name`, `deviceKind`, `state`
+    (`active` or `frozen`) and `lastUse` (null before use). Limit this projection to that
+    Interface, root and its recorded steward through management. Protect key material under
+    CLT-002.
+  observable: >-
+    An authorized inspection of root shows each device separately. Removing a client drops its
+    entry and preserves its history.

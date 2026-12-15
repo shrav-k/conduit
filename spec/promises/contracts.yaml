@@ -30,10 +30,13 @@
     Its `spec` may hold `inputSchema` and `outputSchema`, each a schema written as the Model
     Context Protocol's tool definition writes it, with the root that CTR-012 allows: the
     properties of `inputSchema` are the operation's inputs and those of `outputSchema` its
-    outputs. An implementation's own ID is an ordinary string input or output. The `spec`
-    may further hold `effect`, a statement of what it changes outside itself;
-    `startsModelWork`; `excludesTurns`, the mark of an operation that no turn of an Agent
-    working on its target may overlap (PND-018);
+    outputs. An implementation's own ID is an ordinary string input or output.
+    Declare destructive operations with `destroysData: true` (CNF-010), independent of
+    `destructiveHint`. The boolean defaults to false. A package declares them in its manifest
+    through `exports` references to these marked Operations (MAN-007). Show the declarations
+    at install and bind them to the signed version and digest.
+    The `spec` may also hold `effect` describing external changes, `startsModelWork`,
+    `excludesTurns` barring overlapping turns of an Agent on its target (PND-018),
     `deduplicates`, the mark of an operation whose implementation recognizes an invocation that
     it has already been sent, by the controller's ID for it, which every attempt of it carries in
     `io.github.shrav-k.conduit/invocation` under IFC-006, and applies the effect at most once
@@ -82,8 +85,8 @@
   observable: >-
     Installation or resolving returns a diagnostic naming the capability and the
     operation. An operation is reserved to the root Interface where its contract is marked
-    `reservedToRoot: true` (ACC-032, CTR-009). `object-management.v1` lists two of the
-    core package's; a package's capability may list its own reserved operations, and no
+    `reservedToRoot: true` (ACC-032, CTR-009). A package's capability such as
+    `object-management.v1` may list its own reserved operations, and no
     capability lists another package's, the core's among them. What a capability may not
     list twice is CTR-007.
 
@@ -228,9 +231,7 @@
     project holds the contract. A package that holds such a contract is installed, and a
     project that holds one is submitted, as one that holds none would be.
   observable: >-
-    The core package marks seven: declare-lost.v1, purge.v1, enroll-machine.v1,
-    admit-machine.v1, refuse-machine.v1, admit-client.v1 and remove-client.v1 (MCH-013,
-    MCH-017, ENR-008, CLT-001, CLT-003). Another package
+    ACC-032 lists the core package's reserved operations. Another package
     marks an operation of its own whose effect only the root Interface is to cause, such
     as one that publishes to a shared place: a project's `directory.erase.v1` marked
     `reservedToRoot: true` is accepted, and only the root Interface's own Conduits list it

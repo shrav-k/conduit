@@ -1,0 +1,23 @@
+- Changed: each admitted client carries its Interface's current access. A recorded steward oversees the Interface through management grants (owner, 2026-12-14).
+- Added: Interface clients use HTTP for all operations available through their Conduits, including dispatched operations, with the same decisions and records as the implementation protocol (D-46).
+- Security: local requests require the owner-only socket, an OS peer check and fresh proof from the client's non-exportable key. Remote clients pin the controller and prove possession on the winning route (owner, 2026-12-14).
+- Security: Instance credentials have separate audiences. Agent and Resource runs cannot receive client credentials even through secrets (owner, 2026-12-14).
+- Added: client admission, key enrollment and Machine admission bind the compared subject and retain protected verification evidence. Root alone can request and sign Machine key replacement (owner, 2026-12-14).
+- Added: a peer has a dedicated Interface. Pairing grants no access and each installation decides independently (owner, 2026-12-14).
+- Added: clients can inspect admissions, freeze access and sign out. A frozen client keeps its key for signed thaw. Key revocation and retirement have separate checks (owner, 2026-12-14).
+- Security: initialization commits the signed founding set including the store, guest admission and refusal powers and root's first client (owner, 2026-12-14).
+- Security: console recovery requires the replacement key's signature, freezes old root clients, revokes old root keys and renews the recovery codes without requiring an admitted client (owner, 2026-12-14).
+- Security: the controller binds approval to the exact act, checks it again at use and records the requester and signer. Missing confirmation has its own refusal cause (owner, 2026-12-14).
+- Added: enrollment records the signing key's class. Software keys are allowed by default. Root key changes and declared data destruction require hardware custody (owner, 2026-12-14).
+- Changed: packages declare destructive operations for display at install. Core operations identify deletion effects independently of tool hints (owner, 2026-12-14).
+- Security: a compromise report pauses approvals signed in the suspected window, including key enrollments and client admissions. Grants created under them in that window close and stay closed. Founding grants stay open for root's review. Only root may sign fresh approval of the same exact terms (owner, 2026-12-14).
+- Security: a root transfer replaces admissions, keys and recovery codes together (owner, 2026-12-14).
+- Security: root signs the admitted host's challenged runtime observation for a guest without its own key (owner, 2026-12-14).
+- Security: active clients of the initiating Interface and root can read protected sign-in codes, including past codes, after a fresh check (owner, 2026-12-14).
+- Security: hardware confirmation covers reconciliation that authorizes deletion of Resource data (owner, 2026-12-14).
+- Changed: certificate renewal checks the current Machine admission, key, platform and epoch (owner, 2026-12-14).
+- Changed: private read and write challenges bind the exchange and secret reference. Root previews the exact private value before signing. Secret writes keep the value off comparison screens (D-38).
+- Security: local access checks both the OS user and the client program. Only that program can use the client key (item 269, coordinator reading).
+- Security: root's last admitted client cannot remove itself (item 269, coordinator reading).
+- Changed: retirement removes an Agent's temporary home without a hardware-held key. Idle Agent retirement alone needs no signature. Track persistent data in a Resource. Erasing Resource data remains destructive (owner, 2026-12-14).
+- Fixed: the management stop is distinct from the provider operation barred from Conduits (D-14, reading).

@@ -8,7 +8,7 @@
     {
       "id": "IFC-057",
       "kind": "unbuilt",
-      "reason": "Rewritten by V-08a for the launch message: the identity directory held in memory, `CONDUIT_URL` for a native Instance only, a token addressed to the controller's credential ID, and `tls.crt` and `tls.key` with the gate alone, none of which the build or the kit delivers yet; V-03a retired its case s1-whole."
+      "reason": "Rewritten by V-08a for the launch message: the identity directory held in memory, `CONDUIT_URL` for a native Instance only, a token addressed to the controller's credential ID, and `tls.crt` and `tls.key` with the gate alone, none of which the build or the kit delivers yet; V-03a retired its case s1-whole. Refuse launch before issuance for each ineligible native loopback condition. Check the exact native URL and no non-native address with V-16g and V-16a."
     },
     {
       "id": "MCH-019",

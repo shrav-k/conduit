@@ -8,12 +8,12 @@
     {
       "id": "MCH-022",
       "kind": "unbuilt",
-      "reason": "V-13d builds the pending admission, its root-only audience and the confirmed answer. A supplied Machine report alone raises no action."
+      "reason": "A supplied Machine report alone raises no action. When guest G awaits admission and its provider reports G and its runtime identity through host H for confirmation, V-13d must raise exactly one pending admission at root alone with subject [G], never [G, H], even after repeated reports. Check root's confirmed, signed admission or refusal, client and signer attribution, restricted guest evidence, CNF-001 precedence, changed facts and competing decisions. Expire the action with no connected root client, actor, signature or dispatch."
     },
     {
       "id": "MCH-026",
       "kind": "unbuilt",
-      "reason": "V-13d owes the confirmed guest, the pin and the permanent block on a changed runtime identity."
+      "reason": "V-13d owes confirmed guest admission. For a keyless guest, have the admitted host's machine role read the runtime identity over its local channel and answer a one-use challenge bound to host, guest and runtime. Verify root's signature on those facts, the channel record and the provider's pin of the runtime identity at admission. Reject replay and substitution. A changed runtime identity permanently blocks the Machine even on attempted re-admission."
     },
     {
       "id": "MCH-028",

@@ -1,0 +1,14 @@
+{
+  "promises": [
+    {
+      "id": "FST-005",
+      "kind": "ahead-of-build",
+      "reason": "first-start-controller-machine inspects the existing templates. Check the sixth ready object from the exported store template and preserve the four grant templates."
+    },
+    {
+      "id": "FST-006",
+      "kind": "ahead-of-build",
+      "reason": "first-start-protected-templates rejects an authored root and accepts computer. Reject an authored store template instance under a fresh name, even through an alias."
+    }
+  ]
+}

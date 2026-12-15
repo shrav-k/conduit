@@ -367,7 +367,7 @@
   layer: convention
   level: must
   when: >-
-    The controller has been started for the first time.
+    Initial setup on the controller Machine completes (CNF-002).
   then: >-
     The root Interface's Conduit to `access` has no bound.
   observable: >-
@@ -515,9 +515,8 @@
   layer: convention
   level: must
   when: >-
-    An actor asks for an operation that is reserved to the root Interface, such as
-    declaring a Machine lost, or asks to open or to register a Conduit that lists such an
-    operation and whose consumer is not the root Interface.
+    An actor requests a reserved operation or asks to register or open a Conduit listing it for
+    a consumer other than root.
   then: >-
     A request for a reserved operation is dispatched only if the actor is the root
     Interface acting on its own behalf: an onward request, which serves another
@@ -530,9 +529,10 @@
     Each holds whoever asks: the root Interface itself reports refused where it asks to
     open or to register, for another consumer, a Conduit that lists a reserved operation. An operation is
     reserved where its contract is marked `reservedToRoot: true`, in the core package or
-    in any other (CTR-009). The core's seven are declare-lost.v1, purge.v1,
-    enroll-machine.v1, admit-machine.v1, refuse-machine.v1, admit-client.v1 and
-    remove-client.v1 (MCH-013, MCH-017, ENR-008, CLT-001, CLT-003).
+    in any other (CTR-009). Core reserves `declare-lost.v1`, `purge.v1`,
+    `enroll-machine.v1`, `admit-machine.v1`, `refuse-machine.v1`, `rekey-machine.v1`,
+    `admit-client.v1`, `enroll-confirmer.v1`, `renew-codes.v1`, `transfer-root.v1`
+    and the management stop of INST-018. Client exit follows CLT-003 and CNF-005.
     Whether an operation is reserved is read from the contract the target resolves for it
     when each registration, open or request is decided (ACC-036), so an operation of
     another package that shares a core export name is reserved only if its own contract is
@@ -550,10 +550,8 @@
   layer: convention
   level: must
   when: >-
-    An actor asks to register, replace, inspect, set up or retire a template or object;
-    unregister a template or retired object; install a package; perform an operation of the core
-    package reserved to root; reconcile an invocation; open or close a Conduit; lift a
-    tombstone; ask for access or withdraw an ask; list templates or objects; or use a control.
+    An actor requests one of the operations below, including client, key or stewardship
+    changes and core operations reserved to root.
   then: >-
     The request is authorized by an open Conduit from the actor listing the operation to the
     target named by the first fitting row. Each row gives the request, the template's or
@@ -574,8 +572,9 @@
     (6A) Inspecting an Agent: its owning Fleet, or `management` where that Fleet is retired.
     (7) Inspecting a Machine object: that Machine or `management`. Inspecting any other
     object or any template: `management`.
-    (9) Installing a package, or an operation of the core package reserved to root under
-    ACC-032: `management`.
+    (9) Installing a package, an operation of the core package reserved to root under
+    ACC-032, managing clients, stewards, confirmer keys or codes (CLT-009), or re-keying
+    a Machine (CLT-011): `management`.
     (10) Opening or closing a Conduit, or lifting a tombstone, or asking for access or
     withdrawing an ask: `access` (ACC-006, ACC-012, ACC-053, ACC-058).
     (11) A control: the object itself.
@@ -617,8 +616,8 @@
     No request is authorized against a retired Pool or Fleet.
   observable: >-
     An actor with the listed Conduits is permitted, subject to the further conditions of
-    ACC-024, ACC-054, ACC-055, ACC-057 and CON-036; any other actor reports refused, with
-    ACC-056's diagnostic.
+    ACC-024, ACC-054, ACC-055, ACC-057, CON-036, CLT-009 and CNF-001. A missing route
+    reports refused with ACC-056's diagnostic.
 
 - id: ACC-034
   layer: convention
@@ -676,14 +675,14 @@
   level: must
   when: >-
     A request is to be decided, and the state of the Conduits that the decision needs cannot be
-    established, or whether the object that an otherwise valid credential of the request names
-    still exists cannot be, under IFC-032.
+    established, or an otherwise valid proof's object, active client admission or signing
+    authority cannot be checked for lack of current state.
   then: >-
     The request is not dispatched, and reports unavailable. Nothing else about the request is
     examined or reported.
   observable: >-
     The target's implementation receives no call, and no earlier decision is used in place
-    of the one that cannot be made, even for a request between two objects on one node.
+    of the one that cannot be made, even between objects on one Machine.
     OPS-023 puts this case where refused stands in its order: the request reports
     unavailable whatever else is wrong with it, and its result carries one diagnostic naming
     ACC-037 and no template or object, since the actor has not been found to be permitted. Only a
@@ -863,8 +862,12 @@
     properties.refusal has the form refusal.v1. Over `git`, the refusing promise and its cause
     go in git's report of the operation and in the record instead. For a lease expiry under
     ACC-036 the cause also names the expired lease. Where more than one rule would refuse
-    the request, the refusing promise is the first that refuses in this order:
-    (1) who is asking: IFC-032 and IFC-022, where the request establishes no object, then the
+    the request, use the first applicable refusal below. Scoped first contact checks the
+    invitation and verification in group 6 without prior admission or an operation grant.
+    Certificate renewal checks the Machine under CLT-011 without a client grant. Neither
+    exchange is an ordinary consumer request. Console ceremonies use CNF-001's exceptions.
+    (1) who is asking: CLT-004 for otherwise valid proof of the client's own frozen admission
+    (IFC-062), IFC-032 and IFC-022 where no object is otherwise established, then the
     sender and the invocations it serves, under IFC-021, IFC-028, IFC-016, ACC-019, ACC-034,
     ACC-039 and IMP-008; (2) ACC-001, then SEC-010 where the controller's read of a secret finds
     more than one open Conduit from the object to the secret Resource that lists
@@ -874,25 +877,35 @@
     ACC-030, ACC-053 and ACC-055; (6) the rules that read the template or object the request
     names: ACC-054, SEC-008, ACC-024 and LIF-034, and ACC-032, ACC-058, LGN-002, PND-009 and
     LGN-004 on a Conduit to be opened, and ACC-032 on one to be registered, that lists an
-    operation they restrict; (7) last, the restrictions: ACC-008, PROTO-013, PROTO-006, then
-    PROTO-008 for a question held past its bound. A promise that this order does not name
-    restates a refusal and is never the refusing promise. Tier 1 is given to every caller, an
+    operation they restrict, then CLT-009 on the management subject, MCH-015 on spent,
+    lapsed or wrong-Machine tokens before CLT-010 on invitations, CLT-011 on verification
+    steps or certificate renewal, PND-017 on evidence and SEC-026 on secret writes.
+    (7) The restrictions are ACC-008, PROTO-013, PROTO-006, then PROTO-008 for a question
+    held past its bound. (8) Last, CNF-001 on confirmation. For console recovery direct the
+    requester to use a fresh unused code and the replacement hardware key at the console.
+    For Machine re-key direct root to initiate and sign. For a publicly declared hardware
+    act require a qualifying hardware-held key. Use the table's general cause otherwise.
+    Give only the repair for the public act, revealing no hidden subject or signer.
+    An unlisted promise restates a refusal and is never the refusing promise.
+    Tier 1 is given to every caller, an
     Agent's model among them: the qualified operation, the tool and local Conduit name and
     template or object references as the request named them, and a cause: a non-empty sentence,
     in the controller's own words, that conveys the refusing rule's row below. Nothing in tier 1
     depends on a fact outside both what the caller may inspect and what the bound of its Conduit
     to `access` covers, where the request is made through one; one with no bound covers every
     target (ACC-029), but an asking Conduit's missing bound covers none (ACC-058).
-    There are two exceptions. ACC-058's row for a login's guard control also depends on whether
-    a Type of an installed package or of a submitted project names the asked operation as its
-    `guard.control` (LGN-002). A refusal after a lease expiry under ACC-036 names that expired
-    lease. Within them, tier 1 may depend on the named Conduit and on the
-    chain of invocations the caller serves. A target inferred from an owner is described by its
-    ACC-033 row in tier 1, never by a newly resolved name, and a cause never discloses an
-    inferred owner, retirement state or chain beyond what the caller may learn. Where an unknown
-    tool spelling cannot identify an operation or local Conduit name, named.tool and operation
-    echo that spelling, the explanation states that no presented tool has it, and no past tool
-    list or hidden object is disclosed to reconstruct the name. Tier 2 is always given to root.
+    As an exception, a frozen client gets only tier 1 and may learn only its own freeze and
+    repair (IFC-062), even at root. Two other exceptions apply. ACC-058's row for a login's
+    guard control also depends on whether a Type of an installed package or of a submitted
+    project names the asked operation as its `guard.control` (LGN-002). A refusal after a
+    lease expiry under ACC-036 names that expired lease. Within them, tier 1 may depend on
+    the named Conduit and on the chain of invocations the caller serves. A target inferred
+    from an owner is described by its ACC-033 row in tier 1, never by a newly resolved name.
+    A cause never discloses an inferred owner, retirement state or chain beyond what the
+    caller may learn. Where an unknown tool spelling cannot identify an operation or local
+    Conduit name, named.tool and operation echo that spelling, the explanation states that no
+    presented tool has it, and no past tool list or hidden object is disclosed to reconstruct
+    the name. An established root gets tier 2.
     Another caller gets it only where it may inspect the authorizing target under ACC-033 and
     every template or object the request names, through open Conduits with no filter. For an
     operation that ACC-033 does not route, the authorizing target is the request's target. Tier
@@ -929,6 +942,14 @@
     | CON-036 | Placing on a Machine needs an open Conduit to it listing the operation. |
     | LGN-012 | Only root may confirm a shared client ID in install.v1's confirmClientIds. |
     | LGN-002 | No Conduit whose consumer is an Agent may be opened listing a login's guard control; an Interface's client tunes the levers. |
+    | CLT-004 | This client is frozen. Keep its key and seek a signed thaw (IFC-062). |
+    | CLT-009 | Use an Interface authorized to manage this subject. |
+    | MCH-015 | Obtain a fresh scoped join token for the intended Machine. |
+    | CLT-010 | Obtain a fresh invitation for this purpose and verify the exact subject. |
+    | CLT-011 | Use a qualifying step or, for renewal, current admission or replacement. |
+    | PND-017 | Use a client authorized to read this evidence. |
+    | SEC-026 | Use the private secret write route as root. |
+    | CNF-001 | Obtain a current signature for these terms from the required Interface. |
     | IFC-016 | Task access needs the originating object and its currently open Conduit. |
     | IFC-021 | A Resource makes requests only for an invocation it serves. |
     | IFC-022 | No object was established by the presented proof. |
@@ -1015,14 +1036,14 @@
     to it registers any program or opens Conduits, which root gives only in its own documents.
     Nothing was raised. If your task needs it, say so in your reply.", with TARGET as named; its
     first text block is likewise "refused: " and the message. Names in the table are the core
-    package's qualified references, .v1 unless versioned explicitly; the first row's last item
-    names none.
+    package's qualified references, .v1 unless versioned explicitly. The first row covers
+    every reserved operation (ACC-032).
     The last row names no hook but any login's guard control, matched as the `then`
     says.
 
     | Operations | WHY | TODO |
     | --- | --- | --- |
-    | declare-lost, purge, enroll-machine, admit-machine, refuse-machine, admit-client, remove-client, and any other operation reserved to root (CTR-009) | it is reserved to root acting on its own behalf. No Conduit whose consumer is an Agent may list it (ACC-032). | Only root does this. If your task needs it, say so in your reply. |
+    | reserved | it is reserved to root acting on its own behalf. No Conduit whose consumer is an Agent may list it (ACC-032). | Only root does this. If your task needs it, say so in your reply. |
     | answer | only an Interface acting on its own behalf answers a pending action. No Conduit whose consumer is an Agent may list it (PND-009). | An Interface answers pending actions. If your task needs one answered, say so in your reply. |
     | sign-in | only an Interface acting on its own behalf signs in an object. No Conduit whose consumer is an Agent may list it (LGN-004). | If a login has lapsed, say so in your reply; root signs in. |
     | run, run.v2, stop, inspect-run | the controller alone calls it, by a provider call (IFC-055). No Conduit whose consumer is an Agent may list it (CON-034). | It happens within set-up.v1 or retire.v1 of the object whose run it is. If your task needs that, ask for set-up.v1 or retire.v1 with the object's owning Pool or Fleet as the target. |

@@ -14,7 +14,8 @@
     "ACC-033",
     "OPS-036",
     "LIF-031",
-    "ACC-057"
+    "ACC-057",
+    "CLT-001"
   ],
   "title": "Placement checks permission, fixed references, retirement blockers and readiness",
   "profile": "first-build",
@@ -287,6 +288,9 @@
           "structuredContent": {
             "declared": {
               "kind": "Interface"
+            },
+            "status": {
+              "clients": []
             }
           }
         },

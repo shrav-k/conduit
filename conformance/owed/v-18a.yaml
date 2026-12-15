@@ -1,29 +1,239 @@
 {
   "promises": [
     {
+      "id": "ACC-033",
+      "kind": "ahead-of-build",
+      "reason": "first-start-controller-machine and machines-placed-objects exercise placement and inspection. Check management routes for clients, keys and Machine re-key, then V-17d rechecks login Pool routing."
+    },
+    {
       "id": "CLT-001",
-      "kind": "uncased",
-      "reason": "Its cases were retired by V-03a: access-client-admitted, access-client-removed."
+      "kind": "ahead-of-build",
+      "reason": "Its cases were retired by V-03a: access-client-admitted, access-client-removed. The empty client list in machines-placed-objects step 3 cannot show signed admission, guarded issuance, conflict, stale ID rejection or first root attachment. Exercise these through the admitted client API."
     },
     {
       "id": "CLT-002",
-      "kind": "uncased",
-      "reason": "Its cases were retired by V-03a: access-client-admitted."
+      "kind": "unbuilt",
+      "reason": "Its cases were retired by V-03a: access-client-admitted. Reject client credentials even in a readable secret at launch and use. Check withheld results and logs with V-17a, V-17c and V-26. No client credential input exists. Check failed with no value and the external Interface repair, then SEC-012 unavailability. Recognize both issued encoding and a private key matching an admitted public key. Contrast unrelated values."
     },
     {
       "id": "CLT-003",
-      "kind": "uncased",
-      "reason": "Its cases were retired by V-03a: access-client-removed."
+      "kind": "unbuilt",
+      "reason": "Its cases were retired by V-03a: access-client-removed. Replace file removal with immediate admission invalidation. Test new IDs, combined exit and interrupted dispatch, then pass multi-client removal to V-18i. With both grants, self-removal and revocation must commit together or neither takes effect. Return only the terminal client receipt. Check no subsequent protected delivery and require fresh authority on retry. Race the last two admitted root clients removing themselves. At most one succeeds. The last gets CLT-003 conflict with no removal or combined revocation. Count frozen admissions and allow self-freeze instead."
+    },
+    {
+      "id": "CLT-004",
+      "kind": "unbuilt",
+      "reason": "Freeze during an open request and reject stale proof after thaw. Serialize the last two clients. V-18i exercises sibling and steward changes and V-18f the open stream. Test no management grant versus authorized self-freeze and the single final receipt. V-18i contrasts the named charge with a resolved ID, one client, later admission and individual signed thaw. With valid proof from a frozen admission expect 401 naming CLT-004 and signed thaw by another active client of that Interface or root. Keep the key. Contrast invalid proof and unreadable state."
+    },
+    {
+      "id": "CLT-005",
+      "kind": "unbuilt",
+      "reason": "The build shows names and IDs only. Compare last use, kind, state, frozen and removed entries for root and a denied reader. V-18i checks delegated inspection."
+    },
+    {
+      "id": "CLT-006",
+      "kind": "unbuilt",
+      "reason": "Exercise an admitted program and participant, including no grants and equal grants on distinct Interfaces. V-18e checks switching and V-18b checks the visible actor."
+    },
+    {
+      "id": "CLT-009",
+      "kind": "unbuilt",
+      "reason": "Test management through the exact listed operation and refusal for a different Interface. Recheck steward authority in V-18i and target exclusion with V-18p. Test self-freeze, self-removal and routine own-key revocation with and without each listed operation. V-08p covers the creation grant scoped to the Interface itself."
+    },
+    {
+      "id": "CLT-010",
+      "kind": "unbuilt",
+      "reason": "Race the invitation itself for setup and recovery. Refuse second, expired, wrong-purpose, wrong-installation and substituted redemptions. Require the separate console code. V-13d checks guest evidence and Network checks Machine joins."
+    },
+    {
+      "id": "CLT-012",
+      "kind": "unbuilt",
+      "reason": "Keep a spent signed enrollment response for independent root verification only. Check replay and redaction through inspection and export, then V-13d and Network for Machines. Prove protected console evidence without an approving client and the authenticated host response for a keyless guest."
+    },
+    {
+      "id": "CNF-001",
+      "kind": "unbuilt",
+      "reason": "For an otherwise permitted act, refuse missing proof or an ordinary answer to a challenge under CNF-001. For a hidden direct spelling keep the earlier denial. Check no dispatch or charge. Compare the safe console, hardware and Machine re-key repairs with earlier authorization failures at both disclosure tiers."
+    },
+    {
+      "id": "CNF-002",
+      "kind": "unbuilt",
+      "reason": "Interrupt first initialization before and after commit and delivery. Verify the first key, client, warning and codes once, then V-18p checks the exact founding set. Reject a missing founding member or guest operation, a changed epoch and a second bootstrap. Record the console signer without a prior client."
+    },
+    {
+      "id": "CNF-003",
+      "kind": "unbuilt",
+      "reason": "Exercise comparison and signed enrollment for another Interface, same key twice and grant without key. The build has no enrolled-key registry."
+    },
+    {
+      "id": "CNF-004",
+      "kind": "unbuilt",
+      "reason": "Verify enrollment classes in inspection, records and lists. Compare software and hardware on ordinary acts, root changes and deletion. V-18k checks device custody and V-18h security keys."
+    },
+    {
+      "id": "CNF-005",
+      "kind": "unbuilt",
+      "reason": "Race the last two root keys and compare unsigned self-exit with another key or compromise. Standalone revocation returns the key ID and revocation time. Combined exit retains both in the revocation record and returns only the CLT-003 client receipt. Reject either extra field beside or inside client. V-18i checks rotation across clients."
+    },
+    {
+      "id": "CNF-007",
+      "kind": "unbuilt",
+      "reason": "Renew a set once and interrupt output. Verify old-code invalidation, no echo or retry disclosure and notices. No code ceremony exists."
+    },
+    {
+      "id": "CNF-008",
+      "kind": "unbuilt",
+      "reason": "With all clients frozen, complete the restricted console transaction without a client, then with a separately signed compared client. Reject unrelated proof use. Race code spends, interrupt commit and check mandatory replacement, stale proofs and redacted notices. At the same commit require frozen old root clients, old root keys revoked for loss and a usable new root key. Reject an old signature even after signed client thaw."
+    },
+    {
+      "id": "CNF-010",
+      "kind": "unbuilt",
+      "reason": "Test hardware-only purge while present, secret replacement and declared deletion versus empty removal. Recheck the operation set after V-15. Retire an idle Agent unsigned. Verify that deleting only its temporary home, even on a volume, has no destructive declaration and needs no hardware-held key. Contrast ending running work and destructive erasure of Resource data. V-16a and V-18i check deferred Resource home deletion. Reconcile a retirement deleting a Resource home only with a fresh hardware signature binding original invocation, object and deletion. Contrast setup, open, empty removal and previously authorized automatic cleanup."
+    },
+    {
+      "id": "CNF-011",
+      "kind": "unbuilt",
+      "reason": "Compare fixed, indefinite and privileged grants and install lists. V-18p checks exact bundles and expiry ceilings, then V-37a checks asks. V-08f must carry role and Hook checks to their build. Refuse a standalone unsigned install or limit increase without dispatch. Substitute version, digest or shared ID list. Compare pure narrowing with a separately signed effect."
+    },
+    {
+      "id": "CNF-012",
+      "kind": "unbuilt",
+      "reason": "Test the signature table against direct and nested effects, stop versus detach and idle retirement. V-13d, V-17d, V-18i and V-18p check their signed paths."
+    },
+    {
+      "id": "CNF-013",
+      "kind": "unbuilt",
+      "reason": "Change each resolved field, expiry or prompt in a real controller challenge. No portable input creates one. V-18p rechecks substitution in an exact proposal."
+    },
+    {
+      "id": "CNF-014",
+      "kind": "unbuilt",
+      "reason": "Show the exact private value to root, substitute a different value and cancel before saving. Never display a secret. Lose the secret binding and require a fresh challenge with no digest or repeat disclosure. V-26 checks store handoff."
+    },
+    {
+      "id": "CNF-016",
+      "kind": "unbuilt",
+      "reason": "Race answer and spend at exact expiry, revoke between them, interrupt dispatch and retry after restart. Check original invocation and one effect. On takeover require a fresh challenge bound to the continuing client and reject the old one."
+    },
+    {
+      "id": "CNF-017",
+      "kind": "unbuilt",
+      "reason": "Verify requester versus actual client, signer, class, channel, linked decisions and redactions on success, refusal and late records. V-18f rechecks feed disclosure. Test console initiation and recovery without fabricating an approving client."
+    },
+    {
+      "id": "CTR-002",
+      "kind": "unbuilt",
+      "reason": "Keep the strict loader and spec/schemas/examples checks awaiting portable cases (V-39). The Operation schema has only a destructive hint. Test the manifest's marked exports, independent install display and hardware enforcement, then recheck ordinary loader cases with V-39."
+    },
+    {
+      "id": "CTR-009",
+      "kind": "unbuilt",
+      "reason": "Its cases were retired by V-03a: access-reserved-package-operation. Exercise the updated core reservations with an unrelated package exporting the same operation name. No generic client removal reservation."
+    },
+    {
+      "id": "FST-001",
+      "kind": "ahead-of-build",
+      "reason": "first-start-controller-machine still lists five non-Conduits. V-13s adds the store and V-13rc the creation commit. Check one signed founding set, no missing object, grant, guest operation or initial client and no second bootstrap. V-18p rechecks publication."
+    },
+    {
+      "id": "FST-003",
+      "kind": "ahead-of-build",
+      "reason": "first-start-controller-machine checks the object set. Verify no extra object or implementation call at explicit signed initialization and no bootstrap at daemon start."
+    },
+    {
+      "id": "FST-007",
+      "kind": "ahead-of-build",
+      "reason": "machines-epoch-at-first-start checks the initial epoch. Generate the trust domain during explicit initialization. Verify interruption, resume and daemon restart never create another domain or reset the epoch."
+    },
+    {
+      "id": "IFC-021",
+      "kind": "unbuilt",
+      "reason": "Its cases were retired by V-03a: access-s1-plain-filter, list-onward-caller. Compare an authenticated independent client with a Resource omitting its serving invocation. No permitted input supplies the client proof."
+    },
+    {
+      "id": "IFC-022",
+      "kind": "unbuilt",
+      "reason": "Its cases were retired by V-03a: access-identity, fleet-consumer, records-expected-id. Check live installation, client and object IDs per request despite name reuse and a reused connection. V-16g and Network test cross-audience proof."
+    },
+    {
+      "id": "IFC-032",
+      "kind": "unbuilt",
+      "reason": "Its cases were retired by V-03a: access-identity. Exercise no caller, stale ID and unreadable state through HTTP and MCP. Check 401 versus unavailable and records without invented callers."
+    },
+    {
+      "id": "IFC-061",
+      "kind": "unbuilt",
+      "reason": "Exercise owner identity, unsafe socket, absent flag, old local shortcuts and all reads before authorization. V-18e and V-18b recheck selection and local errors. Refuse a different program under the same user and a different user before HTTP. Check the code-signing identity where available and no local route without program verification."
+    },
+    {
+      "id": "IFC-062",
+      "kind": "unbuilt",
+      "reason": "Replace local file credentials. Verify per-request possession against installation, client, Interface and operation on a live session, including a switched response with V-18e. On self-freeze and self-removal allow only the atomic receipt and block subsequent protected delivery, including on a reused connection. Test that a same-user program cannot use the admitted client's key. Require no local route without non-exportable storage and program-specific access control."
+    },
+    {
+      "id": "IFC-064",
+      "kind": "unbuilt",
+      "reason": "Compare every controller export and dynamic operation over HTTP with the MCP decision and record. No HTTP client decoder exists. V-18e checks the caller. Dispatch an Agent turn over HTTP with the local Conduit-Route and compare checks, decision and record. Move root-over-MCP citations including explain-refusal-tiers to IFC-064 parity, keeping Agent and onward Resource checks under IFC-012."
+    },
+    {
+      "id": "IFC-065",
+      "kind": "unbuilt",
+      "reason": "Reject repeated, malformed, colliding and response-only headers before dispatch. Check idempotency and invocation on a repeat with V-18e."
+    },
+    {
+      "id": "IFC-066",
+      "kind": "unbuilt",
+      "reason": "Prove copied envelopes fail on the same and a new connection, including changed headers and body. V-18e supplies the matching client proof."
+    },
+    {
+      "id": "IFC-067",
+      "kind": "unbuilt",
+      "reason": "Test every HTTP status with the actual reason or outcome, deciding rule, tier and correlation. Include pre-dispatch failure and lost completion. Compare forbidden and inapplicable implementation filters with MCP. Expect 403 or 503 with restriction and no outcome. Repeat after losing a recorded success without redispatch."
+    },
+    {
+      "id": "IFC-068",
+      "kind": "unbuilt",
+      "reason": "Exercise client-only routes and refusals through ordinary tools and guessed IDs. V-17d checks sign-in evidence and V-18f checks stream cuts."
+    },
+    {
+      "id": "IFC-069",
+      "kind": "unbuilt",
+      "reason": "Check canonical encodings with known digests and substitution across purposes. V-18k checks device signatures and V-18e checks the envelope."
+    },
+    {
+      "id": "IFC-070",
+      "kind": "unbuilt",
+      "reason": "Exercise the three exchanges with missing, additional and swapped fields, denied replies and replay. V-18h checks cross-device choices. Challenge secret-read and secret-write by exchange and secretRef without operation or inputs. Reject a swapped exchange, secret or value, missing final header or reused proof. Check both headers on the unchanged private call."
+    },
+    {
+      "id": "IFC-071",
+      "kind": "unbuilt",
+      "reason": "Test possession versus approval, modified subjects and expiry. V-18k checks canonical device signing and V-18h exercises security keys."
+    },
+    {
+      "id": "PND-017",
+      "kind": "unbuilt",
+      "reason": "Its cases were retired by V-03a: requests-sign-in-device-code. Require exactly one evidence-read record with no contents on delivery or refusal. Check no existence hint and root-only Machine and enrollment evidence with V-13d. V-17d compares sibling, equal-scope outsider and frozen former reader on current and historical device codes and mixed evidence."
+    },
+    {
+      "id": "REC-001",
+      "kind": "unbuilt",
+      "reason": "Its cases were retired by V-03a: defaults-ids-last, first-start, first-start-lifecycle-pool-target, first-start-lifecycle-protected, first-start-protected, first-start-protected-authorized, records-authority, records-input-reference, records-inspection, records-purge, records-purge-succeeded, requests-stop-takes-no-new-request, s1-whole, secret-reads-pool-run, secret-reads-two-conduits. Exercise authenticated export and every trust transition, including refusal, without copying exported content or proof into records."
+    },
+    {
+      "id": "REC-002",
+      "kind": "unbuilt",
+      "reason": "Its cases were retired by V-03a: access-client-admitted, access-client-removed, e4-lift-root, first-start, first-start-lifecycle-pool-target, first-start-lifecycle-protected, first-start-protected, first-start-protected-authorized, records-authority, records-input-reference, records-inspection, records-keyed-conflict, records-keyed-invalid, records-keyed-refused, records-purge, records-purge-succeeded, records-refused-operation, records-replay-register, records-replay-replace, requests-limits-kept, requests-limits-paid-usage, requests-records-disabled, requests-records-inputs, requests-records-inputs-invalid, requests-records-key, requests-turn-names-fleet-and-login, requests-usage-kept, s1-whole, secret-reads-pool-run, setup-close-in-flight, setup-review-provider-records, setup-run-v2. Check actual admitted client, unestablished versus unavailable caller, linked decisions and redaction even when a Type retains inputs. V-18i checks later lifecycle records."
     },
     {
       "id": "SEC-007",
       "kind": "ahead-of-build",
-      "reason": "SEC-007 now lets a person have a value read only through root's client route; e05-secret-omitted checks only that no tool is presented for `get-secret.v1`; V-18a builds the client route and rechecks it."
+      "reason": "e05-secret-omitted checks only the absent tool. Require fresh proof each read through the separate root route, with no replay or disclosure."
     },
     {
       "id": "SEC-026",
       "kind": "unbuilt",
-      "reason": "The build has no client route outside MCP for `conduit secret set`, no `set-secret.v1` and no confirmer key, and no permitted case input drives a person-only write; V-18a builds the route and gives it a case."
+      "reason": "No signed private write or set-secret.v1 exists. Test direct and indirect MCP denial, exact overwrite, protected delivery, old Instances and redaction with V-26."
     }
   ]
 }

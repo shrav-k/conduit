@@ -1,0 +1,321 @@
+# Confirmer keys, recovery and the exact acts they authorize.
+# Standing: draft specification. See spec/README.md for coverage.
+
+- id: CNF-001
+  layer: convention
+  level: must
+  when: >-
+    An act requires confirmation, including a part, answer, alias, setup, replacement, retry or
+    newly opened grant.
+  then: >-
+    Ordinary approval requires an active client, current grants and a current key enrolled for
+    the acting Interface. Check reservations and restrictions first. Only CNF-002 and CNF-008
+    substitute their console transaction for prior enrollment, grants, client and process token.
+    Verify exact terms, required signer and class at decision and commit. Refuse missing, wrong,
+    denied, expired, changed or spent proof without dispatch or charge. Seeking a challenge
+    needs authority for the act but no approval yet. Refuse a challenge submitted as an ordinary
+    answer.
+  observable: >-
+    For ordinary confirmation obtain a current signature for these exact terms from the required
+    Interface. ACC-056 gives act-specific repairs without exposing hidden actions or keys. A
+    signature proves approval by the key holder. It identifies no human and supplies no
+    permission.
+
+- id: CNF-002
+  layer: convention
+  level: must
+  when: >-
+    Explicit initialization begins on a new store at the controller Machine.
+  then: >-
+    At the console verify and compare the first root client and hardware-held root key. In one
+    ceremony have that key sign the installation, epoch, enrollment, first admission, initial
+    code issuance and exact founding set of FST-001 and FST-002 including every grant and
+    operation. Recheck and commit together once before serving. Before commit an interruption
+    permits only resuming that initialization, with no service. Print codes privately once for
+    offline keeping. Warn while root has just one valid key. All later creation requires an
+    ordinary proposal.
+  observable: >-
+    A missing member or changed grant invalidates the signature. A daemon start, retry, missing
+    file or restored store never bootstraps, admits another client or reprints codes.
+
+- id: CNF-003
+  layer: convention
+  level: must
+  when: >-
+    Root requests `enroll-confirmer.v1` with Interface, name, kind, proposed public key and
+    completed verification (CLT-010).
+  then: >-
+    Require root's signature directly at this installation for each enrollment, including a
+    replacement or the first key for a read-only contributor gaining a signed operation. Bind a
+    fresh key ID to exactly one live Interface and record its kind, class and any owning device
+    admission. A name still enrolled there or a key already bound reports conflict. Reject an
+    invalid subject or unsupported kind as invalid. Notify immediately. An invitation or
+    creation approval cannot enroll a key.
+  observable: >-
+    Return ID, Interface, name, kind and class. Enrollment grants no operation. A grant without
+    a key cannot confirm. Root cannot sign as a delegate.
+
+- id: CNF-004
+  layer: convention
+  level: must
+  when: >-
+    A key is enrolled, inspected, listed by `list-confirmers.v1` for its Interface or used to
+    sign.
+  then: >-
+    Show ID, kind, status and enrollment class in authorized inspection, lists and records.
+    Support device and security keys, program keys, mobile devices with a client and passkeys
+    with a domain. Classify attested hardware as `hardware-verified`, hardware custody declared
+    at enrollment without verified attestation as `hardware-claimed`, otherwise `software`.
+    Allow software for people and programs alike. Both hardware classes qualify after the kind's
+    checks. Require a hardware-held signer only for enrolling or revoking a root key, handing
+    root over, completing recovery and declared destruction (CNF-010). Bind class to enrollment.
+    Never upgrade it from a request.
+  observable: >-
+    A hardware claim remains visibly unverified. A software signature for a hardware act fails
+    CNF-001. Keeping a client's authentication key in hardware cannot satisfy this check.
+
+- id: CNF-005
+  layer: convention
+  level: must
+  when: >-
+    An Interface requests `revoke-confirmer.v1` with subject Interface, key ID and reason, or
+    combines revocation with exit.
+  then: >-
+    Allow unsigned routine revocation only of the requesting client's own non-root device key.
+    Root key changes always require CNF-004. Revocation for loss or compromise, or of another
+    key, requires another valid enrolled key of that Interface or root's signature. Never use
+    the key being revoked for a signed revocation. Serialize with enrollment and reject removal
+    of root's last valid key as conflict. Report an unknown key as invalid. Invalidate future
+    use and unfinished approvals immediately. Retain public verification history. Make changes
+    only directly at this installation and issue notices.
+  observable: >-
+    Standalone revocation returns the key ID and revocation time. For combined exit retain both
+    in the revocation record and return only CLT-003's terminal `client` receipt (IFC-062). Of
+    two competing revocations of the last two root keys at most one succeeds. Freezing a client
+    alone revokes no key.
+
+- id: CNF-006
+  layer: convention
+  level: must
+  when: >-
+    A signing key rotates, retires safely or is reported compromised.
+  then: >-
+    Keep standing approvals after routine rotation or safe retirement and notify the steward
+    (root for root keys) for review. On compromise record `suspectedSince`, defaulting to
+    enrollment. Pause every approval signed by that key since then, including key enrollments
+    and client admissions, pending root's review. Immediately close grants created under those
+    approvals in that window. List earlier grants for review. Keep founding grants open even for
+    compromise back to first start and list them for root's review during key replacement. Only
+    root may resume a paused approval by signing a fresh approval of the same exact terms.
+    Closed grants stay closed.
+  observable: >-
+    A key with a paused enrollment cannot authorize an act (CNF-001). A paused client admission
+    cannot authenticate a request (IFC-062). No paused approval resumes automatically. For
+    review by root or the affected Interface's steward, list every enrollment, admission,
+    steward change, transfer and code renewal signed by the compromised key since
+    `suspectedSince`. Link each grant and its creation time to the key, approval revision and
+    signing time. Report disconnected enforcement delay (MCH-034). Closing a grant alone never
+    orders running work to end.
+
+- id: CNF-007
+  layer: convention
+  level: must
+  when: >-
+    Root requests `renew-codes.v1`, or initialization or recovery issues codes.
+  then: >-
+    Require root to sign the installation and replacement here. Atomically replace all earlier
+    codes with fresh single-use codes. Keep only verification material. Deliver the new set
+    privately once. Never echo a code or accept one as an argument, invitation, client
+    credential or signature. Record generation and delivery status without values.
+  observable: >-
+    A lost result requires fresh signed renewal. A spent or superseded code cannot recover
+    again. Each change takes effect immediately with notice at this installation.
+
+- id: CNF-008
+  layer: convention
+  level: must
+  when: >-
+    All root devices are lost or frozen.
+  then: >-
+    At the controller console spend one unused code atomically on one restricted transaction.
+    Give a proved and compared new hardware-held root key provisional authority only to sign
+    completion with mandatory fresh codes and, by separate signature, one optional compared
+    client admission. The code authorizes nothing else. Recheck transaction, key, terms and
+    signatures at commit. Enroll the key, replace codes, freeze old root clients (CLT-004),
+    revoke old root keys for loss (CNF-005) and invalidate unfinished approvals atomically with
+    immediate notice. Limit attempts, lock on exhaustion and clear only at this console. After
+    interruption resume only this transaction or abandon it with the code spent.
+  observable: >-
+    Completion needs no client. Refuse unrelated use, concurrent or repeated redemption, failed
+    proof and remote recovery under CNF-001. Outside recovery use another root key after loss.
+    Recovery restores neither a store nor its signing material.
+
+- id: CNF-009
+  layer: convention
+  level: must
+  when: >-
+    Root requests `transfer-root.v1` at this installation.
+  then: >-
+    Require a hardware-held root signature covering successor and predecessor IDs, exact
+    enrollments, admissions, removals and fresh codes. Enroll verified successor keys including
+    a hardware-held key and admit compared successor clients before revoking predecessors. Renew
+    codes and remove old clients. Commit the transfer with its record, or publish none of it.
+    Preserve the last-key check.
+  observable: >-
+    The successor can act. Old proof and codes fail. Adding a contributor with identical grants
+    transfers nothing.
+
+- id: CNF-010
+  layer: convention
+  level: must
+  when: >-
+    The controller resolves an operation or any of its parts.
+  then: >-
+    Declare erasure of Resource data, the store, volumes, records or a secret's value
+    destructive and require hardware confirmation. Never declare an operation destructive solely
+    for deleting an Agent's temporary home, even on a volume. Core marks `purge.v1` (records),
+    `set-secret.v1` (irreversible replacement) and Resource home or volume deletion by
+    `retire.v1`, `unregister.v1` or `retire-with-resources.v1` destructive, including deferred
+    removal (LIF-035). The `reconcile.v1` branch confirming retirement and authorizing such
+    deletion is destructive (LIF-028). Bind original invocation, affected object and deletion to
+    fresh hardware confirmation before accepting that reconciliation. Bind all effects before
+    dispatch. Never infer destruction from names, content, client assertions or
+    `destructiveHint`.
+  observable: >-
+    Retiring an Agent, including through `retire-with-agents.v1`, removes its temporary home
+    without a hardware-held key (INST-009). Retirement of an idle Agent alone needs no
+    signature. Ending running work still requires confirmation (CNF-012). Reconciling setup,
+    open or removal of an empty object declares no deletion. Empty removal alone requires no
+    hardware signature. Show a package's declaration at install (CTR-002).
+
+- id: CNF-011
+  layer: convention
+  level: must
+  when: >-
+    A request or part installs a package, increases a limit, approves a creation proposal,
+    decides a role or Hook allowance, or proposes, opens, replaces or widens a grant or standing
+    approval.
+  then: >-
+    Require CNF-001 for every installation (bind package version and digest), limit increase and
+    creation approval (bind the exact bundle including grants). Root alone signs LGN-012's
+    installation and exact shared ID list. Sign every indefinite grant and every grant of
+    management, granting power or reserved or signed operations, however short. Sign each role
+    or Hook allowance and changes beyond pure narrowing. Bind the displayed difference,
+    revisions, placement, model, login, grants and cap or events, targets, operations, budget
+    and deadline. More access or another native Machine requires fresh approval. Define a Hook
+    only by a checked declaration, never a reusable document.
+  observable: >-
+    An unsigned standalone install or limit increase is refused before dispatch. Pure narrowing
+    and ordinary fixed-expiry grants within authority need no signature by themselves. Neither
+    exception waives a separate signing rule. Root may choose any expiry. Delegates cannot
+    exceed their grant or expiry. No signature cures a prohibited grant or approves unspecified
+    future grants.
+
+- id: CNF-012
+  layer: convention
+  level: must
+  when: >-
+    An authorized request or answer would change state, end work or disclose a secret.
+  then: >-
+    Require confirmation for widening standing authority, acts declared destructive (CNF-010),
+    pairing each half, sign-in through the login's Pool (LGN-004), root's private value setting
+    or secret write and each separate root secret read. Sign each project answer, binding any
+    group together. Root signs Machine join issuance, loss and decisions to admit or refuse
+    (MCH-022). Sign retirement of an Interface with clients and deliberate termination of
+    running work, including effective cancellation and stop (INST-018). CLT-003, CLT-004 and
+    CNF-005 govern exit and freeze. Check the real effects, including nested changes, at commit.
+  observable: >-
+    Detaching, closing grants, pausing Hooks, reversible dismissal, acknowledging a lapse and
+    retiring an idle object without another signed effect need no signature. Idle means no
+    continuing work would end. Protocol loss, lease expiry and timeouts remain effective.
+
+- id: CNF-013
+  layer: convention
+  level: must
+  when: >-
+    An active client requests a challenge.
+  then: >-
+    Resolve the act from current state. Include installation, acting Interface, requesting
+    client and caller, qualified versioned operation, target IDs and revisions, applicable
+    Conduit IDs and terms, effective inputs including defaults, constraints, effects, action or
+    proposal and revision, all grouped members and their order. For private exchanges bind the
+    exchange name and resolved secret reference instead of operation and inputs, plus CNF-014's
+    opaque reference for writes. Bind the idempotency key if present. Exclude transport retries.
+    Never issue independently spendable challenges for an idempotent repeat. Generate the prompt
+    from those terms, showing the effects and exact expiry. Bind the prompt by protected
+    reference and the terms by digest (IFC-069).
+  observable: >-
+    Changing one grant, substituting a same-named subject, switching installations or replacing
+    a prompt invalidates approval. Page text, typed assent and supplied digests cannot replace
+    verification.
+
+- id: CNF-014
+  layer: convention
+  level: must
+  when: >-
+    The act sets a private value or contains a secret value.
+  then: >-
+    For a private value, the authorized root client shows the exact typed value before signing.
+    Require explicit confirmation and save only that signed value. Cancellation saves nothing.
+    For a secret write, never display the bytes for comparison. Bind them in memory to this
+    request alone with a fresh random opaque reference. Resolve it only to those immutable bytes
+    for the approved write. Loss or substitution invalidates the challenge and requires a fresh
+    one. Exclude secret bytes, length, commitment, hashes and reusable proof from history,
+    public output and repeat state, whatever the Type records.
+  observable: >-
+    Changing either value defeats approval. A repeat cannot reproduce a secret read.
+
+- id: CNF-015
+  layer: convention
+  level: must
+  when: >-
+    An active client of the acting Interface answers a challenge.
+  then: >-
+    Show the controller's prompt. On another device require selection of the number shown by the
+    asking process. Check the signature against the enrolled key and signed decision before
+    counting a pick or advancing a security-key counter. Enforce kind, origin, user verification
+    and counter rules. Device and security keys require fresh local biometrics or PIN for each
+    signature, including possession, with login password where supported. Never substitute typed
+    assent. Reject unsupported checks. Lock after a verified wrong pick until cleared only on
+    the requesting device.
+  observable: >-
+    A wrong key on the same device fails. Only the asking process receives the number and
+    final-use token. No feed supplies them. Denial ends the challenge without effect.
+
+- id: CNF-016
+  layer: convention
+  level: must
+  when: >-
+    An ordinary signed decision arrives or the requesting process submits the final act outside
+    CNF-002 and CNF-008.
+  then: >-
+    At decision and use recheck active admissions, Interface, signer, original grants,
+    restrictions, target, revisions, prompt and complete terms strictly before expiry. Accept
+    one decision. Require the original client's process token at use. Never pass that token, a
+    signature or private input to a continuing client. Serialize one spend with the effect or
+    durable dispatch. On takeover void the old challenge and bind a fresh challenge to the
+    continuing client. Require a fresh challenge for a new attempt. Apply OPS-008 before
+    spending again. A repeat cannot mint a second approval.
+  observable: >-
+    After a crash or race recover the original invocation under OPS-008, OPS-009, OPS-032 and
+    OPS-034. Reconcile uncertain dispatch first. No repeated effect or transfer of a token to a
+    continuing client.
+
+- id: CNF-017
+  layer: convention
+  level: must
+  when: >-
+    A client asks, answers or uses an approval, or admission, enrollment, transfer or recovery
+    changes trust.
+  then: >-
+    Link requester and actual client where present, Interface, subject IDs, revisions, grants,
+    action or proposal, invocation, decision, rule, permitted tier and effect (REC-002).
+    Distinguish one click, signature with key ID and class, initialization, recovery and
+    authorized tests. Record actual peer check and channel. For CNF-002 and CNF-008 record the
+    console transaction and actual signer without inventing an approving client. If pre-dispatch
+    recording fails report unavailable (REC-007). Separate protected evidence (CLT-012,
+    PND-012). Exclude private inputs, confirmation answers, match numbers, reusable proof and
+    recovery codes from logs, exports and notices.
+  observable: >-
+    The signer never replaces the requester. REC-007 governs late records. Inability to record a
+    required decision prevents dispatch.

@@ -99,9 +99,8 @@
     retired, and each of their Instances that has not ended becomes `lost`. The status of each
     states that its shutdown could not be confirmed because the Machine was declared lost. The
     declaration takes effect at once, dispatches nothing and asks for no stop; a second one for
-    the same Machine changes nothing and succeeds. It is a person-only act, confirmed by an
-    enrolled confirmer key: root's helper is refused, and the record names the admitted client
-    that asked and the confirmer that signed.
+    the same Machine changes nothing and succeeds. Require root's signature (CNF-001).
+    The record names the admitted client that asked and the confirmer that signed.
   observable: >-
     ACC-032 refuses any other actor first. Inspecting each Machine and object so retired shows
     that statement in its status.
@@ -179,11 +178,11 @@
     admitted and not retired.
   then: >-
     The controller makes one single-use join token naming that Machine, lapsing at an expiry no
-    later than DL5's longest; when it lapses, nothing is dispatched, removed or retried. The
-    result gives one join line holding that token, the controller's identity, the hash of the
-    system's CA, the controller's endpoints in order, and the digest of the `conduitd` package
-    for the Machine's declared platform. Issuing the token is a person-only act, confirmed by an
-    enrolled confirmer key: root's helper is refused.
+    later than DL5's longest; when it lapses, nothing is dispatched, removed or retried. Require
+    root's confirmation (CNF-001). Return the join's enrollment ID. Only root's protected
+    evidence read by that ID returns the join line (IFC-068, PND-017). The line holds that
+    token, the controller's identity, the system CA hash, ordered controller endpoints and the
+    `conduitd` package digest for the Machine's declared platform.
   observable: >-
     ACC-032 refuses any other actor first. A Machine that is admitted, retired, or of a kind
     that does not join reports conflict, naming this rule.
@@ -195,8 +194,8 @@
     The controller holds a join token, or the join line that carries it.
   then: >-
     Any part of the token appears in a record, an inspection, a diagnostic, `_meta`, an
-    elicitation, anything an Agent receives, or any result other than the one that answers
-    root's request for the line.
+    elicitation, anything an Agent receives, or any result outside root's protected
+    evidence read (PND-017).
   observable: >-
     The record of that request names the Machine and the token's expiry, never the token. A
     diagnostic about a join names the Machine and the cause, never the token.
@@ -205,17 +204,18 @@
   layer: convention
   level: must
   when: >-
-    A computer joins: its `conduitd` dials the controller with a join token that names a
-    registered Machine that is not admitted, and the token has neither lapsed nor been spent.
+    A caller presents any MCH-013 join token for a `computer` or `vm`, including a first
+    presentation after expiry or a repeat after redemption.
   then: >-
-    The token is spent, and the Machine awaits admission: the admission action is raised at root
-    (MCH-022). Nothing starts on the Machine and nothing is granted until root admits it. Root
-    may refuse it instead, a person-only act, confirmed by an enrolled confirmer key: root's
-    helper is refused. The action is then answered refused, and nothing is removed or retried by
-    itself.
+    Refuse a spent or lapsed token or one for the wrong Machine under MCH-015 before general
+    invitation checks (CLT-010). Require a fresh scoped token for the intended Machine. Change
+    nothing and disclose no token. Only an unadmitted Machine may join. On successful redemption
+    spend the token once and raise admission at root (MCH-022). Start and grant nothing until
+    root admits the Machine. Root may instead sign refusal under CNF-001. The action then ends
+    refused. Nothing is removed or retried automatically.
   observable: >-
-    A join with a spent or lapsed token, or one naming another Machine, is refused, naming this
-    rule, and changes nothing.
+    One valid join leaves the Machine awaiting admission. Replaying its token creates no action
+    even after admission.
 
 - id: MCH-016
   layer: language
@@ -236,18 +236,15 @@
   layer: convention
   level: must
   when: >-
-    Root asks to admit a computer Machine that joined, giving the fingerprint it typed.
+    Root asks to admit a computer Machine that joined.
   then: >-
-    The Machine is admitted only if every check holds: (1) it is registered, not admitted and
-    not retired; (2) it joined with a token that named it and was unspent then (MCH-015); (3)
-    the platform it reports is its document's `platform`; (4) the hostname it reports is no
-    other Machine's that is not retired; (5) the typed fingerprint equals the reported one
-    character for character, with no case folded and nothing trimmed. A failed check 5, a
-    missing fingerprint among them, reports invalid, and every other failed check conflict. A
-    Machine on which root can read no fingerprint is admitted only with the weaker check, which
-    root names in the request: check 5 does not apply, and a typed fingerprint is neither
-    compared nor recorded. Admitting is a person-only act, confirmed by an enrolled confirmer
-    key: root's helper is refused.
+    Check (1) registered, neither admitted nor retired, (2) joined with its own then-unspent
+    token (MCH-015), (3) reported platform matches its document, (4) no other non-retired
+    Machine reports that hostname, (5) typed fingerprint matches exactly without trimming or
+    case folding. Missing or mismatched fingerprint reports invalid, other failed checks
+    conflict. Only if CLT-011 selects another qualifying step, replace check 5 with that step.
+    Require root to name any weaker check, display and record it and neither compare nor record
+    typed fingerprints for it. Require root's signature (CNF-001).
   observable: >-
     ACC-032 refuses any other actor first. Each failed check has one diagnostic naming this
     rule, the check and its cause, and no diagnostic holds a fingerprint.
@@ -325,20 +322,21 @@
   layer: convention
   level: must
   when: >-
-    A Machine awaits admission: a guest admitted by confirmation is reported by its provider
-    with its runtime's identity, or a computer has joined (MCH-015).
+    A Machine awaits admission. Its provider has reported the guest and its runtime's identity
+    for confirmation, or the Machine has joined as a `computer` or `vm` (MCH-015).
   then: >-
-    One pending action of kind `admission` is raised at root alone, its sole subject the
-    Machine; a repeated report raises no second unanswered one for the same Machine. It is
-    answered admitted by root's admission (MCH-018), refused by root's refusal (MCH-015), or
-    expired at its expiry; nothing else answers it. Answering it is a person-only act, confirmed
-    by an enrolled confirmer key: root's helper is refused, and the answer's record names the
-    admitted client that gave it and the confirmer that signed it. Answer records hold the
-    evidence shown and the check used, never a typed fingerprint. Only the evidence read gives
-    its evidence (reported name, platform, fingerprint, runtime identity) to an admitted client
-    of root (PND-017, PND-004); a tool lists only its ID, kind, subject, expiry and state.
+    Raise one pending `admission` action at root alone. Its sole subject is the Machine.
+    Repeated reports neither add subjects nor raise a second unanswered action. Only root's
+    signed admission (MCH-018) or refusal (MCH-015) answers it admitted or refused. For either,
+    require CNF-001 and record the client, signer, evidence shown and verification step, never
+    the typed fingerprint. At expiry mark it expired without actor, signature or dispatch
+    (PND-003). Only the evidence read gives its evidence (reported name, platform, fingerprint,
+    runtime identity) to an admitted client of root (PND-017, PND-004). A tool lists only ID,
+    kind, subject, expiry and state.
   observable: >-
-    Root's pending actions show the action, and the evidence read shows its evidence.
+    Root's pending actions show the action, and the evidence read shows its evidence. For a
+    keyless guest, `subject` lists only the guest even after repeated reports. The host, runtime
+    and channel belong to the proof (MCH-026).
 
 - id: MCH-023
   layer: language
@@ -392,16 +390,17 @@
     Root admits a guest Machine that its provider reaches only through the guest's host, such as
     a container host.
   then: >-
-    The admission is by root's confirmation: the provider reports the runtime's own identity,
-    read from the runtime itself and never taken from a document, root confirms the Machine, and
-    the provider pins that identity. A later report of another identity leaves the Machine not
-    ready for good, with a condition naming both: it is never admitted again, and a request to
-    admit it reports conflict, naming this rule. The runtime now there is a new Machine,
-    admitted under its own document. The record names the check `confirmed`. Admitting is a
-    person-only act, confirmed by an enrolled confirmer key: root's helper is refused.
+    The provider reports the runtime's own identity read from the runtime, never a document. For
+    a guest without a key, the admitted host's machine role reads that identity over its local
+    channel and answers a one-use challenge bound to guest, runtime and host. Bind those facts
+    to root's signature (CNF-001). Record the channel and check `confirmed`. The provider pins
+    the runtime identity at admission. A later different identity leaves the Machine permanently
+    unready with a condition naming both. Re-admission reports conflict. Admit the replacement
+    only as a new Machine under its own document.
   observable: >-
-    ACC-032 refuses any other actor first. The Machine's status shows the pinned identity, or
-    both identities once another is reported.
+    ACC-032 refuses any other actor first. For a keyless guest a missing host response reports
+    invalid and a replay or substitution reports conflict under MCH-026. Neither admits a guest.
+    Status shows the pinned identity or both identities after a change.
 
 - id: MCH-027
   layer: convention

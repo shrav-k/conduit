@@ -1,0 +1,29 @@
+{
+  "promises": [
+    {
+      "id": "CLT-007",
+      "kind": "unbuilt",
+      "reason": "Verify signed designation and ordinary change, root-only transfer or reinstatement after suspected compromise. Give the steward an active client and a management grant listing freeze-interface.v1. Freeze both current clients by named Interface reference and check both IDs and states. Supplying the resolved ID form reports invalid before dispatch and freezes neither (CLT-004). Recheck the charge, authority and current admissions at the transition. Compare single-client freeze, unaffected later admissions and individual signed thaw. Check Fleet-scoped retirement versus shared survival with V-18p."
+    },
+    {
+      "id": "CLT-008",
+      "kind": "unbuilt",
+      "reason": "Test the dedicated Interface, sole client, extra-client conflict, attribution, freeze, no implicit grant, and rejection of a short or mismatched trust comparison. Carry independent trusted comparisons and decisions, no administrative forwarding and unpair under live grants to the peer runtime build when assigned. V-06p specifies pairing only."
+    },
+    {
+      "id": "CNF-006",
+      "kind": "unbuilt",
+      "reason": "Compare rotation with compromise at and before the reported instant. Pause in-window approvals, including key enrollments and client admissions. Reject signing and client authentication under those approvals pending root review. Close only grants created under them in that window except founding grants. Check earlier grants, notices and disconnected leases. Reject a steward's approval and changed terms. Only root may freshly approve identical paused terms. Prove closed grants stay closed and founding grants survive first-key compromise with review during recovery. List every enrollment, admission, steward change, transfer and code renewal signed by that key since suspectedSince for root or the affected Interface's steward. Compare earlier changes and another signer."
+    },
+    {
+      "id": "CNF-009",
+      "kind": "unbuilt",
+      "reason": "Exercise successor-first root transfer atomically, including stale predecessor clients, invalidated codes and interrupted publication."
+    },
+    {
+      "id": "LIF-035",
+      "kind": "unbuilt",
+      "reason": "Its cases were retired by V-03a: change-retirement, fleets-retire-with-agents, s1-whole, setup-close. Recheck delayed Resource home deletion against the signed removal, and empty retirement without it, after V-16a implements the stop. Check removal of temporary Agent homes on individual and Fleet retirement without hardware confirmation. Idle retirement alone is unsigned. Verify persistent Resource data survives Agent removal and erasing it remains destructive."
+    }
+  ]
+}

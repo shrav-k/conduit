@@ -1,6 +1,11 @@
 {
   "promises": [
     {
+      "id": "CLT-011",
+      "kind": "unbuilt",
+      "reason": "Compare certificate renewal for otherwise identical live and retired Machines. Refuse loss immediately, revocation, a superseded key or mismatched platform or epoch. Offer two qualifying headless steps in both orders. Require the same strongest step in the Machine Type's declared order. With no qualifying step, require CLT-011 and the acceptable steps. Check the repair, ACC-032 refusal of delegated re-key before signature checks and root replacement preserving history."
+    },
+    {
       "id": "ENR-002",
       "kind": "unbuilt",
       "reason": "Joining and admitting a Machine are built at the network stage, and its case comes with them."
@@ -23,7 +28,7 @@
     {
       "id": "IFC-042",
       "kind": "unbuilt",
-      "reason": "V-16g covers local listener rejection. Check the controller address and request authorization over remote transport on a joined Machine."
+      "reason": "Verify HTTPS metadata, canonical audience and sender independence. V-16g rechecks rejection at Instance listeners, including client credentials and controller-ID tokens."
     },
     {
       "id": "IFC-056",
@@ -31,24 +36,29 @@
       "reason": "Establish identity only from each request's proof on a joined Machine, including remote requests. Local listener checks belong to V-16g."
     },
     {
+      "id": "IFC-063",
+      "kind": "unbuilt",
+      "reason": "Race verified endpoints, send once, cut after dispatch and reject an unbound remote token, stale epoch or weaker relay."
+    },
+    {
       "id": "MCH-013",
       "kind": "unbuilt",
-      "reason": "No case cited it before V-03a, and no reason in the retired S1 inventory or code `ruleId` shows it built; build it or show it built, and write a case of its `then`. Re-pointed by V-13, which built Machine documents and explicit placement and not this; Network owes its case."
+      "reason": "Verify root signature for join issuance and the join's enrollment ID instead of the join line in the ordinary result."
     },
     {
       "id": "MCH-014",
       "kind": "unbuilt",
-      "reason": "No case cited it before V-03a, and no reason in the retired S1 inventory or code `ruleId` shows it built; build it or show it built, and write a case of its `then`. Re-pointed by V-13, which built Machine documents and explicit placement and not this; Network owes its case."
+      "reason": "Check that only the protected read returns the join line and that no record or metadata holds its token. Use the returned enrollment ID in root's evidence read. Check a wrong reader gets no existence hint and the join token stays out of the ordinary result."
     },
     {
       "id": "MCH-015",
       "kind": "unbuilt",
-      "reason": "No case cited it before V-03a, and no reason in the retired S1 inventory or code `ruleId` shows it built; build it or show it built, and write a case of its `then`. Re-pointed by V-13, which built Machine documents and explicit placement and not this; Network owes its case."
+      "reason": "Exercise single redemption, signature on refusal and no automatic removal or retry. Check spent, lapsed and wrong-Machine tokens before general invitation checks for both computer and vm. Include a VM token first presented after expiry and a repeat after redemption. Emit MCH-015 with a fresh-token repair and no disclosure or state change."
     },
     {
       "id": "MCH-017",
       "kind": "unbuilt",
-      "reason": "No case cited it before V-03a, and no reason in the retired S1 inventory or code `ruleId` shows it built; build it or show it built, and write a case of its `then`. Re-pointed by V-13, which built Machine documents and explicit placement and not this; Network owes its case."
+      "reason": "Test ordered admission checks, strongest step, explicit weaker check and typed comparison before a root signature."
     },
     {
       "id": "MCH-018",

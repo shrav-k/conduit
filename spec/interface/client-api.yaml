@@ -1,0 +1,213 @@
+# The client API. HTTP carries Interface requests and private client exchanges.
+# Standing: draft specification. See spec/README.md for coverage.
+
+- id: IFC-061
+  layer: interface
+  level: must
+  when: >-
+    A local client connects to the controller.
+  then: >-
+    Serve HTTP over a private Unix socket accessible only to the installation owner's OS user
+    and unreachable from containers. Verify the peer process's effective OS user and program
+    identity, using its code-signing identity where the OS provides one. Reject a wrong peer
+    before HTTP. Require IFC-062 separately for every call except first contact (CLT-010).
+    Verify the private parent, owner, socket type and controller before sending proof. Follow no
+    links. No client listener on loopback. CLI commands select a credential by explicit
+    reference flag, never by credential bytes. Root commands require a root client. Give no
+    fallback for a missing flag, restart or recovery.
+  observable: >-
+    A connection alone yields no status, Machine documents, setup, records or other reads. Bind
+    the verified program identity to the local admission. A platform unable to verify that
+    identity or enforce IFC-062's key protection offers no local client route. If protection is
+    unavailable or the socket cannot open, report local unavailability under IFC-061 without
+    inventing an HTTP reply.
+
+- id: IFC-062
+  layer: interface
+  level: must
+  when: >-
+    A client requests anything beyond first contact.
+  then: >-
+    Require a device-bound key distinct from any signing key. Locally require a non-exportable
+    key in the platform's protected key store or hardware. Enforce key access control limiting
+    use to the admitted client program verified under IFC-061. Check fresh possession bound to
+    installation, client ID, acting Interface ID and this request. Resolve one active admission
+    and live Interface by ID anew. Reject stale, replayed, switched or foreign proof under
+    IFC-032. Unreadable state for otherwise valid proof is ACC-037. Recheck before effect and
+    disclosure. At self-removal or self-freeze authorize only the atomic terminal receipt under
+    the pre-change active check (CLT-003, CLT-004).
+  observable: >-
+    For otherwise valid proof of a frozen admission return 401 with the authentication challenge
+    and no dispatch or caller. Record the refusal (REC-002). The CLT-004 diagnostic says the
+    client is frozen and another active client of its Interface or root may thaw it with the
+    required signature. The client keeps its key. After either terminal receipt permit no
+    subsequent protected delivery on that connection. Every retry needs fresh authority. A
+    removed ID never revives by name. Discard a reply for another Interface and report the
+    mismatch under IFC-062. A client credential fails at every Instance listener and conversely.
+
+- id: IFC-063
+  layer: interface
+  level: must
+  when: >-
+    A remote client or Machine establishes a connection.
+  then: >-
+    Verify pinned controller identity and the highest known epoch on each candidate before use.
+    Race configured routes only for connection setup. Keep and record the first verified route.
+    Send each client request once over the winner using TLS and device-bound mutual TLS or a
+    proof-of-possession token. Machine discovery and transport providers choose where to dial. A
+    relay preserves mutual TLS end to end.
+  observable: >-
+    A copied token alone fails. If no route verifies, report unavailable. Never replay an
+    uncertain effect on another route. Resolve it under the original invocation and idempotency
+    rules.
+
+- id: IFC-064
+  layer: interface
+  level: must
+  when: >-
+    An Interface client requests an operation.
+  then: >-
+    Bind every operation an Interface may request through its open Conduits (IFC-012), whether
+    the controller serves it or dispatches it, only by HTTP POST `/operations/{name}`. Use the
+    exact versioned export name, the local Conduit name in `Conduit-Route` and the operation's
+    JSON input object as body. Use the same resolved schemas, checks, decision, invocation,
+    result projection and records as MCP. Apply ACC-002 once. The controller decides object
+    changes. The controller Machine's machine role enforces for Interfaces. A lease grants no
+    administration. Recheck the original grants, target, operation, expiry, delegation,
+    reservations, limits and restrictions at effect. Preserve idempotency scope and correlation
+    (OPS-008).
+  observable: >-
+    Clients never speak MCP. Agents, Resources making onward requests and the controller's calls
+    to implementations keep the implementation protocol. The controller renders no UI.
+    `/operations/remove-client.v1` addresses one operation. No independent API version, client
+    policy or direct tool spelling bypasses proof. A client can neither supply the caller nor
+    turn proof into access.
+
+- id: IFC-065
+  layer: interface
+  level: must
+  when: >-
+    A client request or response carries Conduit metadata.
+  then: >-
+    Map each applicable extension key to `Conduit-` followed by its suffix with camel-case word
+    boundaries hyphenated. Compare header names case-insensitively. Encode reason and outcome as
+    bare lowercase values, other values as unpadded base64url of RFC 8785 JSON. After admission
+    require `Conduit-Client` and `Conduit-Interface` IDs on requests and echo the verified
+    Interface on responses. Require `Conduit-Route` for operations through a Conduit. Allow
+    `Conduit-Idempotency-Key` under IFC-023. Treat absent or invalid authentication under
+    IFC-032. Reject unknown, repeated, combined, colliding, malformed or wrong-direction fields
+    as invalid, including duplicate JSON members and metadata smuggled in inputs.
+  observable: >-
+    Calls never supply invocation, reason, outcome, caller or filters. Return
+    `Conduit-Invocation` when IFC-025 requires it, including repeat conflicts. Return permitted
+    correlation and restrictions only.
+
+- id: IFC-066
+  layer: interface
+  level: must
+  when: >-
+    A local client presents `Authorization: Conduit <proof>`.
+  then: >-
+    Require an unpadded base64url canonical JSON object with `controller`, `client`,
+    `interface`, `nonce`, `expires` and `signature`. Check the IDs against IFC-062 and headers.
+    Verify the admitted key's signature over the IFC-069 request encoding of those fields except
+    signature, plus `method`, exact `path`, `headers` mapping lowercase Conduit header names to
+    exact values, and `bodyHash` (SHA-256 of body bytes). Require an unpredictable single-use
+    nonce issued for this connection in `WWW-Authenticate: Conduit` and unexpired short
+    validity. Consume atomically.
+  observable: >-
+    A copy on this or another connection fails. A changed header or body fails even before a
+    first dispatch. No signature or nonce enters a record.
+
+- id: IFC-067
+  layer: interface
+  level: must
+  when: >-
+    A client call returns.
+  then: >-
+    Map the existing decision. Return 200 with JSON outputs and `Conduit-Outcome: succeeded`, or
+    202 with `taskId` and neither final header for pending work. For reasons return
+    `Conduit-Reason` without outcome, invalid 400, refused 403 (401 under IFC-032 or for a
+    frozen admission under IFC-062), conflict 409 and unavailable 503. Preserve OPS-023
+    priority. Only failed or unknown outcomes return 502 with `Conduit-Outcome` and no reason.
+    Use RFC 9457 `application/problem+json` for errors with type, title, matching status, safe
+    detail and deciding diagnostic with rule and permitted tier. Omit outputs on error.
+  observable: >-
+    Even after dispatch preserve IFC-026 and IFC-027's reason and restriction without outcome.
+    Return 403 when the filter forbids the call and 503 when the implementation cannot apply it.
+    Only for an otherwise unresolved execution under OPS-005 and REC-007 distinguish failed
+    (proved no effect) from unknown (partial or uncertain effect). Losing a reply never changes
+    a recorded completion. Apply OPS-008 and OPS-009 on repeat. An unreadable body gives 400
+    invalid. Preserve protocol errors on their own binding.
+
+- id: IFC-068
+  layer: interface
+  level: must
+  when: >-
+    A client requests a private exchange.
+  then: >-
+    Use POST under `/client/` with JSON bodies. Only `join` accepts scoped first contact
+    (CLT-010), returning a pending reference. Use `challenge` and `answer` under IFC-070,
+    `evidence` with action or enrollment ID for protected items (PND-017, CLT-012), root-only
+    `secret-read` and `secret-write` by secret reference for private delivery or replacement
+    (SEC-007, SEC-026), `export` with requested scope for records (DL8), `task` with ID and
+    action for continuation by an active client of the same Interface and `stream` with cursor
+    for authorized events. Recheck each disclosure. Expose neither these routes nor private
+    results through MCP.
+  observable: >-
+    An ID alone discloses nothing. Wrong readers receive no existence hint. Record the read
+    without its contents.
+
+- id: IFC-069
+  layer: interface
+  level: must
+  when: >-
+    A participant signs or verifies bytes.
+  then: >-
+    Use UTF-8 RFC 8785 JSON of `[purpose,payload]`. Use distinct purposes `request-v1`,
+    `enroll-v1`, `act-v1` and `answer-v1`. Represent digests as lowercase SHA-256 hex and
+    signatures as unpadded base64url. Reject duplicates and lossy or ambiguous encoding as
+    invalid. Hash the resolved CNF-013 terms under `act-v1`. Sign the complete answer under
+    `answer-v1` with `challengeId`, `actHash`, `requester`, `expires`, `nonce`, `promptRef`,
+    `decision`, `client` and `keyId`. Include `pick` only for cross-device approval. Never sign
+    the signature field.
+  observable: >-
+    The same JSON object in another member order gives the same digest. Changing purpose or any
+    resolved value changes the signed bytes.
+
+- id: IFC-070
+  layer: interface
+  level: must
+  when: >-
+    A client asks for confirmation or submits proof.
+  then: >-
+    A challenge takes `operation`, `route` where applicable and `inputs`, carrying the final
+    idempotency key when applicable. For a private exchange omit `route` and replace `operation`
+    and `inputs` with `exchange` (`secret-read` or `secret-write`) and the secret reference
+    `secretRef`. Supply `value` only for a write (CNF-014). Return `challengeId`, `actHash`,
+    `requester`, `expires`, fresh unpredictable `nonce`, `promptRef` and the controller prompt.
+    Give only the asking process a fresh `requestToken` and match number. Present the challenge
+    privately to eligible signing clients with choices. Require `Conduit-Challenge-Id` and
+    `Conduit-Request-Token` together on the unchanged final operation or private exchange call
+    and nowhere else. Reject extra envelope members as invalid.
+  observable: >-
+    CNF-013 binds the operation or exchange. An answer takes IFC-069's signed fields and
+    signature, decision `approve` or `deny`, and returns only acknowledgment. A signature in
+    ordinary inputs, an answer alone or the challenge ID without the process token cannot
+    execute the act. CNF-016 decides final use.
+
+- id: IFC-071
+  layer: interface
+  level: must
+  when: >-
+    A participant proves possession, authenticates a client request or signs a confirmation.
+  then: >-
+    For `enroll-v1` sign `controller`, `purpose`, `subject`, `publicKey`, `kind`, `nonce` and
+    `expires` together. Bind the intended Interface or Machine ID in `subject`. For device
+    keys use ECDSA P-256 with SHA-256 applied once to IFC-069's canonical bytes and encode
+    the signature as DER before base64url. Verify the exact purpose and enrolled kind's
+    method. Reject malformed, expired or substituted challenges before prompting. Never
+    fall back to another key or method.
+  observable: >-
+    An enrollment response cannot confirm an act. A decision returned after expiry fails
+    even if the device began signing before it.

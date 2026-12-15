@@ -1,0 +1,2 @@
+- Added: an active client can request a single-use invitation to its own Interface. Root signs the exact issuance and expiry (item 382, coordinator reading).
+- Security: only the requesting client can read the code once. Signed replacement invalidates the old code. Root signs admission separately after the owner compares the client (item 382, coordinator reading).

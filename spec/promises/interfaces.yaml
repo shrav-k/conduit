@@ -82,6 +82,7 @@
     admission and Conduit checks only for the join's exchanges. Bind redemption atomically to
     the installation, purpose and exact subject. Record redemption without the code.
 
+    For invitations to an existing Interface see IFC-064 row 14 and CLT-013.
     For a client, atomically redeem the invitation and reserve a fresh client ID. Return the
     ID and a fresh expiring nonce bound to that reservation. Only then does the device create
     its request key. In the second exchange verify the key's `enroll-v1` proof on that nonce

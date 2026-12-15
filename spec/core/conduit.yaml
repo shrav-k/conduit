@@ -12,7 +12,7 @@
 # own compatibility version in its name (NAM-015). A template or an object that uses the
 # core package holds this address and this version, and no digest.
 # Enrollment Operation exports encode MCH-013, ENR-002, MCH-017 to ENR-008 and MCH-022.
-# Client, stewardship and signing operations follow CLT-001 to CLT-009 and CNF-002 to CNF-009.
+# Client, stewardship and signing operations follow CLT-001 to CLT-013 and CNF-002 to CNF-009.
 # Standing: draft specification; see spec/README.md for status and coverage.
 #
 # This file carries no change narrative; the reasons are in the records listed in spec/README.md, 'Where the reasons are'.
@@ -29,6 +29,7 @@ exports:
   - accept-machine.v1
   - remove-machine.v1
   - admit-client.v1
+  - invite-client.v1
   - remove-client.v1
   - freeze-client.v1
   - unfreeze-client.v1

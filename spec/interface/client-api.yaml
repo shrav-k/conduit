@@ -161,6 +161,24 @@
     installation. Use an empty array for no marks. Optional `logins` is an array
     of closed objects requiring `type` (`qualified-reference.v1`) and `logins`
     (nonempty array of `sign-in-login.v1`).
+
+    (14) `invite-client.v1` takes `interface` and optional `lifetimeSeconds`
+    (integer 1 to 600, 300 if omitted). Only an active client of that existing
+    Interface may ask. Refuse another Interface under CLT-009. Root alone signs
+    issuance on its own behalf. As for removal under CLT-003, recheck both parties'
+    active admissions and grants for this operation on `management` at decision
+    and use. Set the invitation's `expires` to the challenge's issue time plus
+    that lifetime. The challenge expires no later. Hash the installation, requesting
+    client, resolved Interface ID, purpose `enroll-client`, exact expiry and previous
+    invitation ID or its absence with the other `act-v1` terms (CNF-013). Require
+    root's signed `answer-v1` (IFC-069, IFC-070). Refuse missing, changed or expired
+    approval under CNF-001 without issuing or replacing anything.
+
+    Before expiry the controller issues one fresh, unpredictable, single-use code
+    bound to those terms. In the same commit invalidate the previous code from this
+    operation for that Interface and void its reservation or pending join (CLT-010).
+    Return only a fresh `invitationId`, the resolved `interfaceId` and `expires`.
+    A repeat never creates another code or extends the expiry (OPS-008).
   observable: >-
     Reject the old `interface` and `name` inputs alone on admission and removal as
     invalid. Until V-18i implements `change-steward.v1`, `transfer-root.v1` and
@@ -265,6 +283,25 @@
     or one action's detail (IFC-079), `lookup` for a prior request (IFC-080), `history`
     for pages and polling (IFC-074) and `stream` for events (IFC-075). Recheck each
     disclosure. Keep private routes and results off MCP.
+
+    For IFC-064 row 14, POST `/client/evidence` with only `invitationId` (`id.v1`).
+    Return only `invitation` (the nonempty code string) once to the requesting
+    client of that issuance. Recheck its active admission, original grant and
+    the current, unexpired invitation at delivery. Atomically spend the read
+    before sending. Keep only a verifier for redemption. Under PND-017 refuse
+    other readers (even another root client), repeat reads and requests for
+    unknown, expired or replaced invitations alike. Keep the code out of all other
+    evidence, records, feeds, exports, logs, diagnostics and model work.
+
+    After CLT-013's handoff, send `invitation`, `purpose` (`enroll-client`),
+    `subject` (the exact Interface ID) and `kind` (`device-p256`) to `/client/join`.
+    Refuse a used, replaced or expired code or a different installation, purpose
+    or Interface under CLT-010. Only the second POST with the `enroll-v1` proof
+    returns `join` (IFC-071). The installed client shows the owner that ID and
+    its fingerprint or match code privately. The owner gives root's client the
+    ID to read as `enrollment` on `/client/evidence`. Give root the verified
+    Interface ID, reserved client ID, device kind, public key and fingerprint
+    or match code for comparison and admission (CLT-001, PND-017).
   observable: >-
     An ID alone discloses nothing. Wrong readers receive no existence hint. Record the read
     without its contents.

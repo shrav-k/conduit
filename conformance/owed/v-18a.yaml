@@ -13,7 +13,7 @@
     {
       "id": "CLT-001",
       "kind": "ahead-of-build",
-      "reason": "Its cases were retired by V-03a: access-client-admitted, access-client-removed. The empty client list in machines-placed-objects step 3 cannot show signed admission, guarded issuance, conflict, stale ID rejection or first root attachment. Exercise these through the admitted client API. Exercise root-only admit-client.v1 with interface, name, nonempty deviceKind and publicKey and the completed join ID. Reject the old interface and name alone as invalid, and test each missing or empty field. Verify possession, reject a substituted key and return only client, never file. Check that root signs the reserved client ID and the receipt returns it unchanged. Refuse a swapped reservation."
+      "reason": "Its cases were retired by V-03a: access-client-admitted, access-client-removed. The empty client list in machines-placed-objects step 3 cannot show signed admission, guarded issuance, conflict, stale ID rejection or first root attachment. Exercise these through the admitted client API. Exercise root-only admit-client.v1 with interface, name, nonempty deviceKind and publicKey and the completed join ID. Reject the old interface and name alone as invalid, and test each missing or empty field. Verify possession, reject a substituted key and return only client, never file. Check that root signs the reserved client ID and the receipt returns it unchanged. Refuse a swapped reservation. Compare the pending join and device fingerprint or match code privately. Refuse mismatch under CLT-010 and an issuance signature offered for admission under CNF-001. Admit only with a separate root signature."
     },
     {
       "id": "CLT-002",
@@ -48,7 +48,7 @@
     {
       "id": "CLT-010",
       "kind": "unbuilt",
-      "reason": "Race the invitation itself for setup and recovery. Refuse second, expired, wrong-purpose, wrong-installation and substituted redemptions. Require the separate console code. V-13d checks guest evidence and Network checks Machine joins. Create the request key only after redemption. Bind the proof to the reserved ID through its nonce. Never reuse an ID after expiry or refusal."
+      "reason": "Race the invitation itself for setup and recovery. Refuse second, expired, wrong-purpose, wrong-installation and substituted redemptions. Require the separate console code. V-13d checks guest evidence and Network checks Machine joins. Create the request key only after redemption. Bind the proof to the reserved ID through its nonce. Never reuse an ID after expiry or refusal. Redeem an invite-client.v1 code via both join exchanges. At the exact expiry or on reuse, replacement, wrong purpose, installation or Interface ID expect CLT-010 and no new reservation. Race replacement against redemption and proof. Never admit a superseded join."
     },
     {
       "id": "CLT-012",
@@ -188,7 +188,7 @@
     {
       "id": "IFC-064",
       "kind": "unbuilt",
-      "reason": "Compare every controller export and dynamic operation over HTTP with the MCP decision and record. No HTTP client decoder exists. V-18e checks the caller. Dispatch an Agent turn over HTTP with the local Conduit-Route and compare checks, decision and record. Move root-over-MCP citations including explain-refusal-tiers to IFC-064 parity, keeping Agent and onward Resource checks under IFC-012. With V-17d exercise the narrow lapse mapping before operation lookup. V-31b holds a direct call to DL23 and returns a single HTTP task. Compare each request and successful receipt with the binding table and reject missing, extra and wrongly typed fields. Check the same unavailable result across routes for authorized V-18i calls. Reject an extra input on renew-codes.v1 and on install.v1. Reject an undeclared install result member. Require enforcementPending false on every closed grant in list-confirmers.v1 before Network."
+      "reason": "Compare every controller export and dynamic operation over HTTP with the MCP decision and record. No HTTP client decoder exists. V-18e checks the caller. Dispatch an Agent turn over HTTP with the local Conduit-Route and compare checks, decision and record. Move root-over-MCP citations including explain-refusal-tiers to IFC-064 parity, keeping Agent and onward Resource checks under IFC-012. With V-17d exercise the narrow lapse mapping before operation lookup. V-31b holds a direct call to DL23 and returns a single HTTP task. Compare each request and successful receipt with the binding table and reject missing, extra and wrongly typed fields. Check the same unavailable result across routes for authorized V-18i calls. Reject an extra input on renew-codes.v1 and on install.v1. Reject an undeclared install result member. Require enforcementPending false on every closed grant in list-confirmers.v1 before Network. Include invite-client.v1 once in each management list and the founding grant. Start with one admitted root client. Require an active requester of the named Interface and root approval, checking each grant. Test a delegated requester, a different Interface and a lost grant. Refuse unsigned issue or a changed predecessor under CNF-001. Check the 300-second default, limits 1 and 600, the exact signed expiry and the closed receipt. Retry without reissuing. Replace a lost invitation atomically."
     },
     {
       "id": "IFC-065",
@@ -208,7 +208,7 @@
     {
       "id": "IFC-068",
       "kind": "unbuilt",
-      "reason": "Exercise client-only routes and refusals through ordinary tools and guessed IDs. V-17d checks sign-in evidence and V-18f checks stream cuts. Compare private inbox and history with guessed IDs, filtered catch-up and revoked reads through V-18f. Check both client join replies. Redemption returns the nonce and reserved ID. Only the proof returns a pending reference. A confirmer join reserves no client ID."
+      "reason": "Exercise client-only routes and refusals through ordinary tools and guessed IDs. V-17d checks sign-in evidence and V-18f checks stream cuts. Compare private inbox and history with guessed IDs, filtered catch-up and revoked reads through V-18f. Check both client join replies. Redemption returns the nonce and reserved ID. Only the proof returns a pending reference. A confirmer join reserves no client ID. Race two evidence reads by invitationId. Only the requesting client may receive the code once. Compare another active root client, a guess, an expired or replaced invitation and a repeated read under PND-017. Check loss of admission before delivery and a lost reply. Inspect records, logs, exports, feeds, lookup and other evidence for disclosure."
     },
     {
       "id": "IFC-069",

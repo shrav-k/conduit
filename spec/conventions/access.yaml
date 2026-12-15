@@ -824,8 +824,9 @@
     invitation and verification in group 6 without prior admission or an operation grant.
     Certificate renewal checks the Machine under CLT-011 without a client grant. Neither
     exchange is an ordinary consumer request. Console ceremonies use CNF-001's exceptions.
-    (1) who is asking: CLT-004 for otherwise valid proof of the client's own frozen admission
-    (IFC-062), IFC-032 and IFC-022 where no object is otherwise established, then the
+    (1) who is asking: for otherwise valid proof of the client's own admission apply
+    CNF-006 if paused, even when frozen, then CLT-004 if frozen (IFC-062). Next apply
+    IFC-032 and IFC-022 where no object is otherwise established, then the
     sender and the invocations it serves, under IFC-021, IFC-028, IFC-016, ACC-019, ACC-034,
     ACC-039 and IMP-008. Apply ACC-033's lapse mapping before testing the operation list.
     (2) ACC-001, then SEC-010 where a launch read finds
@@ -919,6 +920,7 @@
     | CON-036 | Placing on a Machine needs an open Conduit to it listing the operation. |
     | LGN-012 | Only root may confirm a shared client ID in install.v1's confirmClientIds. |
     | LGN-002 | No Conduit whose consumer is an Agent may be opened listing a login's guard control; an Interface's client tunes the levers. |
+    | CNF-006 | This admission is paused pending root's review. Only root can resume it with resume-approval.v1. |
     | CLT-004 | This client is frozen. Keep its key and seek a signed thaw (IFC-062). |
     | CLT-009 | Use an Interface authorized to manage this subject. |
     | MCH-015 | Obtain a fresh scoped join token for the intended Machine. |

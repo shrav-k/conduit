@@ -69,6 +69,248 @@ Founding and recovery signing require an agreed console transaction encoding. Au
 tests use synthetic signatures. Only the owner can check Keychain consent and
 fresh Touch ID and login password prompts on a disposable installation.
 
+## Client API
+
+These are the reference build's **wire defaults** for the
+[client API](../spec/interface/client-api.yaml) and
+[continuations](../spec/interface/tasks.yaml). The [shared test vectors](vectors/client/)
+describe the binding ahead of the socket implementation. They do not enable a listener.
+The examples use synthetic values and a fixed clock.
+
+### One request
+
+After the private socket and peer checks (IFC-061), send HTTP POST. An operation uses
+`/operations/{name}` with the versioned export name, its JSON input object and the local
+Conduit name in `Conduit-Route`. A private exchange uses `/client/{exchange}`. Send
+`application/json`. An admitted call carries `Conduit-Client` and `Conduit-Interface`.
+Check the echoed Interface before accepting a result. The connection confers no rights.
+Each effect and disclosure depends on current authority.
+
+For the first nonce, send the intended method and path with no proof and zero body
+bytes. The 401 dispatches nothing. The challenge has this exact form, with quoted
+values and a single space after each comma.
+
+```http
+WWW-Authenticate: Conduit controller="installation", nonce="12345678901234567890123456789012", expires="2030-01-01T00:01:00Z"
+```
+
+Check `controller` against the selected installation. The nonce is 16 to 512 ID-safe
+characters (ASCII letters, digits, hyphen and underscore). `expires` is an RFC 3339
+timestamp of at most 40 characters. Copy both verbatim. Each later response, including
+a success, carries a fresh challenge in the same field. Several nonces can be outstanding
+on one connection. Each is single-use on that connection and valid strictly before its
+expiry (60 seconds by default). If it expires before sending, obtain another. After an
+uncertain send, use lookup.
+
+Use IFC-065's unpadded base64url of canonical JSON for Conduit fields except bare
+`Conduit-Reason` and `Conduit-Outcome`. Sign the exact encoded values under lowercase
+names, including correlation and, when applicable, IFC-049's object-valued
+`Conduit-Client-Capabilities` and `Conduit-Sign-In-Login`. Hash the original body bytes.
+`Authorization` contains `Conduit ` followed by the encoded IFC-066 envelope. Send the
+proved call once. A nonce request carries no confidential input.
+
+### Joining and confirming
+
+Under CLT-010 a client join reserves an ID before request key creation. Each join in
+[joins.json](vectors/client/joins.json) uses two POSTs to `/client/join` for first
+contact. A reservation alone grants no access.
+
+1. Send `{invitation, purpose, subject, kind}`. The purpose is `enroll-client` for
+   a request key or `enroll-confirmer` for a confirmer. `subject` is the Interface ID
+   and `kind` is `device-p256`. Check the returned `{controller, purpose, subject, kind,
+   nonce, expires}`. Only the `enroll-client` response also has `clientId`. That
+   exchange atomically redeems the invitation and reserves the ID, binding the
+   nonce to the reservation. An abandoned ID stays unused. For `enroll-confirmer`
+   this step only issues a nonce bound to the invitation. Step 2 redeems the
+   invitation atomically with the verified proof.
+2. Send `{proof}`. The proof is the seven IFC-071 fields plus `signature`. Sign the
+   six common response fields and `publicKey` under `enroll-v1`. The public point is
+   uncompressed X9.63 in unpadded base64url. For a confirmer the request may also
+   carry `custody` (`software` or `hardware`) and `attestation` (unpadded base64url
+   bytes). Bind them to the verified proof. A claim alone cannot establish verified
+   hardware (CNF-004). The result is `{join}`, the pending ID for comparison and
+   separate signed admission or enrollment.
+
+For an operation send `{operation, route, inputs}` to `/client/challenge`. Use the
+versioned export name and local route. For a private call send `exchange` alongside the
+exact final body members. Send the final `Conduit-Idempotency-Key` **header** on the
+challenge when applicable. Keep it out of the body. Carry applicable login selection
+and capabilities on both calls. Correlation belongs on the original operation.
+
+[confirmation.json](vectors/client/confirmation.json) walks through one removal.
+The closed result is `{challenge, requestToken, matchNumber}`. Keep the two strings
+with the asking process, including leading zeros in the match number. Pass the raw
+`challenge` JSON bytes to the signer unchanged. Its members are `challengeId`,
+`actHash`, `requester` (client ID), `expires`, `nonce`, `promptRef`, `prompt`,
+`destroysData` (boolean) and `requiredKeyClass` (`any` or `hardware`). Show the
+acting Interface, complete controller prompt, both terms and exact expiry.
+
+POST the IFC-069 answer fields and `signature` as one object to `/client/answer`.
+The result `{"acknowledged":true}` acknowledges the signed decision alone.
+Denial ends the challenge. After approval only the asking process can submit the
+unchanged call with both `Conduit-Challenge-Id` and `Conduit-Request-Token`. The
+controller rechecks the terms, prompt and authority strictly before expiry and
+serializes one spend with the effect or durable dispatch (CNF-016).
+
+### Tasks and lost replies
+
+For `/client/task` send `{taskId, action}` with the additions below. The task belongs
+to its initiating Interface. Every request and delivery rechecks the original grant.
+The [task examples](vectors/client/tasks.json) show a sibling continuing with its own
+state. A dropped reader detaches.
+
+| Action | Request and reply |
+| --- | --- |
+| `get` | Read state. Only `takeover: true` supersedes all earlier input states and voids unspent approvals. On input, return private `input` and a fresh opaque `requestState` string for this client. |
+| `wait` | Wait for input or completion. On an input signal, use `get` for the prompt and state. |
+| `listen` | Return one state change as JSON. Use `get` for input. |
+| `detach` | Return only `taskId` while work continues. |
+| `input` | Add `requestState` and private `response`. A properly bound submission consumes its state even on rejection. Get fresh state to correct it. Acceptance voids competing states. |
+| `cancel` | Request cancellation. Completion can win the race. Preserve the actual outcome under OPS-027. |
+
+An initial 202 has `taskId`. Pending task replies use 202 with `taskId` and `state`
+(`pending` or `input`), except the ID-only detach receipt. Neither final header is
+present. For URL input, `input` holds `{message, url}`. Login metadata travels only
+in `Conduit-Sign-In-Login` (IFC-049). The response has `action` (`accept`, `decline`
+or `cancel`). Only acceptance can carry a requested private `signInReturn` with
+`{value, via}` under PND-013 or a separate typed step's `value` under PND-014.
+In the device URL example, consent allows polling only (IFC-049). It needs client
+proof and fresh input state without a second confirmation. Tool questions use
+the inbox. For signed input or effective cancellation, challenge the exact task
+body with `exchange: task`, then send the body without `exchange` with the two
+final headers. Never hand over another client's proof or input.
+
+Terminal success returns 200 with `{taskId, state, result}`, state `ended` and
+IFC-080's retained result shape. Terminal failed or unknown returns 502 with
+`taskId` and `state` (`ended`) on the problem. A continuation refusal or conflict
+says nothing about completion. Used, superseded or expired state gives 409 after
+authorization. A mismatched state gives 400. If required confirmation is missing
+or invalid, CNF-001 takes precedence over either state error (OPS-023).
+
+Save the decoded `Conduit-Correlation` string before sending. For a lost reply send
+`{correlation}` or `{target, idempotencyKey}` to `/client/lookup` (IFC-080). Use the
+original target ID for `target`. A successful lookup returns `invocation`, `attempt`,
+`authority`, `taskId` if assigned and `result` only when ended. The nested outcome
+describes the earlier invocation. Lookup neither dispatches nor takes over.
+
+### Private reads and replacement
+
+[exchanges.json](vectors/client/exchanges.json) gives request and result bodies.
+Apply `Cache-Control: no-store` and check each release against current rights. Cut
+open responses and discard queued content on loss of access (REC-008).
+
+- **Inbox.** Send `{}` to `/client/inbox` for all eligible `actions`, including those
+  outside a Fleet. Send `{action}` for IFC-079 detail and allowed answers. Inspection
+  alone gives limited delay status. Protected items stay on the evidence read.
+- **Evidence (DL22).** Send `{action}` or `{enrollment}` to `/client/evidence`. An
+  optional `issuanceId` selects one issuance. Otherwise return all permitted items,
+  filtering each independently. Each entry in `items` wraps an `item` of
+  `evidence-item.v1` and a boolean `current`. Include `issuanceId` for an issued
+  code. Replaced, answered, void, expired and spent items have `current: false`.
+  For a code, keep the pinned declaration reference in `item.where` and resolve
+  `verificationPage` from that declaration for the authorized private reader only.
+  Root and the initiating Interface for that issuance can read it. Only active root
+  clients may read enrollment evidence. A spent device proof is a `fact` whose
+  value contains the original `challenge` and signed `proof`. Never return a spent
+  invitation. Reading an item grants no right to continue the task.
+- **Secrets.** Send `{secretRef}` to `/client/secret-read` for one private `{value}`
+  string result. For `/client/secret-write` add the replacement string `value`.
+  Use a named `secret-reference.v1`. Every read and write needs a fresh root
+  confirmation. A write binds its bytes in memory only (CNF-014) and requires
+  hardware. Its receipt has `message` explaining the irreversible replacement and
+  `instances`, an array of IDs still holding the old value until each Instance ends.
+  Never replay private values.
+
+### Export and records (DL8)
+
+POST `{scope}` to `/client/export`. Use `filtered` for the records and fields the
+Interface can inspect. Only an active root client can request `full`, including
+records naming only removed objects. Both views withhold REC-008's protected data.
+Record the read without copying the records into its audit entry.
+
+Each bounded page has `records` (CloudEvents in `record.v1` form, in source order),
+`gaps` and `complete`. If `next` is present, pass that opaque string as `after`
+with the same scope to continue through the original cut. Recheck disclosure on
+each page. Only a last page with no known gap across the export has `complete: true`.
+Each visible gap names `source`, `ids` and `cause`, for example `unreadable`.
+Do not reveal hidden positions or counts. An unreadable known record or a recorded
+loss is detectable. Undetected outside deletion or alteration has no marker (REC-006).
+
+Alongside the existing `data.client` pair of ID and name, these `record.v1` data
+members apply where the corresponding fact exists (REC-002, CNF-017).
+
+| Fact | Members |
+| --- | --- |
+| Request and effect | `interface`, `requester` (original client ID), `subjectIds`, `revisions` keyed by ID, positive `attempt`, `decision` (`approve` or `deny`), `effect` |
+| Approval | `approvalMode` (`one-click`, `signature`, `initialization`, `recovery` or `test`), `approver` (Interface ID), `keyId`, `keyKind`, `keyStatus`, `keyClass` |
+| Verification | `verificationStep`, `channel`, `peerCheck` with `owner` (boolean) and `program` (check method), `transactionId` for a console ceremony |
+| Links | `actionId`, `actionRevision`, `proposalId`, `proposalRevision`, `approvalId`, `approvalRevision` |
+
+Keep the actual signer distinct from the requester. Console records identify the
+transaction and signer without inventing a client. Keep protected evidence separate.
+
+### Problems
+
+[problems.json](vectors/client/problems.json) uses RFC 9457 `application/problem+json`.
+The `type` is the URI reference `/problems/` followed by the bare header value.
+Clients compare the unresolved string.
+The body has `title`, matching integer `status`, safe `detail` and one `diagnostic`
+in `diagnostic.v1` form. A refusal carries `diagnostic.properties.refusal` under
+ACC-056. No error carries outputs. Preserve IFC-025's invocation and restriction
+fields where applicable. Over HTTP, `refusal.named.tool` echoes the request path
+and `refusal.named.conduit` echoes the decoded `Conduit-Route` value when supplied. For a
+private route, `refusal.operation` is its path.
+
+| HTTP | Header | Value | Title |
+| --- | --- | --- | --- |
+| 400 | Conduit-Reason | invalid | Invalid request |
+| 401 or 403 | Conduit-Reason | refused | Request refused |
+| 409 | Conduit-Reason | conflict | Request conflict |
+| 503 | Conduit-Reason | unavailable | Service unavailable |
+| 502 | Conduit-Outcome | failed | Operation failed |
+| 502 | Conduit-Outcome | unknown | Outcome unknown |
+
+Missing proof, frozen admission and paused admission give 401 under IFC-032,
+CLT-004 and CNF-006 respectively. Unreadable authority gives 503 under ACC-037.
+For PROTO-007 exhaustion, `Retry-After` gives whole seconds and
+`diagnostic.properties.rate` gives `conduit` (local name), qualified `operation`,
+`window` with `calls` and `per`, and `reset` as an RFC 3339 timestamp.
+
+### Reproducing the examples
+
+- [nonces.json](vectors/client/nonces.json) pairs the probe and a later response.
+  [requests.json](vectors/client/requests.json) gives the exact UTF-8 body string,
+  signed header map and full Authorization field value. Each `signed` filename
+  identifies the canonical IFC-069 JSON array. Exclude the file's final
+  line feed. `sha256` covers those bytes. `bodyHash` covers the body alone.
+- [keys.json](vectors/client/keys.json) holds only public points and signature
+  examples. In test code derive each P-256 scalar from the big-endian SHA-256
+  digest of the UTF-8 label `conduit/client/test/request` or
+  `conduit/client/test/confirmer`, without a line feed. Use RFC 6979 ECDSA with
+  SHA-256 once and unpadded base64url DER. Both S forms verify. The stored
+  signatures use RFC 6979 output without low-S normalization. Among the positive
+  examples, the `operation` and `capabilities` requests, `enroll-client` proof and
+  answer are high-S. Reject a redundant DER sign byte and a compressed point.
+- In [joins.json](vectors/client/joins.json), `redeem` labels the first step for
+  both purposes. Each `negatives` entry independently replaces the client's
+  `prove` request. For `compressed-point`, substitute the compressed `publicKey` in
+  the enrollment payload before signing with the request test key. For `wrong-key`,
+  sign the unchanged client payload with the confirmer test key.
+- [request-negative.json](vectors/client/request-negative.json) supplies whole
+  requests, nonce preconditions and expected diagnostics. The reused nonce also
+  fails with the other valid S form. The unknown field, duplicate member and lossy
+  number cases have valid request signatures.
+- [act.json](vectors/client/act.json) is the resolved `act-v1` input to `actHash`.
+  [answer.json](vectors/client/answer.json) is the corresponding `answer-v1`
+  input. [enroll-client.json](vectors/client/enroll-client.json) and
+  [enroll.json](vectors/client/enroll.json) cover the two possession purposes.
+  The device-code example's declaration digest is SHA-256 of the UTF-8 text
+  `synthetic login declaration` without a line feed.
+  Exchanges showing only bodies or selected headers assume the normal transport
+  fields above. Examples are independent unless linked by name or ID. The Interface
+  named `root` has ID `interface-0001`. The route `management` reaches Resource
+  `resource-0001`. The lookup of `task-report` precedes the `wait-ended` reply.
+
 ## The core's boundary
 
 This describes the current code, including the retirement and install workflows added after

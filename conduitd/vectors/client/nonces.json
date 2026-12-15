@@ -1,0 +1,75 @@
+{
+  "later": {
+    "request": "operation",
+    "response": {
+      "body": {
+        "clients": [
+          {
+            "deviceKind": "device-p256",
+            "id": "client",
+            "lastUse": "2030-01-01T00:00:00Z",
+            "name": "console",
+            "state": "active"
+          },
+          {
+            "deviceKind": "device-p256",
+            "id": "target-a",
+            "lastUse": null,
+            "name": "sample",
+            "state": "active"
+          }
+        ]
+      },
+      "headers": {
+        "Cache-Control": "no-store",
+        "Conduit-Interface": "ImludGVyZmFjZS0wMDAxIg",
+        "Conduit-Invocation": "Imludm9jYXRpb24tbGlzdCI",
+        "Conduit-Outcome": "succeeded",
+        "Content-Type": "application/json",
+        "WWW-Authenticate": "Conduit controller=\"installation\", nonce=\"next-connection-nonce-0000000002\", expires=\"2030-01-01T00:01:00Z\""
+      },
+      "status": 200
+    }
+  },
+  "now": "2030-01-01T00:00:00Z",
+  "probe": {
+    "request": {
+      "body": "",
+      "headers": {},
+      "method": "POST",
+      "path": "/operations/list-clients.v1"
+    },
+    "response": {
+      "body": {
+        "detail": "No object was established. Obtain a connection nonce and present fresh client proof.",
+        "diagnostic": {
+          "level": "error",
+          "message": {
+            "text": "No object was established. Obtain a connection nonce and present fresh client proof."
+          },
+          "properties": {
+            "refusal": {
+              "cause": "No object was established. Obtain a connection nonce and present fresh client proof.",
+              "named": {
+                "tool": "/operations/list-clients.v1"
+              },
+              "operation": "github.com/shrav-k/conduit/core#list-clients.v1",
+              "tier": 1
+            }
+          },
+          "ruleId": "IFC-032"
+        },
+        "status": 401,
+        "title": "Request refused",
+        "type": "/problems/refused"
+      },
+      "headers": {
+        "Cache-Control": "no-store",
+        "Conduit-Reason": "refused",
+        "Content-Type": "application/problem+json",
+        "WWW-Authenticate": "Conduit controller=\"installation\", nonce=\"12345678901234567890123456789012\", expires=\"2030-01-01T00:01:00Z\""
+      },
+      "status": 401
+    }
+  }
+}

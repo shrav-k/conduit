@@ -1,0 +1,410 @@
+[
+  {
+    "name": "unreadable",
+    "response": {
+      "body": {
+        "detail": "The request body is unreadable. Send one valid JSON object.",
+        "diagnostic": {
+          "level": "error",
+          "message": {
+            "text": "The request body is unreadable. Send one valid JSON object."
+          },
+          "ruleId": "IFC-067"
+        },
+        "status": 400,
+        "title": "Invalid request",
+        "type": "/problems/invalid"
+      },
+      "headers": {
+        "Cache-Control": "no-store",
+        "Conduit-Reason": "invalid",
+        "Content-Type": "application/problem+json",
+        "WWW-Authenticate": "Conduit controller=\"installation\", nonce=\"test-next-nonce-unreadable\", expires=\"2030-01-01T00:01:00Z\""
+      },
+      "status": 400
+    }
+  },
+  {
+    "name": "absent-proof",
+    "response": {
+      "body": {
+        "detail": "No object was established. Obtain a connection nonce and present fresh client proof.",
+        "diagnostic": {
+          "level": "error",
+          "message": {
+            "text": "No object was established. Obtain a connection nonce and present fresh client proof."
+          },
+          "properties": {
+            "refusal": {
+              "cause": "No object was established. Obtain a connection nonce and present fresh client proof.",
+              "named": {
+                "tool": "/operations/list-clients.v1"
+              },
+              "operation": "github.com/shrav-k/conduit/core#list-clients.v1",
+              "tier": 1
+            }
+          },
+          "ruleId": "IFC-032"
+        },
+        "status": 401,
+        "title": "Request refused",
+        "type": "/problems/refused"
+      },
+      "headers": {
+        "Cache-Control": "no-store",
+        "Conduit-Reason": "refused",
+        "Content-Type": "application/problem+json",
+        "WWW-Authenticate": "Conduit controller=\"installation\", nonce=\"12345678901234567890123456789012\", expires=\"2030-01-01T00:01:00Z\""
+      },
+      "status": 401
+    }
+  },
+  {
+    "name": "frozen",
+    "response": {
+      "body": {
+        "detail": "This client is frozen. Keep its key. Another active client of this Interface or root can thaw it with the required signature.",
+        "diagnostic": {
+          "level": "error",
+          "message": {
+            "text": "This client is frozen. Keep its key. Another active client of this Interface or root can thaw it with the required signature."
+          },
+          "properties": {
+            "refusal": {
+              "cause": "This client is frozen. Keep its key. Another active client of this Interface or root can thaw it with the required signature.",
+              "named": {
+                "tool": "/operations/list-clients.v1"
+              },
+              "operation": "github.com/shrav-k/conduit/core#list-clients.v1",
+              "tier": 1
+            }
+          },
+          "ruleId": "CLT-004"
+        },
+        "status": 401,
+        "title": "Request refused",
+        "type": "/problems/refused"
+      },
+      "headers": {
+        "Cache-Control": "no-store",
+        "Conduit-Reason": "refused",
+        "Content-Type": "application/problem+json",
+        "WWW-Authenticate": "Conduit controller=\"installation\", nonce=\"test-next-nonce-frozen\", expires=\"2030-01-01T00:01:00Z\""
+      },
+      "status": 401
+    }
+  },
+  {
+    "name": "paused",
+    "response": {
+      "body": {
+        "detail": "This admission is paused pending root's review. Only root can resume it with resume-approval.v1.",
+        "diagnostic": {
+          "level": "error",
+          "message": {
+            "text": "This admission is paused pending root's review. Only root can resume it with resume-approval.v1."
+          },
+          "properties": {
+            "refusal": {
+              "cause": "This admission is paused pending root's review. Only root can resume it with resume-approval.v1.",
+              "named": {
+                "tool": "/operations/list-clients.v1"
+              },
+              "operation": "github.com/shrav-k/conduit/core#list-clients.v1",
+              "tier": 1
+            }
+          },
+          "ruleId": "CNF-006"
+        },
+        "status": 401,
+        "title": "Request refused",
+        "type": "/problems/refused"
+      },
+      "headers": {
+        "Cache-Control": "no-store",
+        "Conduit-Reason": "refused",
+        "Content-Type": "application/problem+json",
+        "WWW-Authenticate": "Conduit controller=\"installation\", nonce=\"test-next-nonce-paused\", expires=\"2030-01-01T00:01:00Z\""
+      },
+      "status": 401
+    }
+  },
+  {
+    "name": "export",
+    "response": {
+      "body": {
+        "detail": "Only an active root client may request a full export. Request a scoped export, or use an active root client.",
+        "diagnostic": {
+          "level": "error",
+          "message": {
+            "text": "Only an active root client may request a full export. Request a scoped export, or use an active root client."
+          },
+          "properties": {
+            "refusal": {
+              "cause": "Only an active root client may request a full export. Request a scoped export, or use an active root client.",
+              "named": {
+                "tool": "/client/export"
+              },
+              "operation": "/client/export",
+              "tier": 1
+            }
+          },
+          "ruleId": "REC-008"
+        },
+        "status": 403,
+        "title": "Request refused",
+        "type": "/problems/refused"
+      },
+      "headers": {
+        "Cache-Control": "no-store",
+        "Conduit-Interface": "InJlYWRlciI",
+        "Conduit-Reason": "refused",
+        "Content-Type": "application/problem+json",
+        "WWW-Authenticate": "Conduit controller=\"installation\", nonce=\"test-next-nonce-export\", expires=\"2030-01-01T00:01:00Z\""
+      },
+      "status": 403
+    }
+  },
+  {
+    "name": "foreign-task",
+    "response": {
+      "body": {
+        "detail": "Task access requires the original Interface and open Conduit. Continue from an active client of the initiating Interface. No other Interface can.",
+        "diagnostic": {
+          "level": "error",
+          "message": {
+            "text": "Task access requires the original Interface and open Conduit. Continue from an active client of the initiating Interface. No other Interface can."
+          },
+          "properties": {
+            "refusal": {
+              "cause": "Task access requires the original Interface and open Conduit. Continue from an active client of the initiating Interface. No other Interface can.",
+              "named": {
+                "tool": "/client/task"
+              },
+              "operation": "/client/task",
+              "tier": 1
+            }
+          },
+          "ruleId": "IFC-016"
+        },
+        "status": 403,
+        "title": "Request refused",
+        "type": "/problems/refused"
+      },
+      "headers": {
+        "Cache-Control": "no-store",
+        "Conduit-Interface": "InJlYWRlciI",
+        "Conduit-Reason": "refused",
+        "Content-Type": "application/problem+json",
+        "WWW-Authenticate": "Conduit controller=\"installation\", nonce=\"test-next-nonce-foreign-task\", expires=\"2030-01-01T00:01:00Z\""
+      },
+      "status": 403
+    }
+  },
+  {
+    "name": "closed-grant",
+    "response": {
+      "body": {
+        "detail": "No open Conduit from the caller to the named target lists this operation. The original grant must still be open.",
+        "diagnostic": {
+          "level": "error",
+          "message": {
+            "text": "No open Conduit from the caller to the named target lists this operation. The original grant must still be open."
+          },
+          "properties": {
+            "refusal": {
+              "cause": "No open Conduit from the caller to the named target lists this operation. The original grant must still be open.",
+              "named": {
+                "tool": "/client/task"
+              },
+              "operation": "/client/task",
+              "tier": 1
+            }
+          },
+          "ruleId": "ACC-001"
+        },
+        "status": 403,
+        "title": "Request refused",
+        "type": "/problems/refused"
+      },
+      "headers": {
+        "Cache-Control": "no-store",
+        "Conduit-Interface": "InJlYWRlciI",
+        "Conduit-Reason": "refused",
+        "Content-Type": "application/problem+json",
+        "WWW-Authenticate": "Conduit controller=\"installation\", nonce=\"test-next-nonce-closed-grant\", expires=\"2030-01-01T00:01:00Z\""
+      },
+      "status": 403
+    }
+  },
+  {
+    "name": "superseded",
+    "response": {
+      "body": {
+        "detail": "Another client took over this input. Get fresh request state before replying.",
+        "diagnostic": {
+          "level": "error",
+          "message": {
+            "text": "Another client took over this input. Get fresh request state before replying."
+          },
+          "ruleId": "IFC-073"
+        },
+        "status": 409,
+        "title": "Request conflict",
+        "type": "/problems/conflict"
+      },
+      "headers": {
+        "Cache-Control": "no-store",
+        "Conduit-Interface": "ImludGVyZmFjZS0wMDAxIg",
+        "Conduit-Reason": "conflict",
+        "Content-Type": "application/problem+json",
+        "WWW-Authenticate": "Conduit controller=\"installation\", nonce=\"test-next-nonce-superseded\", expires=\"2030-01-01T00:01:00Z\""
+      },
+      "status": 409
+    }
+  },
+  {
+    "name": "repeat",
+    "response": {
+      "body": {
+        "detail": "This invocation is still in progress. Look up the original request to check its result.",
+        "diagnostic": {
+          "level": "error",
+          "message": {
+            "text": "This invocation is still in progress. Look up the original request to check its result."
+          },
+          "ruleId": "OPS-032"
+        },
+        "status": 409,
+        "title": "Request conflict",
+        "type": "/problems/conflict"
+      },
+      "headers": {
+        "Cache-Control": "no-store",
+        "Conduit-Interface": "ImludGVyZmFjZS0wMDAxIg",
+        "Conduit-Invocation": "Imludm9jYXRpb24tYSI",
+        "Conduit-Reason": "conflict",
+        "Content-Type": "application/problem+json",
+        "WWW-Authenticate": "Conduit controller=\"installation\", nonce=\"test-next-nonce-repeat\", expires=\"2030-01-01T00:01:00Z\""
+      },
+      "status": 409
+    }
+  },
+  {
+    "name": "rate",
+    "response": {
+      "body": {
+        "detail": "The reports Conduit has used its 2 report.v1 calls in 1m. The window resets at 2030-01-01T00:00:30Z.",
+        "diagnostic": {
+          "level": "error",
+          "message": {
+            "text": "The reports Conduit has used its 2 report.v1 calls in 1m. The window resets at 2030-01-01T00:00:30Z."
+          },
+          "properties": {
+            "rate": {
+              "conduit": "reports",
+              "operation": "example.invalid/reports#report.v1",
+              "reset": "2030-01-01T00:00:30Z",
+              "window": {
+                "calls": 2,
+                "per": "1m"
+              }
+            }
+          },
+          "ruleId": "PROTO-007"
+        },
+        "status": 503,
+        "title": "Service unavailable",
+        "type": "/problems/unavailable"
+      },
+      "headers": {
+        "Cache-Control": "no-store",
+        "Conduit-Interface": "InJlYWRlciI",
+        "Conduit-Reason": "unavailable",
+        "Content-Type": "application/problem+json",
+        "Retry-After": "30",
+        "WWW-Authenticate": "Conduit controller=\"installation\", nonce=\"test-next-nonce-rate\", expires=\"2030-01-01T00:01:00Z\""
+      },
+      "status": 503
+    }
+  },
+  {
+    "name": "unreadable-authority",
+    "response": {
+      "body": {
+        "detail": "The controller could not read admission state. Restore access to that state before trying again.",
+        "diagnostic": {
+          "level": "error",
+          "message": {
+            "text": "The controller could not read admission state. Restore access to that state before trying again."
+          },
+          "ruleId": "ACC-037"
+        },
+        "status": 503,
+        "title": "Service unavailable",
+        "type": "/problems/unavailable"
+      },
+      "headers": {
+        "Cache-Control": "no-store",
+        "Conduit-Reason": "unavailable",
+        "Content-Type": "application/problem+json",
+        "WWW-Authenticate": "Conduit controller=\"installation\", nonce=\"test-next-nonce-unreadable-authority\", expires=\"2030-01-01T00:01:00Z\""
+      },
+      "status": 503
+    }
+  },
+  {
+    "name": "failed",
+    "response": {
+      "body": {
+        "detail": "The implementation confirmed failure before any effect. Check its availability before requesting a new attempt.",
+        "diagnostic": {
+          "level": "error",
+          "message": {
+            "text": "The implementation confirmed failure before any effect. Check its availability before requesting a new attempt."
+          },
+          "ruleId": "OPS-003"
+        },
+        "status": 502,
+        "title": "Operation failed",
+        "type": "/problems/failed"
+      },
+      "headers": {
+        "Cache-Control": "no-store",
+        "Conduit-Interface": "ImludGVyZmFjZS0wMDAxIg",
+        "Conduit-Invocation": "Imludm9jYXRpb24tZmFpbGVkIg",
+        "Conduit-Outcome": "failed",
+        "Content-Type": "application/problem+json",
+        "WWW-Authenticate": "Conduit controller=\"installation\", nonce=\"test-next-nonce-failed\", expires=\"2030-01-01T00:01:00Z\""
+      },
+      "status": 502
+    }
+  },
+  {
+    "name": "unknown",
+    "response": {
+      "body": {
+        "detail": "The invocation was dispatched but its end could not be recorded. Check its status before deciding whether to act.",
+        "diagnostic": {
+          "level": "error",
+          "message": {
+            "text": "The invocation was dispatched but its end could not be recorded. Check its status before deciding whether to act."
+          },
+          "ruleId": "REC-007"
+        },
+        "status": 502,
+        "title": "Outcome unknown",
+        "type": "/problems/unknown"
+      },
+      "headers": {
+        "Cache-Control": "no-store",
+        "Conduit-Interface": "ImludGVyZmFjZS0wMDAxIg",
+        "Conduit-Invocation": "Imludm9jYXRpb24tdW5rbm93biI",
+        "Conduit-Outcome": "unknown",
+        "Content-Type": "application/problem+json",
+        "WWW-Authenticate": "Conduit controller=\"installation\", nonce=\"test-next-nonce-unknown\", expires=\"2030-01-01T00:01:00Z\""
+      },
+      "status": 502
+    }
+  }
+]

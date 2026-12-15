@@ -317,7 +317,7 @@ day for V-38, then scale and round up. Team accounts may shorten that time.
   order's pull request and checked at the reads. A real behavior difference, scope outside the
   order, or direction still stops the builder ("Builders fix mechanical gaps", owner, 2026-12-13).
 
-**State (12-15, through #712).** V-01 merged (#670, `a6bd8f79`); V-28 merged (#672,
+**State (12-15, through #713).** V-01 merged (#670, `a6bd8f79`); V-28 merged (#672,
 `76de9ef7`); V-02 merged (#673, `1de6b9ba`); V-11s-a merged (#671, `42f4c371`); V-11 merged
 (#676, `fdfa9bb4`); V-03a merged (#677, `844714f7`); V-04 merged (#675, `ec4ce76f`);
 V-03t merged (#678, `26ac7344`); V-05 merged (#679, `4a18131c`); V-12 merged (#680, `1696f1b6`);
@@ -340,6 +340,7 @@ V-18k merged (#710). The owner's attended Mac check (`RUN/tmp/Attended.md`) is s
 It holds V-18b B1 and switch readiness. Item 333 permits this merge before the check.
 V-14 cut A merged (#711). V-26 cut K and V-21 are in progress.
 V-08c merged (#712).
+V-08r merged (#713).
 V-21 passed S7 in Docker window 5 and is landing.
 
 ### Before the switch
@@ -388,6 +389,7 @@ inspection per restriction. Only the remaining multi-sender proof goes on to V-1
 | V-08b | Spec, Interface cut A. Each admitted client carries one whole Interface. Cover stewardship, the owner-only socket, D-46's plain HTTP binding of every controller operation, enrollment, listing and revocation of confirmer keys, freeze, recovery codes and console recovery. Bind a signature to the exact act (items 217, 218, 228, 229, 232, 242 and 245, owner, 2026-12-14) | Codex | L (1.5) | V-06, V-07. First of A to D | merged (#703) |
 | V-08t | Spec, V-08b cut B. On task handoff accept new input, void the old challenge and bind a fresh one to the continuing client. Cover the authorized inbox, secrets, filtered status, records and exports, and V-18f's journal and stream for coordinator and Agent turns. Keep past sign-in codes protected and recheck the same readers on every read. Filter participant reports as in section 1 (items 231, 232, 241, 250, 260 and 266, owner, 2026-12-14) | Codex | L (1.5) | V-06, V-07. Draft alongside A, merge after V-08b | merged (#706) |
 | V-08c | Align client, steward and confirmer operations with V-08b and V-08t. Specify inbox detail, limited delay status, declared destruction and lookup after a lost reply (items 292, 310 and 312) | Codex | M (1) [estimate] | V-08b, V-08t. Before V-18a | merged (#712) |
+| V-08r | Specify `console-v1` signatures for founding, recovery and optional client admission during recovery. Reserve the client ID at invitation redemption, before the device creates its request key (item 356, coordinator reading) | Codex | S [estimate] | V-08c. Before V-18a's S2 and V-18e's client join | merged (#713) |
 | V-08p | Spec, V-08b cut C. Proposals, signed approval of a whole bundle, invitations, grants and expiry, eligible targets and the peer boundary. Only V-18a's fixed founding set is exempt. Only root can resume a paused approval after compromise by signing the same terms afresh. Closed grants stay closed (items 227, 235 to 237, 239, 243, 260 and 261, owner, 2026-12-14) | Codex | L (1.5) | V-06, V-07. Draft alongside A, merge after V-08b | merged (#705) |
 | V-08f | Spec, V-08b cut D. Fleet rights, signed roles, Hook as the eighth family with one checked declaration and no reusable document, assignment bounds, budgets, causes, project questions and resumption (items 227, 231, 234, 239, 240, 260 and 265, owner, 2026-12-14). Retirement stops the Agent, prevents scheduling and removes its temporary home without a hardware-held key. Idle retirement stays unsigned. Track anything that must persist in a Resource (items 242 and 280, owner, 2026-12-14). V-18w enforces assignment bounds before the switch. Assign later cases to V-30f for Fleet and Hook behavior and project questions | Codex | M (1) | V-08t, V-08p | not started |
 | V-08i | Spec, V-08b cut E. Compress the remaining implementation protocol, preserving negotiation and failure rules (items 118, 231 and 252) | Codex | L (1.5) | V-08a, V-06. Independent of A to D | merged (#700) |

@@ -1,0 +1,2 @@
+- Security: the hardware-held root key signs the displayed founding or recovery terms under `console-v1`. Admitting a client during recovery requires a separate console signature (item 356, coordinator reading).
+- Changed: redeeming a client invitation reserves the ID before the device creates its request key. Proof of possession returns the pending reference. Admission uses that ID. An expired or refused join leaves it permanently unused (item 356, coordinator reading).

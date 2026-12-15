@@ -78,14 +78,24 @@
     A client, confirmer key or joining Machine makes first contact, including an invitation to
     start setup or recovery.
   then: >-
-    The invitation is the expiring single-use join code. Pin the controller. Bind redemption
-    atomically to installation, purpose, exact subject and possession proof on a fresh expiring
-    nonce. Waive prior admission and Conduit checks only for this exchange. MCH-015 decides bad
-    Machine tokens first. Otherwise refuse reuse, expiry, substitution, wrong purpose, missing
-    proof or failed comparison under CLT-010. Require a fresh invitation. Verify as the kind or
-    Machine Type declares. Compare client or key fingerprint or match code before root signs.
-    Bind proof, key and Interface or Machine to approval. Record redemption without the code.
-    Return a pending reference.
+    The invitation is the expiring single-use join code. Pin the controller. Waive prior
+    admission and Conduit checks only for the join's exchanges. Bind redemption atomically to
+    the installation, purpose and exact subject. Record redemption without the code.
+
+    For a client, atomically redeem the invitation and reserve a fresh client ID. Return the
+    ID and a fresh expiring nonce bound to that reservation. Only then does the device create
+    its request key. In the second exchange verify the key's `enroll-v1` proof on that nonce
+    (IFC-071). Bind the proof and reserved ID to the pending reference. If the join expires
+    or is refused, never use that ID.
+
+    For a confirmer key or Machine, bind redemption atomically to proof of possession on a
+    fresh expiring nonce. For every join, verify the proof as the kind or Machine Type
+    declares before returning a pending reference. Compare the client or key fingerprint
+    or match code before root signs. Bind proof, key and Interface or Machine to approval.
+
+    MCH-015 decides bad Machine tokens first. Otherwise refuse reuse, expiry, substitution,
+    wrong purpose, missing or invalid proof when required, or failed comparison under CLT-010.
+    Require a fresh invitation.
   observable: >-
     At most one concurrent redemption succeeds. Name acceptable steps (CLT-011, MCH-017). An
     invitation grants no admission, enrollment, signature or access. Recovery still requires

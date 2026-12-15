@@ -115,9 +115,10 @@ fn checked(command: &mut Command) -> Result<String> {
     );
     ensure!(
         output.status.success(),
-        "{:?} failed ({})",
+        "{:?} failed ({})\n{}",
         command.get_program(),
-        output.status
+        output.status,
+        String::from_utf8_lossy(&output.stderr)
     );
     Ok(text)
 }

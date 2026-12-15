@@ -1,0 +1,1 @@
+- Added: A Mac request-proof provider with a separate software key in the login Keychain and a client for the pinned Mac signer that verifies confirmation of the displayed act (D-73, IFC-061, IFC-066, IFC-071).

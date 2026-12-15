@@ -1,0 +1,1 @@
+- Fixed: Include tool errors in failed builds and serialize the two Swift package tests (D-06).

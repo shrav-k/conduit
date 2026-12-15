@@ -23,6 +23,52 @@ promise's standing, [CONFORMANCE.md](https://github.com/shrav-k/conduit/blob/ef0
 [roadmap](https://github.com/shrav-k/conduit/blob/ef0c3231c32cb622d2ad4b24efdaabd0d2645cf6/ROADMAP.md) the work still to do. The sections below describe the code; they do not
 claim whole-language conformance.
 
+## Mac client keys
+
+For local HTTP authentication the Mac request provider creates a separate non-extractable
+P-256 request key in the user's login Keychain. Its class is `software`. The access
+list initially names the creating program. A different program running as the same
+user needs consent in a macOS dialog. The user can grant or deny that use. Each
+ad hoc rebuild needs one re-approval. For the rebuilt client, enter the
+**login keychain password** when macOS asks and choose **Always Allow**.
+Keep the original access-list entry. The provider refuses if that entry is
+missing or all applications are trusted. macOS checks the calling code.
+This uses the deprecated file-based Keychain APIs under D-73.
+
+Any process running as the same user can start the admitted client itself and
+make requests through it without a per-request dialog. Acts requiring confirmation
+still need the separate confirmer.
+
+The V-18e transport must explicitly select the admitted credential and verify the
+private socket and peer before requesting proof (DL13, IFC-061/062). The provider reopens
+only the selected key, verifies its protection and public binding, and signs
+`request-v1` over the connection challenge and exact HTTP request (IFC-066).
+A missing key, changed binding, unverified peer, denied consent or unavailable
+protection yields no authorization. There is no fallback on other platforms.
+The V-18a controller must independently verify the admitted program and OS user
+and consume the nonce. An older build's Keychain approval cannot admit it.
+
+For confirmation on Apple silicon with macOS 26 or later, the client pins
+[`signer-mac`](../packages/signer-mac/README.md) 0.1.0 and `confirmer-signer.v1`.
+It checks the executable digest and the suspended process's CodeDirectory hash before
+writing to a private pipe. Swift alone manages the opaque Secure Enclave representation
+in `slots/`. Rust keeps public metadata and binds a candidate once the protected
+enrollment receipt matches. Possession alone leaves it pending. The controller decides
+authority and key class. Without independent attestation the claim is `hardware-claimed`.
+
+The trusted client must supply the protected challenge and pending request, show the
+Interface, controller prompt, effects and expiry, and signal cancellation or a change
+of client or key status. Rust verifies each signature over the original canonical
+`enroll-v1` or `answer-v1` bytes. The controller must recheck the act and consume
+the challenge once. Keep the process token and match number with the requester.
+
+A program running as the same user could read the opaque file and choose its own
+prompt text. Checking the signer's identity cannot authenticate the caller or the
+display to the signer (D-73). The CLI and controller still need to join these interfaces.
+Founding and recovery signing require an agreed console transaction encoding. Automated
+tests use synthetic signatures. Only the owner can check Keychain consent and
+fresh Touch ID and login password prompts on a disposable installation.
+
 ## The core's boundary
 
 This describes the current code, including the retirement and install workflows added after

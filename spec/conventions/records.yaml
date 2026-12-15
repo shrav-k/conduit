@@ -10,32 +10,32 @@
   layer: convention
   level: must
   when: >-
-    Access is decided, a request ends, an invocation or provider call starts or ends, or
-    lifecycle, registration, revision, trust, confirmation, an export, an evidence read or
-    controller shutdown changes or occurs.
+    The controller handles a request, invocation, provider call, state change or stop.
   then: >-
-    Record each decision, undispatched request, dispatch, completion and provider call.
-    Include each lifecycle change, registration, unregistration, removal or revision of
-    a template or object, every export request (DL8), evidence delivery or refusal
-    (PND-017), join and trust or confirmation step (CNF-017), opening, closing or expiry
-    of enrollment (MCH-013, MCH-018, ENR-009, PRV-013), stop request and controller stop
-    (OPS-037).
+    Record every access decision, undispatched request, dispatch, completion and provider
+    call start and end. Include each lifecycle change, registration, unregistration,
+    removal or revision of a template or object, every export, evidence or feed read and
+    task continuation including refusals, each join, trust or confirmation step (CNF-017),
+    enrollment open,
+    close or expiry (MCH-013, MCH-018, ENR-009, PRV-013), stop request and stop (OPS-037).
+    Apply REC-008 at disclosure.
   observable: >-
     Each such occurrence can be found by inspecting the templates or objects it names. Every request can
     be found with how it ended: its outcome, or its reason where it has no outcome under
     OPS-005. A record of a request that cannot be kept when it occurs is kept late, under
     REC-007. The record of an access decision states that the request was permitted, or that
     it was not dispatched and the reason. A provider call is not a request, under IFC-055,
-    and is recorded all the same, with how it ended. A read of a secret is a request, under
-    SEC-010, and is recorded as one, without its value, under SEC-015. One request is not
+    and is recorded all the same, with how it ended. A secret read under SEC-007 or SEC-010
+    is recorded as a request without its value (SEC-015). One request is not
     recorded: one that cannot be read and from which no object can be established, under
-    IFC-036. Nothing else is required to be recorded. A request ending with a reason records
+    IFC-036. A request ending with a reason records
     the deciding promise's ID and, for a refusal, its tier (ACC-056). Raising and answering
     actions are recorded as PND-012 states. An enrollment record names its provider,
     enrollment ID and transition; its answer holds the evidence shown and weaker-check flag
     (MCH-022, PND-012). Neither a join action nor the typed fingerprint is recorded
-    (MCH-014, MCH-018).
-    Export records identify the established client and Interface, never the records read.
+    (MCH-014, MCH-018). Record the requesting Interface and actual client for each
+    export, without the records read. Keep feed read audits available for inspection
+    without feeding them back into the tail.
 
 - id: REC-002
   layer: convention
@@ -43,13 +43,16 @@
   when: >-
     A record is kept.
   then: >-
-    Record caller, authenticated client if any, Conduit and consumer where used, target,
-    operation, invocation ID and any served invocation ID, caller-supplied or OPS-028
-    idempotency key, time and result. Apply CNF-017 even where a Type retains inputs or
-    outputs. The end record of an invocation whose operation is marked
-    `startsModelWork: true` and whose target is an Agent also holds the Agent's owning Fleet
-    and, where the Agent's Type states `login`, the login its login Conduit targeted when the
-    call was made (LGN-013).
+    Record caller, acting Interface, actual client at each step, Conduit and consumer,
+    subject, target, operation, invocation and served invocation IDs, caller-supplied or OPS-028
+    idempotency key, time, decision, outcome or reason, deciding rule and permitted tier
+    where applicable. Link each action or proposal, revision and effect. Distinguish
+    one click, signature (approver, key ID and class), setup, recovery and authorized test.
+    Preserve requester separately, verification step, channel and non-secret history for
+    checking past signatures after revocation. For a declared Hook record it as caller,
+    with cause and signed allowance. For `startsModelWork: true` on an Agent the end record
+    also holds its Fleet and, if its Type states `login`, the Resource its login Conduit
+    targeted at dispatch (LGN-013).
   observable: >-
     Each of those is present in every record to which it applies. The operation applies to
     each record of a request that was not dispatched wherever the request's tool resolves to
@@ -82,12 +85,12 @@
     warning in `guardWarning`, under LGN-010, whatever `records` states. A record has the form
     of the core schema `record.v1`: a CloudEvent whose `data` holds these fields, the consumer of
     the Conduit used in `consumer` and the invocation served in `serving`. `inspect.v1` returns
-    records in that form, under LIF-013, and a controller may also export them in it, as DL8 of the
-    implementation-defined list says. The invocation is the one whose ID the recorded call carried
+    records in that form under LIF-013. REC-008 and DL8 govern export. The invocation is
+    the one whose ID the recorded call carried
     in `io.github.shrav-k.conduit/invocation`: the request's, the hook's or the read's own, and
     for a provider call the invocation it was made within, under IFC-055. The invocation served is
     the one that an onward request names in `io.github.shrav-k.conduit/serving`, under IFC-020;
-    for a hook, a read of a secret or a part that is an invocation of its own, such as an
+    for a hook, a launch read under SEC-010 or a part with its own invocation, such as an
     `open.v1` under CON-004, it is the invocation that the part belongs to: the setup, the
     retirement or sign-in.v1 (LGN-005); and for a read for a Resource's run that INST-007 asks
     for again, it is the setup that last asked for that run. A provider call's record names
@@ -103,7 +106,9 @@
     holds no caller, and says that none could be established. The record of a request that ACC-037
     decides because object existence or client admission cannot be read,
     under IFC-022 and IFC-032, holds no caller either, and says that this could not be read. Every
-    other request has a caller: a read of a secret has the caller of the setup or the retirement
+    other request has a caller. A private read under SEC-007 has its own invocation, root
+    as caller, the requesting client and signer, with no `serving` or launch Conduit.
+    SEC-015 protects both reads. A launch read has the caller of the setup or retirement
     it belongs to, under SEC-011, and a read for a run under INST-007 that of the setup that
     last asked for the run.
     At first start, the record of the controller's Machine changing from registered to ready
@@ -117,9 +122,14 @@
     prompt, code or fingerprint; the answer records its evidence separately (PND-004). Exception
     to management's keeping no inputs: an install.v1 request confirming shared client IDs
     (LGN-012) keeps data.inputs.confirmClientIds, the client IDs confirmed, and no other input.
-    Exclude returns under PND-013. Each authenticated client request names the client's ID
-    and name in `client`, distinct from `usage.client` (LGN-007). The only outputs kept for
-    `admit-client.v1` and `remove-client.v1` are `data.outputs.client`.
+    Identify each admitted client by ID and name in `client`, distinct from `usage.client`
+    (LGN-007). Apply CNF-017 regardless of Type retention. Exclude sensitive input,
+    prompts,
+    confirmation answers, typed codes, returns, secrets, match numbers, private keys, reusable
+    proofs, recovery codes and invitation secrets. Keep answer evidence and spent enrollment
+    challenges with signed responses separately protected. Exception for management outputs:
+    the record of
+    admit-client.v1 or remove-client.v1 keeps data.outputs.client alone.
 
 - id: REC-003
   layer: convention
@@ -210,7 +220,8 @@
     invocation or of that invocation's end, under REC-001, cannot be kept, or the controller
     finds at a restart a request decided and not dispatched.
   then: >-
-    A request not yet dispatched is not dispatched, and reports unavailable. An invocation
+    If a required decision record cannot be kept, dispatch and disclose nothing. Report
+    unavailable before dispatch, including for evidence, export and feed reads. An invocation
     already dispatched whose implementation answered with a reason and no outcome, under
     IFC-027, ends with that reason; any other invocation already dispatched ends unknown.
     Each record is kept when a record can next be kept.
@@ -238,7 +249,45 @@
     record can then be kept, and are lost if it stops before a record can be kept;
     recovery then ends what the store holds as IMP-007 does, so an invocation whose dispatch
     was kept and whose end was not ends unknown, and a request of which no record was kept was
-    never dispatched. A request that only reads, such as `inspect.v1`, and a read of a secret,
-    under SEC-010, are recorded and decided as any other request. SEC-016 is this promise for
-    a read of a secret. How the controller behaves when its storage is exhausted, beyond this
-    promise, is DL10 of the implementation-defined list.
+    never dispatched. Decide and record `inspect.v1` and reads under
+    SEC-007 and SEC-010 like other requests. SEC-016 prevents either secret read if the
+    access decision or dispatch cannot be recorded. DL10 covers remaining behavior
+    when storage runs out.
+
+- id: REC-008
+  layer: convention
+  level: must
+  when: >-
+    An actor reads records, requests an export or receives any feed data.
+  then: >-
+    Recheck each item’s authoritative read, including on repeats. Intersect records and
+    fields with current inspection rights. Only explicit POST `/client/export` with scope
+    returns an export. Refuse full scope without active root admission under REC-008.
+    Say “Request a scoped export, or use an active root client.” Filter by requested
+    scope and current rights. In exports, inspection and feeds withhold protected
+    evidence, prompts, questions and invitations. Also withhold question and elicitation
+    response contents. Anyone who may read the action may read the answer’s value,
+    actor and time (PND-001). Limited status alone gives no such right (PND-019).
+    Limit participant order reports to permitted outcomes, rule IDs, timing and test results.
+  observable: >-
+    Serialize each bounded release with access changes. On freeze or revocation stop reads and
+    pushes, discard queued data and cut streams. Resume after freeze only on explicit thaw
+    and fresh checks. Released bytes may arrive later. Send `Cache-Control: no-store`.
+    Log no cursor or feed payload.
+
+- id: REC-009
+  layer: convention
+  level: must
+  when: >-
+    A change affects a Fleet.
+  then: >-
+    Commit it with a durable append-only entry in each affected Fleet’s journal in controller
+    commit order. Give each event a stable opaque ID. Use immutable IDs at the change. Cover
+    pending actions, Instance states, Machine status, records and coordinator and other Agent
+    turns. Include turn invocation, attempt, start and terminal state and a reference to any
+    retained final output. Require original read authority at delivery. For a task result
+    require IFC-016 get authority on the dispatch grant even through a journal reference
+    (OPS-009). Report expired output as a gap. Never stream partial turn text.
+  observable: >-
+    Publish only committed events. Preserve source and time for late records. Fleet cursors are
+    independent. There is no global occurrence order (REC-005).

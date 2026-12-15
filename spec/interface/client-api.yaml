@@ -81,7 +81,9 @@
     to implementations keep the implementation protocol. The controller renders no UI.
     `/operations/remove-client.v1` addresses one operation. No independent API version, client
     policy or direct tool spelling bypasses proof. A client can neither supply the caller nor
-    turn proof into access.
+    turn proof into access. For a lapse keep POST `/operations/answer.v1` and apply
+    ACC-033 row 17 before checking the listed operation on `Conduit-Route`. Only the
+    Pool authorization uses `sign-in.v1` (PND-009).
 
 - id: IFC-065
   layer: interface
@@ -125,8 +127,9 @@
   when: >-
     A client call returns.
   then: >-
-    Map the existing decision. Return 200 with JSON outputs and `Conduit-Outcome: succeeded`, or
-    202 with `taskId` and neither final header for pending work. For reasons return
+    Return 200 with `Conduit-Outcome: succeeded` and JSON outputs, except that IFC-075
+    returns `text/event-stream` on success. Return 202 with `taskId` and neither final
+    header for pending work. For reasons return
     `Conduit-Reason` without outcome, invalid 400, refused 403 (401 under IFC-032 or for a
     frozen admission under IFC-062), conflict 409 and unavailable 503. Preserve OPS-023
     priority. Only failed or unknown outcomes return 502 with `Conduit-Outcome` and no reason.
@@ -151,9 +154,9 @@
     `evidence` with action or enrollment ID for protected items (PND-017, CLT-012), root-only
     `secret-read` and `secret-write` by secret reference for private delivery or replacement
     (SEC-007, SEC-026), `export` with requested scope for records (DL8), `task` with ID and
-    action for continuation by an active client of the same Interface and `stream` with cursor
-    for authorized events. Recheck each disclosure. Expose neither these routes nor private
-    results through MCP.
+    action for continuation within the same Interface (IFC-072), `inbox` for eligible IDs
+    or a question (PND-002), `history` for pages and polling (IFC-074) and `stream` for
+    events (IFC-075). Recheck each disclosure. Keep private routes and results off MCP.
   observable: >-
     An ID alone discloses nothing. Wrong readers receive no existence hint. Record the read
     without its contents.
@@ -181,15 +184,15 @@
   when: >-
     A client asks for confirmation or submits proof.
   then: >-
-    A challenge takes `operation`, `route` where applicable and `inputs`, carrying the final
-    idempotency key when applicable. For a private exchange omit `route` and replace `operation`
-    and `inputs` with `exchange` (`secret-read` or `secret-write`) and the secret reference
-    `secretRef`. Supply `value` only for a write (CNF-014). Return `challengeId`, `actHash`,
-    `requester`, `expires`, fresh unpredictable `nonce`, `promptRef` and the controller prompt.
-    Give only the asking process a fresh `requestToken` and match number. Present the challenge
-    privately to eligible signing clients with choices. Require `Conduit-Challenge-Id` and
-    `Conduit-Request-Token` together on the unchanged final operation or private exchange call
-    and nowhere else. Reject extra envelope members as invalid.
+    Send the final idempotency key where applicable. Challenge an operation with
+    `operation`, applicable `route` and `inputs`, or a private call with `exchange`.
+    For `secret-read` or `secret-write` include `secretRef` and only for writes `value`
+    (CNF-014). For `exchange: task` include IFC-073’s exact cancellation or input fields.
+    Return `challengeId`, `actHash`, `requester`, `expires`, fresh unpredictable `nonce`,
+    `promptRef` and controller prompt. Give only the asking process a fresh `requestToken`
+    and match number. Present choices privately to eligible signing clients. Require
+    `Conduit-Challenge-Id` and `Conduit-Request-Token` together only on the unchanged final
+    operation or private call. Reject extra members as invalid.
   observable: >-
     CNF-013 binds the operation or exchange. An answer takes IFC-069's signed fields and
     signature, decision `approve` or `deny`, and returns only acknowledgment. A signature in

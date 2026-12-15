@@ -235,15 +235,15 @@
   when: >-
     An active client requests a challenge.
   then: >-
-    Resolve the act from current state. Include installation, acting Interface, requesting
-    client and caller, qualified versioned operation, target IDs and revisions, applicable
-    Conduit IDs and terms, effective inputs including defaults, constraints, effects, action or
-    proposal and revision, all grouped members and their order. For private exchanges bind the
-    exchange name and resolved secret reference instead of operation and inputs, plus CNF-014's
-    opaque reference for writes. Bind the idempotency key if present. Exclude transport retries.
-    Never issue independently spendable challenges for an idempotent repeat. Generate the prompt
-    from those terms, showing the effects and exact expiry. Bind the prompt by protected
-    reference and the terms by digest (IFC-069).
+    Resolve installation, acting Interface, requesting client, caller, target IDs and
+    revisions, Conduit IDs and terms, constraints, effects, action or proposal and revision,
+    grouped members in order and any idempotency key. Bind qualified versioned operation
+    and effective inputs including defaults. For private calls bind the exchange instead,
+    with resolved secret reference and CNF-014’s opaque write reference where applicable,
+    or IFC-073’s task terms including exact input. Exclude transport retries. Never issue
+    independently spendable challenges for idempotent repeats. Show effects and exact
+    expiry in the controller prompt. Bind prompt by protected reference and terms by
+    digest (IFC-069).
   observable: >-
     Changing one grant, substituting a same-named subject, switching installations or replacing
     a prompt invalidates approval. Page text, typed assent and supplied digests cannot replace
@@ -293,9 +293,10 @@
     restrictions, target, revisions, prompt and complete terms strictly before expiry. Accept
     one decision. Require the original client's process token at use. Never pass that token, a
     signature or private input to a continuing client. Serialize one spend with the effect or
-    durable dispatch. On takeover void the old challenge and bind a fresh challenge to the
-    continuing client. Require a fresh challenge for a new attempt. Apply OPS-008 before
-    spending again. A repeat cannot mint a second approval.
+    durable dispatch. Resolve prior dispatch first (OPS-008). On explicit IFC-072 takeover
+    atomically void even answered but unspent challenges and bind fresh confirmation to
+    the continuing client. Each new attempt needs fresh proof. Repeats cannot mint a second
+    approval.
   observable: >-
     After a crash or race recover the original invocation under OPS-008, OPS-009, OPS-032 and
     OPS-034. Reconcile uncertain dispatch first. No repeated effect or transfer of a token to a

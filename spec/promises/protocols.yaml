@@ -1,7 +1,6 @@
 # Protocols: how each access protocol is enforced and what its operations permit; the `when:`
 # conditions and `rate:` limits on an operation; a folder's place and the end of a folder grant;
-# whole-host `http`; a push's ref updates; what a server may ask of a person and what it may not
-# ask at all; and the gate in front of each non-native `mcp` server Instance.
+# whole-host `http`, ref updates, server questions and the gate of a non-native MCP Instance.
 # Standing: draft specification; see spec/README.md for status and coverage.
 # Standards: the Model Context Protocol, baseline revision 2026-07-28 (IFC-002); the Common
 # Expression Language (CEL); TLS server name indication; git's receive-pack protocol.
@@ -24,9 +23,9 @@
     under a lease from the controller, except for changes to the system's own objects,
     which the controller decides (ACC-002). A call to an implementation other than the
     controller that changes no system object needs no separate call to the controller for
-    permission while the lease covers it. The controller holds asks under ACC-062 and keeps the
-    records (ACC-002). In this version every machine role runs inside the controller's
-    process (IFC-059).
+    permission while the lease covers it. The controller holds asks under ACC-058
+    and ACC-062 and keeps the records (ACC-002). In this version every machine role
+    runs inside the controller's process (IFC-059).
   observable: >-
     Inspecting the open Conduit names the Machine whose machine role enforces it (ACC-038).
 
@@ -88,8 +87,14 @@
     `operation`, `refs` (on `push` only: each update's `name`, `old` and `new`) and `now`; over
     `filesystem` and whole-host `http`, none. A `when:` that names another variable or does not
     compile, and any `when:` on a Conduit over `filesystem` or whole-host `http`, is rejected.
+    For Fleet `answer.v1` the controller supplies `args.promptKind` for evaluation only.
+    For a tool prompt derive both `args.promptKind` and `args.mode` from the stored
+    elicitation mode (`form` or `url`). For an Agent question set `args.promptKind`
+    to `question`. Never accept either classification from the caller.
   observable: >-
     Resolving returns a diagnostic naming the Conduit, the operation and the clause.
+    For example, `args.promptKind == "form"` excludes a URL even on the same Fleet.
+    Check before listing, fetching, delivery and answering. Missing facts grant nothing.
 
 - id: PROTO-006
   layer: convention
@@ -112,8 +117,9 @@
   when: >-
     A request through an open Conduit is for an operation that carries `rate: {calls, per}`.
   then: >-
-    The consumer's enforcer counts the calls that pass through that Conduit for that operation
-    in each window of length `per`. Where the limit spans Machines, `calls` is the limit
+    The consumer's enforcer counts calls through that Conduit for that operation
+    in each window of length `per`. Exclude task continuation reads (IFC-016).
+    Where the limit spans Machines, `calls` is the limit
     across them in that window. Each role counts against its share under ACC-002.
     A call beyond `calls` in one window does not pass, and reports unavailable, naming
     PROTO-007, the Conduit, the operation, the window and when it resets.
@@ -128,27 +134,34 @@
   layer: interface
   level: must
   when: >-
-    A server reached over an `mcp` Conduit, on a session at revision 2026-07-28, asks a question
-    during a call: an elicitation.
+    A server reached over an `mcp` Conduit asks a question by elicitation during
+    a call on a 2026-07-28 session.
   then: >-
-    The consumer's enforcer does not pass the question to the consumer as the server sent it. It
-    raises an elicitation pending action for root and eligible Fleet responders and
-    relays the first valid answer (PND-002) to the server. Where the
-    Conduit is marked `elicitation: agent`, a form-mode question goes to the consumer
-    instead, unless it has no field or asks for a field like a secret. A URL-mode question
-    goes to Interfaces under PND-002, never to the consumer. Handle sign-in separately
-    as a sign-in action at root (LGN-003). While a question waits for an Interface,
-    the call is held for at most DL23's bound. Past that bound the reply depends on
-    the client session. At revision 2026-07-28 the enforcer
-    answers `input_required` with a held state bound to the Instance, the Conduit and the tool.
-    The held state cannot be guessed.
-    A retry that matches the held state exactly gets the first valid answer (PND-002).
-    Any other retry gets no answer. On an older client session the enforcer refuses the
-    call, names this promise and withdraws the pending action. A question asked again by
-    a later call raises a new pending action. The question, the answer, a refusal at the
-    bound and a withdrawal are recorded.
+    Separate unsolicited login (IFC-016) and sign-in (LGN-003, IFC-049). Route an
+    Agent's own question under PND-021. After the turn ends cleanly its question
+    stays eligible until the earlier of its deadline and DL19 expiry. Use its
+    later answer only under PND-021.
+    For tool prompts the consumer's enforcer withholds the server's question from
+    the consumer. Only `elicitation: agent` permits the consuming Agent a populated
+    routine form without sensitive or secret-like inputs. For all other prompts,
+    including URL and empty forms, raise an elicitation action privately under
+    PND-002 at root and Interfaces authorized for that kind in the consumer
+    Agent's Fleet. Without an Agent use only root through `management` (ACC-033).
+    Starting the call grants nothing. Never turn tool prompts into signed acts.
+    The controller relays the first valid answer once to the waiting implementation
+    through the enforcer.
   observable: >-
-    The refusal of a call held past the bound names this promise as its deciding rule (ACC-056).
+    Withdraw on expiry, cancellation, dispatch grant loss or invocation end except
+    clean turn end under PND-021. Hold tool calls for an Interface answer
+    at most DL23. Then for HTTP return 202 with `taskId` (IFC-072). Bind the prompt to
+    task, invocation, tool and dispatch grant. Recheck that grant before continuing
+    without client retry.
+    For an MCP 2026-07-28 consumer return `input_required` with unguessable state
+    bound to Instance, Conduit, invocation and tool. Only an exact authorized retry
+    retrieves the same first valid answer. A mismatch gets none. For an older
+    consumer refuse at the bound naming PROTO-008 (ACC-056) and withdraw. A new
+    call raises a new action. Record questions, answers, refusals and withdrawals
+    under PND-012. Older server sessions follow PROTO-009 immediately.
 
 - id: PROTO-009
   layer: interface

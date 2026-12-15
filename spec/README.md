@@ -225,7 +225,7 @@ none.
 | [promises/providers.yaml](promises/providers.yaml) | Providers: naming a runtime provider, inspecting its run and a run that stops unasked; the machine provider Resource and how it chooses placement; package-source providers and fetching packages | Draft |
 | [promises/instances.yaml](promises/instances.yaml) | Instances: the running copy of an Agent or Resource on its Machine; how one is started and stopped through its Machine's provider, its ID and label, its states and end causes, its home, what follows a controller restart, and what each Instance shows of its isolation | Draft |
 | [promises/enrollment.yaml](promises/enrollment.yaml) | Managed machine enrollment: join actions, refusal, expiry, fixed labels and removal questions; joining a provider network does not establish request identity or permission | Draft |
-| [promises/pending.yaml](promises/pending.yaml) | Pending actions, scope delivery, evidence, answers, sign-in, setup and notices | Draft |
+| [promises/pending.yaml](promises/pending.yaml) | Inbox, delays and evidence | Draft |
 | [promises/logins.yaml](promises/logins.yaml) | Logins: login Resources, one model account's subscription login each, kept in a login volume on one Machine; how a login is signed in through the controller; how an Agent reaches its login; the guard that decides each turn on the login's report; the usage and limits a call reports | Draft |
 | [promises/secrets.yaml](promises/secrets.yaml) | Secrets: how a document marks one, which Resources hold one and what else their Type may offer, who may have one read, how the controller reads one before an Instance starts, how a person sets one, and where the value may and may not go | Draft |
 | [promises/interfaces.yaml](promises/interfaces.yaml) | Interfaces, stewards and first contact | Draft |
@@ -262,6 +262,7 @@ none.
 | [conventions/implicit.yaml](conventions/implicit.yaml) | The convention that nothing starts model work or repeats an effect implicitly | Draft |
 | [interface/implementation.yaml](interface/implementation.yaml) | The implementation protocol, Conduit's MCP extension and the tools presented to consumers | Draft |
 | [interface/client-api.yaml](interface/client-api.yaml) | HTTP operations and private exchanges | Draft |
+| [interface/tasks.yaml](interface/tasks.yaml) | Task handoff and journal reads | Draft |
 | [interface/identity.yaml](interface/identity.yaml) | Identity: authenticating requests, carrying run credentials and proving who answers | Draft |
 | [implementation-defined.yaml](implementation-defined.yaml) | What is left to each controller, which it documents as its conformance document | Draft |
 
@@ -431,17 +432,17 @@ the page out of model context. Model annotations provide no secrecy. A secret-fr
 also travel outside tool content (IFC-049, MCH-014).
 Visibility of an action supplies no authority to answer it (PND-002, PND-009, LGN-004).
 
-A missing login ends the request that encountered it; nothing is queued. After signing in,
-the caller sends a new request. A wrong account is undone, and a failed undo, or an account other
-than the expected one and the one first found, reported by a check after the sign-in's wait has
-ended, holds every request to that object but the parts of sign-in, of a setup and of its
-retirement until a later account check in sign-in or setup clears it (LGN-005). A sign-in action
-holds its object until sign-in answers that it is signed in, whatever the action's expiry
-(LGN-003). The state directory isolates client state by object identity, but another process
-under the same operating-system user can read it: confinement remains the runtime provider's
-work (INST-009, DL16). A5, the probe using the owner's second accounts, does not gate the S1
-rerun; scripted vectors first prove the wrong-account undo, and A5 remains real-account
-evidence to obtain.
+The inbox follows answering rights. Inspectors and the coordinator Agent can see
+delays without reading questions or answers (PND-002, PND-019). Losing a client ends
+the wait. The task stays with its initiating Interface (OPS-027, IFC-072).
+
+Root or an authorized Interface signs in through the login Resource’s Pool (LGN-004).
+Acknowledging a possible refresh collision leaves sign-in holds and spending checks
+intact. Retry a held request after sign-in. A wrong model account requires undo.
+A failed undo or late mismatch can keep the login unavailable (LGN-003, LGN-005).
+
+Only active clients of root or the initiating Interface can read current and past
+sign-in codes privately (PND-017).
 
 An installed package holds the credential of every login it runs and could take it without
 any return through Conduit. The defense is choosing packages, pinned by digest (LGN-001).
@@ -459,25 +460,14 @@ unconfined Agents. A login Resource deliberately shares its Machine with its Age
 Unconfined Agents there can read its login volume and shared client files (LGN-001,
 LGN-013, INST-009). The controller does not enforce that separation in v0.
 
-In v0 a login whose return the controller may not carry states carried: false: Conduit never
-reads, holds or relays the credential that such a sign-in returns. The person completes
-the login on the Agent's own machine, at it or over a connection that Conduit opens,
-limits and closes, the tunnel or SSH session, by remote desktop or by SSH, pasting the
-code or forwarding the port (ruling 80 point 8, amending ruling 75 C3; IFC-049). This is
-to be revisited in v1 (ruling 75 C3). The Interface receiving a sign-in is root in
-practice in v0, within LGN-004's scoped authority (ruling 75 C2).
+An Agent’s home holds temporary working files. Keep persistent data in Resources.
+Deleting the home alone needs no destructive-act approval. Erasing Resource data does
+(owner, 2026-12-14).
 
-That connection serves only logins stating carried: false; nothing changes for carried:
-true. The channel that carries the return ends at each end in a program that is not
-Conduit's: the node's own server for the route, and that route's client on the person's
-side. No process running Conduit's code decrypts, terminates or copies it. A forward opens
-only after IFC-049 relayed this sign-in's URL, for the port its redirect_uri names, to
-that node's loopback only, and closes when sign-in.v1 ends; where the local port cannot be
-bound, the Interface says so, naming the port, and opens no forward on another port. A
-carried: false login's paste route is the person's own delivery, on the node, of the
-return or of a page login's code, held by no controller or Interface process (IFC-049). The
-connection Conduit manages for a carried: false sign-in does not bind the person who
-completes the login; the expected account (LGN-005) remains the only binding.
+Remote and isolated logins use device flow in that volume (LGN-014). For a login with
+`carried: false`, only the external client and the login Machine handle a pasted or
+forwarded return (PND-013). The channel identifies no model account. Only the service’s
+report can establish that the expected model account signed in (LGN-005).
 
 Network membership grants nothing. Identity is per object, and the target's owner authorizes
 every request (IFC-056, IFC-022, ACC-001). A relationship across parties has two halves, each
@@ -493,6 +483,11 @@ Its grants cover routed callers together.
 Peer trust does not authorize administrative forwarding (CLT-008).
 
 ### An Interface's clients
+
+Each request needs active client proof. The Interface’s Conduits decide access.
+Only active root clients may request full exports and confirmed private secret reads
+(REC-008, SEC-007). Processes under the same OS user may interfere. An independent
+integration uses its own Interface outside Conduit (SEC-010).
 
 Choose a separate Interface for narrower access. Clients can share current access
 without sharing their admission keys (CLT-006). The local socket and peer check establish
@@ -558,7 +553,7 @@ nothing tests it. Each point cites the promises that state its parts.
 - No Conduit grants sampling or roots. The gate, or the native stream holder, answers a
   server's request for either with a protocol error naming PROTO-009. On a session older than
   revision 2026-07-28, the same responder declines a server's elicitation without bringing it
-  to root (PROTO-009).
+  to any recipient (PROTO-009).
 - No cap limits the turns per Conduit; this version's limits are `when:` and `rate:`
   (PROTO-006, PROTO-007).
 - A `rate:` is counted in the memory of the machine role. For a limit across Machines the
@@ -674,6 +669,9 @@ it. Each point cites the promises that state its parts; the reasons are in the
 This is a statement of the limit of the promises on records, not a promise, and nothing tests
 it.
 
+- A Fleet journal orders commits in that Fleet. A cursor cannot recover expired history
+  or extend access. The feed carries references to retained turn outputs. Opening a
+  reference requires a separate authorized read (REC-008, REC-009, IFC-076).
 - A loss of records outside the controller that the controller cannot tell is not reported, and a
   record altered outside the controller where the controller does not find the change is read as it
   now holds. Which outside losses a controller can tell is its choice, which its conformance

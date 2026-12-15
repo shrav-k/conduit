@@ -3,12 +3,12 @@
     {
       "id": "ACC-002",
       "kind": "unbuilt",
-      "reason": "Its cases were retired by V-03a: access-s1-exact-access. V-14 checks controller decisions before invocation. V-14l rechecks leased enforcement and V-31b allocation of quota slices. V-37a checks that held asks reach the coordinator first."
+      "reason": "Its cases were retired by V-03a: access-s1-exact-access. V-06 rewrote it for v0’s protocols and placement. V-14 checks controller decisions before invocation. V-14l rechecks leased enforcement and V-31b allocation of quota slices. V-37a checks the controller holds asks and checks coordinator authority first."
     },
     {
       "id": "ACC-003",
       "kind": "unbuilt",
-      "reason": "Its cases were retired by V-03a: access-s1-exact-access, s1-whole. V-06 rewrote it for v0's protocols and placement; it is not built yet."
+      "reason": "Its cases were retired by V-03a: access-s1-exact-access, s1-whole. V-06 rewrote it for v0's protocols and placement; it is not built yet. Inspect the unchanged operation list before and after a Pool lapse acknowledgment at V-17d."
     },
     {
       "id": "ACC-005",
@@ -23,7 +23,7 @@
     {
       "id": "ACC-008",
       "kind": "unbuilt",
-      "reason": "Its cases were retired by V-03a: access-bounds. V-06 rewrote it for v0's protocols and placement; it is not built yet."
+      "reason": "Its cases were retired by V-03a: access-bounds. V-06 rewrote it for v0's protocols and placement; it is not built yet. V-17d exercises restrictions on the authorizing sign-in operation with the stored login and ID."
     },
     {
       "id": "ACC-009",
@@ -57,8 +57,8 @@
     },
     {
       "id": "ACC-017",
-      "kind": "uncased",
-      "reason": "Its cases were retired by V-03a: access-s1-plain-filter, records-broker, records-broker-filtered, setup-close-in-flight."
+      "kind": "unbuilt",
+      "reason": "Its cases were retired by V-03a: access-s1-plain-filter, records-broker, records-broker-filtered, setup-close-in-flight. V-17a checks launch filters alone and V-18a the empty list on a private root read."
     },
     {
       "id": "ACC-018",
@@ -68,7 +68,7 @@
     {
       "id": "ACC-019",
       "kind": "unbuilt",
-      "reason": "Serving-chain refusals were asserted under IFC-028 in the access and request cases V-03a retired; no case was tagged for arranging no later work. Add that end-of-serving boundary. V-06 rewrote it for v0's protocols and placement; it is not built yet. After both invocations of an onward setup end, check the controller's one restart placement through the setup sender's current Conduit for the setup's caller, and refuse a later onward request."
+      "reason": "Serving-chain refusals were asserted under IFC-028 in the access and request cases V-03a retired; no case was tagged for arranging no later work. Add that end-of-serving boundary. V-06 rewrote it for v0's protocols and placement; it is not built yet. After both invocations of an onward setup end, check the controller's one restart placement through the setup sender's current Conduit for the setup's caller, and refuse a later onward request. Compare a launch under SEC-010 with an independent private read under SEC-007 at V-18a."
     },
     {
       "id": "ACC-022",
@@ -153,7 +153,7 @@
     {
       "id": "ACC-056",
       "kind": "ahead-of-build",
-      "reason": "V-06 rewrote its order and table: its citing explain cases check neither CON-036 in group 4, nor PROTO-013, PROTO-006 and PROTO-008 in group 7, nor a refusal in git's report; V-14 rechecks them, with REFUSAL_CAUSES and ACC-024's and ACC-057's rows. The citing cases lack signature precedence. Keep the earlier recheck, then V-18a tests CLT and CNF causes, rendering, tier and real emission. V-17d replaces the pinned login cause and tests Pool scope. Network verifies MCH-015 before CLT-010 and CLT-011 renewal causes in the emitter. V-18a distinguishes public repairs without hidden facts. V-18a tests CLT-004 before the generic identity cause only for valid proof of the client's own frozen admission. Even root receives no target details. V-18p checks PRP-001, PRP-002, PRP-004 and ACC-061 causes and order. Compare unknown and inaccessible proposals before member diagnostics, including ACC-057 and PROTO-006. V-37a checks expiry before confirmation on asks."
+      "reason": "V-06 rewrote its order and table: its citing explain cases check neither CON-036 in group 4, nor PROTO-013, PROTO-006 and PROTO-008 in group 7, nor a refusal in git's report; V-14 rechecks them, with REFUSAL_CAUSES and ACC-024's and ACC-057's rows. The citing cases lack signature precedence. Keep the earlier recheck, then V-18a tests CLT and CNF causes, rendering, tier and real emission. V-17d replaces the pinned login cause and tests Pool scope. Network verifies MCH-015 before CLT-010 and CLT-011 renewal causes in the emitter. V-18a distinguishes public repairs without hidden facts. V-18a checks full export and private secret denial, and verifies that an evidence refusal discloses no repair. V-17d proves scoped success, wrong Pool refusal and invalid Agent target. V-17a compares multiple grants refused before dispatch with one allowed read ending failed under CLT-002, no value or start, SEC-012 unavailable, safe repair and ordinary success. V-18a checks task proof after restrictions. Check the lapse mapping before group 2 and indistinguishable guesses at V-17d. V-18a tests CLT-004 before the generic identity cause only for valid proof of the client's own frozen admission. Even root receives no target details. V-18p checks PRP-001, PRP-002, PRP-004 and ACC-061 causes and order. Compare unknown and inaccessible proposals before member diagnostics, including ACC-057 and PROTO-006. V-37a checks expiry before confirmation on asks."
     },
     {
       "id": "CON-001",
@@ -303,7 +303,7 @@
     {
       "id": "PROTO-001",
       "kind": "unbuilt",
-      "reason": "V-14 hands each machine role the leases of its consumers' open Conduits; its case shows a request through an open Conduit enforced by the machine role that serves the consumer's Machine, or the controller's Machine's for a consumer with none. V-37a checks the controller holds asks under ACC-062 with no early Interface inbox."
+      "reason": "V-14 hands each machine role the leases of its consumers' open Conduits; its case shows a request through an open Conduit enforced by the machine role that serves the consumer's Machine, or the controller's Machine's for a consumer with none. Recheck enforcement with V-14l. V-37a checks the controller holds asks under ACC-058 and ACC-062 with no early Interface inbox."
     },
     {
       "id": "PROTO-002",
@@ -318,7 +318,7 @@
     {
       "id": "PROTO-005",
       "kind": "unbuilt",
-      "reason": "V-14 checks `when:` at registration; its case shows a `when:` that names a variable its protocol does not expose, or sits on a `filesystem` Conduit, rejected naming the clause."
+      "reason": "V-14 checks `when:` at registration; its case shows a `when:` that names a variable its protocol does not expose, or sits on a `filesystem` Conduit, rejected naming the clause. Check stored args.promptKind under answer.v1. V-31b checks private list and fetch with a spoofed caller kind."
     },
     {
       "id": "TPL-123",

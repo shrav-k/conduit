@@ -17,8 +17,8 @@
     },
     {
       "id": "SEC-008",
-      "kind": "uncased",
-      "reason": "Its cases were retired by V-03a: root-consumer-onward, root-consumer-open, root-consumer-register, root-consumer-register-onward-invalid, secret-reads-nonroot-optional, secret-reads-nonroot-required."
+      "kind": "unbuilt",
+      "reason": "Its cases were retired by V-03a: root-consumer-onward, root-consumer-open, root-consumer-register, root-consumer-register-onward-invalid, secret-reads-nonroot-optional, secret-reads-nonroot-required. Limit the grant inventory to launch. V-18a contrasts the independent private route."
     },
     {
       "id": "SEC-009",
@@ -28,12 +28,12 @@
     {
       "id": "SEC-010",
       "kind": "unbuilt",
-      "reason": "Its cases were retired by V-03a: secret-reads-nonroot-optional, secret-reads-pool-run, secret-reads-retire-run, secret-reads-retire-unavailable, secret-reads-rotate-close, secret-reads-setup-filter-isolation, secret-reads-two-conduits. Reject delivery of a client credential through a readable secret without losing ordinary authorized reads. V-26 and V-17c recheck both launch paths."
+      "reason": "Its cases were retired by V-03a: secret-reads-nonroot-optional, secret-reads-pool-run, secret-reads-retire-run, secret-reads-retire-unavailable, secret-reads-rotate-close, secret-reads-setup-filter-isolation, secret-reads-two-conduits. With one open grant dispatch once. A recognized client credential ends failed under CLT-002 with no value. Direct removal and external Interface use. Check no dependent start and SEC-012 unavailable, ordinary success, and SEC-010 refusal only for multiple grants. V-26 and V-17c recheck use and delivery on both launch paths."
     },
     {
       "id": "SEC-011",
-      "kind": "uncased",
-      "reason": "Its cases were retired by V-03a: secret-reads-pool-run, secret-reads-provider-restart, secret-reads-retire-run, secret-reads-retire-unavailable, secret-reads-setup-filter-isolation."
+      "kind": "unbuilt",
+      "reason": "Its cases were retired by V-03a: secret-reads-pool-run, secret-reads-provider-restart, secret-reads-retire-run, secret-reads-retire-unavailable, secret-reads-setup-filter-isolation. Check launch parent and filters after restart. Contrast the independent private read at V-18a."
     },
     {
       "id": "SEC-012",
@@ -47,13 +47,13 @@
     },
     {
       "id": "SEC-015",
-      "kind": "uncased",
-      "reason": "Its cases were retired by V-03a: secret-reads-pool-run, secret-reads-read-failed, secret-reads-retire-run."
+      "kind": "unbuilt",
+      "reason": "Its cases were retired by V-03a: secret-reads-pool-run, secret-reads-read-failed, secret-reads-retire-run. Check failure redaction and ordinary launch attribution, then V-18a verifies distinct root, client and signing key on private reads."
     },
     {
       "id": "SEC-016",
-      "kind": "uncased",
-      "reason": "No case cited it before V-03a, though code cites it as a `ruleId`; a case of its `then` is owed."
+      "kind": "unbuilt",
+      "reason": "No case cited it before V-03a, though code cites it as a `ruleId`; a case of its `then` is owed. Block both reads on record failure. Test late recording, restart and parent accounting for launch only. V-18a rechecks the private path."
     },
     {
       "id": "SEC-017",

@@ -16,6 +16,11 @@
       "reason": "sectioned-pool-key-registered checks the default alone. Test signed terms, delegated approval, collisions and atomic failure. V-18i checks compromise closure on a live Pool, no reopening on fresh approval and the founding exception."
     },
     {
+      "id": "PND-020",
+      "kind": "unbuilt",
+      "reason": "Reject bare assent and changed terms. Exercise two approvals racing for one atomic effect as the authorized Interface with the proposal as cause."
+    },
+    {
       "id": "PRP-001",
       "kind": "unbuilt",
       "reason": "Attempt direct root creation, a first project Pool, registration through apply, replacement, generated and mixed submissions against the unique founding exception. Identify state-building register-project, registration-orders and submit-files steps creating Interfaces, Pools or Resources as root, including machines-placed-objects. V-18p routes those steps through proposal and approval, or declares them approved-commit fixtures, and adds a case where root's direct `register.v1` of a Resource is refused under PRP-001."

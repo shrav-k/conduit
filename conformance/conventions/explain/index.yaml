@@ -98,14 +98,16 @@
       "id": "explain-url-keyed-claims",
       "case": "conventions/explain/url-keyed-claims/case.yaml",
       "promises": [
-        "IFC-010"
+        "IFC-010",
+        "IFC-049"
       ]
     },
     {
       "id": "explain-url-plain-claims",
       "case": "conventions/explain/url-plain-claims/case.yaml",
       "promises": [
-        "IFC-010"
+        "IFC-010",
+        "IFC-049"
       ]
     }
   ]

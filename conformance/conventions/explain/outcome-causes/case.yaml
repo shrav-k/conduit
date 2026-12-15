@@ -3082,7 +3082,10 @@
           "/reply/_meta/io.github.shrav-k.conduit~1outcome",
           "/reply/structuredContent/diagnostics/0/properties/refusal/target",
           "/reply/structuredContent/diagnostics/0/properties/refusal/exists",
-          "/reply/structuredContent/diagnostics/0/properties/refusal/conduits"
+          "/reply/structuredContent/diagnostics/0/properties/refusal/conduits",
+          "/reply/_meta/io.github.shrav-k.conduit~1restriction",
+          "/reply/_meta/io.github.shrav-k.conduit~1unanswered",
+          "/reply/_meta/io.github.shrav-k.conduit~1pendingAction"
         ],
         "external_intents": [],
         "record_facts": [

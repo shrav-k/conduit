@@ -5,7 +5,8 @@
     "interface"
   ],
   "promises": [
-    "IFC-010"
+    "IFC-010",
+    "IFC-049"
   ],
   "title": "A keyed hook cannot redirect a URL request with returned identity or trace claims",
   "profile": "first-build",
@@ -423,7 +424,9 @@
               "io.github.shrav-k.conduit/caller": "00000000-0000-4000-8000-000000aaa111",
               "io.github.shrav-k.conduit/invocation": "00000000-0000-4000-8000-000000bbb222",
               "traceparent": "00-cccccccccccccccccccccccccccccccc-aaaaaaaaaaaaaaaa-01",
-              "tracestate": "test=foreign-span"
+              "tracestate": "test=foreign-span",
+              "io.github.shrav-k.conduit/deviceCode":
+                "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
             }
           }
         }
@@ -449,7 +452,8 @@
               "io.github.shrav-k.conduit/signInLogin": {
                 "name": "device",
                 "return": "device",
-                "acceptsReturn": false
+                "acceptsReturn": false,
+                "machine": {"kind": "Machine", "name": "local"}
               }
             },
             "expires": "2026-11-12T12:10:00Z"
@@ -505,6 +509,10 @@
               "/external_intents",
               "/state"
             ]
+          },
+          {
+            "text": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "under": ["/reply", "/input_required", "/records", "/external_intents", "/state"]
           }
         ],
         "records": []
@@ -610,6 +618,10 @@
               "/external_intents",
               "/state"
             ]
+          },
+          {
+            "text": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "under": ["/reply", "/records", "/external_intents", "/state"]
           }
         ],
         "record_facts": [

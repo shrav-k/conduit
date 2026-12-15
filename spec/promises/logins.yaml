@@ -6,16 +6,13 @@
 # Standards: OAuth 2.0 device authorization (RFC 8628) and redirect URIs; the Model Context
 # Protocol's URL-mode elicitation.
 # Open issues: LGN-001 and LGN-013 describe v0's keys. Until V-17b the build reads `login`
-# as `{place}` instead of the name of a login Conduit. PND-013, PND-014 and PND-018 describe
-# the build until their code is deleted. LGN-004's and LGN-014's sign-in hook runs in an
+# as `{place}` instead of the name of a login Conduit. The sign-in hook runs in an
 # Instance of the login, which neither INST-001 nor INST-012 starts yet.
 # LGN-011 no longer holds back a runtime provider's retirement while an object names it;
 # PRV-006 still cites it for that, and the build keeps that rule until runtime providers go.
-# ACC-033's row (16), ACC-056's row for LGN-004 and ACC-058's row for `sign-in` in
-# spec/conventions/access.yaml, "LGN-004's scoped authority" in spec/README.md's "Pending
-# actions, sign-in and the network", and the core `sign-in.v1` description still speak of
-# signing in an object, or an Agent of a scoped Interface's Fleets; LGN-004 signs in only a
-# login, for root or an Interface scoped to the login's Pool.
+# LGN-004 governs sign-in scope. The core description and compiled cause still describe
+# Agent sign-in. The login Resource’s Pool authorizes `sign-in.v1`. The core `answer.v1`
+# description still uses the inspection target alone. Apply ACC-033 and PND-009 instead.
 # This file carries no change narrative; the reasons are in the records listed in spec/README.md, 'Where the reasons are'.
 
 - id: LGN-001
@@ -101,7 +98,7 @@
     model account check in a setup or before its sign-in hook reports no model account or
     another model account, or fails or ends unknown; its own contract reports a missing or
     lapsed login; an Agent whose login Conduit targets it reports one; or its sign-in hook gives
-    a device code (LGN-004).
+    a device code accepted under IFC-049 (LGN-004).
   then: >-
     A sign-in action is raised for the login, unless one is unanswered (PND-001). An Agent's
     report puts no sign-in hold on the login, since it may be a refresh collision while the
@@ -113,11 +110,16 @@
     login, never its expected model account.
   observable: >-
     The action's evidence names the expected model account (subject to PND-004), the login
-    started by name, and a device code as one item of kind `code`, whose `where` is the
-    verification page and whose `proves` is that entering the code there completes this sign-in;
-    a later code replaces it. The triggering request and each attempt are listed with their
-    results, never a value. A contract reports a missing or lapsed login in one of two forms: an
-    implementation that carries Conduit's keys ends the call failed or unknown, as it can tell,
+    started by name, and a device code as one item of kind `code`. Its `where` is a
+    stable string reference to the verification page in the pinned login declaration
+    (contract digest, Type and login names). Keep that declaration for historical lookup
+    under PND-017. Its `proves` identifies this attempt. Completion needs LGN-005.
+    Atomically bind each issuance or replacement to its sign-in invocation and initiating
+    Interface ID, independently of the action’s raiser or signing device. Retain superseded
+    codes under PND-012 and PND-017. Historical reads never revive them. List the triggering
+    request and each attempt with its result, without the code. A contract reports a missing
+    or lapsed login in one of two forms. A keyed implementation ends the call failed or
+    unknown, as it can tell,
     with an error diagnostic naming this promise; a plain one reports it only by a URL request,
     under IFC-016. Every held request is final: nothing of it is queued, resumed or dispatched
     after it ends, and the caller sends a new request. The hold is the login's, not the
@@ -127,10 +129,14 @@
     request again, and that root or an Interface scoped to the login's Pool sends `sign-in.v1`
     for the login if it is gone. Where such a report comes from a call that started model work,
     one notice is also raised for the login, its subjects the login and the Agent, unless one is
-    unanswered, and its evidence names the Agent, the call and its invocation; until root
-    answers it acknowledged, the login takes one call that starts model work at a time, and
+    unanswered. Its evidence names the Agent, call and invocation. Root or an Interface
+    authorized to sign in through that Pool can acknowledge in one click (PND-009).
+    This lifts only the concurrency limit. The next lapse reinstates it. All sign-in holds,
+    usage limits and spending checks remain. Until acknowledgment the login takes one
+    call starting model work at a time, and
     another, while one runs, is not dispatched and reports unavailable, with the notice's ID in
-    `pendingAction` and a diagnostic naming the running call and how the hold lifts. Where the
+    `pendingAction` and a diagnostic explaining how the hold lifts, naming
+    the running call only within inspection rights. Where the
     login's hold also applies, both are reported, the hold first. The notice's expiry lifts
     nothing: after it, the next call held back raises a new notice. Otherwise calls on one login
     run in parallel, subject to LGN-006 and PND-018. No action is raised for a login whose
@@ -140,27 +146,23 @@
   layer: convention
   level: must
   when: >-
-    An Interface calls `sign-in.v1` for a login Resource.
+    An actor attempts `sign-in.v1` or asks to open a Conduit listing it.
   then: >-
-    The controller serves it only for root, or for an Interface scoped to the login's Pool, each
-    on its own behalf and authorized through that Pool (ACC-033), through an admitted client
-    with confirmation under CNF-001. Any other Interface reports refused under LGN-004.
-    The record of a served request names the admitted client that asked and
-    the confirmer that signed. It first dispatches `model-account-hook.v1` as a part. Where that
-    reports the expected model account, compared ignoring ASCII case, `sign-in.v1` succeeds with
-    the output `modelAccount` and answers the sign-in action `signed-in`. Otherwise it
-    dispatches `sign-in-hook.v1` as a part, in an Instance of the login on the login's Machine;
-    relays the hook's URL (IFC-049) and puts a device code in the sign-in action's evidence
-    (LGN-003); where the hook asks for a code that the person types, takes it from the client as
-    an input step of the same request and passes it to the hook, keeping it in no record, log or
-    store; and polls `model-account-hook.v1` (LGN-005) until the expected model account appears
-    or DL18 ends.
+    Refuse opening for a non-Interface consumer. For sign-in require active admission
+    under root or an authorized Interface acting for itself. Refuse others under LGN-004.
+    Check ACC-033 before target validation. Refuse a wrong Pool without revealing the
+    login. Dispatch only through the valid login’s Pool. Require and record the requesting
+    client and that Interface’s enrolled key signing the exact act (CNF-001). First call
+    `model-account-hook.v1`. An expected model account match ignoring ASCII case succeeds
+    with `modelAccount` and answers `signed-in`. Otherwise call `sign-in-hook.v1` in the
+    login Instance on its Machine. Relay its URL (IFC-049), protect device codes (LGN-003)
+    and take typed input once on this request (IFC-073, PND-014).
   observable: >-
-    A request for a target that is not a login, or whose expected model account is null, reports
+    Poll `model-account-hook.v1` under LGN-005 until match or DL18. Each hook is a part.
+    After caller and route authorization, a non-login or null expected model account reports
     invalid. A request whose target is an Agent reports invalid, its diagnostic naming this
-    promise and the login its login Conduit targets, and saying that root or an Interface scoped
-    to that login's Pool sends `sign-in.v1` for that login. A Conduit whose consumer is not an
-    Interface cannot be opened listing `sign-in.v1`; the open reports refused. A `signInLogin`
+    promise and, if visible, its linked login, saying that root or an Interface scoped
+    to that login's Pool sends `sign-in.v1` for that login. A `signInLogin`
     that names no login the Type states, or that names one for a hook marked `plain` (IFC-007),
     reports invalid before any part, for a plain hook its diagnostic saying that such a hook
     gets no login name and that the request may be sent without `signInLogin`. A `signInLogin`
@@ -178,9 +180,8 @@
     ends unknown, and a later answer changes nothing but LGN-005's hold (OPS-013); where that
     answer reports the expected model account, a diagnostic names this promise and says that the
     wait ended and that, if the login landed, a new `sign-in.v1` completes on its first
-    model account check with no URL action. A request that does not declare URL elicitation gets
-    -32021 with `requiredCapabilities` and reports invalid (IFC-049). The operation starts no
-    model work and resumes no held request. Nothing is signed in elsewhere and carried in.
+    model account check with no URL action. Missing URL support reports invalid (IFC-049).
+    Start no model work and resume no held request. Never import a login.
 
 - id: LGN-005
   layer: convention
@@ -621,10 +622,10 @@
   then: >-
     The sign-in hook runs in an Instance of the login on the login's own Machine and starts a
     login whose `return` is `device`, so the login it completes is written into the login's
-    login volume there, its home (INST-009, LGN-013). The device code reaches root only as the
-    sign-in action's evidence (LGN-003); nothing is signed in on another Machine and carried in.
+    own login volume there (INST-009, LGN-013). Never import or copy a login back to the
+    controller. Verify the expected model account before use (LGN-005). Keep the volume
+    signed in through active use until sign-out, revocation or retirement.
   observable: >-
-    The code is shown only through the evidence read, to an admitted client of root (PND-017),
-    never to an Agent. A login whose Type states no `device` login cannot be signed in there,
+    Show the code only under PND-017. A Type without a `device` login cannot sign in there,
     and `sign-in.v1` reports invalid, naming this promise and the login. The login volume is the
     login's alone; the Agents whose login Conduit targets the login mount it (LGN-013).

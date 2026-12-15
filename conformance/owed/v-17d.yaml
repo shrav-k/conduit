@@ -1,9 +1,39 @@
 {
   "promises": [
     {
+      "id": "IFC-049",
+      "kind": "ahead-of-build",
+      "reason": "Its cases were retired by V-03a: requests-sign-in-device-code, requests-sign-in-hook-part, requests-sign-in-plain-hook-part, requests-sign-in-plain-url-match, requests-sign-in-polling, requests-sign-in-refusals-before-parts, requests-sign-in-url-match, requests-sign-in-url-relayed. Add a case for URL elicitation declared or missing on an Interface request and the pending action. The URL cases exercise callback metadata only. Replace the legacy Agent subject with a login Resource and prove selection, URL checks, valid code display, handoff and timeout. Recheck enrollment IDs with Network. Ignore even a valid device code in terminal metadata. Contrast keyed intermediate, malformed and plain carriers. Check HTTP state even over implementation tasks and identical enrollment IDs on accept, decline, cancel, timeout and retained repeat. Pair a carried page and redirect with task support present and absent. Missing hook state must fail before relay without a second start. From HTTP negotiate tasks/get and tasks/update for a device-only hook with task support."
+    },
+    {
+      "id": "LGN-003",
+      "kind": "unbuilt",
+      "reason": "Its cases were retired by V-03a: requests-login-resource-lapse, requests-login-resource-one-at-a-time, requests-sign-in-account-first, requests-sign-in-device-code, requests-sign-in-hold, requests-sign-in-lapse-and-conflict, requests-sign-in-late-expected-account, requests-sign-in-other-account-undone, requests-sign-in-setup-account, requests-sign-in-setup-check-failed, requests-sign-in-setup-check-failed-hook. Distinguish refresh collision from sign-in hold. Test one-click acknowledgment by Pool, next lapse, expiry, and replacement under another initiating Interface. Try sign-in.v1 alone, wrong Pool and guessed ID with identical refusal, a retirement notice on that same grant and the next lapse restoring the limit. Read current and replaced codes after expiry as the starting Interface, root and an equal-scope outsider. Check the pinned page reference without prompt material."
+    },
+    {
       "id": "LGN-004",
       "kind": "unbuilt",
-      "reason": "Its cases were retired by V-03a: requests-keyed-hook-dispatch, requests-keyed-hook-manifest, requests-login-resource-lapse, requests-sign-in-account-first, requests-sign-in-fixed-port, requests-sign-in-hook-part, requests-sign-in-lapse-and-conflict, requests-sign-in-late-expected-account, requests-sign-in-late-first-account, requests-sign-in-late-no-account, requests-sign-in-late-other-account, requests-sign-in-login-plain-hook, requests-sign-in-plain-hook-part, requests-sign-in-plain-url-match, requests-sign-in-polling, requests-sign-in-refusals-before-parts, requests-sign-in-setup-check-failed-hook, requests-sign-in-url-match, requests-sign-in-url-relayed. Sign in only for root or an authorized login Pool and reject an Agent subject. Recheck CNF-001, the obsolete ACC-056 cause, executable text and scoped success together. For current and past device codes check an active sibling of the initiating Interface, an equal-scope outsider and a frozen former reader with PND-017."
+      "reason": "Its cases were retired by V-03a: requests-keyed-hook-dispatch, requests-keyed-hook-manifest, requests-login-resource-lapse, requests-sign-in-account-first, requests-sign-in-fixed-port, requests-sign-in-hook-part, requests-sign-in-lapse-and-conflict, requests-sign-in-late-expected-account, requests-sign-in-late-first-account, requests-sign-in-late-no-account, requests-sign-in-late-other-account, requests-sign-in-login-plain-hook, requests-sign-in-plain-hook-part, requests-sign-in-plain-url-match, requests-sign-in-polling, requests-sign-in-refusals-before-parts, requests-sign-in-setup-check-failed-hook, requests-sign-in-url-match, requests-sign-in-url-relayed. Sign in only for root or an authorized login Pool and reject an Agent subject. Recheck exact confirmation under CNF-001, the obsolete ACC-056 cause, executable text and scoped success together. For current and past device codes check an active sibling of the initiating Interface, an equal-scope outsider and a frozen former reader with PND-017. Test typed input separately from display and return, fixed ports, missing URL support and no further callback after timeout. Refuse the wrong Pool without disclosing the login. On an authorized Fleet route return invalid for an Agent. Vary visibility of the linked login in the repair."
+    },
+    {
+      "id": "LGN-005",
+      "kind": "unbuilt",
+      "reason": "Its cases were retired by V-03a: requests-keyed-hook-dispatch, requests-sign-in-account-first, requests-sign-in-late-first-account, requests-sign-in-late-other-account, requests-sign-in-other-account-undone, requests-sign-in-polling, requests-sign-in-setup-account, requests-sign-in-setup-check-failed, requests-sign-in-setup-check-failed-hook. Check service-attested model account polling, failed undo and a late reply after timeout through the real login Instance."
+    },
+    {
+      "id": "LGN-014",
+      "kind": "unbuilt",
+      "reason": "Check device-only login into its own volume on each isolated or remote Machine, refuse missing device flow and verify the model account before use."
+    },
+    {
+      "id": "PND-013",
+      "kind": "unbuilt",
+      "reason": "Its cases were retired by V-03a: requests-sign-in-polling, requests-sign-in-refusals-before-parts, requests-sign-in-return-kept-nowhere, requests-sign-in-return-not-taken. Check fresh handoff state, exact callback retry and single delivery. Reject stale state and keep submitted, declined and malformed returns and typed input out of every output and record. With and without implementation task support test carried page and redirect from the first call through handoff, correction, second return and timeout. Reject client state in place of hook state. Check loopback only when certainly off the login Machine. Otherwise request paste."
+    },
+    {
+      "id": "PND-014",
+      "kind": "unbuilt",
+      "reason": "Its cases were retired by V-03a: requests-sign-in-return-kept-nowhere, requests-sign-in-return-not-taken. Check fresh handoff state, exact callback retry and single delivery. Reject stale state and keep submitted, declined and malformed returns and typed input out of every output and record."
     }
   ]
 }

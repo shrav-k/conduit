@@ -66,24 +66,9 @@
       "reason": "A case has one specification version. No input changes its MCP baseline between versions."
     },
     {
-      "id": "IFC-006",
-      "kind": "uncased",
-      "reason": "Its cases were retired by V-03a: requests-keyed-hook-dispatch, requests-repeat-failed-earlier-answered, requests-repeat-failed-earlier-unanswered, requests-sign-in-hook-part. Add a case for keyed request and hook metadata, including keyed hooks on plain items."
-    },
-    {
       "id": "IFC-008",
       "kind": "uncased",
       "reason": "Its cases were retired by V-03a: requests-aware-capability-extension, requests-aware-capability-undeclared. Add a case for an unsupported extension revision rejected before any effect."
-    },
-    {
-      "id": "IFC-009",
-      "kind": "uncased",
-      "reason": "Its cases were retired by V-03a: requests-keyed-hook-dispatch, requests-metadata-failed-reason-array, requests-metadata-failed-reason-null, requests-metadata-failed-reason-number, requests-metadata-failed-reason-object, requests-metadata-outcome-null, requests-metadata-outcome-number, requests-metadata-succeeded-reason-array, requests-metadata-succeeded-reason-null, requests-metadata-succeeded-reason-number, requests-metadata-succeeded-reason-object. Add a case for valid and malformed outcome and reason metadata on keyed results."
-    },
-    {
-      "id": "IFC-016",
-      "kind": "uncased",
-      "reason": "Its cases were retired by V-03a: requests-login-resource-one-at-a-time, requests-sign-in-lapse-and-conflict. Add a case for work that outlasts its call and the rule for the tasks extension."
     },
     {
       "id": "IFC-020",
@@ -126,19 +111,9 @@
       "reason": "The role discovers each Instance and provider launch separately. Exercise replacement, refusal before a keyed call without the extension, and the plain-call exception."
     },
     {
-      "id": "IFC-045",
-      "kind": "uncased",
-      "reason": "Request and hook metadata restrict URL elicitation by Type. Provider calls declare only the extension. Check those paths together with plain calls."
-    },
-    {
       "id": "IFC-047",
       "kind": "uncased",
       "reason": "Its cases were retired by V-03a: requests-aware-capability-extension, requests-aware-capability-undeclared. Add a case for an undeclared capability rejected before an implementation acts."
-    },
-    {
-      "id": "IFC-049",
-      "kind": "uncased",
-      "reason": "Its cases were retired by V-03a: requests-sign-in-device-code, requests-sign-in-hook-part, requests-sign-in-plain-hook-part, requests-sign-in-plain-url-match, requests-sign-in-polling, requests-sign-in-refusals-before-parts, requests-sign-in-url-match, requests-sign-in-url-relayed. Add a case for URL elicitation declared or missing on a person's request and the pending action."
     },
     {
       "id": "IMP-001",
@@ -199,11 +174,6 @@
       "id": "LIF-012",
       "kind": "uncased",
       "reason": "Its cases were retired by V-03a: list-kind-filter, list-management, records-inspection."
-    },
-    {
-      "id": "LIF-013",
-      "kind": "uncased",
-      "reason": "Its cases were retired by V-03a: change-unknown-setting, e4-inventory, e4-inventory-from-first-start, e4-inventory-pool-holder, e4-inventory-reading, e4-inventory-scope, e4-inventory-template, e4-inventory-tombstones, e4-pool-administrators, inventory-own-tools-holder, inventory-own-tools-null, inventory-own-tools-string, records-expected-id, records-input-reference, records-inspection, records-purge, records-purge-succeeded, registration-implementations-inspected, requests-turn-names-fleet-and-login."
     },
     {
       "id": "LIF-015",
@@ -541,16 +511,6 @@
       "reason": "Its cases were retired by V-03a: requests-cancel-confirmed."
     },
     {
-      "id": "OPS-006",
-      "kind": "uncased",
-      "reason": "Its cases were retired by V-03a: requests-aware-failed, requests-aware-malformed, requests-aware-unknown."
-    },
-    {
-      "id": "OPS-007",
-      "kind": "uncased",
-      "reason": "Its cases were retired by V-03a: requests-aware-capability-extension, requests-aware-capability-undeclared, requests-aware-failed, requests-aware-malformed, requests-aware-unknown, requests-invalid-outputs, requests-metadata-failed-reason-array, requests-metadata-failed-reason-null, requests-metadata-failed-reason-number, requests-metadata-failed-reason-object, requests-metadata-outcome-null, requests-metadata-outcome-number, requests-metadata-succeeded-reason-array, requests-metadata-succeeded-reason-null, requests-metadata-succeeded-reason-number, requests-metadata-succeeded-reason-object, requests-plain-model-work."
-    },
-    {
       "id": "OPS-008",
       "kind": "uncased",
       "reason": "Its cases were retired by V-03a: e4-reconcile-sender-hook, records-input-reference, records-purge, records-purge-succeeded, requests-failed-read-repeat, requests-identity-scope, requests-key-scope, requests-reason-reconsidered, requests-unknown-write, s1-whole."
@@ -616,11 +576,6 @@
       "reason": "Its cases were retired by V-03a: requests-reason-reconsidered."
     },
     {
-      "id": "OPS-027",
-      "kind": "uncased",
-      "reason": "Its cases were retired by V-03a: requests-cancel-confirmed, requests-cancellation, requests-reconcile-unconfirmed-cancel, setup-cancel, setup-review-pool-cancel."
-    },
-    {
       "id": "OPS-028",
       "kind": "uncased",
       "reason": "Its cases were retired by V-03a: setup-hook-failed, setup-hook-succeeded, setup-hook-unknown."
@@ -676,31 +631,6 @@
       "reason": "No case cited it before V-03a, and no reason in the retired S1 inventory or code `ruleId` shows it built; build it or show it built, and write a case of its `then`. No planned order before v0 explicitly builds serialized concurrent package installation; V-39 retains this unbuilt debt."
     },
     {
-      "id": "PND-006",
-      "kind": "uncased",
-      "reason": "Its cases were retired by V-03a: e4-reconcile-setup-action-open, setup-action-answers, setup-action-at-root."
-    },
-    {
-      "id": "PND-007",
-      "kind": "uncased",
-      "reason": "Its cases were retired by V-03a: setup-retirement-notice."
-    },
-    {
-      "id": "PND-012",
-      "kind": "uncased",
-      "reason": "Its cases were retired by V-03a: setup-action-answers."
-    },
-    {
-      "id": "PND-013",
-      "kind": "uncased",
-      "reason": "Its cases were retired by V-03a: requests-sign-in-polling, requests-sign-in-refusals-before-parts, requests-sign-in-return-kept-nowhere, requests-sign-in-return-not-taken."
-    },
-    {
-      "id": "PND-014",
-      "kind": "uncased",
-      "reason": "Its cases were retired by V-03a: requests-sign-in-return-kept-nowhere, requests-sign-in-return-not-taken."
-    },
-    {
       "id": "PND-018",
       "kind": "uncased",
       "reason": "Its cases were retired by V-03a: requests-turn-exclusion-ends, requests-turn-exclusion-held, requests-turn-exclusion-refused."
@@ -734,11 +664,6 @@
       "id": "REC-006",
       "kind": "uncased",
       "reason": "Its cases were retired by V-03a: records-lost, records-purge, records-purge-succeeded, records-unreadable."
-    },
-    {
-      "id": "REC-007",
-      "kind": "uncased",
-      "reason": "No case cited it before V-03a, though code cites it as a `ruleId`; a case of its `then` is owed."
     },
     {
       "id": "REV-001",

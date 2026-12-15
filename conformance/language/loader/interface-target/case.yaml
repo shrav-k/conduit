@@ -1,0 +1,51 @@
+{
+  "id": "loader-interface-target",
+  "layers": [
+    "language"
+  ],
+  "promises": [
+    "CON-027",
+    "OBJ-013",
+    "SUB-005"
+  ],
+  "title": "A framed Conduit rejects an Interface target",
+  "profile": "first-build",
+  "initial": {
+    "recipe": "empty"
+  },
+  "files": {
+    "input.json": "input.json"
+  },
+  "steps": [
+    {
+      "input": {
+        "kind": "load",
+        "files": [
+          "input.json"
+        ]
+      },
+      "expect": {
+        "accepted": false,
+        "diagnostics": [
+          {
+            "ruleId": "SUB-005",
+            "level": "error",
+            "properties": {
+              "file": "input.json",
+              "document": 1
+            },
+            "locations": [
+              {
+                "logicalLocations": [
+                  {
+                    "fullyQualifiedName": "/target/kind"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

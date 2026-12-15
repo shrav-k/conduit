@@ -4,6 +4,6 @@ interfaces:
     type: github.com/shrav-k/conduit/core#interface.v1
     consumes:
       view:
-        to: {kind: Interface, name: auditor}
-        capability: github.com/shrav-k/conduit/core#pool-management.v1
-        operations: []
+        to: {kind: Pool, name: core}
+        capability: github.com/shrav-k/conduit/core#fleet-management.v1
+        operations: [github.com/shrav-k/conduit/core#retire-with-agents.v1]

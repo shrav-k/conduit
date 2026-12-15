@@ -1,0 +1,8 @@
+- Added: after first start, creating an Interface, Pool or Resource requires a proposal, including the first project Pool through root's management grant (owner, 2026-12-14).
+- Security: one Interface with authority for every kind signs the whole creation bundle. The controller rechecks the documents and grants and applies them together once (owner, 2026-12-14).
+- Added: each new Interface has a lifetime, a steward and a single-use invitation. Client admission still requires a separate decision (owner, 2026-12-14).
+- Changed: an Interface can send requests. It cannot be a Conduit target or have an operator (owner, 2026-12-14).
+- Security: ordinary fixed-term grants take one click within the grantor's authority. Sensitive and indefinite grants require confirmation. The same rules cover peer access (owner, 2026-12-14).
+- Added: an authorized Interface can sign an Agent's exact proposed act. The act runs once as that Interface and records the proposal as its cause (owner, 2026-12-14).
+- Changed: workers ask their coordinator for access first. An answer can continue a waiting turn or let a declared Hook resume the session within its budget (owner, 2026-12-14).
+- Changed: tool prompts go to authorized responders for the Agent's Fleet. Inspection alone shows limited status (owner, 2026-12-14).

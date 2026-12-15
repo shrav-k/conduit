@@ -1,0 +1,16 @@
+{
+  "apiVersion": "github.com/shrav-k/conduit/v0",
+  "conduits": {
+    "view": {
+      "from": "view-template",
+      "consumer": {
+        "kind": "Interface",
+        "name": "auditor"
+      },
+      "target": {
+        "kind": "Interface",
+        "name": "reviewer"
+      }
+    }
+  }
+}

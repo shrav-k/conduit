@@ -1,0 +1,14 @@
+{
+  "promises": [
+    {
+      "id": "CON-027",
+      "kind": "ahead-of-build",
+      "reason": "Recheck the framed, declared, standalone and translated Interface target cases after V-14. V-18p clears remaining target failures and tests a wrong family through a template input at resolution. V-14c then checks Machine consumers and eligible ends."
+    },
+    {
+      "id": "OBJ-013",
+      "kind": "ahead-of-build",
+      "reason": "Its cases were retired by V-03a: agent-owner, as-declared, conduit-as, conduit-as-invalid, registration-standard-argument-consumer, registration-standard-argument-owner, registration-standard-argument-placement, registration-standard-argument-runtime, registration-standard-argument-target, registration-values-resolved, root-consumer-register, root-consumer-register-invalid. Recheck Interface targets and placement arguments after V-14. V-18p clears remaining target failures and checks resolution and no partial registration. V-14c then rechecks Machine consumers separately."
+    }
+  ]
+}

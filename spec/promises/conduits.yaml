@@ -317,14 +317,16 @@
   layer: language
   level: must
   when: >-
-    A Conduit object document gives a `consumer`, or a Conduit object document or a declared
-    Conduit gives a `target`, that is an object of a kind OBJ-013 does not accept for that end.
+    A consumer or target has a kind OBJ-013 excludes, whether written directly, translated,
+    declared in a template or supplied through an input.
   then: >-
-    The document is rejected. A Machine may be a consumer (CON-035) or a target (CON-036).
+    Reject the document. In particular, an Interface can consume but never be a target.
+    This includes a standalone Conduit, a declared target and a `consumes` item's `to`.
+    A Machine may be a consumer (CON-035) or a target (CON-036).
   observable: >-
-    Resolving returns a diagnostic naming the end and the kind that was given.
-
-
+    A schema rejection reports SUB-005 at the offending kind. Otherwise resolving reports
+    CON-027 naming the end and kind. Locate the authored field (SCT-014). No part of the
+    submission is registered.
 
 - id: CON-028
   layer: language

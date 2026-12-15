@@ -39,7 +39,7 @@
             "rule": "SCT-009"
           },
           {
-            "kind": "Interface",
+            "kind": "Resource",
             "name": "auditor",
             "rule": "SCT-006"
           }

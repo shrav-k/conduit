@@ -24,7 +24,7 @@
     under a lease from the controller, except for changes to the system's own objects,
     which the controller decides (ACC-002). A call to an implementation other than the
     controller that changes no system object needs no separate call to the controller for
-    permission while the lease covers it. The controller holds asks for root and keeps the
+    permission while the lease covers it. The controller holds asks under ACC-062 and keeps the
     records (ACC-002). In this version every machine role runs inside the controller's
     process (IFC-059).
   observable: >-
@@ -132,18 +132,21 @@
     during a call: an elicitation.
   then: >-
     The consumer's enforcer does not pass the question to the consumer as the server sent it. It
-    raises an elicitation pending action for root and relays root's answer to the server. Where
-    the Conduit is marked `elicitation: agent`, a form-mode question goes to the consumer
+    raises an elicitation pending action for root and eligible Fleet responders and
+    relays the first valid answer (PND-002) to the server. Where the
+    Conduit is marked `elicitation: agent`, a form-mode question goes to the consumer
     instead, unless it has no field or asks for a field like a secret. A URL-mode question
-    always goes to root, and a sign-in goes to root as a sign-in action (LGN-003), never to the
-    consumer. While a question waits for root, the call is held for at most DL23's bound. Past
-    that bound the reply depends on the client session. At revision 2026-07-28 the enforcer
+    goes to Interfaces under PND-002, never to the consumer. Handle sign-in separately
+    as a sign-in action at root (LGN-003). While a question waits for an Interface,
+    the call is held for at most DL23's bound. Past that bound the reply depends on
+    the client session. At revision 2026-07-28 the enforcer
     answers `input_required` with a held state bound to the Instance, the Conduit and the tool.
     The held state cannot be guessed.
-    A retry that matches the held state exactly gets root's answer. Any other retry gets no
-    answer. On an older client session the enforcer refuses the call, naming this promise, and
-    withdraws the pending action. A question asked again by a later call raises a new pending
-    action. The question, the answer, a refusal at the bound and a withdrawal are recorded.
+    A retry that matches the held state exactly gets the first valid answer (PND-002).
+    Any other retry gets no answer. On an older client session the enforcer refuses the
+    call, names this promise and withdraws the pending action. A question asked again by
+    a later call raises a new pending action. The question, the answer, a refusal at the
+    bound and a withdrawal are recorded.
   observable: >-
     The refusal of a call held past the bound names this promise as its deciding rule (ACC-056).
 

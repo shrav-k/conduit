@@ -220,13 +220,13 @@
   when: >-
     An object is made from a template.
   then: >-
-    The only objects made are the object and its nested objects, which are the Conduits its
-    template declares, together with root's default Conduits under FLEET-005. Nothing is set up,
-    and only those default Conduits are opened.
+    Make only that object, its declared Conduits and the applicable root defaults
+    (FLEET-005, CON-036). Only the defaults open by registration. Making the object
+    runs no setup and calls no implementation.
   observable: >-
-    After the object is made, no setup has run, no Conduit other than a default made under
-    FLEET-005 has been opened, and no implementation has received a call. The registration
-    result lists those defaults.
+    Registration lists the defaults. A declared Conduit remains registered unless the
+    same commit includes its explicit authorized opening under PRP-005. A later setup
+    checks each outstanding opening under CON-004.
 
 - id: TPL-117
   layer: language

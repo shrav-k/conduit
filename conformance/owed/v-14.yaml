@@ -3,7 +3,7 @@
     {
       "id": "ACC-002",
       "kind": "unbuilt",
-      "reason": "Its cases were retired by V-03a: access-s1-exact-access. V-06 rewrote it for v0's protocols and placement; it is not built yet."
+      "reason": "Its cases were retired by V-03a: access-s1-exact-access. V-14 checks controller decisions before invocation. V-14l rechecks leased enforcement and V-31b allocation of quota slices. V-37a checks that held asks reach the coordinator first."
     },
     {
       "id": "ACC-003",
@@ -17,8 +17,8 @@
     },
     {
       "id": "ACC-006",
-      "kind": "uncased",
-      "reason": "Its cases were retired by V-03a: access-bounds."
+      "kind": "unbuilt",
+      "reason": "Its cases were retired by V-03a: access-bounds. V-14 rechecks protocol and operation coverage, setup, repeat and onward opening. V-18p tests embedded grants against the approver's own rights. V-37a checks ended authority."
     },
     {
       "id": "ACC-008",
@@ -92,13 +92,13 @@
     },
     {
       "id": "ACC-029",
-      "kind": "uncased",
-      "reason": "Its cases were retired by V-03a: access-ask-states, access-bounds, access-close-root-outside-bound, access-pool-target, e4-bound-kept-id, e4-lift-bound, e4-pool-bound-removal-lift, e4-pool-bound-removal-reconcile, fleets-bound-fleet-target."
+      "kind": "unbuilt",
+      "reason": "Its cases were retired by V-03a: access-ask-states, access-bounds, access-close-root-outside-bound, access-pool-target, e4-bound-kept-id, e4-lift-bound, e4-pool-bound-removal-lift, e4-pool-bound-removal-reconcile, fleets-bound-fleet-target. V-14 rechecks bound targets by ID and operations by qualified name on open, close and repeat. V-18p checks proposal grants, then V-37a checks asks and expiry independently of the bound."
     },
     {
       "id": "ACC-030",
-      "kind": "uncased",
-      "reason": "Its cases were retired by V-03a: access-ask-offered, access-bounds, access-pool-target, e4-bound-removal-lift-register-replacement, e4-lift-pass-on, e4-pool-bound-removal-lift, e4-pool-bound-removal-reconcile, e4-reconcile-access-opening-operations, records-broker, records-broker-filtered."
+      "kind": "unbuilt",
+      "reason": "Its cases were retired by V-03a: access-ask-offered, access-bounds, access-pool-target, e4-bound-removal-lift-register-replacement, e4-lift-pass-on, e4-pool-bound-removal-lift, e4-pool-bound-removal-reconcile, e4-reconcile-access-opening-operations, records-broker, records-broker-filtered. V-14 rechecks bound containment, operation subsets, filters and onward requests. V-18p tests delegated grant authority in a bundle, then V-37a checks the onward expiry ceiling."
     },
     {
       "id": "ACC-032",
@@ -132,8 +132,8 @@
     },
     {
       "id": "ACC-044",
-      "kind": "uncased",
-      "reason": "Its cases were retired by V-03a: defaults-fleet, defaults-pool, e4-inventory, e4-inventory-from-first-start, e4-inventory-reading, e4-provenance-controller, e4-provenance-onward, e4-provenance-open, e4-provenance-setup-parts, e4-reconcile-open-records-only, e4-reconcile-open-replaced-subject, e4-reconcile-open-retired-consumer, first-start, first-start-lifecycle-protected, first-start-protected, first-start-repeat, first-start-root-system, s1-whole."
+      "kind": "unbuilt",
+      "reason": "Its cases were retired by V-03a: defaults-fleet, defaults-pool, e4-inventory, e4-inventory-from-first-start, e4-inventory-reading, e4-provenance-controller, e4-provenance-onward, e4-provenance-open, e4-provenance-setup-parts, e4-reconcile-open-records-only, e4-reconcile-open-replaced-subject, e4-reconcile-open-retired-consumer, first-start, first-start-lifecycle-protected, first-start-protected, first-start-repeat, first-start-root-system, s1-whole. V-14 rechecks all independently permitting setup routes in order and opening provenance through removal. V-18p links default and requested grants to the approval across retry and purge. V-37a checks recorded ends."
     },
     {
       "id": "ACC-053",
@@ -153,7 +153,7 @@
     {
       "id": "ACC-056",
       "kind": "ahead-of-build",
-      "reason": "V-06 rewrote its order and table: its citing explain cases check neither CON-036 in group 4, nor PROTO-013, PROTO-006 and PROTO-008 in group 7, nor a refusal in git's report; V-14 rechecks them, with REFUSAL_CAUSES and ACC-024's and ACC-057's rows. The citing cases lack signature precedence. Keep the earlier recheck, then V-18a tests CLT and CNF causes, rendering, tier and real emission. V-17d replaces the pinned login cause and tests Pool scope. Network verifies MCH-015 before CLT-010 and CLT-011 renewal causes in the emitter. V-18a distinguishes public repairs without hidden facts. V-18a tests CLT-004 before the generic identity cause only for valid proof of the client's own frozen admission. Even root receives no target details."
+      "reason": "V-06 rewrote its order and table: its citing explain cases check neither CON-036 in group 4, nor PROTO-013, PROTO-006 and PROTO-008 in group 7, nor a refusal in git's report; V-14 rechecks them, with REFUSAL_CAUSES and ACC-024's and ACC-057's rows. The citing cases lack signature precedence. Keep the earlier recheck, then V-18a tests CLT and CNF causes, rendering, tier and real emission. V-17d replaces the pinned login cause and tests Pool scope. Network verifies MCH-015 before CLT-010 and CLT-011 renewal causes in the emitter. V-18a distinguishes public repairs without hidden facts. V-18a tests CLT-004 before the generic identity cause only for valid proof of the client's own frozen admission. Even root receives no target details. V-18p checks PRP-001, PRP-002, PRP-004 and ACC-061 causes and order. Compare unknown and inaccessible proposals before member diagnostics, including ACC-057 and PROTO-006. V-37a checks expiry before confirmation on asks."
     },
     {
       "id": "CON-001",
@@ -223,7 +223,7 @@
     {
       "id": "CON-021",
       "kind": "ahead-of-build",
-      "reason": "The citing cases sections-equivalent-capability and sections-located-capability check a capability the target's Type does not offer. V-14 builds the protocol checks and rechecks both cases for CON-001's permitted protocols and CON-017's operations and secret target."
+      "reason": "sections-equivalent-capability and sections-located-capability use a Pool missing the requested operation. Both currently stop at the capability. V-14 must check the offending operation itself and its authored location, CON-001 protocols and CON-017 operations and secret target. V-14m rechecks the location. V-18p repeats both through authorized proposal validation before direct registration can mask the error. Keep both IDs, the independent framed comparison and unchanged state."
     },
     {
       "id": "CON-022",
@@ -244,11 +244,6 @@
       "id": "CON-025",
       "kind": "uncased",
       "reason": "Its cases were retired by V-03a: change-retirement, setup-restore-missing-template, setup-restore-retired-target."
-    },
-    {
-      "id": "CON-027",
-      "kind": "unbuilt",
-      "reason": "Document schemas restrict endpoint families; the semantic wrong-family target/consumer pair has no dedicated attributed portable case. Add it. V-06 rewrote it for v0's protocols and placement; it is not built yet."
     },
     {
       "id": "CON-028",
@@ -301,11 +296,6 @@
       "reason": "No case cited it before V-03a, and no reason in the retired S1 inventory or code `ruleId` shows it built; build it or show it built, and write a case of its `then`. V-14 builds Conduits with protocols and operations; its cases must open both offered capability versions."
     },
     {
-      "id": "OBJ-013",
-      "kind": "unbuilt",
-      "reason": "Its cases were retired by V-03a: agent-owner, as-declared, conduit-as, conduit-as-invalid, registration-standard-argument-consumer, registration-standard-argument-owner, registration-standard-argument-placement, registration-standard-argument-runtime, registration-standard-argument-target, registration-values-resolved, root-consumer-register, root-consumer-register-invalid. V-06 rewrote it for v0's protocols and placement; it is not built yet."
-    },
-    {
       "id": "PLC-012",
       "kind": "uncased",
       "reason": "A/B colocation granted no extra directory write in s1-whole, which V-03a retired, and no dedicated no-Conduit colocated consumer case exists. Add it. Re-pointed by V-13, which built Machine documents and explicit placement and not this; V-14 owes its case."
@@ -313,7 +303,7 @@
     {
       "id": "PROTO-001",
       "kind": "unbuilt",
-      "reason": "V-14 hands each machine role the leases of its consumers' open Conduits; its case shows a request through an open Conduit enforced by the machine role that serves the consumer's Machine, or the controller's Machine's for a consumer with none."
+      "reason": "V-14 hands each machine role the leases of its consumers' open Conduits; its case shows a request through an open Conduit enforced by the machine role that serves the consumer's Machine, or the controller's Machine's for a consumer with none. V-37a checks the controller holds asks under ACC-062 with no early Interface inbox."
     },
     {
       "id": "PROTO-002",

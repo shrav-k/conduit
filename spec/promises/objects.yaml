@@ -205,27 +205,21 @@
   when: >-
     A framed object document is read.
   then: >-
-    It has `apiVersion`, `kind` and `from` as top-level keys and, beside them, the standard
-    arguments of its family: `owner` and `machine` for an Agent or a Resource, `consumer`,
-    `target` and optional `as` for a Conduit, and OBJ-029's for a Machine. `owner`, `consumer`
-    and `target` are required for those families. `machine` names the object's Machine: it is
-    required where the object's Type states a map under `machine`, and refused where it states
-    `none` (CTR-017, MCH-001). A Resource's owner is a Pool, and an Agent's owner is a Fleet,
-    each written as a bare name because its kind is fixed (OBJ-006). The document may have
-    `metadata` and, under `arguments` or `values` (OBJ-009), values for its template's inputs.
-    A Fleet has no standard arguments, no `arguments` and no `values` (FLEET-001), and a
-    Machine no `arguments` and no `values` (OBJ-029). A Conduit's consumer is an Interface,
-    Agent, Resource or Machine; its target is an Interface, Agent, Resource, Pool, Fleet or
-    Machine (CON-035, CON-036). `as` is its local name, a name under OBJ-022.
+    Require `apiVersion`, `kind`, `from` (TPL-125) and the family's standard arguments
+    at top level, independent of template inputs. An Agent or Resource requires `owner`,
+    a bare Fleet or Pool name respectively (OBJ-006). Require `machine` for a Type
+    declaring a Machine map and forbid it for `none` (CTR-017, MCH-001). A Conduit
+    requires explicit kinds on `consumer` and `target`. Consumers are Interfaces, Agents,
+    Resources or Machines. Targets are Agents, Resources, Pools, Fleets or Machines
+    (CON-027, CON-035, CON-036). A Machine takes OBJ-029's arguments. A Fleet takes
+    none (FLEET-001).
   observable: >-
-    Leaving out `arguments` supplies no arguments, as an empty map does. Leaving out `metadata`
-    gives no name and OBJ-003 names the object. A standard argument is accepted whatever inputs
-    the template declares. A standard argument under `arguments`, a standard argument of another
-    family, such as `as` on a Resource or `machine` on a Fleet, a template input at top level,
-    or values under `inputs`, are each rejected with a diagnostic naming the key. `consumer` and
-    `target` each state their kind under OBJ-006. A declared Conduit's local name stays its key;
-    `as` is for a Conduit made on its own. Without `as` its local name is its own name
-    (IFC-012). What `from` may be is TPL-125.
+    Optional `metadata` omitted means OBJ-003 supplies the name. Allow template inputs
+    under `arguments` or `values` (OBJ-009) except on Fleets and Machines. Omitted
+    `arguments` means an empty map. Reject misplaced or wrong-family standard arguments,
+    top-level template inputs and values under `inputs`, naming the key. Only standalone
+    Conduits accept optional `as` (OBJ-022) for the local name, defaulting to their
+    own name. A declared Conduit keeps its key (IFC-012).
 
 - id: OBJ-014
   layer: language

@@ -1,6 +1,11 @@
 {
   "promises": [
     {
+      "id": "ACC-063",
+      "kind": "unbuilt",
+      "reason": "Race elicitation reply with the turn bound. Require the original Agent and Conduit ID on delivery and later reads. Try another route and a same-name replacement. V-37a rechecks the distinct access answer route and deadline. V-35 checks the usage hold. V-30f checks Hook resumption within budget with the answer as cause, no wake on expiry, pause, exhaustion or usage hold, and one turn on duplicate delivery."
+    },
+    {
       "id": "IFC-018",
       "kind": "unbuilt",
       "reason": "Carry and check the complete ordered list of filter requirements and their arguments on each applicable call."
@@ -23,7 +28,7 @@
     {
       "id": "PROTO-008",
       "kind": "unbuilt",
-      "reason": "V-31b builds elicitation to the owner's app; its case shows a server's question raised as a pending action for root, and a call held past the bound answered or refused as this promise says."
+      "reason": "V-31b raises elicitation at root and eligible consumer Fleet Interfaces under PND-002. Check answer.v1's prompt reply schema and description, relay the first valid answer, match an exact retry, withhold it on mismatch and refuse and withdraw on an older session past the bound. Preserve safe forms and separate sign-in."
     }
   ]
 }

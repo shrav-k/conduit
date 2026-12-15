@@ -149,10 +149,11 @@
   layer: language
   level: must
   when: >-
-    An Interface, Agent or Resource definition N holds `operator`.
+    A sectioned definition N holds `operator`.
   then: >-
-    It makes standalone Conduit `N--operator`, whose consumer is `{kind: Interface, name:
-    root}`, whose target is `{kind: F, name: N}` and whose `as` is N. Its inline form states
+    Reject it on an Interface or Pool, even if null. On an Agent or Resource of kind F make
+    standalone Conduit `N--operator` with consumer `{kind: Interface, name: root}`, target
+    `{kind: F, name: N}` and `as` N. Its inline form states
     `capability` and `operations` as selections under NAM-018 and NAM-022, and optional
     `requirements`, and makes template `N--operator--t`. Its referenced form states `from`
     and optional `arguments`.
@@ -160,10 +161,10 @@
   observable: >-
     Inline selections are qualified references, or `#name` for the project's own contracts,
     never aliases or bare names. The forms cannot be mixed. Root's tools are `N.<export>`.
-    An `as` clash is rejected under IFC-014 at the authored `operator`. A Pool accepts no
-    `operator`, including null; its default Conduit is the controller's under FLEET-005. Removing
-    `operator` changes only the translated documents; closing its Conduit takes an explicit
-    request and follows ACC-024.
+    Locate a forbidden `operator` under SUB-005 and an `as` clash under IFC-014 at the authored
+    `operator`. A forbidden key generates nothing. FLEET-005 supplies a Pool's default.
+    Removing the key changes only the translation. Closing the Conduit requires an explicit
+    request under ACC-024.
 
 - id: SCT-011
   layer: language

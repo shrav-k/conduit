@@ -70,25 +70,23 @@
   when: >-
     A Pool or Fleet is registered.
   then: >-
-    Within that registration the controller makes and opens one default Conduit from root to
-    the new Pool or Fleet. From `root-pool` it lists exactly `register.v1`,
-    `register-replacement.v1`, `inspect.v1`, `list.v1`, `set-up.v1`, `retire.v1`,
-    `reconcile.v1`, `sign-in.v1` and `answer.v1`. From `root-fleet` it lists exactly
+    At registration the controller makes and opens one default Conduit from root to the
+    new Pool or Fleet. Use `root-pool` or `root-fleet` respectively. Both list exactly
     `register.v1`, `inspect.v1`, `list.v1`, `set-up.v1`, `retire.v1`, `reconcile.v1`,
-    `sign-in.v1` and `answer.v1`. Its name is generated under OBJ-003, and its local name, `as`,
-    is the target's name. `core` instead has root's declared `core` Conduit from first start
-    (FST-002).
+    `sign-in.v1` and `answer.v1`, plus `register-replacement.v1` for Pools alone.
+    For `core` use FST-002's declared grant. Include the mandatory default in signed
+    creation terms even for delegated approval. No request closes it (ACC-024).
+    Target retirement closes it (CON-008). Apply CNF-006's compromise closure to affected
+    defaults. Only founding grants are exempt and stay open for review.
   observable: >-
-    The registration result lists the default's name and ID. Its making and opening are recorded
-    within that registration; inspection shows it open with provenance cause `default`
-    (ACC-044). No request closes it (ACC-024); retirement of its target does (CON-008). Making
-    it is exempt from tombstones (LIF-041), and its closure leaves none (LIF-040). If root
-    already has a Conduit that is not closed with that local name, IFC-014 rejects the
-    registration: nothing is registered and it reports invalid. The diagnostic names the local
-    name and names the other Conduit only to a caller permitted to inspect it under ACC-033.
-    ACC-054 prevents another actor from registering root's Conduits. The listed operations
-    exclude both cascades and acting for a Fleet. Later capability additions never widen these
-    lists.
+    Generate the name under OBJ-003, with the target's name as `as`. Registration lists
+    name and ID and records creation and opening. Inspection shows cause `default`
+    (ACC-044). Closed grants stay closed after fresh approval by root. Defaults neither
+    check nor leave tombstones (LIF-041, LIF-040). A local name collision with an unclosed
+    root Conduit reports invalid and registers nothing (IFC-014). Name the clash and identify
+    the other Conduit only with inspection authority (ACC-033). ACC-054 protects root.
+    Neither list includes cascades or acting for a Fleet. Capability additions never
+    widen them.
 
 - id: FLEET-006
   layer: language

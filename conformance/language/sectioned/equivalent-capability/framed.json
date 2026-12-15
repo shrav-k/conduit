@@ -24,8 +24,10 @@
       "name": "auditor--view--t"
     },
     "spec": {
-      "capability": "github.com/shrav-k/conduit/core#pool-management.v1",
-      "operations": []
+      "capability": "github.com/shrav-k/conduit/core#fleet-management.v1",
+      "operations": [
+        "github.com/shrav-k/conduit/core#retire-with-agents.v1"
+      ]
     }
   },
   {
@@ -40,8 +42,8 @@
       "name": "auditor"
     },
     "target": {
-      "kind": "Interface",
-      "name": "auditor"
+      "kind": "Pool",
+      "name": "core"
     },
     "as": "view"
   }

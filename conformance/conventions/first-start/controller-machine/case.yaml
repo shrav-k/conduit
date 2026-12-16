@@ -12,7 +12,12 @@
     "MCH-023",
     "LIF-034",
     "ACC-033",
-    "OPS-036"
+    "OPS-036",
+    "ACC-012",
+    "ACC-024",
+    "ACC-044",
+    "CON-036",
+    "IFC-012"
   ],
   "title": "First start declares its configured Machine and appends root’s default without moving IDs",
   "profile": "first-build",
@@ -1242,6 +1247,576 @@
           },
           "_meta": {
             "io.github.shrav-k.conduit/reason": "refused"
+          }
+        },
+        "external_intents": []
+      }
+    },
+    {
+      "input": {
+        "kind": "invoke",
+        "evidence": {
+          "time": "2026-12-02T12:00:00Z",
+          "ids": [
+            "00000000-0000-4000-a014-000017000001",
+            "00000000-0000-4000-a014-000017000002",
+            "00000000-0000-4000-a014-000017000003",
+            "00000000-0000-4000-a014-000017000004",
+            "00000000-0000-4000-a014-000017000005",
+            "00000000-0000-4000-a014-000017000006",
+            "00000000-0000-4000-a014-000017000007",
+            "00000000-0000-4000-a014-000017000008",
+            "00000000-0000-4000-a014-000017000009"
+          ]
+        },
+        "request": {
+          "identity": {
+            "kind": "object",
+            "id": "00000000-0000-4000-8000-000000000005"
+          },
+          "tool": "access.close.v1",
+          "arguments": {
+            "conduit": {
+              "kind": "Conduit",
+              "name": "root-management-abc01"
+            }
+          }
+        }
+      },
+      "expect": {
+        "reply": {
+          "isError": true,
+          "_meta": {
+            "io.github.shrav-k.conduit/reason": "refused"
+          },
+          "structuredContent": {
+            "diagnostics": [
+              {
+                "ruleId": "ACC-024",
+                "properties": {
+                  "refusal": {
+                    "tier": 2,
+                    "cause": "Only root acting for itself may close its own Conduits, except its three first-start declarations and Pool and Fleet defaults, which no request may close."
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "external_intents": [],
+        "record_facts": [
+          {
+            "type": "request-ended",
+            "data": {
+              "ruleId": "ACC-024",
+              "reason": "refused"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "input": {
+        "kind": "invoke",
+        "evidence": {
+          "time": "2026-12-02T12:00:00Z",
+          "ids": [
+            "00000000-0000-4000-a014-000018000001",
+            "00000000-0000-4000-a014-000018000002",
+            "00000000-0000-4000-a014-000018000003",
+            "00000000-0000-4000-a014-000018000004",
+            "00000000-0000-4000-a014-000018000005",
+            "00000000-0000-4000-a014-000018000006",
+            "00000000-0000-4000-a014-000018000007",
+            "00000000-0000-4000-a014-000018000008",
+            "00000000-0000-4000-a014-000018000009"
+          ]
+        },
+        "request": {
+          "identity": {
+            "kind": "object",
+            "id": "00000000-0000-4000-8000-000000000005"
+          },
+          "tool": "access.close.v1",
+          "arguments": {
+            "conduit": {
+              "kind": "Conduit",
+              "name": "root-access-abc02"
+            }
+          }
+        }
+      },
+      "expect": {
+        "reply": {
+          "isError": true,
+          "_meta": {
+            "io.github.shrav-k.conduit/reason": "refused"
+          },
+          "structuredContent": {
+            "diagnostics": [
+              {
+                "ruleId": "ACC-024",
+                "properties": {
+                  "refusal": {
+                    "tier": 2,
+                    "cause": "Only root acting for itself may close its own Conduits, except its three first-start declarations and Pool and Fleet defaults, which no request may close."
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "external_intents": [],
+        "record_facts": [
+          {
+            "type": "request-ended",
+            "data": {
+              "ruleId": "ACC-024",
+              "reason": "refused"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "input": {
+        "kind": "invoke",
+        "evidence": {
+          "time": "2026-12-02T12:00:00Z",
+          "ids": [
+            "00000000-0000-4000-a014-000019000001",
+            "00000000-0000-4000-a014-000019000002",
+            "00000000-0000-4000-a014-000019000003",
+            "00000000-0000-4000-a014-000019000004",
+            "00000000-0000-4000-a014-000019000005",
+            "00000000-0000-4000-a014-000019000006",
+            "00000000-0000-4000-a014-000019000007",
+            "00000000-0000-4000-a014-000019000008",
+            "00000000-0000-4000-a014-000019000009"
+          ]
+        },
+        "request": {
+          "identity": {
+            "kind": "object",
+            "id": "00000000-0000-4000-8000-000000000005"
+          },
+          "tool": "access.close.v1",
+          "arguments": {
+            "conduit": {
+              "kind": "Conduit",
+              "name": "root-pool-abc03"
+            }
+          }
+        }
+      },
+      "expect": {
+        "reply": {
+          "isError": true,
+          "_meta": {
+            "io.github.shrav-k.conduit/reason": "refused"
+          },
+          "structuredContent": {
+            "diagnostics": [
+              {
+                "ruleId": "ACC-024",
+                "properties": {
+                  "refusal": {
+                    "tier": 2,
+                    "cause": "Only root acting for itself may close its own Conduits, except its three first-start declarations and Pool and Fleet defaults, which no request may close."
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "external_intents": [],
+        "record_facts": [
+          {
+            "type": "request-ended",
+            "data": {
+              "ruleId": "ACC-024",
+              "reason": "refused"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "input": {
+        "kind": "invoke",
+        "evidence": {
+          "time": "2026-12-02T12:00:00Z",
+          "ids": [
+            "00000000-0000-4000-a014-000020000001",
+            "00000000-0000-4000-a014-000020000002",
+            "00000000-0000-4000-a014-000020000003",
+            "00000000-0000-4000-a014-000020000004",
+            "00000000-0000-4000-a014-000020000005",
+            "00000000-0000-4000-a014-000020000006",
+            "00000000-0000-4000-a014-000020000007",
+            "00000000-0000-4000-a014-000020000008",
+            "00000000-0000-4000-a014-000020000009"
+          ]
+        },
+        "request": {
+          "identity": {
+            "kind": "object",
+            "id": "00000000-0000-4000-8000-000000000005"
+          },
+          "tool": "workbench.set-up.v1",
+          "arguments": {
+            "object": {
+              "kind": "Resource",
+              "name": "access"
+            }
+          }
+        }
+      },
+      "expect": {
+        "reply": {
+          "isError": true,
+          "_meta": {
+            "io.github.shrav-k.conduit/reason": "refused"
+          },
+          "structuredContent": {
+            "diagnostics": [
+              {
+                "ruleId": "ACC-033"
+              }
+            ]
+          }
+        },
+        "external_intents": [],
+        "record_facts": [
+          {
+            "type": "request-ended",
+            "data": {
+              "ruleId": "ACC-033",
+              "reason": "refused"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "input": {
+        "kind": "invoke",
+        "evidence": {
+          "time": "2026-12-02T12:00:00Z",
+          "ids": [
+            "00000000-0000-4000-a014-000021000001",
+            "00000000-0000-4000-a014-000021000002",
+            "00000000-0000-4000-a014-000021000003",
+            "00000000-0000-4000-a014-000021000004",
+            "00000000-0000-4000-a014-000021000005",
+            "00000000-0000-4000-a014-000021000006",
+            "00000000-0000-4000-a014-000021000007",
+            "00000000-0000-4000-a014-000021000008",
+            "00000000-0000-4000-a014-000021000009",
+            "00000000-0000-4000-a014-000021000010",
+            "00000000-0000-4000-a014-000021000011",
+            "00000000-0000-4000-a014-000021000012",
+            "00000000-0000-4000-a014-000021000013",
+            "00000000-0000-4000-a014-000021000014",
+            "00000000-0000-4000-a014-000021000015",
+            "00000000-0000-4000-a014-000021000016",
+            "00000000-0000-4000-a014-000021000017",
+            "00000000-0000-4000-a014-000021000018",
+            "00000000-0000-4000-a014-000021000019",
+            "00000000-0000-4000-a014-000021000020",
+            "00000000-0000-4000-a014-000021000021",
+            "00000000-0000-4000-a014-000021000022",
+            "00000000-0000-4000-a014-000021000023"
+          ],
+          "revisions": [
+            "r21-0",
+            "r21-1",
+            "r21-2",
+            "r21-3",
+            "r21-4",
+            "r21-5"
+          ],
+          "suffixes": [
+            "def01",
+            "def02"
+          ]
+        },
+        "request": {
+          "identity": {
+            "kind": "object",
+            "id": "00000000-0000-4000-8000-000000000005"
+          },
+          "tool": "workbench.register.v1",
+          "arguments": {
+            "documents": [
+              {
+                "apiVersion": "github.com/shrav-k/conduit/v0",
+                "kind": "Pool",
+                "metadata": {
+                  "name": "trial"
+                },
+                "from": "github.com/shrav-k/conduit/core#pool"
+              }
+            ]
+          }
+        }
+      },
+      "expect": {
+        "reply": {
+          "isError": true,
+          "_meta": {
+            "io.github.shrav-k.conduit/reason": "refused"
+          },
+          "structuredContent": {
+            "diagnostics": [
+              {
+                "ruleId": "ACC-033"
+              }
+            ]
+          }
+        },
+        "external_intents": [],
+        "record_facts": [
+          {
+            "type": "request-ended",
+            "data": {
+              "ruleId": "ACC-033",
+              "reason": "refused"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "input": {
+        "kind": "invoke",
+        "evidence": {
+          "time": "2026-12-02T12:00:00Z",
+          "ids": [
+            "00000000-0000-4000-a014-000022000001",
+            "00000000-0000-4000-a014-000022000002",
+            "00000000-0000-4000-a014-000022000003",
+            "00000000-0000-4000-a014-000022000004",
+            "00000000-0000-4000-a014-000022000005",
+            "00000000-0000-4000-a014-000022000006",
+            "00000000-0000-4000-a014-000022000007",
+            "00000000-0000-4000-a014-000022000008",
+            "00000000-0000-4000-a014-000022000009"
+          ]
+        },
+        "request": {
+          "identity": {
+            "kind": "object",
+            "id": "00000000-0000-4000-8000-000000000005"
+          },
+          "tool": "access.close.v1",
+          "arguments": {
+            "conduit": {
+              "kind": "Conduit",
+              "name": "root-machine-abc04"
+            }
+          }
+        },
+        "key": "00000000-0000-4000-a014-111111111111"
+      },
+      "expect": {
+        "reply": {
+          "isError": false
+        },
+        "external_intents": []
+      }
+    },
+    {
+      "input": {
+        "kind": "invoke",
+        "evidence": {
+          "time": "2026-12-02T12:00:00Z",
+          "ids": [
+            "00000000-0000-4000-a014-000023000001",
+            "00000000-0000-4000-a014-000023000002",
+            "00000000-0000-4000-a014-000023000003",
+            "00000000-0000-4000-a014-000023000004",
+            "00000000-0000-4000-a014-000023000005",
+            "00000000-0000-4000-a014-000023000006",
+            "00000000-0000-4000-a014-000023000007",
+            "00000000-0000-4000-a014-000023000008",
+            "00000000-0000-4000-a014-000023000009"
+          ]
+        },
+        "request": {
+          "identity": {
+            "kind": "object",
+            "id": "00000000-0000-4000-8000-000000000005"
+          },
+          "tool": "access.close.v1",
+          "arguments": {
+            "conduit": {
+              "kind": "Conduit",
+              "name": "root-machine-abc04"
+            }
+          }
+        },
+        "key": "00000000-0000-4000-a014-111111111111"
+      },
+      "expect": {
+        "reply": {
+          "isError": false
+        },
+        "external_intents": []
+      }
+    },
+    {
+      "input": {
+        "kind": "invoke",
+        "evidence": {
+          "time": "2026-12-02T12:00:00Z",
+          "ids": [
+            "00000000-0000-4000-a014-000024000001",
+            "00000000-0000-4000-a014-000024000002",
+            "00000000-0000-4000-a014-000024000003",
+            "00000000-0000-4000-a014-000024000004",
+            "00000000-0000-4000-a014-000024000005",
+            "00000000-0000-4000-a014-000024000006",
+            "00000000-0000-4000-a014-000024000007",
+            "00000000-0000-4000-a014-000024000008",
+            "00000000-0000-4000-a014-000024000009"
+          ]
+        },
+        "request": {
+          "identity": {
+            "kind": "object",
+            "id": "00000000-0000-4000-8000-000000000005"
+          },
+          "tool": "access.close.v1",
+          "arguments": {
+            "conduit": {
+              "kind": "Conduit",
+              "name": "root-machine-abc04"
+            }
+          }
+        }
+      },
+      "expect": {
+        "reply": {
+          "isError": true,
+          "_meta": {
+            "io.github.shrav-k.conduit/reason": "invalid"
+          },
+          "structuredContent": {
+            "diagnostics": [
+              {
+                "ruleId": "OPS-029"
+              }
+            ]
+          }
+        },
+        "external_intents": [],
+        "record_facts": [
+          {
+            "type": "request-ended",
+            "data": {
+              "ruleId": "OPS-029",
+              "reason": "invalid"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "input": {
+        "kind": "invoke",
+        "evidence": {
+          "time": "2026-12-02T12:00:00Z",
+          "ids": [
+            "00000000-0000-4000-a014-000025000001",
+            "00000000-0000-4000-a014-000025000002",
+            "00000000-0000-4000-a014-000025000003",
+            "00000000-0000-4000-a014-000025000004",
+            "00000000-0000-4000-a014-000025000005",
+            "00000000-0000-4000-a014-000025000006",
+            "00000000-0000-4000-a014-000025000007",
+            "00000000-0000-4000-a014-000025000008",
+            "00000000-0000-4000-a014-000025000009"
+          ]
+        },
+        "request": {
+          "identity": {
+            "kind": "object",
+            "id": "00000000-0000-4000-8000-000000000005"
+          },
+          "tool": "management.inspect.v1",
+          "arguments": {
+            "object": {
+              "kind": "Conduit",
+              "name": "root-machine-abc04"
+            }
+          }
+        }
+      },
+      "expect": {
+        "reply": {
+          "isError": true,
+          "_meta": {
+            "io.github.shrav-k.conduit/reason": "invalid"
+          },
+          "structuredContent": {
+            "diagnostics": [
+              {
+                "ruleId": "OPS-029"
+              }
+            ]
+          }
+        },
+        "external_intents": [],
+        "record_facts": [
+          {
+            "type": "request-ended",
+            "data": {
+              "ruleId": "OPS-029",
+              "reason": "invalid"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "input": {
+        "kind": "invoke",
+        "evidence": {
+          "time": "2026-12-02T12:00:00Z",
+          "ids": [
+            "00000000-0000-4000-a014-000026000001",
+            "00000000-0000-4000-a014-000026000002",
+            "00000000-0000-4000-a014-000026000003",
+            "00000000-0000-4000-a014-000026000004",
+            "00000000-0000-4000-a014-000026000005",
+            "00000000-0000-4000-a014-000026000006",
+            "00000000-0000-4000-a014-000026000007",
+            "00000000-0000-4000-a014-000026000008",
+            "00000000-0000-4000-a014-000026000009"
+          ]
+        },
+        "request": {
+          "identity": {
+            "kind": "object",
+            "id": "00000000-0000-4000-8000-000000000005"
+          },
+          "tool": "management.inspect.v1",
+          "arguments": {
+            "object": {
+              "kind": "Interface",
+              "name": "root"
+            }
+          }
+        }
+      },
+      "expect": {
+        "reply": {
+          "isError": false,
+          "structuredContent": {
+            "inventory": {
+              "tombstones": []
+            }
           }
         },
         "external_intents": []

@@ -1074,7 +1074,8 @@ metadata:
     to `access` that applies no bound is closed only by an actor whose own Conduit to `access` applies
     no bound. Where the Conduit to be closed is itself one to `access`, its bound must be within the
     actor's own. A root-consumed Conduit is closed only where root asks on its own behalf and it is
-    neither a first-start nor a default Conduit (ACC-024); otherwise the request reports refused.
+    not one of root's three first-start declarations or a Pool or Fleet default (ACC-024).
+    Otherwise the request reports refused.
     A closed Conduit no longer exists, so a request that names one, like one that names a Conduit
     that does not exist, reports invalid, or refused where the actor's own Conduit to `access`
     applies a bound (ACC-029). A Conduit whose consumer is retired

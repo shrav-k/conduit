@@ -13,8 +13,13 @@ pub enum Report {
     LeaseExpired {
         #[serde(default)]
         provider: Option<String>,
+        #[serde(default, rename = "notStarted")]
+        not_started: bool,
     },
     EpochRefused,
+    PlacementLost {
+        placement: Value,
+    },
     InspectRun {
         state: String,
     },
@@ -30,6 +35,8 @@ pub enum Report {
     },
     ProviderCallReady {
         operation: String,
+        #[serde(default)]
+        placement: Value,
     },
     ProviderDiscoveryUnavailable {
         operation: String,
@@ -185,12 +192,14 @@ pub(crate) fn preflight(
     }
     Ok(None)
 }
-// REV-014 includes controls and internally dispatched retirements.
+// REV-014 includes the controller's own work. A restart owns the subject
+// from inspection through its last report, including any intervening reads.
 pub(crate) fn busy(s: &State, object: &Value, except: Option<&Value>) -> bool {
     s.invocations.iter().any(|v| {
         v["state"] == "in-progress"
             && except.is_none_or(|id| v["id"] != *id)
-            && (v["object"] == *object && v["management"] == true
+            && (v["object"] == *object
+                && (v["management"] == true || v.get("provider_restart").is_some())
                 || v["target"] == *object && v["contract"]["spec"].get("changes").is_some())
     })
 }
@@ -476,7 +485,11 @@ fn settle(t: &mut Transition, a: &mut Allocation<'_>, c: &Context, i: usize) -> 
     // surface the refusal composed for this setup's own disclosure tier.
     for part in parts.iter().filter(|p| p["name"] == "run") {
         let diagnostic = &part["diagnostics"][0];
-        if diagnostic["ruleId"] == "ACC-001" {
+        if matches!(
+            diagnostic["ruleId"].as_str(),
+            Some("ACC-001" | "CON-036" | "ACC-039" | "ACC-014" | "ACC-019" | "ACC-034" | "REV-014")
+        ) || (v.get("placement").is_some() && diagnostic["ruleId"].is_string())
+        {
             cause.get_or_insert_with(Vec::new).push(diagnostic.clone());
         }
     }
@@ -506,8 +519,9 @@ fn request_for(
     // ACC-033: all candidate evaluations share one call-local view.
     let view = access::PublicationView::new(&t.state, c);
     let mut refused = None;
-    for p in view.paths(&parent["sender"]) {
-        let p = p?;
+    let mut paths = view.paths(&parent["sender"]).collect::<Result<Vec<_>>>()?;
+    paths.sort_by_key(|p| p["id"].as_str());
+    for p in paths {
         if p["target"] != *target {
             continue;
         }
@@ -867,6 +881,11 @@ pub(crate) fn emit(
         .extend(extra.as_object().unwrap().clone());
     let runtime = o.get("runtime").and_then(|r| access::object(&t.state, r));
     let mut intent = json!({"epoch":t.state.epoch()?,"kind":if runtime.is_some(){"provider-call"}else{"builtin-runner"},"operation":c.qualified(operation),"invocation":v["id"],"caller":v["caller"],"subject":o["id"],"inputs":inputs});
+    if c.is_run_operation(intent["operation"].as_str().unwrap()) {
+        // A keyed retry may retain the invocation ID. Bind the queued work
+        // to this decision, including the last handoff in the machine role.
+        intent["placement"] = v["placement"]["placement"].clone();
+    }
     if operation == "run.v1" && crate::secrets::is_own_runner_provider(&o, c) {
         intent["observeProviderExit"] = json!(true);
     }
@@ -980,7 +999,7 @@ pub(crate) fn run_inputs(o: &Value, v: &Value, c: &Context) -> Result<(Value, Va
 enum ProviderRefusal {
     Discovery,
     NotReached,
-    Restart,
+    Restart(Option<&'static str>),
 }
 
 fn withhold_provider_call(
@@ -1027,7 +1046,17 @@ fn withhold_provider_call(
                 "The controller could not reach provider {provider} for object {subject}, so the call was not sent."
             ),
         ),
-        ProviderRefusal::Restart => (
+        ProviderRefusal::Restart(Some("REV-014")) => (
+            "REV-014",
+            "The provider is already being set up or changed. Wait for that work to end before requesting the call again.".into(),
+        ),
+        ProviderRefusal::Restart(Some(rule)) => (
+            rule,
+            format!(
+                "The provider could not restart under {rule}. The call was not sent. Request an explicit provider setup with Machine permission."
+            ),
+        ),
+        ProviderRefusal::Restart(None) => (
             "INST-007",
             format!(
                 "The controller could not restart provider {provider} for object {subject}: a required secret read or the provider's run did not succeed. The call was not sent."
@@ -1068,6 +1097,7 @@ pub(crate) fn provider_restart_failed(
     a: &mut Allocation<'_>,
     c: &Context,
     i: usize,
+    rule: Option<&'static str>,
 ) -> Result<()> {
     let operation = t.state.invocations[i]["provider_call"]["operation"].clone();
     withhold_provider_call(
@@ -1076,7 +1106,7 @@ pub(crate) fn provider_restart_failed(
         c,
         i,
         operation.as_str().ok_or("provider call has no operation")?,
-        ProviderRefusal::Restart,
+        ProviderRefusal::Restart(rule),
     )
 }
 
@@ -1087,7 +1117,10 @@ pub(crate) fn provider_part_unavailable(
     i: usize,
     diagnostic: Value,
 ) -> Result<()> {
-    if t.state.invocations[i].get("retirement").is_some() {
+    if t.state.invocations[i].get("provider_restart").is_some() {
+        t.state.invocations[i]["diagnostic"] = diagnostic;
+        crate::secrets::restart_ended(t, a, c, i, "unavailable")
+    } else if t.state.invocations[i].get("retirement").is_some() {
         crate::retirement::provider_unavailable(t, a, c, i, diagnostic)
     } else {
         finish_run_part(t, a, c, i, "unavailable", Some(diagnostic))
@@ -1164,6 +1197,18 @@ pub(crate) fn report(
         evidence,
         cursor: 0,
     };
+    if let Report::PlacementLost { placement } = &report {
+        if v["placement"]["placement"] != *placement
+            || v["placement"]["permitted"] != true
+            || v["provider_call"]["made"] == true
+            || v["cancelled"] == true
+        {
+            t.reply = json!({"ignored":true});
+            return Ok(());
+        }
+        crate::secrets::launch_failed(&mut t.state, i);
+        return crate::placement::veto(t, &mut a, c, i);
+    }
     if matches!(report, Report::LeaseExpired { .. } | Report::EpochRefused) {
         if v.get("provider_restart").is_some() {
             let rule = if matches!(report, Report::EpochRefused) {
@@ -1175,26 +1220,51 @@ pub(crate) fn report(
         }
         if v["provider_call"]["made"] == true {
             let outcome = match &report {
-                Report::LeaseExpired { provider: Some(s) }
-                    if matches!(s.as_str(), "succeeded" | "failed") =>
-                {
-                    s.as_str()
-                }
+                Report::LeaseExpired {
+                    provider: Some(s), ..
+                } if matches!(s.as_str(), "succeeded" | "failed") => s.as_str(),
                 _ => "unknown",
             };
             end_provider_call(t, &mut a, c, v["provider_call"].clone(), outcome, json!({}))?;
+            if outcome == "failed" {
+                crate::secrets::launch_failed(&mut t.state, i);
+            }
+        } else if matches!(
+            report,
+            Report::EpochRefused
+                | Report::LeaseExpired {
+                    not_started: true,
+                    ..
+                }
+        ) {
+            crate::secrets::launch_failed(&mut t.state, i);
         }
         return requests::role_refusal(t, &mut a, c, i, matches!(report, Report::EpochRefused));
     }
-    if let Report::ProviderCallReady { operation } = &report {
+    if let Report::ProviderCallReady {
+        operation,
+        placement,
+    } = &report
+    {
         let mut facts = v["provider_call"].clone();
         if facts["operation"] != *operation || facts["made"] == true || v["cancelled"] == true {
             t.reply = json!({"ignored":true});
             return Ok(());
         }
+        if c.is_run_operation(operation)
+            && !crate::placement::current(&t.state, &v["id"], &v["object"], placement)
+        {
+            // No call was made. The runner settles the part with its normal
+            // executor, so retirement cleanup still has somewhere to go.
+            t.reply = json!({"accepted":false,"placementLost":true});
+            return Ok(());
+        }
         facts["phase"] = json!("made");
         requests::record(t, &mut a, c, "provider-call", facts)?;
         t.state.invocations[i]["provider_call"]["made"] = json!(true);
+        if c.is_run_operation(operation) {
+            crate::secrets::launch_pending(&mut t.state, i);
+        }
         t.reply = json!({"accepted":true});
         return Ok(());
     }
@@ -1411,6 +1481,9 @@ pub(crate) fn report(
             {
                 return crate::secrets::prepare_run(t, &mut a, c, i);
             }
+            if state == "running" {
+                t.state.invocations[i]["setup"]["reusedRun"] = json!(true);
+            }
             part(
                 t,
                 i,
@@ -1456,6 +1529,7 @@ pub(crate) fn report(
                     &evidence.time,
                 )?;
             }
+            crate::secrets::launch_reported(&mut t.state, i, outcome);
             part(t, i, "run", outcome, true, false, Value::Null);
             t.state.invocations[i]["setup"]["run_phase"] = json!("ended");
         }
@@ -1489,7 +1563,7 @@ pub(crate) fn run_unavailable(
     finish_run_part(t, a, c, i, "unavailable", None)
 }
 
-fn finish_run_part(
+pub(crate) fn finish_run_part(
     t: &mut Transition,
     a: &mut Allocation<'_>,
     c: &Context,
@@ -1497,6 +1571,12 @@ fn finish_run_part(
     outcome: &str,
     diagnostic: Option<Value>,
 ) -> Result<()> {
+    if t.state.invocations[i].get("provider_restart").is_some() {
+        if let Some(diagnostic) = diagnostic {
+            t.state.invocations[i]["diagnostic"] = diagnostic;
+        }
+        return crate::secrets::restart_ended(t, a, c, i, outcome);
+    }
     let effect = t.state.invocations[i]["setup"]["run_effect_observed"] == true;
     part(t, i, "run", outcome, effect, false, Value::Null);
     if let Some(diagnostic) = diagnostic {
@@ -1780,6 +1860,15 @@ pub(crate) fn cancel(
     i: usize,
 ) -> Result<()> {
     crate::secrets::cancel(t, a, c, i)?;
+    if t.state.invocations[i].get("provider_restart").is_some() {
+        let v = &t.state.invocations[i];
+        t.external_intents
+            .push(json!({"epoch":t.state.epoch()?,"kind":"cancel-setup-parts",
+            "invocation":v["id"],"subject":v["object"]}));
+        t.state.invocations[i]["diagnostic"] = json!({"ruleId":"OPS-027","level":"error",
+            "message":{"text":"The restart was cancelled before its outcome was known. It will not be retried automatically."}});
+        return crate::secrets::restart_ended(t, a, c, i, "unknown");
+    }
     if t.state.invocations[i].get("retirement").is_some() {
         return crate::retirement::cancel(t, a, c, i);
     }

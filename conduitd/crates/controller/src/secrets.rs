@@ -6,45 +6,13 @@ use crate::{
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
 
-// Recheck after waits as well as before any secret read. This interim check
-// only fences existing restricted placement paths. Start authority is separate.
-fn restriction(t: &mut Transition, a: &mut Allocation<'_>, c: &Context, i: usize) -> Result<bool> {
-    let v = &t.state.invocations[i];
-    let Some(object) = access::object(&t.state, &v["object"]) else {
-        return Ok(false);
-    };
-    let op = c.qualified("set-up.v1");
-    let sender = v.get("sender").unwrap_or(&v["caller"]);
-    let Some(path) = crate::grants::blocked(&t.state, sender, access::id(&object["machine"]), &op)
-    else {
-        return Ok(false);
-    };
-    let diagnostic = json!({"ruleId":"ACC-014","level":"error","message":{"text":crate::grants::unavailable(path,&op)}});
-    t.decisions.push(decision(
-        "placement-restriction-unavailable",
-        &["ACC-014"],
-        &[],
-        json!({"conduit":path["id"],"operation":op}),
-        vec![],
-    ));
-    let stored = &mut t.state.invocations[i];
-    stored.as_object_mut().unwrap().remove("secret_reads");
-    if stored.get("provider_restart").is_some() {
-        stored["diagnostic"] = diagnostic;
-        restart_ended(t, a, c, i, "unavailable")?;
-    } else {
-        lifecycle::provider_part_unavailable(t, a, c, i, diagnostic)?;
-    }
-    Ok(true)
-}
-
 pub(crate) fn prepare_run(
     t: &mut Transition,
     a: &mut Allocation<'_>,
     c: &Context,
     i: usize,
 ) -> Result<()> {
-    if restriction(t, a, c, i)? {
+    if !crate::placement::start(t, a, c, i)? {
         return Ok(());
     }
     let v = &t.state.invocations[i];
@@ -207,7 +175,7 @@ fn emit_run(
     operation: &str,
     (inputs, mut bindings): (Value, Value),
 ) -> Result<()> {
-    if restriction(t, a, c, i)? {
+    if crate::placement::stale(t, a, c, i)? {
         return Ok(());
     }
     let v = t.state.invocations[i].clone();
@@ -216,6 +184,7 @@ fn emit_run(
         return refuse_directory_run(t, a, c, i, diagnostic);
     }
     let provider = is_own_runner_provider(object, c);
+    let native = object.get("runtime").is_none();
     for map in bindings.as_object_mut().unwrap().values_mut() {
         for target in map.as_object_mut().unwrap().values_mut() {
             *target = v["secret_reads"]["reads"][target.as_str().unwrap()].clone();
@@ -233,6 +202,9 @@ fn emit_run(
         if provider {
             // Keep the run ledger keys written by 218 readable after upgrading.
             stored["secret_provider_run"] = json!("asked");
+        }
+        if native {
+            launch_pending(&mut t.state, i);
         }
     }
     lifecycle::emit(t, a, c, i, operation, inputs, secret_bindings)
@@ -277,7 +249,7 @@ fn unavailable(t: &mut Transition, a: &mut Allocation<'_>, c: &Context, i: usize
 }
 
 fn advance(t: &mut Transition, a: &mut Allocation<'_>, c: &Context, i: usize) -> Result<()> {
-    if restriction(t, a, c, i)? {
+    if crate::placement::stale(t, a, c, i)? {
         return Ok(());
     }
     let v = t.state.invocations[i].clone();
@@ -289,6 +261,7 @@ fn advance(t: &mut Transition, a: &mut Allocation<'_>, c: &Context, i: usize) ->
         return unavailable(t, a, c, i);
     }
     if v.get("provider_restart").is_some()
+        && v["provider_restart"]["sweep"] != true
         && !t
             .state
             .invocations
@@ -312,6 +285,8 @@ fn advance(t: &mut Transition, a: &mut Allocation<'_>, c: &Context, i: usize) ->
         return emit_run(t, a, c, i, "run.v1", run);
     };
     let id = a.next(&mut t.state)?;
+    // SEC-011 attributes a reread to the original setup. secret_read.run
+    // still links the active attempt for completion and cancellation.
     let serving = v["provider_restart"].get("setup").unwrap_or(&v["id"]);
     let op = c.qualified("get-secret.v1");
     t.state.invocations.push(json!({
@@ -326,6 +301,11 @@ fn advance(t: &mut Transition, a: &mut Allocation<'_>, c: &Context, i: usize) ->
 
 fn decide(t: &mut Transition, a: &mut Allocation<'_>, c: &Context, i: usize) -> Result<()> {
     let v = t.state.invocations[i].clone();
+    let run = find(t, &v["secret_read"]["run"])?;
+    // Discovery or restarting the reader may have outlived this placement.
+    if crate::placement::stale(t, a, c, run)? {
+        return end(t, a, c, i, "unavailable", Some("INST-007"), None);
+    }
     let op = v["operation"].as_str().unwrap();
     let target = access::object(&t.state, &v["target"]);
     let mut paths = t.state.objects.iter().filter(|path| {
@@ -341,7 +321,6 @@ fn decide(t: &mut Transition, a: &mut Allocation<'_>, c: &Context, i: usize) -> 
     let first = paths.next();
     let multiple = paths.next().is_some();
     let path = first.filter(|_| !multiple);
-    let run = find(t, &v["secret_read"]["run"])?;
     let retiring = t.state.invocations[run].get("retirement").is_some();
     let consumer = access::object(&t.state, &v["sender"]);
     let implementation = target
@@ -632,6 +611,9 @@ fn end(
     v["state"] = json!(status);
     let mut data = json!({"invocation":v["id"]});
     let run = v["secret_read"]["run"].clone();
+    let placement_failure = rule
+        .and_then(placement_rule)
+        .filter(|_| v["secret_read"].get("restart").is_some());
     let restart_refused =
         matches!(rule, Some("ACC-001" | "MCH-036")) && v["secret_read"].get("restart").is_some();
     if let Some(rule) = rule {
@@ -659,6 +641,32 @@ fn end(
     }
     if status == "succeeded" {
         advance(t, a, c, i)
+    } else if rule == Some("REV-014") {
+        t.state.invocations[i]
+            .as_object_mut()
+            .unwrap()
+            .remove("secret_reads");
+        lifecycle::provider_part_unavailable(
+            t,
+            a,
+            c,
+            i,
+            json!({"ruleId":"REV-014","level":"error",
+            "message":{"text":"The secret provider is already being set up or changed. Wait for that work to end before requesting setup again."}}),
+        )
+    } else if let Some(rule) = placement_failure {
+        t.state.invocations[i]
+            .as_object_mut()
+            .unwrap()
+            .remove("secret_reads");
+        lifecycle::provider_part_unavailable(
+            t,
+            a,
+            c,
+            i,
+            json!({"ruleId":rule,"level":"error",
+            "message":{"text":format!("The secret provider could not restart under {rule}. Request an explicit provider setup with Machine permission.")}}),
+        )
     } else if restart_refused && t.state.invocations[i]["operation"].is_string() {
         t.state.invocations[i]
             .as_object_mut()
@@ -763,6 +771,9 @@ pub(crate) fn provider_setup_has_ambiguous_end(
     {
         return false;
     }
+    if let Some(i) = history(state, provider).source {
+        return state.invocations[i].get("secret_provider_run").is_none();
+    }
     // Before runtime providers had a ledger, shutdown could report that a
     // process group was absent without observing when or why its run ended.
     state
@@ -781,6 +792,34 @@ pub(crate) fn provider_setup_has_ambiguous_end(
         .is_some_and(|setup| setup.get("secret_provider_run").is_none())
 }
 
+// Waiters may see the decisive rule, never the provider placer's
+// arguments, grants or inspection results.
+fn placement_rule(rule: &str) -> Option<&'static str> {
+    ["CON-036", "ACC-014", "ACC-039", "ACC-019", "ACC-034"]
+        .into_iter()
+        .find(|r| *r == rule)
+}
+
+fn fail_waiter(
+    t: &mut Transition,
+    a: &mut Allocation<'_>,
+    c: &Context,
+    waiter: usize,
+    restart: usize,
+    call: bool,
+    fallback: &str,
+) -> Result<()> {
+    let v = &t.state.invocations[restart];
+    let refusal = v["diagnostic"]["ruleId"].as_str().and_then(placement_rule);
+    if call {
+        return lifecycle::provider_restart_failed(t, a, c, waiter, refusal);
+    }
+    t.state.invocations[waiter]["secret_read"]["restart"] = v["id"].clone();
+    let rule = refusal.unwrap_or(fallback);
+    record_decision(t, a, c, waiter, Some(("unavailable", rule)))?;
+    end(t, a, c, waiter, "unavailable", Some(rule), None)
+}
+
 pub(crate) fn restart_if_needed(
     t: &mut Transition,
     a: &mut Allocation<'_>,
@@ -793,24 +832,16 @@ pub(crate) fn restart_if_needed(
     if access::object(&t.state, provider).is_none_or(|object| object["state"] == "retired") {
         return Ok(false);
     }
-    let Some(setup) = t
-        .state
-        .invocations
-        .iter()
-        .rev()
-        .find(|p| p["object"] == *provider && p.get("secret_provider_run").is_some())
-        .cloned()
-    else {
-        return Ok(false);
-    };
-    if setup["secret_provider_run"] != "restart-needed" {
-        return Ok(false);
-    }
-    let active =
-        t.state.invocations.iter().position(|p| {
-            p["state"] == "in-progress" && p["provider_restart"]["setup"] == setup["id"]
-        });
-    if let Some(i) = active {
+    let history = history(&t.state, provider);
+    if let Some(i) = history.attempt {
+        match t.state.invocations[i]["state"].as_str() {
+            Some("succeeded") => return Ok(false),
+            Some("in-progress") => {}
+            _ => {
+                fail_waiter(t, a, c, waiter, i, call.is_some(), "INST-007")?;
+                return Ok(true);
+            }
+        }
         // A provider whose own run depends on itself cannot be made available.
         if call.is_none() {
             let mut run = v["secret_read"]["run"].clone();
@@ -831,32 +862,276 @@ pub(crate) fn restart_if_needed(
         wait_for_restart(&mut t.state.invocations[waiter], &restart, call);
         return Ok(true);
     }
-    let id = a.next(&mut t.state)?;
-    wait_for_restart(&mut t.state.invocations[waiter], &json!(id), call);
-    let mut restart = json!({"setup":setup["id"],"phase":"prepare"});
-    if call.is_none() {
-        restart["first_read"] = v["id"].clone();
+    if !history.needed {
+        return Ok(false);
     }
-    t.state.invocations.push(json!({
-        "id":id,"attempt":1,"state":"in-progress","object":provider,"caller":setup["caller"],"sender":setup.get("sender").unwrap_or(&setup["caller"]),
-        "setup":{"item":setup["setup"]["item"]},
-        "provider_restart":restart
-    }));
-    t.decisions.push(decision(
+    if lifecycle::busy(&t.state, provider, None) {
         if call.is_some() {
-            "restart-provider-for-call"
+            lifecycle::provider_restart_failed(t, a, c, waiter, Some("REV-014"))?;
         } else {
-            "restart-secret-provider-for-read"
-        },
-        &["INST-007", "OBS-004"],
-        &[],
-        json!({"provider":provider,"setup":setup["id"],"invocation":id}),
-        vec![],
-    ));
-    prepare_run(t, a, c, t.state.invocations.len() - 1)?;
+            record_decision(t, a, c, waiter, Some(("unavailable", "REV-014")))?;
+            end(t, a, c, waiter, "unavailable", Some("REV-014"), None)?;
+        }
+        return Ok(true);
+    }
+    restart(t, a, c, provider, history.source, Some((waiter, call)))?;
     Ok(true)
 }
 
+// Suspend the old proof in the same commit that lets a launch escape
+// (native intent or provider claim). Cancellation, loss of the result,
+// or even removal of the new invocation must leave recovery fail-closed.
+// Only a definite non-start for this exact placement can undo the hold.
+pub(crate) fn launch_pending(state: &mut crate::State, i: usize) {
+    let v = &state.invocations[i];
+    if v["setup"]["run_phase"] == "run"
+        && let Some(source) = history(state, &v["object"]).source
+    {
+        state.invocations[source]["lastLaunch"]["supersededBy"] =
+            v["placement"]["placement"].clone();
+    }
+}
+
+pub(crate) fn launch_failed(state: &mut crate::State, i: usize) {
+    let v = &state.invocations[i];
+    if v["setup"]["run_phase"] != "run" || !v["placement"]["placement"].is_string() {
+        return;
+    }
+    let subject = v["object"].clone();
+    let placement = v["placement"]["placement"].clone();
+    for old in &mut state.invocations {
+        if old["object"] == subject && old["lastLaunch"]["supersededBy"] == placement {
+            old["lastLaunch"]["supersededBy"] = Value::Null;
+        }
+    }
+    if state.invocations[i].get("secret_provider_run").is_some() {
+        state.invocations[i]["secret_provider_run"] = json!("ended");
+    }
+}
+
+// A successful or uncertain report supersedes all prior attempts. Keyed
+// retries can reuse an invocation slot, so ordering the slots is insufficient.
+pub(crate) fn launch_reported(state: &mut crate::State, i: usize, outcome: &str) {
+    if outcome == "failed" {
+        return launch_failed(state, i);
+    }
+    let subject = state.invocations[i]["object"].clone();
+    for v in &mut state.invocations {
+        if v["object"] == subject {
+            v.as_object_mut().unwrap().remove("lastLaunch");
+            if let Some(r) = v.get_mut("provider_restart").and_then(Value::as_object_mut) {
+                r.remove("spent");
+            }
+        }
+    }
+    let v = &mut state.invocations[i];
+    let p = &v["placement"];
+    v["lastLaunch"] = json!({"placement":p["placement"],"conduit":p["conduit"],
+        "revision":p["conduitRevision"],"supersededBy":null});
+    if outcome == "succeeded" && v["placement"]["permitted"] == true {
+        v["placement"]["started"] = json!(true);
+    }
+}
+
+struct History {
+    source: Option<usize>,
+    attempt: Option<usize>,
+    needed: bool,
+}
+
+// The sweep, calls and reads share one attempt per subject, including
+// a refusal for which no setup can safely be named.
+fn history(state: &crate::State, subject: &Value) -> History {
+    let mut links = state
+        .invocations
+        .iter()
+        .enumerate()
+        .filter(|(_, v)| v["object"] == *subject);
+    let mut sources = links.clone().filter(|(_, v)| v.get("lastLaunch").is_some());
+    let source = sources
+        .next()
+        // Explicit null proves no later launch is outstanding. Older links
+        // without this field could survive an interrupted launch, including
+        // a lease refusal that removed the newer invocation altogether.
+        .filter(|(_, v)| {
+            v["lastLaunch"]
+                .get("supersededBy")
+                .is_some_and(Value::is_null)
+        })
+        .map(|(i, _)| i)
+        .filter(|_| sources.next().is_none());
+    let attempt = links
+        .clone()
+        .find(|(_, v)| v["provider_restart"]["spent"] == true)
+        .map(|(i, _)| i);
+    let needed = source.map_or_else(
+        || links.any(|(_, v)| v["secret_provider_run"] == "restart-needed"),
+        |i| state.invocations[i]["secret_provider_run"] == "restart-needed",
+    );
+    History {
+        source,
+        attempt,
+        needed,
+    }
+}
+
+fn attributable(state: &crate::State, s: &Value, operation: &str) -> bool {
+    let p = &s["placement"];
+    let link = &s["lastLaunch"];
+    let Some(subject) = access::object_by_id(state, &s["object"]) else {
+        return false;
+    };
+    s["operation"] == operation
+        && s.get("provider_restart").is_none()
+        && s.get("retirement").is_none()
+        && s["setup"]["reusedRun"] != true
+        && s["sender"].is_string()
+        && s["caller"].is_string()
+        && s["setup"]["parts"].as_array().is_some_and(|parts| {
+            parts
+                .iter()
+                .any(|p| p["name"] == "run" && p["outcome"] == "succeeded")
+        })
+        && p["started"] == true
+        && p["permitted"] == true
+        && [
+            "placement",
+            "conduit",
+            "conduitRevision",
+            "target",
+            "invocation",
+            "setup",
+        ]
+        .iter()
+        .all(|key| p[*key].as_str().is_some_and(|v| !v.is_empty()))
+        && p["placement"] == link["placement"]
+        && p["conduit"] == link["conduit"]
+        && p["conduitRevision"] == link["revision"]
+        && p["operation"] == s["operation"]
+        && p["invocation"] == s["id"]
+        && p["setup"] == s["id"]
+        && p["consumer"] == s["sender"]
+        && p["caller"] == s["caller"]
+        && p["object"] == s["object"]
+        && &p["target"] == access::id(&subject["machine"])
+        && access::object_by_id(state, &p["target"]).is_some_and(|m| m["kind"] == "Machine")
+}
+
+// The grant can still be open after the launch it authorized has been
+// superseded. Bind recovery to the specific launch as well as its setup.
+pub(crate) fn restart_source(state: &crate::State, v: &Value, operation: &str) -> Option<usize> {
+    let restart = v.get("provider_restart")?;
+    let history = history(state, &v["object"]);
+    let source = history.source?;
+    let setup = &state.invocations[source];
+    (state.invocations[history.attempt?]["id"] == v["id"]
+        && restart["setup"] == setup["id"]
+        && restart["sourcePlacement"] == setup["placement"]["placement"]
+        && v["sender"] == setup["sender"]
+        && v["caller"] == setup["caller"]
+        && attributable(state, setup, operation))
+    .then_some(source)
+}
+
+fn restart(
+    t: &mut Transition,
+    a: &mut Allocation<'_>,
+    c: &Context,
+    subject: &Value,
+    source: Option<usize>,
+    waiter: Option<(usize, Option<&Value>)>,
+) -> Result<()> {
+    let setup = source
+        .map(|i| t.state.invocations[i].clone())
+        .unwrap_or(Value::Null);
+    let id = a.next(&mut t.state)?;
+    let proven = attributable(&t.state, &setup, &c.qualified("set-up.v1"));
+    let mut restart = json!({"phase":"prepare","spent":true});
+    if proven {
+        restart["setup"] = setup["id"].clone();
+        restart["sourcePlacement"] = setup["placement"]["placement"].clone();
+    }
+    if let Some((i, call)) = waiter {
+        if call.is_none() {
+            restart["first_read"] = t.state.invocations[i]["id"].clone();
+        }
+        wait_for_restart(&mut t.state.invocations[i], &json!(id), call);
+    } else {
+        restart["sweep"] = json!(true);
+    }
+    let mut v = json!({"id":id,"attempt":1,"state":"in-progress","object":subject,
+        "setup":{"item":setup["setup"]["item"]},"provider_restart":restart});
+    if proven {
+        for key in ["sender", "caller", "client"] {
+            if let Some(value) = setup.get(key) {
+                v[key] = value.clone();
+            }
+        }
+    }
+    t.decisions.push(decision(
+        match waiter {
+            Some((_, Some(_))) => "restart-provider-for-call",
+            Some((_, None)) => "restart-secret-provider-for-read",
+            None => "restart-resource",
+        },
+        &["INST-007", "OBS-004"],
+        &[],
+        json!({"provider":subject,"setup":v["provider_restart"]["setup"],"invocation":id}),
+        vec![],
+    ));
+    let i = t.state.invocations.len();
+    t.state.invocations.push(v);
+    if waiter.is_none() && proven {
+        t.state.invocations[i]["provider_restart"]["phase"] = json!("inspect-run");
+        lifecycle::emit(t, a, c, i, "inspect-run.v1", json!({}), None)?;
+    } else {
+        prepare_run(t, a, c, i)?;
+    }
+    if waiter.is_none() && t.state.invocations[i]["state"] == "in-progress" {
+        t.reply = json!({"pending":true,"invocation":id});
+    }
+    Ok(())
+}
+
+pub(crate) fn recover_resource(
+    t: &mut Transition,
+    evidence: &crate::Evidence,
+    c: &Context,
+    subject: &Value,
+) -> Result<()> {
+    let object = access::object_by_id(&t.state, subject).ok_or("INST-007: missing Resource")?;
+    if object["kind"] != "Resource" || object["state"] != "ready" || crate::stop::cutting(&t.state)
+    {
+        return Err("INST-007: only a ready Resource may restart during recovery".into());
+    }
+    let History {
+        source,
+        attempt,
+        needed,
+    } = history(&t.state, subject);
+    if attempt.is_some()
+        || lifecycle::busy(&t.state, subject, None)
+        || (is_own_runner_provider(object, c)
+            && !needed
+            && source.is_some_and(|i| {
+                attributable(&t.state, &t.state.invocations[i], &c.qualified("set-up.v1"))
+            }))
+    {
+        t.reply = json!({"skipped":true});
+        return Ok(());
+    }
+    restart(
+        t,
+        &mut Allocation {
+            evidence,
+            cursor: 0,
+        },
+        c,
+        subject,
+        source,
+        None,
+    )
+}
 pub(crate) fn restart_ended(
     t: &mut Transition,
     a: &mut Allocation<'_>,
@@ -875,25 +1150,48 @@ pub(crate) fn settle_restart(
     outcome: &str,
     rule: &str,
 ) -> Result<()> {
+    // A late result must never write the run marker on a superseded
+    // setup or release calls and reads on the strength of that setup.
+    let source = restart_source(&t.state, &t.state.invocations[i], &c.qualified("set-up.v1"));
     let v = &mut t.state.invocations[i];
+    let outcome = if source.is_none() && outcome == "succeeded" {
+        v["diagnostic"] = json!({"ruleId":"CON-036","level":"error",
+            "message":{"text":"The restart no longer belongs to the last proven setup. Request explicit setup before using the Resource."}});
+        "unavailable"
+    } else {
+        outcome
+    };
     v["state"] = json!(outcome);
     let id = v["id"].clone();
     let phase = v["provider_restart"]["phase"].clone();
-    let setup = v["provider_restart"]["setup"].clone();
     let subject = v["object"].clone();
-    let setup = find(t, &setup)?;
-    if phase == "run" {
-        t.state.invocations[setup]["secret_provider_run"] = json!(if outcome == "succeeded" {
-            "asked"
-        } else {
-            "ended"
-        });
-        t.state.invocations[setup]["secret_provider_launch"] = id.clone();
+    let sweep = v["provider_restart"]["sweep"] == true;
+    let diagnostic = v["diagnostic"].clone();
+    if let Some(setup) = source
+        && phase == "run"
+    {
+        if t.state.invocations[setup]
+            .get("secret_provider_run")
+            .is_some()
+        {
+            t.state.invocations[setup]["secret_provider_run"] = json!(if outcome == "succeeded" {
+                "asked"
+            } else {
+                "ended"
+            });
+            t.state.invocations[setup]["secret_provider_launch"] = id.clone();
+        }
         if outcome == "succeeded"
             && let Some(provider) = t.state.objects.iter_mut().find(|o| o["id"] == subject)
         {
             lifecycle::observe_run(provider, "running", &a.evidence.time)?;
         }
+    }
+    if let Some(setup) = source
+        && outcome != "succeeded"
+        && t.state.invocations[setup]["secret_provider_run"] == "restart-needed"
+    {
+        t.state.invocations[setup]["secret_provider_run"] = json!("ended");
     }
     let waiting: Vec<_> = t
         .state
@@ -915,19 +1213,32 @@ pub(crate) fn settle_restart(
             if outcome == "succeeded"
                 && access::object(&t.state, &subject).is_some_and(|o| o["state"] != "retired")
             {
-                t.external_intents.push(call["intent"].clone());
+                if !call["intent"]["operation"]
+                    .as_str()
+                    .is_some_and(|op| c.is_run_operation(op))
+                    || !crate::placement::stale(t, a, c, waiter)?
+                {
+                    t.external_intents.push(call["intent"].clone());
+                }
             } else {
-                lifecycle::provider_restart_failed(t, a, c, waiter)?;
+                fail_waiter(t, a, c, waiter, i, true, rule)?;
             }
             continue;
         }
         let parent = find(t, &t.state.invocations[waiter]["secret_read"]["run"])?;
         if t.state.invocations[parent]["state"] != "in-progress" || outcome != "succeeded" {
-            record_decision(t, a, c, waiter, Some(("unavailable", rule)))?;
-            end(t, a, c, waiter, "unavailable", Some(rule), None)?;
+            fail_waiter(t, a, c, waiter, i, false, rule)?;
         } else {
             decide(t, a, c, waiter)?;
         }
+    }
+    if sweep {
+        t.reply = json!({"outcome":outcome,"diagnostics":if diagnostic.is_null(){json!([])}else{json!([diagnostic])}});
+        t.request_replies.push(crate::RequestReply {
+            invocation: id.as_str().unwrap().into(),
+            attempt: 1,
+            reply: t.reply.clone(),
+        });
     }
     requests::compact_ended_invocation(&mut t.state.invocations[i], c);
     Ok(())
@@ -941,6 +1252,30 @@ pub(crate) fn lifecycle_report(
     report: &lifecycle::Report,
 ) -> Result<bool> {
     if t.state.invocations[i].get("provider_restart").is_some() {
+        if let lifecycle::Report::InspectRun { state } = report
+            && t.state.invocations[i]["provider_restart"]["phase"] == "inspect-run"
+        {
+            if state == "stopped" {
+                t.state.invocations[i]["provider_restart"]["phase"] = json!("prepare");
+                prepare_run(t, a, c, i)?;
+            } else {
+                restart_ended(
+                    t,
+                    a,
+                    c,
+                    i,
+                    if state == "running" {
+                        "succeeded"
+                    } else {
+                        "unavailable"
+                    },
+                )?;
+            }
+            return Ok(true);
+        }
+        if t.state.invocations[i]["provider_restart"]["phase"] != "run" {
+            return Err("INST-007: no run report is pending for this restart".into());
+        }
         let lifecycle::Report::Run { outcome, .. } = report else {
             return Err("invalid secret provider restart report".into());
         };
@@ -949,12 +1284,6 @@ pub(crate) fn lifecycle_report(
         }
         restart_ended(t, a, c, i, outcome)?;
         return Ok(true);
-    }
-    if let lifecycle::Report::Run { outcome, .. } = report
-        && t.state.invocations[i].get("secret_provider_run").is_some()
-        && outcome == "failed"
-    {
-        t.state.invocations[i]["secret_provider_run"] = json!("ended");
     }
     Ok(false)
 }
@@ -992,12 +1321,15 @@ fn provider_launch<'a>(
     subject: &str,
     launch: &str,
 ) -> Option<&'a mut Value> {
-    state
-        .invocations
-        .iter_mut()
-        .rev()
-        .find(|v| v["object"] == subject && v.get("secret_provider_run").is_some())
-        .filter(|setup| setup.get("secret_provider_launch").unwrap_or(&setup["id"]) == launch)
+    // A delayed exit from an older setup cannot end its successor.
+    let source = history(state, &json!(subject)).source;
+    let index = state.invocations.iter().position(|v| {
+        v["object"] == subject
+            && v.get("secret_provider_run").is_some()
+            && v.get("secret_provider_launch").unwrap_or(&v["id"]) == launch
+    })?;
+    let setup = &mut state.invocations[index];
+    (source == Some(index) || setup["state"] == "in-progress" || source.is_none()).then_some(setup)
 }
 
 pub(crate) fn provider_runner_stopped(
@@ -1025,6 +1357,21 @@ pub(crate) fn recover(
     c: &Context,
     i: usize,
 ) -> Result<bool> {
+    let v = &t.state.invocations[i];
+    if v["state"] == "in-progress"
+        && v["setup"]["run_phase"] == "run"
+        && v.get("provider_restart").is_none()
+        && v.get("retirement").is_none()
+    {
+        if v.get("provider_call").is_none() || v["provider_call"]["made"] == true {
+            launch_reported(&mut t.state, i, "unknown");
+        }
+    } else if v["state"] == "succeeded" && v["provider_restart"]["spent"] == true {
+        t.state.invocations[i]["provider_restart"]
+            .as_object_mut()
+            .unwrap()
+            .remove("spent");
+    }
     let v = &mut t.state.invocations[i];
     v.as_object_mut().unwrap().remove("secret_reads");
     v.as_object_mut().unwrap().remove("provider_wait");

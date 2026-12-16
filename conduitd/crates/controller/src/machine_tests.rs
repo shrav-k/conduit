@@ -1238,6 +1238,11 @@ fn restricted_placement_unavailable_before_placement_check() {
     path["operationLimits"] = json!({(c.qualified("register.v1")):{"when":"true"}});
     let denied = register(&state, &c, docs.clone());
     rule(&denied, "unavailable", "ACC-014");
+    assert_eq!(placements(&denied).len(), 1);
+    let refused = placements(&denied)[0];
+    assert_eq!(refused["conduit"], plain["id"]);
+    assert_eq!(refused["ruleId"], "ACC-014");
+    assert_eq!(refused["document"], 5);
     assert_eq!(denied.state.objects, state.objects);
     plain["id"] = json!("00000000-0000-4000-8000-111111111111");
     plain["name"] = json!("other");
@@ -1245,4 +1250,708 @@ fn restricted_placement_unavailable_before_placement_check() {
     state.objects.push(plain);
     let permitted = register(&state, &c, docs);
     assert_eq!(permitted.reply["isError"], false, "{}", permitted.reply);
+}
+
+fn placements(t: &Transition) -> Vec<&Value> {
+    t.records
+        .iter()
+        .filter(|r| r["type"] == "access-decision" && r["data"].get("placement").is_some())
+        .map(|r| &r["data"])
+        .collect()
+}
+
+#[test]
+fn placement_registration_counts_subjects_once_in_either_order() {
+    let c = context();
+    for reverse in [false, true] {
+        let mut docs = placed_project();
+        let mut other = docs[5].clone();
+        other["metadata"]["name"] = json!("second");
+        docs.push(other);
+        if reverse {
+            docs.reverse();
+        }
+        let t = register(&start(&c).state, &c, docs);
+        assert_eq!(t.reply["isError"], false, "{}", t.reply);
+        let paths = placements(&t);
+        assert_eq!(paths.len(), 2);
+        assert_ne!(paths[0]["placement"], paths[1]["placement"]);
+        assert_ne!(paths[0]["object"], paths[1]["object"]);
+        let grant = t
+            .state
+            .objects
+            .iter()
+            .find(|p| p["local_name"] == "lab-guest")
+            .unwrap();
+        for p in paths {
+            assert_eq!(p["conduit"], grant["id"]);
+            assert_eq!(p["conduitRevision"], grant["revision"]);
+            assert_eq!(p["target"], grant["target"]);
+            assert_eq!(p["consumer"], grant["consumer"]);
+            assert_eq!(p["operation"], c.qualified("register.v1"));
+            assert!(p["invocation"].is_string());
+            assert_ne!(p["invocation"], p["placement"]);
+            assert_eq!(p["permitted"], true);
+            assert!(t.state.records.iter().any(|r| r["data"] == *p));
+        }
+    }
+}
+
+#[test]
+fn placement_setup_opening_preserves_all_authorizing_paths_in_order() {
+    let c = context();
+    let mut s = placement_fixture(&c).state;
+    let authority = s
+        .objects
+        .iter()
+        .find(|p| p["local_name"] == "access")
+        .unwrap()
+        .clone();
+    let mut second = authority.clone();
+    second["id"] = json!("00000000-0000-4000-8000-000000000000");
+    second["name"] = json!("second-access");
+    second["local_name"] = json!("other-access");
+    let mut closed = second.clone();
+    closed["id"] = json!("unused");
+    closed["open"] = json!(false);
+    s.objects.extend([second.clone(), closed]);
+    let grant = s
+        .objects
+        .iter_mut()
+        .find(|p| p["local_name"] == "local")
+        .unwrap();
+    grant["open"] = json!(false);
+    let open = json!({"setup_parent":"setup","arguments":{"conduit":{"kind":"Conduit","name":grant["name"]}}});
+    let expected = json!({"actor":authority["consumer"],"sentBy":authority["consumer"],
+        "invocation":"setup","openedThrough":[second["id"],authority["id"]]});
+    assert_eq!(inventory::provenance(&s, &open, &c).unwrap(), expected);
+    s.objects.reverse();
+    assert_eq!(inventory::provenance(&s, &open, &c).unwrap(), expected);
+}
+
+#[test]
+fn placement_default_close_removes_only_the_machine_grant() {
+    let c = context();
+    let state = start(&c).state;
+    let grant = state
+        .objects
+        .iter()
+        .find(|p| p["local_name"] == "local")
+        .unwrap();
+    let t = call(
+        &state,
+        &c,
+        2,
+        "access.close.v1",
+        json!({"conduit":grant["name"]}),
+    );
+    assert_eq!(t.reply["isError"], false, "{}", t.reply);
+    assert!(!t.state.objects.iter().any(|o| o["id"] == grant["id"]));
+    assert!(t.state.tombstones.is_empty());
+    let changes = access::tool_list_changes(&state, &t.state, &c).unwrap();
+    assert_eq!(
+        changes,
+        vec![json!({"consumer":grant["consumer"],"method":"notifications/tools/list_changed"})]
+    );
+    let mut only = state.clone();
+    only.objects
+        .iter_mut()
+        .find(|p| p["id"] == grant["id"])
+        .unwrap()["operations"] = json!([c.qualified("set-up.v1"), c.qualified("register.v1")]);
+    assert!(
+        access::tool_list_changes(&only, &t.state, &c)
+            .unwrap()
+            .is_empty()
+    );
+    let mut docs = placed_project();
+    docs[5]["machine"] = json!("local");
+    let denied = register(&t.state, &c, docs);
+    rule(&denied, "refused", "CON-036");
+    assert_eq!(placements(&denied).len(), 1);
+}
+
+fn placement_fixture(c: &Context) -> Transition {
+    let mut docs = placed_project();
+    docs[5]["machine"] = json!("local");
+    let mut s = register(&start(c).state, c, docs).state;
+    let worker = named_mut(&mut s, "worker")["id"].clone();
+    let root = named_mut(&mut s, "root")["id"].clone();
+    s.invocations.push(json!({"id":"setup","state":"in-progress","object":worker,"target":s.objects[0]["id"],
+       "sender":root,"caller":root,"operation":c.qualified("set-up.v1"),"attempt":1,
+       "setup":{"phase":"work","run_phase":"inspect-run","parts":[],"item":{"item":{"command":["/fixture"]}}}}));
+    Transition::empty(s)
+}
+fn placement_evidence() -> Evidence {
+    Evidence {
+        ids: (0..60)
+            .map(|i| format!("00000000-0000-4000-8000-8888888888{i:02}"))
+            .collect(),
+        ..evidence(10)
+    }
+}
+
+#[test]
+fn placement_withdrawal_between_registration_and_stopped_report() {
+    let c = context();
+    let mut t = placement_fixture(&c);
+    t.state.objects.retain(|o| o["local_name"] != "local");
+    let e = placement_evidence();
+    let mut a = Allocation {
+        evidence: &e,
+        cursor: 0,
+    };
+    let i = t.state.invocations.len() - 1;
+    secrets::prepare_run(&mut t, &mut a, &c, i).unwrap();
+    assert!(t.external_intents.is_empty());
+    assert_eq!(placements(&t)[0]["ruleId"], "CON-036");
+    assert_eq!(t.state.invocations.len(), i + 1);
+}
+
+fn past_launch(s: &mut Value, machine: Value) {
+    s["placement"] = json!({"started":true,"permitted":true,"placement":"granted","consumer":s["sender"],"caller":s["caller"],"object":s["object"],"setup":s["id"],"invocation":s["id"],"operation":s["operation"],"target":machine,"conduit":"earlier","conduitRevision":"old"});
+    s["lastLaunch"] =
+        json!({"placement":"granted","conduit":"earlier","revision":"old","supersededBy":null});
+}
+
+#[test]
+fn placement_restart_cannot_borrow_the_waiters_or_callers_path() {
+    let c = context();
+    let mut t = placement_fixture(&c);
+    let y = json!("sender");
+    t.state
+        .objects
+        .push(json!({"id":y,"kind":"Interface","state":"ready","name":"sender"}));
+    let machine = access::id(&named_mut(&mut t.state, "worker")["machine"]).clone();
+    let s = t.state.invocations.last_mut().unwrap();
+    s["sender"] = y.clone();
+    s["state"] = json!("succeeded");
+    s["setup"]["parts"] = json!([{"name":"run","outcome":"succeeded"}]);
+    s["secret_provider_run"] = json!("restart-needed");
+    past_launch(s, machine);
+    let provider = s["object"].clone();
+    let e = placement_evidence();
+    let mut a = Allocation {
+        evidence: &e,
+        cursor: 0,
+    };
+    for i in 0..2 {
+        let waiter = t.state.invocations.len();
+        t.state.invocations.push(json!({"id":format!("reader-{i}"),"object":provider,"operation":c.qualified("set-up.v1"),"attempt":1,"caller":y,"sender":y,"state":"in-progress","provider_call":{"target":provider,"subject":"consumer","operation":c.qualified("inspect-run.v1")},"setup":{"parts":[],"phase":"work","run_phase":"inspect-run"}}));
+        let _ = secrets::restart_if_needed(
+            &mut t,
+            &mut a,
+            &c,
+            waiter,
+            Some(&json!({"provider":provider})),
+        )
+        .unwrap();
+        assert!(t.external_intents.is_empty());
+    }
+    assert_eq!(placements(&t).len(), 1);
+    assert_eq!(placements(&t)[0]["consumer"], y);
+    assert_eq!(placements(&t)[0]["setup"], "setup");
+}
+
+#[test]
+fn placement_onward_restart_uses_the_successful_sender_and_new_grant() {
+    let c = context();
+    let mut t = placement_fixture(&c);
+    let y = json!("sender");
+    let mut g = t
+        .state
+        .objects
+        .iter()
+        .find(|p| p["local_name"] == "local")
+        .unwrap()
+        .clone();
+    let root = g["consumer"].clone();
+    let parent_path = g["id"].clone();
+    t.state
+        .objects
+        .push(json!({"kind":"Interface","id":y,"name":"sender","state":"ready"}));
+    g["id"] = json!("grant-g");
+    g["consumer"] = y.clone();
+    g["operations"] = json!({(c.qualified("set-up.v1")):{}});
+    t.state.objects.push(g.clone());
+    let i = t.state.invocations.len() - 1;
+    let worker = t.state.invocations[i]["object"].clone();
+    named_mut(&mut t.state, "worker")["state"] = json!("ready");
+    t.state.invocations[i]["sender"] = y.clone();
+    t.state.invocations[i]["serving"] = json!("parent");
+    t.state.invocations.push(json!({"id":"parent","target":y,"caller":root,"sender":root,"conduit":parent_path,"state":"in-progress"}));
+    let e = placement_evidence();
+    let mut a = Allocation {
+        evidence: &e,
+        cursor: 0,
+    };
+    secrets::prepare_run(&mut t, &mut a, &c, i).unwrap();
+    assert_eq!(t.external_intents.len(), 1);
+    assert_eq!(placements(&t)[0]["conduit"], "grant-g");
+    assert_eq!(placements(&t)[0]["serving"], "parent");
+    // A held handoff still needs a live parent. Only a later INST-007
+    // restart can cite the old setup without continuing its serving chain.
+    let mut held = t.clone();
+    held.external_intents.clear();
+    held.state.invocations[i + 1]["state"] = json!("succeeded");
+    let mut held_ids = Allocation {
+        evidence: &e,
+        cursor: a.cursor,
+    };
+    assert!(placement::stale(&mut held, &mut held_ids, &c, i).unwrap());
+    assert_eq!(placements(&held).len(), 1);
+    assert!(held.external_intents.is_empty());
+    assert!(held.records.iter().any(|r| r["type"] == "request-ended"
+        && r["data"]["placement"] == placements(&held)[0]["placement"]
+        && r["data"]["ruleId"] == "ACC-019"
+        && r["data"]["dispatched"] == false));
+    let mut next = e.clone();
+    next.ids.drain(..a.cursor);
+    lifecycle::report(
+        &mut t,
+        &next,
+        "setup",
+        lifecycle::Report::Run {
+            outcome: "succeeded".into(),
+            url: None,
+            operation: None,
+        },
+        &c,
+    )
+    .unwrap();
+    t.state.invocations[i + 1]["state"] = json!("succeeded");
+    t.state.invocations.push(json!({"id":"later","state":"failed","object":worker,"sender":"z","caller":"z","setup":{"parts":[{"name":"run","outcome":"failed"}]}}));
+    t.state.objects.retain(|p| p["id"] != "grant-g");
+    g["id"] = json!("grant-h");
+    g["revision"] = json!("replacement");
+    t.state.objects.push(g);
+    for mode in ["permit", "closed", "retired", "missing"] {
+        let mut s = t.state.clone();
+        if mode == "closed" {
+            s.objects.retain(|p| p["id"] != "grant-h");
+        }
+        if mode == "retired" {
+            named_mut(&mut s, "sender")["state"] = json!("retired");
+        }
+        if mode == "missing" {
+            s.invocations[i]
+                .as_object_mut()
+                .unwrap()
+                .remove("placement");
+        }
+        let mut r = Transition::empty(s);
+        let mut e = placement_evidence();
+        e.ids.drain(..20);
+        secrets::recover_resource(&mut r, &e, &c, &worker).unwrap();
+        if mode != "missing" {
+            let inspect = r.external_intents.pop().unwrap();
+            let id = inspect["invocation"].as_str().unwrap();
+            e.ids.remove(0);
+            lifecycle::report(
+                &mut r,
+                &e,
+                id,
+                lifecycle::Report::InspectRun {
+                    state: "stopped".into(),
+                },
+                &c,
+            )
+            .unwrap();
+        }
+        assert_eq!(placements(&r).len(), 1);
+        let p = placements(&r)[0];
+        if mode != "missing" {
+            assert_eq!(p["setup"], "setup");
+            assert_eq!(p["consumer"], y);
+            assert_eq!(p["caller"], root);
+        }
+        assert!(p.get("serving").is_none());
+        if mode == "permit" {
+            assert_eq!(p["conduit"], "grant-h");
+            assert_eq!(r.external_intents.len(), 1);
+        } else {
+            assert_eq!(
+                p["ruleId"],
+                if mode == "retired" {
+                    "ACC-039"
+                } else {
+                    "CON-036"
+                }
+            );
+            assert!(r.external_intents.is_empty());
+            assert_eq!(named_mut(&mut r.state, "worker")["state"], "ready");
+            secrets::recover_resource(&mut r, &e, &c, &worker).unwrap();
+            assert_eq!(placements(&r).len(), 1);
+        }
+    }
+}
+
+#[test]
+fn placement_currency_rejects_a_changed_revision_or_same_name_successor() {
+    let c = context();
+    let mut t = placement_fixture(&c);
+    let e = placement_evidence();
+    let mut a = Allocation {
+        evidence: &e,
+        cursor: 0,
+    };
+    let i = t.state.invocations.len() - 1;
+    secrets::prepare_run(&mut t, &mut a, &c, i).unwrap();
+    let intent = t.external_intents.pop().unwrap();
+    let current = |s: &State| {
+        placement::current(
+            s,
+            &intent["invocation"],
+            &intent["subject"],
+            &intent["placement"],
+        )
+    };
+    assert!(current(&t.state));
+    let mut retry = t.state.clone();
+    retry.invocations[i]["placement"]["placement"] = json!("later");
+    assert!(!current(&retry));
+    for field in ["revision", "id", "consumer", "target"] {
+        let mut changed = t.state.clone();
+        changed
+            .objects
+            .iter_mut()
+            .find(|p| p["local_name"] == "local")
+            .unwrap()[field] = json!("different");
+        assert!(!current(&changed), "{field}");
+    }
+    t.state.objects.retain(|p| p["local_name"] != "local");
+    assert!(placement::stale(&mut t, &mut a, &c, i).unwrap());
+    assert_eq!(placements(&t).len(), 1);
+    assert!(t.records.iter().any(|r| r["type"] == "request-ended"
+        && r["data"]["placement"] == placements(&t)[0]["placement"]
+        && r["data"]["dispatched"] == false));
+}
+
+#[test]
+fn placement_retirement_uses_its_sender_and_preserves_stop() {
+    let c = context();
+    let base = placement_fixture(&c).state;
+    let e = placement_evidence();
+    for mode in [
+        "permit",
+        "closed",
+        "retired",
+        "unknown",
+        "cancelled",
+        "running",
+    ] {
+        let mut t = Transition::empty(base.clone());
+        let i = t.state.invocations.len() - 1;
+        let sender = json!("retirer");
+        let mut path = t
+            .state
+            .objects
+            .iter()
+            .find(|p| p["local_name"] == "local")
+            .unwrap()
+            .clone();
+        path["id"] = json!("retire-grant");
+        path["consumer"] = sender.clone();
+        path["operations"] = json!([c.qualified("set-up.v1")]);
+        if mode != "closed" {
+            t.state.objects.push(path);
+        }
+        t.state.objects.push(json!({"kind":"Interface","id":sender,"name":"retirer","state":if mode=="retired"{"retired"}else{"ready"}}));
+        let v = &mut t.state.invocations[i];
+        v["sender"] = sender.clone();
+        v["operation"] = json!(c.qualified("retire.v1"));
+        v["retirement"] = json!({"parts":[],"phase":"inspect-run"});
+        v["cancelled"] = json!(mode == "cancelled");
+        let item = v["setup"]["item"].clone();
+        let o = named_mut(&mut t.state, "worker");
+        o["state"] = json!("retired");
+        o["resolved_implementations"] = json!({(c.qualified("retire-hook.v1")):item});
+        let observation = match mode {
+            "unknown" | "running" => mode,
+            _ => "stopped",
+        };
+        retirement::report(
+            &mut t,
+            &mut Allocation {
+                evidence: &e,
+                cursor: 0,
+            },
+            &c,
+            i,
+            lifecycle::Report::InspectRun {
+                state: observation.into(),
+            },
+        )
+        .unwrap();
+        let p = placements(&t);
+        if observation != "stopped" || mode == "cancelled" {
+            assert!(p.is_empty());
+        } else {
+            assert_eq!(p.len(), 1);
+            assert_eq!(p[0]["consumer"], sender);
+            match mode {
+                "permit" => assert_eq!(p[0]["conduit"], "retire-grant"),
+                "closed" => assert_eq!(p[0]["ruleId"], "CON-036"),
+                _ => assert_eq!(p[0]["ruleId"], "ACC-039"),
+            }
+        }
+        if mode == "running" {
+            assert_eq!(t.state.invocations[i]["retirement"]["phase"], "hook");
+        } else {
+            assert_eq!(t.external_intents.len(), 1);
+            assert_eq!(
+                t.external_intents[0]["operation"],
+                c.qualified(if mode == "permit" {
+                    "run.v1"
+                } else {
+                    "stop.v1"
+                })
+            );
+        }
+    }
+}
+
+#[test]
+fn placement_default_close_requires_root_whole_bound_and_machine_provenance() {
+    let c = context();
+    let base = start(&c).state;
+    let path = base
+        .objects
+        .iter()
+        .find(|p| p["local_name"] == "local")
+        .unwrap();
+    let grant = path["id"].clone();
+    let args = json!({"conduit":path["name"]});
+    for mode in ["full", "partial", "pool", "fleet", "wrong-target", "onward"] {
+        let mut state = base.clone();
+        let o = state.objects.iter_mut().find(|o| o["id"] == grant).unwrap();
+        match mode {
+            "pool" | "fleet" => o["from"] = json!(c.qualified(&format!("root-{mode}"))),
+            "wrong-target" => o["target"] = base.objects[0]["id"].clone(),
+            "full" | "partial" => {
+                let mut ops = path["operations"].clone();
+                if mode == "partial" {
+                    ops.as_array_mut().unwrap().pop();
+                }
+                let authority = state
+                    .objects
+                    .iter_mut()
+                    .find(|o| o["local_name"] == "access")
+                    .unwrap();
+                authority["requirements"] = json!({"limit":{"requirement":c.qualified("bound.v1"),"arguments":{"targets":[path["target"]],"operations":ops}}});
+            }
+            "onward" => {
+                state.invocations.push(json!({"id":"parent","target":path["consumer"],"caller":path["consumer"],"conduit":grant,"state":"in-progress","filters":[]}));
+                let req=serde_json::from_value(json!({"kind":"invoke","evidence":{"time":placement_evidence().time,"ids":placement_evidence().ids},"request":{"identity":{"kind":"object","id":path["consumer"]},"serving":"parent","tool":"access.close.v1","arguments":args}})).unwrap();
+                let t = step(&state, req, &c).unwrap();
+                rule(&t, "refused", "ACC-024");
+                continue;
+            }
+            _ => unreachable!(),
+        }
+        let t = call(&state, &c, 9, "access.close.v1", args.clone());
+        if mode == "full" {
+            assert_eq!(t.reply["isError"], false, "{}", t.reply);
+        } else {
+            rule(
+                &t,
+                "refused",
+                if mode == "partial" {
+                    "ACC-029"
+                } else {
+                    "ACC-024"
+                },
+            );
+            assert_eq!(state.objects, t.state.objects);
+        }
+    }
+}
+
+#[test]
+fn placement_one_restart_for_call_and_read_in_either_order() {
+    let c = context();
+    let base = placement_fixture(&c).state;
+    let e = placement_evidence();
+    for call_first in [true, false] {
+        for mode in [
+            "closed",
+            "veto",
+            "missing",
+            "retired",
+            "read-failed",
+            "sent",
+        ] {
+            let mut t = Transition::empty(base.clone());
+            let mut a = Allocation {
+                evidence: &e,
+                cursor: 0,
+            };
+            let i = t.state.invocations.len() - 1;
+            let mut parent = t.state.invocations[i].clone();
+            let provider = parent["object"].clone();
+            let root = parent["sender"].clone();
+            let machine = access::id(&named_mut(&mut t.state, "worker")["machine"]).clone();
+            let s = &mut t.state.invocations[i];
+            s["state"] = json!("succeeded");
+            s["setup"]["parts"] = json!([{"name":"run","outcome":"succeeded"}]);
+            s["secret_provider_run"] = json!("restart-needed");
+            if mode != "missing" {
+                past_launch(s, machine);
+            }
+            if mode == "read-failed" {
+                s["setup"]["item"]["item"]["environment"] = json!({"TEST_KEY":"/key"});
+                named_mut(&mut t.state, "worker")["config"] =
+                    json!({"key":{"kind":"Resource","id":"no-secret-path"}});
+            }
+            named_mut(&mut t.state, "worker")["state"] = json!("ready");
+            if mode == "closed" {
+                t.state.objects.retain(|p| p["local_name"] != "local");
+            } else {
+                let grant = t
+                    .state
+                    .objects
+                    .iter_mut()
+                    .find(|p| p["local_name"] == "local")
+                    .unwrap();
+                grant["id"] = json!("current-grant");
+                grant["revision"] = json!("current-revision");
+            }
+            if mode == "retired" {
+                named_mut(&mut t.state, "root")["state"] = json!("retired");
+            }
+            parent["id"] = json!("read-parent");
+            let mut call = parent.clone();
+            call["id"] = json!("call-parent");
+            call["provider_call"] = json!({"target":provider,"subject":provider,"operation":c.qualified("inspect-run.v1")});
+            let read = json!({"id":"read","sender":provider,"target":provider,"caller":root,"state":"in-progress","operation":c.qualified("get-secret.v1"),"serving":"read-parent","secret_read":{"phase":"deciding","run":"read-parent"}});
+            t.state.invocations.extend([parent, call, read]);
+            let intent = json!({"provider":provider,"operation":c.qualified("inspect-run.v1")});
+            for is_call in [call_first, !call_first] {
+                assert!(
+                    secrets::restart_if_needed(
+                        &mut t,
+                        &mut a,
+                        &c,
+                        if is_call { i + 2 } else { i + 3 },
+                        is_call.then_some(&intent)
+                    )
+                    .unwrap(),
+                    "{mode}"
+                );
+            }
+            assert_eq!(placements(&t).len(), 1, "{mode}");
+            if matches!(mode, "veto" | "sent" | "read-failed") {
+                let decision = placements(&t)[0];
+                assert_eq!(decision["conduit"], "current-grant");
+                assert_eq!(decision["conduitRevision"], "current-revision");
+                assert_eq!(decision["setup"], "setup");
+                assert!(decision.get("serving").is_none());
+            }
+            assert_eq!(
+                t.external_intents.len(),
+                usize::from(matches!(mode, "veto" | "sent")),
+                "{mode}"
+            );
+            let r = i + 4;
+            if matches!(mode, "veto" | "sent") {
+                let restart = t.state.invocations[r]["id"].clone();
+                assert_eq!(
+                    t.state.invocations[i + 2]["provider_wait"]["restart"],
+                    restart
+                );
+                assert_eq!(
+                    t.state.invocations[i + 3]["secret_read"]["restart"],
+                    restart
+                );
+                t.external_intents.clear();
+                if mode == "veto" {
+                    t.state.objects.retain(|p| p["local_name"] != "local");
+                    assert!(placement::stale(&mut t, &mut a, &c, r).unwrap());
+                } else {
+                    assert!(placement::current(
+                        &t.state,
+                        &restart,
+                        &provider,
+                        &placements(&t)[0]["placement"]
+                    ));
+                    secrets::restart_ended(&mut t, &mut a, &c, r, "succeeded").unwrap();
+                    assert_eq!(t.external_intents, vec![intent.clone()]);
+                    assert_eq!(t.state.invocations[i]["secret_provider_launch"], restart);
+                    continue;
+                }
+            }
+            assert!(t.external_intents.is_empty());
+            assert_ne!(t.state.invocations[r]["state"], "in-progress");
+            assert_ne!(t.state.invocations[i + 2]["state"], "in-progress");
+            assert_ne!(t.state.invocations[i + 3]["state"], "in-progress");
+            if mode != "missing" {
+                assert_eq!(t.state.invocations[i]["secret_provider_run"], "ended");
+            }
+            assert_eq!(t.state.invocations[r]["provider_restart"]["spent"], true);
+            assert_eq!(
+                t.state
+                    .invocations
+                    .iter()
+                    .filter(|v| v["provider_restart"]["spent"] == true)
+                    .count(),
+                1
+            );
+            if mode == "read-failed" {
+                assert!(
+                    t.records
+                        .iter()
+                        .any(|r| r["data"]["operation"] == c.qualified("get-secret.v1")
+                            && r["data"]["ruleId"] == "ACC-001")
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn placement_continues_with_a_different_client_of_the_same_interface() {
+    let c = context();
+    let mut s = start(&c).state;
+    let first = json!({"name":"first","id":"00000000-0000-4000-a014-800000000001"});
+    let next = json!({"name":"second","id":"00000000-0000-4000-a014-800000000002"});
+    let root = named_mut(&mut s, "root");
+    root["_clients"] = json!([first, next]);
+    let id = root["id"].clone();
+    let mut docs = placed_project();
+    docs[5]["machine"] = json!("local");
+    let invoke = |s: &State, client: &Value, n: usize, documents: &[Value]| {
+        let request = json!({"kind":"invoke","key":"same-registration",
+            "evidence":{"time":"2026-12-01T12:00:00Z",
+                "ids":(0..90).map(|i|format!("00000000-0000-4000-a014-{n:06}{i:06}")).collect::<Vec<_>>(),
+                "revisions":(0..32).map(|i|format!("r{i}")).collect::<Vec<_>>(),
+                "suffixes":(0..12).map(|i|format!("d{i:04}")).collect::<Vec<_>>()},
+            "request":{"identity":{"kind":"object","id":id,"client":client},
+                "tool":"management.register.v1","arguments":{"documents":documents,"manifest":{"apiVersion":"github.com/shrav-k/conduit/v0","address":"example.org/test/machines"}}}});
+        step(s, serde_json::from_value(request).unwrap(), &c).unwrap()
+    };
+    let granted = invoke(&s, &first, 1, &docs);
+    assert_eq!(granted.reply["isError"], false, "{}", granted.reply);
+    assert_eq!(placements(&granted)[0]["client"], first);
+    assert_eq!(
+        placements(&granted)[0]["idempotencyKey"],
+        "same-registration"
+    );
+    let repeated = invoke(&granted.state, &next, 2, &docs);
+    assert_eq!(granted.reply, repeated.reply);
+    assert!(placements(&repeated).is_empty());
+    assert_eq!(repeated.records.last().unwrap()["data"]["client"], next);
+    let g = s
+        .objects
+        .iter_mut()
+        .find(|o| o["local_name"] == "local")
+        .unwrap();
+    g["operationLimits"] = json!({(c.qualified("register.v1")):{"when":"false"}});
+    let denied = invoke(&s, &next, 3, &docs);
+    rule(&denied, "unavailable", "ACC-014");
+    assert_eq!(placements(&denied)[0]["client"], next);
+    assert_eq!(
+        placements(&denied)[0]["idempotencyKey"],
+        "same-registration"
+    );
+    assert!(denied.reply.to_string().contains("required evaluator"));
+    assert_eq!(denied.state.objects, s.objects);
 }

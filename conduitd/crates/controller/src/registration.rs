@@ -3032,12 +3032,16 @@ pub(crate) fn register(
         })
         .flatten();
     let denied_machine = if permitted && restricted.is_none() && pool_authority {
-        placement_references(&project.documents)
+        early_placements(&project.documents)
             .find_map(|reference| denied_machine(&t.state, reference, request).cloned())
     } else {
         None
     };
-    let rule = if !permitted {
+    let rule = if crate::access::object_by_id(&t.state, &json!(request.sender))
+        .is_some_and(|o| o["state"] == "retired")
+    {
+        Some("ACC-039")
+    } else if !permitted {
         Some("ACC-001")
     } else if restricted.is_some() {
         Some("ACC-057")
@@ -3057,7 +3061,9 @@ pub(crate) fn register(
             vec![],
         ));
         let mut route = crate::explain::ids(request, json!({"documents":project.documents}));
-        if let Some(machine) = denied_machine {
+        if rule == "CON-036"
+            && let Some(machine) = denied_machine
+        {
             route["deniedMachine"] = machine["name"].clone();
         }
         end_request(t, evidence, &route, None, "refused", rule, context)?;
@@ -3070,6 +3076,40 @@ pub(crate) fn register(
         return Ok(());
     }
     prepare(t, snapshots, builtin, project, evidence, request, context).map(|_| ())
+}
+
+// An Agent's login Pool is knowable only after template resolution.
+// Defer every placement in that submission until all those legs are checked.
+pub(crate) fn early_placements(documents: &[Value]) -> impl Iterator<Item = &Value> {
+    let resolve_login = documents
+        .iter()
+        .any(|d| d["kind"] == "Agent" && d.get("from").is_some());
+    placement_references(documents).filter(move |_| !resolve_login)
+}
+
+fn refuse_placement(
+    t: &mut Transition,
+    evidence: &Evidence,
+    request: &Request,
+    context: &Context,
+    machine: &Value,
+    args: Value,
+) -> Result<Option<crate::explain::Rejection>> {
+    let mut route = crate::explain::ids(request, args);
+    route["deniedMachine"] = machine["name"].clone();
+    end_request(t, evidence, &route, None, "refused", "CON-036", context)?;
+    let diagnostic = crate::explain::diagnostic(&t.state, &route, context, "refused", "CON-036")?;
+    t.reply = json!({"accepted":false,"reason":"refused","diagnostics":[diagnostic]});
+    let mut rejection = crate::explain::Rejection::new("refused", "CON-036");
+    rejection.placement = Some(Box::new(crate::placement::check(
+        &t.state,
+        &json!(request.sender),
+        &json!(request.caller),
+        &Value::Null,
+        &machine["id"],
+        &request.operation,
+    )));
+    Ok(Some(rejection))
 }
 
 fn denied_machine<'a>(state: &'a State, reference: &Value, request: &Request) -> Option<&'a Value> {
@@ -3658,6 +3698,17 @@ pub(crate) fn prepare(
             restriction,
         );
     }
+    // Preserve the submitted order for a refusal, even if other documents
+    // cannot be expanded. Trial IDs and sorted positions are not evidence.
+    let denied = placement_references(&project.documents)
+        .find_map(|reference| denied_machine(&t.state, reference, request))
+        .map(|machine| (machine.clone(), json!({"documents":project.documents})));
+    let reject_invalid = |t: &mut Transition, diagnostics| {
+        if let Some((machine, args)) = &denied {
+            return refuse_placement(t, evidence, request, context, machine, args.clone());
+        }
+        reject(t, diagnostics, evidence, request, context)
+    };
     // Canonical traversal fixes allocations, diagnostics and nested names independently of file order.
     project.documents.sort_by_key(|d| {
         (
@@ -3754,7 +3805,7 @@ pub(crate) fn prepare(
         }
     }
     if diagnostics.iter().any(|d| d["ruleId"] == "SUB-004") {
-        return reject(t, diagnostics, evidence, request, context);
+        return reject_invalid(t, diagnostics);
     }
     let catalog = Catalog::new(builtin.clone(), snapshots.clone(), &context.core_package)?
         .with_installed_packages(&t.state.installed_packages);
@@ -3770,7 +3821,7 @@ pub(crate) fn prepare(
                 .map(ReportedFault::catalog)
                 .collect::<Result<Vec<_>>>()?,
         );
-        return reject(t, diagnostics, evidence, request, context);
+        return reject_invalid(t, diagnostics);
     }
     diagnostics.extend(
         resolution.reply["diagnostics"]
@@ -3878,7 +3929,7 @@ pub(crate) fn prepare(
         }
     }
     if b.diagnostics.len() != before {
-        return reject(t, b.diagnostics, evidence, request, context);
+        return reject_invalid(t, b.diagnostics);
     }
     b.expand_project_objects(&project, &h)?;
     // Inherit the resolved implementation table from the actual selected template.
@@ -4049,25 +4100,26 @@ pub(crate) fn prepare(
             );
         }
     }
+    if let Some((machine, args)) = denied {
+        return refuse_placement(t, evidence, request, context, &machine, args);
+    }
+    if let Some(machine) = resolved
+        .iter()
+        .filter_map(|o| o.get("machine"))
+        .find_map(|m| denied_machine(&t.state, m, request))
+        .cloned()
+    {
+        return refuse_placement(
+            t,
+            evidence,
+            request,
+            context,
+            &machine,
+            json!({"documents":project.documents}),
+        );
+    }
     if b.diagnostics.iter().any(invalid_registration_fault) {
         return reject(t, b.diagnostics, evidence, request, context);
-    }
-    for object in &resolved {
-        if let Some(machine) = object
-            .get("machine")
-            .and_then(|m| denied_machine(&t.state, m, request))
-            .cloned()
-        {
-            let route = crate::explain::ids(
-                request,
-                json!({"documents":project.documents,"deniedMachine":machine["name"]}),
-            );
-            end_request(t, evidence, &route, None, "refused", "CON-036", context)?;
-            let diagnostic =
-                crate::explain::diagnostic(&t.state, &route, context, "refused", "CON-036")?;
-            t.reply = json!({"accepted":false,"reason":"refused","diagnostics":[diagnostic]});
-            return Ok(Some(crate::explain::Rejection::new("refused", "CON-036")));
-        }
     }
     // The named management path cannot be swapped. For the implicit owner
     // and Machine legs, another open unrestricted path can supply the grant.
@@ -4079,8 +4131,7 @@ pub(crate) fn prepare(
     let blocked = selected.or_else(|| {
         resolved
             .iter()
-            .flat_map(|o| [o.get("owner"), o.get("machine")])
-            .flatten()
+            .filter_map(|o| o.get("owner"))
             .find_map(|reference| {
                 let target = crate::access::object(&t.state, reference)?;
                 crate::grants::blocked(&t.state, &sender, &target["id"], &request.operation)
@@ -4090,7 +4141,7 @@ pub(crate) fn prepare(
         let mut route = crate::explain::ids(request, json!({"documents":project.documents}));
         route["conduit"] = path["id"].clone();
         route["restriction"] = crate::grants::restriction_names(path, &request.operation);
-        let message = crate::grants::unavailable(path, &request.operation);
+        let message = crate::explain::restricted_grant(Some(path), &request.operation);
         t.decisions.push(decision(
             "registration-restriction-unavailable",
             &["ACC-014"],
@@ -4236,8 +4287,19 @@ pub(crate) fn prepare(
         }
     }
     b.state.objects.append(&mut b.templates);
+    let placed: Vec<_> = resolved
+        .iter()
+        .filter_map(|o| {
+            Some((
+                o["id"].clone(),
+                crate::access::id(o.get("machine")?).clone(),
+            ))
+        })
+        .collect();
     b.state.objects.extend(resolved);
     crate::access::keep_bound_targets(&mut b.state, context);
+    let before_records = t.records.len();
+    let before_decisions = t.decisions.len();
     for object in &registered {
         let record=b.allocation.record(&mut b.state,context,"object-change",json!({"target":object["id"],"caller":request.caller,"consumer":request.sender,"conduit":request.conduit,"operation":request.operation,"action":"registered","state":"registered"}))?;
         t.records.push(record);
@@ -4312,6 +4374,48 @@ pub(crate) fn prepare(
             json!({"target":target["id"]}),
             vec![id],
         ));
+    }
+    // The staged Machine and its actual open default now have their final
+    // identities. No other transition can see them until every check passes.
+    for (object, machine) in placed {
+        let check = crate::placement::check(
+            &b.state,
+            &sender,
+            &json!(request.caller),
+            &object,
+            &machine,
+            &request.operation,
+        );
+        if let Some((reason, rule)) = check.failure {
+            let target = crate::access::object_by_id(&b.state, &machine)
+                .ok_or("resolved Machine missing")?
+                .clone();
+            t.records.truncate(before_records);
+            t.decisions.truncate(before_decisions);
+            let mut route = crate::explain::ids(request, json!({"documents":project.documents}));
+            route["conduit"] = check.data["conduit"].clone();
+            route["deniedMachine"] = target["name"].clone();
+            let diagnostic = crate::explain::diagnostic(&t.state, &route, context, reason, rule)?;
+            route.as_object_mut().unwrap().remove("deniedMachine");
+            route["conduit"] = json!(request.conduit);
+            end_request(t, evidence, &route, None, reason, rule, context)?;
+            let mut a = Allocation {
+                evidence,
+                cursor: t.records.len() - before_records,
+            };
+            crate::placement::refusal(t, &mut a, context, &route, check.clone())?;
+            t.reply = json!({"accepted":false,"reason":reason,"diagnostics":[diagnostic]});
+            let mut rejected = crate::explain::Rejection::new(reason, rule);
+            rejected.placement = Some(Box::new(check));
+            return Ok(Some(rejected));
+        }
+        crate::placement::record(
+            &mut b.state,
+            &mut t.records,
+            &mut b.allocation,
+            context,
+            check,
+        )?;
     }
     t.state = b.state;
     t.decisions.push(decision(

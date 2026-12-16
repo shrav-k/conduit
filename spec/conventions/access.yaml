@@ -931,7 +931,7 @@
     | ACC-001 | No open Conduit from the caller to the target as named lists the operation. |
     | ACC-008 | The named restriction forbids the request; restriction is carried in the result. |
     | ACC-019 | Nothing is dispatched for an invocation that has ended. |
-    | ACC-024 | Root may close its own Conduits except first-start and default Conduits. |
+    | ACC-024 | Only root acting for itself may close its own Conduits, except its three first-start declarations and Pool and Fleet defaults, which no request may close. |
     | ACC-029 | The bound does not cover the request; restriction names it. |
     | ACC-030 | Passing on access may not exceed the sender's bound; restriction names it. |
     | ACC-032 | Reserved to root acting on its own behalf: only root's own request is dispatched, and no Conduit whose consumer is not root that lists it is registered or opened. If your task needs it, say so in your reply. |

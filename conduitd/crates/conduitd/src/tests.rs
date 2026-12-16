@@ -8,6 +8,8 @@ mod held_copy_tests;
 mod limits_tests;
 #[path = "package_store_tests.rs"]
 pub(crate) mod package_store_tests;
+#[path = "placement_tests.rs"]
+mod placement_tests;
 #[path = "usage_tests.rs"]
 mod usage_tests;
 use super::*;
@@ -2071,7 +2073,7 @@ fn first_start_presents_final_lists_and_unbuilt_operations_name_their_orders() {
                 "answer",
             ],
         ),
-        ("local", vec!["register", "set-up", "inspect", "list"]),
+        ("local", vec!["inspect", "list"]),
     ] {
         expected.extend(operations.into_iter().map(|op| format!("{prefix}.{op}.v1")));
     }
@@ -2083,6 +2085,22 @@ fn first_start_presents_final_lists_and_unbuilt_operations_name_their_orders() {
         .map(|t| t["name"].as_str().unwrap())
         .collect();
     assert_eq!(names, expected);
+    // IFC-012 hides only the placement legs. The grant still holds both.
+    let state = shell.state().unwrap();
+    let local = state
+        .objects
+        .iter()
+        .find(|p| p["local_name"] == "local")
+        .unwrap();
+    let mut held = conduit_controller::grants::mcp_operations(local)
+        .unwrap()
+        .collect::<Vec<_>>();
+    held.sort_unstable();
+    assert_eq!(
+        held,
+        ["inspect", "list", "register", "set-up"]
+            .map(|op| format!("{}#{op}.v1", shell.context.core_package))
+    );
     // ACC-053 / OPS-029: lift is built; an unbounded unknown ID is invalid before dispatch.
     let lift = shell.submit(json!({"kind":"invoke","request":{"identity":{"kind":"object","id":root},"tool":"access.lift.v1","arguments":{"id":"00000000-0000-4000-8000-000000009999"}}}), &MissingExecutor).unwrap();
     assert_eq!(
@@ -2559,6 +2577,9 @@ fn a_dispatched_agent_read_cannot_deliver_a_client_token() {
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum SecretReadFault {
+    CloseDuringRead,
+    RestartCloseDuringRead,
+    RestartCloseAfterRun,
     Inspect,
     Discovery,
     Restart,
@@ -2591,7 +2612,13 @@ fn secret_read_record_fault(fault: SecretReadFault) {
                     } else {
                         store::WriteFault::Write
                     };
-                    if !matches!(self.fault, SecretReadFault::AgentToken(_)) {
+                    if !matches!(
+                        self.fault,
+                        SecretReadFault::AgentToken(_)
+                            | SecretReadFault::CloseDuringRead
+                            | SecretReadFault::RestartCloseDuringRead
+                            | SecretReadFault::RestartCloseAfterRun
+                    ) {
                         fail_writes(
                             self.shell,
                             stage,
@@ -2616,7 +2643,23 @@ fn secret_read_record_fault(fault: SecretReadFault) {
                 }
                 "tools/call" => {
                     assert_eq!(intent["call"]["params"]["name"], "get-secret.v1");
-                    self.reads.fetch_add(1, Ordering::SeqCst);
+                    let previous = self.reads.fetch_add(1, Ordering::SeqCst);
+                    if self.fault == SecretReadFault::CloseDuringRead
+                        || self.fault == SecretReadFault::RestartCloseDuringRead && previous == 1
+                    {
+                        let grant = self
+                            .shell
+                            .state()?
+                            .objects
+                            .iter()
+                            .find(|p| p["local_name"] == "local")
+                            .unwrap()["name"]
+                            .clone();
+                        let reply=self.shell.submit(json!({"kind":"invoke","request":{
+                            "identity":{"kind":"object","id":actor(self.shell,"root")},"tool":"access.close.v1",
+                            "arguments":{"conduit":{"kind":"Conduit","name":grant}}}}),&MissingExecutor)?;
+                        assert_eq!(reply["isError"], false, "{reply}");
+                    }
                     if matches!(self.fault, SecretReadFault::AgentToken(_)) {
                         // SEC-009 now prevents making an Agent's secret grant.
                         // Exercise CLT-002 on an already dispatched read by
@@ -2742,6 +2785,123 @@ fn secret_read_record_fault(fault: SecretReadFault) {
         assert_eq!(provider.unwrap()["isError"], false);
         setup("consumer")
     };
+    if matches!(
+        fault,
+        SecretReadFault::RestartCloseDuringRead | SecretReadFault::RestartCloseAfterRun
+    ) {
+        assert_eq!(result.unwrap()["isError"], false);
+        let consumer = locator("consumer");
+        let s = shell.state().unwrap();
+        let setup = s
+            .invocations
+            .iter()
+            .find(|v| v["object"] == consumer && v["placement"]["started"] == true)
+            .unwrap();
+        let restart = json!({"kind":"restart-resource","object":consumer});
+        let reply = shell.submit(restart.clone(), &probe).unwrap();
+        let sent = fault == SecretReadFault::RestartCloseAfterRun;
+        if sent {
+            assert_eq!(reply["outcome"], "succeeded", "{reply}");
+            let grant = &s
+                .objects
+                .iter()
+                .find(|p| p["local_name"] == "local")
+                .unwrap()["name"];
+            let closed = shell
+                .submit(
+                    json!({"kind":"invoke","request":{
+                "identity":{"kind":"object","id":root},"tool":"access.close.v1",
+                "arguments":{"conduit":{"kind":"Conduit","name":grant}}}}),
+                    &MissingExecutor,
+                )
+                .unwrap();
+            assert_eq!(closed["isError"], false, "{closed}");
+        } else {
+            assert!(reply.to_string().contains("CON-036"), "{reply}");
+        }
+        assert_eq!(shell.submit(restart, &probe).unwrap()["skipped"], true);
+        assert_eq!(probe.reads.load(Ordering::SeqCst), 2);
+        assert_eq!(
+            probe.consumer_runs.load(Ordering::SeqCst),
+            1 + usize::from(sent)
+        );
+        assert!(shell.writer.lock().unwrap().read_values.is_empty());
+        let after = shell.state().unwrap();
+        let records = &after.records[s.records.len()..];
+        let placements = records
+            .iter()
+            .filter(|r| r["type"] == "access-decision" && r["data"]["placement"].is_string())
+            .collect::<Vec<_>>();
+        assert_eq!(placements.len(), 1);
+        let p = &placements[0]["data"];
+        assert_eq!(p["setup"], setup["id"]);
+        assert!(p.get("serving").is_none());
+        let reads = records
+            .iter()
+            .filter(|r| {
+                r["type"] == "access-decision"
+                    && r["data"]["operation"]
+                        == format!("{}#get-secret.v1", shell.context.core_package)
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(reads.len(), 1);
+        let read = &reads[0]["data"]["invocation"];
+        assert_ne!(setup["id"], p["invocation"]);
+        for kind in ["access-decision", "invocation-ended", "request-ended"] {
+            let r = records
+                .iter()
+                .find(|r| r["type"] == kind && &r["data"]["invocation"] == read)
+                .unwrap();
+            assert_eq!(r["data"]["consumer"], consumer);
+            assert_eq!(r["data"]["serving"], setup["id"]);
+            assert_eq!(r["data"]["caller"], root);
+        }
+        assert_eq!(
+            records.iter().any(|r| r["type"] == "request-ended"
+                && r["data"]["placement"] == p["placement"]
+                && r["data"]["dispatched"] == false),
+            !sent
+        );
+        assert!(
+            !serde_json::to_string(records)
+                .unwrap()
+                .contains(&probe.withheld)
+        );
+        assert_memory_equals_disk(&shell);
+        return;
+    }
+    if fault == SecretReadFault::CloseDuringRead {
+        let reply = result.unwrap();
+        assert!(reply.to_string().contains("CON-036"), "{reply}");
+        assert_eq!(probe.reads.load(Ordering::SeqCst), 1);
+        assert_eq!(probe.consumer_runs.load(Ordering::SeqCst), 0);
+        assert!(shell.writer.lock().unwrap().read_values.is_empty());
+        let s = shell.state().unwrap();
+        let consumer = locator("consumer");
+        let records = &s.records;
+        assert!(
+            !serde_json::to_string(records)
+                .unwrap()
+                .contains(&probe.withheld)
+        );
+        let placement = records
+            .iter()
+            .find(|r| {
+                r["type"] == "access-decision"
+                    && r["data"]["object"] == consumer
+                    && r["data"]["placement"].is_string()
+                    && r["data"]["operation"] == format!("{}#set-up.v1", shell.context.core_package)
+            })
+            .unwrap();
+        assert!(records.iter().any(|r| r["type"] == "request-ended"
+            && r["data"]["operation"] == format!("{}#get-secret.v1", shell.context.core_package)
+            && r["data"]["outcome"] == "succeeded"));
+        assert!(records.iter().any(|r| r["type"] == "request-ended"
+            && r["data"]["placement"] == placement["data"]["placement"]
+            && r["data"]["dispatched"] == false));
+        assert_memory_equals_disk(&shell);
+        return;
+    }
     let inspect_fault = fault == SecretReadFault::Inspect;
     let recover = fault == SecretReadFault::Restart;
     assert_eq!(
@@ -4592,4 +4752,288 @@ fn committed_store_observations() {
     ] {
         assert!(!export.contains(forbidden));
     }
+}
+
+#[test]
+fn placement_close_serializes_with_queued_launch_and_survives_reopen() {
+    struct Runs(AtomicUsize);
+    impl Executor for Runs {
+        fn builtin_runner(&self, intent: &Value, _: Option<&RunIdentity>) -> Result<Execution> {
+            if intent["operation"]
+                .as_str()
+                .unwrap()
+                .ends_with("#inspect-run.v1")
+            {
+                return Ok(Execution::SetupReport(
+                    json!({"kind":"inspect-run","state":"stopped"}),
+                ));
+            }
+            self.0.fetch_add(1, Ordering::SeqCst);
+            Ok(Execution::SetupReport(
+                json!({"kind":"run","outcome":"succeeded"}),
+            ))
+        }
+    }
+    for close_first in [true, false] {
+        let temp = temporary();
+        let reopen = || open(temp.path());
+        let shell = reopen();
+        let executor = Runs(AtomicUsize::new(0));
+        shell
+            .submit(
+                json!({"kind":"first-start","machine":local_machine(BTreeMap::new()).unwrap()}),
+                &executor,
+            )
+            .unwrap();
+        let root = actor(&shell, "root");
+        let invoke = |tool: &str, args: Value| json!({"kind":"invoke","request":{"identity":{"kind":"object","id":root},"tool":tool,"arguments":args}});
+        let spec = conduit_loader::Specification::read(&repository().join("spec")).unwrap();
+        let project = boundary::project(
+            &fixtures::cases().join("conventions/secret-reads/project"),
+            &spec,
+        )
+        .unwrap();
+        let registered = shell
+            .submit(
+                invoke(
+                    "management.register.v1",
+                    json!({"documents":project.documents,"manifest":project.manifest}),
+                ),
+                &executor,
+            )
+            .unwrap();
+        assert_eq!(registered["isError"], false, "{registered}");
+        let grant = shell
+            .state()
+            .unwrap()
+            .objects
+            .iter()
+            .find(|p| p["local_name"] == "local")
+            .unwrap()
+            .clone();
+        let subject = actor(&shell, "fixture-secret");
+        let setup = invoke(
+            "demo.set-up.v1",
+            json!({"object":{"kind":"Resource","name":"fixture-secret"}}),
+        );
+        let inspect = shell.commit(setup.clone()).unwrap();
+        let id = inspect.intents[0].descriptor["invocation"].clone();
+        let queued=shell.commit(json!({"kind":"setup-report","invocation":id,"report":{"kind":"inspect-run","state":"stopped"}})).unwrap();
+        assert_eq!(queued.intents.len(), 1);
+        let close = || {
+            let reply = shell
+                .submit(
+                    invoke(
+                        "access.close.v1",
+                        json!({"conduit":{"kind":"Conduit","name":grant["name"]}}),
+                    ),
+                    &executor,
+                )
+                .unwrap();
+            assert_eq!(reply["isError"], false, "{reply}");
+        };
+        if close_first {
+            close();
+        }
+        shell
+            .drive_committed(
+                queued.intents,
+                queued.notifications,
+                queued.guard_asks,
+                false,
+                &executor,
+            )
+            .unwrap();
+        if !close_first {
+            close();
+        }
+        assert_eq!(executor.0.load(Ordering::SeqCst), usize::from(!close_first));
+        let s = shell.state().unwrap();
+        let decision = s
+            .records
+            .iter()
+            .find(|r| {
+                r["type"] == "access-decision"
+                    && r["data"]["invocation"] == id
+                    && r["data"]["placement"].is_string()
+            })
+            .unwrap();
+        assert_eq!(decision["data"]["permitted"], true);
+        let placement = &decision["data"]["placement"];
+        assert_eq!(
+            s.records.iter().any(|r| r["type"] == "request-ended"
+                && r["data"]["placement"] == *placement
+                && r["data"]["dispatched"] == false),
+            close_first
+        );
+        let state = if close_first { "registered" } else { "ready" };
+        assert!(
+            s.objects
+                .iter()
+                .any(|o| o["id"] == subject && o["state"] == state)
+        );
+        drop(shell);
+        let shell = reopen();
+        assert!(
+            !shell
+                .state()
+                .unwrap()
+                .objects
+                .iter()
+                .any(|o| o["id"] == grant["id"])
+        );
+        if close_first {
+            let reply = shell.submit(setup, &executor).unwrap();
+            assert!(reply.to_string().contains("CON-036"), "{reply}");
+            // The explicit registration branch in main passes a list.
+            // It cannot use the permission held when the list was built.
+            let new = [json!({"id":subject})];
+            let explicit = || daemon::set_up_objects(&shell, &executor, Some(&new), None);
+            let error = explicit().unwrap_err();
+            assert!(error.contains("CON-036"), "{error}");
+            assert_eq!(executor.0.load(Ordering::SeqCst), 0);
+            let api = &spec.names().api_version;
+            let register = invoke(
+                "management.register.v1",
+                json!({
+                "manifest":{"apiVersion":api,"address":"example.org/test/regrant"},
+                "documents":[
+                    {"apiVersion":api,"kind":"Conduit","metadata":{"name":"placement-path"},
+                    "spec":{"protocol":"mcp","operations":[format!("{}#set-up.v1",shell.context.core_package)]}},
+                    {"apiVersion":api,"kind":"Conduit","metadata":{"name":"new-grant"},
+                    "from":"#placement-path","consumer":{"kind":"Interface","name":"root"},
+                    "target":{"kind":"Machine","name":"local"},"as":"local"}
+                ]}),
+            );
+            let reply = shell.submit(register, &executor).unwrap();
+            assert_eq!(reply["isError"], false, "{reply}");
+            let opened = shell
+                .submit(
+                    invoke(
+                        "access.open.v1",
+                        json!({"conduit":{"kind":"Conduit","name":"new-grant"}}),
+                    ),
+                    &executor,
+                )
+                .unwrap();
+            assert_eq!(opened["isError"], false, "{opened}");
+            assert!(explicit().unwrap());
+            let state = shell.state().unwrap();
+            let path = state
+                .objects
+                .iter()
+                .find(|o| o["name"] == "new-grant")
+                .unwrap();
+            assert_ne!(path["id"], grant["id"]);
+            let placement = state
+                .records
+                .iter()
+                .rev()
+                .find(|r| r["type"] == "access-decision" && r["data"]["placement"].is_string())
+                .unwrap();
+            assert_eq!(placement["data"]["conduit"], path["id"]);
+            assert_eq!(placement["data"]["consumer"], root);
+            assert_eq!(placement["data"]["setup"], placement["data"]["invocation"]);
+        } else {
+            let restart = json!({"kind":"restart-resource","object":subject});
+            let rejected = shell.submit(restart.clone(), &executor).unwrap();
+            assert!(rejected.to_string().contains("CON-036"), "{rejected}");
+            drop(shell);
+            let shell = reopen();
+            assert_eq!(shell.submit(restart, &executor).unwrap()["skipped"], true);
+            assert!(
+                shell
+                    .state()
+                    .unwrap()
+                    .objects
+                    .iter()
+                    .any(|o| o["id"] == subject && o["state"] == "ready")
+            );
+        }
+        // Either the first run won or an explicit retry used the new grant.
+        assert_eq!(executor.0.load(Ordering::SeqCst), 1);
+    }
+}
+
+#[test]
+fn placement_close_during_authorized_read_drops_the_value_and_vetoes_run() {
+    secret_read_record_fault(SecretReadFault::CloseDuringRead);
+}
+
+#[test]
+fn placement_restart_rechecks_after_the_resources_own_read() {
+    secret_read_record_fault(SecretReadFault::RestartCloseDuringRead);
+    secret_read_record_fault(SecretReadFault::RestartCloseAfterRun);
+}
+
+#[test]
+fn placement_daemon_sweep_restores_only_attributed_ready_resources_once() {
+    #[derive(Default)]
+    struct Recovery(Mutex<Vec<Value>>);
+    impl Executor for Recovery {
+        fn builtin_runner(&self, intent: &Value, _: Option<&RunIdentity>) -> Result<Execution> {
+            if intent["operation"]
+                .as_str()
+                .unwrap()
+                .ends_with("#inspect-run.v1")
+            {
+                return Ok(Execution::SetupReport(
+                    json!({"kind":"inspect-run","state":"stopped"}),
+                ));
+            }
+            self.0.lock().unwrap().push(intent["subject"].clone());
+            Ok(Execution::SetupReport(
+                json!({"kind":"run","outcome":"succeeded"}),
+            ))
+        }
+    }
+    let temp = temporary();
+    let reopen = || open(temp.path());
+    let shell = establish(reopen());
+    let shared = actor(&shell, "shared");
+    let history = actor(&shell, "history");
+    let agent = actor(&shell, "agent-b");
+    // Give the ready Agent a runnable implementation and erase exactly
+    // one Resource's placement as in a pre-upgrade controller document.
+    {
+        let writer = shell.writer.lock().unwrap();
+        let mut stored = writer.store.read().unwrap();
+        let state = &mut stored.state;
+        let agent = state.objects.iter_mut().find(|v| v["id"] == agent).unwrap();
+        agent["state"] = json!("ready");
+        agent["resolved_implementations"] = json!({"test":{"item":{"command":["/fixture"]}}});
+        for v in &mut state.invocations {
+            if v["object"] == history {
+                v.as_object_mut().unwrap().remove("placement");
+            }
+        }
+        writer.store.write(&stored).unwrap();
+    }
+    drop(shell);
+    let shell = reopen();
+    let runner = Recovery::default();
+    let before = shell.state().unwrap().records.len();
+    assert!(!daemon::set_up_objects(&shell, &runner, None, None).unwrap());
+    assert_eq!(*runner.0.lock().unwrap(), vec![shared.clone()]);
+    let state = shell.state().unwrap();
+    let decisions = state.records[before..]
+        .iter()
+        .filter(|r| r["type"] == "access-decision" && r["data"]["placement"].is_string())
+        .collect::<Vec<_>>();
+    assert_eq!(decisions.len(), 2);
+    assert!(decisions.iter().any(|r| r["data"]["object"] == shared
+        && r["data"]["setup"].is_string()
+        && r["data"]["permitted"] == true));
+    assert!(decisions.iter().any(|r| r["data"]["object"] == history
+        && r["data"]["ruleId"] == "CON-036"
+        && r["data"].get("consumer").is_none()));
+    assert!(
+        state
+            .objects
+            .iter()
+            .any(|v| v["id"] == history && v["state"] == "ready")
+    );
+    assert!(daemon::set_up_objects(&shell, &runner, None, None).unwrap());
+    assert_eq!(runner.0.lock().unwrap().len(), 1);
+    assert_memory_equals_disk(&shell);
 }

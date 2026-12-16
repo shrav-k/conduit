@@ -39,8 +39,62 @@ use tokio::{
 use uuid::Uuid;
 
 type Attempt = (String, u64);
+const PLACEMENT_LOST: &str = "CON-036: the Machine grant changed before launch";
+#[derive(Clone)]
+enum Launch {
+    Placement(Value),
+    Bridge,
+    #[cfg(test)]
+    ScriptedPeer,
+}
+#[derive(Clone)]
+enum Claim {
+    Dispatch(Arc<AtomicBool>),
+    Start {
+        setup: String,
+        operation: String,
+        placement: Value,
+        veto: Arc<AtomicBool>,
+    },
+}
+impl Claim {
+    fn denied(self, owner: &Inner) -> bool {
+        match self {
+            Self::Dispatch(flag) => flag.swap(true, Ordering::SeqCst),
+            Self::Start {
+                setup,
+                operation,
+                placement,
+                veto,
+            } => {
+                // Wire owns the send queue now. The ready transition checks
+                // currency and commits the made record under the same writer.
+                let reply = owner.shell.upgrade().and_then(|shell| {
+                    shell
+                        .setup_report(
+                            &setup,
+                            json!({"kind":"provider-call-ready","operation":operation,"placement":placement}),
+                            &crate::MissingExecutor,
+                        )
+                        .ok()?
+                        .try_reply()
+                        .ok()
+                        .flatten()
+                });
+                let Some(reply) = reply else { return true };
+                veto.store(reply["placementLost"] == true, Ordering::SeqCst);
+                reply["accepted"] != true
+            }
+        }
+    }
+}
 type Responses = Arc<Mutex<HashMap<RequestId, Value>>>;
 type ProviderDispatch = (Value, std::sync::mpsc::Receiver<()>);
+
+// The guard alone writes this status, before returning an error from
+// preparation or exec. Exit codes, negated signals and i32::MIN (no
+// wait result) are all distinct. Silence cannot establish a non-start.
+const PROGRAM_NOT_STARTED: i32 = i32::MIN + 1;
 
 const DEADLINE_CANCEL_TIMEOUT: Duration = Duration::from_secs(5);
 
@@ -89,7 +143,7 @@ impl ProcessGroup {
     }
     fn exit_detail(&self) -> String {
         match self.reported.get().copied() {
-            Some(i32::MIN) | None => String::new(),
+            Some(i32::MIN | PROGRAM_NOT_STARTED) | None => String::new(),
             Some(n) if n < 0 => format!(" signal {}", -n),
             Some(n) => format!(" exitCode {n}"),
         }
@@ -115,22 +169,25 @@ impl Drop for ProcessGroup {
     }
 }
 
-/// Internal entry point used by conduit before opening any store or Tokio runtime.
-/// FD 3 is the lifetime channel; no credential is passed through it.
-pub fn guard_main() -> Result<()> {
+impl Start {
+    fn program_absent(&self) -> bool {
+        self.initializing
+            .get()
+            .and_then(|group| group.reported.get())
+            == Some(&PROGRAM_NOT_STARTED)
+    }
+
+    fn native_may_have_started(&self) -> bool {
+        self.native_spawned.load(Ordering::SeqCst) && !self.program_absent()
+    }
+}
+
+// Keep every fallible operation before program creation inside this function.
+// After spawn succeeds even a failure during initialization can have effects.
+fn spawn_guarded_program() -> Result<std::process::Child> {
     let mut args = std::env::args_os().skip(2);
     let mode = args.next().ok_or("guard needs launch mode")?;
     let program = args.next().ok_or("guard needs program")?;
-    // SAFETY: the runner explicitly installs its inherited lifetime descriptor at FD 3.
-    let mut lifetime = unsafe { fs::File::from_raw_fd(3) };
-    // The run must not keep the controller's lifetime channel open across exec.
-    unsafe {
-        libc::fcntl(3, libc::F_SETFD, libc::FD_CLOEXEC);
-        libc::signal(libc::SIGTERM, libc::SIG_IGN);
-    }
-    let mut status_pipe = lifetime
-        .try_clone()
-        .map_err(|_| "guard status pipe failed")?;
     let mut command = Command::new(program);
     command.env_clear();
     if mode == "--private-launch" {
@@ -155,8 +212,26 @@ pub fn guard_main() -> Result<()> {
             Ok(())
         });
     }
-    let mut child = command.spawn().map_err(|_| "run spawn failed")?;
-    drop(command);
+    command.spawn().map_err(|_| "run spawn failed".into())
+}
+
+/// Internal entry point used by conduit before opening any store or Tokio runtime.
+/// FD 3 is the lifetime channel; no credential is passed through it.
+pub fn guard_main() -> Result<()> {
+    // SAFETY: the runner explicitly installs its inherited lifetime descriptor at FD 3.
+    let mut lifetime = unsafe { fs::File::from_raw_fd(3) };
+    // The run must not keep the controller's lifetime channel open across exec.
+    unsafe {
+        libc::fcntl(3, libc::F_SETFD, libc::FD_CLOEXEC);
+        libc::signal(libc::SIGTERM, libc::SIG_IGN);
+    }
+    let mut status_pipe = lifetime
+        .try_clone()
+        .map_err(|_| "guard status pipe failed")?;
+    let mut child = spawn_guarded_program().inspect_err(|_| {
+        // Report before closing stdio so the runner sees the proof at EOF.
+        let _ = status_pipe.write_all(&PROGRAM_NOT_STARTED.to_be_bytes());
+    })?;
     // Only the run retains the stdio pipes. Its exit must close the MCP session promptly.
     unsafe {
         libc::close(0);
@@ -329,6 +404,8 @@ struct Inner {
     stopping: AtomicBool,
     shell: Weak<Shell>,
     guard: PathBuf,
+    #[cfg(test)]
+    interrupt_private_transfer: AtomicBool,
     directory: PathBuf,
     cleanup: Arc<crate::store::CleanupDirectory>,
     handle: Handle,
@@ -352,6 +429,13 @@ pub struct Runner {
     _runtime: Runtime,
 }
 impl Runner {
+    #[cfg(test)]
+    pub(crate) fn interrupt_private_transfer(&self) {
+        self.inner
+            .interrupt_private_transfer
+            .store(true, Ordering::SeqCst);
+    }
+
     #[cfg(test)]
     pub(crate) fn test_epoch(&self, kind: &str, epoch: u64) -> Result<()> {
         self.inner.accept_epoch(kind, epoch, true)
@@ -406,6 +490,8 @@ impl Runner {
             stopping: AtomicBool::new(false),
             shell: Arc::downgrade(shell),
             guard: guard_program,
+            #[cfg(test)]
+            interrupt_private_transfer: AtomicBool::new(false),
             directory,
             cleanup,
             handle: runtime.handle().clone(),
@@ -693,7 +779,9 @@ impl Executor for Arc<Inner> {
             return Ok(Execution::Missing);
         }
         let Some(generation) = self.check(false) else {
-            return Ok(Execution::SetupReport(json!({"kind":"lease-expired"})));
+            return Ok(Execution::SetupReport(
+                json!({"kind":"lease-expired","notStarted":true}),
+            ));
         };
         let identity = identity.ok_or("runner needs materialized identity")?;
         let reserved = {
@@ -725,17 +813,37 @@ impl Executor for Arc<Inner> {
         let this = self.clone();
         self.handle.spawn(async move {
             let invocation = intent["invocation"].as_str().unwrap().to_owned();
-            let (outcome, native_run) =
-                match this.start_owned(intent, identity, entries, &start).await {
-                    Ok(run) => ("succeeded", Some(run)),
-                    Err(error) => {
+            let placement = intent["placement"].clone();
+            let (outcome, native_run) = match this
+                .start_owned(
+                    intent,
+                    identity,
+                    entries,
+                    &start,
+                    Launch::Placement(placement.clone()),
+                )
+                .await
+            {
+                Ok(run) => ("succeeded", Some(run)),
+                Err(error) => {
+                    let spawned = start.native_may_have_started();
+                    if !spawned && error == PLACEMENT_LOST {
+                        ("placement-lost", None)
+                    } else {
+                        let message = if start.program_absent() {
+                            "The program did not start. The guard could not prepare or execute it. Check the command, its permissions and launch inputs, then request setup again."
+                        } else {
+                            &error
+                        };
                         this.errors
                             .lock()
                             .unwrap()
-                            .push(format!("{}: {error}", start.candidate.label()));
-                        ("failed", None)
+                            .push(format!("{}: {message}", start.candidate.label()));
+                        // Stopping the group cannot undo effects before initialization (OPS-004).
+                        (if spawned { "unknown" } else { "failed" }, None)
                     }
-                };
+                }
+            };
             let executor = this
                 .completion_executor
                 .lock()
@@ -749,7 +857,11 @@ impl Executor for Arc<Inner> {
                 &shell,
                 start,
                 &invocation,
-                json!({"kind":"run","outcome":outcome}),
+                if outcome == "placement-lost" {
+                    json!({"kind":outcome,"placement":placement})
+                } else {
+                    json!({"kind":"run","outcome":outcome})
+                },
                 None,
                 executor.as_deref().unwrap_or(&this),
             ) {
@@ -1018,7 +1130,8 @@ impl Inner {
         let committed = {
             let runs = self.runs.lock().unwrap();
             let report = if !live {
-                json!({"kind":"lease-expired","provider":provider})
+                let not_started = provider.is_none() && !start.native_may_have_started();
+                json!({"kind":"lease-expired","provider":provider,"notStarted":not_started})
             } else if !runs.reserved(&start) {
                 json!({"kind":"run","outcome":"unknown"})
             } else if start
@@ -1052,10 +1165,10 @@ impl Inner {
         args: &[String],
         cwd: &Path,
         env: &BTreeMap<String, String>,
-        reservation: (&str, Option<&Arc<Start>>),
+        reservation: (&str, Option<&Arc<Start>>, Launch),
         mode: SpawnMode,
     ) -> Result<(Child, Arc<ProcessGroup>, bool)> {
-        let (setup, start) = reservation;
+        let (setup, start, launch) = reservation;
         let private = matches!(mode, SpawnMode::Private);
         let shell = self.shell.upgrade().ok_or("shell stopped")?;
         let cancelled = self.cancelled_setups.lock().unwrap();
@@ -1120,10 +1233,33 @@ impl Inner {
         if start.is_some_and(|s| !self.runs.lock().unwrap().reserved(s)) {
             return Err("Setup lost its Instance reservation before spawn (INST-004).".into());
         }
+        // The guard process is the last unsent own-runner handoff. A
+        // bridge connects to an already started program and is not a start.
+        let native = if let Launch::Placement(placement) = launch {
+            let start = start.ok_or("Native launch needs an Instance reservation (INST-004).")?;
+            let writer = shell.writer.lock().map_err(|_| "writer lock poisoned")?;
+            if !conduit_controller::placement::current(
+                shell.committed_state(&writer)?.as_ref(),
+                &json!(setup),
+                &json!(start.candidate.object),
+                &placement,
+            ) {
+                return Err(PLACEMENT_LOST.into());
+            }
+            Some((writer, start))
+        } else {
+            None
+        };
         let child = command
             .kill_on_drop(true)
             .spawn()
             .map_err(|_| "guard spawn failed")?;
+        if let Some((writer, start)) = native {
+            // Both launch modes cross the same boundary, before any fallible
+            // bookkeeping, private argument transfer or MCP initialization.
+            start.native_spawned.store(true, Ordering::SeqCst);
+            drop(writer);
+        }
         drop(command);
         let group = Arc::new(ProcessGroup {
             pid: child.id().ok_or("guard has no PID")? as i32,
@@ -1149,6 +1285,17 @@ impl Inner {
         }
         drop(pending);
         drop(cancelled);
+        // Interrupt while the writer is still open. An EOF here could let
+        // the guard prove a decode failure, masking the uncertain handoff.
+        #[cfg(test)]
+        if launch_writer.is_some()
+            && self
+                .interrupt_private_transfer
+                .swap(false, Ordering::SeqCst)
+        {
+            group.stop();
+            return Ok((child, group, true));
+        }
         let private_launch_failed = launch_writer.is_some_and(|writer| {
             serde_json::to_writer(
                 writer,
@@ -1177,6 +1324,8 @@ impl Inner {
             identity,
             RunEntries::new(self.errors.clone(), self.cleanup.clone()),
             &start,
+            // These subprocess fixtures exercise the transport without a controller setup.
+            Launch::ScriptedPeer,
         )
         .await
     }
@@ -1187,6 +1336,7 @@ impl Inner {
         identity: BTreeMap<String, String>,
         entries: Arc<RunEntries>,
         start: &Arc<Start>,
+        launch: Launch,
     ) -> Result<Arc<Run>> {
         let subject = string(&intent, "subject")?.to_owned();
         let setup = string(&intent, "invocation")?.to_owned();
@@ -1232,8 +1382,14 @@ impl Inner {
         }
         let (program, mut args) = self.command(&item, &subject, &state)?;
         args.extend(bound_args);
-        let (mut child, group, private_launch_failed) =
-            self.spawn(&program, &args, &work, &env, (&setup, Some(start)), mode)?;
+        let (mut child, group, private_launch_failed) = self.spawn(
+            &program,
+            &args,
+            &work,
+            &env,
+            (&setup, Some(start), launch),
+            mode,
+        )?;
         entries.spawned.store(true, Ordering::SeqCst);
         if private_launch_failed {
             group.stop();
@@ -1904,7 +2060,7 @@ struct ExactCall(
     Uuid,
     Weak<ProcessGroup>,
     bool,
-    Option<Arc<AtomicBool>>,
+    Option<Claim>,
 );
 struct Wire {
     reader: tokio::io::Lines<BufReader<ChildStdout>>,
@@ -1954,7 +2110,8 @@ impl Transport<RoleClient> for Wire {
                                 && group.ptr_eq(&Arc::downgrade(&run.group))
                                 && !run.group.stopped.load(Ordering::SeqCst)
                         })
-                }) || claim.is_some_and(|flag| flag.swap(true, Ordering::SeqCst)))
+                        && !claim.is_some_and(|check| check.denied(&owner))
+                }))
             {
                 return Err(std::io::ErrorKind::PermissionDenied.into());
             }
@@ -2054,7 +2211,7 @@ impl Inner {
                     call.clone(),
                     None,
                     false,
-                    Some(claim.clone()),
+                    Some(Claim::Dispatch(claim.clone())),
                 )
                 .await
             })
@@ -2257,7 +2414,7 @@ impl Inner {
         call: Value,
         sent: Option<std::sync::mpsc::Sender<()>>,
         cleanup: bool,
-        claim: Option<Arc<AtomicBool>>,
+        claim: Option<Claim>,
     ) -> Result<Value> {
         if !cleanup && self.check(false).is_none() {
             return Err("ACC-001: machine role lease expired".into());
@@ -2277,6 +2434,14 @@ impl Inner {
         }
         let mut request: ClientRequest =
             serde_json::from_value(call.clone()).map_err(|_| "invalid intent call")?;
+        let veto = match &claim {
+            Some(Claim::Start { veto, .. }) => Some(veto.clone()),
+            _ => None,
+        };
+        let withheld = || {
+            veto.as_ref()
+                .is_some_and(|flag| flag.load(Ordering::SeqCst))
+        };
         request.extensions_mut().insert(ExactCall(
             call,
             self.owner.clone(),
@@ -2290,7 +2455,9 @@ impl Inner {
             .send_cancellable_request(request, PeerRequestOptions::no_options())
             .await
             .map_err(|error| {
-                self.cleanup_transport_failure(run, &error);
+                if !withheld() {
+                    self.cleanup_transport_failure(run, &error);
+                }
                 "run missing"
             })?;
         if let Some(sent) = sent {
@@ -2318,7 +2485,9 @@ impl Inner {
                 return Ok(completion);
             }
         }
-        if let Err(error) = response {
+        if let Err(error) = response
+            && !withheld()
+        {
             self.cleanup_transport_failure(run, &error);
         }
         Err("run missing or malformed reply".into())
@@ -2335,6 +2504,9 @@ impl Inner {
         }
     }
 }
+
+#[cfg(test)]
+pub(crate) use provider::test_run_outcome;
 
 mod provider {
     //! Provider operations share discovery, metadata, timeout and result interpretation.
@@ -2432,6 +2604,7 @@ mod provider {
 
     #[derive(Debug, PartialEq)]
     enum ProviderReply {
+        PlacementLost,
         NotSent,
         DiscoveryUnavailable,
         Nothing,
@@ -2439,6 +2612,21 @@ mod provider {
         Failed,
         Unknown,
         NoResult,
+    }
+
+    impl ProviderReply {
+        fn run_outcome(&self) -> &'static str {
+            match self {
+                Self::Succeeded(_) => "succeeded",
+                Self::Failed | Self::Nothing => "failed",
+                _ => "unknown",
+            }
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn test_run_outcome(completion: Value) -> &'static str {
+        provider_result(completion, "test/", &json!({}), || {}).run_outcome()
     }
 
     #[derive(PartialEq, Eq)]
@@ -2717,6 +2905,16 @@ mod provider {
             // Core request invocation IDs are UUIDs; this namespace can never be an attempt.
             let key = (format!("provider:{}", Uuid::new_v4()), 0);
             let called = AtomicBool::new(false);
+            let veto = Arc::new(AtomicBool::new(false));
+            let claim = shell
+                .context
+                .is_run_operation(operation)
+                .then(|| Claim::Start {
+                    setup: intent["invocation"].as_str().unwrap_or_default().into(),
+                    operation: operation.into(),
+                    placement: intent["placement"].clone(),
+                    veto: veto.clone(),
+                });
             let settings = serde_json::Map::from_iter([
                 (
                     "io.modelcontextprotocol/protocolVersion".into(),
@@ -2750,7 +2948,9 @@ mod provider {
                             }
                             // OPS-013 leaves a cut retirement settled. Its required stop
                             // is the sole call that needs no new readiness transition.
-                            if let Some(invocation) = invocation.filter(|_| !cut_stop) {
+                            // For starts the wire holds the ready transition
+                            // until it owns the provider's write queue.
+                            if let Some(invocation) = invocation.filter(|_| !cut_stop && claim.is_none()) {
                                 let reply = shell.setup_report(invocation,
                                     json!({"kind":"provider-call-ready","operation":operation}),
                                     &crate::MissingExecutor)?.try_reply()?;
@@ -2769,13 +2969,16 @@ mod provider {
                     }
                 }
                 called.store(true, Ordering::SeqCst);
-                self.call_notifying_dispatch(&run, &key, json!({"method":"tools/call","params":{"name":operation.rsplit('#').next().unwrap_or(""),"arguments":inputs,"_meta":meta}}), sent,operation.ends_with("#stop.v1"),None)
+                self.call_notifying_dispatch(&run, &key, json!({"method":"tools/call","params":{"name":operation.rsplit('#').next().unwrap_or(""),"arguments":inputs,"_meta":meta}}), sent,operation.ends_with("#stop.v1"),claim)
                     .await.map(|v| provider_result(v, &prefix, &schema, || {
                         self.provider_diagnostic(label,operation, "IFC-026 reason without outcome is invalid for a IFC-055 provider call");
                     }))
             }).await;
             if let Some((_, id)) = self.requests.lock().unwrap().remove(&key) {
                 run.responses.lock().unwrap().remove(&id);
+            }
+            if veto.load(Ordering::SeqCst) {
+                return ProviderReply::PlacementLost;
             }
             if !self.runs.lock().unwrap().owns(&run) {
                 return ProviderReply::NoResult;
@@ -2906,17 +3109,15 @@ mod provider {
                         .await
                 };
                 // Bridge readiness is independent of the call the provider just answered.
-                let outcome = match &reply {
-                    ProviderReply::Succeeded(_) => "succeeded",
-                    ProviderReply::Failed | ProviderReply::Nothing => "failed",
-                    _ => "unknown",
-                };
+                let outcome = reply.run_outcome();
                 let report = if !this.runs.lock().unwrap().reserved(&start)
                     || provider
                         .as_ref()
                         .is_some_and(|run| !this.runs.lock().unwrap().owns(run))
                 {
                     json!({"kind":"provider-call-unavailable","operation":operation})
+                } else if reply == ProviderReply::PlacementLost {
+                    json!({"kind":"placement-lost","placement":intent["placement"]})
                 } else if reply == ProviderReply::DiscoveryUnavailable {
                     json!({"kind":"provider-discovery-unavailable","operation":operation})
                 } else if reply == ProviderReply::NotSent {
@@ -2942,10 +3143,7 @@ mod provider {
                                 })
                             })
                         }
-                        ProviderReply::Failed | ProviderReply::Nothing => {
-                            json!({"kind":"run","operation":operation,"outcome":"failed"})
-                        }
-                        _ => json!({"kind":"run","operation":operation,"outcome":"unknown"}),
+                        _ => json!({"kind":"run","operation":operation,"outcome":outcome}),
                     }
                 } else if operation.ends_with("#stop.v1") {
                     json!({"kind":"stop","outcome":match reply {
@@ -3197,7 +3395,7 @@ mod provider {
                         directory.0.to_string_lossy().into_owned(),
                     ),
                 ]),
-                (setup, Some(start)),
+                (setup, Some(start), Launch::Bridge),
                 if probe {
                     SpawnMode::Probe
                 } else {
@@ -3453,6 +3651,8 @@ mod provider {
                 )
                 .unwrap();
                 let result = match value["method"].as_str().unwrap_or("") {
+                    "initialize" if path.with_extension("exit").exists() => return,
+                    "initialize" if path.with_extension("hold").exists() => continue,
                     "initialize" => {
                         json!({"protocolVersion":value["params"]["protocolVersion"],"capabilities":{},"serverInfo":{"name":"generic-provider","version":"1"}})
                     }
@@ -3958,7 +4158,7 @@ pub(crate) mod tests {
                     args,
                     cwd,
                     env,
-                    ("test-exec", None),
+                    ("test-exec", None, Launch::ScriptedPeer),
                     SpawnMode::Standard,
                 )
                 .unwrap();
@@ -4398,7 +4598,7 @@ pub(crate) mod tests {
                     &[],
                     parent.path(),
                     &env,
-                    ("test-environment", None),
+                    ("test-environment", None, Launch::ScriptedPeer),
                     SpawnMode::Standard,
                 )
                 .unwrap();

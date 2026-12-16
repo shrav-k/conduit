@@ -434,6 +434,13 @@ pub(crate) fn execute(
         outputs = json!({"objects":t.reply["objects"],"diagnostics":t.reply["diagnostics"]});
         for r in &mut t.records[start..] {
             r["data"]["invocation"] = v["id"].clone();
+            if r["data"].get("placement").is_some() {
+                for (field, source) in [("serving", "serving"), ("idempotencyKey", "key")] {
+                    if let Some(value) = v.get(source).filter(|v| !v.is_null()) {
+                        r["data"][field] = value.clone();
+                    }
+                }
+            }
             if let Some(client) = v.get("client") {
                 r["data"]["client"] = client.clone();
             }

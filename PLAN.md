@@ -333,7 +333,7 @@ work per builder and the serial dependencies.
   order's pull request and checked at the reads. A real behavior difference, scope outside the
   order, or direction still stops the builder ("Builders fix mechanical gaps", owner, 2026-12-13).
 
-**State (12-15, through #718).** V-01 merged (#670, `a6bd8f79`); V-28 merged (#672,
+**State (12-15, through #719).** V-01 merged (#670, `a6bd8f79`); V-28 merged (#672,
 `76de9ef7`); V-02 merged (#673, `1de6b9ba`); V-11s-a merged (#671, `42f4c371`); V-11 merged
 (#676, `fdfa9bb4`); V-03a merged (#677, `844714f7`); V-04 merged (#675, `ec4ce76f`);
 V-03t merged (#678, `26ac7344`); V-05 merged (#679, `4a18131c`); V-12 merged (#680, `1696f1b6`);
@@ -362,6 +362,7 @@ V-18kc merged (#715).
 V-08n merged (#716).
 V-36x merged (#717).
 V-08f (V-08b cut D) merged (#718).
+V-14m merged (#719).
 V-21 passed S7 in Docker window 5 and is landing.
 
 ### Before the switch
@@ -429,7 +430,7 @@ inspection per restriction. Only the remaining multi-sender proof goes on to V-1
 | V-13rc | Machines I, Part B. Part 2 moves the commit that creates the store into first start (items 207, 238 and 273) | Codex | M to L [estimate] | V-13r, V-16b | merged (#699) |
 | V-13s | The Resource `store` of the Pool `core`, made at first start. Show its size and let Conduits reach it like any Resource. At first start also refuse a nonempty orphan SQLite rollback journal when the database is absent (item 273) | Codex | XL (about 3.0 with a rebase, item 207) [estimate] | V-13, V-16b | merged (#709) |
 | V-14 | Cut A. Conduit grammar by `protocol:`, held offers and operation identity, the secret-only form and CEL checks on `when:` at registration. Refuse restricted use without its enforcer (item 216, owner, 2026-12-14) | Codex | XL (about 2.8) [estimate] | V-13, V-06, V-16b, V-13r. Start independently of V-13b Part A. Prefer to merge after it so cut A can rebase over its reports and projections | merged (#711) |
-| V-14m | V-14 cut C. Check the placer's own Conduit to the Machine at registration and at every start, including restart and retirement. Keep the original sender even after setup ends. Root may close its default, blocking new placements until it opens another (items 148 and 216) | Codex | XL (about 1.5) [estimate] | V-14 | in progress |
+| V-14m | V-14 cut C. Check the placer's own Conduit to the Machine at registration and at every start, including restart and retirement. Keep the original sender even after setup ends. Root may close its default, blocking new placements until it opens another (items 148 and 216) | Codex | XL (about 1.5) [estimate] | V-14 | merged (#719) |
 | V-14l | V-14 cut B. The machine role decides locally on per-grant lease state, records before invocation, checks again at send and acts on a pushed close. Cover lapse, renewal and inspection per restriction (items 164 and 216). Supply the per-grant state for V-24's egress files. Show a new folder grant to a running container Agent as unreachable until its next start (item 263, owner, 2026-12-14) | Codex | XL (about 1.6) [estimate] | V-14, V-13b. Build alongside V-14m, land after it [default] | not started |
 | V-15 | Delete only the plan-and-apply operations. Keep `purge.v1` as the sole erasure operation and align CNF-010 (owner, 2026-12-15). **May slip** | Codex | M | V-02 | not started |
 | V-16a | Controller Instances, cut A. One live Instance per object, a durable ID and end cause, `start-instance.v1` with V-14m's placement check, stop and end evidence in place of `Running`. Retiring an Agent stops it, makes it unschedulable and deletes its home. The home holds only temporary working files, so its deletion is non-destructive and needs no hardware-held key. Keep persistent data in Resources (LIF-035, item 280, owner, 2026-12-14). On recovery restart Resources once and leave Agents waiting (items 66, 216 and 252) | Codex | XL (about 3.5 plus 0.5 in reserve for the launch contract) [estimate] | V-14m, V-08a. Merge after V-16b, V-26 cut K and V-16g's certificate check | not started |

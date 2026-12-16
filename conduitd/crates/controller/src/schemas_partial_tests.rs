@@ -302,6 +302,17 @@ fn partial_schema_completions() {
     }
     for (schema, expected) in [
         (json!({"required":["x"]}), partial::Decision::Unknown),
+        (json!({"minProperties":1}), partial::Decision::Unknown),
+        (json!({"const":{"x":7}}), partial::Decision::Unknown),
+        (json!({"enum":[{"x":false}]}), partial::Decision::Unknown),
+        (
+            json!({"not":{"properties":{"x":false}}}),
+            partial::Decision::Unknown,
+        ),
+        (
+            json!({"if":{"required":["x"]},"else":false}),
+            partial::Decision::Unknown,
+        ),
         (
             json!({"dependentRequired":{"x":["y"]}}),
             partial::Decision::Unknown,
@@ -336,6 +347,11 @@ fn partial_schema_completions() {
             .decision("core", &schema, "", &json!({"x":null}), CORE, &holes)
             .unwrap();
         assert_eq!(d, expected);
+        // Registration leaves an optional destination out of the literal.
+        let absent = env
+            .decision("core", &schema, "", &json!({}), CORE, &holes)
+            .unwrap();
+        assert_eq!(absent, expected, "{schema}");
         for v in
             std::iter::once(json!({})).chain(witnesses(&schema).into_iter().map(|x| json!({"x":x})))
         {
@@ -344,4 +360,60 @@ fn partial_schema_completions() {
         }
     }
     assert!(errors.is_empty(), "{}", errors.join("\n"));
+}
+
+#[test]
+fn partial_optional_members_in_nested_objects_and_equality() {
+    use partial::Decision::{Fail, Unknown};
+    let env = Environment {
+        scopes: BTreeMap::new(),
+    };
+    let decide = |schema: Value, value: &Value, path: &str| {
+        let holes = Holes(BTreeMap::from([(
+            path.into(),
+            Hole {
+                input: "late".into(),
+                presence: Presence::Maybe,
+                domain: Domain::Scalar,
+            },
+        )]));
+        env.decision("core", &schema, "", value, CORE, &holes)
+            .unwrap()
+    };
+    let value = json!({"rows":[{"fixed":1}]});
+    let path = "/rows/0/a~1b~0c";
+    for schema in [
+        json!({"minProperties":2,"maxProperties":2}),
+        json!({"dependentRequired":{"fixed":["a/b~c"]}}),
+        json!({"patternProperties":{"^a/":false}}),
+        json!({"const":{"fixed":1,"a/b~c":true}}),
+    ] {
+        assert_eq!(
+            decide(
+                json!({"properties":{"rows":{"items":schema}}}),
+                &value,
+                path
+            ),
+            Unknown
+        );
+    }
+    for schema in [
+        json!({"minProperties":3}),
+        json!({"required":["other"]}),
+        json!({"const":{"fixed":2}}),
+        json!({"const":{"fixed":1,"a/b~c":[]}}),
+    ] {
+        assert!(matches!(
+            decide(
+                json!({"properties":{"rows":{"items":schema}}}),
+                &value,
+                path
+            ),
+            Fail(..)
+        ));
+    }
+    assert_eq!(value, json!({"rows":[{"fixed":1}]}));
+    for (pair, hole) in [(json!([{},{"x":1}]), "/0/x"), (json!([{"x":1},{}]), "/1/x")] {
+        assert_eq!(decide(json!({"uniqueItems":true}), &pair, hole), Unknown);
+    }
 }

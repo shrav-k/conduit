@@ -1334,7 +1334,8 @@ mod backend_tests {
             json!({"format":"conduit-store-file/1","epoch":1}),
             json!({"format":"conduit-store-file/2","epoch":1}),
             json!({"format":"conduit-store-file/3","epoch":1}),
-            json!({"format":"conduit-store-file/4","epoch":2}),
+            json!({"format":"conduit-store-file/4","epoch":1}),
+            json!({"format":"conduit-store-file/5","epoch":2}),
         ] {
             let directory = tempfile::tempdir().unwrap();
             fs::set_permissions(directory.path(), fs::Permissions::from_mode(0o700)).unwrap();
@@ -1347,7 +1348,7 @@ mod backend_tests {
                 .err()
                 .unwrap();
             assert!(error.contains(&directory.path().display().to_string()));
-            assert!(error.contains("found") && error.contains("conduit-store-file/4"));
+            assert!(error.contains("found") && error.contains("conduit-store-file/5"));
             assert!(error.contains("Nothing was opened or changed") && error.contains("D-07"));
             assert!(error.contains("conduitd controller init"));
             assert_eq!(
@@ -1378,8 +1379,8 @@ mod backend_tests {
     fn a_damaged_current_store_is_not_reported_as_foreign() {
         for bytes in [
             b"invalid JSON".to_vec(),
-            br#"{"format":"conduit-store-file/4","epoch":1,"state":{},"output_times":[]}"#.to_vec(),
-            br#"{"format":"conduit-store-file/4","epoch":1,"output_times":{}}"#.to_vec(),
+            br#"{"format":"conduit-store-file/5","epoch":1,"state":{},"output_times":[]}"#.to_vec(),
+            br#"{"format":"conduit-store-file/5","epoch":1,"output_times":{}}"#.to_vec(),
         ] {
             let directory = tempfile::tempdir().unwrap();
             fs::set_permissions(directory.path(), fs::Permissions::from_mode(0o700)).unwrap();
@@ -1487,7 +1488,7 @@ mod backend_tests {
         let disk: Value =
             serde_json::from_slice(&fs::read(directory.path().join("state.json")).unwrap())
                 .unwrap();
-        assert_eq!(disk["format"], "conduit-store-file/4");
+        assert_eq!(disk["format"], "conduit-store-file/5");
         assert_eq!(disk["epoch"], 1);
         assert!(disk.get("version").is_none());
         drop(store);

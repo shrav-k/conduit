@@ -10,7 +10,8 @@
     "IFC-025",
     "IFC-012",
     "ACC-001",
-    "LIF-034"
+    "LIF-034",
+    "ACC-024"
   ],
   "title": "A refusal names one rule, with tier 2 for root",
   "profile": "first-build",
@@ -231,6 +232,69 @@
             }
           }
         }
+      }
+    },
+    {
+      "input": {
+        "kind": "invoke",
+        "evidence": {
+          "time": "2026-12-02T12:00:00Z",
+          "ids": [
+            "00000000-0000-4000-a014-000004000001",
+            "00000000-0000-4000-a014-000004000002",
+            "00000000-0000-4000-a014-000004000003",
+            "00000000-0000-4000-a014-000004000004",
+            "00000000-0000-4000-a014-000004000005",
+            "00000000-0000-4000-a014-000004000006",
+            "00000000-0000-4000-a014-000004000007",
+            "00000000-0000-4000-a014-000004000008",
+            "00000000-0000-4000-a014-000004000009"
+          ]
+        },
+        "request": {
+          "identity": {
+            "kind": "object",
+            "id": "00000000-0000-4000-8000-000000000005"
+          },
+          "tool": "access.close.v1",
+          "arguments": {
+            "conduit": {
+              "kind": "Conduit",
+              "name": "root-access-abc02"
+            }
+          }
+        }
+      },
+      "expect": {
+        "reply": {
+          "isError": true,
+          "_meta": {
+            "io.github.shrav-k.conduit/reason": "refused"
+          },
+          "structuredContent": {
+            "diagnostics": [
+              {
+                "ruleId": "ACC-024",
+                "properties": {
+                  "refusal": {
+                    "tier": 2,
+                    "cause": "Only root acting for itself may close its own Conduits, except its three first-start declarations and Pool and Fleet defaults, which no request may close."
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "external_intents": [],
+        "record_facts": [
+          {
+            "type": "request-ended",
+            "data": {
+              "ruleId": "ACC-024",
+              "reason": "refused"
+            }
+          }
+        ]
       }
     }
   ]

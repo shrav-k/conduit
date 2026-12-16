@@ -2,6 +2,7 @@
 //! denotes a value, never its key. Thus a required late property is present
 //! even when no part of its value is known.
 use super::*;
+use std::borrow::Cow;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Presence {
@@ -61,6 +62,27 @@ impl Holes {
     }
     fn maybe(&self, p: &str) -> bool {
         self.at(p).is_some_and(|h| h.presence == Presence::Maybe)
+    }
+
+    // Registration leaves optional destinations out of the literal. Give
+    // object checks and equality the same possible keys without making an
+    // absent argument look supplied to the declaration or grant checks.
+    fn schema_value<'a>(&self, value: &'a Value) -> Cow<'a, Value> {
+        let mut view = Cow::Borrowed(value);
+        for (path, hole) in &self.0 {
+            if hole.presence == Presence::Maybe
+                && let Some((parent, key)) = path.rsplit_once('/')
+                && let Some(map) = view
+                    .to_mut()
+                    .pointer_mut(parent)
+                    .and_then(Value::as_object_mut)
+            {
+                // The hole carries the domain. Null is only a placeholder.
+                map.entry(key.replace("~1", "/").replace("~0", "~"))
+                    .or_insert(Value::Null);
+            }
+        }
+        view
     }
 }
 
@@ -150,7 +172,8 @@ impl Environment {
             root,
             schema: root.pointer(pointer).ok_or("SCH-015: absent schema")?,
         };
-        Check::new(self, core, holes, pos, value).at(pos, pointer, value, "", 0)
+        let view = holes.schema_value(value);
+        Check::new(self, core, holes, pos, &view).at(pos, pointer, &view, "", 0)
     }
 }
 

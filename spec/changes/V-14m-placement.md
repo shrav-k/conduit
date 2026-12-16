@@ -1,0 +1,2 @@
+- Changed: Inspection shows the Machine permissions for registration and setup. They authorize placement within the request and do not publish Machine tools (D-25).
+- Changed: The placement record identifies the selected Conduit revision and links a restart to the setup that started the Resource. ACC-024 explains which of root's Conduits it may close (D-25).

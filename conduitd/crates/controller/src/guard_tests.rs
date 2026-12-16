@@ -1721,6 +1721,74 @@ fn removed_client_cannot_dispatch_after_guard_wait() {
 }
 
 #[test]
+fn held_parent_must_still_be_served_after_guard_wait() {
+    let time = "2026-11-21T13:01:00Z";
+    for ended in [false, true] {
+        let mut s = GuardScenario::new(guarded());
+        let parent = "00000000-0000-4000-8020-000000000208";
+        let root = &subject(&s.state, "Interface", "root")["id"];
+        let path = s
+            .state
+            .objects
+            .iter()
+            .find(|p| p["local_name"] == "access")
+            .unwrap();
+        let input = json!({"kind":"invoke","request":{"identity":{"kind":"object","id":root},"tool":"call-a.turn.v1","arguments":{},"serving":parent}});
+        s.state.invocations.push(json!({"id":parent,"target":root,"caller":root,"sender":root,"state":"in-progress","conduit":path["id"],"operation":path["operations"][0],"filters":[]}));
+        let t = s.guard_input(time, input);
+        let (a, k) = waiting(&t);
+        assert_eq!(
+            t.records
+                .iter()
+                .filter(|r| r["type"] == "access-decision" && r["data"]["invocation"] == a)
+                .count(),
+            1
+        );
+        s.discover_ask(&k, time);
+        if ended {
+            s.state
+                .invocations
+                .iter_mut()
+                .find(|p| p["id"] == parent)
+                .unwrap()["state"] = json!("succeeded");
+        }
+        let t = s.finish(
+            &k,
+            "2026-11-21T13:01:10Z",
+            result("succeeded", json!({"guard":report_one()})),
+        );
+        assert!(t.records.iter().all(|r| r["type"] != "access-decision"));
+        if ended {
+            assert!(t.external_intents.is_empty());
+            let reply = &t
+                .request_replies
+                .iter()
+                .find(|r| r.invocation == a)
+                .unwrap()
+                .reply;
+            assert_eq!(
+                reply["_meta"]["io.github.shrav-k.conduit/reason"],
+                "unavailable"
+            );
+            let d = &reply["structuredContent"]["diagnostics"][0];
+            assert_eq!(d["ruleId"], "LGN-006");
+            assert!(
+                d["message"]["text"]
+                    .as_str()
+                    .unwrap()
+                    .contains("no longer in progress")
+            );
+            assert!(t.records.iter().any(|r| r["type"] == "request-ended"
+                && r["data"]["invocation"] == a
+                && r["data"]["dispatched"] == false
+                && r["data"]["reason"] == "unavailable"));
+        } else {
+            assert_eq!(dispatched_ids(&t), vec![json!(a)]);
+        }
+    }
+}
+
+#[test]
 fn guard_wait_checks_dispatch_once() {
     let time = "2026-11-21T13:01:00Z";
     let mut s = GuardScenario::new(guarded());

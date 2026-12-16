@@ -185,7 +185,7 @@ fn init_makes_a_new_store_and_generates_its_trust_domain() {
         );
         let (format, epoch) = conduitd::store_checks::marker(&lab.store);
         let kind = conduitd::store_checks::kind().name();
-        let version = if kind == "file" { 4 } else { 1 };
+        let version = if kind == "file" { 5 } else { 1 };
         assert_eq!(format, format!("conduit-store-{kind}/{version}"));
         assert_eq!(epoch, 1);
         let disk = conduitd::store_checks::committed_document(&lab.store);
@@ -833,7 +833,7 @@ fn default_image_wal(source: &Path) -> Vec<u8> {
     }
     let marker = vec![
         ("epoch".into(), "1".into()),
-        ("controllerDocumentVersion".into(), "4".into()),
+        ("controllerDocumentVersion".into(), "5".into()),
     ];
     conduit_store_sqlite::Store::open(source, marker)
         .unwrap()
@@ -1082,7 +1082,7 @@ fn damaged_sqlite_stores_are_refused_by_name() {
             // A store made through the crate, whose marker says epoch 2.
             let marker = vec![
                 ("epoch".to_owned(), "2".to_owned()),
-                ("controllerDocumentVersion".to_owned(), "4".to_owned()),
+                ("controllerDocumentVersion".to_owned(), "5".to_owned()),
             ];
             let mut store = conduit_store_sqlite::Store::open(&lab.store, marker).unwrap();
             store
@@ -1114,8 +1114,8 @@ fn old_file_marker_is_refused_even_with_a_writer() {
     lab.initialized();
     let path = lab.store.join(FILE_STORE);
     let mut wrapper: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
-    assert_eq!(wrapper["format"], "conduit-store-file/4");
-    for prior in 1..=3 {
+    assert_eq!(wrapper["format"], "conduit-store-file/5");
+    for prior in 1..=4 {
         wrapper["format"] = json!(format!("conduit-store-file/{prior}"));
         fs::write(&path, serde_json::to_vec(&wrapper).unwrap()).unwrap();
         lab.assert_marker_refusal(
@@ -1123,7 +1123,7 @@ fn old_file_marker_is_refused_even_with_a_writer() {
             &[
                 path.to_str().unwrap(),
                 &format!(r#"found format: "conduit-store-file/{prior}""#),
-                "conduit-store-file/4",
+                "conduit-store-file/5",
                 "D-07",
                 "Nothing was opened or changed",
                 "conduitd controller init",
@@ -1146,7 +1146,7 @@ fn sqlite_requires_the_machine_document_version() {
         read.marker,
         [
             ("epoch".into(), "1".into()),
-            ("controllerDocumentVersion".into(), "4".into())
+            ("controllerDocumentVersion".into(), "5".into())
         ]
     );
     let output = lab.cli("records");
@@ -1161,7 +1161,7 @@ fn sqlite_requires_the_machine_document_version() {
     // The CLI also checks the marker when reading without the writer lease.
     let database = lab.store.join(SQLITE_STORE);
     fs::remove_file(&database).unwrap();
-    for prior in [None, Some("1"), Some("2"), Some("3")] {
+    for prior in [None, Some("1"), Some("2"), Some("3"), Some("4")] {
         if prior.is_some() {
             fs::remove_file(&database).unwrap();
         }
@@ -1182,7 +1182,7 @@ fn sqlite_requires_the_machine_document_version() {
         let words = [
             database.to_str().unwrap(),
             &found,
-            "controllerDocumentVersion: 4",
+            "controllerDocumentVersion: 5",
             "D-07",
             "state.db is unchanged",
             "conduitd controller init",
@@ -1629,7 +1629,7 @@ fn previous_generation(sqlite: bool) {
                 .unwrap();
             words.extend([
                 "controllerDocumentVersion: 2",
-                "controllerDocumentVersion: 4",
+                "controllerDocumentVersion: 5",
             ]);
             path
         } else {
@@ -1640,7 +1640,7 @@ fn previous_generation(sqlite: bool) {
                     .to_string(),
             )
             .unwrap();
-            words.extend(["conduit-store-file/2", "conduit-store-file/4"]);
+            words.extend(["conduit-store-file/2", "conduit-store-file/5"]);
             path
         };
         lab.assert_marker_refusal(&path, &words);

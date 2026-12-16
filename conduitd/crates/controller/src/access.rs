@@ -372,6 +372,12 @@ fn visit_tools(
     for path in view.paths(&consumer) {
         let path = path?;
         for op in crate::grants::mcp_operations(path)? {
+            // CON-036 supplies an internal leg, never a Machine command.
+            if (op == context.qualified("register.v1") || op == context.qualified("set-up.v1"))
+                && view.object(&path["target"])?.is_some_and(machine_object)
+            {
+                continue;
+            }
             let (published, _) = schemas::publish(
                 view,
                 object,
@@ -790,12 +796,64 @@ pub(crate) fn routing<'a>(
     Ok((route, named))
 }
 
+pub(crate) fn serving_failure<'a>(
+    state: &'a State,
+    invocation: &'a Value,
+) -> Result<Option<&'static str>> {
+    let mut cursor = Some(invocation);
+    let mut seen = BTreeSet::new();
+    while let Some(v) = cursor {
+        if !seen.insert(v["id"].to_string()) {
+            return Err("cyclic serving chain".into());
+        }
+        if v["state"] != "in-progress" {
+            return Ok(Some("ACC-019"));
+        }
+        if v["hook"] != true {
+            let Some(path) = state
+                .objects
+                .iter()
+                .find(|p| p["id"] == v["conduit"] && open(p))
+            else {
+                return Ok(Some("ACC-034"));
+            };
+            if self::object(state, &path["consumer"])
+                .is_some_and(|c| c["state"] == "retired" && v["retirement_of"] != c["id"])
+            {
+                return Ok(Some("ACC-039"));
+            }
+        }
+        cursor = match v.get("serving").and_then(Value::as_str) {
+            None => None,
+            Some(parent) => Some(
+                state
+                    .invocations
+                    .iter()
+                    .find(|v| v["id"] == parent)
+                    .ok_or("broken serving chain")?,
+            ),
+        };
+    }
+    Ok(None)
+}
+
 pub(crate) fn evaluate(
     state: &State,
     view: &PublicationView<'_>,
     request: &AccessRequest,
     context: &Context,
     defer: bool,
+) -> Result<Verdict> {
+    evaluate_keyed(state, view, request, context, defer, None)
+}
+
+pub(crate) fn evaluate_keyed(
+    state: &State,
+    view: &PublicationView<'_>,
+    request: &AccessRequest,
+    context: &Context,
+    defer: bool,
+    key: Option<&str>,
 ) -> Result<Verdict> {
     if !request.readable {
         return Ok(Verdict::reason("invalid", "OPS-023"));
@@ -821,39 +879,8 @@ pub(crate) fn evaluate(
         };
         caller = invocation["caller"].clone();
         filters.extend(values(invocation, "filters").cloned());
-        let mut cursor = Some(invocation);
-        let mut seen = BTreeSet::new();
-        while let Some(v) = cursor {
-            if !seen.insert(v["id"].to_string()) {
-                return Err("cyclic serving chain".into());
-            }
-            if v["state"] != "in-progress" {
-                return Ok(Verdict::reason("refused", "ACC-019"));
-            }
-            if v["hook"] != true {
-                let Some(path) = state
-                    .objects
-                    .iter()
-                    .find(|p| p["id"] == v["conduit"] && open(p))
-                else {
-                    return Ok(Verdict::reason("refused", "ACC-034"));
-                };
-                if self::object(state, &path["consumer"])
-                    .is_some_and(|c| c["state"] == "retired" && v["retirement_of"] != c["id"])
-                {
-                    return Ok(Verdict::reason("refused", "ACC-039"));
-                }
-            }
-            cursor = match v.get("serving").and_then(Value::as_str) {
-                None => None,
-                Some(parent) => Some(
-                    state
-                        .invocations
-                        .iter()
-                        .find(|v| v["id"] == parent)
-                        .ok_or("broken serving chain")?,
-                ),
-            };
+        if let Some(rule) = serving_failure(state, invocation)? {
+            return Ok(Verdict::reason("refused", rule));
         }
     } else if object["kind"] != "Agent" && object["kind"] != "Interface" {
         return Ok(Verdict::reason("refused", "IFC-021"));
@@ -888,7 +915,7 @@ pub(crate) fn evaluate(
         return Ok(Verdict::reason("refused", "ACC-001"));
     };
     let mut verdict = evaluate_path(
-        state, view, request, context, object, &caller, filters, path, op, defer,
+        state, view, request, context, object, &caller, filters, path, op, defer, key,
     )?;
     if verdict.route.is_null() {
         verdict.route = json!({"consumer":object["id"],"caller":caller,"conduit":path["id"],"target":path["target"],"operation":op});
@@ -992,6 +1019,7 @@ fn evaluate_path(
     path: &Value,
     op: &str,
     defer: bool,
+    key: Option<&str>,
 ) -> Result<Verdict> {
     // ACC-024/ACC-033/ACC-039/ACC-054: objects come from view, invocations from State.
     let target = view
@@ -1135,7 +1163,7 @@ fn evaluate_path(
             }
         }
         // ACC-056 group 4: check all Pool owners before any placement.
-        for reference in crate::registration::placement_references(
+        for reference in crate::registration::early_placements(
             request.arguments["documents"]
                 .as_array()
                 .map_or(&[][..], Vec::as_slice),
@@ -1145,9 +1173,6 @@ fn evaluate_path(
                 && machine["state"] != "retired"
             {
                 if view.current_path(&object["id"], machine, op)? {
-                    blocked_leg = blocked_leg.or_else(|| {
-                        crate::grants::blocked(state, &object["id"], &machine["id"], op)
-                    });
                     continue;
                 }
                 let mut verdict = Verdict::reason("refused", "CON-036");
@@ -1155,12 +1180,6 @@ fn evaluate_path(
                 return Ok(verdict);
             }
         }
-    }
-    if op == context.qualified("set-up.v1")
-        && let Some(subject) = view.object(&request.arguments["object"])?
-        && let Some(machine) = subject.get("machine")
-    {
-        blocked_leg = crate::grants::blocked(state, &object["id"], id(machine), op);
     }
     if let Some(p) = blocked_leg {
         let mut verdict = Verdict::reason("unavailable", "ACC-014");
@@ -1310,22 +1329,18 @@ fn evaluate_path(
         return Ok(Verdict::reason("refused", "LIF-034"));
     }
     if let Some(conduit) = named.filter(|_| opening || closing) {
-        // ACC-024: only root's own act can close its ordinary Conduits;
-        // first-start declarations and FLEET-005 defaults stay protected.
-        if closing
-            && id(&conduit["consumer"]) == &root["id"]
-            && (object["id"] != root["id"]
+        // ACC-024 follows ordinary close and bound coverage. The Machine
+        // exception needs all of the generated path's provenance, not a name.
+        if closing && id(&conduit["consumer"]) == &root["id"] {
+            let machine_default = conduit["provenance"]["cause"] == "default"
+                && conduit["from"] == context.qualified("root-machine")
+                && view.object(&conduit["target"])?.is_some_and(machine_object);
+            if object["id"] != root["id"]
                 || request.serving.is_some()
-                || conduit["provenance"]["cause"] == "default"
-                || conduit["provenance"]["cause"] == "first-start"
-                || (["management", "access", "core"]
-                    .iter()
-                    .any(|name| conduit["local_name"] == *name)
-                    && ["root-management", "root-access", "root-pool"]
-                        .iter()
-                        .any(|name| conduit["from"] == context.qualified(name))))
-        {
-            return Ok(Verdict::reason("refused", "ACC-024"));
+                || (crate::inventory::controller_made(conduit, context) && !machine_default)
+            {
+                return Ok(Verdict::reason("refused", "ACC-024"));
+            }
         }
         if opening {
             // ACC-054 / SEC-008: an onward request is never root's own act.
@@ -1487,7 +1502,39 @@ fn evaluate_path(
     .any(|name| op == context.qualified(name))
         && named.is_none()
     {
-        return Ok(Verdict::reason("invalid", "OPS-029"));
+        // A successful close removes its subject. Only the exact retained
+        // repeat may still resolve it, under the current path's whole bound.
+        let held = key
+            .filter(|_| closing)
+            .and_then(|key| {
+                state.invocations.iter().find(|v| {
+                    v["key"] == key
+                        && v["sender"] == object["id"]
+                        && v["caller"] == *caller
+                        && v["target"] == target["id"]
+                        && v["operation"] == op
+                        && v["arguments"] == args
+                        && v["state"] == "succeeded"
+                        && v.get("serving").and_then(Value::as_str) == request.serving.as_deref()
+                })
+            })
+            .and_then(|v| v.get("access_subject"));
+        let Some(held) = held else {
+            if closing && let Some(b) = bound(path, context) {
+                return Ok(Verdict::restriction("refused", "ACC-029", b));
+            }
+            return Ok(Verdict::reason("invalid", "OPS-029"));
+        };
+        if let Some(b) = bound(path, context)
+            && !crate::inventory::covered(state, path, held, context, false)
+        {
+            let rule = if held["target"]["id"] == view.management("access")?["id"] {
+                "ACC-030"
+            } else {
+                "ACC-029"
+            };
+            return Ok(Verdict::restriction("refused", rule, b));
+        }
     }
     if registration {
         for d in values(&request.arguments, "documents")

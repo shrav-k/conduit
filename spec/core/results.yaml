@@ -227,6 +227,17 @@ spec:
         loginResource: {$ref: github.com/shrav-k/conduit/core#id.v1}
         operation: {$ref: github.com/shrav-k/conduit/core#qualified-reference.v1}
         invocation: {$ref: github.com/shrav-k/conduit/core#id.v1}
+        placement:
+          description: The access decision record ID for this placement under CON-036.
+          $ref: github.com/shrav-k/conduit/core#id.v1
+        conduitRevision: {type: string, minLength: 1}
+        setup:
+          description: The setup that asked for this start or whose start is being recovered.
+          $ref: github.com/shrav-k/conduit/core#id.v1
+        document:
+          description: Zero-based submitted position when the placed object was never registered.
+          type: integer
+          minimum: 0
         serving: {$ref: github.com/shrav-k/conduit/core#id.v1}
         idempotencyKey: {type: string, minLength: 1}
         outcome: {enum: [succeeded, failed, unknown]}

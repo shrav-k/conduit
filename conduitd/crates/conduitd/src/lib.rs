@@ -531,15 +531,18 @@ impl Shell {
     pub fn materialize_identity(&self, descriptor: &Value) -> Result<RunIdentity> {
         // DL2/DL13: identity materialization checks the last committed snapshot.
         let writer = self.writer.lock().map_err(|_| "writer lock poisoned")?;
+        self.run_identity(&writer, descriptor)
+    }
+    fn run_identity(&self, writer: &Writer, descriptor: &Value) -> Result<RunIdentity> {
         let identity = self.authority.materialize(
             &writer.store,
             descriptor,
             &self.config.controller_url,
-            self.committed_state(&writer)?.as_ref(),
+            self.committed_state(writer)?.as_ref(),
             &self.context,
         )?;
         self.client_token(
-            &writer,
+            writer,
             descriptor["materializeFor"]
                 .as_str()
                 .ok_or("missing identity subject")?,
@@ -563,7 +566,14 @@ impl Shell {
     /// DL13/IFC-057: provider runs never receive the own-runner HTTP identity.
     pub fn materialize_provider_identity(&self, descriptor: &Value) -> Result<Option<RunIdentity>> {
         let writer = self.writer.lock().map_err(|_| "writer lock poisoned")?;
-        let state = self.committed_state(&writer)?;
+        self.provider_identity(&writer, descriptor)
+    }
+    fn provider_identity(
+        &self,
+        writer: &Writer,
+        descriptor: &Value,
+    ) -> Result<Option<RunIdentity>> {
+        let state = self.committed_state(writer)?;
         let object = descriptor["materializeFor"]
             .as_str()
             .ok_or("missing identity subject")?;
@@ -575,7 +585,7 @@ impl Shell {
         {
             return Err("root cannot receive the https token audience (IFC-042)".into());
         }
-        self.client_token(&writer, object)?;
+        self.client_token(writer, object)?;
         let Some(address) = self.config.controller_https_url.as_deref() else {
             return Ok(None);
         };
@@ -704,6 +714,7 @@ impl Shell {
                 | "setup-report"
                 | "stop"
                 | "recover"
+                | "restart-resource"
                 | "role-refused-epoch"
                 | "role-provider-stop"
                 | "builtin-run-stopped"
@@ -1463,12 +1474,33 @@ impl Shell {
                 && intent["operation"]
                     .as_str()
                     .is_some_and(|op| self.context.is_run_operation(op));
-            let identity = if run && kind == "provider-call" {
-                self.materialize_provider_identity(&intent["inputs"]["identity"])?
-            } else if run {
-                Some(self.materialize_identity(&intent["inputs"]["identity"])?)
+            // Serialize currency with identity creation. Release the writer
+            // before entering any executor, which can call back synchronously.
+            let (identity, preflight) = if run {
+                let writer = self.writer.lock().map_err(|_| "writer lock poisoned")?;
+                if !conduit_controller::placement::current(
+                    self.committed_state(&writer)?.as_ref(),
+                    &intent["invocation"],
+                    &intent["subject"],
+                    &intent["placement"],
+                ) {
+                    (
+                        None,
+                        Some(Execution::SetupReport(
+                            json!({"kind":"placement-lost","placement":intent["placement"]}),
+                        )),
+                    )
+                } else {
+                    let descriptor = &intent["inputs"]["identity"];
+                    let identity = if kind == "provider-call" {
+                        self.provider_identity(&writer, descriptor)?
+                    } else {
+                        Some(self.run_identity(&writer, descriptor)?)
+                    };
+                    (identity, None)
+                }
             } else {
-                None
+                (None, preflight)
             };
             let execution = match (preflight, kind) {
                 (Some(execution), _) => execution,

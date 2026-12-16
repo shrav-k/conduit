@@ -6,6 +6,11 @@
       "reason": "Closed and refusal cases lack the authorized private read. Deny the same secret through an ordinary operation even to root and contrast the separate launch path. V-17d tests the pre-list lapse mapping through sign-in.v1 alone and denial for any other notice. V-18w verifies bound route identity on repeat. V-30f checks the sole Hook grant and same-session answer read, including same-name replacement. V-18w refuses every worker start outside the designated dispatch Interface’s own assignment, even on a fresh call."
     },
     {
+      "id": "ACC-032",
+      "kind": "ahead-of-build",
+      "reason": "The placement case checks reserved grants. Replace the client removal reservation and test signed trust operations, including nested changes and the root stop after V-16a. For rekey-machine.v1 reject registration and open for a delegate, then reject a delegated request before confirmation."
+    },
+    {
       "id": "ACC-033",
       "kind": "ahead-of-build",
       "reason": "first-start-controller-machine and machines-placed-objects exercise placement and inspection. Check management routes for clients, keys and Machine re-key, then V-17d rechecks login Pool routing. V-18p checks one outer decision and internal approval routes per kind on Fleet, Pool and founding management, plus the approver's own effect routes. After V-14m checks placement, V-18p signs a new Machine and placed Resource together as root in both document orders. Count the Machine default only for that registration, publish all three together without a start, deny an unrelated opening and recheck the placer's live grant at each start. V-37a checks asking and answering routes. Give V-18p two eligible approval routes per kind and bind the lowest ID regardless of document order. Compare a live default with one made in this commit. Check answer targets against prompt kind, notice Fleet and login Pool. V-37a verifies both rights for escalated asks. V-18f checks the Agent’s history grant against the named Fleet. V-17d checks one-click acknowledgment with the Pool grant alone. V-31b checks root’s management answer when no Agent participates. Check that controller.implements, object-management.v1 and root-management each list every IFC-064 operation exactly once, including admit-client.v1, remove-client.v1, freeze-client.v1, unfreeze-client.v1, freeze-interface.v1, list-clients.v1, enroll-confirmer.v1, list-confirmers.v1, revoke-confirmer.v1 and renew-codes.v1. Until V-18i implements change-steward.v1, transfer-root.v1 and resume-approval.v1, verify ACC-032, ACC-033 and CLT-009 first. Deny a missing management grant without dispatch. For each authorized operation, with or without proof, require unavailable under IFC-064 before any confirmation check. Require the same unavailable result at /client/challenge. Issue no challenge, spend no proof and dispatch nothing. Preserve existing entries and append missing operations in IFC-064 row order in all three lists. Check the same order at first start. V-30f checks each Fleet listing independently, the entire role route including login Pool, Hook inspection, strike and original answer read. V-30f allows describe-fleet.v1 alone on the live Fleet and refuses a different Fleet. Check scalar IDs for kind, current membership, scope and authority again at commit. Compare missing and hidden subjects without disclosure."
@@ -139,6 +144,11 @@
       "id": "FST-001",
       "kind": "ahead-of-build",
       "reason": "first-start-controller-machine still lists five non-Conduits. V-13s adds the store and V-13rc the creation commit. Check one signed founding set, no missing object, grant, guest operation or initial client and no second bootstrap. V-18p rechecks publication."
+    },
+    {
+      "id": "FST-002",
+      "kind": "ahead-of-build",
+      "reason": "First start checks the founding objects and grants and root closing its Machine default. V-18a checks the signed set. V-13d checks guest admission and refusal in the founding management grant."
     },
     {
       "id": "FST-003",

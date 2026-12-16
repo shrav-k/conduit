@@ -276,15 +276,55 @@ class ConduitdPathTests(unittest.TestCase):
                              if name in os.environ}
         cargo_environment.update(CARGO_NET_OFFLINE='true', RUSTUP_AUTO_INSTALL='0')
 
+        cls.packages = []
+        manifests = set()
+
         def query(args):
-            return subprocess.check_output(['cargo', *args], cwd=REPOSITORY,
-                                           env=cargo_environment, text=True)
+            output = subprocess.check_output(['cargo', *args], cwd=REPOSITORY,
+                                             env=cargo_environment, text=True)
+            if args[0] == 'metadata':
+                metadata = json.loads(output)
+                cls.packages.extend(metadata['packages'])
+                manifests.add(Path(metadata['workspace_root']) / 'Cargo.toml')
+                manifests.update(Path(p['manifest_path']) for p in metadata['packages'])
+            return output
 
         tracked = subprocess.check_output(['git', 'ls-files', '--cached', '--others', '--exclude-standard', '-z', '--', 'conduitd'],
                                           cwd=REPOSITORY).split(b'\0')
         cls.sources = [os.fsdecode(path) for path in tracked if path.endswith(b'.rs')]
         cls.directories, cls.dependencies, cls.members = gate.discover_rust(
             REPOSITORY, gate.rust_manifests(REPOSITORY), query)
+
+        # Also cover standalone consumers outside the gate's current workspace roots.
+        paths = subprocess.check_output(
+            ['git', 'ls-files', '--cached', '--others', '--exclude-standard', '-z',
+             '--', 'Cargo.toml', '**/Cargo.toml'], cwd=REPOSITORY)
+        for path in paths.split(b'\0'):
+            if path and REPOSITORY / os.fsdecode(path) not in manifests:
+                query(['metadata', '--no-deps', '--format-version', '1', '--offline',
+                       '--manifest-path', os.fsdecode(path)])
+
+    def test_attended_is_only_for_the_owner_example(self):
+        # Cargo resolves workspace inheritance, aliases, target-specific dependencies
+        # and build/dev dependencies even when the feature is currently disabled.
+        client = next(p for p in self.packages if p['name'] == 'conduit-client')
+        self.assertIn('attended', client['features'])
+        for enabled in client['features'].values():
+            self.assertNotIn('attended', enabled, 'Only enable attended explicitly for the example.')
+        example = next(t for t in client['targets'] if t['name'] == 'attended_confirmer')
+        self.assertEqual(example.get('required-features'), ['attended'])
+        for package in self.packages:
+            for dep in package['dependencies']:
+                if dep['name'] != 'conduit-client':
+                    continue
+                name = dep['rename'] or dep['name']
+                reason = (f"{package['name']}: IFC-061 and IFC-070 reserve conduit-client's "
+                          "attended feature for the owner example. Remove the feature.")
+                self.assertNotIn('attended', dep['features'], reason)
+                for features in package['features'].values():
+                    self.assertNotIn(f'{name}/attended', features, reason)
+                    self.assertNotIn(f'{name}?/attended', features, reason)
+
     def test_declared_reads_agree_with_the_sources(self):
         def check(root, member, sources, dependencies):
             reads = gate.source_reads(root, member, sources)

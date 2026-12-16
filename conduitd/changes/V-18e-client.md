@@ -1,0 +1,6 @@
+- Added: A shared Rust client for typed local calls, client and confirmer joins, private review, task continuation and lost-reply lookup (D-46, IFC-064, IFC-068, IFC-072, IFC-080).
+- Changed: The Mac request and confirmation providers now live in the client crate and bind login selection, correlation and the controller's review terms (D-73, IFC-049, IFC-065, IFC-070).
+- Fixed: Operation schemas govern authored documents and package fields. Accepted tasks keep the original result checks through completion (IFC-064, IFC-072, IFC-080).
+- Fixed: Interface inspection accepts complete client status entries on direct calls and lookup (IFC-064, CLT-005).
+- Changed: Calls supply a random correlation by default. Passive reads can wait for the controller and report a lost reply separately from an uncertain effect (IFC-065, IFC-072, IFC-080).
+- Security: The shared client keeps signing behind verified requests and reviews, checks the enrolled class and preserves the signer's diagnostic (D-06, IFC-061, IFC-070).

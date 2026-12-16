@@ -1,0 +1,59 @@
+[package]
+name = "conduit-client"
+version = "0.1.0"
+description = "Typed local HTTP requests and client keys for Conduit."
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+default = []
+attended = []
+
+[[example]]
+name = "attended_confirmer"
+required-features = ["attended"]
+
+[dependencies]
+base64 = "0.22"
+chrono = "0.4"
+conduit-loader = { path = "../loader" }
+fs2 = "0.4"
+getrandom = "0.3"
+http-body-util = "0.1"
+hyper = { version = "1", features = ["client", "http1"] }
+hyper-util = { version = "0.1", features = ["tokio"] }
+jsonschema = { version = "=0.61.0", default-features = false }
+libc = "0.2"
+p256 = { version = "0.13", features = ["ecdsa"] }
+rmcp = { version = "=3.9.0", default-features = false }
+rustix = { version = "1", features = ["fs", "process"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["raw_value"] }
+serde_json_canonicalizer = "=0.3.2"
+sha2 = "0.10"
+tokio = { version = "1", features = ["rt", "net", "time", "macros"] }
+url = "2"
+zeroize = "1"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+core-foundation = "=0.10.1"
+security-framework = { version = "=3.7.0", default-features = false, features = ["OSX_10_15"] }
+security-framework-sys = { version = "=2.17.0", default-features = false, features = ["OSX_10_15"] }
+
+[dev-dependencies]
+flate2 = "1"
+semver = "1"
+tar = "0.4"
+tempfile = "3"
+tokio = { version = "1", features = ["io-util", "test-util"] }
+
+[package.metadata.conduit]
+reads = [
+    "spec/", "conduitd/vectors/client/",
+    # The fake driver builds directly with swiftc. It never builds the Rust packer.
+    "packages/signer-mac/Sources/SignerCore/", "packages/signer-mac/Tests/Pipe.swift",
+    "packages/signer-mac/Tests/Fixtures/frames.json",
+    "packages/signer-mac/conduit.yaml", "packages/signer-mac/contracts.yaml",
+]

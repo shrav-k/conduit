@@ -39,14 +39,39 @@ Any process running as the same user can start the admitted client itself and
 make requests through it without a per-request dialog. Acts requiring confirmation
 still need the separate confirmer.
 
-The V-18e transport must explicitly select the admitted credential and verify the
-private socket and peer before requesting proof (DL13, IFC-061/062). The provider reopens
-only the selected key, verifies its protection and public binding, and signs
-`request-v1` over the connection challenge and exact HTTP request (IFC-066).
-A missing key, changed binding, unverified peer, denied consent or unavailable
-protection yields no authorization. There is no fallback on other platforms.
-The V-18a controller must independently verify the admitted program and OS user
-and consume the nonce. An older build's Keychain approval cannot admit it.
+The unpublished [conduit-client crate](crates/client/README.md) binds one explicitly selected
+Interface and client to a private socket. Use `Credential::load` with the expected
+selection, then `Client::new`. The transport checks the socket, peer user and installation
+before requesting proof. It signs the exact request with the selected provider off the
+async worker. An unavailable provider, refused consent or a changed binding stops the
+call. The controller independently checks admission, program identity, nonce and access.
+
+For a new client use `Reservation::redeem` with its invitation and pinned installation.
+Only after redemption does `prove_client` create a request key for the reserved client ID.
+For a confirmer use `prove_confirmer` and submit its proof. Compare the pending reference
+and public point before the separate signed admission or enrollment (CLT-010).
+Save public admission metadata with `Credential::save` in an owner-only directory.
+
+Prepare an operation with its local route. For example, `ListClients` takes a named
+Interface and returns a `ClientList`. Use `Descriptor::core` for other bundled exports
+and `Descriptor::new` for resolved package schemas. Save the generated correlation
+and any idempotency key before `Client::call` consumes the request. After a lost
+operation reply, use `Client::lookup` with a saved reference. An inconclusive lookup
+leaves the effect uncertain. Never repeat an effect to find out.
+
+Use `Client::challenge` to retain a final request through review. Pass the selected
+signer and enrolled key ID to the blocking `Pending::review` step. The signer checks
+the class in the enrollment binding. Keep the full display visible. Submit the
+signed answer once. Only an acknowledged approval releases the original call for
+a single send. The controller decides whether it can still run. Keep private values,
+matching numbers, answers and process tokens out of logs.
+
+Pass the accepted `Task<T>` to `Client::task` to check the result against the original
+operation. Use `Action::Get` for input or `Action::Takeover` to continue with fresh
+state. Submit input through the client that received it. Dropping a wait leaves
+the task running. Use `Client::cancel` for reviewed cancellation and retain the
+actual terminal outcome. The private reads and signed replacements follow the
+[client API](#client-api) below.
 
 For confirmation on Apple silicon with macOS 26 or later, the client pins
 [`signer-mac`](../packages/signer-mac/README.md) 0.1.0 and `confirmer-signer.v1`.
@@ -56,16 +81,16 @@ in `slots/`. Rust keeps public metadata and binds a candidate once the protected
 enrollment receipt matches. Possession alone leaves it pending. The controller decides
 authority and key class. Without independent attestation the claim is `hardware-claimed`.
 
-The trusted client must supply the protected challenge and pending request, show the
-Interface, controller prompt, effects and expiry, and signal cancellation or a change
-of client or key status. Rust verifies each signature over the original canonical
+The client passes the original challenge bytes to the signer, shows the Interface,
+controller prompt, destruction mark, required key class and exact expiry, and checks
+for cancellation or changes in client and key status. Rust verifies each signature over the original canonical
 `enroll-v1` or `answer-v1` bytes. The controller must recheck the act and consume
 the challenge once. Keep the process token and match number with the requester.
 
 A program running as the same user could read the opaque file and choose its own
 prompt text. Checking the signer's identity cannot authenticate the caller or the
 display to the signer (D-73). The CLI and controller still need to join these interfaces.
-Founding and recovery signing require an agreed console transaction encoding. Automated
+The pinned signer cannot yet sign the console transactions for founding and recovery. Automated
 tests use synthetic signatures. Only the owner can check Keychain consent and
 fresh Touch ID and login password prompts on a disposable installation.
 

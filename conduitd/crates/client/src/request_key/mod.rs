@@ -1,9 +1,9 @@
-//! Local HTTP possession (IFC-061/062/066). V-18e owns the verified connection.
+//! Local HTTP possession (IFC-061/062/066) on the verified connection.
 //! No transport, general-purpose signing or access to the confirmer here.
 #[cfg(all(target_os = "macos", not(test)))]
 mod macos;
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD as B64};
 use chrono::{DateTime, Utc};
@@ -12,6 +12,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
+use zeroize::{Zeroize, Zeroizing};
 
 /// Explicit, installation-local selection. The adapter must persist the returned
 /// public binding with the admission and never rediscover a key by display name.
@@ -57,7 +58,7 @@ impl Credential {
 
 /// A single connection challenge and the exact request prepared by the client.
 /// Header names are lowercase Conduit names. Values and body bytes are on-wire bytes.
-pub struct Request<'a> {
+pub(crate) struct Request<'a> {
     pub controller: &'a str,
     pub client: &'a str,
     pub interface: &'a str,
@@ -69,12 +70,12 @@ pub struct Request<'a> {
     pub body: &'a [u8],
 }
 
-pub struct Authorization {
-    value: String,
+pub(crate) struct Authorization {
+    value: Zeroizing<String>,
     reference: String,
 }
 impl Authorization {
-    pub fn into_header(self) -> (String, String) {
+    pub(crate) fn into_header(self) -> (Zeroizing<String>, String) {
         (self.value, self.reference)
     }
 }
@@ -133,11 +134,11 @@ impl std::fmt::Display for Unavailable {
 impl std::error::Error for Unavailable {}
 type Result<T> = std::result::Result<T, Unavailable>;
 
-pub trait RequestKey {
+pub(crate) trait RequestKey {
     fn authenticate(&self, request: Request<'_>) -> Result<Authorization>;
 }
 
-pub struct Local<'a> {
+pub(crate) struct Local<'a> {
     credential: &'a Credential,
     current: &'a dyn Fn() -> bool,
 }
@@ -209,7 +210,7 @@ fn id(s: &str) -> bool {
     !s.is_empty() && s.len() <= 512 && !s.chars().any(|c| c.is_control() || c.is_whitespace())
 }
 impl Selection {
-    fn tag(&self) -> Result<[u8; 32]> {
+    pub(crate) fn tag(&self) -> Result<[u8; 32]> {
         if ![
             &self.controller,
             &self.client,
@@ -225,7 +226,8 @@ impl Selection {
     }
 
     /// Explicit provisioning only. Authentication never creates or replaces a key.
-    pub fn create(self) -> Result<Credential> {
+    #[cfg(any(test, feature = "attended"))]
+    pub(crate) fn create(self) -> Result<Credential> {
         self.provision(&Platform)
     }
 
@@ -282,6 +284,10 @@ impl Credential {
     }
 }
 
+pub(crate) fn capabilities() -> String {
+    B64.encode(br#"{"elicitation":{"url":{}}}"#)
+}
+
 impl Request<'_> {
     fn validate(&self, selection: &Selection) -> Result<i64> {
         let matches = |name: &str, value: &str| -> Result<bool> {
@@ -298,20 +304,26 @@ impl Request<'_> {
             || endpoint.is_none_or(|s| {
                 !id(s) || !s.is_ascii() || s.contains(['/', '?', '#']) || matches!(s, "." | "..")
             })
-            || !id(self.nonce)
-            || self.nonce.len() < 16
+            || !crate::transport::nonce_chars(self.nonce)
             || self.expires.len() > 40
             || !matches("conduit-client", self.client)?
             || !matches("conduit-interface", self.interface)?
             || self.headers.contains_key("conduit-challenge-id")
                 != self.headers.contains_key("conduit-request-token")
             || self.headers.iter().any(|(name, v)| {
+                if name == "conduit-client-capabilities" {
+                    return v != &capabilities();
+                }
+                if name == "conduit-sign-in-login" {
+                    return !login_header(v);
+                }
                 !matches!(
                     name.as_str(),
                     "conduit-client"
                         | "conduit-interface"
                         | "conduit-route"
                         | "conduit-idempotency-key"
+                        | "conduit-correlation"
                         | "conduit-challenge-id"
                         | "conduit-request-token"
                 ) || !header_value(v)
@@ -327,22 +339,38 @@ impl Request<'_> {
     }
 }
 
-// IFC-065 request metadata consists of canonical JSON strings, without
+pub(crate) fn login(name: &crate::operation::Name) -> String {
+    B64.encode(serde_json::to_vec(&json!({"name":name})).expect("name"))
+}
+fn login_header(value: &str) -> bool {
+    let Ok(raw) = B64.decode(value) else {
+        return false;
+    };
+    let Ok(map) = serde_json::from_slice::<BTreeMap<String, crate::operation::Name>>(&raw) else {
+        return false;
+    };
+    map.len() == 1 && map.contains_key("name") && canonical(&map).is_ok_and(|bytes| bytes == raw)
+}
+
+// The remaining IFC-065 controls are canonical JSON strings, without
 // padding, mixed field values or alternative escape encodings.
 fn header_value(value: &str) -> bool {
-    let Ok(bytes) = B64.decode(value) else {
+    let Ok(bytes) = B64.decode(value).map(Zeroizing::new) else {
         return false;
     };
-    let Ok(text) = serde_json::from_slice::<String>(&bytes) else {
+    let Ok(text) = serde_json::from_slice::<String>(&bytes).map(Zeroizing::new) else {
         return false;
     };
-    !text.is_empty() && canonical(&text).is_ok_and(|v| v == bytes)
+    !text.is_empty()
+        && canonical(&text.as_str())
+            .map(Zeroizing::new)
+            .is_ok_and(|v| v == bytes)
 }
 
 impl<'a> Local<'a> {
     /// The trusted transport revalidates both the peer and the connection's
     /// single-use challenge here. The controller independently consumes it.
-    pub fn new(credential: &'a Credential, current: &'a dyn Fn() -> bool) -> Self {
+    pub(crate) fn new(credential: &'a Credential, current: &'a dyn Fn() -> bool) -> Self {
         Self {
             credential,
             current,
@@ -375,16 +403,27 @@ impl<'a> Local<'a> {
         payload["path"] = json!(r.path);
         payload["headers"] = json!(r.headers);
         payload["bodyHash"] = json!(format!("{:x}", Sha256::digest(r.body)));
-        let message = canonical(&("request-v1", payload))?;
+        let message = canonical(&("request-v1", &payload));
+        crate::exchange::wipe(&mut payload);
+        let message = Zeroizing::new(message?);
         live()?;
-        let der = store.sign(&key, &message)?;
+        let der = Zeroizing::new(store.sign(&key, &message)?);
         let signature = Signature::from_der(&der).map_err(|_| Unavailable::Signature)?;
-        if signature.to_der().as_bytes() != der || verifier.verify(&message, &signature).is_err() {
+        if signature.to_der().as_bytes() != der.as_slice()
+            || verifier.verify(&message, &signature).is_err()
+        {
             return Err(Unavailable::Signature);
         }
         self.credential.check(store.inspect(&key)?)?;
-        proof["signature"] = json!(B64.encode(der));
-        let value = format!("Conduit {}", B64.encode(canonical(&proof)?));
+        proof["signature"] = serde_json::Value::String(B64.encode(&der));
+        let envelope = canonical(&proof);
+        if let serde_json::Value::String(s) = &mut proof["signature"] {
+            s.zeroize();
+        }
+        let envelope = Zeroizing::new(envelope?);
+        let mut value = Zeroizing::new(String::with_capacity(8 + envelope.len().div_ceil(3) * 4));
+        value.push_str("Conduit ");
+        B64.encode_string(envelope, &mut value);
         live()?;
         Ok(Authorization {
             value,
@@ -396,4 +435,89 @@ impl RequestKey for Local<'_> {
     fn authenticate(&self, request: Request<'_>) -> Result<Authorization> {
         self.prove(request, &Platform, || Utc::now().timestamp_millis())
     }
+}
+
+impl Credential {
+    // An enrollment can never be substituted for an HTTP proof. Select the
+    // reserved client before opening the key and construct every signed field.
+    fn possession(
+        &self,
+        reservation: &crate::join::ReservationFields,
+        store: &impl Store,
+        current: &dyn Fn() -> bool,
+    ) -> Result<Zeroizing<Vec<u8>>> {
+        let selection = self.selection();
+        if reservation.client_id.as_deref() != Some(&selection.client)
+            || reservation.controller != selection.controller
+            || reservation.subject != selection.interface
+            || reservation.purpose != "enroll-client"
+            || reservation.kind != "device-p256"
+            || !crate::transport::nonce_chars(&reservation.nonce)
+        {
+            return Err(Unavailable::Binding);
+        }
+        let deadline = reservation.deadline().ok_or(Unavailable::Expired)?;
+        let check = || {
+            if !current() {
+                return Err(Unavailable::Peer);
+            }
+            if Utc::now().timestamp_millis() >= deadline {
+                return Err(Unavailable::Expired);
+            }
+            Ok(())
+        };
+        check()?;
+        let key = store.open(&selection.tag()?)?;
+        let verifier = self.check(store.inspect(&key)?)?;
+        let envelope = reservation.enrollment(self.public_key());
+        let canonical = Zeroizing::new(canonical(&("enroll-v1", &envelope))?);
+        check()?;
+        let der = Zeroizing::new(store.sign(&key, &canonical)?);
+        let signature = Signature::from_der(&der).map_err(|_| Unavailable::Signature)?;
+        if signature.to_der().as_bytes() != der.as_slice()
+            || verifier.verify(&canonical, &signature).is_err()
+        {
+            return Err(Unavailable::Signature);
+        }
+        self.check(store.inspect(&key)?)?;
+        check()?;
+        #[derive(Serialize)]
+        struct Proof<'a> {
+            #[serde(flatten)]
+            fields: crate::confirmer_key::Enrollment,
+            signature: &'a str,
+        }
+        #[derive(Serialize)]
+        struct Request<'a> {
+            proof: Proof<'a>,
+        }
+        let sig = Zeroizing::new(B64.encode(&der));
+        crate::exchange::body(&Request {
+            proof: Proof {
+                fields: envelope,
+                signature: &sig,
+            },
+        })
+        .map_err(|_| Unavailable::Binding)
+    }
+}
+
+pub(crate) fn reserve_key(
+    selection: Selection,
+    reservation: &crate::join::ReservationFields,
+    current: &dyn Fn() -> bool,
+) -> Result<(Credential, Zeroizing<Vec<u8>>)> {
+    if !current() {
+        return Err(Unavailable::Peer);
+    }
+    if reservation.deadline().is_none() {
+        return Err(Unavailable::Expired);
+    }
+    #[cfg(test)]
+    let store = tests::Fake::default();
+    #[cfg(not(test))]
+    let store = Platform;
+    let credential = selection.provision(&store)?;
+    let proof = credential.possession(reservation, &store, current)?;
+    Ok((credential, proof))
 }

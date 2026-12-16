@@ -793,6 +793,7 @@ fn expected_args(c: &Config, thread: Option<&str>) -> Vec<String> {
         "mcp_servers.controller.tool_timeout_sec=10".into(),
         "sandbox_workspace_write.network_access=true".into(),
         "approval_policy=\"never\"".into(),
+        "analytics.enabled=false".into(),
         if c.directory.is_some() && c.account_services {
             "web_search=\"live\""
         } else {
@@ -7017,6 +7018,39 @@ async fn a_container_turn_names_no_outbound_server() {
             args.iter()
                 .any(|arg| arg.starts_with(&format!("mcp_servers.controller.{key}=")))
         );
+    }
+}
+
+#[test]
+fn every_turn_turns_off_analytics() {
+    use agent_adapter::Isolation;
+
+    for isolation in [
+        None,
+        Some(Isolation::None),
+        Some(Isolation::Container),
+        Some(Isolation::Vm),
+    ] {
+        for directory in [false, true] {
+            let parent = tempfile::tempdir().unwrap();
+            let mut c = worker_config(parent.path(), false);
+            if let Some(value) = isolation {
+                c.isolation = value;
+            }
+            if directory {
+                c.directory = Some(c.cwd.clone());
+            }
+            prepare(&c).unwrap();
+            for thread in [None, Some("fixture-exact-thread")] {
+                let args = arguments(&c, thread);
+                let analytics: Vec<_> = args
+                    .windows(2)
+                    .filter(|pair| pair[0] == "-c" && pair[1].starts_with("analytics."))
+                    .map(|pair| pair[1].as_str())
+                    .collect();
+                assert_eq!(analytics, ["analytics.enabled=false"]);
+            }
+        }
     }
 }
 

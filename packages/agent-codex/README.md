@@ -19,6 +19,11 @@ The worker runs `bin/agent-codex --shared-login --history`. The login runs
 `bin/agent-codex --login-resource`. Both speak MCP over standard input and output.
 The wrapper refuses a bare invocation.
 
+Both Types list `computer` and `container-host` for the existing
+`darwin/arm64`, `linux/amd64` and `linux/arm64` pairs. Eligibility alone
+cannot run the host archive on another platform. A container placement
+still needs the Linux wrapper, the provider and a verified worker image.
+
 ## Which client runs
 
 Install a stable Codex 0.177.x release on PATH.
@@ -149,6 +154,22 @@ tools. The worker ignores user configuration. A named `directory` enables shell,
 code execution and image viewing. It must be an existing absolute directory.
 Otherwise the client runs in a private work folder. `accountServices` enables apps
 and, with a directory, hosted search. It cannot limit what the shell can reach.
+
+Every managed turn and resume adds `-c analytics.enabled=false`, including
+native and VM turns. This leaves vendor update checks and Conduit's usage
+reporting unchanged. The [worker image](../images/README.md) also supplies
+system settings. Each restriction has its own status under ACC-038.
+
+| Restriction | Status | Who can bypass it |
+| --- | --- | --- |
+| Plugins off in the image | conditional on the unchanged, read-only image | Docker socket holders and anyone replacing the image |
+| Feedback off | conditional on the unchanged, read-only image | Docker socket holders and anyone replacing the image |
+| Metrics export off | conditional on the unchanged, read-only image | Docker socket holders and anyone replacing the image |
+| ChatGPT subscription login only | conditional on the unchanged, read-only image | Docker socket holders and anyone replacing the image |
+| Analytics off on turns | conditional on the wrapper argument | Anyone who can replace or bypass the wrapper or change its arguments |
+| Analytics off for the bare CLI | advisory | A caller or project author with a higher-priority setting |
+
+An enforcement failure is an error. Instance labels describe isolation separately.
 
 ## Login and retirement
 

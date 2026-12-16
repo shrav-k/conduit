@@ -61,7 +61,7 @@ metadata:
     response, and the turn returns the parsed object in structured.
 spec:
   family: Agent
-  machine: {kinds: [computer], platforms: [darwin/arm64, linux/amd64, linux/arm64]}
+  machine: {kinds: [computer, container-host], platforms: [darwin/arm64, linux/amd64, linux/arm64]}
   schema:
     type: object
     properties:
@@ -97,7 +97,7 @@ metadata:
     its Agents on any plan. Only the Resource's own hooks sign it in and out.
 spec:
   family: Resource
-  machine: {kinds: [computer], platforms: [darwin/arm64, linux/amd64, linux/arm64]}
+  machine: {kinds: [computer, container-host], platforms: [darwin/arm64, linux/amd64, linux/arm64]}
   schema:
     type: object
     properties:

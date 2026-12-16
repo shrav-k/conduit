@@ -56,25 +56,34 @@ pub struct Challenge {
     pub nonce: String,
     pub prompt_ref: String,
     pub prompt: String,
+    pub destroys_data: bool,
+    pub required_key_class: RequiredKeyClass,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum RequiredKeyClass {
+    Any,
+    Hardware,
 }
 
 /// Captured as one unit from the verified connection. Never reconstruct from
 /// terminal text. The protected reference binds the prompt even for opaque acts.
-pub struct Pending<'a> {
-    pub identity: &'a Identity,
-    pub challenge: &'a Challenge,
-    pub key_id: &'a str,
-    pub public_key: &'a str,
-    pub effects: &'a [&'a str],
+pub(crate) struct Pending<'a> {
+    pub(crate) identity: &'a Identity,
+    pub(crate) challenge: &'a Challenge,
+    pub(crate) key_id: &'a str,
+    pub(crate) public_key: &'a str,
     /// When supplied, the complete validated CNF-013 object, before hashing.
     /// Secret writes carry only the controller's opaque reference.
-    pub resolved: Option<&'a Value>,
+    pub(crate) resolved: Option<&'a Value>,
 }
 
 pub struct Display<'a> {
     pub interface: &'a str,
     pub prompt: &'a str,
-    pub effects: &'a [&'a str],
+    pub destroys_data: bool,
+    pub required_key_class: RequiredKeyClass,
     pub expires: &'a str,
 }
 #[derive(Clone, Copy, Serialize)]
@@ -89,17 +98,25 @@ pub(super) struct Message {
     pub expires: i64,
     payload: Value,
 }
+impl Drop for Message {
+    fn drop(&mut self) {
+        self.bytes.zeroize();
+        crate::exchange::wipe(&mut self.payload);
+    }
+}
 impl Message {
     fn new(tag: &str, payload: Value, expires: i64) -> Result<Self> {
-        let bytes = canonical(&(tag, &payload))?;
-        if bytes.len() > 32768 {
-            return Err(Error::Challenge);
-        }
-        Ok(Self {
-            bytes,
+        let mut msg = Self {
+            bytes: Vec::with_capacity(32768),
             expires,
             payload,
-        })
+        };
+        serde_json_canonicalizer::to_writer(&(tag, &msg.payload), &mut msg.bytes)
+            .map_err(|_| Error::Challenge)?;
+        if msg.bytes.len() > 32768 {
+            return Err(Error::Challenge);
+        }
+        Ok(msg)
     }
     pub fn enrollment(
         raw: &[u8],
@@ -112,7 +129,7 @@ impl Message {
             || e.controller != identity.controller
             || e.subject != identity.interface
             || e.purpose != "enroll-confirmer"
-            || e.kind != "device-key"
+            || e.kind != "device-p256"
             || e.public_key != key
         {
             return Err(Error::Binding);
@@ -122,9 +139,9 @@ impl Message {
     pub fn proof(mut self, signature: String, public_key: String) -> Proof {
         self.payload["signature"] = Value::String(signature);
         Proof {
-            fields: self.payload,
+            fields: self.payload.take(),
             public_key,
-            canonical: self.bytes,
+            canonical: std::mem::take(&mut self.bytes),
         }
     }
 }
@@ -155,9 +172,7 @@ impl Pending<'_> {
                 .into_iter()
                 .all(id)
             || c.prompt.trim().is_empty()
-            || self.effects.is_empty()
-            || self.effects.iter().any(|s| s.trim().is_empty())
-            || self.effects.iter().map(|s| s.len()).sum::<usize>() > 32768
+            || (c.destroys_data && c.required_key_class != RequiredKeyClass::Hardware)
             || c.act_hash.len() != 64
             || !c
                 .act_hash
@@ -170,7 +185,8 @@ impl Pending<'_> {
             && (act["installation"] != who.controller
                 || act["interface"] != who.interface
                 || act["client"] != who.client
-                || act["effects"] != json!(self.effects)
+                || act["destroysData"] != c.destroys_data
+                || act["requiredKeyClass"] != json!(c.required_key_class)
                 || !lossless(act, 0)
                 || hash(&canonical(&("act-v1", act))?) != c.act_hash)
         {
@@ -183,7 +199,8 @@ impl Pending<'_> {
         Display {
             interface: &self.identity.interface,
             prompt: &self.challenge.prompt,
-            effects: self.effects,
+            destroys_data: self.challenge.destroys_data,
+            required_key_class: self.challenge.required_key_class,
             expires: &self.challenge.expires,
         }
     }

@@ -389,6 +389,39 @@ dependencies = [
 ]
 
 [[package]]
+name = "conduit-client"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "chrono",
+ "conduit-loader",
+ "core-foundation",
+ "flate2",
+ "fs2",
+ "getrandom 0.3.4",
+ "http-body-util",
+ "hyper",
+ "hyper-util",
+ "jsonschema",
+ "libc",
+ "p256",
+ "rmcp",
+ "rustix",
+ "security-framework",
+ "security-framework-sys",
+ "semver",
+ "serde",
+ "serde_json",
+ "serde_json_canonicalizer",
+ "sha2 0.10.9",
+ "tar",
+ "tempfile",
+ "tokio",
+ "url",
+ "zeroize",
+]
+
+[[package]]
 name = "conduit-conformance"
 version = "0.1.0"
 dependencies = [

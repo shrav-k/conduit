@@ -20,10 +20,10 @@ mod native;
 #[path = "release.rs"]
 mod release;
 
-const ACT: &str = include_str!("../../tests/fixtures/confirmer/act.json");
-const ANSWER: &str = include_str!("../../tests/fixtures/confirmer/answer.json");
-const ENROLL: &str = include_str!("../../tests/fixtures/confirmer/enroll.json");
-const REQUEST: &str = include_str!("../../tests/fixtures/confirmer/request.json");
+const ACT: &str = include_str!("../../../../../conduitd/vectors/client/act.json");
+const ANSWER: &str = include_str!("../../../../../conduitd/vectors/client/answer.json");
+const ENROLL: &str = include_str!("../../../../../conduitd/vectors/client/enroll.json");
+const REQUEST: &str = include_str!("../../../../../conduitd/vectors/client/request.json");
 
 fn bytes(s: &str) -> &[u8] {
     s.trim_end().as_bytes()
@@ -32,9 +32,7 @@ fn payload(s: &str) -> Value {
     serde_json::from_str::<Value>(s).unwrap()[1].take()
 }
 fn key() -> SigningKey {
-    let mut scalar = [0; 32];
-    scalar[31] = 1;
-    SigningKey::from_slice(&scalar).unwrap()
+    SigningKey::from_slice(&Sha256::digest(b"conduit/client/test/confirmer")).unwrap()
 }
 fn high_s(sig: Signature) -> Signature {
     let low = sig.normalize_s().unwrap_or(sig);
@@ -49,17 +47,16 @@ fn point() -> String {
 fn identity() -> Identity {
     Identity {
         controller: "installation".into(),
-        interface: "root".into(),
+        interface: "interface-0001".into(),
         client: "client".into(),
     }
 }
 fn challenge() -> Challenge {
-    let mut v = payload(ANSWER);
-    for f in ["decision", "keyId", "client"] {
-        v.as_object_mut().unwrap().remove(f);
-    }
-    v["prompt"] = json!("review marker");
-    serde_json::from_value(v).unwrap()
+    let data: Value = serde_json::from_str(include_str!(
+        "../../../../../conduitd/vectors/client/confirmation.json"
+    ))
+    .unwrap();
+    serde_json::from_value(data["challenge"]["result"]["challenge"].clone()).unwrap()
 }
 fn pending<'a>(
     identity: &'a Identity,
@@ -72,7 +69,6 @@ fn pending<'a>(
         challenge: c,
         key_id: "key-a",
         public_key: key,
-        effects: &["remove client"],
         resolved: Some(act),
     }
 }
@@ -369,7 +365,7 @@ impl Fake {
         _store: &Store,
         frame: &[u8],
         _guard: &Guard<'_>,
-    ) -> Result<Vec<u8>> {
+    ) -> Result<Zeroizing<Vec<u8>>> {
         self.calls.set(self.calls.get() + 1);
         #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
         if let Some(driver) = &self.driver {
@@ -448,9 +444,10 @@ fn confirm(s: &Client, decision: Decision, current: &dyn Fn() -> bool) -> Result
         &serde_json::to_vec(&c).unwrap(),
         |d| {
             assert!(
-                d.interface == "root"
+                d.interface == "interface-0001"
                     && d.prompt == c.prompt
-                    && d.effects == ["remove client"]
+                    && !d.destroys_data
+                    && d.required_key_class == RequiredKeyClass::Any
                     && d.expires == c.expires
             );
             Some(decision)
@@ -486,13 +483,13 @@ fn independent_wrong_act_and_cross_purpose() {
             assert!(vk.verify(bytes(other), &sig).is_err())
         }
         let edits: &[(&str, &str)] = if valid == ENROLL {
-            &[("root", "guest"), ("enroll-v1", "answer-v1")]
+            &[("interface-0001", "guest"), ("enroll-v1", "answer-v1")]
         } else {
             &[
                 ("client\"", "client-b\""),
                 ("display-a", "display-b"),
                 ("00:01:00", "00:01:01"),
-                ("1234", "4321"),
+                ("challenge-a", "challenge-b"),
                 ("approve", "deny"),
                 ("key-a", "key-b"),
                 ("answer-v1", "enroll-v1"),
@@ -507,7 +504,14 @@ fn independent_wrong_act_and_cross_purpose() {
             .unwrap(),
     )
     .unwrap();
-    for field in ["requester", "client", "challengeId"] {
+    for field in [
+        "requester",
+        "client",
+        "challengeId",
+        "nonce",
+        "actHash",
+        "promptRef",
+    ] {
         let mut v: Value = serde_json::from_str(ANSWER).unwrap();
         v[1][field] = json!("someone-else");
         assert!(vk.verify(&serde_json::to_vec(&v).unwrap(), &sig).is_err());
@@ -516,18 +520,18 @@ fn independent_wrong_act_and_cross_purpose() {
     for (a, b) in [
         ("target-a", "target-b"),
         ("grant-a", "grant-b"),
-        ("first\",\"second", "second\",\"first"),
+        ("Stop its requests", "Keep its requests"),
         (":\"installation\"", ":\"second-installation\""),
-        ("root", "guest"),
-        ("limited", "full"),
+        ("interface-0001", "guest"),
+        ("g1", "g2"),
     ] {
         let hash_b = format!("{:x}", Sha256::digest(bytes(&ACT.replace(a, b))));
         let wrong = ANSWER.replace(&hash_a, &hash_b);
         assert!(vk.verify(bytes(&wrong), &sig).is_err());
     }
     let reordered = ACT.replace(
-        r#""id":"change","revision":2"#,
-        r#""revision":2,"id":"change""#,
+        r#""id":"grant-a","revision":"g1""#,
+        r#""revision":"g1","id":"grant-a""#,
     );
     assert!(reordered != ACT);
     let canonical = challenge::canonical(&("act-v1", payload(&reordered))).unwrap();
@@ -643,9 +647,11 @@ fn invalid_input_never_prompts() {
     p.resolved = Some(&wrong);
     check(&p, &raw);
     p.resolved = Some(&act);
-    p.effects = &["different effect"];
+    let mut wrong = act.clone();
+    wrong["effects"] = json!(["different effect"]);
+    p.resolved = Some(&wrong);
     check(&p, &raw);
-    p.effects = &["remove client"];
+    p.resolved = Some(&act);
     fake.clock.set(1_893_456_060_000);
     check(&p, &raw);
     assert_eq!(fake.calls.get(), 1);
@@ -943,11 +949,62 @@ fn failed_metadata_write_removes_its_unpublished_file() {
     let s = client(&tmp);
     let store = s.store().unwrap();
     let before = fs::read_dir(&s.root).unwrap().count();
-    let result = store.write_exclusive("test", |mut file| {
+    let result = Store::write_exclusive(&store.root, &s.root, "test", |mut file| {
         file.write_all(b"partial").unwrap();
         Err(Error::Uncertain)
     });
     assert_eq!(result, Err(Error::Uncertain));
     assert_eq!(fs::read_dir(&s.root).unwrap().count(), before);
     assert!(!s.root.join("test").exists());
+}
+
+#[test]
+fn both_resolved_terms_are_mandatory_and_displayed() {
+    let mut v = payload(ANSWER);
+    for f in ["decision", "keyId", "client"] {
+        v.as_object_mut().unwrap().remove(f);
+    }
+    v["prompt"] = json!("Review the entire change");
+    v["destroysData"] = json!(true);
+    v["requiredKeyClass"] = json!("hardware");
+    let c: Challenge = serde_json::from_value(v.clone()).unwrap();
+    let who = identity();
+    let mut p = pending(&who, &c, "", &Value::Null);
+    p.resolved = None;
+    p.check(&serde_json::to_vec(&v).unwrap(), &who).unwrap();
+    let shown = p.display();
+    assert!(shown.destroys_data && shown.required_key_class == RequiredKeyClass::Hardware);
+    for (field, other) in [
+        ("requiredKeyClass", json!("any")),
+        ("destroysData", json!(false)),
+        ("promptRef", json!("other")),
+    ] {
+        let mut different = v.clone();
+        different[field] = other;
+        assert!(
+            p.check(&serde_json::to_vec(&different).unwrap(), &who)
+                .is_err()
+        );
+    }
+    for field in ["destroysData", "requiredKeyClass"] {
+        let mut missing = v.clone();
+        missing.as_object_mut().unwrap().remove(field);
+        assert!(serde_json::from_value::<Challenge>(missing).is_err());
+    }
+}
+
+pub(crate) fn test_signer(
+    client_id: &str,
+    interface: &str,
+    enrolled: bool,
+) -> (tempfile::TempDir, Client) {
+    let dir = scratch();
+    let mut signer = client(&dir);
+    signer.identity.client = client_id.into();
+    signer.identity.interface = interface.into();
+    let candidate = signer.create("pending", &|| true).unwrap();
+    if enrolled {
+        signer.bind(receipt(&signer.identity, &candidate)).unwrap();
+    }
+    (dir, signer)
 }

@@ -12,4 +12,3 @@ dependsOn:
 - promises
 - core-package
 - cases
-- example.org/conduit/signer-mac

@@ -210,7 +210,7 @@ pub(super) fn run(
     frame: &[u8],
     guard: &Guard<'_>,
     image: Image<'_>,
-) -> Result<Vec<u8>> {
+) -> Result<Zeroizing<Vec<u8>>> {
     let mut binary = Vec::new();
     let (path, file) = store.executable()?;
     file.take(16 * 1024 * 1024 + 1)
@@ -257,11 +257,11 @@ pub(super) fn run(
     }
     guard.check()?;
     drop(writer);
-    let mut bytes = Vec::new();
-    let mut buf = [0; 4096];
+    let mut bytes = Zeroizing::new(Vec::with_capacity(signer::LIMIT));
+    let mut buf = Zeroizing::new([0; 4096]);
     loop {
         guard.check()?;
-        match reader.read(&mut buf) {
+        match reader.read(&mut *buf) {
             Ok(0) => break,
             Ok(n) if bytes.len() + n <= signer::LIMIT => bytes.extend_from_slice(&buf[..n]),
             Ok(_) => return Err(Error::Reply),

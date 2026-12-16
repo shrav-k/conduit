@@ -1,0 +1,11 @@
+name: conduit-client
+kind: crate
+owner: core
+status: partial
+provides:
+- conduit-client
+dependsOn:
+- conduit-loader
+- promises
+- core-package
+- example.org/conduit/signer-mac

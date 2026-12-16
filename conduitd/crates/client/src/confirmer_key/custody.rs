@@ -214,9 +214,9 @@ fn checked_file(file: File, path: &Path, private: bool) -> Result<File> {
     Err(unsafe_file(path, reason))
 }
 
-pub(super) struct Store {
+pub(crate) struct Store {
     path: PathBuf,
-    root: File,
+    pub(super) root: File,
     #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
     pub slots: File,
 }
@@ -254,7 +254,17 @@ fn sync(file: &File) -> Result<()> {
 }
 
 impl Store {
-    fn private_directory(base: &Path, path: &Path) -> Result<File> {
+    pub(crate) fn private_directory(path: &Path) -> Result<File> {
+        Self::private_directory_from(Path::new("/"), path)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn fixture_directory(base: &Path, path: &Path) -> Result<File> {
+        Self::private_directory_from(base, base)?;
+        Self::private_directory_from(base, path)
+    }
+
+    fn private_directory_from(base: &Path, path: &Path) -> Result<File> {
         let relative = path
             .strip_prefix(base)
             .map_err(|_| unsafe_directory(path, "Use an absolute installation path."))?;
@@ -286,12 +296,12 @@ impl Store {
         Ok(root)
     }
 
-    pub fn open(path: &Path) -> Result<Self> {
+    pub(super) fn open(path: &Path) -> Result<Self> {
         Self::open_from(Path::new("/"), path)
     }
 
     pub(super) fn open_from(base: &Path, path: &Path) -> Result<Self> {
-        let root = Self::private_directory(base, path)?;
+        let root = Self::private_directory_from(base, path)?;
         // A fresh open description per call, held through signature verification.
         fs2::FileExt::try_lock_exclusive(&root).map_err(|_| Error::Busy)?;
         let slots_path = path.join("slots");
@@ -308,7 +318,7 @@ impl Store {
     }
 
     #[cfg(any(test, all(target_os = "macos", target_arch = "aarch64")))]
-    pub fn executable(&self) -> Result<(PathBuf, File)> {
+    pub(super) fn executable(&self) -> Result<(PathBuf, File)> {
         let path = self.path.join("bin");
         let bin = fs::openat(&self.root, "bin", ANCESTOR, Mode::empty()).map_err(|e| {
             if e == Errno::NOENT {
@@ -332,48 +342,64 @@ impl Store {
     }
 
     fn write(&self, name: &str, value: &impl Serialize) -> Result<()> {
+        Self::publish_metadata(&self.root, &self.path, name, value)
+    }
+
+    pub(crate) fn publish_metadata(
+        root: &File,
+        directory: &Path,
+        name: &str,
+        value: &impl Serialize,
+    ) -> Result<()> {
         let data = challenge::canonical(value)?;
-        self.write_exclusive(name, |mut file| {
+        Self::write_exclusive(root, directory, name, |mut file| {
             file.write_all(&data).map_err(|_| Error::Uncertain)?;
             sync(&file)
         })
     }
 
     pub(super) fn write_exclusive(
-        &self,
+        root: &File,
+        directory: &Path,
         name: &str,
         write: impl FnOnce(File) -> Result<()>,
     ) -> Result<()> {
         let temp = format!(".pending-{}", signer::random()?);
         let fd = fs::openat(
-            &self.root,
+            root,
             &temp,
             OFlags::WRONLY | OFlags::CREATE | OFlags::EXCL | OFlags::NOFOLLOW | OFlags::CLOEXEC,
             Mode::RUSR | Mode::WUSR,
         )
         .map_err(|_| Error::Uncertain)?;
         let publish = || {
-            write(checked_file(fd.into(), &self.path.join(&temp), true)?)?;
-            fs::renameat_with(&self.root, &temp, &self.root, name, RenameFlags::NOREPLACE).map_err(
-                |e| {
-                    if e == Errno::EXIST {
-                        Error::Exists
-                    } else {
-                        Error::Uncertain
-                    }
-                },
-            )
+            write(checked_file(fd.into(), &directory.join(&temp), true)?)?;
+            fs::renameat_with(root, &temp, root, name, RenameFlags::NOREPLACE).map_err(|e| {
+                if e == Errno::EXIST {
+                    Error::Exists
+                } else {
+                    Error::Uncertain
+                }
+            })
         };
         if let Err(e) = publish() {
-            fs::unlinkat(&self.root, &temp, fs::AtFlags::empty()).map_err(|_| Error::Uncertain)?;
+            fs::unlinkat(root, &temp, fs::AtFlags::empty()).map_err(|_| Error::Uncertain)?;
             return Err(e);
         }
-        sync(&self.root)
+        sync(root)
     }
 
     fn load<T: serde::de::DeserializeOwned>(&self, name: &str) -> Result<T> {
-        let path = self.path.join(name);
-        let fd = fs::openat(&self.root, name, READ, Mode::empty()).map_err(|e| {
+        Self::read_metadata(&self.root, &self.path, name)
+    }
+
+    pub(crate) fn read_metadata<T: serde::de::DeserializeOwned>(
+        root: &File,
+        directory: &Path,
+        name: &str,
+    ) -> Result<T> {
+        let path = directory.join(name);
+        let fd = fs::openat(root, name, READ, Mode::empty()).map_err(|e| {
             if e == Errno::NOENT {
                 Error::Missing
             } else {
@@ -400,7 +426,7 @@ impl Store {
         })
     }
 
-    pub fn prepare(who: &Identity, pending: &str) -> Result<Stored> {
+    pub(super) fn prepare(who: &Identity, pending: &str) -> Result<Stored> {
         if !id(pending) {
             return Err(Error::Binding);
         }
@@ -408,15 +434,15 @@ impl Store {
             identity: who.clone(),
             pending: pending.into(),
             slot: signer::random()?,
-            kind: "device-key".into(),
+            kind: "device-p256".into(),
             public_key: String::new(),
         })
     }
     #[cfg(any(test, all(target_os = "macos", target_arch = "aarch64")))]
-    pub fn reserve(&self, c: &Stored) -> Result<()> {
+    pub(super) fn reserve(&self, c: &Stored) -> Result<()> {
         self.write(&name("reserved", &c.pending)?, c)
     }
-    pub fn publish(&self, c: &Stored) -> Result<()> {
+    pub(super) fn publish(&self, c: &Stored) -> Result<()> {
         self.write(&name("candidate", &c.pending)?, c)
     }
     fn candidate(&self, who: &Identity, pending: &str) -> Result<Stored> {
@@ -439,7 +465,7 @@ impl Store {
         if c != r
             || c.pending != pending
             || &c.identity != who
-            || c.kind != "device-key"
+            || c.kind != "device-p256"
             || c.slot.len() != 32
             || !c
                 .slot
@@ -452,7 +478,7 @@ impl Store {
         Ok(c)
     }
 
-    pub fn pending(&self, who: &Identity, pending: &str) -> Result<Stored> {
+    pub(super) fn pending(&self, who: &Identity, pending: &str) -> Result<Stored> {
         let c = self.candidate(who, pending)?;
         match self.load::<Binding>(&name("bound", pending)?) {
             Err(Error::Missing) => Ok(c),
@@ -461,7 +487,7 @@ impl Store {
         }
     }
 
-    pub fn bind(&self, r: Receipt<'_>) -> Result<()> {
+    pub(super) fn bind(&self, r: Receipt<'_>) -> Result<()> {
         let c = self.candidate(r.identity, r.pending)?;
         if c.public_key != r.public_key || c.kind != r.kind || r.class != "hardware-claimed" {
             return Err(Error::Binding);
@@ -488,7 +514,7 @@ impl Store {
         }
         self.write(&target, &binding)
     }
-    pub fn active(&self, who: &Identity, key_id: &str) -> Result<Stored> {
+    pub(super) fn active(&self, who: &Identity, key_id: &str) -> Result<Stored> {
         let binding: Binding = self.load(&name("active", key_id)?)?;
         let c = &binding.candidate;
         let intent: Binding = self.load(&name("bound", &c.pending)?)?;

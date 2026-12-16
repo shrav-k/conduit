@@ -26,7 +26,7 @@ enum Fault {
 }
 
 #[derive(Default)]
-struct Fake {
+pub(super) struct Fake {
     tag: Cell<Option<[u8; 32]>>,
     created: Cell<u32>,
     opened: Cell<u32>,
@@ -36,12 +36,10 @@ struct Fake {
 }
 impl Fake {
     fn key(&self) -> SigningKey {
-        let scalar = if matches!(self.fault.get(), Fault::Substituted) {
-            8
-        } else {
-            9
-        };
-        SigningKey::from_slice(&[scalar; 32]).unwrap()
+        if matches!(self.fault.get(), Fault::Substituted) {
+            return SigningKey::from_slice(&[8; 32]).unwrap();
+        }
+        SigningKey::from_slice(&Sha256::digest(b"conduit/client/test/request")).unwrap()
     }
     fn material(&self) -> Material {
         let program = if matches!(self.fault.get(), Fault::OtherProgram) {
@@ -118,14 +116,17 @@ fn selection() -> Selection {
     Selection {
         controller: "installation".into(),
         client: "client".into(),
-        interface: "root".into(),
+        interface: "interface-0001".into(),
         reference: "test-client".into(),
     }
 }
 fn headers() -> BTreeMap<String, String> {
     BTreeMap::from([
         ("conduit-client".into(), B64.encode(br#""client""#)),
-        ("conduit-interface".into(), B64.encode(br#""root""#)),
+        (
+            "conduit-interface".into(),
+            B64.encode(br#""interface-0001""#),
+        ),
         ("conduit-route".into(), B64.encode(br#""management""#)),
     ])
 }
@@ -133,13 +134,13 @@ fn request(headers: &BTreeMap<String, String>) -> Request<'_> {
     Request {
         controller: "installation",
         client: "client",
-        interface: "root",
+        interface: "interface-0001",
         expires: "2030-01-01T00:01:00Z",
         nonce: "12345678901234567890123456789012",
         method: "POST",
-        path: "/operations/remove-client.v1",
+        path: "/operations/list-clients.v1",
         headers,
-        body: b"{}",
+        body: br#"{"interface":"root"}"#,
     }
 }
 
@@ -184,11 +185,11 @@ fn request_proof_is_exact_and_separate() {
     let sig =
         Signature::from_der(&B64.decode(proof["signature"].as_str().unwrap()).unwrap()).unwrap();
     let v = VerifyingKey::from_sec1_bytes(&B64.decode(credential.public_key()).unwrap()).unwrap();
-    let exact = include_str!("../../tests/fixtures/confirmer/request.json").trim_end();
+    let exact = include_str!("../../../../../conduitd/vectors/client/request.json").trim_end();
     assert!(v.verify(exact.as_bytes(), &sig).is_ok());
     for (from, to) in [
-        ("44136fa3", "54136fa3"),
-        ("remove-client", "admit-client"),
+        ("e8257b5e", "54136fa3"),
+        ("list-clients", "admit-client"),
         ("Im1hbmFnZW1lbnQi", "InJvdXRlIg"),
         ("request-v1", "answer-v1"),
         ("request-v1", "enroll-v1"),
@@ -430,4 +431,199 @@ fn interaction_unavailable_is_distinct_from_denied() {
     assert_eq!(signing_failure(-128), Unavailable::Denied);
     assert_eq!(signing_failure(-25293), Unavailable::Denied);
     assert_eq!(signing_failure(-1), Unavailable::Protection);
+}
+
+#[test]
+fn correlation_is_part_of_the_signed_request() {
+    let fake = Fake::default();
+    let credential = selection().provision(&fake).unwrap();
+    let mut h = headers();
+    h.insert("conduit-correlation".into(), B64.encode(br#""saved""#));
+    let proof = Local::new(&credential, &|| true)
+        .prove(request(&h), &fake, || NOW)
+        .unwrap();
+    let envelope: Value = serde_json::from_slice(&B64.decode(&proof.value[8..]).unwrap()).unwrap();
+    let signature =
+        Signature::from_der(&B64.decode(envelope["signature"].as_str().unwrap()).unwrap()).unwrap();
+    let mut signed: Value = serde_json::from_str(include_str!(
+        "../../../../../conduitd/vectors/client/request.json"
+    ))
+    .unwrap();
+    let verify = |v: &Value| {
+        fake.key()
+            .verifying_key()
+            .verify(&canonical(v).unwrap(), &signature)
+    };
+    assert!(verify(&signed).is_err());
+    signed[1]["headers"] = json!(h);
+    assert!(verify(&signed).is_ok());
+}
+
+pub(crate) fn synthetic() -> Credential {
+    synthetic_for("client", "root")
+}
+pub(crate) fn synthetic_for(client: &str, interface: &str) -> Credential {
+    Selection {
+        client: client.into(),
+        interface: interface.into(),
+        ..selection()
+    }
+    .provision(&Fake::default())
+    .unwrap()
+}
+pub(crate) fn authenticate(
+    credential: &Credential,
+    current: &dyn Fn() -> bool,
+    r: Request<'_>,
+) -> Result<Authorization> {
+    let store = Fake::default();
+    store.tag.set(Some(credential.selection().tag()?));
+    Local::new(credential, current).prove(r, &store, || Utc::now().timestamp_millis())
+}
+
+#[test]
+fn url_capability_accepts_only_the_ifc_049_object() {
+    let mut h = headers();
+    let binding = selection();
+    let key = "conduit-client-capabilities";
+    h.insert(key.into(), capabilities());
+    assert!(request(&h).validate(&binding).is_ok());
+    for bytes in [
+        br#""url""#.as_slice(),
+        br#"{"elicitation":{"url":true}}"#,
+        br#"{"elicitation":{"url":{}},"extra":{}}"#,
+        br#"{"elicitation": {"url":{}}}"#,
+    ] {
+        h.insert(key.into(), B64.encode(bytes));
+        assert!(matches!(
+            request(&h).validate(&binding),
+            Err(Unavailable::Binding)
+        ));
+    }
+}
+
+#[test]
+fn shared_requests_include_login_and_capability() {
+    let vectors: Value = serde_json::from_str(include_str!(
+        "../../../../../conduitd/vectors/client/requests.json"
+    ))
+    .unwrap();
+    let fake = Fake::default();
+    let credential = selection().provision(&fake).unwrap();
+    for (row, signed) in vectors.as_array().unwrap().iter().zip([
+        include_str!("../../../../../conduitd/vectors/client/request.json"),
+        include_str!("../../../../../conduitd/vectors/client/request-correlation.json"),
+        include_str!("../../../../../conduitd/vectors/client/request-challenge.json"),
+        include_str!("../../../../../conduitd/vectors/client/request-final.json"),
+        include_str!("../../../../../conduitd/vectors/client/request-capabilities.json"),
+    ]) {
+        let req = &row["request"];
+        let fields: Value = serde_json::from_str(signed).unwrap();
+        let payload = &fields[1];
+        let headers = serde_json::from_value(req["headers"].clone()).unwrap();
+        let r = Request {
+            body: req["body"].as_str().unwrap().as_bytes(),
+            path: req["path"].as_str().unwrap(),
+            nonce: payload["nonce"].as_str().unwrap(),
+            expires: payload["expires"].as_str().unwrap(),
+            ..request(&headers)
+        };
+        let (header, _) = Local::new(&credential, &|| true)
+            .prove(r, &fake, || NOW)
+            .unwrap()
+            .into_header();
+        assert!(req["authorization"] == header.as_str());
+        assert!(format!("{:x}", Sha256::digest(signed.trim_end().as_bytes())) == row["sha256"]);
+    }
+}
+
+#[test]
+fn reserved_possession_is_not_an_http_signature() {
+    let joins: Value = serde_json::from_str(include_str!(
+        "../../../../../conduitd/vectors/client/joins.json"
+    ))
+    .unwrap();
+    let mut reserved: crate::join::ReservationFields =
+        serde_json::from_value(joins[0]["redeem"]["result"].clone()).unwrap();
+    let store = Fake::default();
+    let credential = selection().provision(&store).unwrap();
+    let request = credential.possession(&reserved, &store, &|| true).unwrap();
+    let proof: Value = serde_json::from_slice(&request).unwrap();
+    let signature = Signature::from_der(
+        &B64.decode(proof["proof"]["signature"].as_str().unwrap())
+            .unwrap(),
+    )
+    .unwrap();
+    let signed =
+        include_str!("../../../../../conduitd/vectors/client/enroll-client.json").trim_end();
+    let key = store.key();
+    assert!(
+        key.verifying_key()
+            .verify(signed.as_bytes(), &signature)
+            .is_ok()
+    );
+    for purpose in ["answer-v1", "console-v1", "request-v1"] {
+        assert!(
+            key.verifying_key()
+                .verify(signed.replace("enroll-v1", purpose).as_bytes(), &signature)
+                .is_err()
+        );
+    }
+    assert!(
+        key.verifying_key()
+            .verify(
+                include_str!("../../../../../conduitd/vectors/client/request.json")
+                    .trim_end()
+                    .as_bytes(),
+                &signature
+            )
+            .is_err()
+    );
+    reserved.client_id = Some("other".into());
+    assert!(matches!(
+        credential.possession(&reserved, &store, &|| true),
+        Err(Unavailable::Binding)
+    ));
+    reserved.client_id = Some("client".into());
+    reserved.purpose = "enroll-confirmer".into();
+    assert!(matches!(
+        credential.possession(&reserved, &store, &|| true),
+        Err(Unavailable::Binding)
+    ));
+    assert_eq!(store.signed.get(), 1);
+}
+
+#[test]
+fn malformed_metadata_or_inputs_never_reach_the_provider() {
+    let cases: Value = serde_json::from_str(include_str!(
+        "../../../../../conduitd/vectors/client/request-negative.json"
+    ))
+    .unwrap();
+    let mut covered = 0;
+    for row in cases.as_array().unwrap() {
+        let r = &row["request"];
+        match row["name"].as_str().unwrap() {
+            "unknown-header" => {
+                let h = serde_json::from_value(r["headers"].clone()).unwrap();
+                assert!(request(&h).validate(&selection()).is_err());
+            }
+            "duplicate-member" | "lossy-number" => {
+                assert!(crate::operation::strict(r["body"].as_str().unwrap().as_bytes()).is_none())
+            }
+            // Replay and the connection nonce are controller checks.
+            _ => continue,
+        }
+        covered += 1;
+    }
+    assert_eq!(covered, 3);
+    let mut h = headers();
+    for text in [
+        r#""device""#,
+        r#"{"name":"bad!"}"#,
+        r#"{"name":"a","name":"b"}"#,
+        r#"{"name":"a","machine":{}}"#,
+    ] {
+        h.insert("conduit-sign-in-login".into(), B64.encode(text));
+        assert!(request(&h).validate(&selection()).is_err());
+    }
 }

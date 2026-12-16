@@ -1,8 +1,8 @@
-# The workspace's crates: the loader, the controller, the conformance runner, the conduitd crate
-# and the SQLite store.
+# The workspace's crates: the loader, the controller, the conformance runner, the conduitd crate,
+# the SQLite store and the shared client.
 # The conduitd crate provides the conduit client and the conduitd controller program.
 [workspace]
-members = ["crates/loader", "crates/controller", "crates/conformance", "crates/conduitd", "crates/store-sqlite"]
+members = ["crates/loader", "crates/controller", "crates/conformance", "crates/conduitd", "crates/store-sqlite", "crates/client"]
 resolver = "3"
 
 [workspace.package]

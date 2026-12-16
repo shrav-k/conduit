@@ -8,14 +8,16 @@ mod signer;
 #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
 pub use macos::ARCHIVE as SIGNER_ARCHIVE_SHA256;
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 
-pub use challenge::{Challenge, Decision, Display, Enrollment, Pending};
+pub(crate) use challenge::Pending;
+pub use challenge::{Challenge, Decision, Display, Enrollment, RequiredKeyClass};
 use challenge::{Message, id};
-use custody::Store;
+pub(crate) use custody::Store;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
+use zeroize::{Zeroize, Zeroizing};
 
 pub type Result<T> = std::result::Result<T, Error>;
 
@@ -122,7 +124,7 @@ impl std::fmt::Display for Error {
                 "Device protection unavailable. Check the local authentication settings."
             }
             Console => {
-                "CNF-002/CNF-008 transaction encoding unavailable. Complete controller integration before console signing."
+                "CNF-002/CNF-008 console signing unavailable. Use a signer with console support."
             }
         };
         write!(
@@ -177,8 +179,24 @@ pub struct Proof {
     canonical: Vec<u8>,
 }
 impl Proof {
-    pub fn into_evidence(self) -> (serde_json::Value, String, Vec<u8>) {
-        (self.fields, self.public_key, self.canonical)
+    /// Borrow for the current exchange. Dropping the proof clears the signature and message.
+    pub fn evidence(&self) -> (&serde_json::Value, &str, &[u8]) {
+        (&self.fields, &self.public_key, &self.canonical)
+    }
+
+    /// Transfer custody. The recipient must clear both the fields and the canonical bytes.
+    pub fn into_evidence(mut self) -> (serde_json::Value, String, Vec<u8>) {
+        (
+            self.fields.take(),
+            std::mem::take(&mut self.public_key),
+            std::mem::take(&mut self.canonical),
+        )
+    }
+}
+impl Drop for Proof {
+    fn drop(&mut self) {
+        crate::exchange::wipe(&mut self.fields);
+        self.canonical.zeroize();
     }
 }
 
@@ -358,7 +376,7 @@ impl Client {
 
     /// Revalidate cancellation, handoff, freeze and key status through the
     /// trusted adapter's live predicate before sending and before release.
-    pub fn possess(
+    pub(crate) fn possess(
         &self,
         pending: &str,
         raw: &[u8],
@@ -369,17 +387,17 @@ impl Client {
         let c = store.pending(&self.identity, pending)?;
         let msg = Message::enrollment(raw, expected, &self.identity, &c.public_key)?;
         let guard = self.guard(msg.expires, current);
-        let sig = self.exchange(&store, &c, Some(&msg), &guard)?;
+        let mut sig = Zeroizing::new(self.exchange(&store, &c, Some(&msg), &guard)?);
         if store.pending(&self.identity, pending)? != c {
             return Err(Error::Binding);
         }
         guard.check()?;
-        Ok(msg.proof(sig, c.public_key))
+        Ok(msg.proof(std::mem::take(&mut sig), c.public_key))
     }
 
     /// Display the protected terms and keep them visible through the OS prompt.
     /// A local cancellation produces no signed denial.
-    pub fn confirm(
+    pub(crate) fn confirm(
         &self,
         pending: &Pending<'_>,
         raw: &[u8],
@@ -401,16 +419,15 @@ impl Client {
         if store.active(&self.identity, pending.key_id)? != c {
             return Err(Error::Binding);
         }
-        let sig = self.exchange(&store, &c, Some(&msg), &guard)?;
+        let mut sig = Zeroizing::new(self.exchange(&store, &c, Some(&msg), &guard)?);
         if store.active(&self.identity, pending.key_id)? != c {
             return Err(Error::Binding);
         }
         guard.check()?;
-        Ok(msg.proof(sig, c.public_key))
+        Ok(msg.proof(std::mem::take(&mut sig), c.public_key))
     }
 
-    /// No console encoding has been agreed with the controller. Never mint a
-    /// provisional client, key ID or new purpose to fit an ordinary answer.
+    /// The pinned signer does not support console transactions. Never substitute an ordinary answer.
     pub fn console(&self, _transaction: ConsoleTransaction) -> Result<Proof> {
         Err(Error::Console)
     }

@@ -117,7 +117,7 @@ impl Driver {
         frame: &[u8],
         g: &Guard<'_>,
         mode: &str,
-    ) -> Result<Vec<u8>> {
+    ) -> Result<Zeroizing<Vec<u8>>> {
         let mut image = self.image();
         let vectors = s.root.join("vectors.json");
         let trace = s.root.join("trace");
@@ -302,7 +302,12 @@ fn verified_swift_driver_and_swapped_image() {
     assert!((3..1024).contains(&inherited.as_raw_fd()));
     assert!(rustix::io::fcntl_getfd(&inherited).unwrap().is_empty());
     assert!(std::env::vars_os().next().is_some());
-    assert_eq!(macos::run(&store, b"test", &guard, image()).unwrap(), b"ok");
+    assert_eq!(
+        macos::run(&store, b"test", &guard, image())
+            .unwrap()
+            .as_slice(),
+        b"ok"
+    );
     drop(inherited);
     fs::set_permissions(root.join("bin"), fs::Permissions::from_mode(0o777)).unwrap();
     assert_directory_refusal(

@@ -12,9 +12,9 @@ pub fn random() -> Result<String> {
     getrandom::fill(&mut bytes).map_err(|_| Error::Unavailable)?;
     Ok(format!("{:032x}", u128::from_be_bytes(bytes)))
 }
-fn decode(text: &str) -> Result<Vec<u8>> {
-    let data = B64.decode(text).map_err(|_| Error::Reply)?;
-    if B64.encode(&data) != text {
+fn decode(text: &str) -> Result<Zeroizing<Vec<u8>>> {
+    let data = Zeroizing::new(B64.decode(text).map_err(|_| Error::Reply)?);
+    if Zeroizing::new(B64.encode(&data)).as_str() != text {
         return Err(Error::Reply);
     }
     Ok(data)
@@ -44,8 +44,9 @@ fn refusal(s: &str) -> Error {
     }
 }
 
-pub(super) fn line(value: &Value) -> Result<Vec<u8>> {
-    let mut bytes = challenge::canonical(value)?;
+pub(super) fn line(value: &Value) -> Result<Zeroizing<Vec<u8>>> {
+    let mut bytes = Zeroizing::new(Vec::with_capacity(LIMIT));
+    serde_json_canonicalizer::to_writer(value, &mut *bytes).map_err(|_| Error::Reply)?;
     bytes.push(b'\n');
     if bytes.len() > LIMIT || !bytes.is_ascii() || bytes.contains(&b'\\') {
         return Err(Error::Reply);
@@ -57,12 +58,14 @@ pub(super) fn reply(bytes: &[u8], request: &Value, message: Option<&[u8]>) -> Re
     if bytes.len() > LIMIT || bytes.last() != Some(&b'\n') {
         return Err(Error::Reply);
     }
-    let v: Value = serde_json::from_slice(bytes).map_err(|_| Error::Reply)?;
+    let parsed =
+        crate::exchange::Protected(serde_json::from_slice(bytes).map_err(|_| Error::Reply)?);
+    let v = &parsed.0;
     // Byte equality rejects duplicate names, alternate escapes, whitespace and trailing frames.
     if !v
         .as_object()
         .is_some_and(|o| o.len() == 4 && o.values().all(Value::is_string))
-        || line(&v)? != bytes
+        || line(v)?.as_slice() != bytes
         || v["op"] != request["op"]
         || v["id"] != request["id"]
     {
@@ -78,7 +81,7 @@ pub(super) fn reply(bytes: &[u8], request: &Value, message: Option<&[u8]>) -> Re
         let text = v["signature"].as_str().ok_or(Error::Reply)?;
         let der = decode(text)?;
         let signature = Signature::from_der(&der).map_err(|_| Error::Reply)?;
-        if signature.to_der().as_bytes() != der {
+        if signature.to_der().as_bytes() != der.as_slice() {
             return Err(Error::Reply);
         }
         point(request["publicKey"].as_str().ok_or(Error::Reply)?)?
@@ -101,7 +104,10 @@ impl Client {
         guard: &Guard<'_>,
     ) -> Result<String> {
         guard.check()?;
-        let mut request = json!({"contract":CONTRACT,"op":"create","slot":c.slot,"id":random()?});
+        let mut fields = crate::exchange::Protected(
+            json!({"contract":CONTRACT,"op":"create","slot":c.slot,"id":random()?}),
+        );
+        let request = &mut fields.0;
         let message = msg.map(|m| m.bytes.as_slice());
         if let Some(bytes) = message {
             if !(1..=32768).contains(&bytes.len())
@@ -112,10 +118,10 @@ impl Client {
                 return Err(Error::Challenge);
             }
             request["op"] = json!("sign");
-            request["message"] = json!(B64.encode(bytes));
+            request["message"] = Value::String(B64.encode(bytes));
             request["publicKey"] = json!(c.public_key);
         }
-        let frame = line(&request)?;
+        let frame = line(request)?;
         #[cfg(test)]
         let response = if let Some(fake) = &self.fake {
             fake.exchange(self, store, &frame, guard)?
@@ -125,15 +131,20 @@ impl Client {
         #[cfg(not(test))]
         let response = self.launch(store, &frame, guard)?;
         guard.check()?;
-        reply(&response, &request, message)
+        reply(&response, request, message)
     }
 
     #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
-    pub(super) fn launch(&self, store: &Store, frame: &[u8], guard: &Guard<'_>) -> Result<Vec<u8>> {
+    pub(super) fn launch(
+        &self,
+        store: &Store,
+        frame: &[u8],
+        guard: &Guard<'_>,
+    ) -> Result<Zeroizing<Vec<u8>>> {
         macos::run(store, frame, guard, macos::Image::release())
     }
     #[cfg(all(not(test), not(all(target_os = "macos", target_arch = "aarch64"))))]
-    fn launch(&self, _: &Store, _: &[u8], _: &Guard<'_>) -> Result<Vec<u8>> {
+    fn launch(&self, _: &Store, _: &[u8], _: &Guard<'_>) -> Result<Zeroizing<Vec<u8>>> {
         Err(Error::Platform)
     }
 }

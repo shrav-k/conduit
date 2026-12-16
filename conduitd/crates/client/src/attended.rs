@@ -1,11 +1,12 @@
 //! Owner-only disposable ceremony with test keys. No live controller or admission.
 //! The working directory is the fixed disposable installation (see procedure).
+use crate::confirmer_key::{
+    Challenge, Client, Decision, Enrollment, Error, Identity, Pending, Proof, Receipt,
+    RequiredKeyClass,
+};
+use crate::request_key::{Credential, Local, Request, RequestKey, Selection, Unavailable};
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD as B64};
 use chrono::{SecondsFormat, TimeDelta, Utc};
-use conduitd::confirmer_key::{
-    Challenge, Client, Decision, Enrollment, Error, Identity, Pending, Proof, Receipt,
-};
-use conduitd::request_key::{Credential, Local, Request, RequestKey, Selection, Unavailable};
 use p256::ecdsa::{Signature, VerifyingKey, signature::Verifier};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -33,12 +34,12 @@ fn encode(value: Value) -> Vec<u8> {
     serde_json::to_vec(&value).expect("fixed synthetic JSON")
 }
 fn verify(proof: Proof, expected: &str, message: &[u8], wrong: Option<&[u8]>) -> Result<()> {
-    let (fields, key, original) = proof.into_evidence();
+    let (fields, key, original) = proof.evidence();
     if key != expected || original != message {
         return Err(Error::Binding);
     }
     let decode = |s: &str| B64.decode(s).map_err(|_| Error::Reply);
-    let vk = VerifyingKey::from_sec1_bytes(&decode(&key)?).map_err(|_| Error::Reply)?;
+    let vk = VerifyingKey::from_sec1_bytes(&decode(key)?).map_err(|_| Error::Reply)?;
     let sig = Signature::from_der(&decode(fields["signature"].as_str().ok_or(Error::Reply)?)?)
         .map_err(|_| Error::Reply)?;
     vk.verify(message, &sig).map_err(|_| Error::Reply)?;
@@ -84,9 +85,9 @@ fn enroll(client: &Client, who: &Identity) -> Result<()> {
 
 fn act(id: &str) -> Value {
     let mut a: Value =
-        serde_json::from_str(include_str!("../tests/fixtures/confirmer/act.json")).unwrap();
-    a[1]["targets"][0]["id"] = json!(id);
-    a[1]["inputs"]["target"] = json!(id);
+        serde_json::from_str(include_str!("../../../../conduitd/vectors/client/act.json")).unwrap();
+    a[1]["inputs"]["clientId"] = json!(id);
+    a[1]["effects"][0] = json!(format!("End admission for sample ({id}) on root"));
     a
 }
 fn digest(a: &Value) -> String {
@@ -115,6 +116,8 @@ fn review(client: &Client, who: &Identity) -> Result<()> {
             expires: expiry(),
             nonce: fresh()?,
             prompt_ref: fresh()?,
+            destroys_data: false,
+            required_key_class: RequiredKeyClass::Any,
             prompt: format!("Disposable act to remove sample ({target})."),
         };
         let p = Pending {
@@ -122,7 +125,6 @@ fn review(client: &Client, who: &Identity) -> Result<()> {
             challenge: &c,
             key_id: KEY,
             public_key: enrolled.public_key(),
-            effects: &["remove client"],
             resolved: Some(&terms[1]),
         };
         let result = client.confirm(
@@ -130,8 +132,8 @@ fn review(client: &Client, who: &Identity) -> Result<()> {
             &encode(json!(c)),
             |d| {
                 println!(
-                    "Interface {}. {} Effect is {}. No live effect. Expires {}. In the next dialog use {method}.",
-                    d.interface, d.prompt, d.effects.join(", "), d.expires
+                    "Interface {}. {} Destroys data {}. Required key class {}. No live effect. Expires {}. In the next dialog use {method}.",
+                    d.interface, d.prompt, d.destroys_data, match d.required_key_class { RequiredKeyClass::Any => "any", RequiredKeyClass::Hardware => "hardware" }, d.expires
                 );
                 Some(Decision::Approve)
             },
@@ -277,7 +279,7 @@ fn request_check(root: &Path, other: bool) -> std::result::Result<(), Unavailabl
     Ok(())
 }
 
-fn main() -> std::process::ExitCode {
+pub fn run() -> std::process::ExitCode {
     let args: Vec<_> = std::env::args_os().skip(1).collect();
     let path = std::env::current_dir().ok();
     let Some(root) = path.filter(|p| {
@@ -294,7 +296,7 @@ fn main() -> std::process::ExitCode {
     };
     let who = Identity {
         controller: "installation".into(),
-        interface: "root".into(),
+        interface: "interface-0001".into(),
         client: "client".into(),
     };
     let step = args[0].to_str();

@@ -78,9 +78,5 @@ reads = [
     "spec/", "conformance/", "conduitd/examples/",
     "packages/agent/", "packages/agent-claude-code/", "packages/agent-codex/",
     "packages/docker/", "packages/github/", "packages/linear/", "packages/secrets-file/",
-    # The fake driver builds directly with swiftc. It never builds the Rust packer.
-    "packages/signer-mac/Sources/SignerCore/", "packages/signer-mac/Tests/Pipe.swift",
-    "packages/signer-mac/Tests/Fixtures/frames.json",
-    "packages/signer-mac/conduit.yaml", "packages/signer-mac/contracts.yaml",
     "packages/tracker/",
 ]

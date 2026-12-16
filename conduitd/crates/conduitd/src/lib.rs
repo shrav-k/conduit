@@ -3,7 +3,6 @@ pub mod author;
 pub mod boundary;
 #[cfg(test)]
 mod client_tests;
-pub mod confirmer_key;
 pub mod daemon;
 mod daemon_config;
 pub mod diagnostics;
@@ -12,7 +11,6 @@ mod https;
 mod identity;
 mod install;
 mod machine;
-pub mod request_key;
 pub mod runner;
 pub mod server;
 pub mod sign_in;

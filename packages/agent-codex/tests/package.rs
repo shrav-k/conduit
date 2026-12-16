@@ -7,7 +7,7 @@ fn deterministic_host_archive_metadata_and_digest() {
             continue;
         }
         assert!(document.contains(
-            "  machine: {kinds: [computer], platforms: [darwin/arm64, linux/amd64, linux/arm64]}\n"
+            "  machine: {kinds: [computer, container-host], platforms: [darwin/arm64, linux/amd64, linux/arm64]}\n"
         ));
         if document.contains("  family: Resource\n") && document.contains("  offers:") {
             if document.contains("core#secret.v1") {

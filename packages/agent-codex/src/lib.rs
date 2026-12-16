@@ -1113,6 +1113,7 @@ pub fn arguments(c: &Config, thread: Option<&str>) -> Vec<String> {
     }
     for setting in [
         "approval_policy=\"never\"".into(),
+        "analytics.enabled=false".into(),
         if c.directory.is_some() && c.account_services {
             "web_search=\"live\""
         } else {

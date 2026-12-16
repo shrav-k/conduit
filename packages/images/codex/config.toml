@@ -1,0 +1,3 @@
+# The system default for worker analytics (D-51).
+[analytics]
+enabled = false

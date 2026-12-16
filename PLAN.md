@@ -333,7 +333,7 @@ work per builder and the serial dependencies.
   order's pull request and checked at the reads. A real behavior difference, scope outside the
   order, or direction still stops the builder ("Builders fix mechanical gaps", owner, 2026-12-13).
 
-**State (12-15, through #719).** V-01 merged (#670, `a6bd8f79`); V-28 merged (#672,
+**State (12-15, through #720).** V-01 merged (#670, `a6bd8f79`); V-28 merged (#672,
 `76de9ef7`); V-02 merged (#673, `1de6b9ba`); V-11s-a merged (#671, `42f4c371`); V-11 merged
 (#676, `fdfa9bb4`); V-03a merged (#677, `844714f7`); V-04 merged (#675, `ec4ce76f`);
 V-03t merged (#678, `26ac7344`); V-05 merged (#679, `4a18131c`); V-12 merged (#680, `1696f1b6`);
@@ -354,7 +354,7 @@ V-18s merged (#708).
 V-13s merged (#709).
 V-18k merged (#710). The owner's attended Mac check is still pending.
 It holds V-18b B1 and switch readiness. Item 333 permits this merge before the check.
-V-14 cut A merged (#711). V-26 cut K and V-21 are in progress.
+V-14 cut A merged (#711). V-26 cut K is in progress.
 V-08c merged (#712).
 V-08r merged (#713).
 V-18a Part 1 merged (#714). V-18a remains in progress.
@@ -363,7 +363,7 @@ V-08n merged (#716).
 V-36x merged (#717).
 V-08f (V-08b cut D) merged (#718).
 V-14m merged (#719).
-V-21 passed S7 in Docker window 5 and is landing.
+V-21 merged (#720) after S7 passed in Docker window 7.
 
 ### Before the switch
 
@@ -460,7 +460,7 @@ inspection per restriction. Only the remaining multi-sender proof goes on to V-1
 | V-20a | `agent` and `agent-codex` reset: accepts Codex clients in the tested stable 0.177.x range; its own sandbox off only inside a container; the shared wrapper crate is V-20c's. Ranked first | Codex | L (2.0) | V-04, V-07, V-02 | merged (#691) |
 | V-20b | Codex device login inside a container into the model account's login volume. Verify the executable and image digest. Return the code privately to V-17d for display by V-18b-b, never to an Agent. Prove the flow on scratch. V-29 is the first real managed sign-in (items 101, 193, 203, 231 and 265). Ranked first | Codex; its Docker-window run by a Claude subagent | L to XL (2 to 2.5, allow 2.25) [estimate] | V-20a. Docker proof on V-21's image after its S7 window | not started |
 | V-20c | The shared wrapper crate in `packages/agent`, as a library [default]. **Beside**; before V-34a | Codex | M | V-20a | not started |
-| V-21 | Images. Worker with plugins and telemetry off [default], Envoy by digest and a base image with a supervisor. Ranked first. S7 passed in Docker window 5 ahead of V-20b's test (items 203, 205 and 238) | Codex | L (1.5) [estimate] | V-20a | in progress, landing |
+| V-21 | Images. Worker with plugins and telemetry off [default], Envoy by digest and a base image with a supervisor. Ranked first. S7 passed in Docker window 5 ahead of V-20b's test (items 203, 205 and 238) | Codex | L (1.5) [estimate] | V-20a | merged (#720) |
 | V-21b | Pack the Codex worker and login archive for Mac and Linux on Arm only. Build `linux/arm64` in the pinned Rust image. Run it and `darwin/arm64` on their platforms and match both Types' `platforms` to that proof. Drop Linux x86-64 until proved (item 263, owner, 2026-12-14). Give V-20b priority | Codex [default] | S (0.5) [estimate] | V-12, V-21 | not started |
 | V-22a | The walking skeleton: one container through the runner, the `docker` package and the server gate | Claude | L (1.5) | V-02 | merged (#701) |
 | V-22 | Docker provider. Own volumes, internal networks and worker and proxy containers without bind mounts. Read runtime identity, check the image digest at each start and report neighbors and socket holders. Set a default lifetime. Record `expired`, `exited` with `exitCode` and `signal`, and `out-of-memory`. Remove anonymous volumes on stop and restrict writes and executables in the identity folder. Correct the startup wording, staging refusal reasons, exit line's stop claim and test response (items 193, 263 and 271) | Codex [default] | XL (2.5) [estimate] | V-16b, V-21, V-21b, V-16g, V-26, V-22a (items 203 and 252) | not started |

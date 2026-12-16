@@ -1,0 +1,11 @@
+# Subscription login only (D-42).
+allowed_login_methods = ["chatgpt"]
+
+[features]
+plugins = false
+
+[feedback]
+enabled = false
+
+[otel]
+metrics_exporter = "none"

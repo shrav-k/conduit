@@ -1,0 +1,2 @@
+- Changed: managed Codex turns disable analytics, including on resume (D-51).
+- Changed: both Codex Types list container hosts. Running there also requires the Linux wrapper and provider (PKG-033, MAN-013).

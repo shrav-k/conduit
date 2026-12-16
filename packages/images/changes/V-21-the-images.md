@@ -1,0 +1,1 @@
+- Added: Linux build targets for a base with tini as init and a Codex 0.177.3 worker, plus an exact digest for the published Envoy proxy (D-51, D-54). Worker settings disable plugins, feedback and metrics export, default analytics off and restrict login to ChatGPT (D-21, D-42, D-51).

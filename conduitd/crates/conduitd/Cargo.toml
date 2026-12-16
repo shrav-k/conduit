@@ -77,6 +77,6 @@ store-checks = []
 reads = [
     "spec/", "conformance/", "conduitd/examples/",
     "packages/agent/", "packages/agent-claude-code/", "packages/agent-codex/",
-    "packages/docker/", "packages/github/", "packages/linear/", "packages/secrets-file/",
+    "packages/docker/", "packages/egress/", "packages/github/", "packages/linear/", "packages/secrets-file/",
     "packages/tracker/",
 ]

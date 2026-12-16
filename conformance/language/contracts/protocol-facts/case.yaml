@@ -7,10 +7,11 @@
   "promises": [
     "PROTO-003",
     "PROTO-002",
+    "CON-017",
     "MCH-010",
     "ACC-028"
   ],
-  "title": "Only a folder on the exact Machine reaches a consumer",
+  "title": "A folder needs the exact Machine and a registered git Conduit grants nothing",
   "profile": "first-build",
   "initial": {
     "recipe": "empty"
@@ -31,6 +32,9 @@
     "http.json": "http.json",
     "http-documents.json": "http-documents.json",
     "http-manifest.json": "http-manifest.json",
+    "source.json": "source.json",
+    "source-manifest.json": "source-manifest.json",
+    "source-documents.json": "source-documents.json",
     "same.json": "same.json",
     "same-documents.json": "same-documents.json",
     "same-manifest.json": "same-manifest.json",
@@ -1991,6 +1995,73 @@
         "record_facts": [],
         "required_promises": [],
         "stateUnchanged": true
+      }
+    },
+    {
+      "input": {
+        "kind": "register-project",
+        "file": "source.json",
+        "evidence": {
+          "time": "2026-11-21T12:01:00Z",
+          "ids": [
+            "00000000-0000-4000-ab00-000000000001",
+            "00000000-0000-4000-ab00-000000000002",
+            "00000000-0000-4000-ab00-000000000003",
+            "00000000-0000-4000-ab00-000000000004",
+            "00000000-0000-4000-ab00-000000000005",
+            "00000000-0000-4000-ab00-000000000006",
+            "00000000-0000-4000-ab00-000000000007",
+            "00000000-0000-4000-ab00-000000000008",
+            "00000000-0000-4000-ab00-000000000009",
+            "00000000-0000-4000-ab00-000000000010",
+            "00000000-0000-4000-ab00-000000000011",
+            "00000000-0000-4000-ab00-000000000012",
+            "00000000-0000-4000-ab00-000000000013",
+            "00000000-0000-4000-ab00-000000000014",
+            "00000000-0000-4000-ab00-000000000015",
+            "00000000-0000-4000-ab00-000000000016",
+            "00000000-0000-4000-ab00-000000000017",
+            "00000000-0000-4000-ab00-000000000018"
+          ],
+          "revisions": ["rs1", "rs2", "rs3", "rs4", "rs5", "rs6"]
+        },
+        "request": {
+          "sender": "00000000-0000-4000-8000-000000000005",
+          "caller": "00000000-0000-4000-8000-000000000005",
+          "conduit": "00000000-0000-4000-8000-000000000006",
+          "target": "00000000-0000-4000-8000-000000000003",
+          "operation": "@core#register.v1"
+        }
+      },
+      "expect": {
+        "reply": {"accepted": true}, "external_intents": [], "record_facts": [],
+        "required_promises": [], "state": {"started": true}
+      }
+    },
+    {
+      "input": {
+        "kind": "invoke",
+        "evidence": {
+          "time": "2026-11-21T12:01:00Z",
+          "ids": [
+            "00000000-0000-4000-ab01-000000000001",
+            "00000000-0000-4000-ab01-000000000002",
+            "00000000-0000-4000-ab01-000000000003",
+            "00000000-0000-4000-ab01-000000000004",
+            "00000000-0000-4000-ab01-000000000005"
+          ]
+        },
+        "request": {
+          "identity": {"kind": "object", "id": "00000000-0000-4000-8000-000000000005"},
+          "tool": "core.inspect.v1",
+          "arguments": {"object": {"kind": "Resource", "name": "source"}}
+        }
+      },
+      "expect": {
+        "reply": {"isError": false, "structuredContent": {"inventory": {"targetOf": [
+          {"localName": "checkout", "protocol": "git", "operations": ["fetch"], "state": "registered"}
+        ]}}},
+        "external_intents": []
       }
     }
   ]

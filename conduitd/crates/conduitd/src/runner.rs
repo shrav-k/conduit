@@ -1,6 +1,6 @@
 //! Controller-owned processes and MCP sessions. Only completions reenter the durable shell.
 use crate::machine::lease::{Check, Lease, Role};
-use crate::machine::{Instance, Instances, ProviderRun, Start};
+use crate::machine::{Instance, Instances, ProviderRun, Start, egress};
 use crate::{Execution, Executor, Result, RunIdentity, Shell, store::private_directory};
 use conduit_controller::{
     ProviderEndCause, ProviderRunEnd,
@@ -396,13 +396,15 @@ impl Run {
         })
     }
 }
-struct Inner {
+pub(crate) struct Inner {
     owner: Weak<Inner>,
     role: Mutex<Role>,
     uncertain: Mutex<BTreeMap<String, (Instance, Arc<ProcessGroup>)>>,
     fence: Mutex<crate::machine::Fence>,
     stopping: AtomicBool,
-    shell: Weak<Shell>,
+    pub(crate) shell: Weak<Shell>,
+    #[cfg(test)]
+    pub(crate) controlled: Mutex<Option<Instance>>,
     guard: PathBuf,
     #[cfg(test)]
     interrupt_private_transfer: AtomicBool,
@@ -424,7 +426,8 @@ struct Inner {
 /// Own this alongside the shell. Dropping either owner ends every run; reopening starts
 /// with an empty run table. Workers retain only a Weak<Shell> while waiting on I/O.
 pub struct Runner {
-    inner: Arc<Inner>,
+    pub(crate) inner: Arc<Inner>,
+    pub(crate) git: Mutex<Option<tokio::sync::mpsc::Sender<egress::Delivery>>>,
     shutdown_diagnostics: Mutex<Vec<String>>,
     _runtime: Runtime,
 }
@@ -489,6 +492,8 @@ impl Runner {
             fence: Mutex::new(fence),
             stopping: AtomicBool::new(false),
             shell: Arc::downgrade(shell),
+            #[cfg(test)]
+            controlled: Mutex::default(),
             guard: guard_program,
             #[cfg(test)]
             interrupt_private_transfer: AtomicBool::new(false),
@@ -517,8 +522,11 @@ impl Runner {
                 inner.check(true);
             }
         });
+        let (git, deliveries) = tokio::sync::mpsc::channel(16);
+        runtime.spawn(egress::serve(Arc::downgrade(&inner), deliveries));
         Ok(Self {
             inner,
+            git: Mutex::new(Some(git)),
             shutdown_diagnostics: Mutex::new(Vec::new()),
             _runtime: runtime,
         })
@@ -610,6 +618,10 @@ impl Runner {
             let _spawns = self.inner.cancelled_setups.lock().unwrap();
             if self.inner.stopping.swap(true, Ordering::SeqCst) {
                 return;
+            }
+            self.git.lock().unwrap().take();
+            if let Some(shell) = self.inner.shell.upgrade() {
+                shell.git.withdraw_all(false);
             }
             let runs = self.inner.runs.lock().unwrap().drain();
             let pending = std::mem::take(&mut *self.inner.pending_groups.lock().unwrap());
@@ -924,7 +936,75 @@ impl Inner {
     // The only timer and admission path. Never wait for process termination
     // here: the executor can be called on the runtime that must reap it.
     fn check(&self, timer: bool) -> Option<u64> {
-        let mut role = self.role.lock().unwrap();
+        self.check_role(&mut self.role.lock().unwrap(), timer)
+    }
+
+    // Acquire the live view and renew before the writer. Never hold the writer
+    // while waiting for a lease issuer. Keep the role fenced through first use.
+    pub(crate) fn git_use<T>(
+        &self,
+        instance: &Instance,
+        generation: u64,
+        epoch: u64,
+        use_route: impl FnOnce(
+            &conduit_controller::State,
+            &Role,
+        ) -> std::result::Result<T, egress::Error>,
+    ) -> std::result::Result<T, egress::Error> {
+        use egress::Error;
+        let runs = self.runs.lock().map_err(|_| Error::Unknown)?;
+        let mut role = self.role.lock().map_err(|_| Error::Unknown)?;
+        let shell = self.shell.upgrade().ok_or(Error::Unknown)?;
+        let writer = loop {
+            let current = self.check_role(&mut role, false).ok_or(Error::Expired)?;
+            if current != generation || role.current().epoch != epoch {
+                return Err(Error::Stale);
+            }
+            match shell.writer.try_lock() {
+                Ok(w) => break w,
+                Err(std::sync::TryLockError::Poisoned(_)) => return Err(Error::Unknown),
+                // Contention can cross either lease deadline. Wait without
+                // owning the writer, then renew before rechecking the grant.
+                Err(std::sync::TryLockError::WouldBlock) => {
+                    drop(shell.writer.lock().map_err(|_| Error::Unknown)?)
+                }
+            }
+        };
+        if shell.outcome_unknown.is_cancelled() {
+            return Err(Error::Unknown);
+        }
+        let state = shell.committed_state(&writer).map_err(|_| Error::Unknown)?;
+        if state.stop.is_some() {
+            return Err(Error::Stopping);
+        }
+        if self.stopping.load(Ordering::SeqCst) {
+            return Err(Error::Stopping);
+        }
+        let live = runs
+            .get(&instance.object)
+            .is_some_and(|r| r.instance.same_start(instance) && r.live());
+        #[cfg(test)]
+        let live = live
+            || self
+                .controlled
+                .lock()
+                .unwrap()
+                .as_ref()
+                .is_some_and(|r| r.same_start(instance));
+        if !live {
+            return Err(Error::Stale);
+        }
+        let result = use_route(&state, &role);
+        drop(writer);
+        if matches!(result, Err(Error::Expired)) {
+            // The prepared request has been discarded and the receiver unlocked.
+            // A successful renewal can serve only a subsequent request.
+            self.check_role(&mut role, false);
+        }
+        result
+    }
+
+    fn check_role(&self, role: &mut Role, timer: bool) -> Option<u64> {
         let epoch = role.current().epoch;
         // An epoch refusal ends this generation under the same lock. During
         // cleanup and on later ticks keep fencing, without another record.
@@ -933,6 +1013,9 @@ impl Inner {
             Check::Live(generation) => Some(generation),
             Check::Blocked => None,
             Check::Lapse(lease, bound) => {
+                if let Some(shell) = self.shell.upgrade() {
+                    shell.git.withdraw_all(true);
+                }
                 if let Err(reason) = current {
                     self.errors.lock().unwrap().push(reason);
                 }

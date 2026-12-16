@@ -333,7 +333,7 @@ work per builder and the serial dependencies.
   order's pull request and checked at the reads. A real behavior difference, scope outside the
   order, or direction still stops the builder ("Builders fix mechanical gaps", owner, 2026-12-13).
 
-**State (12-15, through #721).** V-01 merged (#670, `a6bd8f79`); V-28 merged (#672,
+**State (12-16, through #722).** V-01 merged (#670, `a6bd8f79`); V-28 merged (#672,
 `76de9ef7`); V-02 merged (#673, `1de6b9ba`); V-11s-a merged (#671, `42f4c371`); V-11 merged
 (#676, `fdfa9bb4`); V-03a merged (#677, `844714f7`); V-04 merged (#675, `ec4ce76f`);
 V-03t merged (#678, `26ac7344`); V-05 merged (#679, `4a18131c`); V-12 merged (#680, `1696f1b6`);
@@ -365,6 +365,7 @@ V-08f (V-08b cut D) merged (#718).
 V-14m merged (#719).
 V-21 merged (#720) after S7 passed in Docker window 7.
 V-18e merged (#721).
+V-23g merged (#722).
 
 ### Before the switch
 
@@ -465,7 +466,7 @@ inspection per restriction. Only the remaining multi-sender proof goes on to V-1
 | V-21b | Pack the Codex worker and login archive for Mac and Linux on Arm only. Build `linux/arm64` in the pinned Rust image. Run it and `darwin/arm64` on their platforms and match both Types' `platforms` to that proof. Drop Linux x86-64 until proved (item 263, owner, 2026-12-14). Give V-20b priority | Codex [default] | S (0.5) [estimate] | V-12, V-21 | not started |
 | V-22a | The walking skeleton: one container through the runner, the `docker` package and the server gate | Claude | L (1.5) | V-02 | merged (#701) |
 | V-22 | Docker provider. Own volumes, internal networks and worker and proxy containers without bind mounts. Read runtime identity, check the image digest at each start and report neighbors and socket holders. Set a default lifetime. Record `expired`, `exited` with `exitCode` and `signal`, and `out-of-memory`. Remove anonymous volumes on stop and restrict writes and executables in the identity folder. Correct the startup wording, staging refusal reasons, exit line's stop claim and test response (items 193, 263 and 271) | Codex [default] | XL (2.5) [estimate] | V-16b, V-21, V-21b, V-16g, V-26, V-22a (items 203 and 252) | not started |
-| V-23g | Egress, cut G. The git gateway checks repository and operation on every request and gives V-17e the credential handoff at send. Permit fetch only and refuse pushes until V-23b (items 164, 264 and 267) | Codex [default] | L (about 1.5) [estimate] | V-14 cut A, V-06. Section 1's repository checkpoint before merge | not started |
+| V-23g | Egress, cut G. The git gateway checks repository and operation on every request and gives V-17e the credential handoff at send. Permit fetch only and refuse pushes until V-23b (items 164, 264 and 267) | Codex [default] | L (about 1.5) [estimate] | V-14 cut A, V-06. Section 1's repository checkpoint before merge | merged (#722) |
 | V-23 | Egress, cut P. One Envoy per Instance, whole-host TLS passthrough and the machine role's check at use. End the Instance as `proxy-exited` when the proxy dies. Prove both routes in a Docker window (items 164, 264 and 267) | Claude | XL (about 2) [estimate] | V-23g, V-22, V-16a cut A, V-14, V-06. Section 1's repository checkpoint before merge | not started |
 | V-24 | Controller Docker integration. Rehearse section 1's trial on scratch with test keys, including signed admission of `mac-docker`, delegated creation, a shared device-code login and fetch-only access. Prove the disk floor, image and certificate pins at every start, folder mounts at next start and unmounts (items 164, 203 and 216). Test the trial's spending holds. Close one live grant on receipt while another works, then prove expiry under lost delivery. Leave real admission and sign-in to V-29 (items 263 to 265, owner, 2026-12-14) | Codex [default] | XL (2.5) [estimate] | V-14l, V-16a, V-16v, V-17a, V-17e, V-17b, V-17d, V-13b, V-13d, V-18p, V-22, V-23. Require V-16t if it changes these paths. Merge after V-20b and section 1's repository checkpoint | not started |
 | V-25 | `github` reset; the name of its read front [default, set at the order] | Codex | S | V-06, V-12 | merged (#693) |

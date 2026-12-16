@@ -21,7 +21,7 @@ Statuses are `built` (in use), `partial` (in use with a named piece still to bui
 | [repository](../AGENTS.md) | `.` | group | coordinator | built |  |  |
 | [conduitd-workspace](../conduitd/AGENTS.md) | `conduitd` | group | core | partial |  |  |
 | [conduit-client](../conduitd/crates/client/AGENTS.md) | `conduitd/crates/client` | crate | core | partial | `conduit-client` | `conduit-loader`, `promises`, `core-package`, `example.org/conduit/signer-mac` |
-| [conduitd](../conduitd/crates/conduitd/AGENTS.md) | `conduitd/crates/conduitd` | crate | core | partial | `conduitd`, `conduit` | `conduit-controller`, `conduit-loader`, `conduit-store-sqlite`, `promises`, `core-package`, `cases` |
+| [conduitd](../conduitd/crates/conduitd/AGENTS.md) | `conduitd/crates/conduitd` | crate | core | partial | `conduitd`, `conduit` | `conduit-controller`, `conduit-loader`, `conduit-store-sqlite`, `promises`, `core-package`, `cases`, `example.org/conduit/egress` |
 | [conduit-conformance](../conduitd/crates/conformance/AGENTS.md) | `conduitd/crates/conformance` | crate | core | built | `conduit-conformance` | `conduit-controller`, `conduit-loader`, `promises`, `core-package`, `cases` |
 | [conduit-controller](../conduitd/crates/controller/AGENTS.md) | `conduitd/crates/controller` | crate | core | built | `conduit-controller` | `conduit-loader`, `promises`, `core-package` |
 | [conduit-loader](../conduitd/crates/loader/AGENTS.md) | `conduitd/crates/loader` | crate | core | built | `conduit-loader` | `promises`, `core-package` |
@@ -33,6 +33,7 @@ Statuses are `built` (in use), `partial` (in use with a named piece still to bui
 | [agent-claude-code](../packages/agent-claude-code/AGENTS.md) | `packages/agent-claude-code` | package | packages | built | `example.org/conduit/agent-claude-code` | `core-package` |
 | [agent-codex](../packages/agent-codex/AGENTS.md) | `packages/agent-codex` | package | packages | built | `example.org/conduit/agent-codex` | `core-package`, `example.org/conduit/agent` |
 | [docker](../packages/docker/AGENTS.md) | `packages/docker` | package | packages | partial | `example.org/conduit/docker` | `core-package`, `runtime-provider-kit` |
+| [egress](../packages/egress/AGENTS.md) | `packages/egress` | package | packages | partial | `example.org/conduit/egress` | `core-package` |
 | [github](../packages/github/AGENTS.md) | `packages/github` | package | packages | built | `example.org/conduit/github` | `core-package` |
 | [images](../packages/images/AGENTS.md) | `packages/images` | crate | packages | built | `conduit-images` |  |
 | [linear](../packages/linear/AGENTS.md) | `packages/linear` | package | packages | built | `example.org/conduit/linear`, `linear-stand-in` | `core-package`, `example.org/conduit/tracker` |

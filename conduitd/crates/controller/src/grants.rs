@@ -250,6 +250,58 @@ pub fn includes(path: &Value, op: &str) -> bool {
     mcp_operations(path).is_ok_and(|mut names| names.any(|name| name == op))
 }
 
+/// Internal workspace adapter. Check the held repository Type before accepting a non-null reference.
+#[doc(hidden)]
+pub fn git_slot(target: &Value, context: &crate::Context) -> Result<bool> {
+    let view = crate::registration::publication_object(target, context)?;
+    let (env, scope, ty) = crate::schemas::operation(
+        &view,
+        target["type"]
+            .as_str()
+            .ok_or("Missing repository Type (SEC-001).")?,
+        &context.core_package,
+    )?;
+    let schema = &ty["spec"]["schema"];
+    Ok(env
+        .secret_paths(
+            &scope,
+            schema,
+            schema,
+            &target["config"],
+            &context.core_package,
+        )
+        .contains("/credential"))
+}
+
+/// Internal machine-role adapter. Never search other paths for a less restricted grant.
+#[doc(hidden)]
+pub fn git_operation(
+    path: &Value,
+    op: &str,
+) -> std::result::Result<(), crate::requests::git::Failure> {
+    use crate::requests::git::{Failure, Restriction};
+    if !access::open(path) || path["protocol"] != "git" {
+        return Err(Failure::Denied);
+    }
+    listed(path).map_err(|_| Failure::Unknown)?;
+    let mut names = match restriction(path, op) {
+        Some((_, "ACC-001")) => return Err(Failure::Denied),
+        Some((_, "ACC-014")) => operation_restrictions(path, op),
+        Some(_) => return Err(Failure::Unknown),
+        None => vec![],
+    };
+    if path["requirements"]
+        .as_object()
+        .is_some_and(|m| !m.is_empty())
+    {
+        names.push(Restriction::Requirements);
+    }
+    if !names.is_empty() {
+        return Err(Failure::Restricted(names));
+    }
+    Ok(())
+}
+
 pub(crate) fn describe(path: &Value, output: &mut Value) {
     if let Some(protocol) = path.get("protocol") {
         output["protocol"] = protocol.clone()
@@ -336,15 +388,18 @@ pub(crate) fn blocked<'a>(
 
 /// Record the names only. A CEL expression and rate policy stay on the grant.
 pub(crate) fn restriction_names(path: &Value, operation: &str) -> Value {
+    json!(operation_restrictions(path, operation))
+}
+
+fn operation_restrictions(path: &Value, operation: &str) -> Vec<crate::requests::git::Restriction> {
+    use crate::requests::git::Restriction;
     let limits = path["operationLimits"]
         .get(operation)
         .or_else(|| path["operations"].get(operation));
-    json!(
-        ["when", "rate"]
-            .into_iter()
-            .filter(|key| limits.is_some_and(|m| m.get(key).is_some()))
-            .collect::<Vec<_>>()
-    )
+    [("when", Restriction::When), ("rate", Restriction::Rate)]
+        .into_iter()
+        .filter_map(|(key, name)| limits?.get(key).map(|_| name))
+        .collect()
 }
 
 pub(crate) fn unavailable(path: &Value, op: &str) -> String {

@@ -149,6 +149,14 @@ impl Role {
         self.lease
     }
 
+    // The role stays locked while a prepared request reaches its first write.
+    // Sample both clocks there without consulting the issuer under the writer.
+    pub(crate) fn validity(&self) -> impl Fn() -> bool + use<> {
+        let lease = self.current();
+        let clock = self.clock.clone();
+        move || clock().is_some_and(|now| lease.valid(now))
+    }
+
     pub fn is_live(&self) -> bool {
         self.phase == Phase::Live
     }

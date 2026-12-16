@@ -1,0 +1,1 @@
+- Added: The machine role checks each git fetch against its repository, Conduit and lease, forwards gzip upload requests, streams the reply and records the result even on withdrawal (D-25, D-27).

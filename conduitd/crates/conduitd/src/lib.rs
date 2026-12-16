@@ -294,6 +294,7 @@ impl From<PersistenceError> for String {
 }
 
 pub struct Shell {
+    git: machine::egress::Registry,
     directory: std::path::PathBuf,
     pub(crate) run_groups: Mutex<Vec<Arc<runner::ProcessGroup>>>,
     writer: Mutex<Writer>,
@@ -394,6 +395,7 @@ impl Shell {
         }
         let shell = Self {
             directory: store.directory.clone(),
+            git: Default::default(),
             run_groups: Mutex::new(Vec::new()),
             writer: Mutex::new(Writer {
                 store,
@@ -484,6 +486,9 @@ impl Shell {
     /// Inputs here are trusted embedding values, never raw consumer wire messages.
     /// Supplied evidence is replaced with shell evidence.
     pub fn begin(&self, input: Value, executor: &dyn Executor) -> Result<Ticket> {
+        if input["kind"] == "role-git" {
+            return Err("Only the serving machine role may record a git request (REC-002).".into());
+        }
         let committed = self.commit_input(input, true)?;
         self.drive_committed(
             committed.intents,
@@ -715,6 +720,7 @@ impl Shell {
                 | "restart-resource"
                 | "role-refused-epoch"
                 | "role-provider-stop"
+                | "role-git"
                 | "builtin-run-stopped"
                 | "builtin-secret-provider-exited"
                 | "access"
@@ -751,6 +757,17 @@ impl Shell {
                 if kind == "invoke" {
                     input["evidence"]["stateBytes"] = json!(state_bytes);
                 }
+            }
+            if kind == "role-git" {
+                let t = conduit_controller::requests::git_record(
+                    state.take().unwrap(),
+                    &serde_json::from_value(input["evidence"].clone())
+                        .map_err(|e| e.to_string())?,
+                    &self.context,
+                    serde_json::from_value(input["event"].clone()).map_err(|e| e.to_string())?,
+                    serde_json::from_value(input["data"].clone()).map_err(|e| e.to_string())?,
+                )?;
+                return Ok((t, input));
             }
             let parsed: Input = serde_json::from_value(input.clone())
                 .map_err(|e| format!("embedding input: {e}"))?;
@@ -857,6 +874,7 @@ impl Shell {
                     PersistenceError::Write(error)
                 }
             })?;
+        self.git.committed(&transition.state);
         Ok((written, started.elapsed()))
     }
 
@@ -997,7 +1015,8 @@ impl Shell {
                     && v["attempt"] == input["attempt"]
                     && (v["discovery"] == "pending" || v["secret_read"]["phase"] == "discover")
             });
-        let covered = (fail_closed || discovery) && RecordFault::covers(&kind);
+        let covered =
+            (fail_closed || discovery) && (kind == "role-git" || RecordFault::covers(&kind));
         // IFC-038: notices read objects only. The State is copied only for a held reader.
         let before = State {
             objects: stored.state.objects.clone(),
@@ -1130,9 +1149,16 @@ impl Shell {
         };
         let mut kept_fault = false;
         if let Some(renamed) = failed {
-            let input =
-                serde_json::from_value(input).map_err(|e| format!("embedding input: {e}"))?;
-            let fault = RecordFault::from_trial(input, &t, renamed)?;
+            let fault = if kind == "role-git" {
+                RecordFault::git(
+                    serde_json::from_value(input["evidence"].clone()).map_err(|e| e.to_string())?,
+                    &t,
+                )?
+            } else {
+                let input =
+                    serde_json::from_value(input).map_err(|e| format!("embedding input: {e}"))?;
+                RecordFault::from_trial(input, &t, renamed)?
+            };
             drop(t);
             stored = writer.store.take()?;
             let state = self.replay_held(

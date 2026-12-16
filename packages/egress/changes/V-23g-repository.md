@@ -1,0 +1,1 @@
+- Added: The repository Resource declares one HTTPS destination and an optional secret reference. The guide describes the gateway's fetch limits (D-25, D-54).

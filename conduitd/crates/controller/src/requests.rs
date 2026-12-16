@@ -651,6 +651,255 @@ fn referenced_objects(
     Ok(walk.referenced)
 }
 
+/// Internal to the unpublished controller and machine-role workspace.
+/// No embedding input or wire operation accepts these events.
+#[doc(hidden)]
+pub mod git {
+    use serde::{Deserialize, Serialize};
+
+    #[derive(Serialize, Deserialize)]
+    #[serde(rename_all = "camelCase", deny_unknown_fields)]
+    pub struct Facts {
+        pub invocation: String,
+        pub git_operation: Operation,
+        pub consumer: String,
+        pub conduit: String,
+        pub local_name: String,
+        pub instance: String,
+        pub machine: String,
+        pub epoch: u64,
+        pub generation: u64,
+        pub grant_revision: String,
+        pub target: String,
+        pub target_revision: String,
+    }
+
+    #[derive(Serialize, Deserialize)]
+    #[serde(rename_all = "lowercase")]
+    pub enum Operation {
+        Fetch,
+        Push,
+        Unknown,
+    }
+
+    #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+    #[serde(rename_all = "lowercase")]
+    pub enum Restriction {
+        When,
+        Rate,
+        Requirements,
+    }
+
+    #[derive(Serialize, Deserialize)]
+    pub enum Event {
+        Decision(Option<Failure>),
+        Dispatch,
+        End {
+            failure: Option<Failure>,
+            sent: bool,
+        },
+    }
+
+    #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+    pub enum Failure {
+        Expired,
+        Apply,
+        Transport,
+        Reply,
+        Unreadable,
+        Unknown,
+        Denied,
+        Push,
+        Invalid,
+        Encoding,
+        AmbiguousPath,
+        Restricted(Vec<Restriction>),
+        Missing,
+        Stale,
+        Stopping,
+        Record,
+    }
+
+    impl Failure {
+        pub fn diagnostic(&self) -> (&'static str, &'static str, &'static str) {
+            match self {
+                Self::Expired => (
+                    "refused",
+                    "ACC-001",
+                    "The machine role's lease expired, which ended this Instance's git route (MCH-033). Start the Instance again.",
+                ),
+                Self::Apply => (
+                    "unavailable",
+                    "SEC-010",
+                    "The git credential enforcer could not authorize this request.",
+                ),
+                Self::Transport => (
+                    "unavailable",
+                    "PROTO-002",
+                    "The git gateway could not complete the verified HTTPS exchange.",
+                ),
+                Self::Reply => (
+                    "failed",
+                    "PROTO-002",
+                    "The repository did not return the required smart HTTP response.",
+                ),
+                Self::Unreadable => (
+                    "invalid",
+                    "OPS-023",
+                    "The git request target is unreadable or ambiguous.",
+                ),
+                Self::Unknown => (
+                    "unavailable",
+                    "ACC-037",
+                    "Current access could not be established.",
+                ),
+                Self::Stopping => ("unavailable", "OPS-037", "The controller is stopping."),
+                Self::Record => (
+                    "unavailable",
+                    "REC-007",
+                    "The git request record could not be kept.",
+                ),
+                Self::Denied => (
+                    "refused",
+                    "ACC-001",
+                    "No open Conduit lists this operation for the requested repository.",
+                ),
+                Self::Stale => (
+                    "refused",
+                    "IFC-022",
+                    "The request does not identify a live Instance.",
+                ),
+                Self::Push => (
+                    "refused",
+                    "PROTO-013",
+                    "The gateway cannot verify every ref update under refs/heads/. Push is disabled.",
+                ),
+                Self::Invalid => (
+                    "invalid",
+                    "OPS-023",
+                    "Use the smart HTTP method and media type for this request.",
+                ),
+                Self::Encoding => (
+                    "invalid",
+                    "OPS-023",
+                    "Only an upload-pack POST may use Content-Encoding, with one gzip value.",
+                ),
+                Self::AmbiguousPath => (
+                    "conflict",
+                    "PROTO-002",
+                    "This Instance already has a live git route for the repository path.",
+                ),
+                Self::Restricted(_) => (
+                    "unavailable",
+                    "ACC-014",
+                    "The enforcer cannot evaluate the git operation's restrictions.",
+                ),
+                Self::Missing => (
+                    "unavailable",
+                    "SEC-010",
+                    "The git credential enforcer has no active delivery for this Instance.",
+                ),
+            }
+        }
+    }
+}
+
+/// Internal serving-role adapter. Each transition has one durable boundary.
+#[doc(hidden)]
+pub fn git_record(
+    state: State,
+    evidence: &Evidence,
+    c: &Context,
+    event: git::Event,
+    facts: git::Facts,
+) -> Result<Transition> {
+    use git::{Event, Failure};
+    if facts.invocation.is_empty()
+        || facts.instance.is_empty()
+        || facts.conduit.is_empty()
+        || facts.consumer.is_empty()
+        || facts.target.is_empty()
+        || facts.machine.is_empty()
+        || facts.local_name.is_empty()
+        || facts.grant_revision.is_empty()
+        || facts.target_revision.is_empty()
+    {
+        return Err("Missing git request attribution (REC-002).".into());
+    }
+    // Shutdown recovery may have settled this request while the role was
+    // waiting to dispatch it or to record its own end.
+    if state.records.iter().rev().any(|r| {
+        r["type"] == "request-ended" && r["data"]["invocation"] == facts.invocation.as_str()
+    }) {
+        return Err(
+            "The git request has already ended. Nothing more is recorded or sent (REC-001).".into(),
+        );
+    }
+    let mut data = json!(facts);
+    data["caller"] = json!(facts.consumer);
+    let (kind, failure) = match event {
+        Event::Decision(failure) => {
+            data["permitted"] = json!(failure.is_none());
+            ("access-decision", failure)
+        }
+        Event::Dispatch => {
+            data["attempt"] = json!(1);
+            ("invocation-dispatched", None)
+        }
+        Event::End { failure, sent } => {
+            if sent {
+                data["outcome"] = json!(match &failure {
+                    None => "succeeded",
+                    Some(Failure::Reply) => "failed",
+                    _ => "unknown",
+                });
+            } else if failure.is_none() {
+                return Err("An unsent git request needs an end reason (REC-001).".into());
+            }
+            ("request-ended", failure)
+        }
+    };
+    if let Some(error) = failure {
+        let (reason, rule, cause) = error.diagnostic();
+        data["ruleId"] = json!(rule);
+        data["cause"] = json!(cause);
+        if data.get("outcome").is_none() {
+            data["reason"] = json!(reason);
+            if reason == "refused" {
+                data["refusalTier"] = json!(1);
+            }
+        }
+        match error {
+            Failure::Restricted(names) => data["restriction"] = json!(names),
+            Failure::Unreadable => data["unreadable"] = json!(true),
+            _ => {}
+        }
+    }
+    let mut t = Transition::empty(state);
+    let mut a = Allocation {
+        evidence,
+        cursor: 0,
+    };
+    record(&mut t, &mut a, c, kind, data)?;
+    Ok(t)
+}
+
+pub(crate) fn git_record_failed(data: &mut Value) {
+    if let Some(fields) = data.as_object_mut() {
+        fields.remove("permitted");
+        fields.remove("refusalTier");
+        fields.remove("restriction");
+    }
+    let (reason, rule, cause) = git::Failure::Record.diagnostic();
+    data["ruleId"] = json!(rule);
+    data["cause"] = json!(cause);
+    if data.get("outcome").is_some() {
+        data["outcome"] = json!("unknown");
+    } else {
+        data["reason"] = json!(reason);
+    }
+}
+
 pub(crate) fn record(
     t: &mut Transition,
     a: &mut Allocation<'_>,
@@ -3597,6 +3846,45 @@ pub(crate) fn recover(t: &mut Transition, evidence: &Evidence, c: &Context) -> R
         evidence,
         cursor: 0,
     };
+    // The serving role has no surviving transport on restart. Recover from
+    // the last durable boundary for each request without repeating a fetch.
+    let mut pending = std::collections::BTreeMap::new();
+    let mut ended = BTreeSet::new();
+    for r in &t.state.records {
+        let data = &r["data"];
+        if data.get("gitOperation").is_none() {
+            continue;
+        }
+        let Some(id) = data["invocation"].as_str() else {
+            continue;
+        };
+        match r["type"].as_str() {
+            Some("request-ended") => {
+                ended.insert(id);
+                pending.remove(id);
+            }
+            Some("invocation-dispatched" | "access-decision") if !ended.contains(id) => {
+                pending.insert(
+                    id.to_owned(),
+                    (r["type"] == "invocation-dispatched", data.clone()),
+                );
+            }
+            _ => {}
+        }
+    }
+    for (dispatched, mut data) in pending.into_values() {
+        if dispatched {
+            data["outcome"] = json!("unknown");
+            data["ruleId"] = json!("IMP-007");
+            data["cause"] =
+                json!("The controller stopped or restarted before the git reply was recorded.");
+        } else {
+            git_record_failed(&mut data);
+            data["cause"] =
+                json!("The controller stopped or restarted before the git request was sent.");
+        }
+        record(t, &mut a, c, "request-ended", data)?;
+    }
     // End every undispatched waiter before any ask it depended on.
     while let Some(i) = t
         .state

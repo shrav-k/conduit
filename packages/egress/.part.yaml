@@ -1,0 +1,8 @@
+name: egress
+kind: package
+owner: packages
+status: partial
+provides:
+- example.org/conduit/egress
+dependsOn:
+- core-package

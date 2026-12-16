@@ -11,6 +11,10 @@ pub struct RecordFault {
 }
 
 enum Action {
+    Git {
+        decision: bool,
+        data: Value,
+    },
     Reject {
         route: Value,
         boundary: Boundary,
@@ -42,6 +46,35 @@ enum Boundary {
 }
 
 impl RecordFault {
+    /// Internal workspace adapter for a single serving-role commit.
+    /// Readback in step determines what is actually missing on each replay.
+    #[doc(hidden)]
+    pub fn git(evidence: Evidence, trial: &Transition) -> Result<Self> {
+        let [entry] = trial.records.as_slice() else {
+            return Err("Expected one git record for fault recovery (REC-007).".into());
+        };
+        let data = &entry["data"];
+        if !matches!(
+            entry["type"].as_str(),
+            Some("access-decision" | "invocation-dispatched" | "request-ended")
+        ) || !matches!(
+            data["gitOperation"].as_str(),
+            Some("fetch" | "push" | "unknown")
+        ) || !data["invocation"].is_string()
+            || !data["instance"].is_string()
+            || !data["conduit"].is_string()
+        {
+            return Err("Expected a git request boundary for fault recovery (REC-007).".into());
+        }
+        Ok(Self {
+            evidence,
+            action: Action::Git {
+                decision: entry["type"] == "access-decision",
+                data: data.clone(),
+            },
+        })
+    }
+
     pub fn covers(kind: &str) -> bool {
         matches!(
             kind,
@@ -221,6 +254,30 @@ impl RecordFault {
         };
         let mut propagate_cause = false;
         match &self.action {
+            Action::Git { decision, data } => {
+                let mut decided = false;
+                for r in &t.state.records {
+                    if r["data"]["invocation"] != data["invocation"] {
+                        continue;
+                    }
+                    if r["type"] == "request-ended" {
+                        return Ok(t);
+                    }
+                    decided |= r["type"] == "access-decision";
+                }
+                let mut data = data.clone();
+                if !matches!(data["ruleId"].as_str(), Some("ACC-037" | "OPS-037"))
+                    && data["unreadable"] != true
+                {
+                    requests::git_record_failed(&mut data);
+                    if *decision && !decided {
+                        let mut late = data.clone();
+                        late["permitted"] = json!(false);
+                        requests::record(&mut t, &mut a, c, "access-decision", late)?;
+                    }
+                }
+                requests::record(&mut t, &mut a, c, "request-ended", data)?;
+            }
             Action::Reject { route, boundary } => reject(&mut t, &mut a, c, route, *boundary)?,
             Action::Preserve { reply, records } => {
                 for (kind, data) in records {

@@ -1,4 +1,5 @@
 //! Built-in computer role. The runner owns the processes and sessions.
+pub(crate) mod egress;
 mod epoch;
 pub(crate) mod lease;
 use crate::{
@@ -118,6 +119,10 @@ pub(crate) struct Instance {
 }
 
 impl Instance {
+    pub(crate) fn same_start(&self, other: &Self) -> bool {
+        self.id == other.id && self.object == other.object && self.machine == other.machine
+    }
+
     fn new(object: &str, machine: &str, isolation: &str) -> Self {
         let started = SystemTime::UNIX_EPOCH.elapsed().unwrap_or_default();
         Self {

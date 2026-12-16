@@ -103,6 +103,21 @@
       ]
     },
     {
+      "id": "contracts-provider-types",
+      "case": "language/contracts/provider-types/case.yaml",
+      "promises": [
+        "CTR-016",
+        "PRV-016"
+      ]
+    },
+    {
+      "id": "contracts-runtime-reference",
+      "case": "language/contracts/runtime-reference/case.yaml",
+      "promises": [
+        "PRV-006"
+      ]
+    },
+    {
       "id": "contracts-secret-store-control",
       "case": "language/contracts/secret-store-control/case.yaml",
       "promises": [

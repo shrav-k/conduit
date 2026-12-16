@@ -3,37 +3,32 @@ kind: Type
 metadata:
   name: docker.v1
   description: >-
-    Runs each run in one Docker container on the computer that holds Docker's socket, behind
-    the provider kit's per-run TLS gate on 127.0.0.1, which takes every request only with the
-    controller's token. Only command items run, only on that computer's hostname; no registry
-    types, package transports or packaged programs. Secrets and package arguments are refused.
-    Each container comes from the image that `image` pins by digest, which must already be on
-    the Docker host (nothing is pulled), runs as user 10001 with a read-only root, a 16 MiB
-    /tmp, no capabilities, no new privileges, network none, 64 processes, 256 MiB and one CPU,
-    no restart and no log, and mounts one volume of its own and nothing else: no host path and
-    no socket. Under run.v1 the container gets CONDUIT_URL. The provider writes the identity
-    files, including tls.key, to the disk volume over Docker's Unix socket. The container
-    can read them until a confirmed stop removes the volume. This placement departs from
-    IFC-057 and SEC-025 for start-instance.v1 until V-26 and V-16a. Never use this package
-    for the trial (V-29).
+    Runs one command per Instance in a container with a private attached stream.
+    The pinned local image must provide /usr/bin/python3. Its isolated bootstrap receives
+    only the workload files in a bounded frame into tmpfs. The gate keeps the TLS key.
+    There is no network, mount from the host, registry fetch, packaged command, package
+    transport or secret delivery. The guest is selected by Machine ID. Never use this
+    skeleton for the trial.
     The provider runs as the controller's own OS user, which holds Docker's socket and reaches
     every run's stdio; no run runs as that user. The gate cuts a silent connection after 45
     seconds, later on macOS for unacknowledged data. An owed stop blocks every new run on
-    this computer and the refused start names it; a start is admitted only if no other object
-    owes a stop there when it begins, and a stop waits only on starts in progress, never on
-    staging. Not yet conforming (V-22): the run ledger lives in the provider's CONDUIT_HOME
-    and goes with the provider, owed stops included, and maxLifetime holds only while the
-    provider runs. The provider does not serve while Docker does not answer or holds an object
-    labeled for it that its ledger lacks. README.md states the contract in full.
+    the same Machine and the refused start names it; a start is admitted only if no other
+    object owes a stop on that Machine when it begins, and a stop waits only on starts in
+    progress, never on staging. Not yet conforming (V-22): the run ledger lives in the
+    provider's CONDUIT_HOME and goes with the provider, owed stops included, and maxLifetime
+    holds only while the provider runs. The provider does not serve while Docker does not
+    answer or holds an object labeled for it that its ledger lacks. README.md states the
+    contract in full.
 spec:
   family: Resource
   machine: {kinds: [computer], platforms: [darwin/arm64]}
-  offers: [github.com/shrav-k/conduit/core#runtime-provider.v1]
+  offers: [github.com/shrav-k/conduit/core#machine-provider.v1]
   requires: []
   implementation:
-    github.com/shrav-k/conduit/core#run.v1: '#provider'
-    github.com/shrav-k/conduit/core#stop.v1: '#provider'
-    github.com/shrav-k/conduit/core#inspect-run.v1: '#provider'
+    github.com/shrav-k/conduit/core#list-machines.v1: '#provider'
+    github.com/shrav-k/conduit/core#start-instance.v1: '#provider'
+    github.com/shrav-k/conduit/core#inspect-instance.v1: '#provider'
+    github.com/shrav-k/conduit/core#stop-instance.v1: '#provider'
   records:
     inputs: false
     outputs: false

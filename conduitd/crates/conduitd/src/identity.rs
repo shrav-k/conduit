@@ -339,6 +339,21 @@ impl Authority {
         identity.files.insert(names[1].clone(), key);
         Ok(())
     }
+    /// Directly encode independent recipients. No legacy directory or address is created.
+    pub(crate) fn guest_identity(&self, object: &str) -> Result<(Value, Pin)> {
+        let controller = format!("spiffe://{}/conduit/controller", self.data.trust_domain);
+        let subject = self.object_id(object);
+        let (cert, key) = self.certificate(&subject)?;
+        let public = self.jwks()?.to_string();
+        let pin = Pin::of(cert.der());
+        Ok((
+            json!({
+                "workload":{"ca.crt":self.data.certificate,"jwks.json":public,"controller-id":controller,"token":self.signed_token(&subject,&controller)?},
+                "gate":{"objectUri":subject,"controller-id":controller,"jwks.json":public,"tls.crt":cert.pem(),"tls.key":key}
+            }),
+            pin,
+        ))
+    }
     pub(crate) fn bridge_files(&self, object: &str) -> Result<BTreeMap<String, String>> {
         let controller = format!("spiffe://{}/conduit/controller", self.data.trust_domain);
         let subject = self.object_id(object);

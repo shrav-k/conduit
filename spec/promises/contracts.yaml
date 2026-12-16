@@ -311,7 +311,8 @@
     its objects run on no Machine (TPL-019). Other Type families state no `machine`. A Type that
     breaks any of these rules is rejected at installation or submission.
   observable: >-
-    The diagnostic names the Type and the key. With a map, placement follows MCH-001 and
+    The diagnostic names the Type and the key. A Machine provider's map constrains the
+    host supplied by the role (MCH-019). Other maps govern placement under MCH-001 and
     MCH-004. A relative program is one executable or one per listed pair (MAN-010, MAN-013).
 
 - id: CTR-018

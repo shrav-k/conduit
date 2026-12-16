@@ -13,7 +13,7 @@
     {
       "id": "MCH-026",
       "kind": "unbuilt",
-      "reason": "V-13d owes confirmed guest admission. For a keyless guest, have the admitted host's machine role read the runtime identity over its local channel and answer a one-use challenge bound to host, guest and runtime. Verify root's signature on those facts, the channel record and the provider's pin of the runtime identity at admission. Reject replay and substitution. A changed runtime identity permanently blocks the Machine even on attempted re-admission."
+      "reason": "V-13d owes confirmed guest admission. For a keyless guest, have the admitted host's machine role read the runtime identity over its local channel and answer a one-use challenge bound to host, guest and runtime. Verify root's signature on those facts, the channel record and the provider's pin of the runtime identity at admission. Reject replay and substitution. A changed runtime identity permanently blocks the Machine even on attempted re-admission. V-22 owes the Docker provider's comparison of the pinned identity on the same connection before any effect of start-, inspect- and stop-instance.v1."
     },
     {
       "id": "MCH-028",

@@ -7,9 +7,9 @@ too, and [the parts map](../../docs/PARTS.md) lists every part. An order that ch
 the entry says changes the entry, and runs `python3 tools/check_parts.py --write` from the
 root (DEC-197).
 
-Still to build are the fixes for the three [non-conformances](README.md#not-yet-conforming).
-V-26 and V-16a move to `start-instance.v1`, keeping the TLS key at the gate and the controller
-address out of the container. Never use this package for the trial (V-29). V-22 adds a durable
+The provider serves `start-instance.v1`, keeping the TLS key at the gate and the controller
+address out of the container. V-16a connects controller selection. See the [remaining gaps](README.md#not-yet-conforming).
+Never use this package for the trial (V-29). V-22 adds a durable
 ledger outside `CONDUIT_HOME` with an owner lock and enforces the lifetime on the Docker host.
 It also adds a real `maxLifetime` default, home, folder and login volumes, private networks,
 worker and proxy containers, the worker image's tini entrypoint and end causes.

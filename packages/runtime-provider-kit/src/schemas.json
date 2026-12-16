@@ -432,7 +432,7 @@
                   "const": "streamable-http"
                 },
                 "url": {
-                  "pattern": "^https?://[^\t\n\u000b\f\r    -     　﻿]+$",
+                  "pattern": "^https?://[^\t\n\u000b\f\r \u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]+$",
                   "type": "string"
                 }
               },
@@ -461,10 +461,13 @@
     }
   },
   "operations": {
-    "inspect-run.v1": {
+    "inspect-instance.v1": {
+      "destroysData": false,
       "inputSchema": {
+        "additionalProperties": false,
         "properties": {
-          "machine": {
+          "facts": {
+            "additionalProperties": false,
             "properties": {
               "hostname": {
                 "minLength": 1,
@@ -480,18 +483,57 @@
             ],
             "type": "object"
           },
+          "instance": {
+            "$ref": "#/$defs/id.v1"
+          },
+          "machine": {
+            "$ref": "#/$defs/id.v1"
+          },
           "object": {
             "$ref": "#/$defs/id.v1"
+          },
+          "runtimeIdentity": {
+            "minLength": 1,
+            "type": "string"
           }
         },
         "required": [
+          "instance",
           "object",
-          "machine"
+          "machine",
+          "runtimeIdentity"
         ],
         "type": "object"
       },
       "outputSchema": {
+        "additionalProperties": false,
         "properties": {
+          "exitCode": {
+            "type": "integer"
+          },
+          "expired": {
+            "type": "boolean"
+          },
+          "instance": {
+            "$ref": "#/$defs/id.v1"
+          },
+          "observedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "outOfMemory": {
+            "type": "boolean"
+          },
+          "providerId": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "signal": {
+            "type": "integer"
+          },
+          "source": {
+            "$ref": "#/$defs/id.v1"
+          },
           "state": {
             "enum": [
               "running",
@@ -501,157 +543,75 @@
           },
           "url": {
             "format": "uri",
+            "pattern": "^https://[^/?#@]+/[^?#]*$",
             "type": "string"
           }
         },
         "required": [
-          "state"
+          "instance",
+          "state",
+          "source"
         ],
         "type": "object"
       }
     },
-    "run.v1": {
+    "list-machines.v1": {
+      "destroysData": false,
       "inputSchema": {
-        "properties": {
-          "environment": {
-            "additionalProperties": {
-              "type": "string"
-            },
-            "type": "object"
-          },
-          "identity": {
-            "additionalProperties": false,
-            "properties": {
-              "environment": {
-                "additionalProperties": false,
-                "properties": {
-                  "CONDUIT_IDENTITY_DIR": {
-                    "minLength": 1,
-                    "type": "string"
-                  },
-                  "CONDUIT_URL": {
-                    "format": "uri",
-                    "type": "string"
-                  }
-                },
-                "required": [
-                  "CONDUIT_URL",
-                  "CONDUIT_IDENTITY_DIR"
-                ],
-                "type": "object"
-              },
-              "files": {
-                "additionalProperties": false,
-                "properties": {
-                  "ca.crt": {
-                    "minLength": 1,
-                    "type": "string"
-                  },
-                  "controller-id": {
-                    "minLength": 1,
-                    "type": "string"
-                  },
-                  "jwks.json": {
-                    "minLength": 1,
-                    "type": "string"
-                  },
-                  "tls.crt": {
-                    "minLength": 1,
-                    "type": "string"
-                  },
-                  "tls.key": {
-                    "minLength": 1,
-                    "type": "string"
-                  },
-                  "token": {
-                    "minLength": 1,
-                    "type": "string"
-                  }
-                },
-                "required": [
-                  "ca.crt",
-                  "jwks.json",
-                  "controller-id",
-                  "token"
-                ],
-                "type": "object"
-              }
-            },
-            "required": [
-              "environment",
-              "files"
-            ],
-            "type": "object"
-          },
-          "item": {
-            "$ref": "#/$defs/implementation-item.v1"
-          },
-          "machine": {
-            "properties": {
-              "hostname": {
-                "minLength": 1,
-                "type": "string"
-              },
-              "labels": {
-                "$ref": "#/$defs/labels.v1"
-              }
-            },
-            "required": [
-              "hostname",
-              "labels"
-            ],
-            "type": "object"
-          },
-          "object": {
-            "$ref": "#/$defs/id.v1"
-          },
-          "packageArguments": {
-            "additionalProperties": {
-              "type": "string"
-            },
-            "type": "object"
-          },
-          "secrets": {
-            "properties": {
-              "environment": {
-                "additionalProperties": {
-                  "type": "string"
-                },
-                "type": "object"
-              },
-              "packageArguments": {
-                "additionalProperties": {
-                  "type": "string"
-                },
-                "type": "object"
-              }
-            },
-            "type": "object"
-          }
-        },
-        "required": [
-          "object",
-          "item",
-          "identity",
-          "machine"
-        ],
+        "additionalProperties": false,
+        "properties": {},
         "type": "object"
       },
       "outputSchema": {
+        "additionalProperties": false,
         "properties": {
-          "url": {
-            "format": "uri",
-            "type": "string"
+          "machines": {
+            "items": {
+              "properties": {
+                "hostname": {
+                  "maxLength": 63,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "labels": {
+                  "$ref": "#/$defs/labels.v1"
+                },
+                "state": {
+                  "enum": [
+                    "reachable",
+                    "unreachable",
+                    "gone"
+                  ]
+                }
+              },
+              "required": [
+                "hostname",
+                "labels",
+                "state"
+              ],
+              "type": "object"
+            },
+            "type": "array"
           }
         },
         "required": [
-          "url"
+          "machines"
         ],
         "type": "object"
       }
     },
-    "run.v2": {
+    "start-instance.v1": {
+      "destroysData": false,
       "inputSchema": {
+        "additionalProperties": false,
+        "dependentRequired": {
+          "archive": [
+            "program"
+          ],
+          "program": [
+            "archive"
+          ]
+        },
         "properties": {
           "archive": {
             "additionalProperties": false,
@@ -685,28 +645,60 @@
             },
             "type": "object"
           },
+          "facts": {
+            "additionalProperties": false,
+            "properties": {
+              "hostname": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "labels": {
+                "$ref": "#/$defs/labels.v1"
+              }
+            },
+            "required": [
+              "hostname",
+              "labels"
+            ],
+            "type": "object"
+          },
           "identity": {
             "additionalProperties": false,
             "properties": {
-              "environment": {
+              "gate": {
                 "additionalProperties": false,
                 "properties": {
-                  "CONDUIT_IDENTITY_DIR": {
+                  "controller-id": {
                     "minLength": 1,
                     "type": "string"
                   },
-                  "CONDUIT_URL": {
-                    "format": "uri",
+                  "jwks.json": {
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "objectUri": {
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "tls.crt": {
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "tls.key": {
+                    "minLength": 1,
                     "type": "string"
                   }
                 },
                 "required": [
-                  "CONDUIT_URL",
-                  "CONDUIT_IDENTITY_DIR"
+                  "objectUri",
+                  "controller-id",
+                  "jwks.json",
+                  "tls.crt",
+                  "tls.key"
                 ],
                 "type": "object"
               },
-              "files": {
+              "workload": {
                 "additionalProperties": false,
                 "properties": {
                   "ca.crt": {
@@ -718,14 +710,6 @@
                     "type": "string"
                   },
                   "jwks.json": {
-                    "minLength": 1,
-                    "type": "string"
-                  },
-                  "tls.crt": {
-                    "minLength": 1,
-                    "type": "string"
-                  },
-                  "tls.key": {
                     "minLength": 1,
                     "type": "string"
                   },
@@ -744,29 +728,19 @@
               }
             },
             "required": [
-              "environment",
-              "files"
+              "workload",
+              "gate"
             ],
             "type": "object"
+          },
+          "instance": {
+            "$ref": "#/$defs/id.v1"
           },
           "item": {
             "$ref": "#/$defs/implementation-item.v1"
           },
           "machine": {
-            "properties": {
-              "hostname": {
-                "minLength": 1,
-                "type": "string"
-              },
-              "labels": {
-                "$ref": "#/$defs/labels.v1"
-              }
-            },
-            "required": [
-              "hostname",
-              "labels"
-            ],
-            "type": "object"
+            "$ref": "#/$defs/id.v1"
           },
           "object": {
             "$ref": "#/$defs/id.v1"
@@ -781,51 +755,54 @@
             "minLength": 1,
             "type": "string"
           },
-          "secrets": {
-            "properties": {
-              "environment": {
-                "additionalProperties": {
-                  "type": "string"
-                },
-                "type": "object"
-              },
-              "packageArguments": {
-                "additionalProperties": {
-                  "type": "string"
-                },
-                "type": "object"
-              }
-            },
-            "type": "object"
-          }
-        },
-        "required": [
-          "object",
-          "item",
-          "identity",
-          "machine",
-          "program",
-          "archive"
-        ],
-        "type": "object"
-      },
-      "outputSchema": {
-        "properties": {
-          "url": {
-            "format": "uri",
+          "runtimeIdentity": {
+            "minLength": 1,
             "type": "string"
           }
         },
         "required": [
-          "url"
+          "instance",
+          "object",
+          "machine",
+          "runtimeIdentity",
+          "item",
+          "identity"
+        ],
+        "type": "object"
+      },
+      "outputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "existing": {
+            "type": "boolean"
+          },
+          "instance": {
+            "$ref": "#/$defs/id.v1"
+          },
+          "state": {
+            "const": "running"
+          },
+          "url": {
+            "format": "uri",
+            "pattern": "^https://[^/?#@]+/[^?#]*$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "instance",
+          "state",
+          "existing"
         ],
         "type": "object"
       }
     },
-    "stop.v1": {
+    "stop-instance.v1": {
+      "destroysData": false,
       "inputSchema": {
+        "additionalProperties": false,
         "properties": {
-          "machine": {
+          "facts": {
+            "additionalProperties": false,
             "properties": {
               "hostname": {
                 "minLength": 1,
@@ -841,13 +818,45 @@
             ],
             "type": "object"
           },
+          "instance": {
+            "$ref": "#/$defs/id.v1"
+          },
+          "machine": {
+            "$ref": "#/$defs/id.v1"
+          },
           "object": {
             "$ref": "#/$defs/id.v1"
+          },
+          "runtimeIdentity": {
+            "minLength": 1,
+            "type": "string"
           }
         },
         "required": [
+          "instance",
           "object",
-          "machine"
+          "machine",
+          "runtimeIdentity"
+        ],
+        "type": "object"
+      },
+      "outputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "instance": {
+            "$ref": "#/$defs/id.v1"
+          },
+          "state": {
+            "enum": [
+              "stopped",
+              "owed",
+              "unknown"
+            ]
+          }
+        },
+        "required": [
+          "instance",
+          "state"
         ],
         "type": "object"
       }

@@ -61,20 +61,13 @@ impl Fixture {
         let point = signing.verifying_key().to_encoded_point(false);
         let jwks = json!({"keys":[{"kty":"EC","crv":"P-256","alg":"ES256","use":"sig","kid":"store",
             "x":B64.encode(point.x().unwrap()),"y":B64.encode(point.y().unwrap())}]});
-        let run_token = sign(
-            &signing,
-            json!({"alg":"ES256","kid":"store"}),
-            json!({"sub":object}),
-        );
         Self {
             identity: Identity {
-                environment: BTreeMap::new(),
                 files: BTreeMap::from([
                     ("tls.crt".into(), certificate.pem()),
                     ("tls.key".into(), key.serialize_pem()),
-                    ("ca.crt".into(), root.pem()),
-                    ("token".into(), run_token),
-                    ("controller-id".into(), format!(" \n{CONTROLLER}\n ")),
+                    ("objectUri".into(), object.into()),
+                    ("controller-id".into(), CONTROLLER.into()),
                     ("jwks.json".into(), jwks.to_string()),
                 ]),
             },
@@ -403,12 +396,8 @@ async fn certificate_chain_uri_tls13_and_identity_mismatch() {
     run.no_bytes().await;
     handle.close().await;
     fixture.identity.files.insert(
-        "token".into(),
-        sign(
-            &fixture.signing,
-            json!({"alg":"ES256","kid":"store"}),
-            json!({"sub":"spiffe://gate.test/conduit/object/other"}),
-        ),
+        "objectUri".into(),
+        "spiffe://gate.test/conduit/object/other".into(),
     );
     let (channel, mut run) = tokio::io::duplex(256);
     assert!(
@@ -1483,10 +1472,6 @@ async fn sensitive_markers_are_absent_from_logs_and_answers() {
         let marker = ["sensitive-", "gate-", "synthetic"].concat();
         fixture
             .identity
-            .environment
-            .insert("private".into(), marker.clone());
-        fixture
-            .identity
             .files
             .insert("private".into(), marker.clone());
         let token = fixture.token();
@@ -1526,7 +1511,6 @@ async fn sensitive_markers_are_absent_from_logs_and_answers() {
             .identity
             .files
             .values()
-            .chain(fixture.identity.environment.values())
             .cloned()
             .chain([token, marker])
             .collect::<Vec<_>>();
@@ -1675,4 +1659,38 @@ async fn close_finishes_when_run_stops_reading_its_channel() {
     .await
     .unwrap();
     wait_support::future("second gate close", wait_support::HANG, handle.close()).await;
+}
+
+#[test]
+fn workload_proof_is_bound_to_the_leaf_subject_and_the_controller_credential() {
+    let fixture = Fixture::new(OBJECT);
+    let id = OBJECT.rsplit('/').next().unwrap();
+    let gate = &fixture.identity;
+    assert!(!gate.files.contains_key("token"));
+    let mut workload = Identity {
+        files: BTreeMap::from([
+            ("controller-id".into(), CONTROLLER.into()),
+            ("jwks.json".into(), gate.files["jwks.json"].clone()),
+            ("ca.crt".into(), "synthetic".into()),
+            ("token".into(), String::new()),
+        ]),
+    };
+    let mut c = claims();
+    c["sub"] = json!(OBJECT);
+    c["aud"] = json!([CONTROLLER]);
+    let sign = |c| fixture.custom(json!({"alg":"ES256","kid":"store"}), c);
+    workload.files.insert("token".into(), sign(c.clone()));
+    assert!(identity::check(id, gate, &workload).is_ok());
+    assert!(identity::check("different", gate, &workload).is_err());
+    for (key, value) in [
+        ("sub", json!(CONTROLLER)),
+        ("aud", json!(["https://controller.test/mcp"])),
+        ("aud", json!([CONTROLLER, OBJECT])),
+        ("client_id", json!("client")),
+    ] {
+        let mut bad = c.clone();
+        bad[key] = value;
+        workload.files.insert("token".into(), sign(bad));
+        assert!(identity::check(id, gate, &workload).is_err());
+    }
 }

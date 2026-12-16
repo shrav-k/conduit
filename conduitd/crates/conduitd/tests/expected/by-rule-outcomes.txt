@@ -21,7 +21,7 @@ NAM-021-manifest-states-the-core-address.yaml named invalid NAM-021
 NAM-027-two-documents-one-name.yaml named invalid NAM-027
 NAM-028-selection-that-names-nothing.yaml named invalid NAM-028
 PKG-020-manifest-plain-runtime-provider.yaml named invalid PKG-020
-CTR-016-provider-type-of-another-family.yaml accepted succeeded -
+CTR-016-provider-type-of-another-family.yaml named invalid CTR-016
 CON-034-conduit-to-a-runtime-provider.yaml named invalid CON-034
 PRV-016-package-source-type-with-a-control-on-schemes.yaml named invalid PRV-016
 SCH-009-allof-defaults.yaml named invalid SCH-009

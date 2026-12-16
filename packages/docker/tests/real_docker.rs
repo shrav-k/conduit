@@ -105,6 +105,10 @@ async fn real_docker_runs_stops_and_leaves_nothing() {
     let docker = client(&socket);
     let context = CallContext {
         config: support::config(IMAGE),
+        provider: "p".into(),
+        machine_id: "guest".into(),
+        runtime_identity: support::RUNTIME.into(),
+        instance: "direct".into(),
         revision: "r1".into(),
         machine: Machine {
             hostname: local_hostname().unwrap(),
@@ -115,12 +119,14 @@ async fn real_docker_runs_stops_and_leaves_nothing() {
     let cancel = CancellationToken::new();
     let staged = backend.stage(&context, &input, &cancel).await.unwrap();
     let lifetime = Duration::from_secs(600);
-    let channel = backend
+    let mut channel = backend
         .start(&context, OBJECT, staged, &cancel, lifetime)
         .await
         .expect("the backend started /bin/cat");
+    let workload = serde_json::from_value(support::identity()["workload"].clone()).unwrap();
+    backend.deliver(&mut channel, &workload).await.unwrap();
     let (containers, volumes) = labeled(&docker, backend.provider()).await;
-    assert_eq!((containers.len(), volumes.len()), (1, 1));
+    assert_eq!((containers.len(), volumes.len()), (1, 0));
     let (read, mut write) = tokio::io::split(channel);
     write.write_all(b"through the attach\n").await.unwrap();
     write.flush().await.unwrap();
@@ -153,7 +159,7 @@ async fn real_docker_runs_stops_and_leaves_nothing() {
     let served = Served::new(backend.clone(), ledger).await;
     let result = served
         .call(
-            "run.v1",
+            "start-instance.v1",
             support::run_args(&["/bin/cat"]),
             support::config(&support::absent_image()),
         )
@@ -162,7 +168,7 @@ async fn real_docker_runs_stops_and_leaves_nothing() {
     assert_eq!(
         support::text(&result),
         format!(
-            "start did not complete: {}; tree stopped",
+            "start did not complete (INST-004). {} The tree stopped. Check the program and provider before a fresh start.",
             reasons::IMAGE_ABSENT
         )
     );

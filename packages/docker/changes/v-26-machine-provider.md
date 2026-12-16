@@ -1,0 +1,8 @@
+- Changed: serve Machine provider calls by Instance ID and deliver workload credentials over the attached stream into tmpfs (D-21, D-71).
+- Fixed: return fixed staging and launch diagnostics without reflecting resolved bindings (D-06, D-37).
+- Fixed: keep confirmed stops final when Docker lists no matching container during recovery (D-21).
+- Fixed: Report cleanup after a failed start and count exited containers as present until removal (D-21).
+- Fixed: keep the first complete proof of absence and confirm removal after a nonempty list (D-21).
+- Fixed: preserve the recorded runtime on ledger updates and explain how to reconcile older ledgers that lack it (D-06, D-21).
+- Removed: reasons and refusal steps the provider never gives (D-06).
+- Fixed: say that an owed stop blocks starts on its Machine, and how to start from a fresh home after reconciling a ledger without runtime identities (D-06, D-21).

@@ -522,6 +522,7 @@ mod tests {
                     evidence: evidence(),
                     invocation: "retirement".into(),
                     report: lifecycle::Report::Stop {
+                        extension_rejected: false,
                         outcome: stop_outcome.into(),
                     },
                 },

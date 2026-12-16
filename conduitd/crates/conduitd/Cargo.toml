@@ -17,6 +17,7 @@ name = "conduitd"
 path = "src/bin/conduitd.rs"
 
 [dependencies]
+zeroize = "1"
 conduit-controller = { path = "../controller" }
 conduit-loader = { path = "../loader" }
 conduit-store-sqlite = { path = "../store-sqlite" }
@@ -68,7 +69,9 @@ conduitd = { path = ".", features = ["store-checks"] }
 
 [features]
 # For tests only: CONDUITD_TEST_STORE picks the store of a directory that holds none, and each
-# commit is read back from disk. The programs' --version lines then end in (store-checks).
+# commit is read back from disk. Native launches also treat the controller's host as macOS, so
+# fixtures run on the Linux build computer (runner.rs, DL13). The programs' --version lines then
+# end in (store-checks).
 store-checks = []
 
 [package.metadata.conduit]

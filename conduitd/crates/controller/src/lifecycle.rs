@@ -15,6 +15,8 @@ pub enum Report {
         provider: Option<String>,
         #[serde(default, rename = "notStarted")]
         not_started: bool,
+        #[serde(default, rename = "extensionRejected")]
+        extension_rejected: bool,
     },
     EpochRefused,
     PlacementLost {
@@ -23,15 +25,24 @@ pub enum Report {
     InspectRun {
         state: String,
     },
+    ProviderInspectionEnded {
+        outcome: String,
+        #[serde(default, rename = "extensionRejected")]
+        extension_rejected: bool,
+    },
     Run {
         outcome: String,
         #[serde(default)]
         url: Option<String>,
         #[serde(default)]
         operation: Option<String>,
+        #[serde(default, rename = "extensionRejected")]
+        extension_rejected: bool,
     },
     Stop {
         outcome: String,
+        #[serde(default, rename = "extensionRejected")]
+        extension_rejected: bool,
     },
     ProviderCallReady {
         operation: String,
@@ -600,10 +611,13 @@ fn advance(t: &mut Transition, a: &mut Allocation<'_>, c: &Context, i: usize) ->
             .get(c.qualified("setup-hook.v1"))
             .is_some();
         let implementations = o["resolved_implementations"]
-            .as_object()
-            .into_iter()
-            .flat_map(|m| m.values())
-            .any(|x| x["item"].get("command").is_some() || x["item"].get("package").is_some());
+            .get(c.qualified("start-instance.v1"))
+            .is_none()
+            && o["resolved_implementations"]
+                .as_object()
+                .into_iter()
+                .flat_map(|m| m.values())
+                .any(|x| x["item"].get("command").is_some() || x["item"].get("package").is_some());
         let declarations_left = phase == "declarations"
             && declarations(&o)
                 .iter()
@@ -754,7 +768,9 @@ fn advance(t: &mut Transition, a: &mut Allocation<'_>, c: &Context, i: usize) ->
         t.state.invocations[i]["setup"]["phase"] = json!("implementations");
     }
     if t.state.invocations[i]["setup"]["phase"] == "implementations" {
-        let items = o["resolved_implementations"].as_object();
+        let items = o["resolved_implementations"]
+            .as_object()
+            .filter(|m| !m.contains_key(&c.qualified("start-instance.v1")));
         let run = items
             .into_iter()
             .flat_map(|m| m.values())
@@ -924,6 +940,20 @@ pub(crate) fn emit(
         &o["id"],
     );
     Ok(())
+}
+/// Resolve only public scalar bindings. A private destination has no receiver here.
+pub fn launch_bindings(
+    config: &Value,
+    places: &Value,
+) -> Result<std::collections::BTreeMap<String, String>> {
+    let mut secrets = json!({});
+    let values = bindings(config, places, &mut secrets)?;
+    if secrets != json!({}) {
+        return Err(
+            "No private receiver for a Resource secret (SEC-025). Remove that binding.".into(),
+        );
+    }
+    serde_json::from_value(values).map_err(|_| "Invalid launch bindings (INST-001)".into())
 }
 fn bindings(config: &Value, bindings: &Value, secrets: &mut Value) -> Result<Value> {
     let mut values = json!({});
@@ -1144,6 +1174,28 @@ pub(crate) fn run_failed(
     }
 }
 
+pub(crate) fn record_extension_rejection(
+    t: &mut Transition,
+    facts: &mut Value,
+    outcome: Option<&str>,
+    extension_rejected: bool,
+) -> Result<()> {
+    if extension_rejected {
+        if outcome != Some("failed") {
+            return Err("An extension rejection is a failed call (IFC-008).".into());
+        }
+        // This controller declared v0. A provider cannot supply the recorded revision.
+        facts["extensionRevision"] = json!("v0");
+        cite(
+            t,
+            "capability-error-performed-nothing",
+            &["OPS-007", "IFC-008"],
+            &facts["subject"],
+        );
+    }
+    Ok(())
+}
+
 fn end_provider_call(
     t: &mut Transition,
     a: &mut Allocation<'_>,
@@ -1151,7 +1203,9 @@ fn end_provider_call(
     mut facts: Value,
     outcome: &str,
     outputs: Value,
+    extension_rejected: bool,
 ) -> Result<()> {
+    record_extension_rejection(t, &mut facts, Some(outcome), extension_rejected)?;
     if facts.as_object_mut().unwrap().remove("made") == Some(json!(true)) {
         facts.as_object_mut().unwrap().remove("inputs");
         facts["phase"] = json!("ended");
@@ -1209,6 +1263,21 @@ pub(crate) fn report(
         crate::secrets::launch_failed(&mut t.state, i);
         return crate::placement::veto(t, &mut a, c, i);
     }
+    let extension_rejected = match &report {
+        Report::Run {
+            extension_rejected, ..
+        }
+        | Report::Stop {
+            extension_rejected, ..
+        }
+        | Report::LeaseExpired {
+            extension_rejected, ..
+        }
+        | Report::ProviderInspectionEnded {
+            extension_rejected, ..
+        } => *extension_rejected,
+        _ => false,
+    };
     if matches!(report, Report::LeaseExpired { .. } | Report::EpochRefused) {
         if v.get("provider_restart").is_some() {
             let rule = if matches!(report, Report::EpochRefused) {
@@ -1225,7 +1294,15 @@ pub(crate) fn report(
                 } if matches!(s.as_str(), "succeeded" | "failed") => s.as_str(),
                 _ => "unknown",
             };
-            end_provider_call(t, &mut a, c, v["provider_call"].clone(), outcome, json!({}))?;
+            end_provider_call(
+                t,
+                &mut a,
+                c,
+                v["provider_call"].clone(),
+                outcome,
+                json!({}),
+                extension_rejected,
+            )?;
             if outcome == "failed" {
                 crate::secrets::launch_failed(&mut t.state, i);
             }
@@ -1330,6 +1407,58 @@ pub(crate) fn report(
         t.reply = json!({"ignored":true});
         return Ok(());
     }
+    // Failed and uncertain calls supply no state. Neither authorizes a start.
+    if let Report::ProviderInspectionEnded { outcome, .. } = &report {
+        if !matches!(outcome.as_str(), "failed" | "unknown") {
+            return Err(
+                "An inspection without a state must have failed or be unknown (IFC-055).".into(),
+            );
+        }
+        if v["provider_call"]["operation"] != c.qualified("inspect-run.v1")
+            || v["provider_call"]["made"] != true
+        {
+            t.reply = json!({"ignored":true});
+            return Ok(());
+        }
+        let facts = t.state.invocations[i]
+            .as_object_mut()
+            .unwrap()
+            .remove("provider_call")
+            .unwrap();
+        end_provider_call(t, &mut a, c, facts, outcome, json!({}), extension_rejected)?;
+        let object = t
+            .state
+            .objects
+            .iter_mut()
+            .find(|o| o["id"] == v["object"])
+            .ok_or("run subject missing")?;
+        observe_run(object, "unknown", &evidence.time)?;
+        let (rule, message) = if extension_rejected {
+            (
+                "IFC-008",
+                "Provider rejected implementation-interface v0 (IFC-008). Install a compatible provider.",
+            )
+        } else if outcome == "unknown" {
+            (
+                "IFC-009",
+                "Provider inspection outcome unknown (IFC-009). Inspect again before starting.",
+            )
+        } else {
+            (
+                "IFC-055",
+                "Provider inspection failed (IFC-055). Check the provider and inspect again before starting.",
+            )
+        };
+        return provider_part_unavailable(
+            t,
+            &mut a,
+            c,
+            i,
+            json!({
+                "ruleId":rule, "level":"error", "message":{"text":message}
+            }),
+        );
+    }
     let provider_outcome = match &report {
         Report::InspectRun { state } => Some((
             c.qualified("inspect-run.v1"),
@@ -1337,9 +1466,13 @@ pub(crate) fn report(
             json!({"state":state}),
         )),
         Report::Run { outcome, url, .. } => {
-            Some((run_operation.clone(), outcome.as_str(), json!({"url":url})))
+            let outputs = match (outcome.as_str(), url) {
+                ("succeeded", Some(url)) => json!({"url":url}),
+                _ => json!({}),
+            };
+            Some((run_operation.clone(), outcome.as_str(), outputs))
         }
-        Report::Stop { outcome } => Some((c.qualified("stop.v1"), outcome.as_str(), json!({}))),
+        Report::Stop { outcome, .. } => Some((c.qualified("stop.v1"), outcome.as_str(), json!({}))),
         Report::ProviderRunUnproved { operation }
         | Report::ProviderBridgeUninitialized { operation } => {
             if *operation == c.qualified("inspect-run.v1") {
@@ -1365,7 +1498,7 @@ pub(crate) fn report(
                 .unwrap()
                 .remove("provider_call");
         }
-        end_provider_call(t, &mut a, c, facts, outcome, outputs)?;
+        end_provider_call(t, &mut a, c, facts, outcome, outputs, extension_rejected)?;
     }
     if let Some((operation, rule, message)) = bridge_failure {
         let object = t
@@ -1948,6 +2081,23 @@ pub(crate) fn cancel(
     settle(t, a, c, i)
 }
 
+// PRV-009. Registration establishes the transition time, never a heartbeat.
+// The private Machine provider has no Instance or run condition of its own.
+pub(crate) fn initial_run_condition(o: &mut Value, c: &Context, time: &str) -> Result<()> {
+    if o.get("machine").is_some()
+        && matches!(o["kind"].as_str(), Some("Agent" | "Resource"))
+        && let Some(items) = o["resolved_implementations"].as_object()
+        && !items.contains_key(&c.qualified("start-instance.v1"))
+        && !items.contains_key(&c.qualified("get-secret.v1"))
+        && items
+            .values()
+            .any(|x| x["item"].get("command").is_some() || x["item"].get("package").is_some())
+    {
+        observe_run(o, "unknown", time)?;
+    }
+    Ok(())
+}
+
 // Keep ended observations internally; CLI inspection can describe their history
 // separately without extending the specification's current-condition schema.
 pub(crate) fn observe_run(object: &mut Value, state: &str, time: &str) -> Result<()> {
@@ -2052,6 +2202,86 @@ mod explanation_tests {
             "setup":{"phase":phase,"run_phase":"run","cursor":0,"parts":[]}
         }));
         (state, c)
+    }
+
+    fn provider_report(value: Value) -> Result<Transition> {
+        let (mut state, c) = setup_fixture("work");
+        let operation = match value["kind"].as_str() {
+            Some("run") => "run.v1",
+            Some("stop") => "stop.v1",
+            _ => "inspect-run.v1",
+        };
+        let mut environment = c.core_environment.clone();
+        environment.scopes.get_mut("core").unwrap().contracts.insert(
+            operation.into(),
+            json!({"kind":"Operation","metadata":{"name":operation},"spec":{"outputSchema":{"type":"object"}}}),
+        );
+        state.objects[1]["schema_environment"] = json!(environment);
+        state.invocations[0]["provider_call"] = json!({
+            "made":true,"operation":c.qualified(operation),
+            "target":"agent","subject":"owners","invocation":"setup"
+        });
+        let mut t = transition(state);
+        report(
+            &mut t,
+            &evidence(),
+            "setup",
+            serde_json::from_value(value).unwrap(),
+            &c,
+        )?;
+        Ok(t)
+    }
+
+    #[test]
+    fn extension_rejection_requires_a_failed_call() {
+        for outcome in ["succeeded", "unknown"] {
+            for value in [
+                json!({"kind":"lease-expired","provider":outcome,"extensionRejected":true}),
+                json!({"kind":"run","outcome":outcome,"extensionRejected":true}),
+                json!({"kind":"stop","outcome":outcome,"extensionRejected":true}),
+            ] {
+                assert!(provider_report(value).is_err_and(|e| e.contains("IFC-008")));
+            }
+            let (state, c) = setup_fixture("work");
+            let input = Input::RoleProviderStop {
+                evidence: evidence(),
+                subject: "owners".into(),
+                target: "agent".into(),
+                outcome: Some(outcome.into()),
+                extension_rejected: true,
+            };
+            assert!(step(&state, input, &c).is_err_and(|e| e.contains("IFC-008")));
+        }
+    }
+
+    #[test]
+    fn lease_expired_keeps_the_declared_extension_revision() {
+        let t = provider_report(
+            json!({"kind":"lease-expired","provider":"failed","notStarted":false,"extensionRejected":true}),
+        )
+        .unwrap();
+        let call = t
+            .records
+            .iter()
+            .find(|r| r["type"] == "provider-call")
+            .unwrap();
+        assert_eq!(call["data"]["phase"], "ended");
+        assert_eq!(call["data"]["outcome"], "failed");
+        assert_eq!(call["data"]["extensionRevision"], "v0");
+        assert!(
+            t.decisions
+                .iter()
+                .any(|d| d.promises == ["OPS-007", "IFC-008"])
+        );
+    }
+
+    #[test]
+    fn inspection_without_state_cannot_succeed() {
+        assert!(provider_report(json!({"kind":"provider-inspection-ended","outcome":"unknown","extensionRejected":true})).is_err_and(|e|e.contains("IFC-008")));
+        assert!(
+            provider_report(json!({"kind":"provider-inspection-ended","outcome":"succeeded"}))
+                .is_err()
+        );
     }
 
     #[test]

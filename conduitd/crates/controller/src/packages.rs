@@ -171,6 +171,25 @@ fn strings<'a>(value: &'a Value, key: &str) -> impl Iterator<Item = &'a str> {
         .flatten()
         .filter_map(Value::as_str)
 }
+/// CTR-002 and MAN-007. Only the defining package's marked Operation exports
+/// are displayed at installation, independently of hints or implementation items.
+pub(crate) fn destructive_operations(project: &Project) -> Vec<String> {
+    let Some(manifest) = &project.manifest else {
+        return vec![];
+    };
+    let exports: BTreeSet<_> = strings(manifest, "exports").collect();
+    let address = manifest["address"].as_str().unwrap_or_default();
+    project
+        .documents
+        .iter()
+        .filter(|doc| doc["kind"] == "Operation" && doc["spec"]["destroysData"] == true)
+        .filter_map(|doc| doc["metadata"]["name"].as_str())
+        .filter(|name| exports.contains(name))
+        .map(|name| format!("{address}#{name}"))
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect()
+}
 fn manifest(project: &Project) -> Value {
     project.manifest.clone().unwrap_or(json!({}))
 }
@@ -987,6 +1006,9 @@ impl Catalog {
                 .map(|((_, name), pairs)| (name, pairs))
                 .collect();
             held["program_platforms"] = json!(pairs);
+            if scope != "core" {
+                held["destructiveOperations"] = json!(destructive_operations(p));
+            }
             for key in ["address", "version"] {
                 if let Some(v) = m.get(key) {
                     held[key] = v.clone();
@@ -1254,6 +1276,45 @@ fn check_type_machines(
                     .contains(&n.as_str())
             };
             let providers = offers.iter().filter(|p| provider(p)).count();
+            let has = |name: &str| offers.iter().any(|(s, n)| s == "core" && n == name);
+            let v2 = strings(spec, "requires").any(|s| s == format!("{core}#run.v2"));
+            if providers > 1 {
+                refuse(
+                    "CTR-016",
+                    "offers",
+                    "more than one provider capability; offer exactly one".into(),
+                );
+            }
+            if providers > 0 && spec["family"] != "Resource" {
+                refuse(
+                    "CTR-016",
+                    "family",
+                    "a provider capability needs family Resource; declare the Type a Resource"
+                        .into(),
+                );
+            }
+            if v2 && !has("runtime-provider.v1") {
+                refuse(
+                    "CTR-016",
+                    "requires",
+                    "run.v2 without runtime-provider.v1; require run.v2 only beside runtime-provider.v1".into(),
+                );
+            }
+            if has("package-source.v1") {
+                let schema = &spec["schema"];
+                let schemes = &schema["properties"]["schemes"];
+                if !strings(schema, "required").any(|s| s == "schemes")
+                    || schemes["type"] != "array"
+                    || schemes["minItems"].as_u64().unwrap_or_default() < 1
+                    || schemes["items"]["type"] != "string"
+                {
+                    refuse(
+                        "PRV-016",
+                        "schema",
+                        "require schemes as a nonempty list of URI schemes".into(),
+                    );
+                }
+            }
             if providers > 0 && spec.get("protocols").is_some() {
                 refuse(
                     "CTR-016",
@@ -1294,6 +1355,28 @@ fn check_type_machines(
                         {
                             selections.insert(operation, (source, item));
                         }
+                    }
+                }
+                for ((s, n), (source, selection)) in &selections {
+                    if s != "core" || !provider_operation(n) {
+                        continue;
+                    }
+                    let valid = selection
+                        .as_str()
+                        .and_then(|r| {
+                            resolve_name(env, indexes, source, r, "Implementation", core).ok()
+                        })
+                        .is_some_and(|(is, iname)| {
+                            let item = &indexes[&is][&iname]["spec"];
+                            strings(item, "implements").any(|op| op == format!("{core}#{n}"))
+                                && item["plain"] != true
+                        });
+                    if !valid || (n == "run.v2" && !v2) {
+                        refuse(
+                            "CTR-016",
+                            "implementation",
+                            format!("select an item implementing {n} under its provider contract"),
+                        );
                     }
                 }
                 let programs: BTreeMap<_, _> = selections
@@ -1699,6 +1782,20 @@ pub fn selections_document(
     Ok(())
 }
 
+pub fn provider_operation(name: &str) -> bool {
+    matches!(
+        name,
+        "run.v1"
+            | "run.v2"
+            | "inspect-run.v1"
+            | "stop.v1"
+            | "start-instance.v1"
+            | "inspect-instance.v1"
+            | "stop-instance.v1"
+            | "list-machines.v1"
+            | "fetch-package.v1"
+    )
+}
 fn check_items(
     env: &Environment,
     indexes: &BTreeMap<String, BTreeMap<String, Value>>,
@@ -1715,6 +1812,7 @@ fn check_items(
     .iter()
     .flat_map(|n| strings(&indexes["core"][*n]["spec"], "operations"))
     .map(str::to_owned)
+    .chain([format!("{core}#run.v2")])
     .collect();
     for (scope, p) in projects {
         let scope_label = display_address(&env.scopes[scope].address);
@@ -2906,6 +3004,144 @@ mod tests {
             for word in ["service.v1", "machine", "server", "TPL-019"] {
                 assert!(text.contains(word), "{text}");
             }
+        }
+    }
+
+    #[test]
+    fn installed_effect_survives_external_selection() {
+        let c = crate::login_resource_tests::context();
+        let api = c.builtin.as_ref().unwrap().manifest.as_ref().unwrap()["apiVersion"].clone();
+        let address = "example.org/operations";
+        let op = format!("{address}#delete.v1");
+        let digest = format!("sha256:{}", "f".repeat(64));
+        let definition = Project {
+            manifest: Some(
+                json!({"apiVersion":api,"address":address,"version":"1.0.0","exports":["delete.v1"]}),
+            ),
+            documents: vec![
+                json!({"apiVersion":api,"kind":"Operation","metadata":{"name":"delete.v1"},"spec":{"effect":"Delete the Resource contents","destroysData":true,"inputSchema":{"type":"object"}}}),
+            ],
+            directory: None,
+        };
+        let snapshot = Snapshot {
+            source: SnapshotSource::InstalledArchive,
+            address: address.into(),
+            version: "1.0.0".into(),
+            digest: digest.clone(),
+            project: definition,
+        };
+        let catalog =
+            Catalog::new(c.builtin.clone().unwrap(), vec![snapshot], &c.core_package).unwrap();
+        let mut project = Project {
+            manifest: Some(
+                json!({"apiVersion":api,"address":"example.org/adapter","packages":{address:{"version":"1.0.0","digest":digest}},"implementations":{"server":{"command":["/fixture/test"],"implements":[op]}}}),
+            ),
+            documents: vec![],
+            directory: None,
+        };
+        let reply = catalog.resolve(&project).unwrap().reply;
+        assert_eq!(reply["accepted"], true, "{reply}");
+        let held = &reply["contexts"]["snapshot-0"];
+        assert_eq!(held["version"], "1.0.0");
+        assert_eq!(held["digest"], digest);
+        assert_eq!(held["destructiveOperations"], json!([op]));
+        assert_eq!(
+            reply["contexts"]["project"]["destructiveOperations"],
+            json!([])
+        );
+        project.manifest.as_mut().unwrap()["packages"][address]["digest"] =
+            json!(format!("sha256:{}", "0".repeat(64)));
+        assert_eq!(catalog.resolve(&project).unwrap().reply["accepted"], false);
+    }
+
+    #[test]
+    fn local_declarations_distinguish_temporary_homes_from_resource_data() {
+        let c = crate::login_resource_tests::context();
+        let core = c.builtin.as_ref().unwrap();
+        let api = &core.manifest.as_ref().unwrap()["apiVersion"];
+        let catalog = Catalog::new(core.clone(), vec![], &c.core_package).unwrap();
+        for (name, expected) in [
+            ("retire.v1", false),
+            ("retire-with-agents.v1", false),
+            ("purge.v1", true),
+        ] {
+            let op = core
+                .documents
+                .iter()
+                .find(|d| d["kind"] == "Operation" && d["metadata"]["name"] == name)
+                .unwrap();
+            assert_eq!(op["spec"]["destroysData"] == true, expected);
+        }
+        for (what, destroys) in [
+            ("Delete only an Agent's temporary home", false),
+            ("Erase Resource data", true),
+        ] {
+            for exported in [true, false] {
+                let exports = if exported {
+                    json!(["clean.v1"])
+                } else {
+                    json!([])
+                };
+                let p = Project {
+                    manifest: Some(
+                        json!({"apiVersion":api,"address":"example.org/actions","exports":exports}),
+                    ),
+                    documents: vec![
+                        json!({"apiVersion":api,"kind":"Operation","metadata":{"name":"clean.v1"},"spec":{"effect":what,"destroysData":destroys,"destructiveHint":!destroys}}),
+                    ],
+                    directory: None,
+                };
+                let reply = catalog.resolve(&p).unwrap().reply;
+                assert_eq!(reply["accepted"], true, "{reply}");
+                let expected = if destroys && exported {
+                    json!(["example.org/actions#clean.v1"])
+                } else {
+                    json!([])
+                };
+                assert_eq!(
+                    reply["contexts"]["project"]["destructiveOperations"],
+                    expected
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn held_destruction_declarations_cannot_override_core() {
+        let c = crate::login_resource_tests::context();
+        let api = c.builtin.as_ref().unwrap().manifest.as_ref().unwrap()["apiVersion"].clone();
+        let catalog = Catalog::new(c.builtin.clone().unwrap(), vec![], &c.core_package).unwrap();
+        let op = c.qualified("start-instance.v1");
+        let p = Project {
+            manifest: Some(
+                json!({"apiVersion":api,"address":"example.org/effects","exports":["hint.v1"],"implementations":{"server":{"implements":[op],"command":["/fixture/provider"]}}}),
+            ),
+            documents: vec![
+                json!({"apiVersion":api,"kind":"Operation","metadata":{"name":"hint.v1"},"spec":{"destructiveHint":true}}),
+            ],
+            directory: None,
+        };
+        let r = catalog.resolve(&p).unwrap().reply;
+        assert_eq!(r["accepted"], true, "{r}");
+        assert_eq!(r["contexts"]["project"]["destructiveOperations"], json!([]));
+        assert_eq!(
+            r["environment"]["scopes"]["core"]["contracts"]["start-instance.v1"]["spec"]["destroysData"],
+            false
+        );
+        // Even an agreeing implementation map is outside manifest.v1 (SUB-005).
+        let env = &c.core_environment;
+        let schema = &env.scopes["core"].contracts["manifest.v1"]["spec"];
+        let valid = |m: &Value| env.valid("core", schema, m, &c.core_package).unwrap();
+        let mut manifest = p.manifest.unwrap();
+        assert!(valid(&manifest));
+        for map in [
+            json!({&op:false}),
+            json!({&op:true}),
+            json!({}),
+            json!({&op:false,"#extra":false}),
+        ] {
+            manifest["destroysData"] = map;
+            assert!(!valid(&manifest));
         }
     }
 

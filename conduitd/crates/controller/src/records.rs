@@ -1361,6 +1361,7 @@ mod answer_tests {
                             .unwrap()
                             .into(),
                         report: crate::lifecycle::Report::Stop {
+                            extension_rejected: false,
                             outcome: outcome.into(),
                         },
                     },

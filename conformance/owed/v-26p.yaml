@@ -1,0 +1,9 @@
+{
+  "promises": [
+    {
+      "id": "PRV-017",
+      "kind": "unbuilt",
+      "reason": "V-26p must fetch an archive through the provider claiming its scheme and prove that a digest mismatch is refused without fallback."
+    }
+  ]
+}

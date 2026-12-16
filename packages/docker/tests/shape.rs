@@ -1,4 +1,4 @@
-//! The package's shape, without Docker: the create body whole, the identity archive, the labels,
+//! The package's shape, without Docker: the create body whole, the identity frame, the labels,
 //! the states, the declaration, the ledger, the settings and the Type's schema.
 mod support;
 use bollard::models::ContainerSummaryStateEnum as S;
@@ -12,7 +12,7 @@ use runtime_provider_kit::{
 };
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
-use std::{collections::BTreeMap, ffi::OsString, io::Read, path::Path, sync::Arc, time::Duration};
+use std::{collections::BTreeMap, ffi::OsString, path::Path, sync::Arc, time::Duration};
 use support::{IMAGE, OBJECT};
 
 const PROVIDER: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
@@ -25,24 +25,23 @@ fn the_create_body_is_the_one_closed_shape() {
         image: IMAGE,
         command: &command,
         environment: &environment,
-        controller_url: support::CONTROLLER_URL,
+        context: &record(OBJECT, "guest", RunState::Running).context,
         provider: PROVIDER,
         object: OBJECT,
-        volume: "run-volume",
     });
     let body = serde_json::to_value(body).unwrap();
     assert_eq!(
         body,
         json!({
             "Image": IMAGE,
-            "Entrypoint": [],
+            "Entrypoint": ["/usr/bin/python3","-I","-S","-c",shape::BOOTSTRAP],
             "Cmd": ["/bin/cat"],
             "User": "10001:10001",
             "WorkingDir": "/tmp",
             "Env": [
                 "VISIBLE=ordinary",
-                "CONDUIT_URL=https://controller.test/mcp",
-                "CONDUIT_IDENTITY_DIR=/conduit/identity"
+                "CONDUIT_HOME=/tmp/home","CONDUIT_ISOLATION=container",
+                "CONDUIT_IDENTITY_DIR=/tmp/identity"
             ],
             "OpenStdin": true,
             "StdinOnce": true,
@@ -50,7 +49,7 @@ fn the_create_body_is_the_one_closed_shape() {
             "AttachStdout": true,
             "AttachStderr": true,
             "Tty": false,
-            "Labels": {"conduit.provider": PROVIDER, "conduit.object": OBJECT},
+            "Labels": {"conduit.provider": PROVIDER, "conduit.object": OBJECT,"conduit.instance":format!("{OBJECT}-guest"),"conduit.owner":"p","conduit.machine":"guest"},
             "HostConfig": {
                 "ReadonlyRootfs": true,
                 "Tmpfs": {"/tmp": "rw,noexec,nosuid,nodev,size=16m"},
@@ -63,9 +62,6 @@ fn the_create_body_is_the_one_closed_shape() {
                 "RestartPolicy": {"Name": "no"},
                 "AutoRemove": false,
                 "LogConfig": {"Type": "none"},
-                "Mounts": [
-                    {"Type": "volume", "Source": "run-volume", "Target": "/conduit", "ReadOnly": false}
-                ]
             }
         })
     );
@@ -79,46 +75,73 @@ fn the_create_body_is_the_one_closed_shape() {
     ] {
         assert!(host.get(absent).is_none(), "{absent} is in the body");
     }
-    assert_eq!(host["Mounts"].as_array().unwrap().len(), 1);
-    assert_eq!(host["Mounts"][0]["Type"], "volume");
+    assert!(host.get("Mounts").is_none());
+    assert!(!body.to_string().contains("CONDUIT_URL"));
 }
 
 #[test]
-fn the_identity_archive_is_one_private_folder_of_private_files() {
-    let files: BTreeMap<String, String> = runtime_provider_kit::schemas::identity_file_names()
-        .into_iter()
-        .map(|name| (name.to_owned(), format!("synthetic {name}\n")))
-        .collect();
-    assert_eq!(files.len(), 6);
-    let bytes = shape::identity_archive(&files).unwrap();
-    let mut archive = tar::Archive::new(bytes.as_slice());
-    let mut seen = Vec::new();
-    for entry in archive.entries().unwrap() {
-        let mut entry = entry.unwrap();
-        let name = entry.path().unwrap().display().to_string();
-        let header = entry.header();
-        assert!(header.as_ustar().is_some());
-        assert_eq!(header.uid().unwrap(), 10001, "{name}");
-        assert_eq!(header.gid().unwrap(), 10001, "{name}");
-        assert_eq!(header.mtime().unwrap(), 0, "{name}");
-        if name == "identity/" {
-            assert!(header.entry_type().is_dir());
-            assert_eq!(header.mode().unwrap(), 0o700);
-        } else {
-            assert!(header.entry_type().is_file());
-            assert_eq!(header.mode().unwrap(), 0o600, "{name}");
-            let mut contents = String::new();
-            entry.read_to_string(&mut contents).unwrap();
-            let file = name.strip_prefix("identity/").unwrap();
-            assert_eq!(contents, files[file], "{name}");
+fn bootstrap_rejects_partial_oversized_duplicate_or_wrong_files_and_preserves_the_stream() {
+    use std::{
+        io::Write,
+        process::{Command, Stdio},
+    };
+    let good = serde_json::to_vec(&support::identity()["workload"]).unwrap();
+    let frame =
+        |payload: &[u8]| [(payload.len() as u32).to_be_bytes().as_slice(), payload].concat();
+    let duplicate =
+        br#"{"token":"a","token":"b","ca.crt":"c","jwks.json":"d","controller-id":"e"}"#;
+    let extra = br#"{"token":"a","tls.key":"b","ca.crt":"c","controller-id":"e"}"#;
+    for bytes in [
+        vec![0],
+        vec![255; 4],
+        frame(duplicate),
+        frame(br#"[["token","a"],["ca.crt","b"],["jwks.json","c"],["controller-id","d"]]"#),
+        frame(extra),
+        frame(b"{"),
+        frame(&good)[..good.len()].to_vec(),
+        frame(br#"{"ca.crt":"a","token":"","jwks.json":"b","controller-id":"c"}"#),
+        frame(&good),
+    ] {
+        let home = tempfile::tempdir().unwrap();
+        let directory = home.path().join("identity");
+        let mut child = Command::new("python3")
+            .env_clear()
+            .env("CONDUIT_IDENTITY_DIR", &directory)
+            .env("CONDUIT_HOME", home.path().join("home"))
+            .args(["-I", "-S", "-c", shape::BOOTSTRAP, "/bin/cat"])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let valid = bytes == frame(&good);
+        let mut input = child.stdin.take().unwrap();
+        input.write_all(&bytes).unwrap();
+        if valid {
+            input.write_all(b"next line\n").unwrap();
         }
-        seen.push(name);
+        drop(input);
+        let out = child.wait_with_output().unwrap();
+        assert!(out.stderr.is_empty() && out.status.success() == valid);
+        if valid {
+            use std::os::unix::fs::PermissionsExt;
+            assert!(out.stdout == b"OKnext line\n");
+            assert_eq!(
+                directory.metadata().unwrap().permissions().mode() & 0o777,
+                0o700
+            );
+            assert_eq!(directory.read_dir().unwrap().count(), 4);
+            for n in runtime_provider_kit::schemas::identity_file_names() {
+                let path = directory.join(n);
+                assert_eq!(path.metadata().unwrap().permissions().mode() & 0o777, 0o600);
+                assert!(
+                    std::fs::read_to_string(path).unwrap() == support::identity()["workload"][n]
+                );
+            }
+        } else {
+            assert!(out.stdout.is_empty() && !directory.exists());
+        }
     }
-    let mut expected = vec!["identity/".to_owned()];
-    expected.extend(files.keys().map(|name| format!("identity/{name}")));
-    assert_eq!(seen, expected);
-    let outside = BTreeMap::from([("../escape".to_owned(), "x".to_owned())]);
-    assert!(shape::identity_archive(&outside).is_err());
 }
 
 #[test]
@@ -132,22 +155,16 @@ fn the_labels_name_the_provider_by_its_home_hash_and_the_object() {
     assert_eq!(label, expected);
     assert_eq!(label.len(), 64);
     assert!(!label.contains('/'));
-    let labels = shape::labels(&label, OBJECT);
-    assert_eq!(labels.len(), 2);
+    let context = record(OBJECT, "guest", RunState::Running).context;
+    let labels = shape::labels(&label, OBJECT, &context);
+    assert_eq!(labels.len(), 5);
     assert_eq!(labels["conduit.provider"], label);
     assert_eq!(labels["conduit.object"], OBJECT);
-    assert_eq!(
-        shape::volume_request(&label, OBJECT).labels.unwrap(),
-        labels
-    );
-    let filter = shape::label_filter(&label, Some(OBJECT));
-    assert_eq!(
-        filter["label"],
-        [
-            format!("conduit.provider={label}"),
-            format!("conduit.object={OBJECT}")
-        ]
-    );
+    let filter = shape::label_filter(&label, Some((OBJECT, &context)));
+    assert_eq!(filter["label"].len(), 5);
+    for (key, value) in labels {
+        assert!(filter["label"].contains(&format!("{key}={value}")));
+    }
     assert_eq!(
         shape::label_filter(&label, None)["label"],
         [format!("conduit.provider={label}")]
@@ -193,7 +210,7 @@ fn backend(home: &Path) -> DockerBackend {
 }
 
 #[test]
-fn the_declaration_runs_command_items_on_this_hostname_only() {
+fn the_declaration_runs_command_items_by_machine_id() {
     let home = tempfile::tempdir().unwrap();
     let declaration = backend(home.path()).declaration();
     assert!(declaration.registry_types.is_empty());
@@ -202,10 +219,7 @@ fn the_declaration_runs_command_items_on_this_hostname_only() {
     assert!(!declaration.packaged_programs);
     assert_eq!(declaration.machines.len(), 1);
     let hostname = local_hostname().unwrap();
-    assert_eq!(
-        declaration.machines[0].hostname.as_deref(),
-        Some(hostname.as_str())
-    );
+    assert!(declaration.machines[0].hostname.is_none());
     assert_eq!(hostname, hostname.trim().to_lowercase());
     assert!(declaration.machines[0].labels.is_empty());
     let here = Machine {
@@ -218,7 +232,7 @@ fn the_declaration_runs_command_items_on_this_hostname_only() {
     };
     let command = json!({"command":["/bin/cat"]});
     assert!(declaration.supports(&command, &here));
-    assert!(!declaration.supports(&command, &elsewhere));
+    assert!(declaration.supports(&command, &elsewhere));
     let package = json!({"package":{"registryType":"oci","transport":{"type":"stdio"}}});
     assert!(!declaration.supports(&package, &here));
     assert!(!declaration.supports_packaged_programs(&here));
@@ -228,6 +242,10 @@ fn record(object: &str, hostname: &str, state: RunState) -> RunRecord {
     RunRecord {
         object: object.into(),
         context: CallContext {
+            provider: "p".into(),
+            instance: format!("{object}-{hostname}"),
+            machine_id: hostname.into(),
+            runtime_identity: support::RUNTIME.into(),
             config: support::config(IMAGE),
             revision: "r1".into(),
             machine: Machine {
@@ -246,7 +264,7 @@ fn summary(records: &[RunRecord]) -> Vec<(String, String, RunState, bool)> {
         .map(|r| {
             (
                 r.object.clone(),
-                r.context.machine.hostname.clone(),
+                r.context.machine_id.clone(),
                 r.state,
                 r.owed_stop,
             )
@@ -255,7 +273,43 @@ fn summary(records: &[RunRecord]) -> Vec<(String, String, RunState, bool)> {
 }
 
 #[tokio::test]
-async fn the_ledger_upserts_by_object_and_hostname_and_reloads() {
+async fn ledger_preserves_debt_on_conflict_or_missing_runtime_identity() {
+    let home = tempfile::tempdir().unwrap();
+    let path = home.path().join(LEDGER_FILE);
+    let ledger = Ledger::open(home.path()).unwrap();
+    let original = record(OBJECT, "here", RunState::Unknown);
+    ledger.save(&original).await.unwrap();
+    let before = std::fs::read(&path).unwrap();
+    let mut other = original.clone();
+    other.context.runtime_identity = "other-runtime".into();
+    other.owed_stop = false;
+    other.state = RunState::Stopped;
+    assert!(ledger.save(&other).await.is_err());
+    assert_eq!(std::fs::read(&path).unwrap(), before);
+
+    // pc4_read_the_prior_ledger. Preserve even the bytes needed by the previous provider.
+    let mut old = json!([original]);
+    old[0]["context"]
+        .as_object_mut()
+        .unwrap()
+        .remove("runtime_identity");
+    let old = serde_json::to_vec(&old).unwrap();
+    std::fs::write(&path, &old).unwrap();
+    let error = Ledger::open(home.path()).err().unwrap();
+    for detail in [
+        "runtime_identity",
+        "MCH-026",
+        "previous provider",
+        "reconcile",
+    ] {
+        assert!(error.contains(detail));
+    }
+    assert!(ledger.save(&other).await.is_err());
+    assert_eq!(std::fs::read(path).unwrap(), old);
+}
+
+#[tokio::test]
+async fn the_ledger_upserts_by_instance_and_reloads() {
     let home = tempfile::tempdir().unwrap();
     let ledger = Ledger::open(home.path()).unwrap();
     assert!(ledger.load().await.unwrap().is_empty());
@@ -362,7 +416,7 @@ fn the_settings_refuse_a_relative_socket_and_a_lifetime_out_of_range() {
 
 #[test]
 fn an_image_is_taken_only_by_its_digest() {
-    let form = Unavailable::because(reasons::IMAGE_FORM);
+    let form = Unavailable::diagnostic(reasons::IMAGE_FORM);
     for image in [
         "rust:1.97.1-bookworm",
         "rust@sha256:0e2b",
@@ -391,7 +445,7 @@ fn documents(path: &str) -> Value {
 }
 
 #[test]
-fn docker_is_a_runtime_provider_for_an_arm64_mac() {
+fn docker_is_a_machine_provider_for_an_arm64_mac() {
     let contract = documents("contracts.yaml");
     assert_eq!(contract["kind"], "Type");
     assert_eq!(contract["metadata"]["name"], "docker.v1");
@@ -400,7 +454,7 @@ fn docker_is_a_runtime_provider_for_an_arm64_mac() {
     assert_eq!(spec["family"], "Resource");
     assert_eq!(
         spec["offers"],
-        json!([format!("{}#runtime-provider.v1", names::CORE_PACKAGE)])
+        json!([format!("{}#machine-provider.v1", names::CORE_PACKAGE)])
     );
     assert!(spec.get("protocols").is_none());
     // CTR-017 and MAN-013: the packer ships one executable for this pair.

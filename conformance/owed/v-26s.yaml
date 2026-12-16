@@ -1,0 +1,14 @@
+{
+  "promises": [
+    {
+      "id": "SEC-005",
+      "kind": "ahead-of-build",
+      "reason": "SEC-005 now names `set-secret.v1` and states no `protocols` for a store's Type; secret-store-control and secret-store-only check only the no-control rule; V-26s adds `set-secret.v1`, merges SEC-022 into SEC-005 and rechecks them."
+    },
+    {
+      "id": "SEC-022",
+      "kind": "ahead-of-build",
+      "reason": "SEC-022 no longer sends a store's writes through another Type; secret-store-only and secret-store-other-capability check only the one-capability rule; V-26s merges SEC-022 into SEC-005 with those cases and rechecks them."
+    }
+  ]
+}

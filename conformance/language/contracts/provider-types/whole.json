@@ -1,0 +1,10 @@
+{
+  "snapshots": [],
+  "project": {
+    "files": {
+      "conduit.json": "whole-manifest",
+      "documents.json": "whole-documents"
+    },
+    "directory": null
+  }
+}

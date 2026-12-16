@@ -1568,6 +1568,17 @@ mod tests {
         let mut installed = run.clone();
         installed["program"] = json!("bin/reader");
         installed["archive"] = json!({"digest":digest,"size":123,"urls":["file:///fixture.tar"]});
+        let instance = json!({"instance":"first","object":"reader","machine":"worker",
+            "runtimeIdentity":"runtime"});
+        let mut start = instance.clone();
+        start["item"] = installed["item"].clone();
+        start["program"] = installed["program"].clone();
+        start["archive"] = installed["archive"].clone();
+        start["identity"] = json!({
+            "workload":run["identity"]["files"],
+            "gate":{"objectUri":"urn:example:reader","controller-id":"stub","jwks.json":"stub",
+                "tls.crt":"stub","tls.key":"stub"}
+        });
         let fixtures = [
             ("setup-hook.v1", json!({}), json!({})),
             ("retire-hook.v1", json!({}), json!({})),
@@ -1578,6 +1589,21 @@ mod tests {
                 "inspect-run.v1",
                 target,
                 json!({"state":"running","url":url}),
+            ),
+            (
+                "start-instance.v1",
+                start,
+                json!({"instance":"first","state":"running","existing":false,"url":url}),
+            ),
+            (
+                "inspect-instance.v1",
+                instance.clone(),
+                json!({"instance":"first","state":"running","source":"provider","observedAt":time,"url":url}),
+            ),
+            (
+                "stop-instance.v1",
+                instance,
+                json!({"instance":"first","state":"stopped"}),
             ),
             (
                 "list-machines.v1",

@@ -1,0 +1,10 @@
+- Added: the machine role supervises a private Machine provider child and checks ID-bound replies. Installation displays operation destruction declarations (D-21, D-71).
+- Fixed: check provider host support before launch, classify conflicting replies and preserve the defining package's destruction declaration (D-06, D-21, D-71).
+- Fixed: preserve a provider's definite failure when it returns diagnostics or rejects a required capability (D-06, D-21).
+- Fixed: Record inspection outcomes separately from observed state and retain the declared revision on provider extension rejection (D-06, D-21).
+- Changed: send the committed runtime identity on each Instance call after checking the admission (D-21).
+- Fixed: accept only correlated provider replies and complete tool results when recording outcomes (D-06, D-21).
+- Fixed: report runtime conflicts and record an unknown outcome without state when a provider sends malformed MCP content (D-06, D-21).
+- Fixed: keep the Machine provider child through server notifications, and give a changed provider, a Machine that is not an admitted guest and a subject placed elsewhere their own diagnostics (D-06, D-21).
+- Fixed: refuse each CTR-016 fault of a provider Type, several provider capabilities, another family or run.v2 without the runtime provider, at its own location (D-06).
+- Changed: keep each package's marked Operation exports with its version and digest in the selection context (D-21).

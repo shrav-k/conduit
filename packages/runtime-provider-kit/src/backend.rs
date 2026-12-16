@@ -6,28 +6,26 @@ use std::{collections::BTreeMap, sync::Arc};
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio_util::sync::CancellationToken;
 
-/// A runtime failure, optionally with text the runtime writes itself naming what failed
-/// (a setting, variable name, program or machine hostname), never a value. Never pass through
-/// operating-system, library or remote-tool error text: it can contain credentials.
-/// Only staging and start reasons can reach answers, after the kit checks and bounds them.
-/// Compare errors as values; do not use `Unavailable` as a pattern.
+/// Only a fixed diagnostic from the backend's source can enter an answer. Drop
+/// dynamic errors at the boundary, including interpolated configuration and bindings.
 #[derive(Clone, PartialEq, Eq)]
 pub struct Unavailable {
-    reason: Option<String>,
+    diagnostic: Option<&'static str>,
 }
-/// A failure without a reason, preserving existing value uses of `Unavailable`.
 #[allow(non_upper_case_globals)]
-pub const Unavailable: Unavailable = Unavailable { reason: None };
+pub const Unavailable: Unavailable = Unavailable { diagnostic: None };
 impl Unavailable {
-    /// Attach a runtime-authored explanation naming what failed, never a supplied value or
-    /// operating-system, library or remote-tool error text.
-    pub fn because(reason: impl Into<String>) -> Self {
+    pub fn because(_private: impl Into<String>) -> Self {
+        Unavailable
+    }
+    /// A reviewed, value-free explanation of the failed step.
+    pub fn diagnostic(message: &'static str) -> Self {
         Self {
-            reason: Some(reason.into()),
+            diagnostic: Some(message),
         }
     }
-    pub(crate) fn into_reason(self) -> Option<String> {
-        self.reason
+    pub(crate) fn message(self) -> Option<&'static str> {
+        self.diagnostic
     }
 }
 impl std::fmt::Debug for Unavailable {
@@ -37,7 +35,8 @@ impl std::fmt::Debug for Unavailable {
 }
 pub type Result<T> = std::result::Result<T, Unavailable>;
 
-#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Default, Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
 pub struct Machine {
     pub hostname: String,
     pub labels: BTreeMap<String, String>,
@@ -45,8 +44,15 @@ pub struct Machine {
 /// The configuration and revision are exclusively those of a provider call.
 #[derive(Clone, Serialize, Deserialize)]
 pub struct CallContext {
+    pub provider: String,
+    pub instance: String,
+    pub machine_id: String,
+    /// Admitted runtime identity for this Machine, retained for recovery (MCH-026).
+    pub runtime_identity: String,
+    #[serde(skip)]
     pub config: Value,
     pub revision: String,
+    #[serde(skip)]
     pub machine: Machine,
 }
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
@@ -56,6 +62,40 @@ pub enum RunState {
     Stopped,
     Unknown,
 }
+/// Facts observed for this exact Instance. Only the controller assigns an end cause.
+#[derive(Clone)]
+pub struct Observation {
+    pub state: RunState,
+    /// Presence in the same snapshot. An exited unit is stopped but still present.
+    pub presence: Cleanup,
+    pub provider_id: Option<String>,
+    pub terminal: Option<Terminal>,
+}
+
+impl From<RunState> for Observation {
+    fn from(state: RunState) -> Self {
+        Self {
+            state,
+            presence: Cleanup::Unknown,
+            provider_id: None,
+            terminal: None,
+        }
+    }
+}
+
+#[derive(Default, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Terminal {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub exit_code: Option<i32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub signal: Option<i32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub out_of_memory: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub expired: Option<bool>,
+}
+
 /// Durable recovery data only: never add input items, environment, secrets or identity.
 #[derive(Clone, Serialize, Deserialize)]
 pub struct RunRecord {
@@ -67,23 +107,39 @@ pub struct RunRecord {
 impl RunRecord {
     pub fn same_run(&self, other: &Self) -> bool {
         self.object == other.object
-            && self.context.machine.hostname == other.context.machine.hostname
+            && self.context.key() == other.context.key()
+            && self.context.runtime_identity == other.context.runtime_identity
+    }
+}
+pub(crate) type Target = (String, String, String);
+impl CallContext {
+    pub(crate) fn key(&self) -> Target {
+        (
+            self.provider.clone(),
+            self.machine_id.clone(),
+            self.instance.clone(),
+        )
+    }
+}
+// Each recipient has its own move-only buffer. Never give the combined wire object to a backend.
+#[derive(Deserialize)]
+#[serde(transparent)]
+pub struct Identity {
+    pub files: BTreeMap<String, String>,
+}
+impl Drop for Identity {
+    fn drop(&mut self) {
+        use zeroize::Zeroize;
+        for value in self.files.values_mut() {
+            value.zeroize();
+        }
     }
 }
 #[derive(Deserialize)]
-pub struct Identity {
-    pub environment: BTreeMap<String, String>,
-    pub files: BTreeMap<String, String>,
+pub(crate) struct Recipients {
+    pub workload: Identity,
+    pub gate: Identity,
 }
-#[derive(Default, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Secrets {
-    #[serde(default)]
-    pub environment: BTreeMap<String, String>,
-    #[serde(default)]
-    pub package_arguments: BTreeMap<String, String>,
-}
-/// Staging must install all identity files, and deliver secrets only at their named bindings.
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RunInput {
@@ -93,9 +149,6 @@ pub struct RunInput {
     pub package_arguments: BTreeMap<String, String>,
     #[serde(default)]
     pub environment: BTreeMap<String, String>,
-    #[serde(default)]
-    pub secrets: Secrets,
-    pub identity: Identity,
     pub program: Option<String>,
     pub archive: Option<ArchiveDescriptor>,
 }
@@ -131,6 +184,9 @@ pub struct Declaration {
     pub packaged_programs: bool,
     pub machines: Vec<MachineSelector>,
 }
+/// Matched against the call's `facts`. The machine role sends no `facts` and selects the
+/// Machine by its ID, so only `{hostname: None, labels: {}}` admits the role's calls; any
+/// hostname or label makes the kit refuse them as an unsupported form (INST-003).
 pub struct MachineSelector {
     /// None means any hostname matching the labels.
     pub hostname: Option<String>,
@@ -181,14 +237,18 @@ pub fn check_packaged_program(
     if !original.is_some_and(|path| path.contains('/') && !path.starts_with('/'))
         || item.get("package").is_some()
     {
-        return Err("run.v2 item must be a command item with a relative program (CTR-016)");
+        return Err(
+            "start-instance.v1 item must be a command item with a relative program (CTR-016)",
+        );
     }
     if program.is_empty()
         || program.starts_with('/')
         || program.contains('\0')
         || program.split('/').any(|part| part == "..")
     {
-        return Err("run.v2 program must be a relative path inside the archive");
+        return Err(
+            "start-instance.v1 program must be a relative path inside the archive (MAN-013)",
+        );
     }
     let original = original.unwrap();
     let paired = program
@@ -203,7 +263,7 @@ pub fn check_packaged_program(
         .unwrap_or(false);
     if program != original && !paired {
         return Err(
-            "run.v2 program must equal the item's path or its platforms/os/arch path (MAN-013)",
+            "start-instance.v1 program must equal the item's path or its platforms/os/arch path (MAN-013)",
         );
     }
     Ok(())
@@ -212,12 +272,50 @@ pub trait ByteChannel: AsyncRead + AsyncWrite + Unpin + Send {}
 impl<T: AsyncRead + AsyncWrite + Unpin + Send> ByteChannel for T {}
 pub type Channel = Box<dyn ByteChannel>;
 
+/// What a backend can prove about the units of one exact (provider, Machine, object,
+/// Instance) tuple. Only `Absent` lets the kit record an end without a stop owed.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Cleanup {
+    /// A complete listing by the tuple's full identity found no unit.
+    Absent,
+    /// A unit for the tuple remains, whether or not it can still run.
+    Present,
+    /// The backend could not answer completely.
+    #[default]
+    Unknown,
+}
+
+/// A start that did not deliver a channel, with what the backend proved about the tuple.
+pub struct StartFailed {
+    pub reason: Unavailable,
+    pub cleanup: Cleanup,
+}
+impl std::fmt::Debug for StartFailed {
+    /// Like `Unavailable`, never prints a diagnostic.
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "StartFailed({:?})", self.cleanup)
+    }
+}
+impl From<Unavailable> for StartFailed {
+    /// Without a proof the kit owns cleanup and stops the tuple itself.
+    fn from(reason: Unavailable) -> Self {
+        Self {
+            reason,
+            cleanup: Cleanup::Unknown,
+        }
+    }
+}
+
+/// Before any effect, including a recovery stop, compare the connected runtime's
+/// identity with `CallContext::runtime_identity` on that connection. Never act on
+/// a different runtime or use it to prove absence (MCH-026).
 #[async_trait]
 pub trait RuntimeBackend: Send + Sync + 'static {
     type Staged: Send;
     fn declaration(&self) -> Declaration;
-    /// Administrative recovery, not a provider call. Return every run, including orphans,
-    /// with its original provider-call context. An incomplete inventory must return Err.
+    /// Return exactly the units observed in the backend, including orphans, with their
+    /// original provider-call context. Never infer presence from a ledger entry. Return
+    /// Err if the inventory is incomplete or any unit cannot be identified.
     async fn inventory(&self) -> Result<Vec<RunRecord>>;
     /// On cancellation, clean staged material before returning. Err starts no run.
     async fn stage(
@@ -226,8 +324,9 @@ pub trait RuntimeBackend: Send + Sync + 'static {
         input: &RunInput,
         cancel: &CancellationToken,
     ) -> Result<Self::Staged>;
-    /// A cancelled start must finish without any later launch. Err may have started a tree;
-    /// the kit therefore stops it. Enforce the supplied lifetime on the run's machine too.
+    /// A cancelled start must finish without any later launch. Err may have started a tree.
+    /// Report `Cleanup::Absent` only after proving the tuple holds no unit; otherwise the kit
+    /// stops the tuple. Enforce the supplied lifetime on the run's machine too.
     async fn start(
         &self,
         context: &CallContext,
@@ -235,22 +334,39 @@ pub trait RuntimeBackend: Send + Sync + 'static {
         staged: Self::Staged,
         cancel: &CancellationToken,
         lifetime: std::time::Duration,
-    ) -> Result<Channel>;
+    ) -> std::result::Result<Channel, StartFailed>;
+    /// Deliver only the workload share after attachment. No program may run before receipt.
+    async fn deliver(&self, channel: &mut Channel, workload: &Identity) -> Result<()>;
     /// Ok proves that the whole tree is gone and that no backend restart can follow.
     async fn stop(&self, context: &CallContext, object: &str) -> Result<()>;
     /// Stopped proves that no run this provider started for this ID on this machine can run.
-    async fn state(&self, context: &CallContext, object: &str) -> Result<RunState>;
+    /// It does not prove that the unit was removed; see `presence`. The kit never calls it:
+    /// `observe` decides. It is a convenience for other callers.
+    async fn state(&self, context: &CallContext, object: &str) -> Result<RunState> {
+        Ok(self.observe(context, object).await?.state)
+    }
+    /// Check only the requested tuple. An exited unit is still present until it has
+    /// been removed. An incomplete read must return Unknown. Inventory is for startup.
+    async fn presence(&self, context: &CallContext, object: &str) -> Cleanup {
+        self.observe(context, object)
+            .await
+            .map(|o| o.presence)
+            .unwrap_or_default()
+    }
+    /// Observe state, presence and any known terminal evidence in one scoped read.
+    async fn observe(&self, context: &CallContext, object: &str) -> Result<Observation>;
 }
 #[async_trait]
 pub trait StateStore: Send + Sync + 'static {
     async fn load(&self) -> Result<Vec<RunRecord>>;
-    /// Atomic durable upsert by (object, machine hostname), acknowledged only after commit.
+    /// Atomic durable upsert by (provider, Machine, object, Instance), acknowledged only after commit.
     /// Storage must survive provider retirement and be usable by the external stop drainer.
     async fn save(&self, record: &RunRecord) -> Result<()>;
 }
 #[async_trait]
 pub trait Gate: Send + Sync + 'static {
-    /// The gate alone receives identity beside staging. Failed opens close their channel.
+    const VERIFY_CREDENTIALS: bool = true;
+    /// Only the gate receives the per-start key. Failed opens close their channel.
     /// Opening must quiesce on cancellation, leaving no listener after it returns Err.
     async fn open(
         &self,
@@ -267,4 +383,31 @@ pub trait GateHandle: Send + Sync {
     async fn close(&self);
     /// Resolves when the gate or its channel ends, even without further incoming calls.
     async fn ended(&self);
+}
+
+impl ArchiveDescriptor {
+    /// Call on the exact buffer immediately before each unpack, including cache hits.
+    /// A successful check conveys no permission to follow links outside the extraction root.
+    pub fn verify<'a>(&self, bytes: &'a [u8]) -> std::result::Result<&'a [u8], String> {
+        use ring::digest::{SHA256, digest};
+        use std::fmt::Write;
+        if bytes.len() as u64 != self.size {
+            return Err(format!(
+                "Wrong archive size (INST-004). Expected {} bytes, received {}. Restore the installed archive.",
+                self.size,
+                bytes.len()
+            ));
+        }
+        let mut actual = String::from("sha256:");
+        for byte in digest(&SHA256, bytes).as_ref() {
+            write!(actual, "{byte:02x}").unwrap();
+        }
+        if actual != self.digest {
+            return Err(format!(
+                "Wrong archive digest (INST-004). Expected {}, received {actual}. Restore the installed archive.",
+                self.digest
+            ));
+        }
+        Ok(bytes)
+    }
 }

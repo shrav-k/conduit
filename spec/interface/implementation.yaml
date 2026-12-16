@@ -828,3 +828,17 @@
     (PKG-024). A call that the controller would make of
     its own accord is not made, and counts as a report not received (DL5, PRV-009). The read of
     a secret is a request, not a provider call (SEC-011).
+    A Machine provider can include a cause code in the result's
+    `io.github.shrav-k.conduit/cause` metadata, one of: `input`, `metadata`, `command`,
+    `package`, `archive`, `stage`, `start`, `delivery`, `stop`, `identity`, `runtime`,
+    `ledger`, `subject` and `ended`. `input` and `metadata` name a call that fails the
+    operation's schema or this promise's keys; `command`, `package` and `archive` name a form
+    the provider does not support on the Machine (INST-003); `stage`, `start` and `delivery`
+    name the step of a start that failed (INST-004, IFC-057); `stop` names a stop that is owed
+    or that canceled the start (INST-005); `identity` names invalid credentials or recipients
+    (IFC-057); `runtime` names a different runtime identity (MCH-026); `ledger` names a
+    provider record that cannot be read or written (INST-005); `subject` names an Instance ID
+    held for another subject (INST-008); and `ended` names an ended Instance (PRV-010). For a
+    failed call the machine role uses a recognized code to choose a local diagnostic. A
+    missing or unrecognized code leaves the failure intact. The record carries no message text from the provider. The code has no
+    bearing on the outcome or on the checks for a reason under IFC-009.

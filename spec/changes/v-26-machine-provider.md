@@ -1,0 +1,7 @@
+- Changed: Machine providers start, inspect and stop by Instance ID. The workload and gate receive separate credentials. Operation declarations identify destruction at installation (D-21, D-37, D-71).
+- Changed: Machine provider maps constrain the host supplied by the role. The provider Operations declare no data destruction (D-21, D-71).
+- Fixed: document the optional cause code a Machine provider can return for a local diagnostic (D-06, D-21).
+- Changed: require the admitted runtime identity on every Instance call and prohibit acting on a different runtime (D-21).
+- Fixed: IFC-055 lists the cause codes a Machine provider can return, and Conduit's keys name `cause` on its result (D-06, D-21).
+- Fixed: the descriptions of `inspect-instance.v1` and `stop-instance.v1` state the answers the machine role accepts (D-06, D-21).
+- Fixed: the schemas index names `destroysData`, and the run definition drops an unclear clause (D-21).

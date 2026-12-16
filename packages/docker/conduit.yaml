@@ -5,9 +5,10 @@ exports: [docker.v1]
 implementations:
   provider:
     implements:
-    - github.com/shrav-k/conduit/core#run.v1
-    - github.com/shrav-k/conduit/core#stop.v1
-    - github.com/shrav-k/conduit/core#inspect-run.v1
+    - github.com/shrav-k/conduit/core#list-machines.v1
+    - github.com/shrav-k/conduit/core#start-instance.v1
+    - github.com/shrav-k/conduit/core#inspect-instance.v1
+    - github.com/shrav-k/conduit/core#stop-instance.v1
     command: [bin/docker-provider]
     plain: false
     environment:

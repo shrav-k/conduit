@@ -2140,6 +2140,19 @@ pub(crate) fn package_grant_fault(
     Some((error.rule, error.text, format!("/spec{suffix}")))
 }
 
+fn forbid_provider(h: &Held, q: &str, core: &str) -> Checked<()> {
+    if grant::provider(h, q)
+        || q.strip_prefix(&format!("{core}#"))
+            .is_some_and(packages::provider_operation)
+    {
+        return Err(fault(
+            "CON-034",
+            format!("Remove {q} from the Conduit. Only the controller calls a provider (CON-034)."),
+        ));
+    }
+    Ok(())
+}
+
 fn implementations(h: &Held, spec: &Value, kind: &str, core: &str) -> Checked<Value> {
     if kind == "Conduit" {
         let bounds: Vec<_> = items(spec, "requirements")
@@ -2168,23 +2181,42 @@ fn implementations(h: &Held, spec: &Value, kind: &str, core: &str) -> Checked<Va
         return Err(fault("TPL-002", "Type has another family"));
     }
     let controller = h.indexes["core"]["controller"]["spec"].clone();
+    // A qualified name is not a pin. All routes to one selected operation
+    // must resolve to the same held definition, even across nested imports.
+    let mut definitions = BTreeMap::new();
+    let mut operation = |scope: &Held, reference: &str| -> Checked<String> {
+        let (owner, _, qualified) = scope.select(reference, "Operation", core)?;
+        if definitions
+            .entry(qualified.clone())
+            .or_insert_with(|| owner.scope.clone())
+            != &owner.scope
+        {
+            return Err(fault(
+                "CTR-002",
+                format!(
+                    "Ambiguous definition of {qualified} (CTR-002). Pin one version and digest throughout the selection."
+                ),
+            ));
+        }
+        Ok(qualified)
+    };
     let mut needed = BTreeSet::new();
     for cap in list(&ty["spec"], "offers") {
         let (ch, cap, _) = th.select(&cap, "Capability", core)?;
         for op in list(&cap["spec"], "operations") {
-            needed.insert(ch.select(&op, "Operation", core)?.2);
+            needed.insert(operation(&ch, &op)?);
         }
     }
     for op in list(&ty["spec"], "requires")
         .into_iter()
         .chain(list(&ty["spec"], "controls"))
     {
-        needed.insert(th.select(&op, "Operation", core)?.2);
+        needed.insert(operation(&th, &op)?);
     }
     let mut selected = BTreeMap::new();
     for (source, scope, s) in [("type", &th, &ty["spec"]), ("template", h, spec)] {
         for (op, item) in items(s, "implementation") {
-            let (_, _, qualified) = scope.select(&op, "Operation", core)?;
+            let qualified = operation(scope, &op)?;
             if list(&controller, "implements").contains(&qualified) {
                 return Err(fault(
                     "TPL-003",
@@ -2203,7 +2235,9 @@ fn implementations(h: &Held, spec: &Value, kind: &str, core: &str) -> Checked<Va
     let mut run_items = BTreeSet::new();
     for op in needed {
         if list(&controller, "implements").contains(&op) {
-            result[&op] = json!({"source":"controller","selection":format!("{core}#controller"),"item":controller});
+            let name = op.split_once('#').unwrap().1;
+            let destroys = h.indexes["core"][name]["spec"]["destroysData"] == true;
+            result[&op] = json!({"source":"controller","selection":format!("{core}#controller"),"item":controller,"destroysData":destroys});
             continue;
         }
         let (source, scope, item) = selected
@@ -2212,17 +2246,28 @@ fn implementations(h: &Held, spec: &Value, kind: &str, core: &str) -> Checked<Va
         let (ih, _, q) = scope.select(item.as_str().unwrap_or(""), "Implementation", core)?;
         let name = q.split_once('#').unwrap().1;
         let implementation = ih.contexts[&ih.scope]["implementations"][name].clone();
-        let implements = list(&implementation, "implements")
-            .iter()
-            .map(|op| ih.select(op, "Operation", core).map(|(_, _, q)| q))
-            .collect::<Checked<Vec<_>>>()?;
-        if !implements.contains(&op) {
-            return Err(fault("TPL-005", format!("{q} does not implement {op}")));
+        let mut definition = None;
+        for reference in list(&implementation, "implements") {
+            let (_, doc, qualified) = ih.select(&reference, "Operation", core)?;
+            if qualified == op {
+                operation(&ih, &reference)?;
+                let destroys = doc["spec"]["destroysData"] == true;
+                if definition.replace(destroys).is_some() {
+                    return Err(fault(
+                        "CTR-002",
+                        format!(
+                            "Duplicate implementation reference for {op} (CTR-002). Match its held definition exactly once."
+                        ),
+                    ));
+                }
+            }
         }
+        let destroys =
+            definition.ok_or_else(|| fault("TPL-005", format!("{q} does not implement {op}")))?;
         if implementation.get("command").is_some() || implementation.get("package").is_some() {
             run_items.insert(q.clone());
         }
-        result[&op] = json!({"source":source,"selection":q,"item":implementation,"scope":ih.scope});
+        result[&op] = json!({"source":source,"selection":q,"item":implementation,"scope":ih.scope,"destroysData":destroys});
     }
     if run_items.len() > 1 || (!run_items.is_empty() && ["Pool", "Interface"].contains(&kind)) {
         return Err(fault("TPL-019", "invalid number of run items"));
@@ -2550,7 +2595,22 @@ fn resolve_object(
     let empty = ValueOrigins::new();
     let destinations = source.map_or(&empty, |source| &source.destinations);
     let input_values = source.map_or(&empty, |source| &source.input_values);
-    let placed = machines::placed(state, &o, &h, &refs, trusted)?;
+    let machine_provider =
+        kind == "Resource" && offered(&o, core)?.contains(&format!("{core}#machine-provider.v1"));
+    let placed = if machine_provider {
+        if o.get("machine").is_some() || supplied_runtime.is_some() {
+            return Err(fault(
+                "MCH-019",
+                format!(
+                    "{} is supervised by the host role. Remove machine and runtime (MCH-019).",
+                    o["name"]
+                ),
+            ));
+        }
+        None
+    } else {
+        machines::placed(state, &o, &h, &refs, trusted)?
+    };
     for source in input_values.values() {
         source.check_placement(placed.as_ref(), all)?;
     }
@@ -2758,6 +2818,61 @@ fn resolve_object(
                 .at_configuration(&failure.instance_pointer));
         }
     }
+    if kind == "Resource" && o["state"] != "retired" {
+        let source = format!("{core}#package-source.v1");
+        let machine = format!("{core}#machine-provider.v1");
+        if machine_provider || offered(&o, core)?.contains(&source) {
+            if !all
+                .iter()
+                .any(|v| v["kind"] == "Pool" && v["id"] == o["owner"]["id"] && v["name"] == "core")
+            {
+                return Err(fault(
+                    "PRV-013",
+                    format!("Provider {} must be owned by core (PRV-013).", o["name"]),
+                )
+                .at_argument("owner"));
+            }
+            let schemes = if machine_provider {
+                Vec::new()
+            } else {
+                list(&o["config"], "schemes")
+            };
+            for scheme in &schemes {
+                if !scheme
+                    .as_bytes()
+                    .first()
+                    .is_some_and(u8::is_ascii_alphabetic)
+                    || !scheme
+                        .bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || b"+-.".contains(&b))
+                {
+                    return Err(fault("PRV-016", "Use an RFC 3986 scheme name (PRV-016).")
+                        .at_configuration("/schemes"));
+                }
+            }
+            for other in all.iter().filter(|v| {
+                v["kind"] == "Resource"
+                    && v.get("spec").is_none()
+                    && v["id"] != o["id"]
+                    && v["state"] != "retired"
+            }) {
+                if offered(other, core)?.contains(if machine_provider { &machine } else { &source })
+                    && (machine_provider
+                        || list(&other["config"], "schemes")
+                            .iter()
+                            .any(|a| schemes.iter().any(|b| a.eq_ignore_ascii_case(b))))
+                {
+                    return Err(fault(
+                        "PRV-013",
+                        format!(
+                            "Provider {} conflicts with {} (PRV-013). Retire the existing provider first.",
+                            o["name"], other["name"]
+                        ),
+                    ));
+                }
+            }
+        }
+    }
     // Resolve the retained nested declarations as well as the instantiated children.
     for (local, mut declaration) in items(&o, "conduits") {
         if let Some(target) = declaration.get("target") {
@@ -2808,6 +2923,31 @@ fn resolve_object(
     }
     Ok(o)
 }
+/// Check the actual supervising host independently of the guest Machine's admission.
+pub fn provider_host(provider: &Value, host: &Value, core: &str) -> Result<()> {
+    let missing = "Missing held provider Type (CTR-017). Restore the installed provider.";
+    let held: Held = serde_json::from_value(provider["held"].clone()).map_err(|_| missing)?;
+    let (_, ty, _) = held
+        .select(provider["type"].as_str().unwrap_or_default(), "Type", core)
+        .map_err(|_| missing)?;
+    machines::supported(provider, host, &ty["spec"]["machine"], core)
+        .map_err(|failure|format!("Incompatible provider host (MCH-019, CTR-017, PKG-019). {} Install a provider for this host.",failure.text))
+}
+
+/// Check the admitted isolation against the immutable Machine Type. A computer uses its own role.
+pub fn provider_guest(machine: &Value, isolation: &str, core: &str) -> bool {
+    let Ok(held) = serde_json::from_value::<Held>(machine["held"].clone()) else {
+        return false;
+    };
+    let Ok((_, ty, _)) = held.select(machine["type"].as_str().unwrap_or_default(), "Type", core)
+    else {
+        return false;
+    };
+    ty["spec"]["family"] == "Machine"
+        && ty["spec"]["kind"] != "computer"
+        && ty["spec"]["isolation"] == isolation
+}
+
 fn offered(object: &Value, core: &str) -> Checked<BTreeSet<String>> {
     if object["kind"] == "Machine" {
         return Ok(BTreeSet::from([format!("{core}#machine-placement.v1")]));
@@ -4296,6 +4436,9 @@ pub(crate) fn prepare(
             ))
         })
         .collect();
+    for object in &mut resolved {
+        crate::lifecycle::initial_run_condition(object, context, &b.allocation.evidence.time)?;
+    }
     b.state.objects.extend(resolved);
     crate::access::keep_bound_targets(&mut b.state, context);
     let before_records = t.records.len();
@@ -5111,6 +5254,9 @@ pub(crate) fn replacement(
         .find(|o| o["id"] == parent["id"])
         .unwrap();
     p["slots"][slot][name] = json!({"kind":object["kind"],"id":object["id"]});
+    for object in &mut resolved {
+        crate::lifecycle::initial_run_condition(object, context, &b.allocation.evidence.time)?;
+    }
     b.state.objects.extend(resolved);
     // ACC-053 / ACC-055: replacement bounds must survive removal of their targets.
     crate::access::keep_bound_targets(&mut b.state, context);

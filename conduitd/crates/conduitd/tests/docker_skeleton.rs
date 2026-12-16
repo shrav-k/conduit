@@ -1,9 +1,7 @@
-//! The walking skeleton: one call goes from the runner through `__http-bridge`, which proves the
-//! gate's certificate, and the provider kit's gate to a container that the `docker` package
-//! started for `run.v1`, and its answer comes back; the Agent's retirement then removes all the
-//! run made. Opt-in: it needs a running Docker Desktop and runs by hand in a Docker window.
-//! The fixture follows `provider_calls.rs` on the default SQLite store. The scripted server
-//! and retirement assertions adapt the local-process test from `pre-v0-reset`.
+//! Install the real Docker archive without a socket. Exercise the same held selection and
+//! private child protocol with a synthetic backend, and opt in to the container proof separately.
+use conduitd::runner::machine_provider::{Admission, Committed, Operation::*};
+use uuid::Uuid;
 #[allow(dead_code)]
 #[path = "../src/fixtures.rs"]
 mod fixtures;
@@ -19,22 +17,14 @@ use std::{
     path::{Path, PathBuf},
     process::Command,
     sync::Arc,
-    time::Duration,
 };
 
 const PACKAGE: &str = "example.org/conduit/docker";
 /// The worker image's base, pinned by digest; the provider pulls nothing.
 const IMAGE: &str =
     "rust:1.97.1-bookworm@sha256:0e2bcaef56d041a486784e54104a81aebe0da44bd03019bd70bc0401e42e4a97";
-const HTTPS: &str = "https://controller.test/mcp";
-const IDENTITY_NAMES: [&str; 6] = [
-    "ca.crt",
-    "controller-id",
-    "jwks.json",
-    "tls.crt",
-    "tls.key",
-    "token",
-];
+
+const IDENTITY_NAMES: [&str; 4] = ["ca.crt", "controller-id", "jwks.json", "token"];
 const IDENTITY_MARKERS: [&str; 4] = [
     "BEGIN CERTIFICATE",
     "PRIVATE KEY",
@@ -249,7 +239,7 @@ impl Drop for Guard {
 /// a test runner sets for this test (`CARGO_MANIFEST_DIR`, `CARGO_PKG_*` and the like): build
 /// scripts read them, so with them the packer would rebuild what was built before the window,
 /// and a Docker window compiles nothing.
-fn pack() -> (String, String) {
+fn package_command() -> Command {
     let package = repository().join("packages/docker");
     let mut cargo = Command::new("cargo");
     for name in std::env::vars_os().map(|(name, _)| name) {
@@ -272,10 +262,15 @@ fn pack() -> (String, String) {
             cargo.env_remove(&name);
         }
     }
-    let output = cargo
+    cargo
         .current_dir(&package)
         .envs(package_target_dir(&package).map(|dir| ("CARGO_TARGET_DIR", dir)))
-        .env("CARGO_NET_OFFLINE", "true")
+        .env("CARGO_NET_OFFLINE", "true");
+    cargo
+}
+fn pack() -> (String, String) {
+    let package = repository().join("packages/docker");
+    let output = package_command()
         .args([
             "run",
             "--offline",
@@ -298,30 +293,167 @@ fn pack() -> (String, String) {
     (format!("{}#{digest}", archive.display()), digest)
 }
 
-#[track_caller]
-fn until(what: &str, ready: impl FnMut() -> bool) {
-    wait_support::until(what, wait_support::HANG, Duration::from_millis(10), ready);
+// Install each variant as a real archive. The kit variant changes only the executable
+// and host declaration. The others exercise Type validation and a second capability.
+const HOSTS: &str = "[darwin/arm64, linux/amd64, linux/arm64]";
+#[derive(Clone, Copy, PartialEq)]
+enum Variant {
+    Kit,
+    Mixed,
+    Invalid,
+}
+
+fn test_archive(directory: &Path, platforms: &str, variant: Variant) -> (String, String) {
+    let result = package_command()
+        .args([
+            "build",
+            "--locked",
+            "--offline",
+            "--release",
+            "--example",
+            "kit-fixture",
+            "--message-format=json",
+        ])
+        .output()
+        .unwrap();
+    assert!(result.status.success(), "kit fixture build failed");
+    let binary = String::from_utf8(result.stdout)
+        .unwrap()
+        .lines()
+        .filter_map(|line| serde_json::from_str::<Value>(line).ok())
+        .find_map(|v| v["executable"].as_str().map(PathBuf::from))
+        .unwrap();
+    let package = repository().join("packages/docker");
+    let mut manifest = fs::read_to_string(package.join("conduit.yaml")).unwrap();
+    let mut contracts = fs::read_to_string(package.join("contracts.yaml"))
+        .unwrap()
+        .replace("[darwin/arm64]", platforms);
+    match variant {
+        Variant::Kit => {}
+        Variant::Invalid => contracts.push_str("  protocols: {mcp: {}}\n"),
+        Variant::Mixed => {
+            manifest = manifest
+                .replace("[docker.v1]", "[docker.v1, health.v1, status.v1]")
+                .replace("implements:", "implements:\n    - '#health.v1'")
+                .replace("[bin/docker-provider]", "[bin/docker-provider, --mixed]");
+            contracts = contracts
+                .replace("machine-provider.v1]", "machine-provider.v1, '#status.v1']")
+                .replace(
+                    "  implementation:",
+                    "  implementation:\n    '#health.v1': '#provider'",
+                );
+            contracts.push_str(
+                r#"
+---
+apiVersion: github.com/shrav-k/conduit/v0
+kind: Operation
+metadata: {name: health.v1}
+spec:
+  inputSchema: {type: object}
+  outputSchema: {type: object, properties: {healthy: {type: boolean}}, required: [healthy]}
+---
+apiVersion: github.com/shrav-k/conduit/v0
+kind: Capability
+metadata: {name: status.v1}
+spec: {operations: ['#health.v1']}
+"#,
+            );
+        }
+    }
+    let mut tar = tar::Builder::new(flate2::write::GzEncoder::new(
+        Vec::new(),
+        flate2::Compression::fast(),
+    ));
+    for (name, data, mode) in [
+        ("bin/docker-provider", fs::read(binary).unwrap(), 0o755),
+        ("conduit.yaml", manifest.into_bytes(), 0o644),
+        ("contracts.yaml", contracts.into_bytes(), 0o644),
+    ] {
+        let mut header = tar::Header::new_ustar();
+        header.set_size(data.len() as u64);
+        header.set_mode(mode);
+        header.set_cksum();
+        tar.append_data(&mut header, name, data.as_slice()).unwrap();
+    }
+    let archive = tar.into_inner().unwrap().finish().unwrap();
+    let path = directory.join("fixture.tar.gz");
+    fs::write(&path, &archive).unwrap();
+    let digest = conduit_controller::packages::bytes_digest(&archive);
+    (format!("{}#{digest}", path.display()), digest[7..].into())
+}
+#[test]
+fn the_controller_installs_the_docker_archive_without_a_socket() {
+    let temp = tempfile::tempdir().unwrap();
+    let shell = Shell::open(
+        &temp.path().join("store"),
+        boundary::context(&repository()).unwrap(),
+        Config::default(),
+    )
+    .unwrap();
+    shell.submit(json!({"kind":"first-start","machine":conduitd::local_machine(BTreeMap::new()).unwrap()}), &MissingExecutor).unwrap();
+    let (archive, digest) = pack();
+    let source = Path::new(archive.rsplit_once('#').unwrap().0);
+    let request = json!({"kind":"invoke","request":{"identity":{"kind":"object","id":Fixture::object_id(&shell,"root")},
+        "tool":"management.install.v1","arguments":{"address":PACKAGE,"version":"0.1.0","digest":format!("sha256:{digest}"),
+        "fetch":url::Url::from_file_path(source).unwrap().to_string()}}});
+    let reply = shell.submit(request.clone(), &MissingExecutor).unwrap();
+    assert_eq!(reply["isError"], false, "installation refused");
+    let state = shell.state().unwrap();
+    let installed = state
+        .installed_packages
+        .iter()
+        .find(|p| p.package.digest == format!("sha256:{digest}"))
+        .unwrap();
+    let manifest = installed.package.project.manifest.as_ref().unwrap();
+    assert!(manifest.get("destroysData").is_none());
+    assert_eq!(
+        manifest["implementations"]["provider"]["implements"]
+            .as_array()
+            .unwrap()
+            .len(),
+        4
+    );
+    let repeated = shell.submit(request, &MissingExecutor).unwrap();
+    for result in [reply, repeated] {
+        assert_eq!(result["isError"], false);
+        assert_eq!(
+            result["structuredContent"]["destructiveOperations"],
+            json!([])
+        );
+        assert!(result["structuredContent"].get("destroysData").is_none());
+    }
 }
 
 // Fields drop in this order: the runner and its provider first, the store's folder last.
 struct Fixture {
     runner: Runner,
     shell: Arc<Shell>,
-    redact: Redact,
+
     _temp: tempfile::TempDir,
 }
 
 impl Fixture {
-    fn new(socket: &Path) -> Self {
-        let (archive, digest) = pack();
+    fn new(socket: Option<&Path>) -> Self {
+        Self::with_program(socket, HOSTS, "/usr/bin/python3", Variant::Kit)
+    }
+    fn with_program(
+        socket: Option<&Path>,
+        platforms: &str,
+        command: &str,
+        variant: Variant,
+    ) -> Self {
         let temp = tempfile::tempdir().unwrap();
+        let (archive, digest) = if socket.is_some() {
+            pack()
+        } else {
+            test_archive(temp.path(), platforms, variant)
+        };
+        let socket = socket.unwrap_or(Path::new("/synthetic"));
         let shell = Arc::new(
             Shell::open(
                 &temp.path().join("store"),
                 boundary::context(&repository()).unwrap(),
                 Config {
-                    // A provider run needs an HTTPS address; this placeholder is never reached.
-                    controller_https_url: Some(HTTPS.into()),
                     initialize_timeout: wait_support::HANG,
                     call_timeout: wait_support::HANG,
                     ..Config::default()
@@ -335,10 +467,22 @@ impl Fixture {
         let documents: Value =
             serde_json::from_slice(&fs::read(base.join("documents.json")).unwrap()).unwrap();
         let mut documents = documents.as_array().unwrap().clone();
-        // Keep test.v1's Machine kinds and platforms and both local placements. The Resource
-        // still belongs to core, but its template now selects the installed provider.
+
         documents.retain(|doc| doc["metadata"]["name"] != "provider.v1");
         for doc in &mut documents {
+            match doc["metadata"]["name"].as_str() {
+                Some("provider") => {
+                    doc.as_object_mut().unwrap().remove("machine");
+                }
+                Some("a") => {
+                    doc.as_object_mut().unwrap().remove("runtime");
+                    doc["machine"] = json!("guest");
+                }
+                Some("test.v1") => {
+                    doc["spec"]["machine"]["kinds"] = json!(["container-host"]);
+                }
+                _ => {}
+            }
             if doc["metadata"]["name"] == "provider-template" {
                 doc["spec"] = json!({
                     "type":format!("{PACKAGE}#docker.v1"),
@@ -348,9 +492,18 @@ impl Fixture {
         }
         let api = documents[0]["apiVersion"].clone();
         documents.extend([
+            json!({"apiVersion":api,"kind":"Type","metadata":{"name":"guest.v1"},"spec":{"family":"Machine","kind":"container-host","platforms":["linux/arm64"],"isolation":"container"}}),
+            json!({"apiVersion":api,"kind":"Machine","metadata":{"name":"guest-template"},"spec":{"type":"#guest.v1"}}),
+            json!({"apiVersion":api,"kind":"Machine","metadata":{"name":"guest"},"from":"guest-template","host":"local","platform":"linux/arm64"}),
             json!({"apiVersion":api,"kind":"Conduit","metadata":{"name":"test-call"},"spec":{"protocol":"mcp","operations":["#ping.v1"]}}),
             json!({"apiVersion":api,"kind":"Conduit","metadata":{"name":"runtime-test"},"from":"test-call","consumer":{"kind":"Interface","name":"root"},"target":{"kind":"Agent","name":"a"}}),
         ]);
+        if variant == Variant::Mixed {
+            documents.extend([
+                json!({"apiVersion":api,"kind":"Conduit","metadata":{"name":"status-call"},"spec":{"protocol":"mcp","operations":[format!("{PACKAGE}#health.v1")]}}),
+                json!({"apiVersion":api,"kind":"Conduit","metadata":{"name":"check-provider"},"from":"status-call","consumer":{"kind":"Interface","name":"root"},"target":{"kind":"Resource","name":"provider"}}),
+            ]);
+        }
         let mut manifest = boundary::value(&base.join("manifest.json")).unwrap();
         manifest["packages"] =
             json!({PACKAGE:{"version":"0.1.0","digest":format!("sha256:{digest}")}});
@@ -360,7 +513,7 @@ impl Fixture {
             .remove("provider-server");
         manifest["implementations"]["relative"] = json!({
             "implements":["#ping.v1"], "plain":true, "tools":{"#ping.v1":"ping.v1"},
-            "command":["/usr/bin/python3","-u","-c",SERVER]
+            "command":[command,"-u","-c",SERVER]
         });
         let state = shell.state().unwrap();
         let root = Self::object_id(&shell, "root");
@@ -381,28 +534,37 @@ impl Fixture {
         );
         let runner =
             Runner::for_test(&shell, PathBuf::from(env!("CARGO_BIN_EXE_conduit"))).unwrap();
-        let fixture = Self {
+        Self {
             runner,
             shell,
-            redact,
             _temp: temp,
-        };
-        for (tool, arguments) in [
-            (
-                "core.set-up.v1",
-                json!({"object":{"kind":"Resource","name":"provider"}}),
-            ),
-            (
-                "management.set-up.v1",
-                json!({"object":{"kind":"Fleet","name":"s1"}}),
-            ),
-            ("access.open.v1", json!({"conduit":"runtime-test"})),
-        ] {
-            fixture.succeeds(&fixture.invoke(tool, arguments), tool);
         }
-        fixture
     }
-
+    fn admission(&self) -> Admission {
+        Admission {
+            machine: self.id("guest"),
+            host: self.id("local"),
+            runtime: "synthetic".into(),
+            platform: "linux/arm64".into(),
+            isolation: "container".into(),
+        }
+    }
+    fn reservation(&self) -> Committed {
+        let provider = self.id("provider");
+        let state = self.shell.state().unwrap();
+        let p = state.objects.iter().find(|o| o["id"] == provider).unwrap();
+        Committed {
+            object: self.id("a"),
+            machine: self.id("guest"),
+            instance: Uuid::new_v4().to_string(),
+            provider,
+            revision: p["revision"].as_str().unwrap().into(),
+            epoch: self.shell.epoch().unwrap(),
+            generation: self.runner.role_generation().unwrap(),
+            runtime: "synthetic".into(),
+            attempt: Uuid::new_v4().to_string(),
+        }
+    }
     fn object_id(shell: &Shell, name: &str) -> String {
         shell
             .state()
@@ -419,42 +581,150 @@ impl Fixture {
     fn id(&self, name: &str) -> String {
         Self::object_id(&self.shell, name)
     }
-
-    fn invoke(&self, tool: &str, arguments: Value) -> Value {
-        let ticket = self.shell.begin(json!({"kind":"invoke","request":{"identity":{"kind":"object","id":self.id("root")},"tool":tool,"arguments":arguments}}), &self.runner).unwrap();
-        until("invoke: invocation reply", || {
-            ticket.try_reply().unwrap().is_some()
-        });
-        ticket.try_reply().unwrap().unwrap()
+}
+#[test]
+fn committed_subject_through_installed_child_kit_gate_and_bridge() {
+    let mut f = Fixture::new(None);
+    let a = f.reservation();
+    let mut mismatch = f.admission();
+    mismatch.isolation = "vm".into();
+    assert!(f.runner.attach_provider(a.clone(), mismatch).is_err());
+    let provider = f.runner.attach_provider(a.clone(), f.admission()).unwrap();
+    assert_eq!(f.runner.running_count(), 0);
+    let mut changed = a.clone();
+    changed.runtime = "another-runtime".into();
+    for operation in [Start, Inspect, Stop] {
+        let report = provider.call(&changed, operation, None);
+        assert_eq!(report.record["data"]["outcome"], "unavailable");
+        assert!(
+            report.record["data"]["reason"]
+                .as_str()
+                .unwrap()
+                .contains("MCH-026")
+        );
+        assert!(report.observation.is_none());
     }
-
-    #[track_caller]
-    fn succeeds(&self, reply: &Value, what: &str) {
-        let outcome = &reply["_meta"][format!("{}outcome", self.shell.context.meta_prefix)];
+    let mut stale = a.clone();
+    stale.epoch += 1;
+    assert_eq!(
+        provider.call(&stale, Start, None).record["data"]["outcome"],
+        "unavailable"
+    );
+    let mut wrong = a.clone();
+    wrong.machine = f.id("local");
+    assert_eq!(
+        provider.call(&wrong, Start, None).record["data"]["outcome"],
+        "unavailable"
+    );
+    let started = provider.call(&a, Start, None);
+    assert_eq!(
+        started.record["data"]["outcome"], "succeeded",
+        "{}",
+        started.record
+    );
+    assert_eq!(started.observation.as_ref().unwrap()["existing"], false);
+    // pc4_installed_child_does_not_return_the_old_incumbent_for_a_different_runtime.
+    // The new reservation and admission agree with each other, but conflict with A.
+    let mut admission = f.admission();
+    admission.runtime = "another-runtime".into();
+    let other = Committed {
+        runtime: admission.runtime.clone(),
+        attempt: Uuid::new_v4().to_string(),
+        ..a.clone()
+    };
+    let reused = f.runner.attach_provider(other.clone(), admission).unwrap();
+    for operation in [Start, Inspect, Stop] {
+        let report = reused.call(&other, operation, None);
+        assert_eq!(report.record["data"]["outcome"], "failed");
+        assert!(
+            report.record["data"]["reason"]
+                .as_str()
+                .unwrap()
+                .contains("MCH-026")
+        );
+        assert!(report.observation.is_none());
+    }
+    assert_eq!(
+        provider.call(&a, Start, None).observation.unwrap()["existing"],
+        true
+    );
+    assert_eq!(
+        provider
+            .bridge_call(&a, &started, "ping.v1", json!({}))
+            .unwrap()["structuredContent"],
+        json!({"ping":true})
+    );
+    let inspected = provider.call(&a, Inspect, None);
+    assert_eq!(
+        provider
+            .bridge_call(&a, &inspected, "ping.v1", json!({}))
+            .unwrap()["structuredContent"],
+        json!({"ping":true})
+    );
+    let observation = inspected.observation.unwrap();
+    assert_eq!(observation["state"], "running");
+    assert_eq!(observation["source"], a.provider);
+    let b = f.reservation();
+    let conflict = provider.call(&b, Start, None);
+    assert!(conflict.observation.is_none());
+    assert_eq!(conflict.record["data"]["outcome"], "unknown");
+    let mut changed = a.clone();
+    changed.instance = b.instance.clone();
+    assert_eq!(
+        provider.call(&changed, Stop, None).record["data"]["outcome"],
+        "unavailable"
+    );
+    for _ in 0..2 {
         assert_eq!(
-            outcome,
-            "succeeded",
-            "{what} did not succeed: {}; {}",
-            self.redact.show(reply),
-            self.redact.show(format!("{:?}", self.runner.diagnostics()))
+            provider.call(&a, Stop, None).observation.unwrap()["state"],
+            "stopped"
         );
     }
-
-    fn stop_outcomes(&self, subject: &str) -> Vec<Value> {
-        let stop = format!("{}#stop.v1", self.shell.context.core_package);
-        self.shell
-            .state()
-            .unwrap()
-            .records
-            .iter()
-            .filter(|r| {
-                r["type"] == "provider-call"
-                    && r["subject"] == subject
-                    && r["data"]["operation"] == stop
-                    && r["data"]["phase"] == "ended"
-            })
-            .map(|r| r["data"]["outcome"].clone())
-            .collect()
+    assert!(provider.call(&a, Start, None).observation.is_none());
+    // Stop the role, reopen the ledger in a new child, then deliver A's delayed stop.
+    drop(provider);
+    f.runner.shutdown();
+    f.runner = Runner::for_test(&f.shell, PathBuf::from(env!("CARGO_BIN_EXE_conduit"))).unwrap();
+    let b = f.reservation();
+    let provider = f.runner.attach_provider(b.clone(), f.admission()).unwrap();
+    let a = Committed {
+        generation: b.generation,
+        epoch: b.epoch,
+        attempt: Uuid::new_v4().to_string(),
+        ..a
+    };
+    assert_eq!(
+        provider.call(&a, Inspect, None).observation.unwrap()["state"],
+        "stopped"
+    );
+    assert_eq!(
+        provider.call(&b, Start, None).observation.unwrap()["existing"],
+        false
+    );
+    assert_eq!(
+        provider.call(&a, Stop, None).observation.unwrap()["instance"],
+        a.instance
+    );
+    assert_eq!(
+        provider.call(&b, Inspect, None).observation.unwrap()["state"],
+        "running"
+    );
+    assert_eq!(
+        provider.call(&b, Stop, None).observation.unwrap()["state"],
+        "stopped"
+    );
+    assert_eq!(f.runner.running_count(), 0);
+    for value in [
+        started.record,
+        observation,
+        conflict.record,
+        json!(f.runner.diagnostics()),
+    ] {
+        assert!(
+            IDENTITY_MARKERS
+                .iter()
+                .all(|marker| !value.to_string().contains(marker))
+        );
     }
 }
 
@@ -473,16 +743,17 @@ fn a_container_answers_through_the_runner_the_gate_and_the_bridge() {
         "Docker's socket is absent; run this test only in a Docker window"
     );
     let _guard = Guard::new(&socket);
-    let fixture = Fixture::new(&socket);
-
-    // The Agent's set-up starts its run in a container; the turn reaches it and comes back.
-    let agent = json!({"object":{"kind":"Agent","name":"a"}});
-    fixture.succeeds(
-        &fixture.invoke("s1.set-up.v1", agent.clone()),
-        "the Agent's set-up",
-    );
-    let reply = fixture.invoke("runtime-test.ping.v1", json!({}));
-    fixture.succeeds(&reply, "the turn");
+    let fixture = Fixture::new(Some(&socket));
+    let reservation = fixture.reservation();
+    let child = fixture
+        .runner
+        .attach_provider(reservation.clone(), fixture.admission())
+        .unwrap();
+    let started = child.call(&reservation, Start, None);
+    assert_eq!(started.record["data"]["outcome"], "succeeded");
+    let reply = child
+        .bridge_call(&reservation, &started, "ping.v1", json!({}))
+        .unwrap();
     let mut seen = reply["structuredContent"].clone();
     let options = seen
         .as_object_mut()
@@ -501,7 +772,7 @@ fn a_container_answers_through_the_runner_the_gate_and_the_bridge() {
             "interfaces":["lo"],
             "defaultRoute":false,
             "identityNames":IDENTITY_NAMES,
-            "controllerUrlSet":true
+            "controllerUrlSet":false
         })
     );
 
@@ -512,8 +783,7 @@ fn a_container_answers_through_the_runner_the_gate_and_the_bridge() {
     assert_eq!(container.len(), 1, "one container for the Agent");
     let container = container.into_iter().next().unwrap();
     let volume = volumes(&socket, &object);
-    assert_eq!(volume.len(), 1, "one volume for the Agent");
-    let volume = volume.into_iter().next().unwrap();
+    assert!(volume.is_empty());
     let body = inspected(&socket, &["container", "inspect", &container]);
     let config = &body["Config"];
     let provider = config["Labels"]["conduit.provider"]
@@ -530,7 +800,10 @@ fn a_container_answers_through_the_runner_the_gate_and_the_bridge() {
             .is_some_and(|image| image.ends_with(&format!("@{digest}"))),
         "the container is not from the pinned digest"
     );
-    assert!(empty(&config["Entrypoint"]), "an entrypoint was set");
+    assert_eq!(config["Entrypoint"][0], "/usr/bin/python3");
+    assert_eq!(config["Labels"]["conduit.instance"], reservation.instance);
+    assert_eq!(config["Labels"]["conduit.machine"], reservation.machine);
+    assert_eq!(config["Labels"]["conduit.owner"], reservation.provider);
     assert_eq!(
         config["Cmd"],
         json!(["/usr/bin/python3", "-u", "-c", SERVER])
@@ -543,8 +816,8 @@ fn a_container_answers_through_the_runner_the_gate_and_the_bridge() {
         .iter()
         .map(|v| v.as_str().unwrap())
         .collect();
-    assert!(environment.contains(&"CONDUIT_IDENTITY_DIR=/conduit/identity"));
-    assert!(environment.contains(&format!("CONDUIT_URL={HTTPS}").as_str()));
+    assert!(environment.contains(&"CONDUIT_IDENTITY_DIR=/tmp/identity"));
+    assert!(environment.iter().all(|v| !v.starts_with("CONDUIT_URL=")));
     assert_eq!(
         (&config["OpenStdin"], &config["StdinOnce"], &config["Tty"]),
         (&json!(true), &json!(true), &json!(false))
@@ -568,30 +841,14 @@ fn a_container_answers_through_the_runner_the_gate_and_the_bridge() {
     for absent in ["Binds", "Devices", "ExtraHosts", "PortBindings"] {
         assert!(empty(&host[absent]), "{absent} is set");
     }
-    let mounts = body["Mounts"].as_array().unwrap();
-    assert_eq!(mounts.len(), 1, "one mount");
-    assert_eq!(
-        (
-            &mounts[0]["Type"],
-            &mounts[0]["Name"],
-            &mounts[0]["Destination"]
-        ),
-        (&json!("volume"), &json!(volume), &json!("/conduit"))
-    );
-    // Docker adds labels of its own to a volume it names; these two must be the provider's.
-    let labels = &inspected(&socket, &["volume", "inspect", &volume])["Labels"];
-    assert_eq!(
-        (&labels["conduit.provider"], &labels["conduit.object"]),
-        (&json!(provider), &json!(id))
-    );
-
+    assert!(empty(&body["Mounts"]));
     // No identity material in the records, the Agent's inspection or the runner's diagnostics.
     let export = fixture
         .shell
         .submit(json!({"kind":"export-records"}), &MissingExecutor)
         .unwrap();
-    let inspection = fixture.invoke("s1.inspect.v1", agent.clone());
-    fixture.succeeds(&inspection, "the Agent's inspection");
+    let inspection = child.call(&reservation, Inspect, None).observation.unwrap();
+    assert_eq!(inspection["state"], "running");
     for value in [export, inspection, json!(fixture.runner.diagnostics())] {
         let text = value.to_string();
         assert!(
@@ -600,16 +857,107 @@ fn a_container_answers_through_the_runner_the_gate_and_the_bridge() {
         );
     }
 
-    // The retirement stops the run, and Docker holds nothing the provider made.
-    fixture.succeeds(
-        &fixture.invoke("s1.retire.v1", agent),
-        "the Agent's retirement",
+    assert_eq!(
+        child.call(&reservation, Stop, None).observation.unwrap()["state"],
+        "stopped"
     );
-    assert_eq!(fixture.stop_outcomes(&id), [json!("succeeded")]);
     let label = format!("conduit.provider={provider}");
     assert!(
         containers(&socket, &label).is_empty(),
         "a container was left"
     );
     assert!(volumes(&socket, &label).is_empty(), "a volume was left");
+}
+
+#[test]
+fn mac_host_must_match_provider_support() {
+    let unsupported = if cfg!(all(target_os = "linux", target_arch = "x86_64")) {
+        "[darwin/arm64]"
+    } else {
+        "[linux/amd64]"
+    };
+    let f = Fixture::with_program(None, unsupported, "/usr/bin/python3", Variant::Kit);
+    let error = f
+        .runner
+        .attach_provider(f.reservation(), f.admission())
+        .err()
+        .expect("started provider on an unsupported host");
+    assert!(
+        error.contains("CTR-017") && error.contains("host"),
+        "{error}"
+    );
+}
+#[test]
+fn invalid_provider_type_is_refused_at_archive_install() {
+    let temp = tempfile::tempdir().unwrap();
+    let shell = Shell::open(
+        &temp.path().join("store"),
+        boundary::context(&repository()).unwrap(),
+        Config::default(),
+    )
+    .unwrap();
+    shell.submit(json!({"kind":"first-start","machine":conduitd::local_machine(BTreeMap::new()).unwrap()}), &MissingExecutor).unwrap();
+    let (archive, _) = test_archive(temp.path(), HOSTS, Variant::Invalid);
+    let error = boundary::install_package(&shell, &repository(), &archive).unwrap_err();
+    assert!(error.contains("CTR-016"), "{error}");
+    assert!(shell.state().unwrap().installed_packages.is_empty());
+}
+
+#[test]
+fn unrelated_capability_uses_supervised_stream_without_client_provider_access() {
+    let f = Fixture::with_program(None, HOSTS, "/usr/bin/python3", Variant::Mixed);
+    let _provider = f
+        .runner
+        .attach_provider(f.reservation(), f.admission())
+        .unwrap();
+    let invoke = |tool: &str, arguments: Value| {
+        let ticket=f.shell.begin(json!({"kind":"invoke","request":{"identity":{"kind":"object","id":f.id("root")},"tool":tool,"arguments":arguments}}),&f.runner).unwrap();
+        wait_support::until(
+            "ordinary capability reply",
+            wait_support::HANG,
+            std::time::Duration::from_millis(10),
+            || ticket.try_reply().unwrap().is_some(),
+        );
+        ticket.try_reply().unwrap().unwrap()
+    };
+    for (tool, args) in [
+        (
+            "core.set-up.v1",
+            json!({"object":{"kind":"Resource","name":"provider"}}),
+        ),
+        ("access.open.v1", json!({"conduit":"check-provider"})),
+    ] {
+        let reply = invoke(tool, args);
+        assert_eq!(reply["isError"], false, "{reply}");
+    }
+    for name in [
+        "list-machines.v1",
+        "start-instance.v1",
+        "inspect-instance.v1",
+        "stop-instance.v1",
+    ] {
+        let reply = invoke(&format!("check-provider.{name}"), json!({}));
+        assert_eq!(reply["error"]["code"], -32602, "{reply}");
+        assert_eq!(
+            reply["error"]["data"]["diagnostics"][0]["ruleId"], "ACC-001",
+            "{reply}"
+        );
+    }
+    let result = invoke("check-provider.health.v1", json!({}));
+    assert_eq!(result["structuredContent"]["healthy"], true, "{result}");
+    assert_eq!(f.runner.running_count(), 0);
+}
+
+#[test]
+fn failure_has_safe_cause() {
+    let f = Fixture::with_program(None, HOSTS, "/fixture/unsupported", Variant::Kit);
+    let a = f.reservation();
+    let p = f.runner.attach_provider(a.clone(), f.admission()).unwrap();
+    let r = p.call(&a, Start, None);
+    assert_eq!(r.record["data"]["outcome"], "failed");
+    let reason = r.record["data"]["reason"]
+        .as_str()
+        .expect("missing rule and remedy");
+    assert!(reason.contains("INST-003") && reason.contains("Check the selected program"));
+    assert!(!r.record.to_string().contains("/fixture/unsupported"));
 }

@@ -64,13 +64,9 @@
   observable: >-
     The difference appears in the object's status and stays until an actor asks for an
     operation that removes it. No setup, control, open or retire is dispatched because of it. A
-    runtime provider that restarts a run does so under its own restart policy, under
-    PRV-010, and the controller dispatches nothing because of it. Once the controller has restarted, or
-    a part of it that held runs of its own runner has stopped under DL17, it runs again each
-    Resource whose run there ended with it, or with that part, under INST-007, because its own
-    stop ended that run, not because the run is seen to have stopped: a run that ends while the
-    controller, and the part of it that holds the run, go on is run again only under its runner's
-    restart policy, under PRV-010, or by a further setup.
+    provider never restarts an ended Instance (PRV-010). After the controller restarts or
+    its own runner stops under DL17, INST-007 governs the new Resource attempt. A spontaneous
+    end while the controller and its runner continue requires a further setup.
 
 - id: OBS-006
   layer: convention

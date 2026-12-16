@@ -6,8 +6,6 @@
 # marked for deletion at once and removed when its finalizers finish. Which Conduit permits each
 # of these operations is ACC-033.
 # Standing: draft specification; see spec/README.md for status and coverage.
-# Open issues: PRV-009 and the core schema `condition.v1` still spell `Running`, `True`, `False`
-# and `Unknown`; they describe the build until its code changes.
 #
 # This file carries no change narrative; the reasons are in the records listed in spec/README.md, 'Where the reasons are'.
 

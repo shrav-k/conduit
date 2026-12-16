@@ -1,6 +1,10 @@
+#[path = "provider_calls/blocks.rs"]
+mod blocks;
 #[allow(dead_code)]
 #[path = "../src/fixtures.rs"]
 mod fixtures;
+#[path = "provider_calls/inspection.rs"]
+mod inspection;
 mod run_v2;
 mod runtime_support;
 mod wait_support;
@@ -85,7 +89,11 @@ impl Fixture {
                     Some("https://controller.test/mcp".into())
                 },
                 pass_environment: vec!["CARGO_MANIFEST_DIR".into()],
-                call_timeout: wait_support::HANG,
+                call_timeout: if mode == "inspect-table" {
+                    Duration::from_secs(3)
+                } else {
+                    wait_support::HANG
+                },
                 initialize_timeout,
                 ..Config::default()
             },
@@ -100,6 +108,10 @@ impl Fixture {
         for doc in documents.as_array_mut().unwrap() {
             if doc["metadata"]["name"] == "provider.v1" {
                 doc["spec"]["schema"] = json!({"type":"object","properties":{"root":{"type":"string"}},"required":["root"]});
+                if mode.starts_with("inspect-") {
+                    // Retain outputs so this test can detect an invented state or leaked text.
+                    doc["spec"]["records"] = json!({"outputs":true});
+                }
                 if run_v2 {
                     doc["spec"]["requires"] = json!([run_v2_operation]);
                     doc["spec"]["implementation"][&run_v2_operation] = json!("#provider-server");
@@ -329,9 +341,45 @@ fn scripted_runtime_provider() {
             }
             "tools/call" => {
                 let name = value["params"]["name"].as_str().unwrap();
+                if name == "inspect-run.v1" && mode == "inspect-table" {
+                    let mut row: Value =
+                        serde_json::from_slice(&fs::read(directory.join("reply")).unwrap())
+                            .unwrap();
+                    let response = &mut row["response"];
+                    if !response.is_null() {
+                        if response.get("id").is_none() {
+                            response["id"] = value["id"].clone();
+                        }
+                        println!("{response}");
+                        std::io::stdout().flush().unwrap();
+                    }
+                    if row["eof"] == true {
+                        std::process::exit(0);
+                    }
+                    continue;
+                }
                 let mut outputs = json!({});
                 let mut stated = "succeeded";
                 let mut error = false;
+                if name == "inspect-run.v1" && mode.starts_with("inspect-")
+                    || matches!(
+                        (name, mode.as_str()),
+                        ("stop.v1", "stop-missing-capability")
+                            | ("run.v1", "run-missing-capability")
+                    )
+                {
+                    let mode = if name == "inspect-run.v1" {
+                        mode.as_str()
+                    } else {
+                        "inspect-missing-capability"
+                    };
+                    let mut response = inspection::answer(mode, prefix, false);
+                    response["jsonrpc"] = json!("2.0");
+                    response["id"] = value["id"].clone();
+                    println!("{response}");
+                    std::io::stdout().flush().unwrap();
+                    continue;
+                }
                 match name {
                     "inspect-run.v1" => {
                         if matches!(mode.as_str(), "relocate" | "replay") {
@@ -416,6 +464,8 @@ fn scripted_runtime_provider() {
                     "stop.v1" => {
                         gate.take();
                         if mode == "stop-failed" {
+                            outputs =
+                                json!({"diagnostics":[{"message":{"text":"private child text"}}]});
                             stated = "failed";
                             error = true;
                         }
@@ -597,6 +647,9 @@ fn runtime_provider_failures_discovery_and_tls_refusal_map_reports() {
             fixture.runner.diagnostics()
         );
         let messages = log(fixture.temp.path());
+        if mode == "failed" {
+            assert_provider_outcome(&fixture, &id(&fixture.shell, "a"), "run.v1", "failed");
+        }
         if mode == "no-extension" {
             assert_eq!(
                 messages
@@ -810,56 +863,149 @@ fn a_provider_runs_identity_copy_and_bridge_entry_are_removed() {
 }
 
 #[test]
-fn runtime_provider_retirement_stops_bridge_and_keeps_provider_stop_outcome() {
-    for mode in ["success", "stop-failed"] {
-        let fixture = Fixture::new("success");
-        assert_eq!(outcome(&fixture.shell, &fixture.setup()), "succeeded");
-        let subject = id(&fixture.shell, "a");
-        let groups = groups(&fixture);
-        assert_eq!(groups.len(), 2);
-        fs::write(fixture.temp.path().join("mode"), mode).unwrap();
-        let reply = invoke(
-            &fixture.shell,
-            &fixture.runner,
-            "s1.retire.v1",
-            json!({"object":{"kind":"Agent","name":"a"}}),
-        );
-        assert_eq!(
-            outcome(&fixture.shell, &reply),
-            if mode == "success" {
-                "succeeded"
-            } else {
-                "failed"
-            },
-            "{reply}; {:?}",
-            fixture.runner.diagnostics()
-        );
-        let messages = log(fixture.temp.path());
-        let stop = messages
-            .iter()
-            .find(|m| m["params"]["name"] == "stop.v1")
-            .unwrap();
-        let run = messages
-            .iter()
-            .find(|m| m["params"]["name"] == "run.v1")
-            .unwrap();
-        assert_eq!(
-            stop["params"]["arguments"]["machine"],
-            run["params"]["arguments"]["machine"]
-        );
-        let machine = &run["params"]["arguments"]["machine"];
-        assert_eq!(machine.as_object().unwrap().len(), 2);
-        assert!(machine["hostname"].is_string() && machine["labels"].is_object());
-        assert_eq!(stop["params"]["arguments"]["object"], subject);
-        deadline(
-            "runtime_provider_retirement_stops_bridge_and_keeps_provider_stop_outcome: process exit",
-            || fixture.runner.running_count() == 1,
-        );
-        deadline(
-            "runtime_provider_retirement_stops_bridge_and_keeps_provider_stop_outcome: process exit",
-            || groups.iter().any(|pid| unsafe { libc::kill(*pid, 0) } != 0),
-        );
+fn runtime_provider_inspection_failure_keeps_its_outcome_without_inventing_a_state() {
+    for mode in ["inspect-failed", "inspect-missing-capability"] {
+        check_inspection(mode, "failed");
     }
+}
+
+// Each real-child case takes seconds, so this reader's transport runs the generated rows the
+// SDK alone reads as a content block, which only Conduit's own check refuses. runner.rs's
+// reading tests run every row through this reader's provider_result, and the machine role's
+// reader runs every row through its transport.
+fn runs_row(block: &Value) -> bool {
+    <rmcp::model::ContentBlock as serde::Deserialize>::deserialize(block).is_ok()
+}
+
+fn check_case(case: inspection::Case) {
+    let fixture = Fixture::new("inspect-table");
+    let script = json!({"response":case.reply(false), "eof":case.eof()});
+    fs::write(fixture.temp.path().join("reply"), script.to_string()).unwrap();
+    let _reply = fixture.setup();
+    let data = assert_provider_outcome(
+        &fixture,
+        &id(&fixture.shell, "a"),
+        "inspect-run.v1",
+        case.outcome(),
+    );
+    case.check(&data, &data["outputs"]);
+    let calls = log(fixture.temp.path());
+    assert_eq!(
+        calls
+            .iter()
+            .filter(|m| m["params"]["name"] == "inspect-run.v1")
+            .count(),
+        1,
+        "{case:?}"
+    );
+    assert!(
+        !calls.iter().any(|m| m["params"]["name"] == "run.v1"),
+        "{case:?}"
+    );
+}
+
+fn check_inspection(mode: &str, expected: &str) {
+    let fixture = Fixture::new(mode);
+    let _reply = fixture.setup();
+    let data = assert_provider_outcome(
+        &fixture,
+        &id(&fixture.shell, "a"),
+        "inspect-run.v1",
+        expected,
+    );
+    inspection::check(&data, expected, mode);
+    let outputs = if expected == "succeeded" {
+        json!({"state":"unknown"})
+    } else {
+        json!({})
+    };
+    assert_eq!(data["outputs"], outputs);
+    assert!(
+        !log(fixture.temp.path())
+            .iter()
+            .any(|m| m["params"]["name"] == "run.v1")
+    );
+}
+
+#[test]
+fn recheck_extension_run() {
+    let fixture = Fixture::new("run-missing-capability");
+    let _reply = fixture.setup();
+    let data = assert_provider_outcome(&fixture, &id(&fixture.shell, "a"), "run.v1", "failed");
+    assert_eq!(data["extensionRevision"], "v0");
+}
+
+#[test]
+fn runtime_provider_retirement_stops_bridge_and_keeps_provider_stop_outcome() {
+    for mode in ["success", "stop-failed", "stop-missing-capability"] {
+        check_retirement(mode);
+    }
+}
+
+#[test]
+fn recheck_extension_retirement() {
+    check_retirement("stop-missing-capability");
+}
+
+fn check_retirement(mode: &str) {
+    let fixture = Fixture::new("success");
+    assert_eq!(outcome(&fixture.shell, &fixture.setup()), "succeeded");
+    let subject = id(&fixture.shell, "a");
+    let groups = groups(&fixture);
+    assert_eq!(groups.len(), 2);
+    fs::write(fixture.temp.path().join("mode"), mode).unwrap();
+    let reply = invoke(
+        &fixture.shell,
+        &fixture.runner,
+        "s1.retire.v1",
+        json!({"object":{"kind":"Agent","name":"a"}}),
+    );
+    assert_eq!(
+        outcome(&fixture.shell, &reply),
+        if mode == "success" {
+            "succeeded"
+        } else {
+            "failed"
+        },
+        "{reply}; {:?}",
+        fixture.runner.diagnostics()
+    );
+    let data = assert_provider_outcome(
+        &fixture,
+        &subject,
+        "stop.v1",
+        if mode == "success" {
+            "succeeded"
+        } else {
+            "failed"
+        },
+    );
+    check_stop_revision(&data, mode);
+    let messages = log(fixture.temp.path());
+    let stop = messages
+        .iter()
+        .find(|m| m["params"]["name"] == "stop.v1")
+        .unwrap();
+    let run = messages
+        .iter()
+        .find(|m| m["params"]["name"] == "run.v1")
+        .unwrap();
+    assert_eq!(
+        stop["params"]["arguments"]["machine"],
+        run["params"]["arguments"]["machine"]
+    );
+    let machine = &run["params"]["arguments"]["machine"];
+    assert_eq!(machine.as_object().unwrap().len(), 2);
+    assert!(machine["hostname"].is_string() && machine["labels"].is_object());
+    assert_eq!(stop["params"]["arguments"]["object"], subject);
+    deadline(
+        "runtime_provider_retirement_stops_bridge_and_keeps_provider_stop_outcome: process exit",
+        || fixture.runner.running_count() == 1,
+    );
+    deadline(
+        "runtime_provider_retirement_stops_bridge_and_keeps_provider_stop_outcome: process exit",
+        || groups.iter().any(|pid| unsafe { libc::kill(*pid, 0) } != 0),
+    );
 }
 #[test]
 fn runtime_provider_inspection_repairs_ended_session_and_refuses_changed_unproved_url() {
@@ -1301,7 +1447,45 @@ fn lease_lapse_stops_the_run_behind_an_initializing_bridge() {
     assert_provider_end(&fixture, "run.v1");
 }
 
+#[test]
+fn runtime_provider_autonomous_stop_keeps_the_failure_after_lease_loss() {
+    for mode in ["stop-failed", "stop-missing-capability"] {
+        check_lease_loss(mode);
+    }
+}
+
+#[test]
+fn recheck_extension_on_lease_loss() {
+    check_lease_loss("stop-missing-capability");
+}
+
+fn check_stop_revision(data: &Value, mode: &str) {
+    let revision = (mode == "stop-missing-capability").then(|| json!("v0"));
+    assert_eq!(data.get("extensionRevision"), revision.as_ref());
+}
+
+fn check_lease_loss(mode: &str) {
+    let fixture = Fixture::new("success");
+    assert_eq!(outcome(&fixture.shell, &fixture.setup()), "succeeded");
+    fs::write(fixture.temp.path().join("mode"), mode).unwrap();
+    assert!(!fixture.runner.test_renewal(300, 30, false));
+    deadline("autonomous stop report", || {
+        fixture.shell.state().unwrap().records.iter().any(|r| {
+            r["type"] == "provider-call"
+                && r["data"]["phase"] == "ended"
+                && r["data"]["operation"]
+                    == format!("{}#stop.v1", fixture.shell.context.core_package)
+        })
+    });
+    let data = assert_provider_outcome(&fixture, &id(&fixture.shell, "a"), "stop.v1", "failed");
+    check_stop_revision(&data, mode);
+}
+
 fn assert_provider_end(f: &Fixture, op: &str) {
+    assert_provider_outcome(f, &id(&f.shell, "a"), op, "succeeded");
+}
+
+fn assert_provider_outcome(f: &Fixture, subject: &str, op: &str, expected: &str) -> Value {
     let state = f.shell.state().unwrap();
     let events = state
         .records
@@ -1313,13 +1497,16 @@ fn assert_provider_end(f: &Fixture, op: &str) {
         .collect::<Vec<_>>();
     assert_eq!(events.len(), 2);
     assert_eq!(events[0]["data"]["phase"], "made");
+    assert!(events[0]["data"].get("extensionRevision").is_none());
     assert_eq!(events[1]["data"]["phase"], "ended");
-    assert_eq!(events[1]["data"]["outcome"], "succeeded");
+    assert_eq!(events[1]["data"]["outcome"], expected);
+    assert!(!events[1].to_string().contains("private child text"));
     assert!(
         events
             .iter()
-            .all(|r| r["epoch"] == 1 && r["subject"] == id(&f.shell, "a"))
+            .all(|r| r["epoch"] == 1 && r["subject"] == subject)
     );
+    events[1]["data"].clone()
 }
 
 // Simulate an inspection made before a competing start finished. The actual

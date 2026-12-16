@@ -35,7 +35,7 @@ fn clause(allowed: &[&str], op: &str, value: &Value) -> Checked<()> {
     Ok(())
 }
 
-fn provider(h: &Held, op: &str, core: &str) -> bool {
+pub(super) fn provider(h: &Held, op: &str) -> bool {
     [
         "runtime-provider.v1",
         "machine-provider.v1",
@@ -46,7 +46,7 @@ fn provider(h: &Held, op: &str, core: &str) -> bool {
         list(&h.indexes["core"][*name]["spec"], "operations")
             .iter()
             .any(|member| member == op)
-    }) || op == format!("{core}#run.v2")
+    })
 }
 
 pub(super) struct Resolved {
@@ -190,14 +190,7 @@ pub(super) fn check(
                 )
                 .map_err(|(rule, text)| at(fault(rule, text), &e.pointer))?;
                 let q = format!("{}#{local}", h.environment.scopes[&scope].address);
-                if provider(h, &q, core) {
-                    return Err(fail(
-                        "CON-034",
-                        format!(
-                            "{q} is a provider operation. Select an operation offered to consumers"
-                        ),
-                    ));
-                }
+                forbid_provider(h, &q, core).map_err(|f| at(f, &e.pointer))?;
                 if (q == format!("{core}#get-secret.v1")) != (protocol == Protocol::Secret) {
                     return Err(fail(
                         invalid,

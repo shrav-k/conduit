@@ -3,8 +3,8 @@ use runtime_provider_kit::*;
 use serde_json::{Value, json};
 use std::sync::{Arc, atomic::Ordering};
 
-const WITHHELD: &str =
-    "runtime's reason was withheld because it contained a value supplied to the run";
+const STOPPED: &str = "start did not complete (INST-004). The tree stopped. Check the program and provider before a fresh start.";
+const OWED: &str = "start did not complete (INST-004). Stop unconfirmed (INST-005). Inspect this Instance and reconcile the stop.";
 
 fn text(result: &rmcp::model::CallToolResult) -> String {
     serde_json::to_value(result).unwrap()["content"][0]["text"]
@@ -35,7 +35,7 @@ async fn records_have_no_reason(h: &Harness, reason: Option<&str>) {
 }
 
 // Exercise staging, confirmed start cleanup, and unconfirmed start cleanup for each reason.
-async fn failures(reason: Option<&str>, expected: Option<&str>, input: Value) {
+async fn failures(reason: Option<&str>, input: Value) {
     for failure in 0..3 {
         let h = Harness::new().await;
         if failure == 0 {
@@ -46,24 +46,13 @@ async fn failures(reason: Option<&str>, expected: Option<&str>, input: Value) {
             *h.backend.start_reason.lock().unwrap() = reason.map(str::to_owned);
             h.backend.unavailable.store(failure == 2, Ordering::SeqCst);
         }
-        let result = h.call("run.v1", input.clone()).await;
+        let result = h.call("start-instance.v1", input.clone()).await;
         outcome(&result, if failure == 2 { "unknown" } else { "failed" });
-        let mut message = if failure == 0 {
-            "staging failed".to_owned()
-        } else {
-            "start did not complete".to_owned()
+        let message = match failure {
+            0 => "Staging failed (INST-003). Check the selected program and provider settings.",
+            1 => STOPPED,
+            _ => OWED,
         };
-        if let Some(reason) = expected {
-            message.push_str(": ");
-            message.push_str(reason);
-        }
-        if failure != 0 {
-            message.push_str(if failure == 1 {
-                "; tree stopped"
-            } else {
-                "; stop could not be confirmed and persisted"
-            });
-        }
         // Never print either side: some test inputs deliberately contain sensitive markers.
         assert!(text(&result) == message);
         assert!(result.structured_content.is_none());
@@ -92,31 +81,25 @@ async fn failures(reason: Option<&str>, expected: Option<&str>, input: Value) {
 }
 
 #[tokio::test]
-async fn runtime_reasons_reach_only_failure_text_with_unchanged_outcomes() {
+async fn dynamic_reasons_never_reach_failure_text_or_change_outcomes() {
     failures(
-        Some("program fake-server cannot be resolved on test-machine"),
         Some("program fake-server cannot be resolved on test-machine"),
         run_args(),
     )
     .await;
-    failures(None, None, run_args()).await;
+    failures(None, run_args()).await;
 }
 
 #[tokio::test]
-async fn start_reason_survives_unconfirmed_persistence_without_entering_the_store() {
+async fn start_reason_stays_private_on_unconfirmed_persistence() {
     let h = Harness::new().await;
     let reason = "program fake-server failed to initialize";
     h.backend.fail_start.store(true, Ordering::SeqCst);
     *h.backend.start_reason.lock().unwrap() = Some(reason.into());
     h.store.fail_stopped_save.store(true, Ordering::SeqCst);
-    let result = h.call("run.v1", run_args()).await;
+    let result = h.call("start-instance.v1", run_args()).await;
     outcome(&result, "unknown");
-    assert!(
-        text(&result)
-            == format!(
-                "start did not complete: {reason}; stop could not be confirmed and persisted"
-            )
-    );
+    assert!(text(&result) == OWED);
     assert!(h.backend.runs.lock().unwrap().is_empty());
     assert!(h.store.load().await.unwrap()[0].owed_stop);
     records_have_no_reason(&h, Some(reason)).await;
@@ -129,16 +112,11 @@ async fn start_reason_survives_unconfirmed_persistence_without_entering_the_stor
 #[tokio::test]
 async fn whole_values_from_each_sensitive_source_are_withheld() {
     let input = run_args();
-    for bindings in [
-        &input["identity"]["environment"],
-        &input["identity"]["files"],
-        &input["secrets"]["environment"],
-        &input["secrets"]["packageArguments"],
-    ] {
+    for bindings in [&input["identity"]["gate"], &input["identity"]["workload"]] {
         // Check every supplied binding, rather than just one member of each source.
         for value in bindings.as_object().unwrap().values() {
             let reason = format!("runtime refused {} during setup", value.as_str().unwrap());
-            failures(Some(&reason), Some(WITHHELD), input.clone()).await;
+            failures(Some(&reason), input.clone()).await;
         }
     }
 }
@@ -153,46 +131,39 @@ async fn multiline_values_are_withheld_in_raw_and_one_line_reasons_before_cuttin
         "{}\nidentity-file-continuation\r\nend\t\u{2028}\u{2029}",
         markers()[0]
     );
-    input["identity"]["files"][filename] = json!(value);
+    input["identity"]["workload"][filename] = json!(value);
     let cleaned = value.replace(['\n', '\r', '\t', '\u{2028}', '\u{2029}'], " ");
     for reason in [
         format!("cannot stage {value}"),
         format!("cannot stage {cleaned}"),
         format!("{} {cleaned}", "x".repeat(600)),
     ] {
-        failures(Some(&reason), Some(WITHHELD), input.clone()).await;
+        failures(Some(&reason), input.clone()).await;
     }
 }
 
 #[tokio::test]
-async fn reasons_are_one_line_bounded_and_blank_reasons_disappear() {
+async fn multiline_long_and_blank_reasons_never_enter_answers() {
     failures(
         Some("program\nname\r\t\0\u{7f}\u{85}\u{2028}\u{2029}missing"),
-        Some("program name       missing"),
         run_args(),
     )
     .await;
     let long = format!("{}é界🦀tail", "x".repeat(510));
-    let bounded = format!("{}é界", "x".repeat(510));
-    failures(Some(&long), Some(&bounded), run_args()).await;
+    failures(Some(&long), run_args()).await;
     for blank in ["", " \t\n\u{2028}\u{2029}\u{2003}"] {
-        failures(Some(blank), None, run_args()).await;
+        failures(Some(blank), run_args()).await;
     }
 }
 
 #[tokio::test]
-async fn ordinary_values_arguments_fragments_and_empty_sensitive_values_do_not_withhold() {
+async fn ordinary_values_arguments_and_fragments_are_private() {
     let mut input = run_args();
-    input["secrets"]["environment"]["EMPTY"] = json!("");
+    input["environment"]["EMPTY"] = json!("");
     input["environment"]["ORDINARY"] = json!("p");
     input["packageArguments"]["ordinary"] = json!("r");
     input["item"]["command"] = json!(["fake-server", "program"]);
-    failures(
-        Some("program public sensitive- failed"),
-        Some("program public sensitive- failed"),
-        input,
-    )
-    .await;
+    failures(Some("program public sensitive- failed"), input).await;
 }
 
 #[test]
@@ -226,16 +197,18 @@ async fn all_other_failed_start_callers_keep_exact_text_and_drop_unrelated_reaso
                 3 => *h.gate.url_override.lock().unwrap() = Some("invalid URL".into()),
                 _ => h.store.fail_running_save.store(true, Ordering::SeqCst),
             }
-            let result = h.call("run.v1", run_args()).await;
-            outcome(&result, if unconfirmed { "unknown" } else { "failed" });
-            assert!(
-                text(&result)
-                    == if unconfirmed {
-                        "start did not complete; stop could not be confirmed and persisted"
-                    } else {
-                        "start did not complete; tree stopped"
-                    }
-            );
+            let result = h.call("start-instance.v1", run_args()).await;
+            // Cancellation before launch never reached the backend: nothing to stop.
+            let owed = unconfirmed && failure != 0;
+            outcome(&result, if owed { "unknown" } else { "failed" });
+            let expected = if failure == 0 {
+                "Start canceled before launch (INST-004). Nothing was launched. Use a fresh Instance ID."
+            } else if owed {
+                OWED
+            } else {
+                STOPPED
+            };
+            assert_eq!(text(&result), expected);
             records_have_no_reason(&h, Some(ignored)).await;
             h.backend.unavailable.store(false, Ordering::SeqCst);
             h.server.shutdown().await.unwrap();
@@ -252,29 +225,41 @@ async fn stop_state_store_and_inventory_reasons_are_dropped() {
     *h.backend.failure_reason.lock().unwrap() = Some(ignored.into());
     *h.store.failure_reason.lock().unwrap() = Some(ignored.into());
     h.backend.fail_state.store(true, Ordering::SeqCst);
-    let result = h.call("run.v1", run_args()).await;
+    let result = h.call("start-instance.v1", run_args()).await;
     outcome(&result, "unknown");
-    assert!(text(&result) == "run may still be running");
-    let result = h.call("inspect-run.v1", args()).await;
+    assert!(
+        text(&result)
+            == "Instance may still be running (INST-008). Inspect the committed ID, or stop it to settle (INST-005), before starting."
+    );
+    let result = h.call("inspect-instance.v1", args()).await;
     outcome(&result, "succeeded");
-    assert!(text(&result) == "run state inspected");
+    assert!(text(&result) == "Instance inspected");
     h.backend.fail_state.store(false, Ordering::SeqCst);
     h.backend.unavailable.store(true, Ordering::SeqCst);
-    let result = h.call("stop.v1", args()).await;
+    let result = h.call("stop-instance.v1", args()).await;
     outcome(&result, "unknown");
-    assert!(text(&result) == "run stop could not be confirmed and persisted");
+    assert!(
+        text(&result)
+            == "Stop could not be confirmed and persisted (INST-005). Inspect the Instance and reconcile the stop."
+    );
     records_have_no_reason(&h, Some(ignored)).await;
     h.backend.unavailable.store(false, Ordering::SeqCst);
-    outcome(&h.call("stop.v1", args()).await, "succeeded");
+    outcome(&h.call("stop-instance.v1", args()).await, "succeeded");
     h.store.fail_save.store(true, Ordering::SeqCst);
-    let result = h.call("run.v1", run_args()).await;
+    let result = h.call("start-instance.v1", fresh()).await;
     outcome(&result, "failed");
-    assert!(text(&result) == "cannot persist run intent");
+    assert!(
+        text(&result)
+            == "Cannot persist start intent (INST-004). Restore ledger writes before starting."
+    );
     h.store.fail_save.store(false, Ordering::SeqCst);
     h.store.fail_load.store(true, Ordering::SeqCst);
-    let result = h.call("run.v1", run_args()).await;
+    let result = h.call("start-instance.v1", run_args()).await;
     outcome(&result, "unknown");
-    assert!(text(&result) == "cannot read durable stop obligations");
+    assert!(
+        text(&result)
+            == "Cannot read durable stop obligations (INST-005). Restore the ledger and reconcile stops."
+    );
     assert!(drain_owed_stops(h.backend.as_ref(), h.store.as_ref()).await == Err(Unavailable));
     h.store.fail_load.store(false, Ordering::SeqCst);
     records_have_no_reason(&h, Some(ignored)).await;
@@ -299,21 +284,16 @@ async fn stop_state_store_and_inventory_reasons_are_dropped() {
 #[tokio::test]
 async fn gate_urls_still_check_every_sensitive_source() {
     let input = run_args();
-    for bindings in [
-        &input["identity"]["environment"],
-        &input["identity"]["files"],
-        &input["secrets"]["environment"],
-        &input["secrets"]["packageArguments"],
-    ] {
+    for bindings in [&input["identity"]["gate"], &input["identity"]["workload"]] {
         for value in bindings.as_object().unwrap().values() {
             let h = Harness::new().await;
             *h.gate.url_override.lock().unwrap() = Some(format!(
                 "https://example.invalid/mcp?value={}",
                 value.as_str().unwrap()
             ));
-            let result = h.call("run.v1", input.clone()).await;
+            let result = h.call("start-instance.v1", input.clone()).await;
             outcome(&result, "failed");
-            assert!(text(&result) == "start did not complete; tree stopped");
+            assert!(text(&result) == STOPPED);
             records_have_no_reason(&h, None).await;
             h.close().await;
         }

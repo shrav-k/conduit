@@ -4,7 +4,8 @@ mod support;
 use async_trait::async_trait;
 use docker::{DockerBackend, Ledger, Staged, reasons};
 use runtime_provider_kit::{
-    CallContext, Channel, Declaration, Result, RunInput, RunRecord, RunState, RuntimeBackend,
+    CallContext, Channel, Cleanup, Declaration, Observation, Result, RunInput, RunRecord, RunState,
+    RuntimeBackend,
 };
 use serde_json::json;
 use std::{path::Path, sync::Arc, time::Duration};
@@ -37,16 +38,26 @@ impl RuntimeBackend for NoDocker {
         staged: Staged,
         cancel: &CancellationToken,
         lifetime: Duration,
-    ) -> Result<Channel> {
+    ) -> std::result::Result<Channel, runtime_provider_kit::StartFailed> {
         self.0
             .start(context, object, staged, cancel, lifetime)
             .await
     }
+    async fn deliver(
+        &self,
+        channel: &mut Channel,
+        workload: &runtime_provider_kit::Identity,
+    ) -> Result<()> {
+        self.0.deliver(channel, workload).await
+    }
     async fn stop(&self, _: &CallContext, _: &str) -> Result<()> {
         Ok(())
     }
-    async fn state(&self, _: &CallContext, _: &str) -> Result<RunState> {
-        Ok(RunState::Stopped)
+    async fn observe(&self, _: &CallContext, _: &str) -> Result<Observation> {
+        Ok(Observation {
+            presence: Cleanup::Absent,
+            ..RunState::Stopped.into()
+        })
     }
 }
 
@@ -67,49 +78,46 @@ async fn refusals_that_need_no_docker_are_whole_answers() {
         (
             secrets,
             IMAGE.to_owned(),
-            format!("staging failed: {}", reasons::SECRETS),
+            "Arguments do not match the operation schema (IFC-055). Supply the required fields, including the Instance, object and Machine IDs and runtimeIdentity for Instance calls.".to_owned(),
         ),
         (
             arguments,
             IMAGE.to_owned(),
-            format!("staging failed: {}", reasons::PACKAGE_ARGUMENTS),
+            format!("Staging failed (INST-003). {} Check the selected program and provider settings.", reasons::PACKAGE_ARGUMENTS),
         ),
         (
             support::run_args(&["/bin/cat"]),
             "rust:1.97.1-bookworm".to_owned(),
-            format!("staging failed: {}", reasons::IMAGE_FORM),
+            format!("Staging failed (INST-003). {} Check the selected program and provider settings.", reasons::IMAGE_FORM),
         ),
         (
             support::run_args(&["/bin/cat"]),
             IMAGE.to_owned(),
             format!(
-                "start did not complete: {}; tree stopped",
+                "start did not complete (INST-004). {} The tree stopped. Check the program and provider before a fresh start.",
                 reasons::NO_ANSWER
             ),
         ),
     ];
-    for (arguments, image, expected) in cases {
+    for (i, (mut arguments, image, expected)) in cases.into_iter().enumerate() {
+        arguments["instance"] = json!(format!("i-{i}"));
         let result = served
-            .call("run.v1", arguments, support::config(&image))
+            .call("start-instance.v1", arguments, support::config(&image))
             .await;
         assert_eq!(support::outcome(&result), "failed");
         assert_eq!(support::text(&result), expected);
     }
     assert_eq!(
-        reasons::SECRETS,
-        "the docker provider takes no secrets in this version; a secret given as a variable \
-         would be readable in the container's configuration"
-    );
-    assert_eq!(
         reasons::IMAGE_ABSENT,
         "the image that `image` names is not on this Docker host, and the docker provider pulls \
          nothing"
     );
-    for step in ["volume", "container", "identity files", "attach", "start"] {
+    for step in ["container", "attach", "start"] {
         assert_eq!(reasons::refused(step), format!("Docker refused the {step}"));
     }
     served.finish().await;
     let ledger = std::fs::read_to_string(home.path().join(docker::LEDGER_FILE)).unwrap();
+    assert!(ledger.contains(support::RUNTIME));
     assert!(!ledger.contains("synthetic"), "the ledger kept an input");
     assert!(!Path::new(&socket).exists());
 }

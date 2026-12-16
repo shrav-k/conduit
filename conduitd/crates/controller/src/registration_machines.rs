@@ -98,12 +98,24 @@ pub(super) fn placed(
         )
         .at_argument("machine"));
     }
+    supported(object, machine, stated, refs.core)?;
+    Ok(Some(resolved))
+}
+
+// The same held Type constraint applies when the role supplies a host instead
+// of resolving placement from a document.
+pub(super) fn supported(
+    object: &Value,
+    machine: &Value,
+    stated: &Value,
+    core: &str,
+) -> Checked<()> {
     let machine_type = if let Some(held) = machine.get("held") {
         let held: Held =
             serde_json::from_value(held.clone()).map_err(|e| fault("NAM-009", e.to_string()))?;
-        held.select(machine["type"].as_str().unwrap_or(""), "Type", refs.core)?
+        held.select(machine["type"].as_str().unwrap_or(""), "Type", core)?
             .1
-    } else if machine["type"] == format!("{}#computer.v1", refs.core) {
+    } else if machine["type"] == format!("{core}#computer.v1") {
         json!({"spec":{"kind":"computer"}})
     } else {
         return Err(fault(
@@ -142,7 +154,7 @@ pub(super) fn placed(
         )
         .at_argument("machine"));
     }
-    Ok(Some(resolved))
+    Ok(())
 }
 
 pub(super) fn declared(

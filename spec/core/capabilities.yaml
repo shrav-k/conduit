@@ -174,10 +174,14 @@ metadata:
     The machine provider reports Machines, their labels and whether each is reachable,
     unreachable or gone. At most one machine provider, owned by `core`, is not retired.
     With none, the controller reports its own Machine. Only the controller invokes
-    `list-machines.v1`. No Conduit lists it.
+    these operations. The provider starts, inspects and stops Instances by their IDs.
+    No Conduit lists a provider operation.
 spec:
   operations:
     - github.com/shrav-k/conduit/core#list-machines.v1
+    - github.com/shrav-k/conduit/core#start-instance.v1
+    - github.com/shrav-k/conduit/core#inspect-instance.v1
+    - github.com/shrav-k/conduit/core#stop-instance.v1
 ---
 apiVersion: github.com/shrav-k/conduit/v0
 kind: Capability

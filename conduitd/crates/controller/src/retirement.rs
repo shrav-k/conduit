@@ -462,7 +462,7 @@ pub(crate) fn report(
             }
             (operation, outcome.as_str())
         }
-        lifecycle::Report::Stop { outcome } => (c.qualified("stop.v1"), outcome.as_str()),
+        lifecycle::Report::Stop { outcome, .. } => (c.qualified("stop.v1"), outcome.as_str()),
         _ => unreachable!("provider discovery is handled before retirement parts"),
     };
     if !["succeeded", "failed", "unknown"].contains(&outcome) {
@@ -497,7 +497,7 @@ pub(crate) fn report(
             }
             add(t, i, "hook", "unavailable");
         }
-        lifecycle::Report::Stop { outcome } if phase == "stop" => {
+        lifecycle::Report::Stop { outcome, .. } if phase == "stop" => {
             add(t, i, "stop", &outcome);
             return settle(t, a, c, i, &o);
         }
@@ -903,6 +903,7 @@ pub(crate) mod tests {
                 evidence: explain::tests::evidence(),
                 invocation: "parent".into(),
                 report: lifecycle::Report::Stop {
+                    extension_rejected: false,
                     outcome: "succeeded".into(),
                 },
             },
@@ -957,6 +958,7 @@ pub(crate) mod tests {
             &c,
             1,
             lifecycle::Report::Stop {
+                extension_rejected: false,
                 outcome: "succeeded".into(),
             },
         )
@@ -982,6 +984,7 @@ pub(crate) mod tests {
             &c,
             3,
             lifecycle::Report::Stop {
+                extension_rejected: false,
                 outcome: "succeeded".into(),
             },
         )
@@ -1007,6 +1010,7 @@ pub(crate) mod tests {
             &c,
             1,
             lifecycle::Report::Stop {
+                extension_rejected: false,
                 outcome: "failed".into(),
             },
         )
@@ -1040,6 +1044,7 @@ pub(crate) mod tests {
                 &c,
                 1,
                 lifecycle::Report::Stop {
+                    extension_rejected: false,
                     outcome: "succeeded".into(),
                 },
             )
@@ -1114,6 +1119,7 @@ pub(crate) mod tests {
             &c,
             0,
             lifecycle::Report::Stop {
+                extension_rejected: false,
                 outcome: "succeeded".into(),
             },
         )

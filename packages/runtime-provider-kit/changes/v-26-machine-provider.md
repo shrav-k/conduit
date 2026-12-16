@@ -1,0 +1,10 @@
+- Changed: the kit serves Machine provider calls, fences stops by Instance ID and separates the gate credentials before staging (D-21, D-71).
+- Fixed: reserve Instance IDs across objects, keep unrecognized inspections out of cleanup and preserve confirmed stops across restart (D-21, D-71).
+- Fixed: retry the ledger write after a confirmed end without asking the backend to stop the unit again (D-21).
+- Fixed: Reconcile each Instance through shutdown, preserving proved absence and retrying unresolved stops on their own Machine (D-21).
+- Changed: carry the admitted runtime identity to the backend and retain it for recovery (D-21).
+- Fixed: use one observation for state and presence during inspection and incumbent checks (D-21).
+- Fixed: reject a conflicting runtime identity before reusing an Instance, canceling its start or changing its recovery target (D-21).
+- Fixed: compare a running incumbent's runtime only on its own Machine, and stop this server's own runs at shutdown when the ledger holds contradictory rows (D-21).
+- Fixed: report a contradictory ledger, an Instance held for another subject and an invalid observation each with its own cause and text (D-06).
+- Changed: document that only a selector with no hostname and no labels admits the machine role's calls, which carry no Machine facts (D-21).

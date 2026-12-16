@@ -1,5 +1,5 @@
-//! The run ledger: one JSON file in the provider's home, `CONDUIT_HOME`. The controller removes
-//! that home with the provider, so owed stops do not outlive it (README, the non-conformances).
+//! The run ledger: one JSON file in the provider's home, `CONDUIT_HOME`.
+//! Provider retirement and an independent stop ledger are covered in the README.
 use async_trait::async_trait;
 use runtime_provider_kit::{Result, RunRecord, StateStore, Unavailable};
 use std::{
@@ -24,17 +24,27 @@ impl Ledger {
             home: home.to_owned(),
             lock: Mutex::new(()),
         };
-        ledger.read().map_err(|_| {
-            format!("the docker provider cannot read its ledger {LEDGER_FILE} in CONDUIT_HOME")
-        })?;
+        ledger.read()?;
         Ok(ledger)
     }
 
-    fn read(&self) -> io::Result<Vec<RunRecord>> {
+    fn read(&self) -> std::result::Result<Vec<RunRecord>, String> {
+        let unreadable =
+            || format!("the docker provider cannot read its ledger {LEDGER_FILE} in CONDUIT_HOME");
         match fs::read(self.home.join(LEDGER_FILE)) {
-            Ok(bytes) => serde_json::from_slice(&bytes).map_err(io::Error::other),
+            Ok(bytes) => serde_json::from_slice(&bytes).map_err(|_| {
+                // Diagnose the previous format without accepting or rewriting it.
+                if serde_json::from_slice::<Vec<serde_json::Value>>(&bytes).is_ok_and(|rows| {
+                    rows.iter().any(|row| row["context"].is_object()
+                        && row["context"].get("runtime_identity").is_none())
+                }) {
+                    format!("{LEDGER_FILE} lacks runtime_identity (MCH-026). Keep the ledger and reconcile all stops with the previous provider on the original runtime before upgrading.")
+                } else {
+                    unreadable()
+                }
+            }),
             Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(Vec::new()),
-            Err(error) => Err(error),
+            Err(_) => Err(unreadable()),
         }
     }
 
@@ -57,10 +67,19 @@ impl StateStore for Ledger {
         self.read().map_err(|_| Unavailable)
     }
 
-    /// Upserts by object ID and machine hostname; acknowledged once the rename is synced.
+    /// Upserts by provider, Machine, object and Instance ID; acknowledged once the rename is synced.
     async fn save(&self, record: &RunRecord) -> Result<()> {
         let _lock = self.lock.lock().map_err(|_| Unavailable)?;
         let mut records = self.read().map_err(|_| Unavailable)?;
+        if record.context.runtime_identity.is_empty()
+            || records.iter().any(|kept| {
+                (kept.context.instance == record.context.instance && !kept.same_run(record))
+                    || (kept.context.machine_id == record.context.machine_id
+                        && kept.context.runtime_identity != record.context.runtime_identity)
+            })
+        {
+            return Err(Unavailable);
+        }
         records.retain(|kept| !kept.same_run(record));
         records.push(record.clone());
         self.write(&records).map_err(|_| Unavailable)

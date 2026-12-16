@@ -1,6 +1,13 @@
 {
   "cases": [
     {
+      "id": "instances-provider-observation",
+      "case": "conventions/instances/provider-observation/case.yaml",
+      "promises": [
+        "PRV-009"
+      ]
+    },
+    {
       "id": "instances-restart-ends-instances",
       "case": "conventions/instances/restart-ends-instances/case.yaml",
       "promises": [

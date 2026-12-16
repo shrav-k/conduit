@@ -60,12 +60,12 @@ where
                 return None;
             }
             if self.line.iter().all(u8::is_ascii_whitespace) {
-                self.line.clear();
+                zeroize::Zeroize::zeroize(&mut self.line);
                 continue;
             }
             let message = serde_json::from_slice::<RxJsonRpcMessage<RoleServer>>(&self.line);
             // The byte buffer contains credentials until this point; retain no copy.
-            self.line.clear();
+            zeroize::Zeroize::zeroize(&mut self.line);
             let mut message = message.ok()?;
             if let JsonRpcMessage::Request(request) = &mut message {
                 let meta = request.request.get_meta().clone();
@@ -85,5 +85,11 @@ where
     }
     async fn close(&mut self) -> io::Result<()> {
         self.write.lock().await.shutdown().await
+    }
+}
+
+impl<R, W> Drop for PrivateTransport<R, W> {
+    fn drop(&mut self) {
+        zeroize::Zeroize::zeroize(&mut self.line);
     }
 }

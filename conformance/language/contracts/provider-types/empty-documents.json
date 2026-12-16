@@ -1,0 +1,40 @@
+[
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Type",
+    "metadata": {
+      "name": "provider.v1"
+    },
+    "spec": {
+      "family": "Resource",
+      "machine": {
+        "kinds": [
+          "computer"
+        ]
+      },
+      "schema": {
+        "type": "object",
+        "required": [
+          "schemes"
+        ],
+        "properties": {
+          "schemes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "location": {
+            "type": "string"
+          }
+        }
+      },
+      "offers": [
+        "github.com/shrav-k/conduit/core#package-source.v1"
+      ],
+      "implementation": {
+        "github.com/shrav-k/conduit/core#fetch-package.v1": "#server"
+      }
+    }
+  }
+]

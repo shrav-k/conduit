@@ -81,7 +81,7 @@ pub fn image_reference(config: &Value) -> Result<String, Unavailable> {
         .as_str()
         .filter(|image| shape::image_by_digest(image))
         .map(str::to_owned)
-        .ok_or_else(|| Unavailable::because(reasons::IMAGE_FORM))
+        .ok_or_else(|| Unavailable::diagnostic(reasons::IMAGE_FORM))
 }
 
 /// The lowercase hex SHA-256 of the provider's home path: stable across restarts, no path.

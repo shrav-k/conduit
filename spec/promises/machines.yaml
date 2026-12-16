@@ -19,8 +19,9 @@
   when: >-
     An Agent or Resource object is made.
   then: >-
-    Where its Type states a map under `machine` (CTR-017), the object names exactly one Machine
-    in its `machine:`. Where its Type states `machine: none`, the object names none. A document
+    A Machine provider's Resource names no Machine. The supervising role supplies its host
+    (MCH-019). For other objects, a map under the Type's `machine` (CTR-017) requires exactly
+    one Machine in the object's `machine:`. With `machine: none` it names none. A document
     that breaks either rule is rejected. The controller never picks a Machine for an object.
     Registering an object that names a Machine also needs the registrant's open Conduit to that
     Machine (CON-036).
@@ -278,9 +279,11 @@
     no host that has no machine role of its own, of the controller's Machine, reached over its
     standard streams. It is never an Instance, never placed by a document, and never started by
     another provider. The machine role supervises it: it ends when the role stops and is started
-    again when the role starts.
+    again when the role starts. Before starting it, the role checks the effective host's
+    kind and platform against the provider Type's map (CTR-017).
   observable: >-
-    The controller reaches a provider only by provider calls (IFC-055), which are no requests.
+    The controller uses provider calls (IFC-055) for provider operations. A request for an
+    unrelated capability (CTR-016) needs its own Conduit and uses the same private stream.
 
 - id: MCH-020
   layer: convention

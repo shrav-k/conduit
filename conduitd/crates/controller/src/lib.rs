@@ -482,6 +482,8 @@ pub enum Input {
         subject: String,
         target: String,
         outcome: Option<String>,
+        #[serde(default, rename = "extensionRejected")]
+        extension_rejected: bool,
     },
     RoleRefusedEpoch {
         evidence: Evidence,
@@ -1142,9 +1144,16 @@ fn step_body(state: State, input: Input, context: &Context) -> Result<Transition
             subject,
             target,
             outcome,
+            extension_rejected,
         } => {
             let op = context.qualified("stop.v1");
             let mut facts = json!({"subject":subject,"target":target,"operation":op});
+            lifecycle::record_extension_rejection(
+                &mut transition,
+                &mut facts,
+                outcome.as_deref(),
+                extension_rejected,
+            )?;
             if let Some(outcome) = outcome {
                 if !matches!(outcome.as_str(), "succeeded" | "failed" | "unknown") {
                     return Err("Invalid provider stop outcome (IFC-055).".into());

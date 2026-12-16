@@ -1,0 +1,362 @@
+{
+  "id": "contracts-provider-types",
+  "layers": [
+    "language"
+  ],
+  "promises": [
+    "CTR-016",
+    "PRV-016"
+  ],
+  "title": "Check provider family, protocols, selection and capability combinations",
+  "profile": "first-build",
+  "initial": {
+    "recipe": "empty"
+  },
+  "files": {
+    "family-manifest": "family-manifest.json",
+    "family-documents": "family-documents.json",
+    "family": "family.json",
+    "protocols-manifest": "protocols-manifest.json",
+    "protocols-documents": "protocols-documents.json",
+    "protocols": "protocols.json",
+    "multiple-manifest": "multiple-manifest.json",
+    "multiple-documents": "multiple-documents.json",
+    "multiple": "multiple.json",
+    "requires-manifest": "requires-manifest.json",
+    "requires-documents": "requires-documents.json",
+    "requires": "requires.json",
+    "selection-manifest": "selection-manifest.json",
+    "selection-documents": "selection-documents.json",
+    "selection": "selection.json",
+    "secondary-manifest": "secondary-manifest.json",
+    "secondary-documents": "secondary-documents.json",
+    "secondary": "secondary.json",
+    "optional-manifest": "optional-manifest.json",
+    "optional-documents": "optional-documents.json",
+    "optional": "optional.json",
+    "empty-manifest": "empty-manifest.json",
+    "empty-documents": "empty-documents.json",
+    "empty": "empty.json",
+    "whole-manifest": "whole-manifest.json",
+    "whole-documents": "whole-documents.json",
+    "whole": "whole.json",
+    "array-manifest": "array-manifest.json",
+    "array-documents": "array-documents.json",
+    "array": "array.json",
+    "element-manifest": "element-manifest.json",
+    "element-documents": "element-documents.json",
+    "element": "element.json",
+    "sibling-manifest": "sibling-manifest.json",
+    "sibling-documents": "sibling-documents.json",
+    "sibling": "sibling.json"
+  },
+  "steps": [
+    {
+      "input": {
+        "kind": "resolve-project",
+        "file": "family"
+      },
+      "expect": {
+        "records": [],
+        "external_intents": [],
+        "stateUnchanged": true,
+        "reply": {
+          "accepted": false,
+          "diagnostics": [
+            {
+              "ruleId": "CTR-016",
+              "locations": [
+                {
+                  "logicalLocations": [
+                    {
+                      "fullyQualifiedName": "/objects/provider.v1/spec/family"
+                    }
+                  ]
+                }
+              ]
+            }
+          ],
+          "reason": "invalid"
+        },
+        "required_promises": [
+          "CTR-016"
+        ]
+      }
+    },
+    {
+      "input": {
+        "kind": "resolve-project",
+        "file": "protocols"
+      },
+      "expect": {
+        "records": [],
+        "external_intents": [],
+        "stateUnchanged": true,
+        "reply": {
+          "accepted": false,
+          "diagnostics": [
+            {
+              "ruleId": "CTR-016",
+              "locations": [
+                {
+                  "logicalLocations": [
+                    {
+                      "fullyQualifiedName": "/objects/provider.v1/spec/protocols"
+                    }
+                  ]
+                }
+              ]
+            }
+          ],
+          "reason": "invalid"
+        },
+        "required_promises": [
+          "CTR-016"
+        ]
+      }
+    },
+    {
+      "input": {
+        "kind": "resolve-project",
+        "file": "multiple"
+      },
+      "expect": {
+        "records": [],
+        "external_intents": [],
+        "stateUnchanged": true,
+        "reply": {
+          "accepted": false,
+          "diagnostics": [
+            {
+              "ruleId": "CTR-016",
+              "locations": [
+                {
+                  "logicalLocations": [
+                    {
+                      "fullyQualifiedName": "/objects/provider.v1/spec/offers"
+                    }
+                  ]
+                }
+              ]
+            }
+          ],
+          "reason": "invalid"
+        },
+        "required_promises": [
+          "CTR-016"
+        ]
+      }
+    },
+    {
+      "input": {
+        "kind": "resolve-project",
+        "file": "requires"
+      },
+      "expect": {
+        "records": [],
+        "external_intents": [],
+        "stateUnchanged": true,
+        "reply": {
+          "accepted": false,
+          "diagnostics": [
+            {
+              "ruleId": "CTR-016",
+              "locations": [
+                {
+                  "logicalLocations": [
+                    {
+                      "fullyQualifiedName": "/objects/provider.v1/spec/requires"
+                    }
+                  ]
+                }
+              ]
+            }
+          ],
+          "reason": "invalid"
+        },
+        "required_promises": [
+          "CTR-016"
+        ]
+      }
+    },
+    {
+      "input": {
+        "kind": "resolve-project",
+        "file": "selection"
+      },
+      "expect": {
+        "records": [],
+        "external_intents": [],
+        "stateUnchanged": true,
+        "reply": {
+          "accepted": false,
+          "diagnostics": [
+            {
+              "ruleId": "CTR-016",
+              "locations": [
+                {
+                  "logicalLocations": [
+                    {
+                      "fullyQualifiedName": "/objects/provider.v1/spec/implementation"
+                    }
+                  ]
+                }
+              ]
+            }
+          ],
+          "reason": "invalid"
+        },
+        "required_promises": [
+          "CTR-016"
+        ]
+      }
+    },
+    {
+      "input": {
+        "kind": "resolve-project",
+        "file": "secondary"
+      },
+      "expect": {
+        "records": [],
+        "external_intents": [],
+        "stateUnchanged": true,
+        "reply": {
+          "accepted": true,
+          "diagnostics": []
+        },
+        "required_promises": []
+      }
+    },
+    {
+      "input": {
+        "kind": "resolve-project",
+        "file": "optional"
+      },
+      "expect": {
+        "records": [],
+        "external_intents": [],
+        "stateUnchanged": true,
+        "reply": {
+          "accepted": false,
+          "diagnostics": [
+            {
+              "ruleId": "PRV-016"
+            }
+          ],
+          "reason": "invalid"
+        },
+        "required_promises": [
+          "PRV-016"
+        ]
+      }
+    },
+    {
+      "input": {
+        "kind": "resolve-project",
+        "file": "empty"
+      },
+      "expect": {
+        "records": [],
+        "external_intents": [],
+        "stateUnchanged": true,
+        "reply": {
+          "accepted": false,
+          "diagnostics": [
+            {
+              "ruleId": "PRV-016"
+            }
+          ],
+          "reason": "invalid"
+        },
+        "required_promises": [
+          "PRV-016"
+        ]
+      }
+    },
+    {
+      "input": {
+        "kind": "resolve-project",
+        "file": "whole"
+      },
+      "expect": {
+        "records": [],
+        "external_intents": [],
+        "stateUnchanged": true,
+        "reply": {
+          "accepted": false,
+          "diagnostics": [
+            {
+              "ruleId": "PRV-016"
+            }
+          ],
+          "reason": "invalid"
+        },
+        "required_promises": [
+          "PRV-016"
+        ]
+      }
+    },
+    {
+      "input": {
+        "kind": "resolve-project",
+        "file": "array"
+      },
+      "expect": {
+        "records": [],
+        "external_intents": [],
+        "stateUnchanged": true,
+        "reply": {
+          "accepted": false,
+          "diagnostics": [
+            {
+              "ruleId": "PRV-016"
+            }
+          ],
+          "reason": "invalid"
+        },
+        "required_promises": [
+          "PRV-016"
+        ]
+      }
+    },
+    {
+      "input": {
+        "kind": "resolve-project",
+        "file": "element"
+      },
+      "expect": {
+        "records": [],
+        "external_intents": [],
+        "stateUnchanged": true,
+        "reply": {
+          "accepted": false,
+          "diagnostics": [
+            {
+              "ruleId": "PRV-016"
+            }
+          ],
+          "reason": "invalid"
+        },
+        "required_promises": [
+          "PRV-016"
+        ]
+      }
+    },
+    {
+      "input": {
+        "kind": "resolve-project",
+        "file": "sibling"
+      },
+      "expect": {
+        "records": [],
+        "external_intents": [],
+        "stateUnchanged": true,
+        "reply": {
+          "accepted": true,
+          "diagnostics": []
+        },
+        "required_promises": []
+      }
+    }
+  ]
+}

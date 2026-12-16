@@ -137,7 +137,8 @@ metadata:
     owner is a retired Pool, or an Agent whose owner is a retired Fleet, is rejected, and so is
     an object document whose `runtime` names a retired runtime provider. An Agent or Resource
     whose Type states a map under `machine` names a Machine of a listed kind and, where
-    required, platform. A retired Machine is rejected. The registrant needs an open Conduit
+    required, platform, except that a Machine provider names none (MCH-001, MCH-019).
+    A retired Machine is rejected. The registrant needs an open Conduit
     to it listing `register.v1` (CON-036). A template is rejected where an item selected for
     it binds, in its `environment`, a variable that `identity` carries in `run.v1` (MAN-018).
 
@@ -1441,8 +1442,14 @@ metadata:
     report gives it a state. Labels are reported status and never configuration. The controller
     invokes it by a provider call, and no Conduit lists it.
 spec:
+  destroysData: false
+  inputSchema:
+    type: object
+    properties: {}
+    additionalProperties: false
   outputSchema:
     type: object
+    additionalProperties: false
     properties:
       machines:
         type: array
@@ -1454,6 +1461,171 @@ spec:
             state: {enum: [reachable, unreachable, gone]}
           required: [hostname, labels, state]
     required: [machines]
+---
+apiVersion: github.com/shrav-k/conduit/v0
+kind: Operation
+metadata:
+  name: start-instance.v1
+  description: >-
+    Start the held item on this Machine (INST-001 to INST-004). The three IDs are
+    authoritative. Optional facts are reported selectors only. For a relative program give
+    the installed archive and the exact program under MAN-013. The provider separates the
+    workload and gate before staging (IFC-057). An existing Instance keeps its identity and
+    returns its actual ID with existing true. A missing route is no proof of an end.
+    The role supplies the admitted runtimeIdentity. The provider must check it on the
+    connection used for the operation and must not act on a different runtime (MCH-026).
+spec:
+  destroysData: false
+  inputSchema:
+    type: object
+    additionalProperties: false
+    properties:
+      instance: {$ref: github.com/shrav-k/conduit/core#id.v1}
+      object: {$ref: github.com/shrav-k/conduit/core#id.v1}
+      machine: {$ref: github.com/shrav-k/conduit/core#id.v1}
+      runtimeIdentity: {type: string, minLength: 1}
+      facts:
+        type: object
+        properties:
+          hostname: {type: string, minLength: 1}
+          labels: {$ref: github.com/shrav-k/conduit/core#labels.v1}
+        required: [hostname, labels]
+        additionalProperties: false
+      item: {$ref: github.com/shrav-k/conduit/core#implementation-item.v1}
+      environment: {type: object, additionalProperties: {type: string}}
+      packageArguments: {type: object, additionalProperties: {type: string}}
+      program: {type: string, minLength: 1}
+      archive:
+        type: object
+        properties:
+          digest: {$ref: github.com/shrav-k/conduit/core#digest.v1}
+          size: {type: integer, minimum: 1}
+          urls: {type: array, items: {type: string, format: uri}, minItems: 1}
+        required: [digest, size, urls]
+        additionalProperties: false
+      identity:
+        type: object
+        properties:
+          workload:
+            type: object
+            properties:
+              ca.crt: {type: string, minLength: 1}
+              jwks.json: {type: string, minLength: 1}
+              controller-id: {type: string, minLength: 1}
+              token: {type: string, minLength: 1}
+            required: [ca.crt, jwks.json, controller-id, token]
+            additionalProperties: false
+          gate:
+            type: object
+            properties:
+              objectUri: {type: string, minLength: 1}
+              controller-id: {type: string, minLength: 1}
+              jwks.json: {type: string, minLength: 1}
+              tls.crt: {type: string, minLength: 1}
+              tls.key: {type: string, minLength: 1}
+            required: [objectUri, controller-id, jwks.json, tls.crt, tls.key]
+            additionalProperties: false
+        required: [workload, gate]
+        additionalProperties: false
+    dependentRequired: {program: [archive], archive: [program]}
+    required: [instance, object, machine, runtimeIdentity, item, identity]
+  outputSchema:
+    type: object
+    additionalProperties: false
+    properties:
+      instance: {$ref: github.com/shrav-k/conduit/core#id.v1}
+      state: {const: running}
+      existing: {type: boolean}
+      url: {type: string, format: uri, pattern: '^https://[^/?#@]+/[^?#]*$'}
+    required: [instance, state, existing]
+  effect: Starts the requested Instance or returns the running incumbent.
+---
+apiVersion: github.com/shrav-k/conduit/v0
+kind: Operation
+metadata:
+  name: inspect-instance.v1
+  description: >-
+    Observe only this Instance on this Machine for this object (INST-008). Give the
+    provider as source, the last successful observation time where known and the current
+    route where available. Unknown does not prove absence. Report terminal facts where
+    known. Only the controller assigns the end cause (INST-014).
+    Check the admitted runtimeIdentity on this connection before inspecting. A different
+    runtime cannot supply an observation or prove absence (MCH-026).
+    A `running` or `stopped` state carries `observedAt`. `url` appears only when the state is
+    not `stopped`. Terminal facts appear only with `stopped`. `source` is the provider
+    object's ID. The machine role reads any other answer as uncertain.
+spec:
+  destroysData: false
+  inputSchema:
+    type: object
+    additionalProperties: false
+    properties:
+      instance: {$ref: github.com/shrav-k/conduit/core#id.v1}
+      object: {$ref: github.com/shrav-k/conduit/core#id.v1}
+      machine: {$ref: github.com/shrav-k/conduit/core#id.v1}
+      runtimeIdentity: {type: string, minLength: 1}
+      facts:
+        type: object
+        properties:
+          hostname: {type: string, minLength: 1}
+          labels: {$ref: github.com/shrav-k/conduit/core#labels.v1}
+        required: [hostname, labels]
+        additionalProperties: false
+    required: [instance, object, machine, runtimeIdentity]
+  outputSchema:
+    type: object
+    additionalProperties: false
+    properties:
+      instance: {$ref: github.com/shrav-k/conduit/core#id.v1}
+      state: {enum: [running, stopped, unknown]}
+      source: {$ref: github.com/shrav-k/conduit/core#id.v1}
+      observedAt: {type: string, format: date-time}
+      providerId: {type: string, minLength: 1}
+      exitCode: {type: integer}
+      signal: {type: integer}
+      outOfMemory: {type: boolean}
+      expired: {type: boolean}
+      url: {type: string, format: uri, pattern: '^https://[^/?#@]+/[^?#]*$'}
+    required: [instance, state, source]
+---
+apiVersion: github.com/shrav-k/conduit/v0
+kind: Operation
+metadata:
+  name: stop-instance.v1
+  description: >-
+    Cancel a pending start and stop the whole unit for these IDs (INST-005). Repeat
+    confirmed absence unchanged. While the stop is owed or the effect is uncertain the
+    outcome is unknown. A later Instance is unaffected.
+    Check the admitted runtimeIdentity on this connection before stopping. Do not act
+    on a different runtime or take its inventory as proof of absence (MCH-026).
+    `owed` means the provider recorded the stop and will carry it out (INST-005); `unknown`
+    means it could not confirm or record it. Only `stopped` succeeds.
+spec:
+  destroysData: false
+  inputSchema:
+    type: object
+    additionalProperties: false
+    properties:
+      instance: {$ref: github.com/shrav-k/conduit/core#id.v1}
+      object: {$ref: github.com/shrav-k/conduit/core#id.v1}
+      machine: {$ref: github.com/shrav-k/conduit/core#id.v1}
+      runtimeIdentity: {type: string, minLength: 1}
+      facts:
+        type: object
+        properties:
+          hostname: {type: string, minLength: 1}
+          labels: {$ref: github.com/shrav-k/conduit/core#labels.v1}
+        required: [hostname, labels]
+        additionalProperties: false
+    required: [instance, object, machine, runtimeIdentity]
+  outputSchema:
+    type: object
+    additionalProperties: false
+    properties:
+      instance: {$ref: github.com/shrav-k/conduit/core#id.v1}
+      state: {enum: [stopped, owed, unknown]}
+    required: [instance, state]
+  effect: Stops only the requested Instance.
 # --- The operation of a package-source provider.
 ---
 apiVersion: github.com/shrav-k/conduit/v0

@@ -13,7 +13,12 @@
     {
       "id": "IFC-055",
       "kind": "unbuilt",
-      "reason": "Rewritten by V-08a for `start-instance.v1`, `stop-instance.v1` and `inspect-instance.v1`, which the build lacks: it still makes `run.v1`, `stop.v1` and `inspect-run.v1` calls; V-03a retired its cases setup-review-provider-records and setup-run-v2."
+      "reason": "The role supports the Instance calls and records each reply's outcome apart from the Instance state. V-16a must select them from controller setup, inspection, retirement, lease loss and autonomous stop, and commit the role's record without re-deriving it. An inspection whose call failed or is unknown records that outcome and no state. A −32021 naming the implementation interface records failed with extensionRevision v0; another missing capability records failed without it (IFC-008, IFC-047). Verify the record and provider metadata through those routes."
+    },
+    {
+      "id": "IFC-057",
+      "kind": "unbuilt",
+      "reason": "V-16a replaces the controller’s legacy setup path. A portable case still needs that path to deliver the two shares from a committed setup and compare native launch. A direct kit test cannot drive controller selection. Refuse launch before issuance for each ineligible native loopback condition. Check the exact native URL and no non-native address with V-16g and V-16a."
     },
     {
       "id": "IFC-058",
@@ -131,9 +136,19 @@
       "reason": "No case cited it before V-03a, and no reason in the retired S1 inventory or code `ruleId` shows it built; build it or show it built, and write a case of its `then`. Re-pointed by V-13, which built Machine documents and explicit placement and not this; V-16a owes its case."
     },
     {
+      "id": "MCH-019",
+      "kind": "unbuilt",
+      "reason": "V-16a replaces the controller’s legacy setup path. A portable case still needs that path to start and restart the private child on role attachment without creating an Instance. A direct kit test cannot drive controller selection."
+    },
+    {
       "id": "MCH-020",
       "kind": "unbuilt",
       "reason": "The built-in role starts native processes on the controller computer without fetching a provider package. V-16a builds the controller Instance record needed to inspect each Instance as native. V-14 owns the separate inspection of Conduit restrictions under ACC-038."
+    },
+    {
+      "id": "PRV-010",
+      "kind": "unbuilt",
+      "reason": "V-16a replaces the controller’s legacy setup path. A portable case still needs that path to report spontaneous exit by Instance ID and exclude that ID after provider restart. A direct kit test cannot drive controller selection."
     }
   ]
 }

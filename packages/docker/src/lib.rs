@@ -18,8 +18,6 @@ pub const PROGRAM: &str = "docker-provider";
 
 /// Every reason this package gives. Each names a setting or a step, never a value.
 pub mod reasons {
-    pub const SECRETS: &str = "the docker provider takes no secrets in this version; a secret \
-                               given as a variable would be readable in the container's configuration";
     pub const PACKAGE_ARGUMENTS: &str =
         "the docker provider takes no package arguments in this version";
     pub const IMAGE_ABSENT: &str = "the image that `image` names is not on this Docker host, \
@@ -28,7 +26,12 @@ pub mod reasons {
                                   as NAME@sha256: and 64 lowercase hex digits";
     pub const NO_ANSWER: &str = "the Docker host at `socket` did not answer";
     /// `Docker refused the STEP`, for the steps a start takes in order.
-    pub fn refused(step: &str) -> String {
-        format!("Docker refused the {step}")
+    pub fn refused(step: &str) -> &'static str {
+        match step {
+            "container" => "Docker refused the container",
+            "attach" => "Docker refused the attach",
+            "start" => "Docker refused the start",
+            _ => "Docker refused the launch",
+        }
     }
 }

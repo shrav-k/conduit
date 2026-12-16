@@ -1,6 +1,6 @@
 //! Per-run TLS Streamable HTTP gate for an opaque, line-oriented stdio channel.
 //! No identity or protocol payload is logged or written to storage.
-mod identity;
+pub(crate) mod identity;
 mod session;
 use crate::backend::{Channel, Gate, GateHandle, Identity, Result, Unavailable};
 use async_trait::async_trait;

@@ -1,0 +1,42 @@
+[
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Type",
+    "metadata": {
+      "name": "late.v1"
+    },
+    "spec": {
+      "family": "Resource",
+      "machine": {
+        "kinds": [
+          "computer"
+        ]
+      },
+      "schema": {
+        "type": "object"
+      },
+      "offers": []
+    }
+  },
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Resource",
+    "metadata": {
+      "name": "late-template"
+    },
+    "spec": {
+      "type": "#late.v1"
+    }
+  },
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Resource",
+    "metadata": {
+      "name": "late"
+    },
+    "owner": "core",
+    "machine": "local",
+    "runtime": "spare",
+    "from": "late-template"
+  }
+]

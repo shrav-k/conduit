@@ -63,6 +63,15 @@
       ]
     },
     {
+      "id": "machines-provider-ownership",
+      "case": "conventions/machines/provider-ownership/case.yaml",
+      "promises": [
+        "PRV-013",
+        "MCH-001",
+        "CTR-017"
+      ]
+    },
+    {
       "id": "machines-registered-not-ready",
       "case": "conventions/machines/registered-not-ready/case.yaml",
       "promises": [

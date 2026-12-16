@@ -1512,6 +1512,7 @@ fn placement_onward_restart_uses_the_successful_sender_and_new_grant() {
         "setup",
         lifecycle::Report::Run {
             outcome: "succeeded".into(),
+            extension_rejected: false,
             url: None,
             operation: None,
         },

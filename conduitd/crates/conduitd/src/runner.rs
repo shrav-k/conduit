@@ -1,4 +1,5 @@
 //! Controller-owned processes and MCP sessions. Only completions reenter the durable shell.
+pub mod machine_provider;
 use crate::machine::lease::{Check, Lease, Role};
 use crate::machine::{Instance, Instances, ProviderRun, Start, egress};
 use crate::{Execution, Executor, Result, RunIdentity, Shell, store::private_directory};
@@ -43,6 +44,7 @@ const PLACEMENT_LOST: &str = "CON-036: the Machine grant changed before launch";
 #[derive(Clone)]
 enum Launch {
     Placement(Value),
+    MachineProvider,
     Bridge,
     #[cfg(test)]
     ScriptedPeer,
@@ -396,7 +398,14 @@ impl Run {
         })
     }
 }
+// Keep the production predicate independent of the build host so fixtures can
+// exercise both decisions, including on the controller's own Mac.
+fn native_host_supported(os: &str, address: &str) -> bool {
+    os == "macos" && crate::local_controller_url(address).is_ok()
+}
+
 pub(crate) struct Inner {
+    machine_child: Mutex<Option<machine_provider::Supervised>>,
     owner: Weak<Inner>,
     role: Mutex<Role>,
     uncertain: Mutex<BTreeMap<String, (Instance, Arc<ProcessGroup>)>>,
@@ -491,6 +500,7 @@ impl Runner {
             uncertain: Mutex::default(),
             fence: Mutex::new(fence),
             stopping: AtomicBool::new(false),
+            machine_child: Mutex::new(None),
             shell: Arc::downgrade(shell),
             #[cfg(test)]
             controlled: Mutex::default(),
@@ -1035,6 +1045,7 @@ impl Inner {
     }
 
     async fn end_lease(self: Arc<Self>, lease: Lease) {
+        self.machine_child.lock().unwrap().take();
         let (bridges, initializing) = {
             // Serialize with spawn and publication. No later lease is usable
             // until this pass has removed the old sessions and reported ends.
@@ -1206,7 +1217,7 @@ impl Inner {
         start: Arc<Start>,
         setup: &str,
         report: Value,
-        provider: Option<&str>,
+        provider: Option<&Value>,
         executor: &dyn Executor,
     ) -> Result<()> {
         let live = report["kind"] == "stop" || self.check(false) == Some(start.generation);
@@ -1214,7 +1225,11 @@ impl Inner {
             let runs = self.runs.lock().unwrap();
             let report = if !live {
                 let not_started = provider.is_none() && !start.native_may_have_started();
-                json!({"kind":"lease-expired","provider":provider,"notStarted":not_started})
+                let mut expired = json!({"kind":"lease-expired","notStarted":not_started,"provider":provider.map(|call| &call["outcome"])});
+                if provider.is_some_and(|call| call["extensionRejected"] == true) {
+                    expired["extensionRejected"] = json!(true);
+                }
+                expired
             } else if !runs.reserved(&start) {
                 json!({"kind":"run","outcome":"unknown"})
             } else if start
@@ -1425,6 +1440,29 @@ impl Inner {
         let setup = string(&intent, "invocation")?.to_owned();
         let shell = self.shell.upgrade().ok_or("shell stopped")?;
         let (config, state) = { (shell.config.clone(), shell.state()?) };
+        // DL13, IFC-057. The current role has no remote native transport. A fixture host
+        // may emulate the controller computer on the Linux build machine.
+        let host_os = if cfg!(any(test, feature = "store-checks")) {
+            "macos"
+        } else {
+            std::env::consts::OS
+        };
+        if !native_host_supported(host_os, &config.controller_url)
+            || state
+                .objects
+                .iter()
+                .find(|o| o["id"] == subject)
+                .and_then(|o| o.get("machine"))
+                .is_some_and(|machine| {
+                    !state.objects.iter().any(|m| {
+                        m["kind"] == "Machine"
+                            && m["first_start"] == true
+                            && m["id"] == machine["id"]
+                    })
+                })
+        {
+            return Err("Native launch requires the controller computer and loopback (DL13, IFC-057). Check placement.".into());
+        }
         let names = ["HOME", "LOGNAME", "PATH", "SHELL", "TERM", "USER"]
             .into_iter()
             .map(str::to_owned)
@@ -2208,15 +2246,23 @@ impl Transport<RoleClient> for Wire {
             let Ok(value) = serde_json::from_str::<Value>(&line) else {
                 continue;
             };
-            if value.get("method").is_none()
-                && let Ok(id) = serde_json::from_value::<RequestId>(value["id"].clone())
-                && let Some(slot) = self.responses.lock().unwrap().get_mut(&id)
+            let Ok(message) = serde_json::from_value(value.clone()) else {
+                continue;
+            };
+            // Keep the original fields of the first reply rmcp can route. A later
+            // duplicate must not replace the reply that completes the request.
+            let id = match &message {
+                JsonRpcMessage::Response(reply) => Some(&reply.id),
+                JsonRpcMessage::Error(error) => error.id.as_ref(),
+                _ => None,
+            };
+            if let Some(id) = id
+                && let Some(slot) = self.responses.lock().unwrap().get_mut(id)
+                && slot.is_null()
             {
-                *slot = value.clone();
+                *slot = value;
             }
-            if let Ok(message) = serde_json::from_value(value) {
-                return Some(message);
-            }
+            return Some(message);
         }
     }
     async fn close(&mut self) -> std::io::Result<()> {
@@ -2247,6 +2293,11 @@ impl Inner {
         };
         let key = attempt(intent)?;
         let target = string(intent, "target")?;
+        if let Some(execution) =
+            machine_provider::dispatch(self, intent, generation, &key, refresh)?
+        {
+            return Ok(execution);
+        }
         if intent["call"]["method"] == "server/discover" {
             return self.discover_later(key, target.to_owned(), intent["call"].clone(), generation);
         }
@@ -2556,22 +2607,22 @@ impl Inner {
         }
         let response = handle.await_response().await;
         self.requests.lock().unwrap().remove(key);
-        if let Some(raw) = run.responses.lock().unwrap().remove(&id) {
-            if raw.get("result").is_some() {
+        let raw = run.responses.lock().unwrap().remove(&id);
+        match (response, raw) {
+            (Ok(_), Some(raw)) if raw.get("result").is_some() => {
                 return Ok(json!({"kind":"result","result":raw["result"]}));
             }
-            if let Some(code) = raw["error"]["code"].as_i64() {
-                let mut completion = json!({"kind":"protocol-error","code":code});
+            (Err(rmcp::service::ServiceError::McpError(_)), Some(raw))
+                if raw.get("error").is_some() =>
+            {
+                let mut completion = json!({"kind":"protocol-error","code":raw["error"]["code"]});
                 if let Some(data) = raw["error"].get("data") {
                     completion["data"] = data.clone();
                 }
                 return Ok(completion);
             }
-        }
-        if let Err(error) = response
-            && !withheld()
-        {
-            self.cleanup_transport_failure(run, &error);
+            (Err(error), _) if !withheld() => self.cleanup_transport_failure(run, &error),
+            _ => {}
         }
         Err("run missing or malformed reply".into())
     }
@@ -2607,7 +2658,7 @@ mod provider {
     type BridgeResult = std::result::Result<BridgeStart, &'static str>;
 
     // Initialization can be cancelled by runtime shutdown as well as return normally.
-    struct BridgeDirectory(PathBuf);
+    pub(super) struct BridgeDirectory(pub(super) PathBuf);
     impl BridgeDirectory {
         fn proof(&self) -> Option<Pin> {
             let bytes =
@@ -2690,7 +2741,7 @@ mod provider {
         PlacementLost,
         NotSent,
         DiscoveryUnavailable,
-        Nothing,
+        Nothing { extension: bool },
         Succeeded(Value),
         Failed,
         Unknown,
@@ -2698,18 +2749,28 @@ mod provider {
     }
 
     impl ProviderReply {
-        fn run_outcome(&self) -> &'static str {
+        // A valid -32021 is proof the operation performed nothing (IFC-008, OPS-007).
+        // Use the same classification for lease loss, setup, retirement and cleanup.
+        fn outcome(&self) -> &'static str {
             match self {
                 Self::Succeeded(_) => "succeeded",
-                Self::Failed | Self::Nothing => "failed",
+                Self::Failed | Self::Nothing { .. } => "failed",
                 _ => "unknown",
             }
+        }
+
+        fn call(&self) -> Value {
+            let mut call = json!({"outcome":self.outcome()});
+            if matches!(self, Self::Nothing { extension: true }) {
+                call["extensionRejected"] = json!(true);
+            }
+            call
         }
     }
 
     #[cfg(test)]
     pub(crate) fn test_run_outcome(completion: Value) -> &'static str {
-        provider_result(completion, "test/", &json!({}), || {}).run_outcome()
+        provider_result(completion, "test/", &json!({}), || {}).outcome()
     }
 
     #[derive(PartialEq, Eq)]
@@ -2752,7 +2813,7 @@ mod provider {
             Ok(Some(crate::http_bridge::PROOF_REFUSED))
         )
     }
-    fn capability_performed_nothing(data: &Value) -> bool {
+    pub(super) fn capability_performed_nothing(data: &Value) -> bool {
         let Some(caps) = data["requiredCapabilities"].as_object() else {
             return false;
         };
@@ -2767,6 +2828,89 @@ mod provider {
         }
         true
     }
+    fn provider_output_schema(
+        operation: &Value,
+        publish: impl FnOnce(&Value) -> Option<Value>,
+    ) -> Value {
+        match operation["spec"].get("outputSchema") {
+            Some(schema) => publish(schema).unwrap_or(Value::Bool(false)),
+            // stop.v1 declares no outputs (IFC-033). provider_result normalizes an
+            // absent structuredContent to the empty object. Accept only that shape.
+            None if operation["metadata"]["name"] == "stop.v1" && operation["spec"].is_object() => {
+                json!({"type":"object","maxProperties":0})
+            }
+            None => Value::Bool(false),
+        }
+    }
+
+    // Use the MCP union for every block. Serde also reads a tagged block or a struct from a
+    // positional array, null as an absent optional member and a one-key object as an enum
+    // value, so check those wire shapes directly. tests/provider_calls/blocks.rs generates
+    // the malformed shapes from the MCP schema's members, for both readers.
+    fn valid_block(block: &Value) -> bool {
+        if !block.is_object() {
+            return false;
+        }
+        let Ok(content) = rmcp::model::ContentBlock::deserialize(block) else {
+            return false;
+        };
+        if !block.get("_meta").is_none_or(Value::is_object)
+            || !block.get("annotations").is_none_or(|a| {
+                a.is_object()
+                    && a.get("audience").is_none_or(|roles| {
+                        roles
+                            .as_array()
+                            .is_some_and(|roles| roles.iter().all(Value::is_string))
+                    })
+                    && a.get("lastModified").is_none_or(Value::is_string)
+                    && a.get("priority")
+                        .is_none_or(|p| p.as_f64().is_some_and(|p| (0.0..=1.0).contains(&p)))
+            })
+        {
+            return false;
+        }
+        match content {
+            rmcp::model::ContentBlock::Resource(_) => {
+                let resource = &block["resource"];
+                resource.is_object()
+                    && resource.get("_meta").is_none_or(Value::is_object)
+                    && resource.get("mimeType").is_none_or(Value::is_string)
+                    && resource.get("text").is_none_or(Value::is_string)
+                    && resource.get("blob").is_none_or(Value::is_string)
+            }
+            rmcp::model::ContentBlock::ResourceLink(_) => {
+                ["title", "description", "mimeType", "size", "icons"]
+                    .iter()
+                    .all(|field| !block.get(field).is_some_and(Value::is_null))
+                    && block["icons"].as_array().is_none_or(|icons| {
+                        icons.iter().all(|icon| {
+                            icon.is_object()
+                                && ["mimeType", "sizes"]
+                                    .iter()
+                                    .all(|field| !icon.get(field).is_some_and(Value::is_null))
+                                && icon.get("theme").is_none_or(Value::is_string)
+                        })
+                    })
+            }
+            _ => true,
+        }
+    }
+
+    // Provider calls never request elicitation. Check the original envelope before
+    // using either outcome, including fields the SDK might default or normalize.
+    pub(super) fn complete_tool_result(result: &Value) -> bool {
+        result["content"]
+            .as_array()
+            .is_some_and(|blocks| blocks.iter().all(valid_block))
+            && result
+                .get("resultType")
+                .is_none_or(|kind| kind == "complete")
+            && result.get("isError").is_none_or(Value::is_boolean)
+            && result
+                .get("structuredContent")
+                .is_none_or(|v| v.is_object() || v.is_null())
+    }
+
     fn provider_result(
         completion: Value,
         prefix: &str,
@@ -2777,7 +2921,11 @@ mod provider {
             return if completion["code"] == -32021
                 && capability_performed_nothing(&completion["data"])
             {
-                ProviderReply::Nothing
+                ProviderReply::Nothing {
+                    extension: completion["data"]["requiredCapabilities"]["extensions"]
+                        .get(format!("{prefix}implementation-interface"))
+                        .is_some(),
+                }
             } else {
                 ProviderReply::NoResult
             };
@@ -2794,8 +2942,11 @@ mod provider {
             }
             return ProviderReply::Unknown;
         }
-        match outcome.and_then(Value::as_str) {
-            Some("succeeded") if result["isError"] != true => {
+        if !complete_tool_result(result) {
+            return ProviderReply::Unknown;
+        }
+        match (outcome.and_then(Value::as_str), result.get("isError")) {
+            (Some("succeeded"), None | Some(Value::Bool(false))) => {
                 let outputs = result
                     .get("structuredContent")
                     .cloned()
@@ -2807,7 +2958,7 @@ mod provider {
                     ProviderReply::Unknown
                 }
             }
-            Some("failed") if result["isError"] == true => ProviderReply::Failed,
+            (Some("failed"), Some(Value::Bool(true))) => ProviderReply::Failed,
             _ => ProviderReply::Unknown,
         }
     }
@@ -2896,10 +3047,13 @@ mod provider {
                 );
                 return;
             };
-            let record = |outcome: Option<&str>| {
-                shell.submit(json!({"kind":"role-provider-stop","subject":owned.instance.object,"target":owned.target,"outcome":outcome}),&crate::MissingExecutor)
+            let record = |mut call: Value| {
+                call["kind"] = json!("role-provider-stop");
+                call["subject"] = json!(owned.instance.object);
+                call["target"] = json!(owned.target);
+                shell.submit(call, &crate::MissingExecutor)
             };
-            let Some(stop) = record(None).ok().filter(|s| {
+            let Some(stop) = record(json!({})).ok().filter(|s| {
                 s["operation"]
                     .as_str()
                     .is_some_and(|op| op.ends_with("#stop.v1"))
@@ -2911,22 +3065,17 @@ mod provider {
                 );
                 return;
             };
-            let outcome = match self
+            let reply = self
                 .call_provider(&stop, stop["inputs"].clone(), None, Some(provider), &label)
-                .await
-            {
-                ProviderReply::Succeeded(_) => "succeeded",
-                ProviderReply::Failed | ProviderReply::Nothing => "failed",
-                _ => "unknown",
-            };
-            if record(Some(outcome)).is_err() {
+                .await;
+            if record(reply.call()).is_err() {
                 self.provider_diagnostic(
                     &label,
                     "stop.v1",
                     "could not record stop outcome (REC-001)",
                 );
             }
-            if outcome != "succeeded" {
+            if reply.outcome() != "succeeded" {
                 self.provider_diagnostic(
                     &label,
                     "stop.v1",
@@ -2968,16 +3117,17 @@ mod provider {
                             v["kind"] == "Operation"
                                 && v["metadata"]["name"].as_str() == operation.rsplit('#').next()
                         })
-                        .and_then(|v| v["spec"].get("outputSchema"))
-                        .map(|schema| {
-                            shell
-                                .context
-                                .core_environment
-                                .publish_schema(scope, schema, &shell.context.core_package)
-                                .unwrap_or(Value::Bool(false))
+                        .map(|contract| {
+                            provider_output_schema(contract, |schema| {
+                                shell
+                                    .context
+                                    .core_environment
+                                    .publish_schema(scope, schema, &shell.context.core_package)
+                                    .ok()
+                            })
                         })
                 })
-                .unwrap_or_else(|| json!({}));
+                .unwrap_or(Value::Bool(false));
             // A stalled stop must not delay the other providers or retain
             // their sessions after lapse. Still run normal request cleanup.
             let timeout = if operation.ends_with("#stop.v1") && intent.get("invocation").is_none() {
@@ -3192,7 +3342,7 @@ mod provider {
                         .await
                 };
                 // Bridge readiness is independent of the call the provider just answered.
-                let outcome = reply.run_outcome();
+                let mut call = reply.call();
                 let report = if !this.runs.lock().unwrap().reserved(&start)
                     || provider
                         .as_ref()
@@ -3226,35 +3376,45 @@ mod provider {
                                 })
                             })
                         }
-                        _ => json!({"kind":"run","operation":operation,"outcome":outcome}),
-                    }
-                } else if operation.ends_with("#stop.v1") {
-                    json!({"kind":"stop","outcome":match reply {
-                        ProviderReply::Succeeded(_) => "succeeded",
-                        ProviderReply::Failed => "failed",
-                        _ => "unknown",
-                    }})
-                } else {
-                    let mut state = "unknown";
-                    let mut bridge = BridgeStart::Reached;
-                    if let ProviderReply::Succeeded(outputs) = &reply {
-                        state = outputs["state"].as_str().unwrap_or("unknown");
-                        if state == "running" {
-                            bridge = this
-                                .inspect_bridge(
-                                    &start,
-                                    setup,
-                                    outputs["url"].as_str(),
-                                    operation,
-                                    None,
-                                    &label,
-                                )
-                                .await;
+                        _ => {
+                            let mut report = call.clone();
+                            report["kind"] = json!("run");
+                            report["operation"] = json!(operation);
+                            report
                         }
                     }
+                } else if operation.ends_with("#stop.v1") {
+                    let mut report = call.clone();
+                    report["kind"] = json!("stop");
+                    report
+                } else if let ProviderReply::Succeeded(outputs) = &reply
+                    && let Some(state @ ("running" | "stopped" | "unknown")) =
+                        outputs["state"].as_str()
+                {
+                    let bridge = if state == "running" {
+                        this.inspect_bridge(
+                            &start,
+                            setup,
+                            outputs["url"].as_str(),
+                            operation,
+                            None,
+                            &label,
+                        )
+                        .await
+                    } else {
+                        BridgeStart::Reached
+                    };
                     bridge
                         .unavailable(operation)
                         .unwrap_or_else(|| json!({"kind":"inspect-run","state":state}))
+                } else {
+                    // An unanswered or malformed inspection supplies no run state.
+                    if call["outcome"] == "succeeded" {
+                        call["outcome"] = json!("unknown");
+                    }
+                    let mut report = call.clone();
+                    report["kind"] = json!("provider-inspection-ended");
+                    report
                 };
                 if this.cancelled_setups.lock().unwrap().contains(setup) {
                     return;
@@ -3283,7 +3443,7 @@ mod provider {
                             start,
                             setup,
                             report,
-                            Some(outcome),
+                            Some(&call),
                             executor.as_deref().unwrap_or(&this),
                         )
                         .is_err()
@@ -3635,13 +3795,137 @@ mod provider {
     #[cfg(test)]
     mod provider_reading_tests {
         use super::*;
+        mod blocks {
+            include!(concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/tests/provider_calls/blocks.rs"
+            ));
+        }
+
+        // This reader takes every generated row. tests/provider_calls.rs runs its transport on
+        // both stores for the rows the SDK alone would accept.
+        #[test]
+        fn every_generated_malformed_block_reads_as_unknown() {
+            let schema = json!({"type":"object"});
+            let read = |content: Value, outcome: &str| {
+                let result = json!({"content":content,"isError":outcome == "failed",
+                    "structuredContent":{},"_meta":{"test/outcome":outcome}});
+                provider_result(
+                    json!({"kind":"result","result":result}),
+                    "test/",
+                    &schema,
+                    || {},
+                )
+            };
+            // The base of every row: each block with all its members reads as definite.
+            let full = Value::Array(blocks::full_blocks());
+            assert_eq!(
+                read(full.clone(), "succeeded"),
+                ProviderReply::Succeeded(json!({}))
+            );
+            assert_eq!(read(full, "failed"), ProviderReply::Failed);
+            for (label, block) in blocks::malformed_blocks() {
+                for outcome in ["succeeded", "failed"] {
+                    assert_eq!(
+                        read(json!([block]), outcome),
+                        ProviderReply::Unknown,
+                        "{label}: {block}"
+                    );
+                }
+            }
+        }
+
+        #[test]
+        fn require_mcp_blocks_even_when_the_sdk_defaults_fields() {
+            for block in [
+                json!({"type":"image","data":"YQ=="}),
+                json!({"type":"audio","data":null,"mimeType":"audio/wav"}),
+                json!({"type":"resource","resource":{"uri":"test:a"}}),
+                json!({"type":"resource","resource":[]}),
+                json!({"type":"resource_link","uri":"test:a"}),
+                json!({"type":"text","text":[]}),
+                json!({"type":"text","text":"ok","annotations":null}),
+                json!({"type":"text","text":"ok","annotations":{"priority":2}}),
+                // Serde reads a tagged block from an array whose first element is the tag.
+                json!(["text", "ok", null, null]),
+                json!(["image", "YQ==", "image/png", null, null]),
+                json!(["audio", "YQ==", "audio/wav", null, null]),
+                json!([
+                    "resource_link",
+                    "test:a",
+                    "n",
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null
+                ]),
+                json!(["resource", {"uri":"test:a","text":"t"}, null, null]),
+                // Serde reads null as an absent optional member.
+                json!({"type":"resource_link","uri":"test:a","name":"n","icons":[{"src":"s","mimeType":null}]}),
+                json!({"type":"resource_link","uri":"test:a","name":"n","icons":[{"src":"s","sizes":null}]}),
+                json!({"type":"resource_link","uri":"test:a","name":"n","icons":[{"src":"s","theme":null}]}),
+                // Serde reads a one-key object as the enum value it names.
+                json!({"type":"resource_link","uri":"test:a","name":"n","icons":[{"src":"s","theme":{"dark":null}}]}),
+                json!({"type":"text","text":"ok","annotations":{"audience":[{"user":null}]}}),
+            ] {
+                assert!(
+                    !complete_tool_result(&json!({"content":[block]})),
+                    "{block}"
+                );
+            }
+        }
+
+        #[test]
+        fn only_the_declared_outputless_stop_accepts_an_empty_result_without_a_schema() {
+            let read = |name: &str, output: Option<Value>| {
+                let contract = json!({"metadata":{"name":name},"spec":{}});
+                let schema = provider_output_schema(&contract, |_| unreachable!());
+                let mut result = json!({"content":[],"_meta":{"test/outcome":"succeeded"}});
+                if let Some(output) = output {
+                    result["structuredContent"] = output;
+                }
+                provider_result(
+                    json!({"kind":"result","result":result}),
+                    "test/",
+                    &schema,
+                    || {},
+                )
+            };
+            assert_eq!(read("stop.v1", None), ProviderReply::Succeeded(json!({})));
+            assert_eq!(
+                read("stop.v1", Some(json!({"state":"running"}))),
+                ProviderReply::Unknown
+            );
+            for name in ["run.v1", "run.v2", "inspect-run.v1"] {
+                assert_eq!(read(name, None), ProviderReply::Unknown);
+                assert_eq!(
+                    read(name, Some(json!({"state":"stopped"}))),
+                    ProviderReply::Unknown
+                );
+            }
+        }
+
         #[test]
         fn provider_reading_rejects_contradictions_and_bad_outputs_and_distinguishes_no_effect() {
             let prefix = "test/";
             let schema =
                 json!({"type":"object","properties":{"url":{"type":"string"}},"required":["url"]});
             let read = |completion| provider_result(completion, prefix, &schema, || {});
-            for (result, expected) in [
+            for outputs in [
+                json!({}),
+                json!({"diagnostics":[{"message":{"text":"private child text"}}]}),
+            ] {
+                let reply = read(
+                    json!({"kind":"result","result":{"_meta":{"test/outcome":"failed"},
+                    "isError":true,"content":[],"structuredContent":outputs}}),
+                );
+                assert_eq!(reply, ProviderReply::Failed);
+                assert_eq!(reply.outcome(), "failed");
+            }
+            for (mut result, expected) in [
                 (
                     json!({"_meta":{"test/outcome":"succeeded"},"structuredContent":{"url":"https://gate.test"}}),
                     ProviderReply::Succeeded(json!({"url":"https://gate.test"})),
@@ -3683,18 +3967,23 @@ mod provider {
                     ProviderReply::Unknown,
                 ),
             ] {
+                result["content"] = json!([]);
                 assert_eq!(read(json!({"kind":"result","result":result})), expected);
             }
             for required in [
                 json!({"extensions":{"test/implementation-interface":{"revision":"v1"}}}),
                 json!({"sampling":{}}),
             ] {
-                assert_eq!(
-                    read(
-                        json!({"kind":"protocol-error","code":-32021,"data":{"requiredCapabilities":required}})
-                    ),
-                    ProviderReply::Nothing
+                let reply = read(
+                    json!({"kind":"protocol-error","code":-32021,"data":{"requiredCapabilities":required}}),
                 );
+                let extension = required.get("extensions").is_some();
+                assert_eq!(reply, ProviderReply::Nothing { extension });
+                assert_eq!(
+                    reply.call().get("extensionRejected"),
+                    extension.then_some(&Value::Bool(true))
+                );
+                assert_eq!(reply.outcome(), "failed");
             }
             for required in [
                 json!({}),
@@ -4119,6 +4408,17 @@ mod provider {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
+
+    #[test]
+    fn native_host_requires_macos_and_a_local_controller_before_spawn() {
+        let local = "http://127.0.0.1:8888/mcp";
+        assert!(native_host_supported("macos", local));
+        assert!(!native_host_supported("linux", local));
+        assert!(!native_host_supported(
+            "macos",
+            "http://controller.example:8888/mcp"
+        ));
+    }
 
     #[test]
     fn discover_call_parses_as_a_client_request() {

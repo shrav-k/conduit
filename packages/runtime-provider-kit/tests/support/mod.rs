@@ -27,6 +27,10 @@ pub fn machine() -> Machine {
 }
 pub fn context() -> CallContext {
     CallContext {
+        provider: "provider".into(),
+        instance: ID.into(),
+        machine_id: "test-machine".into(),
+        runtime_identity: "test-runtime".into(),
         config: json!({"backend":"fake"}),
         revision: "r1".into(),
         machine: machine(),
@@ -35,7 +39,10 @@ pub fn context() -> CallContext {
 pub fn record(id: &str) -> RunRecord {
     RunRecord {
         object: id.into(),
-        context: context(),
+        context: CallContext {
+            instance: id.into(),
+            ..context()
+        },
         state: RunState::Running,
         owed_stop: false,
     }
@@ -59,13 +66,18 @@ pub fn run_args() -> Value {
         .enumerate()
         .map(|(i, name)| (name.into(), json!(marks[i])))
         .collect();
-    json!({"object":ID,"machine":machine(),"item":{"implements":[format!("{}#example.v1",names::CORE_PACKAGE)],"command":["fake-server"]},"environment":{"ORDINARY":"public"},"packageArguments":{"ordinary":"public"},"secrets":{"environment":{"PRIVATE":marks[6]},"packageArguments":{"private":marks[7]}},"identity":{"environment":{names::CONTROLLER_URL_VARIABLE:format!("https://{}.invalid/mcp",marks[8]),names::IDENTITY_DIR_VARIABLE:format!("/identity/{}",marks[8])},"files":files}})
+    json!({"object":ID,"machine":"test-machine","instance":ID,"runtimeIdentity":"test-runtime","facts":machine(),"item":{"implements":[format!("{}#example.v1",names::CORE_PACKAGE)],"command":["fake-server"]},"environment":{"ORDINARY":"public"},"packageArguments":{"ordinary":"public"},"identity":{"workload":files,"gate":{"objectUri":marks[4],"controller-id":marks[5],"jwks.json":marks[6],"tls.crt":marks[7],"tls.key":marks[8]}}})
+}
+pub fn fresh() -> Value {
+    let mut v = run_args();
+    v["instance"] = json!("fresh");
+    v
 }
 pub fn args() -> Value {
-    json!({"object":ID,"machine":machine()})
+    json!({"object":ID,"machine":"test-machine","instance":ID,"runtimeIdentity":"test-runtime","facts":machine()})
 }
 pub fn call(name: &str, args: Value) -> rmcp::model::CallToolRequestParams {
-    serde_json::from_value(json!({"name":name,"arguments":args,"_meta":{names::key("config"):context().config,names::key("revision"):context().revision,"io.modelcontextprotocol/clientCapabilities":{"extensions":{names::extension():{"revision":"v0"}}}}})).unwrap()
+    serde_json::from_value(json!({"name":name,"arguments":args,"_meta":{names::key("object"):"provider",names::key("operation"):format!("{}#{name}",names::CORE_PACKAGE),names::key("config"):context().config,names::key("revision"):context().revision,"io.modelcontextprotocol/clientCapabilities":{"extensions":{names::extension():{"revision":"v0"}}}}})).unwrap()
 }
 pub fn outcome(result: &rmcp::model::CallToolResult, expected: &str) {
     let wire = serde_json::to_value(result).unwrap();
@@ -170,6 +182,8 @@ fn fake_error(reason: &Mutex<Option<String>>) -> Unavailable {
 #[derive(Default)]
 pub struct FakeBackend {
     pub packaged_programs: AtomicBool,
+    /// Declare a selector with no hostname, as a backend serving the machine role must.
+    pub any_hostname: AtomicBool,
     pub staged_programs: Mutex<Vec<Value>>,
     pub calls: AtomicUsize,
     pub stages: AtomicUsize,
@@ -185,7 +199,9 @@ pub struct FakeBackend {
     pub start_reason: Mutex<Option<String>>,
     pub failure_reason: Mutex<Option<String>>,
     pub fail_inventory: AtomicBool,
+    pub fail_presence: AtomicBool,
     pub fail_state: AtomicBool,
+    pub observation: Mutex<Option<Observation>>,
     pub cancel_after_stage: AtomicBool,
     pub cancel_after_start: AtomicBool,
     pub pause_next_stage: AtomicBool,
@@ -205,6 +221,8 @@ pub struct FakeBackend {
     pub call_order: Mutex<Vec<(&'static str, String)>>,
     pub runs: Mutex<BTreeMap<String, (RunRecord, Option<DuplexStream>)>>,
     pub staged_valid: AtomicBool,
+    pub start_cleanup: Mutex<Cleanup>,
+    pub present_after_end: Mutex<Vec<String>>,
 }
 pub struct Staged {
     drops: Arc<AtomicUsize>,
@@ -215,6 +233,17 @@ impl Drop for Staged {
     }
 }
 impl FakeBackend {
+    fn contains(&self, context: &CallContext, object: &str) -> bool {
+        self.runs
+            .lock()
+            .unwrap()
+            .get(object)
+            .is_some_and(|(row, _)| {
+                row.context.instance == context.instance
+                    && row.context.machine_id == context.machine_id
+                    && row.context.provider == context.provider
+            })
+    }
     fn note(&self, context: &CallContext) {
         self.calls.fetch_add(1, Ordering::SeqCst);
         self.contexts.lock().unwrap().push(context.clone());
@@ -239,7 +268,7 @@ impl RuntimeBackend for FakeBackend {
             command: true,
             packaged_programs: self.packaged_programs.load(Ordering::SeqCst),
             machines: vec![MachineSelector {
-                hostname: Some(machine().hostname),
+                hostname: (!self.any_hostname.load(Ordering::SeqCst)).then(|| machine().hostname),
                 labels: BTreeMap::new(),
             }],
         }
@@ -272,23 +301,7 @@ impl RuntimeBackend for FakeBackend {
             .lock()
             .unwrap()
             .push(json!({"program":input.program,"archive":archive}));
-        let expected = run_args();
-        let valid = input
-            .identity
-            .files
-            .iter()
-            .all(|(k, v)| expected["identity"]["files"][k] == *v)
-            && input.identity.files.len() == 6
-            && input
-                .identity
-                .environment
-                .iter()
-                .all(|(k, v)| expected["identity"]["environment"][k] == *v)
-            && input.secrets.environment["PRIVATE"]
-                == expected["secrets"]["environment"]["PRIVATE"]
-            && input.secrets.package_arguments["private"]
-                == expected["secrets"]["packageArguments"]["private"]
-            && input.environment["ORDINARY"] == "public"
+        let valid = input.environment["ORDINARY"] == "public"
             && input.package_arguments["ordinary"] == "public";
         self.staged_valid.store(valid, Ordering::SeqCst);
         if self.fail_stage.load(Ordering::SeqCst) {
@@ -316,7 +329,7 @@ impl RuntimeBackend for FakeBackend {
         _staged: Staged,
         cancel: &CancellationToken,
         _: Duration,
-    ) -> Result<Channel> {
+    ) -> std::result::Result<Channel, StartFailed> {
         self.note(context);
         self.call_order
             .lock()
@@ -327,15 +340,15 @@ impl RuntimeBackend for FakeBackend {
         if self.pause_next_start.swap(false, Ordering::SeqCst) {
             tokio::select! {
                 _ = self.resume_start.notified() => {},
-                _ = cancel.cancelled() => return Err(Unavailable),
+                _ = cancel.cancelled() => return Err(Unavailable.into()),
             }
         }
         if self.block.load(Ordering::SeqCst) {
             cancel.cancelled().await;
-            return Err(Unavailable);
+            return Err(Unavailable.into());
         }
         if cancel.is_cancelled() {
-            return Err(Unavailable);
+            return Err(Unavailable.into());
         }
         let (channel, peer) = tokio::io::duplex(1024);
         self.runs.lock().unwrap().insert(
@@ -353,10 +366,26 @@ impl RuntimeBackend for FakeBackend {
             cancel.cancel();
         }
         if self.fail_start.load(Ordering::SeqCst) {
-            Err(fake_error(&self.start_reason))
+            let cleanup = *self.start_cleanup.lock().unwrap();
+            if cleanup == Cleanup::Absent {
+                // The backend removed what it made and proved the tuple empty.
+                self.runs.lock().unwrap().remove(object);
+            }
+            Err(StartFailed {
+                reason: fake_error(&self.start_reason),
+                cleanup,
+            })
         } else {
             Ok(Box::new(channel))
         }
+    }
+    async fn deliver(&self, _: &mut Channel, workload: &Identity) -> Result<()> {
+        assert!(
+            workload.files.len() == 4
+                && workload.files.contains_key("token")
+                && !workload.files.contains_key("tls.key")
+        );
+        Ok(())
     }
     async fn stop(&self, context: &CallContext, object: &str) -> Result<()> {
         self.note(context);
@@ -372,10 +401,28 @@ impl RuntimeBackend for FakeBackend {
         if self.unavailable.load(Ordering::SeqCst) {
             return Err(fake_error(&self.failure_reason));
         }
-        self.runs.lock().unwrap().remove(object);
+        let mut runs = self.runs.lock().unwrap();
+        if runs.get(object).is_some_and(|(r, _)| {
+            r.context.instance == context.instance && r.context.machine_id == context.machine_id
+        }) {
+            runs.remove(object);
+        }
         Ok(())
     }
-    async fn state(&self, context: &CallContext, object: &str) -> Result<RunState> {
+    async fn presence(&self, context: &CallContext, object: &str) -> Cleanup {
+        if self.fail_presence.load(Ordering::SeqCst) {
+            return Cleanup::Unknown;
+        }
+        if self.contains(context, object) {
+            Cleanup::Present
+        } else {
+            Cleanup::Absent
+        }
+    }
+    async fn observe(&self, context: &CallContext, object: &str) -> Result<Observation> {
+        if let Some(facts) = self.observation.lock().unwrap().clone() {
+            return Ok(facts);
+        }
         self.note(context);
         if self.fail_state.load(Ordering::SeqCst) {
             return Err(fake_error(&self.failure_reason));
@@ -385,17 +432,38 @@ impl RuntimeBackend for FakeBackend {
             self.resume_state.notified().await;
         }
         if self.unknown.load(Ordering::SeqCst) {
-            return Ok(RunState::Unknown);
+            return Ok(RunState::Unknown.into());
         }
-        Ok(if self.runs.lock().unwrap().contains_key(object) {
-            RunState::Running
+        // An exited unit: it cannot run, yet it is still present until removed.
+        if self
+            .present_after_end
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|id| id == &context.instance)
+        {
+            return Ok(Observation {
+                presence: Cleanup::Present,
+                ..RunState::Stopped.into()
+            });
+        }
+        Ok(if self.contains(context, object) {
+            Observation {
+                presence: Cleanup::Present,
+                ..RunState::Running.into()
+            }
         } else {
-            RunState::Stopped
+            Observation {
+                presence: Cleanup::Absent,
+                ..RunState::Stopped.into()
+            }
         })
     }
 }
 #[derive(Default)]
 pub struct FakeGate {
+    pub pause: AtomicBool,
+    pub opening: Notify,
     pub handles: Mutex<Vec<Arc<Handle>>>,
     pub opens: AtomicUsize,
     pub fail: AtomicBool,
@@ -403,7 +471,7 @@ pub struct FakeGate {
     pub url_override: Mutex<Option<String>>,
 }
 pub struct Handle {
-    close: CancellationToken,
+    pub close: CancellationToken,
     done: CancellationToken,
     pub url: Mutex<String>,
 }
@@ -422,16 +490,21 @@ impl GateHandle for Handle {
 }
 #[async_trait]
 impl Gate for FakeGate {
+    const VERIFY_CREDENTIALS: bool = false;
     async fn open(
         &self,
         mut channel: Channel,
         identity: &Identity,
-        _: &CancellationToken,
+        cancel: &CancellationToken,
     ) -> Result<Arc<dyn GateHandle>> {
+        if self.pause.load(Ordering::SeqCst) {
+            self.opening.notify_one();
+            cancel.cancelled().await;
+        }
         if self.fail.load(Ordering::SeqCst) {
             return Err(fake_error(&self.failure_reason));
         }
-        assert!(identity.files.len() == 6);
+        assert!(identity.files.len() == 5 && !identity.files.contains_key("token"));
         let n = self.opens.fetch_add(1, Ordering::SeqCst);
         let handle = Arc::new(Handle {
             close: CancellationToken::new(),
@@ -498,13 +571,16 @@ impl Harness {
         self.client.call_tool(call(name, args)).await.unwrap()
     }
     pub async fn finish(self) -> tempfile::TempDir {
+        self.transport_exit().await.1
+    }
+    /// End the transport and return the server's own result for it.
+    pub async fn transport_exit(self) -> (Result<()>, tempfile::TempDir) {
         self.client.cancel().await.unwrap();
-        // Kept at 3 s: shutdown must cancel held work before its 30 s lifetime does.
-        let _ = tokio::time::timeout(Duration::from_secs(3), self.task)
+        let result = tokio::time::timeout(Duration::from_secs(3), self.task)
             .await
             .expect("runtime server shutdown waited for lifetime cleanup")
             .unwrap();
-        self.directory
+        (result, self.directory)
     }
     pub async fn close(self) {
         drop(self.finish().await);

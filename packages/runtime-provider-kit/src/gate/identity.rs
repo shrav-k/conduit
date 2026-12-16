@@ -20,8 +20,7 @@ impl Proof {
             .map_err(|_| Unavailable)?;
         let key =
             PrivateKeyDer::from_pem_slice(file("tls.key")?.as_bytes()).map_err(|_| Unavailable)?;
-        let claims = jwt_parts(file("token")?).ok_or(Unavailable)?.1;
-        let object = claims["sub"].as_str().ok_or(Unavailable)?.to_owned();
+        let object = file("objectUri")?.clone();
         if !object.starts_with("spiffe://")
             || certificate_uri(certs.first().ok_or(Unavailable)?.as_ref()) != Some(object.as_str())
         {
@@ -30,6 +29,9 @@ impl Proof {
         let jwks: Value = serde_json::from_str(file("jwks.json")?).map_err(|_| Unavailable)?;
         let mut keys = HashMap::new();
         for jwk in jwks["keys"].as_array().ok_or(Unavailable)? {
+            if jwk.get("d").is_some() {
+                return Err(Unavailable);
+            }
             if jwk["kty"] != "EC"
                 || jwk["crv"] != "P-256"
                 || jwk.get("alg").is_some_and(|v| v != "ES256")
@@ -54,7 +56,15 @@ impl Proof {
                 return Err(Unavailable);
             }
         }
-        let controller = file("controller-id")?.trim().to_owned();
+        let controller = file("controller-id")?.to_owned();
+        let domain = controller
+            .strip_prefix("spiffe://")
+            .and_then(|v| v.strip_suffix("/conduit/controller"))
+            .filter(|d| !d.is_empty() && !d.contains(['/', '?', '#', '@']))
+            .ok_or(Unavailable)?;
+        if !object.starts_with(&format!("spiffe://{domain}/conduit/object/")) {
+            return Err(Unavailable);
+        }
         if keys.is_empty() || controller.is_empty() {
             return Err(Unavailable);
         }
@@ -87,9 +97,9 @@ impl Proof {
         else {
             return false;
         };
-        self.verify(token).is_some()
+        self.verify(token, &self.controller, &self.object).is_some()
     }
-    fn verify(&self, token: &str) -> Option<()> {
+    fn verify(&self, token: &str, subject: &str, expected: &str) -> Option<()> {
         let (header, claims, signed, signature) = jwt_parts(token)?;
         if header["alg"] != "ES256" || header.get("crit").is_some() {
             return None;
@@ -98,7 +108,7 @@ impl Proof {
         UnparsedPublicKey::new(&ECDSA_P256_SHA256_FIXED, key)
             .verify(signed.as_bytes(), &signature)
             .ok()?;
-        if claims["sub"].as_str()? != self.controller {
+        if claims["sub"].as_str()? != subject || claims.get("client_id").is_some() {
             return None;
         }
         let audience = match &claims["aud"] {
@@ -106,7 +116,7 @@ impl Proof {
             Value::Array(a) if a.len() == 1 => a[0].as_str()?,
             _ => return None,
         };
-        if audience != self.object
+        if audience != expected
             || claims["exp"].as_u64()?
                 <= SystemTime::now().duration_since(UNIX_EPOCH).ok()?.as_secs()
         {
@@ -213,4 +223,29 @@ fn certificate_uri(mut cert: &[u8]) -> Option<&str> {
         }
     }
     uri
+}
+
+/// Check the two independently addressed credentials together before sending any workload bytes.
+pub(crate) fn check(object: &str, gate: &Identity, workload: &Identity) -> Result<()> {
+    let (proof, _) = Proof::load(gate)?;
+    if proof.object
+        != format!(
+            "{}/object/{object}",
+            proof
+                .controller
+                .strip_suffix("/controller")
+                .ok_or(Unavailable)?
+        )
+        || workload.files.get("controller-id") != Some(&proof.controller)
+        || workload.files.get("jwks.json") != gate.files.get("jwks.json")
+    {
+        return Err(Unavailable);
+    }
+    proof
+        .verify(
+            workload.files.get("token").ok_or(Unavailable)?,
+            &proof.object,
+            &proof.controller,
+        )
+        .ok_or(Unavailable)
 }

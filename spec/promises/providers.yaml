@@ -1,7 +1,7 @@
 # Providers: what the controller reaches behind a contract that the user picks.
 # A provider is a Resource whose type offers one of the core package's provider capabilities:
 # `runtime-provider.v1`, which runs an object's implementation, stops it and reports its
-# state; `machine-provider.v1`, which reports Machines and their status;
+# state; `machine-provider.v1`, which reports Machines and starts, inspects and stops Instances on them;
 # `package-source.v1`, which fetches a package's archive for the URL schemes it claims; and
 # `secret.v1`, offered by a secret Resource, whose promises are in secrets.yaml. The
 # user picks one by registering a Resource of its type, configured as it needs. The controller's own
@@ -49,37 +49,28 @@
   when: >-
     An object for which an implementation item that is run is selected is inspected.
   then: >-
-    Its status reports a condition whose `type` is `Running` and whose `status` is `True`,
-    `False` or `Unknown` as the state that its runtime provider's `inspect-run.v1` last gave is
-    `running`, `stopped` or `unknown`, with the time of that report in `lastHeartbeatTime` and
-    a `source` that names the runtime provider.
+    Its status reports a condition of type `running`. Its status is the string `true`,
+    `false` or `unknown` for the last reported `running`, `stopped` or `unknown` state.
+    Its `source` names the runtime provider. Its `lastHeartbeatTime` gives the last successful
+    report time, which an unknown observation preserves.
   observable: >-
-    An actor settles a setup or a retirement of unknown outcome by reading this condition, and
-    reconciles it under OPS-014. The run is named by the object's ID. Where the runtime provider has not reported the run's state, the condition's
-    `status` is `Unknown` with no time, under OBS-003. How often the controller asks
-    `inspect-run.v1` of its own accord is DL5 of the implementation-defined list, and each call
-    gives the machine of the object's node beside its ID, under INST-008. Its result may also
-    give `url`, the URL at which the run's server is reached now, where it has moved since the
-    run began, and the controller then reaches the server there, under IFC-017. The condition never
-    changes the lifecycle state, under LIF-011.
+    An actor reads the condition to settle an uncertain setup or retirement under OPS-014.
+    Without a report the status is `unknown` with no time (OBS-003). DL5 gives the interval
+    for autonomous `inspect-run.v1` calls. Each carries the object ID and its Machine facts.
+    A changed server URL in the report becomes the current route under IFC-017. The condition
+    never changes the object's lifecycle state (LIF-011).
 
 - id: PRV-010
   layer: convention
-  level: may
+  level: must not
   when: >-
-    A run stops without the controller asking for it to stop.
+    An Instance ends without the controller asking it to stop.
   then: >-
-    Its runtime provider may restart it under its own restart policy, with the values it
-    was given for that run, subject to INST-010.
+    Its provider restarts it, even after the provider itself restarts (INST-010, INST-016).
   observable: >-
-    Whether and when a run is restarted is the runtime provider's own restart policy, as
-    `Restart=` is systemd's, `restart:` Compose's and `restartPolicy` Kubernetes', and the
-    language states none beyond INST-010: no restart starts a run while another for the ID may
-    still be running, or after a stop succeeded until `run.v1` next asks for a run. A stop
-    merely held under INST-005 does not prevent a restart before it is carried out. The controller
-    makes no read of a secret because of a restart, under
-    SEC-014, and dispatches nothing because of it. Inspecting the object shows the run's state
-    as the provider last gave it, under PRV-009.
+    Inspection by that ID never shows a new running copy. A later setup starts a new ID.
+    The controller's one fresh Resource attempt after its own restart is governed by
+    INST-007. It reads secrets anew under SEC-014.
 
 - id: PRV-013
   layer: convention

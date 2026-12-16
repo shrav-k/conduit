@@ -2479,6 +2479,23 @@ fn invoke_inner(
         t.state
             .installed_packages
             .extend(trial.state.installed_packages);
+        let args = &route["arguments"];
+        let package = t
+            .state
+            .installed_packages
+            .iter()
+            .map(|p| &p.package)
+            .chain(&t.state.preinstalled_snapshots)
+            .find(|p| {
+                p.address == args["address"]
+                    && packages::version_equal(&p.version, args["version"].as_str().unwrap_or(""))
+                    && p.digest == args["digest"]
+            })
+            .ok_or("Installed package missing at the requested version and digest (CTR-002)")?;
+        let installed = json!({
+            "diagnostics":trial.reply["diagnostics"],
+            "destructiveOperations": packages::destructive_operations(&package.project)
+        });
         t.decisions.extend(trial.decisions);
         if trial.reply["changed"] != false {
             record(
@@ -2489,16 +2506,7 @@ fn invoke_inner(
                 json!({"action":"package-installed","target":route["target"],"invocation":id,"address":route["arguments"]["address"],"version":route["arguments"]["version"],"digest":route["arguments"]["digest"]}),
             )?;
         }
-        finish(
-            t,
-            a,
-            c,
-            i,
-            "succeeded",
-            json!({"diagnostics":trial.reply["diagnostics"]}),
-            json!([]),
-            None,
-        )?;
+        finish(t, a, c, i, "succeeded", installed, json!([]), None)?;
     } else if crate::records::handles(op, c) {
         crate::records::execute(t, a, c, i, store_read)?;
     } else if crate::lifecycle::handles(op, c) {

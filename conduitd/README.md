@@ -644,9 +644,31 @@ core removes the invocation or restores its previous success. The [runner](crate
 executes committed run, dispatch, refresh and cancellation intents outside that mutex, returning
 completions through the shell. The controller reads secrets from the
 [file store](../packages/secrets-file/README.md) for its own runner.
+
+The machine role also accepts a committed Instance ID and attempt from the controller
+embedding. It supervises the Machine provider as a private stdio child outside the Instance
+table. Before starting it, the role checks the provider Type against its own host. The
+child serves `start-instance.v1`, `inspect-instance.v1` and `stop-instance.v1` privately.
+The role checks the committed runtime identity against the admission and sends it as
+`runtimeIdentity` on each call. The provider must check the connected runtime (MCH-026).
+The [Docker package](../packages/docker/README.md#not-yet-conforming) still needs that check.
+The child serves the provider revision it started with. Once the provider object changes
+or another provider replaces it, the role refuses Instance calls with "Machine provider
+changed" until the role restarts (MCH-019, PRV-013). V-16a adds the bounded handover.
+The role sends no `facts`, so the provider selects the Machine by its ID.
+If that same program also implements an unrelated operation, authorized clients can
+call it through a Conduit while the child is attached.
+A guest receives four workload files and no controller address. A separate gate receives
+the TLS key. The role keeps the certificate pin from the original start for that Instance.
+Without the pin it refuses to open a bridge (IFC-060). The installed-child tests supply
+synthetic reservations. Controller setup
+still uses the earlier selector until V-16a. It cannot launch the migrated Docker package.
+
 The shell calls a runtime provider's `run.v1`, `run.v2`, `stop.v1` and `inspect-run.v1`
-through its session on the controller's own runner. On every HTTPS connection, before
-sending even MCP initialization, the private bridge checks the gate's chain against the
+through its session on the controller's own runner. Only a matching, accepted reply can
+settle a call. An incomplete tool result or a malformed reply followed by EOF leaves the
+outcome unknown and supplies no observation. On every HTTPS connection, before sending
+even MCP initialization, the private bridge checks the gate's chain against the
 store root, the object's URI and the exact leaf issued for this Instance (IFC-060).
 It follows no redirects. In return the bridge presents the controller's certificate
 when asked and sends a signed bearer with every request. The controller is its subject

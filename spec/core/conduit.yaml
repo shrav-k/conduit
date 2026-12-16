@@ -106,6 +106,9 @@ exports:
   - stop.v1
   - inspect-run.v1
   - list-machines.v1
+  - start-instance.v1
+  - inspect-instance.v1
+  - stop-instance.v1
   - fetch-package.v1
   - get-secret.v1
   - store-size.v1

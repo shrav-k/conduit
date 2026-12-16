@@ -148,6 +148,9 @@ pub(crate) struct Start {
     pub candidate: Instance,
     pub generation: u64,
     pub prior: Option<Arc<Run>>,
+    // A guard can start a native program before we can publish its group.
+    // Keep this fact through initialization, cleanup and the report commit.
+    pub native_spawned: std::sync::atomic::AtomicBool,
     pub initializing: std::sync::OnceLock<Arc<ProcessGroup>>,
     pub stop: std::sync::OnceLock<(Uuid, String)>,
 }
@@ -214,6 +217,7 @@ impl Instances {
             candidate: Instance::new(object, &self.machine, &self.host_isolation),
             generation,
             prior: self.get(object).cloned(),
+            native_spawned: Default::default(),
             initializing: Default::default(),
             stop: Default::default(),
         });

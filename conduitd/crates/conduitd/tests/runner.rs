@@ -1383,7 +1383,8 @@ fn deadlines_exit_repair_write_and_cancel() {
         );
         let reply = setup(&shell, &runner, "shared");
         if mode == "no-initialize" {
-            assert_eq!(outcome(&shell, &reply), "failed");
+            // The program may have acted before the initialization deadline (OPS-004).
+            assert_eq!(outcome(&shell, &reply), "unknown");
             assert_eq!(runner.running_count(), 0);
             continue;
         }

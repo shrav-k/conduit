@@ -437,6 +437,7 @@ pub fn set_up_objects(
             v["kind"] == kind
                 && (v["state"] == "registered"
                     || (registered.is_none()
+                        && kind == "Resource"
                         && v["state"] == "ready"
                         && v["resolved_implementations"]
                             .as_object()
@@ -453,22 +454,29 @@ pub fn set_up_objects(
             if shutdown.is_some_and(|s| s.is_cancelled()) {
                 return Ok(success);
             }
-            // ACC-033 rows 4/4A: member setup uses its owning container.
-            let tool = if kind == "Resource" || kind == "Agent" {
-                let route = conduit_controller::grants::implicit_route(
-                    &state.objects,
-                    &json!(root),
-                    reference_id(&object["owner"]),
-                    &format!("{}#set-up.v1", shell.context.core_package),
-                );
-                route
-                    .and_then(local_name)
-                    .map(|name| format!("{name}.set-up.v1"))
-                    .unwrap_or_else(|| "management.set-up.v1".into())
+            let ticket = if object["state"] == "ready" {
+                shell.begin(
+                    json!({"kind":"restart-resource","object":object["id"]}),
+                    executor,
+                )?
             } else {
-                "management.set-up.v1".into()
+                // ACC-033 rows 4/4A: member setup uses its owning container.
+                let tool = if kind == "Resource" || kind == "Agent" {
+                    let route = conduit_controller::grants::implicit_route(
+                        &state.objects,
+                        &json!(root),
+                        reference_id(&object["owner"]),
+                        &format!("{}#set-up.v1", shell.context.core_package),
+                    );
+                    route
+                        .and_then(local_name)
+                        .map(|name| format!("{name}.set-up.v1"))
+                        .unwrap_or_else(|| "management.set-up.v1".into())
+                } else {
+                    "management.set-up.v1".into()
+                };
+                shell.begin(json!({"kind":"invoke","request":{"identity":{"kind":"object","id":root},"tool":tool,"arguments":{"object":{"kind":kind,"name":object["name"]}}}}), executor)?
             };
-            let ticket = shell.begin(json!({"kind":"invoke","request":{"identity":{"kind":"object","id":root},"tool":tool,"arguments":{"object":{"kind":kind,"name":object["name"]}}}}), executor)?;
             let reply = if shutdown.is_some() {
                 loop {
                     if let Some(reply) = ticket.try_reply()? {

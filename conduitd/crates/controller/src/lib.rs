@@ -39,6 +39,7 @@ pub mod packages;
 mod pending;
 mod record_fault;
 pub use record_fault::RecordFault;
+pub mod placement;
 pub mod records;
 pub mod registration;
 mod stop;
@@ -408,6 +409,10 @@ pub enum Input {
         means: Option<String>,
         #[serde(default, rename = "graceEnded")]
         grace_ended: bool,
+    },
+    RestartResource {
+        evidence: Evidence,
+        object: String,
     },
     Recover {
         evidence: Evidence,
@@ -937,6 +942,9 @@ fn step_body(state: State, input: Input, context: &Context) -> Result<Transition
             means,
             grace_ended,
         } => stop::ask(&mut transition, &evidence, means, grace_ended, context)?,
+        Input::RestartResource { evidence, object } => {
+            secrets::recover_resource(&mut transition, &evidence, context, &json!(object))?
+        }
         Input::Recover { evidence } => requests::recover(&mut transition, &evidence, context)?,
         Input::BuiltinRunStopped {
             evidence,
@@ -1788,6 +1796,7 @@ fn end_request(
         let record = allocation.record(&mut t.state, context, event, data)?;
         t.records.push(record);
     }
+    placement::missing(t, &mut allocation, context, route)?;
     t.decisions.push(decision(
         "record-undispatched-request",
         &["REC-001", "REC-002", "REC-003", "OPS-005"],

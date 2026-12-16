@@ -1,6 +1,16 @@
 {
   "promises": [
     {
+      "id": "ACC-019",
+      "kind": "ahead-of-build",
+      "reason": "After the onward setup and its parent end, exercise the one automatic Instance restart through the setup sender's current Machine Conduit for the original caller. Check the separate secret read and reject further onward work. Today's run reports lack durable Instance history. V-18a then compares a launch under SEC-010 with an independent private read under SEC-007. V-30f contrasts a fresh firing with falsely serving the ended invocation."
+    },
+    {
+      "id": "CON-036",
+      "kind": "ahead-of-build",
+      "reason": "Exercise placement at start-instance.v1 and the one automatic Resource restart after the original setup ends. Show that refusal or a failed secret read asks for no start. Then transfer to V-31b for a false condition and an exhausted rate window at both registration and start."
+    },
+    {
       "id": "IFC-055",
       "kind": "unbuilt",
       "reason": "Rewritten by V-08a for `start-instance.v1`, `stop-instance.v1` and `inspect-instance.v1`, which the build lacks: it still makes `run.v1`, `stop.v1` and `inspect-run.v1` calls; V-03a retired its cases setup-review-provider-records and setup-run-v2."

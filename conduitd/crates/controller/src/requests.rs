@@ -771,6 +771,9 @@ fn reject_preflight(
     route: &Value,
     rejection: crate::explain::Rejection,
 ) -> Result<()> {
+    if let Some(check) = rejection.placement {
+        crate::placement::refusal(t, a, c, route, *check)?;
+    }
     reject_diagnostics(
         t,
         a,
@@ -1286,12 +1289,13 @@ fn invoke_inner(
     if key.as_ref().is_some_and(String::is_empty) {
         return Err("empty idempotency key at boundary".into());
     }
-    let v = access::evaluate(
+    let v = access::evaluate_keyed(
         &t.state,
         &access::PublicationView::new(&t.state, c),
         request,
         c,
         true,
+        key.as_deref(),
     )?;
     let mut route = v.route;
     let explanation = if v.reason == Some("refused") {
@@ -1429,6 +1433,7 @@ fn invoke_inner(
         vec![],
     ));
     if let Some(reason) = v.reason {
+        crate::placement::missing(t, a, c, &route)?;
         let rule = if v.rules[0] == "SCH-001" {
             "OPS-033"
         } else {
@@ -1722,12 +1727,13 @@ fn invoke_inner(
         Ok(read) => read,
         Err(rejection) => return reject_preflight(t, a, c, &route, rejection),
     };
-    let available = access::evaluate(
+    let available = access::evaluate_keyed(
         &t.state,
         &access::PublicationView::new(&t.state, c),
         request,
         c,
         false,
+        key.as_deref(),
     )?;
     if let Some(reason) = available.reason {
         return reject(

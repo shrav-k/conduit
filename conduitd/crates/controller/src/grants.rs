@@ -237,7 +237,7 @@ pub fn implicit_route<'a>(
                 && access::id(&p["target"]) == target
                 && includes(p, op)
         })
-        .min_by_key(|p| restriction(p, op).is_some())
+        .min_by_key(|p| (restriction(p, op).is_some(), p["id"].as_str()))
 }
 
 pub fn mcp_operations(path: &Value) -> Result<impl Iterator<Item = &str>> {

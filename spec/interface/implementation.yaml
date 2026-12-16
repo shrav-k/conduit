@@ -193,7 +193,10 @@
   then: >-
     For the consumer established per request on any connection (IFC-022), take each listed
     operation of each of its open `mcp` Conduits (CON-035). Exclude `get-secret.v1`, absent controls
-    and operations lacking target contracts (IFC-033). Decide through the supplying Conduit.
+    and operations lacking target contracts (IFC-033). On a Conduit to a Machine, show
+    `register.v1` and `set-up.v1` only in inspection. They authorize placement within a request
+    (CON-036). A direct call through that Conduit reports refused under ACC-033.
+    Decide through the supplying Conduit.
     Serve Interfaces only under IFC-064. Present an MCP server only to Agents and to Resources
     making onward requests (IFC-015). There give exactly one tool per remaining operation per
     Conduit, joining local and versioned export names with a dot. For unpresented names apply

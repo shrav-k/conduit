@@ -467,6 +467,11 @@
     for the caller of the setup that last started the Resource, through that setup sender's
     current Conduit. This is a further exception to ACC-019. The record names that
     setup. No ended invocation is named in `io.github.shrav-k.conduit/serving`.
+    The access decision's record ID identifies the placement. The record names the
+    placed object or its submitted position, the Machine and the selected Conduit's
+    revision where one was selected. If the grant changes before dispatch, the controller
+    records why it withheld the start under the same placement ID. It makes no further
+    placement decision for that attempt.
     Without the required Conduit the registration or start is refused before dispatch,
     naming the Machine.
     Where this promise requires a check, registration or start requires it to pass.

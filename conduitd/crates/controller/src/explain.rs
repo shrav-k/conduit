@@ -9,6 +9,7 @@ pub(crate) struct Rejection {
     pub reason: &'static str,
     pub rule: String,
     pub diagnostics: Option<Value>,
+    pub placement: Option<Box<crate::placement::Check>>,
 }
 impl Rejection {
     pub(crate) fn new(reason: &'static str, rule: &str) -> Self {
@@ -16,6 +17,7 @@ impl Rejection {
             reason,
             rule: rule.into(),
             diagnostics: None,
+            placement: None,
         }
     }
 }
@@ -47,7 +49,7 @@ pub const REFUSAL_CAUSES: &[(&str, &str)] = &[
     ),
     (
         "ACC-024",
-        "Root may close its own Conduits except first-start and default Conduits.",
+        "Only root acting for itself may close its own Conduits, except its three first-start declarations and Pool and Fleet defaults, which no request may close.",
     ),
     (
         "ACC-029",
@@ -389,6 +391,14 @@ fn sender_live_path(path: &Value, sender: &Value) -> bool {
         && access::id(&path["consumer"]) == sender
 }
 
+fn placement_target<'a>(state: &'a State, route: &Value) -> Option<&'a Value> {
+    if route["placement"].is_string() {
+        access::object_by_id(state, &route["target"])
+    } else {
+        access::fixed_object(state, &route["deniedMachine"], "Machine")
+    }
+}
+
 fn named_objects(route: &Value) -> impl Iterator<Item = (&'static str, &Value)> {
     ["object", "conduit", "machine"]
         .into_iter()
@@ -468,6 +478,25 @@ pub(crate) fn tier(state: &State, route: &Value, c: &Context) -> Result<u8> {
     }
     if !sender.is_string() {
         return Ok(1);
+    }
+    // A failed placement may have no qualifying grant. Inspect the
+    // authorization target and placed subject independently of selection.
+    if route["placement"].is_string() || route.get("deniedMachine").is_some() {
+        let Some(target) = placement_target(state, route) else {
+            return Ok(1);
+        };
+        if !access::may_inspect_unfiltered(state, sender, target, c)? {
+            return Ok(1);
+        }
+        if let Some(subject) = route.get("object") {
+            let Some(o) = access::object_by_id(state, subject) else {
+                return Ok(1);
+            };
+            if !access::may_inspect_unfiltered(state, sender, o, c)? {
+                return Ok(1);
+            }
+        }
+        return Ok(2);
     }
     let view = access::PublicationView::new(state, c);
     let path = route["conduit"]
@@ -774,6 +803,17 @@ fn acc033_target(state: &State, route: &Value, c: &Context, tier: u8) -> String 
     }
 }
 
+pub(crate) fn restricted_grant(path: Option<&Value>, operation: &str) -> String {
+    let detail = path
+        .map(|p| crate::grants::unavailable(p, operation))
+        .unwrap_or_default();
+    format!(
+        "{detail} Use an unrestricted grant covering {operation} or enable the required evaluator."
+    )
+    .trim_start()
+    .to_owned()
+}
+
 /// One diagnostic for a reason. Routes carry only the inputs already held at the deciding site.
 pub(crate) fn diagnostic(
     state: &State,
@@ -805,8 +845,7 @@ pub(crate) fn diagnostic(
     let cause = cause(reason, rule)?;
     if reason != "refused" {
         let detail = if rule == "ACC-014" {
-            path.map(|p| crate::grants::unavailable(p, operation))
-                .unwrap_or_default()
+            restricted_grant(path, operation)
         } else if rule == "MCH-009" {
             access::object(state, &route["arguments"]["object"])
                 .and_then(|o| crate::lifecycle::machine_unready(state, o))
@@ -888,7 +927,10 @@ pub(crate) fn diagnostic(
         // The operation that tier() resolved, through a closed Conduit as well.
         let resolved = stone.map_or(operation.into(), |stone| closed_operation(stone, route, c));
         // PND-009 never resolves an action in the diagnostic, even at root.
-        let target = if let Some(pool) = route.get("loginPool") {
+        let placement = route["placement"].is_string() || route.get("deniedMachine").is_some();
+        let target = if placement {
+            placement_target(state, route)
+        } else if let Some(pool) = route.get("loginPool") {
             access::object_by_id(state, pool)
         } else if resolved == c.qualified("answer.v1") && rule != "PND-009" {
             answer_refusal_target(state, route, c)?.or(presented)
@@ -939,7 +981,7 @@ pub(crate) fn diagnostic(
             }));
         }
         refusal["exists"] = json!(
-            (path.is_some() || reading_consumer.is_some() && target.is_some())
+            (path.is_some() || (placement || reading_consumer.is_some()) && target.is_some())
                 && objects
                     .iter()
                     .all(|(key, reference)| resolve_named(state, key, reference).is_some())
@@ -951,8 +993,29 @@ pub(crate) fn diagnostic(
         && let Some(machine) = route.get("deniedMachine")
     {
         diagnostic["properties"]["machine"] = machine.clone();
+        let placer = if operation == c.qualified("register.v1") {
+            "registrant"
+        } else {
+            "sender"
+        };
         diagnostic["message"]["text"] = json!(format!(
-            "{subject} is refused under {rule}: {cause} The registrant lacks that Conduit to Machine {machine}."
+            "{subject} is refused under {rule}: {cause} The {placer} lacks that Conduit to Machine {machine}. Open a Conduit from the {placer} to this Machine listing {operation}."
+        ));
+    }
+    if rule == "ACC-024" {
+        let repair = if tier == 2
+            && let Some(path) = resolve_named(state, "conduit", &route["arguments"]["conduit"])
+        {
+            if inventory::controller_made(path, c) && path["from"] != c.qualified("root-machine") {
+                "This protected grant must stay open."
+            } else {
+                "Have root submit the close directly on its own behalf."
+            }
+        } else {
+            "Keep protected grants open. For other root grants, have root submit the close directly."
+        };
+        diagnostic["message"]["text"] = json!(format!(
+            "{subject} is refused under {rule}: {cause} {repair}"
         ));
     }
     Ok(diagnostic)
@@ -3371,7 +3434,7 @@ pub(crate) mod tests {
                         assert_eq!(
                             t.reply["content"][0]["text"],
                             format!(
-                                "unavailable: {local}.open.v1 reports unavailable under ACC-014: The enforcer cannot evaluate a required restriction on this operation. ACC-014: Conduit root-access cannot evaluate the restriction on {op}. Nothing was dispatched."
+                                "unavailable: {local}.open.v1 reports unavailable under ACC-014: The enforcer cannot evaluate a required restriction on this operation. ACC-014: Conduit root-access cannot evaluate the restriction on {op}. Nothing was dispatched. Use an unrestricted grant covering {op} or enable the required evaluator."
                             )
                         );
                     }

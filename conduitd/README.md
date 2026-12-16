@@ -788,18 +788,19 @@ The store's `StateBackend` interface supplies the validated marker. Its `StateWr
 reads and commits the encoded State document and its output retention times together.
 The file backend uses atomic, fsynced writes, skipping commits that change nothing.
 The shared store retains the writer lock, cache, kept archives and
-files beside the state. The wrapper contains `format: conduit-store-file/4`, `epoch: 1`,
+files beside the state. The wrapper contains `format: conduit-store-file/5`, `epoch: 1`,
 `state` and `output_times`; an old or foreign wrapper is refused, never converted (D-07).
 
 With `store: sqlite`, the [SQLite store](crates/store-sqlite/README.md) keeps the same
 document and times in `state.db`, mode 0600, created whole by its first commit; a commit
 writes only the rows that changed. Its format is `conduit-store-sqlite/1`, and its marker
-pairs say `epoch: 1` and `controllerDocumentVersion: 4`. Both the controller and the CLI
+pairs say `epoch: 1` and `controllerDocumentVersion: 5`. Both the controller and the CLI
 refuse a different marker or format by name before recovery, including stores made before
-Machines, the founding Resource `store` or protocol grants. Initialize a new empty directory with
-`conduitd controller init`. Creation also refuses an orphan `state.db-wal` or
-`state.db-journal` that is nonempty, linked or not a regular file because it could
-replace the first committed state (D-36).
+Machines, the founding Resource `store`, protocol grants or placement history. Version 5 keeps
+the placement and last launch with the setup so recovery can check the original sender.
+Initialize a new empty directory with `conduitd controller init`. Creation also refuses an
+orphan `state.db-wal` or `state.db-journal` that is nonempty, linked or not a regular file
+because it could replace the first committed state (D-36).
 On refusal, `state.db` is unchanged. A read of a stopped store may leave
 `state.db-wal` and `state.db-shm` beside it. A commit that drops a value no rule lets
 the store keep (a sign-in hook's request state, PND-013, PND-014) is an erasing commit.
@@ -1256,8 +1257,25 @@ from the core answer internal error naming the unfinished operation and commit n
 `conduitd run` starts the built-in runner and attempts outstanding setup before listening. Since
 order 027 on 2026-11-10, a failed setup is reported as the object's state and leaves the
 server listening, so the author can repair it through `submit` and `call`.
-It inspects ready objects with runnable implementations too, so runs stopped after registration
-are started again through explicit setup. On shutdown it ends every run. The default scripted
+For a ready Resource with a program, recovery uses the sender and caller of the setup that
+last started it, even when that setup retried an earlier key. Once a later launch may have
+taken effect, recovery cannot use the earlier setup. Until the guard process exists,
+a refused or failed native launch leaves the earlier proof valid. That proof also holds
+if the guard reports that it could not start the program. Without such a report, a failed
+MCP initialization leaves the launch uncertain, even if the runner stops the process
+or its lease ends.
+If proof is incomplete or the sender lacks a current Machine grant,
+recovery refuses the start. Requests waiting for the same provider share that attempt.
+An explicit setup during a restart reports conflict (REV-014). Wait for the restart to end
+before requesting setup again. After an uncertain launch, request explicit setup with
+current Machine permission.
+A ready Agent waits for explicit setup. On shutdown the controller ends every run.
+
+Registration checks the registrant's `register.v1` grant to the Machine for each placed object.
+An actual start, including one for a retirement hook, checks the sender's `set-up.v1` grant
+before reading launch secrets. Inspection shows these permissions. Neither is a callable
+Machine tool. Root can close its own Machine default through `access.close.v1`. Running
+programs continue. A new placement requires another open grant. The default scripted
 HTTP tests cover A/B tools and calls, durable records, cancellation and T7's close and explicit
 replacement followed by setup. These tests use scripted implementations and make no model calls.
 See [CONFORMANCE.md](https://github.com/shrav-k/conduit/blob/ef0c3231c32cb622d2ad4b24efdaabd0d2645cf6/engine/CONFORMANCE.md#consumer-server-order-022) for these boundaries.

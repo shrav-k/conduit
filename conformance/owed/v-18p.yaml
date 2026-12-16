@@ -16,6 +16,11 @@
       "reason": "Direct opening checks bound containment and filters. Check delegated grant authority in a bundle. V-37a then checks the onward expiry ceiling."
     },
     {
+      "id": "ACC-044",
+      "kind": "ahead-of-build",
+      "reason": "Placement checks the setup routes and opening provenance. Link default and requested grants to the approval across retry and purge. V-37a checks recorded ends."
+    },
+    {
       "id": "ACC-057",
       "kind": "ahead-of-build",
       "reason": "machines-placed-objects omits the signer as registrant. Try a delegated signer, an onward request and root with and without separate protected confirmation for a private value in a mixed bundle. V-30f checks only a designated coordinator creating one role member. Reject ordinary registration and every mixed submission by that Agent, including a Machine or private value."
@@ -26,9 +31,24 @@
       "reason": "Check a requested grant exactly at and beyond a delegated ceiling beside an indefinite controller default. Test signatures for sensitive short grants and no end. V-37a exercises direct, setup and nested grants, repeats and expiry."
     },
     {
+      "id": "CON-021",
+      "kind": "ahead-of-build",
+      "reason": "Repeat sections-equivalent-capability and sections-located-capability through authorized proposal validation before direct registration can mask the missing Pool operation. Keep both IDs, the authored operation location, independent framed comparison and unchanged state."
+    },
+    {
+      "id": "CON-027",
+      "kind": "ahead-of-build",
+      "reason": "The framed, declared, standalone and translated Interface target refusals cover registration. Test a wrong family through a template input at proposal resolution. V-14c then checks Machine consumers and eligible ends."
+    },
+    {
       "id": "FLEET-005",
       "kind": "ahead-of-build",
       "reason": "sectioned-pool-key-registered checks the default alone. Test signed terms, delegated approval, collisions and atomic failure. V-18i checks compromise closure on a live Pool, no reopening on fresh approval and the founding exception."
+    },
+    {
+      "id": "OBJ-013",
+      "kind": "ahead-of-build",
+      "reason": "Interface target refusals and placement arguments cover direct registration. Check proposal resolution and no partial registration. V-14c then rechecks Machine consumers separately. V-18w checks top-level assignment with framed and translated bounds. V-30f rejects a supplied Hook endpoint and tests the internal grant."
     },
     {
       "id": "PND-020",

@@ -1499,3 +1499,79 @@ fn restart_cannot_adopt_a_gate_by_object_name() {
     assert_eq!(outcome(&f.shell, &f.call()), "succeeded");
     assert!(gate.received.lock().unwrap().is_empty());
 }
+
+#[test]
+fn placement_close_after_identity_withholds_provider_start_but_keeps_the_provider() {
+    struct BeforeSend {
+        shell: Arc<Shell>,
+        runner: Arc<dyn Executor>,
+    }
+    impl Executor for BeforeSend {
+        fn provider_call(
+            &self,
+            intent: &Value,
+            identity: Option<&conduitd::RunIdentity>,
+        ) -> conduitd::Result<conduitd::Execution> {
+            if intent["operation"].as_str().unwrap().ends_with("#run.v1") {
+                assert!(identity.is_some());
+                let state = self.shell.state()?;
+                let grant = state
+                    .objects
+                    .iter()
+                    .find(|p| p["local_name"] == "local")
+                    .unwrap();
+                let reply = invoke(
+                    &self.shell,
+                    &MissingExecutor,
+                    "access.close.v1",
+                    json!({"conduit":grant["name"]}),
+                );
+                assert_eq!(outcome(&self.shell, &reply), "succeeded", "{reply}");
+            }
+            self.runner.provider_call(intent, identity)
+        }
+    }
+    let fixture = Fixture::new("success");
+    let callback: Arc<dyn Executor> = Arc::new(BeforeSend {
+        shell: fixture.shell.clone(),
+        runner: fixture.runner.executor(),
+    });
+    fixture
+        .runner
+        .set_completion_executor(Arc::downgrade(&callback));
+    let reply = fixture.setup();
+    assert!(reply.to_string().contains("CON-036"), "{reply}");
+    let calls = log(fixture.temp.path());
+    assert!(
+        calls
+            .iter()
+            .any(|m| m["params"]["name"] == "inspect-run.v1")
+    );
+    assert!(!calls.iter().any(|m| m["params"]["name"] == "run.v1"));
+    assert_eq!(fixture.runner.running_count(), 1);
+    let s = fixture.shell.state().unwrap();
+    let object = id(&fixture.shell, "a");
+    let p = s
+        .records
+        .iter()
+        .find(|r| {
+            r["type"] == "access-decision"
+                && r["data"]["object"] == object
+                && r["data"]["placement"].is_string()
+                && r["data"]["operation"]
+                    .as_str()
+                    .unwrap()
+                    .ends_with("#set-up.v1")
+        })
+        .unwrap();
+    assert_eq!(p["data"]["permitted"], true);
+    assert!(s.records.iter().any(|r| r["type"] == "request-ended"
+        && r["data"]["dispatched"] == false
+        && r["data"]["placement"] == p["data"]["placement"]));
+    assert!(!s.records.iter().any(|r| {
+        r["type"] == "provider-call"
+            && r["data"]["operation"]
+                .as_str()
+                .is_some_and(|op| op.ends_with("#run.v1"))
+    }));
+}

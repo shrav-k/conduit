@@ -111,6 +111,48 @@ fn optional_suppliers(c: &Context) -> Vec<Row> {
 }
 
 #[test]
+fn partial_optional_child_can_supply_a_nested_requirement_key() {
+    let c = context();
+    let mut docs = observer(&c, false);
+    // A whole argument map is pending. Only the child knows which of
+    // its keys are optional and where they would write into the policy.
+    docs[1]["spec"]["conduits"]["read"]["from"] = json!("#read");
+    docs[1]["spec"]["inputs"] = json!({"args":{"schema":{},"to":["/conduits/read/arguments"]}});
+    docs[0]["spec"] = json!({
+        "protocol":"mcp", "operations":[c.qualified("inspect.v1")],
+        "inputs":{"level":{"schema":{},"optional":true,"to":[format!("{LIMIT}/policy/level")]}},
+        "requirements":{"limit":{"requirement":"#rule.v1","arguments":{"policy":{}}}}
+    });
+    docs.push(
+        json!({"apiVersion":API,"kind":"Requirement","metadata":{"name":"rule.v1"},
+        "spec":{"inputs":{"policy":{"schema":{"const":{"level":1}}}}}}),
+    );
+    let mut project = Project {
+        manifest: Some(json!({"apiVersion":API,"address":PACKAGE})),
+        documents: docs,
+        directory: None,
+    };
+    let check = |project: &Project| {
+        let (env, indexes) = Catalog::diagnostic_context(c.builtin.as_ref().unwrap(), &[], project);
+        package_grant_fault(
+            &env,
+            &indexes,
+            "project",
+            "Interface",
+            &project.documents[1]["spec"],
+            &c.core_package,
+        )
+    };
+    assert_eq!(check(&project), None);
+    // An extra literal key makes equality impossible for every completion.
+    project.documents[0]["spec"]["requirements"]["limit"]["arguments"]["policy"]["extra"] =
+        json!(2);
+    let (rule, message, _) = check(&project).expect("literal extra key cannot be removed");
+    assert_eq!(rule, "TPL-105");
+    assert!(message.contains("/const"), "{message}");
+}
+
+#[test]
 fn partial_optional_requirement_suppliers() {
     let c = context();
     let state = start(&c);

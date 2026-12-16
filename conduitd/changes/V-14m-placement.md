@@ -1,0 +1,6 @@
+- Changed: Registration and each new start check the placer's own Machine Conduit. Recovery uses the sender of the last successful start for its original caller and leaves ready Agents waiting for explicit setup (D-25).
+- Fixed: Root can close its own Machine default. Closure blocks unsent starts through that grant and leaves running programs alone (D-25).
+- Fixed: Recovery cannot borrow an earlier sender's permission after an uncertain launch, including a failed native initialization after the guard starts. A restart and an explicit setup of the same Resource run one at a time (D-25).
+- Changed: A native program that ends or misses its deadline during MCP initialization now leaves setup unknown instead of failed (OPS-004). Repair it, then request explicit setup with current Machine permission (D-25).
+- Changed: Store document version 5 keeps the evidence used to authorize restarts. The controller and CLI refuse older stores before recovery. Initialize an empty directory with `conduitd controller init` (D-36).
+- Fixed: Template validation accounts for keys that an optional input may add when checking a partial object against its schema (D-25).

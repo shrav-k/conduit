@@ -436,7 +436,52 @@ mod tests {
             Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../spec/conventions/access.yaml"),
         )
         .unwrap();
-        for (rule, cause) in conduit_controller::explain::REFUSAL_CAUSES {
+        let pinned = conduit_controller::explain::REFUSAL_CAUSES;
+        let rows = text
+            .split_once("- id: ACC-056")
+            .unwrap()
+            .1
+            .split("- id: ACC-057")
+            .next()
+            .unwrap();
+        let missing: Vec<_> = rows
+            .lines()
+            .filter_map(|l| l.strip_prefix("    | ")?.split_once(" | "))
+            .filter(|(rule, _)| {
+                rule.bytes().next().is_some_and(|b| b.is_ascii_uppercase()) && *rule != "Rule"
+            })
+            .filter(|(rule, _)| !pinned.iter().any(|(r, _)| r == rule))
+            .map(|(rule, _)| rule)
+            .collect();
+        assert_eq!(
+            missing,
+            [
+                "ACC-008",
+                "FLEET-012",
+                "HOOK-005",
+                "CON-040",
+                "ACC-058",
+                "ACC-061",
+                "PRP-001",
+                "PRP-002",
+                "PRP-004",
+                "CON-008",
+                "CON-031",
+                "CNF-006",
+                "CLT-004",
+                "CLT-009",
+                "MCH-015",
+                "CLT-010",
+                "CLT-011",
+                "PND-017",
+                "REC-008",
+                "SEC-026",
+                "CNF-001",
+                "IFC-016",
+                "IMP-008"
+            ]
+        );
+        for (rule, cause) in pinned {
             assert!(
                 text.lines()
                     .any(|l| l == format!("    | {rule} | {cause} |")),

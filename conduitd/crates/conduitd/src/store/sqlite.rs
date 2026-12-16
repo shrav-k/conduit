@@ -21,9 +21,9 @@ pub(super) fn exists(directory: &Path) -> bool {
     std::fs::symlink_metadata(directory.join(NAME)).is_ok()
 }
 
-// Version 4 adds protocol grants to version 3's founding store Resource.
+// Version 5 keeps placement and launch evidence for restart authority.
 // The SQLite layout and epoch are unchanged.
-const DOCUMENT_VERSION: &str = "4";
+const DOCUMENT_VERSION: &str = "5";
 
 fn pairs(marker: &Marker) -> sqlite::Marker {
     vec![

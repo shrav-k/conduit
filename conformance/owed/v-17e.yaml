@@ -1,0 +1,19 @@
+{
+  "promises": [
+    {
+      "id": "SEC-014",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: secret-reads-provider-restart, secret-reads-rotate-close. V-17a cut A ends at private custody bound to one start and passes nothing to a running Instance. V-17e owns the use: one live binding per Instance, rotation and the close of each grant separately, showing that a running Instance keeps its credential and that only the next start reads again, distinguishing retained bytes from permitted use."
+    },
+    {
+      "id": "SEC-017",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: secret-reads-provider-restart, secret-reads-rotate-close. V-17a cut A reads once per referring Resource per start attempt and keeps nothing across attempts or restarts (stale_changed_and_cancelled_starts_hold_no_credential in conduitd). V-17e owns the case: two Instances get separate reads, and nothing held for one stands in for a later read after rotation, close or restart."
+    },
+    {
+      "id": "SEC-018",
+      "kind": "uncased",
+      "reason": "Its cases were retired by V-03a: secret-reads-pool-run, secret-reads-read-failed. V-17a cut A shows the value only in private custody, with no marker in records, replies, state or store files (a_credential_moves_into_custody_bound_to_its_start in conduitd). V-17e owns the enforcer clause of SEC-010 and this case: the value is added only at the git gateway's final send for that Instance, and a denied start, a late result, failed discovery, a record fault or a proxy error leaves no material on any outward surface."
+    }
+  ]
+}

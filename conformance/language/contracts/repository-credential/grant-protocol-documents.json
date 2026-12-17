@@ -1,0 +1,11 @@
+[
+  {"apiVersion": "github.com/shrav-k/conduit/v0", "kind": "Type", "metadata": {"name": "repository.v1"}, "spec": {"family": "Resource", "machine": "none", "offers": [], "requires": [], "protocols": {"git": {}}, "schema": {"type": "object", "required": ["repository"], "additionalProperties": false, "properties": {"repository": {"type": "string"}, "credential": {"anyOf": [{"$ref": "github.com/shrav-k/conduit/core#secret-reference.v1"}, {"type": "null"}]}}}}},
+  {"apiVersion": "github.com/shrav-k/conduit/v0", "kind": "Operation", "metadata": {"name": "probe.v1"}, "spec": {"inputSchema": {"type": "object", "additionalProperties": false}}},
+  {"apiVersion": "github.com/shrav-k/conduit/v0", "kind": "Type", "metadata": {"name": "scripted-secret.v1"}, "spec": {"family": "Resource", "machine": {"kinds": ["computer"], "platforms": ["darwin/arm64", "linux/amd64", "linux/arm64"]}, "offers": ["github.com/shrav-k/conduit/core#secret.v1"], "implementation": {"github.com/shrav-k/conduit/core#get-secret.v1": "#store-exec", "github.com/shrav-k/conduit/core#set-secret.v1": "#store-exec"}}},
+  {"apiVersion": "github.com/shrav-k/conduit/v0", "kind": "Resource", "metadata": {"name": "fixture-secret-t"}, "spec": {"type": "#scripted-secret.v1"}},
+  {"apiVersion": "github.com/shrav-k/conduit/v0", "kind": "Resource", "metadata": {"name": "fixture-secret"}, "from": "#fixture-secret-t", "owner": "core", "machine": "local"},
+  {"apiVersion": "github.com/shrav-k/conduit/v0", "kind": "Resource", "metadata": {"name": "source-t"}, "spec": {"type": "#repository.v1", "config": {"repository": "https://code.example.org/team/source.git", "credential": {"kind": "Resource", "name": "fixture-secret"}}}},
+  {"apiVersion": "github.com/shrav-k/conduit/v0", "kind": "Resource", "metadata": {"name": "source"}, "from": "#source-t", "owner": "core"},
+  {"apiVersion": "github.com/shrav-k/conduit/v0", "kind": "Conduit", "metadata": {"name": "secret-over-git"}, "spec": {"protocol": "git", "operations": ["github.com/shrav-k/conduit/core#get-secret.v1"]}},
+  {"apiVersion": "github.com/shrav-k/conduit/v0", "kind": "Conduit", "metadata": {"name": "source-credential"}, "from": "#secret-over-git", "consumer": {"kind": "Resource", "name": "source"}, "target": {"kind": "Resource", "name": "fixture-secret"}}
+]

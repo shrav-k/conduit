@@ -613,6 +613,13 @@
       ]
     },
     {
+      "id": "packages-secret-input-place",
+      "case": "language/packages/secret-input-place/case.yaml",
+      "promises": [
+        "SEC-021"
+      ]
+    },
+    {
       "id": "packages-snapshot-address",
       "case": "language/packages/snapshot-address/case.yaml",
       "promises": [

@@ -1,5 +1,7 @@
 #[path = "assignment_tests.rs"]
 pub(crate) mod assignment_tests;
+#[path = "credential_tests.rs"]
+mod credential_tests;
 #[path = "fixtures.rs"]
 mod fixtures;
 #[path = "guard_tests.rs"]
@@ -12,6 +14,8 @@ mod limits_tests;
 pub(crate) mod package_store_tests;
 #[path = "placement_tests.rs"]
 mod placement_tests;
+#[path = "secrets_tests.rs"]
+mod secrets_tests;
 #[path = "usage_tests.rs"]
 mod usage_tests;
 use super::*;
@@ -3183,7 +3187,8 @@ fn secret_read_record_fault(fault: SecretReadFault) {
                     .find(|r| r["type"] == kind && &r["data"]["invocation"] == read)
                     .unwrap();
                 assert_eq!(r["data"]["consumer"], consumer);
-                assert_eq!(r["data"]["serving"], setup["id"]);
+                assert_eq!(r["data"]["setup"], setup["id"]);
+                assert!(r["data"].get("serving").is_none());
                 assert_eq!(r["data"]["caller"], root);
             }
         }

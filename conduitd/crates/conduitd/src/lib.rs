@@ -6,6 +6,7 @@ pub mod client_api;
 #[cfg(test)]
 mod client_tests;
 pub mod console;
+mod custody;
 pub mod daemon;
 mod daemon_config;
 pub mod diagnostics;
@@ -454,6 +455,53 @@ fn local_controller_url(address: &str) -> Result<url::Url> {
 #[derive(Default)]
 struct Receivers {
     own_launch: Option<fn(&str)>,
+    // SEC-010: the consumer's enforcer, which takes a credential in custody.
+    // Production registers none (V-17a S4); only this crate's unit tests do.
+    credential: Option<fn(custody::Credential)>,
+}
+
+/// Unit tests only: the consumer's enforcer is never registered from a
+/// feature that integration builds enable (V-17a S4).
+#[cfg(test)]
+impl Shell {
+    pub(crate) fn credential_receiver(&mut self, receive: fn(custody::Credential)) {
+        self.receivers.credential = Some(receive);
+        self.context.credential_enforcer = true;
+    }
+
+    /// The controller still decides as if an enforcer were registered, so
+    /// only the shell's own registry check can stop the read.
+    pub(crate) fn unregister_credential_receiver(&mut self) {
+        self.receivers.credential = None;
+    }
+
+    pub(crate) fn staged_credentials(&self) -> usize {
+        self.writer.lock().unwrap().staged.len()
+    }
+}
+
+impl Receivers {
+    /// Require this read's own successful end for the qualified core operation.
+    fn succeeded(records: &[Value], id: &str, core: &str) -> bool {
+        let operation = format!("{core}#get-secret.v1");
+        records.iter().any(|r| {
+            r["type"] == "request-ended"
+                && r["data"]["invocation"] == id
+                && r["data"]["outcome"] == "succeeded"
+                && r["data"]["operation"] == operation
+        })
+    }
+
+    /// The receiver a secret read's value would go to is registered: the
+    /// launch receiver for an object's own secret, the consumer's enforcer for
+    /// a credential.
+    fn serves(&self, read: &Value) -> bool {
+        if read["secret_read"].get("credential").is_some() {
+            self.credential.is_some()
+        } else {
+            self.own_launch.is_some()
+        }
+    }
 }
 
 impl Shell {
@@ -519,16 +567,24 @@ impl Shell {
             }
         }
         let mut context = context;
+        #[cfg(not(test))]
         let receivers = Receivers::default();
         #[cfg(test)]
-        let receivers = if context.own_launch_receiver {
-            Receivers {
-                own_launch: Some(|_| {}),
-            }
-        } else {
-            receivers
+        let receivers = Receivers {
+            own_launch: if context.own_launch_receiver {
+                Some(|_| {})
+            } else {
+                None
+            },
+            credential: if context.credential_enforcer {
+                Some(drop)
+            } else {
+                None
+            },
         };
+        // The controller learns what the shell holds, never what a caller claims.
         context.own_launch_receiver = receivers.own_launch.is_some();
+        context.credential_enforcer = receivers.credential.is_some();
         let shell = Self {
             receivers,
             booted: std::sync::atomic::AtomicBool::new(false),
@@ -676,7 +732,9 @@ impl Shell {
         completion: Value,
         executor: &dyn Executor,
     ) -> Result<Ticket> {
-        self.begin(json!({"kind":"complete","invocation":invocation,"attempt":attempt,"completion":completion}), executor)
+        let mut input = json!({"kind":"complete","invocation":invocation,"attempt":attempt});
+        input["completion"] = completion;
+        self.begin(input, executor)
     }
     pub fn setup_report(
         &self,
@@ -1283,7 +1341,8 @@ impl Shell {
         // Never pass the private string into a transition or a record retry.
         // The closed store output schema requires only its presence and type.
         // A stale or repeated completion of a secret read loses its value too.
-        let mut read_value = None;
+        let mut own_value = None;
+        let mut credential = None;
         let current_read = (kind == "complete" && input["completion"]["kind"] == "result")
             .then(|| {
                 stored
@@ -1294,21 +1353,38 @@ impl Shell {
             })
             .flatten()
             .map(|v| {
-                v["state"] == "in-progress"
+                let current = v["state"] == "in-progress"
                     && v["attempt"] == input["attempt"]
-                    && v["secret_read"]["phase"] == "dispatched"
+                    && v["secret_read"]["phase"] == "dispatched";
+                (
+                    v["id"].as_str().unwrap().to_owned(),
+                    current,
+                    v["secret_read"].get("credential").is_some(),
+                )
             });
-        if let Some(current) = current_read
-            && let Some(Value::String(value)) =
-                input.pointer_mut("/completion/result/structuredContent/value")
+        if let Some((ref id, current, for_consumer)) = current_read
+            && let Some(slot) = input.pointer_mut("/completion/result/structuredContent/value")
         {
-            let value = zeroize::Zeroizing::new(std::mem::take(value));
-            if !current {
-                // Dropped here, cleared. The controller settles the stale completion.
-            } else if self.client_credential(&stored.state, &value) {
-                input["completion"] = json!({"kind":"client-token","result":{}});
-            } else if let Some(id) = input["invocation"].as_str() {
-                read_value = Some((id.to_owned(), value));
+            if let Value::String(text) = slot {
+                let value = zeroize::Zeroizing::new(std::mem::take(text));
+                if !current {
+                    // Dropped here, cleared. The controller settles the stale completion.
+                } else if self.client_credential(&stored.state, &value) {
+                    // Preserve the wire shape for IFC-009, even for a client token.
+                    input["completion"]["kind"] = json!("client-token");
+                } else if for_consumer {
+                    // Prepare privately before settlement. An incomplete binding or
+                    // unusable value must block this start and discard earlier reads.
+                    credential = custody::Credential::from_read(&stored.state, id, value);
+                    if credential.is_none() {
+                        *slot = Value::Null;
+                    }
+                } else {
+                    own_value = Some(value);
+                }
+            } else {
+                // A malformed output may itself hold private strings or keys.
+                wipe(slot);
             }
         }
         let previous_asks: BTreeSet<_> = stored
@@ -1528,7 +1604,8 @@ impl Shell {
                     return Err(error);
                 }
             };
-            read_value = None;
+            own_value = None;
+            credential = None;
         }
         let ((ticket, notifications, fault_endings, guard_asks), intents) =
             Publisher::Shell(self).commit(&mut writer, t, failed.is_some(), |writer, t| {
@@ -1598,22 +1675,32 @@ impl Shell {
                 if let Err(PersistenceError::Unknown(message)) = retention {
                     return Err(message);
                 }
-            // Only a committed, successful read can reach the registered receiver.
-            // A failed write, late completion or classified client value delivers nothing.
-            if let (Some(receive), Some((id, value))) = (self.receivers.own_launch, read_value)
-                && failed.is_none()
-                && retention.is_ok()
-                && t.records.iter().any(|r| {
-                    r["type"] == "request-ended"
-                        && r["data"]["invocation"] == id
-                        && r["data"]["outcome"] == "succeeded"
-                        && r["data"]["operation"]
-                            .as_str()
-                            .is_some_and(|op| op.ends_with("#get-secret.v1"))
-                })
-            {
-                receive(&value);
-            }
+                // Only a committed, successful read can reach the registered receiver.
+                // A failed write, late completion or classified client value delivers nothing.
+                let landed = failed.is_none() && retention.is_ok();
+                if let Some((id, true, _)) = current_read
+                    && landed
+                    && Receivers::succeeded(&t.records, &id, &self.context.core_package)
+                {
+                    if let Some(credential) = credential {
+                        writer.staged.stage(credential);
+                    } else if let (Some(receive), Some(value)) = (self.receivers.own_launch, own_value)
+                    {
+                        receive(&value);
+                    }
+                }
+                // SEC-012/018: an emitted start takes its credentials; a start that
+                // cannot proceed destroys them. A failed commit hands nothing.
+                writer.staged.settle(
+                    &stored.state,
+                    &self.context,
+                    t.external_intents.iter(),
+                    if landed {
+                        self.receivers.credential
+                    } else {
+                        None
+                    },
+                )?;
                 writer.publish(&t.request_replies);
                 writer.waiters.retain(|_, cells| {
                     cells.retain(|cell| cell.strong_count() > 0);
@@ -1733,19 +1820,20 @@ impl Shell {
                 }
                 #[cfg(test)]
                 self.checkpoint("preflight")?;
-                // Until the private receiver is joined the production shell must
-                // stop before a launch read, including its discovery request.
-                let preflight =
-                    if !cfg!(any(test, feature = "store-checks"))
-                        && intent["kind"] == "dispatch"
-                        && self.state()?.invocations.iter().any(|v| {
-                            v["id"] == intent["invocation"] && v["secret_read"].is_object()
-                        })
-                    {
-                        Some(Execution::Complete(json!({"kind":"no-receiver"})))
-                    } else {
-                        None
-                    };
+                // S4: a secret read, including its discovery request, leaves only
+                // when its receiver is registered: the launch receiver for an
+                // object's own secret (SEC-025), the consumer's enforcer for a
+                // credential (SEC-010). Production registers neither.
+                let preflight = if intent["kind"] == "dispatch"
+                    && self.state()?.invocations.iter().any(|v| {
+                        v["id"] == intent["invocation"]
+                            && v["secret_read"].is_object()
+                            && !self.receivers.serves(v)
+                    }) {
+                    Some(Execution::Complete(json!({"kind":"no-receiver"})))
+                } else {
+                    None
+                };
                 let kind = intent["kind"].as_str().ok_or("intent has no kind")?;
                 let run = preflight.is_none()
                     && kind == "builtin-runner"
@@ -1833,7 +1921,9 @@ impl Shell {
                     Execution::Complete(completion)
                         if matches!(kind, "dispatch" | "refresh-tools-and-call") =>
                     {
-                        json!({"kind":"complete","invocation":intent["invocation"],"attempt":intent["attempt"],"completion":completion})
+                        let mut input = json!({"kind":"complete","invocation":intent["invocation"],"attempt":intent["attempt"]});
+                        input["completion"] = completion;
+                        input
                     }
                     Execution::SetupReport(report)
                         if matches!(kind, "builtin-runner" | "provider-call") =>

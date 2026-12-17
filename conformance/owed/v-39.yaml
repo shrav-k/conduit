@@ -971,9 +971,24 @@
       "reason": "V-04b cut the sentence on a Pool's entries, which the removal of Pool entries left (D-49); its citing cases check the same rule; recheck them."
     },
     {
+      "id": "SEC-006",
+      "kind": "no-input",
+      "reason": "No case input runs a store package's program: cases execute no external intent, and no launch read is dispatched at this build (no production receiver until V-17c and V-17e). The secrets-file package's tests show a missing, unsafe or malformed entry failing with no value and no other store tried: unsafe_files_fail_without_echoing_or_logging, extra_or_missing_locator_and_malformed_requests_fail and parent_swap_does_not_redirect_either_operation."
+    },
+    {
       "id": "SEC-007",
       "kind": "ahead-of-build",
       "reason": "The portable runner cannot supply a fresh root signature for each private read or challenge an ordinary caller for the same Resource. Port the Rust checks in private_delivery_is_single_use_and_never_reaches_retained_output."
+    },
+    {
+      "id": "SEC-015",
+      "kind": "unbuilt",
+      "reason": "Its cases were retired by V-03a: secret-reads-pool-run, secret-reads-read-failed, secret-reads-retire-run. Check failure redaction and ordinary launch attribution, then V-18a verifies distinct root, client and signing key on private reads. Compare data.serving on a live launch with data.setup and no serving on a restart read, including failure."
+    },
+    {
+      "id": "SEC-016",
+      "kind": "no-input",
+      "reason": "No case input makes a record write fail. conduitd's fault harness shows a launch read whose decision or dispatch cannot be recorded is not sent, ends unavailable naming SEC-016 and blocks the start: a_read_whose_record_cannot_be_kept_ends_unavailable_at_once, an_undispatched_secret_read_ends_unavailable_at_recovery and a_credential_read_that_cannot_be_recorded_is_not_sent."
     },
     {
       "id": "SEC-026",

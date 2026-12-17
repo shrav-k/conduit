@@ -9,6 +9,16 @@
       "id": "INST-006",
       "kind": "unbuilt",
       "reason": "Verify private delivery for a Resource's own launch, protected names and exclusion of secret values from the environment and arguments at the actual process boundary."
+    },
+    {
+      "id": "SEC-019",
+      "kind": "unbuilt",
+      "reason": "Implementation level: a trusted package's own program must keep a value read under SEC-010 out of its results, diagnostics and requests to the controller. No own-secret value reaches a program before V-17c's launch delivery, and a Rust fake cannot certify an arbitrary implementation. Check the trusted package's actual results and requests once its launch message delivers a value."
+    },
+    {
+      "id": "SEC-025",
+      "kind": "unbuilt",
+      "reason": "Own-secret delivery by launch message onto a tmpfs is unbuilt: V-16a cut A refuses an own-secret launch under SEC-025 before any read, and production registers no launch receiver. V-17c builds the delivery and proves launch, channel and failed start. It also owns SEC-010's own-launch clause, which the consumer-credential case citing SEC-010 does not check. V-24's egress integration stays separate."
     }
   ]
 }

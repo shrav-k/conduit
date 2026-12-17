@@ -115,6 +115,17 @@
       ]
     },
     {
+      "id": "contracts-repository-credential",
+      "case": "language/contracts/repository-credential/case.yaml",
+      "promises": [
+        "PROTO-002",
+        "SEC-001",
+        "SEC-002",
+        "SEC-009",
+        "SEC-020"
+      ]
+    },
+    {
       "id": "contracts-secret-store-control",
       "case": "language/contracts/secret-store-control/case.yaml",
       "promises": [

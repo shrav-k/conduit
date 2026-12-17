@@ -1,0 +1,9 @@
+{
+  "snapshots": [],
+  "project": {
+    "files": {
+      "documents.json": "governed-null-documents.json",
+      "conduit.json": "governed-null-manifest.json"
+    }
+  }
+}

@@ -39,12 +39,22 @@
     operation, named in full. Over `filesystem`, the protocol of an Agent's login Conduit
     (LGN-013), `read` lets the consumer read the folder and `write` lets it change it. A
     `filesystem` Conduit that lists no `write` is read-only. Over `git`, `fetch` and `push` on
-    the one repository its target names in `config.repository`, a nonempty string, a push's ref updates passing as PROTO-013 says. Over
-    whole-host `http`, no operation is listed, and the Conduit reaches its target's hosts
+    the one repository its target names in `config.repository`, a nonempty string, a push's ref
+    updates passing as PROTO-013 says. The repository's credential is only its target's
+    `config.credential`, where the target's Type schema governs that place by
+    `secret-reference.v1`, alone or beside `{type: null}`. Any Type offering `git` may declare
+    it. Null or absent means none, and no other place, name, host or address is one (SEC-010).
+    Over whole-host `http`, no operation is listed, and the Conduit reaches its target's hosts
     whole (PROTO-004).
   observable: >-
     A tool the Conduit does not list is not presented, and a call to it is refused (IFC-012).
     Through a `filesystem` Conduit that lists no `write`, no change reaches the folder.
+    Under such a Type, `credential: {kind: Resource, name: source-reader}` makes
+    `source-reader` the repository's credential, and `credential: null` leaves the route
+    uncredentialed. A string such as `plain-token-literal` there is rejected (SEC-001), and so
+    is a reference to a Resource whose Type does not offer `secret.v1` (SEC-002). A `token`
+    member, or a `credential` member that the Type's schema does not govern by
+    `secret-reference.v1`, is never taken for the credential.
 
 - id: PROTO-003
   layer: language

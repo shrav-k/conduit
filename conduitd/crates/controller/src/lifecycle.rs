@@ -3206,6 +3206,7 @@ mod explanation_tests {
             meta_prefix: names["metaPrefix"].as_str().unwrap().into(),
             templates,
             own_launch_receiver: false,
+            credential_enforcer: false,
             record_source: "urn:test".into(),
             core_environment,
         };

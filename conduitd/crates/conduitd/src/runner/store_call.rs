@@ -851,7 +851,7 @@ mod tests {
             .join("../../..")
             .canonicalize()
             .unwrap();
-        let temp = tempfile::tempdir().unwrap();
+        let temp = crate::tests::temporary();
         let base = temp.path().canonicalize().unwrap();
         let store = base.join("store");
         let cleanup = crate::runner::tests::WritablePrograms(store.clone());

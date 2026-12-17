@@ -181,7 +181,9 @@ spec:
     protocols:
       description: >-
         Concrete facts belong to the Resource. Each selected program binds /path for
-        filesystem, /repository for git and /hostnames for http (CTR-018).
+        filesystem, /repository for git and /hostnames for http (CTR-018). A git Type may
+        declare /credential, governed by secret-reference.v1 or null, as the repository's
+        only credential place (PROTO-002).
       type: object
       minProperties: 1
       properties:

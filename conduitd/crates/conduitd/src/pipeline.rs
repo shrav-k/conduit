@@ -15,6 +15,8 @@ pub struct Writer {
     pub(super) unwritten: u64,
     // CLT-003: keep failed cleanup pending even when a later commit changes no clients.
     pub(super) client_files_dirty: bool,
+    // SEC-018: consumers' credentials read for a start not yet emitted. Memory only.
+    pub(super) staged: custody::Staged,
 }
 
 impl Writer {
@@ -32,6 +34,7 @@ impl Writer {
             open_micros,
             unwritten: 0,
             client_files_dirty: false,
+            staged: Default::default(),
         }
     }
 }

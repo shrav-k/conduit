@@ -11,7 +11,8 @@
         "IFC-013",
         "IFC-028",
         "IFC-038",
-        "ACC-019"
+        "ACC-019",
+        "OPS-005"
       ],
       "safety_rows": []
     },
@@ -72,7 +73,8 @@
         "IFC-012",
         "ACC-001",
         "LIF-034",
-        "ACC-024"
+        "ACC-024",
+        "OPS-005"
       ],
       "safety_rows": []
     },
@@ -84,7 +86,8 @@
         "IFC-013",
         "IFC-028",
         "ACC-056",
-        "OPS-005"
+        "OPS-005",
+        "IFC-050"
       ]
     },
     {
@@ -92,7 +95,8 @@
       "case": "conventions/explain/tier-two-inspectors/case.yaml",
       "promises": [
         "ACC-056",
-        "ACC-001"
+        "ACC-001",
+        "OPS-005"
       ],
       "safety_rows": []
     },

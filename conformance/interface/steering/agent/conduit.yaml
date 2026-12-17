@@ -1,0 +1,18 @@
+apiVersion: github.com/shrav-k/conduit/v0
+address: example.org/conduit/agent
+version: 0.2.0
+exports:
+- conversation.v1
+- turn.v1
+- new-conversation.v1
+- history-reading.v1
+- history.v1
+- turn
+- conversation
+- history
+- turn-steering.v1
+- steer-turn.v1
+- steer-turn
+- turn-interruption.v1
+- interrupt-turn.v1
+- interrupt-turn

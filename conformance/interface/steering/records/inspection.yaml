@@ -1,0 +1,168 @@
+apiVersion: github.com/shrav-k/conduit/v0
+kind: Schema
+metadata: {name: inspection.v1}
+spec:
+  type: object
+  properties:
+    records:
+      type: array
+      items: {$ref: github.com/shrav-k/conduit/core#record.v1}
+      default:
+      - specversion: '1.0'
+        id: event-10
+        source: /controller
+        time: '2026-12-01T12:00:00Z'
+        type: invocation-dispatched
+        data:
+          caller: dispatch
+          consumer: dispatch
+          interface: dispatch
+          client: {id: client-1, name: dispatcher}
+          conduit: assignment-1
+          assignmentRevision: rev-7
+          debit: {name: parser, revision: rev-7, used: 1}
+          target: agent-7
+          operation: example.org/conduit/agent#turn.v1
+          invocation: inv-73
+          attempt: 1
+      - specversion: '1.0'
+        id: event-11
+        source: /controller
+        time: '2026-12-01T12:00:01Z'
+        type: access-decision
+        data:
+          caller: root
+          consumer: root
+          interface: root
+          client: {id: client-2, name: desktop}
+          conduit: grant-2
+          target: agent-7
+          operation: example.org/conduit/agent#steer-turn.v1
+          idempotencyKey: key-94
+          permitted: true
+          ruleId: ACC-064
+          turn: {invocation: inv-73, attempt: 1}
+      - specversion: '1.0'
+        id: event-12
+        source: /controller
+        time: '2026-12-01T12:00:02Z'
+        type: invocation-dispatched
+        data:
+          caller: root
+          consumer: root
+          interface: root
+          client: {id: client-2, name: desktop}
+          conduit: grant-2
+          conduitRevision: rev-8
+          target: agent-7
+          operation: example.org/conduit/agent#steer-turn.v1
+          idempotencyKey: key-94
+          invocation: inv-94
+          attempt: 1
+          turn: {invocation: inv-73, attempt: 1}
+          turnInstance: instance-3
+          turnConduit: assignment-1
+      - specversion: '1.0'
+        id: event-13
+        source: /controller
+        time: '2026-12-01T12:00:03Z'
+        type: invocation-ended
+        data:
+          caller: root
+          consumer: root
+          interface: root
+          client: {id: client-2, name: desktop}
+          conduit: grant-2
+          conduitRevision: rev-8
+          target: agent-7
+          operation: example.org/conduit/agent#steer-turn.v1
+          idempotencyKey: key-94
+          invocation: inv-94
+          attempt: 1
+          turn: {invocation: inv-73, attempt: 1}
+          turnInstance: instance-3
+          turnConduit: assignment-1
+          outcome: succeeded
+          turnReceipt: accepted
+      - specversion: '1.0'
+        id: event-14
+        source: /controller
+        time: '2026-12-01T12:00:05Z'
+        type: invocation-ended
+        data:
+          caller: root
+          consumer: root
+          interface: root
+          client: {id: client-2, name: desktop}
+          conduit: grant-3
+          conduitRevision: rev-9
+          target: agent-7
+          operation: example.org/conduit/agent#interrupt-turn.v1
+          idempotencyKey: key-95
+          invocation: inv-95
+          attempt: 1
+          turn: {invocation: inv-73, attempt: 1}
+          turnInstance: instance-3
+          turnConduit: assignment-1
+          outcome: succeeded
+          turnReceipt: requested
+      - specversion: '1.0'
+        id: event-15
+        source: /controller
+        time: '2026-12-01T12:00:06Z'
+        type: invocation-ended
+        data:
+          caller: dispatch
+          consumer: dispatch
+          interface: dispatch
+          client: {id: client-1, name: dispatcher}
+          conduit: assignment-1
+          target: agent-7
+          operation: example.org/conduit/agent#turn.v1
+          invocation: inv-73
+          attempt: 1
+          outcome: unknown
+          fleet: fleet-1
+          loginResource: resource-6
+          turnStatus: interrupted
+    # A reader who cannot see inv-73 still sees both intervention outcomes.
+    redactedRecords:
+      type: array
+      items: {$ref: github.com/shrav-k/conduit/core#record.v1}
+      default:
+      - specversion: '1.0'
+        id: event-13
+        source: /controller
+        time: '2026-12-01T12:00:03Z'
+        type: invocation-ended
+        data:
+          caller: root
+          consumer: root
+          interface: root
+          client: {id: client-2, name: desktop}
+          conduit: grant-2
+          conduitRevision: rev-8
+          target: agent-7
+          operation: example.org/conduit/agent#steer-turn.v1
+          idempotencyKey: key-94
+          invocation: inv-94
+          attempt: 1
+          outcome: succeeded
+      - specversion: '1.0'
+        id: event-14
+        source: /controller
+        time: '2026-12-01T12:00:05Z'
+        type: invocation-ended
+        data:
+          caller: root
+          consumer: root
+          interface: root
+          client: {id: client-2, name: desktop}
+          conduit: grant-3
+          conduitRevision: rev-9
+          target: agent-7
+          operation: example.org/conduit/agent#interrupt-turn.v1
+          idempotencyKey: key-95
+          invocation: inv-95
+          attempt: 1
+          outcome: succeeded

@@ -1,0 +1,88 @@
+apiVersion: github.com/shrav-k/conduit/v0
+kind: Capability
+metadata:
+  name: turn-steering.v1
+spec:
+  operations: ['#steer-turn.v1']
+---
+apiVersion: github.com/shrav-k/conduit/v0
+kind: Operation
+metadata:
+  name: steer-turn.v1
+spec:
+  effect: The harness accepts one additional user text for the named active attempt only.
+  startsModelWork: false
+  excludesTurns: false
+  deduplicates: false
+  idempotentHint: false
+  reservedToRoot: false
+  destroysData: false
+  destructiveHint: false
+  inputSchema:
+    type: object
+    properties:
+      turnInvocation: {$ref: github.com/shrav-k/conduit/core#id.v1}
+      turnAttempt: {type: integer, minimum: 1, maximum: 9007199254740991}
+      message: {type: string, minLength: 1, maxLength: 8192}
+    required: [turnInvocation, turnAttempt, message]
+    additionalProperties: false
+  outputSchema:
+    type: object
+    properties:
+      turnInvocation: {$ref: github.com/shrav-k/conduit/core#id.v1}
+      turnAttempt: {type: integer, minimum: 1, maximum: 9007199254740991}
+      status: {const: accepted}
+    required: [turnInvocation, turnAttempt, status]
+    additionalProperties: false
+---
+apiVersion: github.com/shrav-k/conduit/v0
+kind: Conduit
+metadata:
+  name: steer-turn
+spec:
+  protocol: mcp
+  operations: ['#steer-turn.v1']
+---
+apiVersion: github.com/shrav-k/conduit/v0
+kind: Capability
+metadata:
+  name: turn-interruption.v1
+spec:
+  operations: ['#interrupt-turn.v1']
+---
+apiVersion: github.com/shrav-k/conduit/v0
+kind: Operation
+metadata:
+  name: interrupt-turn.v1
+spec:
+  effect: The harness acknowledges a request to interrupt that active attempt only.
+  startsModelWork: false
+  excludesTurns: false
+  deduplicates: false
+  idempotentHint: false
+  reservedToRoot: false
+  destroysData: false
+  destructiveHint: true
+  inputSchema:
+    type: object
+    properties:
+      turnInvocation: {$ref: github.com/shrav-k/conduit/core#id.v1}
+      turnAttempt: {type: integer, minimum: 1, maximum: 9007199254740991}
+    required: [turnInvocation, turnAttempt]
+    additionalProperties: false
+  outputSchema:
+    type: object
+    properties:
+      turnInvocation: {$ref: github.com/shrav-k/conduit/core#id.v1}
+      turnAttempt: {type: integer, minimum: 1, maximum: 9007199254740991}
+      status: {const: requested}
+    required: [turnInvocation, turnAttempt, status]
+    additionalProperties: false
+---
+apiVersion: github.com/shrav-k/conduit/v0
+kind: Conduit
+metadata:
+  name: interrupt-turn
+spec:
+  protocol: mcp
+  operations: ['#interrupt-turn.v1']

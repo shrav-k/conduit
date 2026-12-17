@@ -1,0 +1,18 @@
+snapshots:
+  - source: preinstalled-snapshot
+    address: example.org/conduit/agent
+    version: 0.2.0
+    digest: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+    project:
+      files:
+        conduit.yaml: agent
+        contracts.yaml: base
+        interventions.yaml: interventions
+  - source: preinstalled-snapshot
+    address: example.org/fixtures/steering
+    version: 1.0.0
+    digest: sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+    project:
+      files: {conduit.yaml: worker, types.yaml: types}
+project:
+  files: {conduit.yaml: manifest, agents.yaml: agents, routes.yaml: routes}

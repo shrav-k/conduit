@@ -1,0 +1,262 @@
+# Each trial starts fresh. README.md defines the bindings and shared assertions.
+- id: '01'
+  title: Capability boundary
+  checks: [IFC-081, CON-017, CON-021, CON-038, CON-039, IFC-012, IFC-037]
+  trials:
+  - Use the current installed Types. Neither operation is offered or presented.
+  - >-
+    Resolve the pinned fixture. Compare guide, stop-work and work separately. Drop each
+    offer in turn. Registration targeting that Type violates CON-017 and gives invalid
+    under CON-021 with the operation and Type. Publish nothing.
+  - >-
+    Give an assignment either intervention instead of turn or alongside it. Reject the
+    mixed grant under CON-038 and CON-039. Leave the assignment and ledger unchanged.
+  - >-
+    A lookalike export under another address selects no intervention. A plain worker,
+    an attributed turn, a keyed hook or a split Type or template cannot qualify. Reject
+    split selection as invalid under IFC-081. A changed digest cannot satisfy the pin.
+  - >-
+    Without a presented route expect mcp.yaml absentTool at baseline, error -32602,
+    no result. Remove the extension at discovery, including on the next Instance after
+    a good discovery. Expect unavailable IFC-037 and no tool call. No plain retry.
+  - >-
+    Inject turnAttempt from the caller or omit the controller binding. Reject injection
+    as invalid, never create a handle from it. On the wire only T has turnAttempt.
+
+- id: '02'
+  title: Authority and private lookup
+  checks: [ACC-001, ACC-033, ACC-056, ACC-064, OPS-029, IFC-016]
+  actors: [initiator, sibling, root, dispatch, coordinator, outsider, agent, resource, hook]
+  grants: [neither, original-only, intervention-only, both]
+  trials:
+  - >-
+    Cross actors and grants for both verbs on the same Agent and another Agent.
+    Register and open separately. Refuse grants to a Resource or Hook and interrupt
+    grants to an Agent under ACC-064. Deny borrowed or onward identity. Only an Agent
+    acting for itself on its own direct turn on another Agent can steer as an Agent.
+  - >-
+    Replay http.yaml denied. Without the public operation route expect refused ACC-001.
+    A valid route needs the live original grant and relationship too. Allow the initiating
+    Interface including a sibling with fresh proof. Replace each grant by name, revise,
+    revoke or expire it at decision and again before send. Never recover a stale right.
+  - >-
+    Root on its own turn follows the initiator rule. Across initiators allow only a
+    worker's live dispatch assignment with root's separate operation grant and authority
+    to inspect the worker Agent through its owning Fleet (ACC-033 row 6A). Drop each
+    fact in turn. No ordinary cross-Interface turn, coordinator privilege or Hook firing.
+    Foreign task get, input and cancel still fail IFC-016.
+  - >-
+    Keep the live assignment, root's own intervention grant and its authority to inspect
+    the Fleet through management (ACC-033 row 7). Remove only root's row 6A authority to
+    inspect the worker through that Fleet, first before decision and in a separate trial
+    between decision and dispatch. For both S and I expect the same private 403 ACC-064
+    refusal, no dispatch and no proof spend.
+  - >-
+    With a valid public route compare missing, hidden, foreign, wrong-Agent and ineligible
+    subject before OPS-029 or signature. Expect identical 403 ACC-064 at each tier,
+    including root. Compare cause, repair, visible references, counts and decision with
+    no turn link. No hidden task, grant or attempt may change the response.
+  - >-
+    Withhold S under ACC-064 for an original when clause or filters. Verify either
+    independently. I adds no text and needs both valid grants and its own signature.
+  repair: This request cannot direct that turn. Select an authorized turn and route.
+
+- id: '03'
+  title: Decision priority and closed arguments
+  checks: [OPS-023, OPS-033, IFC-067, ACC-056, ACC-036]
+  # Pair each row with every lower row. Reverse the order of discovering the faults.
+  precedence:
+  - [400, invalid, IFC-067, unreadable]
+  - [503, unavailable, OPS-037, stopping]
+  - [503, unavailable, ACC-037, undecidable]
+  - [503, unavailable, REC-007, unrecordable]
+  - [403, refused, ACC-001, no-route]
+  - [400, invalid, OPS-033, extra-argument]
+  - [409, conflict, OPS-038, busy]
+  - [503, unavailable, PROTO-007, rate-exhausted]
+  trials:
+  - >-
+    For otherwise valid proof expect 401 refused CNF-006 on pause even with freeze,
+    then CLT-004 on freeze alone. An expired lease gives 403 ACC-001 naming the lease.
+    A false intervention condition gives 403 PROTO-006. Rate exhaustion names the
+    window and reset and gives Retry-After. Test each with malformed readable input.
+  - >-
+    After permission remove each required member or add actor, target, attachment,
+    model, timeout, queue or message on I. Expect 400 OPS-033. Vary turnInvocation
+    with empty string, null or a resolved map and turnAttempt with the invalid values
+    below. Valid extremes must pass schema checks before checking the live attempt.
+  - >-
+    Count Unicode code points, including astral characters, combining marks and
+    whitespace. On accepted input compare the exact sequence, including leading slash,
+    mention syntax and line breaks. No trimming, normalization or expansion.
+  attempts:
+    valid: [1, 9007199254740991]
+    invalid: [0, -1, 1.5, 9007199254740992, '1', null, true]
+  textLengths:
+    valid: [1, 8192]
+    invalid: [0, 8193]
+  literal: " /check @worker\n\U0001F4CEe\u0301 "
+
+- id: '04'
+  title: One live address
+  checks: [OPS-038, IFC-006, IFC-081, OPS-003]
+  races: [end, reset, close, replacement, child-restart, session-change, retry]
+  trials:
+  - >-
+    Keep T/1 blocked until the second call arrives. Send S. Count one turn start,
+    one steer frame to T/1 and zero frames to T/2. Reuse the same invocation ID
+    on retry with attempt 2. Change the Agent, Instance generation and native handle
+    independently. Invalidate on loss before reusing any child or publishing an end.
+  - >-
+    A guard or discovery wait is no live attempt. With a known authorized target,
+    stale attempt, ended T or distinct simultaneous intervention gives 409 OPS-038.
+    A missing verifiable handle before dispatch gives 503 OPS-038. Do not buffer.
+    Close first bars send. Later close preserves ACC-034 original delivery only.
+  - >-
+    If the worker sees end first after dispatch, write nothing. Return failed only
+    with proof of no effect. If a write may have crossed, preserve unknown on loss.
+  repair: That attempt has ended. Nothing was sent or queued. Check the turn.
+
+- id: '05'
+  title: Signed interrupt
+  checks: [CNF-001, CNF-011, CNF-012, CNF-016, CNF-017, IFC-070, IFC-073, OPS-027]
+  trials:
+  - >-
+    Grant I for one minute and use I without signature, including as root. Refuse
+    each under CNF-001. A deliberate S has no per-message signature. Compare challenge
+    and final request to http.yaml. Show surviving tools and both resolved key terms.
+  - >-
+    Change installation, client, Interface, Agent, Instance, attempt, grant ID or
+    revision, input, effect, route or key. Expire, reuse, transfer to a sibling and
+    take over. No altered request spends old proof. Check priority after loss of rights.
+    End first voids approval with zero spends. Dispatch first spends once even on
+    worker rejection. Map every challenge decision and signer to its protected terms.
+  - >-
+    Race independent signed IFC-073 cancellation of T with I and completion. Completion
+    first preserves its result and spends no cancel proof. Cancellation first propagates
+    once under OPS-027, usually unknown. Preserve both records and coalesce the native
+    signal. No cancel fallback. Cancel S or I alone, get, detach or lose the feed.
+    T stays observable. After possible delivery of I bar further sends through end.
+    A definite rejection releases the block.
+  repair: Interrupt refused. Obtain fresh confirmation for this exact attempt.
+
+- id: '06'
+  title: Solicited input
+  checks: [PND-028, PND-012, PND-021, PND-026, PROTO-008, HOOK-005]
+  waits: [blocking-question, task-input, tool-elicitation]
+  trials:
+  - >-
+    Create and resolve each wait in T or its active chain across S. While blocked expect
+    503 PND-028 and no frame. S first never answers a later prompt. Leave unrelated
+    actions and defaults that let work proceed alone. Never disclose a private prompt.
+  - >-
+    Permit signed I while blocked. Receipt changes no prompt. Interruption or loss
+    withdraws still-blocking questions, invalidates unusable input and withdraws tool
+    prompts as their calls lose eligibility. Check withdrawal records without answers.
+  - >-
+    Race a private grouped answer, strikeable default and deadline. Preserve first
+    answer, required signature and original-session disclosure. A clean timeout can
+    preserve its question. Only one eligible later answer with a checked Hook wakes
+    once. A duplicate, paused or exhausted Hook, I or S starts nothing.
+
+- id: '07'
+  title: Exclusion in both directions
+  checks: [PND-018, OPS-038, LGN-006]
+  trials:
+  - >-
+    Try a marked call before S, after its acceptance, during I and after acknowledgment
+    while T runs or is paused. Expect final unavailable PND-018 for T's Agent and
+    current targets, including T's own onward call. The holder stays hidden from an
+    unauthorized reader of properties.exclusion. A hold sends no interrupt.
+  - >-
+    Close an open-only edge and release that target. Retain a configured reference and
+    its hold. Reverse the order, starting marked work during the guard wait. Test the
+    reverse hold at guard release. End T unknown. Only fresh requests can now proceed.
+    S and I create no exclusion. Count zero queued calls.
+
+- id: '08'
+  title: Scoped repeats
+  checks: [OPS-008, OPS-009, OPS-010, OPS-012, OPS-024, OPS-032, OPS-034]
+  trials:
+  - >-
+    Send parallel identical S under one scoped key. Count one worker call and write.
+    Expect 409 OPS-032 with S's ID. A repeat of T identifies T. Change the text, pair
+    or operation within scope with current authorization. Expect 409 OPS-010.
+  - >-
+    Repeat while retained after T ends, after output expiry and with a filter that
+    prevents replay. Return the original success under OPS-009 or 409 OPS-034 with
+    S's ID. Recheck original disclosure rights, spend no proof and send nothing.
+  - >-
+    Return unknown unchanged under OPS-012. Only deliberate retry after proved failure
+    may send again on live T with current rights and fresh required proof. Increment
+    the intervention attempt only. No automatic retry on mismatch, loss or reconnect.
+    Missing key starts fresh evaluation. A prior reason leaves no invocation to repeat.
+
+- id: '09'
+  title: Independent effects
+  checks: [OPS-003, OPS-004, OPS-007, OPS-027, OPS-039, IFC-081]
+  trials:
+  - >-
+    Commit U, lose its reply and observe interrupted T. Both end unknown. Only T bears
+    turnStatus. Repeat with timely U success, including after T ends. Preserve U's
+    success and any surviving process. A separate cancellation of U affects only U.
+  - >-
+    Cross I receipt and T's result. T can succeed despite requested I. Preserve a
+    correlated late receipt only while I remains outstanding. An accepted S proves
+    no uptake. Keep partials private. Never infer interruption from progress or history.
+  - >-
+    Drop each required output, substitute another pair or status, or contradict
+    isError. Expect unknown OPS-007 and no receipt. On T contradict turnStatus with
+    success, an invalid value or missing error flag. No projected status. Claims from
+    a client or plain worker never qualify. Strip status before consumer delivery.
+    Test proved pre-acceptance rejection separately from uncertain writes.
+
+- id: '10'
+  title: Accounting and recovery
+  checks: [CON-041, REC-007, REC-010, IMP-007, IFC-080, OPS-014]
+  trials:
+  - >-
+    Spend the last assignment start. Pass the last-start deadline while the grant
+    remains open. S and I each leave the debit, guard use, budget, lease and timeout
+    unchanged. No wake or bypass. Expire the grant and bar further send.
+  - >-
+    Race held start, discovery, stop, acquisition and crash. Correct a proved non-send
+    once with the charged route, assignment revision, debit and guard use. Uncertain
+    handoff stays charged. A refused intervention never refunds the turn.
+  - >-
+    Crash with decision alone, after possible send and after end commit. Expect
+    unavailable REC-007, unknown IMP-007 and the retained result respectively.
+    Compare both lookup forms and journal links on restart. Check late records and
+    IFC-027 separately. No automatic retry or completion wake.
+  - >-
+    Reject occurred false under OPS-014. Require independent authority and positive
+    evidence per invocation. Append the reconciliation and keep the original unknown.
+    I's acknowledgment cannot settle T or U.
+
+- id: '11'
+  title: Private text and delivery
+  checks: [REC-008, REC-009, REC-010, IFC-074, IFC-075, IFC-076, IFC-080]
+  marker: synthetic-parser-note-94
+  trials:
+  - >-
+    Send the marker, then search records, inspection, diagnostics, logs, telemetry,
+    exports, journal, app storage and restart data. No marker, native ID, partial,
+    raw error, answer, tool payload, proof or transcript pointer. Preserve the private
+    opening message and ordinary final text. No duplicate history or transcript event.
+  - >-
+    Compare journal.yaml with the inspection sample. Replay an event, reconnect under
+    another authorized client, hide the original, freeze before release and lose the
+    cursor. Apply once, redact hidden links, cut queued releases, show a gap and never
+    restart silently. A retained output read needs IFC-016. Do not feed back read audits.
+  - >-
+    Let the reader see both intervention outcomes and hide the original turn. Replay
+    from before event-13. Compare event-13 and event-14 in inspection and journal
+    delivery with redactedRecords in records/inspection.yaml.
+    Omit turnReceipt together with turn, turnInstance and turnConduit for both accepted
+    and requested. Preserve each intervention's own invocation, attempt and outcome.
+    Re-read with full authority and verify the stored links and receipts are intact.
+  - >-
+    Change actor, client, route, target and generation during draft entry. Reject stale
+    drafts and discard on identity change. Double submit, lose the reply, close, reopen
+    and Refresh. Use read-only lookup. At most one effect per deliberate submit.
+    No raw page submission, generic signing bypass, automatic send or fallback turn.

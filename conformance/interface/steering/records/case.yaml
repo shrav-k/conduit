@@ -1,0 +1,108 @@
+id: steering-records
+title: Check inspection samples against record.v1 at schema admission
+layers: [language]
+promises: [SCH-015, SCH-019]
+files:
+  manifest: conduit.yaml
+  sample: inspection.yaml
+  fixture: fixture.yaml
+  bad-pair: bad-pair.yaml
+  pair: pair.yaml
+  bad-attempt: bad-attempt.yaml
+  attempt: attempt.yaml
+  bad-status: bad-status.yaml
+  status: status.yaml
+  bad-receipt: bad-receipt.yaml
+  receipt: receipt.yaml
+  bad-text: bad-text.yaml
+  text: text.yaml
+  bad-loss: bad-loss.yaml
+  loss: loss.yaml
+  bad-link: bad-link.yaml
+  link: link.yaml
+steps:
+  - input: {kind: resolve-project, file: fixture}
+    expect:
+      reply:
+        accepted: true
+        diagnostics: []
+        environment:
+          scopes:
+            project:
+              contracts:
+                inspection.v1:
+                  spec:
+                    properties:
+                      redactedRecords:
+                        default:
+                          - id: event-13
+                            data: {invocation: inv-94, attempt: 1, outcome: succeeded}
+                          - id: event-14
+                            data: {invocation: inv-95, attempt: 1, outcome: succeeded}
+      absent:
+        - /reply/environment/scopes/project/contracts/inspection.v1/spec/properties/redactedRecords/default/0/data/turn
+        - /reply/environment/scopes/project/contracts/inspection.v1/spec/properties/redactedRecords/default/0/data/turnInstance
+        - /reply/environment/scopes/project/contracts/inspection.v1/spec/properties/redactedRecords/default/0/data/turnConduit
+        - /reply/environment/scopes/project/contracts/inspection.v1/spec/properties/redactedRecords/default/0/data/turnReceipt
+        - /reply/environment/scopes/project/contracts/inspection.v1/spec/properties/redactedRecords/default/1/data/turn
+        - /reply/environment/scopes/project/contracts/inspection.v1/spec/properties/redactedRecords/default/1/data/turnInstance
+        - /reply/environment/scopes/project/contracts/inspection.v1/spec/properties/redactedRecords/default/1/data/turnConduit
+        - /reply/environment/scopes/project/contracts/inspection.v1/spec/properties/redactedRecords/default/1/data/turnReceipt
+      records: []
+      external_intents: []
+  - input: {kind: resolve-project, file: pair}
+    expect:
+      reply:
+        accepted: false
+        reason: invalid
+        diagnostics: [{ruleId: SCH-019}]
+      records: []
+      external_intents: []
+  - input: {kind: resolve-project, file: attempt}
+    expect:
+      reply:
+        accepted: false
+        reason: invalid
+        diagnostics: [{ruleId: SCH-019}]
+      records: []
+      external_intents: []
+  - input: {kind: resolve-project, file: status}
+    expect:
+      reply:
+        accepted: false
+        reason: invalid
+        diagnostics: [{ruleId: SCH-019}]
+      records: []
+      external_intents: []
+  - input: {kind: resolve-project, file: receipt}
+    expect:
+      reply:
+        accepted: false
+        reason: invalid
+        diagnostics: [{ruleId: SCH-019}]
+      records: []
+      external_intents: []
+  - input: {kind: resolve-project, file: text}
+    expect:
+      reply:
+        accepted: false
+        reason: invalid
+        diagnostics: [{ruleId: SCH-019}]
+      records: []
+      external_intents: []
+  - input: {kind: resolve-project, file: loss}
+    expect:
+      reply:
+        accepted: false
+        reason: invalid
+        diagnostics: [{ruleId: SCH-019}]
+      records: []
+      external_intents: []
+  - input: {kind: resolve-project, file: link}
+    expect:
+      reply:
+        accepted: false
+        reason: invalid
+        diagnostics: [{ruleId: SCH-019}]
+      records: []
+      external_intents: []

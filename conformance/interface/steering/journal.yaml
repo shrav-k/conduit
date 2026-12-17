@@ -1,0 +1,54 @@
+# IFC-074 page followed by IFC-075 delivery, after the inspection sample's event-14.
+# Compare the projected changes with inspection.yaml by stable record ID.
+request:
+  method: POST
+  path: /client/history
+  body: {fleet: fleet-1, after: cursor-13}
+page:
+  through: cursor-15
+  more: false
+  events:
+  - eventId: journal-14
+    kind: record
+    change:
+      id: event-14
+      type: invocation-ended
+      data:
+        invocation: inv-95
+        attempt: 1
+        operation: example.org/conduit/agent#interrupt-turn.v1
+        target: agent-7
+        conduit: grant-3
+        conduitRevision: rev-9
+        turn: {invocation: inv-73, attempt: 1}
+        turnInstance: instance-3
+        turnConduit: assignment-1
+        outcome: succeeded
+        turnReceipt: requested
+  - eventId: journal-15
+    kind: record
+    change:
+      id: event-15
+      type: invocation-ended
+      data:
+        invocation: inv-73
+        attempt: 1
+        operation: example.org/conduit/agent#turn.v1
+        outcome: unknown
+        turnStatus: interrupted
+        fleet: fleet-1
+        loginResource: resource-6
+stream:
+  method: POST
+  path: /client/stream
+  headers: {Last-Event-ID: cursor-14}
+  body: {fleet: fleet-1, cursor: cursor-14}
+  frame: |+
+    id: cursor-15
+    data: {"prev":"cursor-14","eventId":"journal-15","kind":"record","change":{"id":"event-15","type":"invocation-ended","data":{"invocation":"inv-73","attempt":1,"operation":"example.org/conduit/agent#turn.v1","outcome":"unknown","turnStatus":"interrupted","fleet":"fleet-1","loginResource":"resource-6"}}}
+
+expect:
+  applications: {journal-14: 1, journal-15: 1}
+  hiddenOriginal: [turn, turnInstance, turnConduit, turnReceipt]
+  freezeBeforeRelease: {pages: 0, frames: 0}
+  lostPosition: {status: 503, reason: unavailable, ruleId: IFC-076, gapRequired: true}

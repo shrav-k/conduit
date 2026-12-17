@@ -419,7 +419,10 @@ that carries any of Conduit's keys and does not declare it reports invalid (IFC-
 `_meta` keys are those of IFC-006: `object`, `operation`, `invocation`, `caller`,
 `filters`, `config`, which is the object's configuration, and `revision`, its revision,
 with `idempotencyKey` and `conduit` where they apply, each under the prefix
-`io.github.shrav-k.conduit/`. Every request the controller sends has a caller. `serving` is not one
+`io.github.shrav-k.conduit/`. Only the original turn on an Agent offering an intervention
+also carries `io.github.shrav-k.conduit/turnAttempt`. Only its terminal error result may
+carry `io.github.shrav-k.conduit/turnStatus`, stripped before consumer delivery (IFC-081).
+Every request the controller sends has a caller. `serving` is not one
 of them: it is a key of an onward request that an object sends to the controller (IFC-020), and
 the controller does not send it on. A contract of a package, or of a submitted project, is named on
 the wire by its qualified reference, and a submitted project's is `address#name` with the
@@ -460,7 +463,10 @@ OBS-003), among them the condition `running` of an object whose item is run (PRV
 dispatched to the object or names it (LIF-013). `settings` holds each setting a control
 left unknown, by its JSON Pointer, with the control and the invocation, until a later
 control settles it (REV-009, REV-010). `records` is a list of `record.v1`, each a CloudEvent whose `data` holds the
-fields of a record (REC-002).
+fields of a record (REC-002). Match a turn by `invocation` and `attempt` in both inspection
+and journal entries. An intervention has its own pair. Its `turn` links to the original
+pair, with `turnInstance` and `turnConduit` at dispatch and end. A `turnReceipt` settles
+only the intervention. Look for `turnStatus` on the original end (REC-010).
 
 ## Providers
 
@@ -686,7 +692,7 @@ Every Machine offers `machine-placement.v1` (MCH-023).
 | `refusal.v1` | Schema | ACC-056: the two disclosure tiers |
 | `diagnostic.v1` | Schema | IFC-025, OBJ-008, PKG-006: SARIF 2.1.0's `result`, reduced |
 | `condition.v1` | Schema | LIF-011, OBS-002, PRV-009 |
-| `record.v1` | Schema | REC-002, LIF-013 |
+| `record.v1` | Schema | REC-002, REC-010, LIF-013 |
 | `usage.v1` | Schema | LGN-007: what one call's model work used, by client and model |
 | `limit-report.v1` | Schema | LGN-008: the usage limits one call's client reported |
 | `limit-status.v1` | Schema | LGN-009: the newest usage limits an Agent or login Resource shows |

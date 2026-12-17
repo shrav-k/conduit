@@ -1,0 +1,25 @@
+apiVersion: github.com/shrav-k/conduit/v0
+kind: Schema
+metadata: {name: sample.v1}
+spec:
+  type: object
+  properties:
+    record:
+      $ref: github.com/shrav-k/conduit/core#record.v1
+      default:
+        specversion: '1.0'
+        id: event-99
+        source: /controller
+        time: '2026-12-01T12:00:06Z'
+        type: invocation-ended
+        data:
+          operation: example.org/conduit/agent#interrupt-turn.v1
+          invocation: inv-95
+          attempt: 1
+          conduit: grant-3
+          conduitRevision: rev-9
+          target: agent-7
+          turn: {invocation: inv-73, attempt: 1}
+          turnInstance: instance-3
+          outcome: succeeded
+          turnReceipt: requested

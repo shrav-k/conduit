@@ -11,7 +11,8 @@
     "IFC-012",
     "ACC-001",
     "LIF-034",
-    "ACC-024"
+    "ACC-024",
+    "OPS-005"
   ],
   "title": "A refusal names one rule, with tier 2 for root",
   "profile": "first-build",
@@ -295,6 +296,96 @@
             }
           }
         ]
+      }
+    },
+    {
+      "input": {
+        "kind": "invoke",
+        "evidence": {
+          "time": "2026-12-02T12:00:01Z",
+          "ids": [
+            "00000000-0000-4000-a008-000000000091",
+            "00000000-0000-4000-a008-000000000092"
+          ]
+        },
+        "request": {
+          "identity": {
+            "kind": "object",
+            "id": "00000000-0000-4000-8000-000000000005"
+          },
+          "tool": "missing.interrupt-turn.v1",
+          "arguments": {
+            "turnInvocation": "00000000-0000-4000-a008-000000000073",
+            "turnAttempt": 7
+          }
+        }
+      },
+      "expect": {
+        "reply": {
+          "error": {
+            "code": -32602,
+            "data": {
+              "io.github.shrav-k.conduit/reason": "refused",
+              "diagnostics": [
+                {
+                  "ruleId": "ACC-001",
+                  "level": "error",
+                  "properties": {
+                    "refusal": {
+                      "tier": 2,
+                      "operation": "missing.interrupt-turn.v1",
+                      "named": {
+                        "tool": "missing.interrupt-turn.v1"
+                      },
+                      "exists": false,
+                      "conduits": []
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        },
+        "absent": [
+          "/reply/result",
+          "/reply/_meta",
+          "/reply/error/data/io.github.shrav-k.conduit~1outcome",
+          {
+            "text": "00000000-0000-4000-a008-000000000073",
+            "under": [
+              "/reply",
+              "/records"
+            ]
+          },
+          {
+            "text": "turnAttempt",
+            "under": [
+              "/reply",
+              "/records"
+            ]
+          }
+        ],
+        "record_facts": [
+          {
+            "type": "access-decision",
+            "data": {
+              "permitted": false,
+              "dispatched": false,
+              "reason": "refused",
+              "ruleId": "ACC-001",
+              "refusalTier": 2
+            }
+          },
+          {
+            "type": "request-ended",
+            "data": {
+              "reason": "refused",
+              "ruleId": "ACC-001",
+              "refusalTier": 2
+            }
+          }
+        ],
+        "external_intents": []
       }
     }
   ]

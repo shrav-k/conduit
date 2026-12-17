@@ -294,3 +294,41 @@
   observable: >-
     Publish only committed events. Preserve source and time for late records. Fleet cursors are
     independent. There is no global occurrence order (REC-005).
+
+- id: REC-010
+  layer: convention
+  level: must
+  when: >-
+    The controller records an Agent turn or an intervention (IFC-081).
+  then: >-
+    In addition to REC-001, REC-002 and REC-009, record the positive `attempt` on turn
+    dispatch and end. Preserve the original caller, consumer, target, dispatch Conduit,
+    revision, `assignmentRevision` and `debit` where applicable, and assignment or Hook
+    links. Preserve the full charged route on correction. Only the turn end carries its
+    `fleet`, applicable `loginResource`, usage, limits or dropped-report warnings. Add
+    `turnStatus: interrupted` there only on IFC-081 evidence. Absence makes no claim.
+    For intervention decisions, refusals, holds and repeats give the route and rule
+    actually decided. Upon authorized resolution link `turn` with exactly `invocation`
+    and `attempt` of the original dispatch. Omit that link for hidden or invalid targets.
+    A decision without dispatch creates no new invocation. For challenge, rejection,
+    expiry and successful spend apply CNF-017. Preserve requester, client, decision,
+    signer ID and class, effect and protected terms binding where applicable. Distinguish
+    one click from signature.
+    Give intervention dispatch and end their own invocation, `attempt`, `conduit` and
+    `conduitRevision`, the Agent as `target`, the `turn` link and the original Instance
+    and grant IDs as `turnInstance` and `turnConduit`. Never use `serving` for this link.
+    Record the result and any safe diagnostic. Only on validated success add `turnReceipt`
+    with the returned status. No receipt on loss. Append later observations and
+    reconciliation separately with cause. Never manufacture a turn completion.
+  observable: >-
+    Keep each actual tool invocation's decision, dispatch, end and applicable `serving`
+    and action links. Apply PND-012 to answers and withdrawals and REC-007 to late records.
+    A transcript line creates no tool record. Require `records: {inputs: false, outputs:
+    false}` on participating Types. Keep comparison state private. Keep added text, native
+    IDs, partials, tool payloads, raw errors, answers, proofs and transcript pointers out
+    of intervention records, diagnostics, app storage, telemetry, logs and exports.
+    Preserve private history without rewriting the opening message or adding a turn.
+    Commit journal entries atomically with each change, deduplicate by event ID, recheck
+    REC-008 at every release, redact hidden links and show gaps (REC-006, IFC-076).
+    When a reader can see the intervention but not the original turn, withhold
+    `turn`, `turnInstance`, `turnConduit` and `turnReceipt` together from that reader.

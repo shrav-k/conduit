@@ -12,7 +12,8 @@
     "IFC-013",
     "IFC-028",
     "IFC-038",
-    "ACC-019"
+    "ACC-019",
+    "OPS-005"
   ],
   "title": "An Agent's refusal is tier 1",
   "profile": "first-build",
@@ -3147,6 +3148,105 @@
           "/reply/result",
           "/reply/error/data/diagnostics/0/properties/refusal/named/conduit"
         ]
+      }
+    },
+    {
+      "input": {
+        "kind": "invoke",
+        "evidence": {
+          "time": "2026-12-02T12:00:01Z",
+          "ids": [
+            "00000000-0000-4000-a008-000000000091",
+            "00000000-0000-4000-a008-000000000092"
+          ]
+        },
+        "request": {
+          "identity": {
+            "kind": "object",
+            "id": "00000000-0000-4000-8000-000000000109"
+          },
+          "tool": "missing.steer-turn.v1",
+          "arguments": {
+            "turnInvocation": "00000000-0000-4000-a008-000000000073",
+            "turnAttempt": 7,
+            "message": "Check the parser first."
+          }
+        }
+      },
+      "expect": {
+        "reply": {
+          "error": {
+            "code": -32602,
+            "data": {
+              "io.github.shrav-k.conduit/reason": "refused",
+              "diagnostics": [
+                {
+                  "ruleId": "ACC-001",
+                  "level": "error",
+                  "properties": {
+                    "refusal": {
+                      "tier": 1,
+                      "operation": "missing.steer-turn.v1",
+                      "named": {
+                        "tool": "missing.steer-turn.v1"
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        },
+        "absent": [
+          "/reply/result",
+          "/reply/_meta",
+          "/reply/error/data/io.github.shrav-k.conduit~1outcome",
+          {
+            "text": "00000000-0000-4000-a008-000000000073",
+            "under": [
+              "/reply",
+              "/records"
+            ]
+          },
+          {
+            "text": "turnAttempt",
+            "under": [
+              "/reply",
+              "/records"
+            ]
+          },
+          "/reply/error/data/diagnostics/0/properties/refusal/target",
+          "/reply/error/data/diagnostics/0/properties/refusal/exists",
+          "/reply/error/data/diagnostics/0/properties/refusal/conduits",
+          {
+            "text": "Check the parser first.",
+            "under": [
+              "/reply",
+              "/records"
+            ]
+          }
+        ],
+        "record_facts": [
+          {
+            "type": "access-decision",
+            "data": {
+              "permitted": false,
+              "dispatched": false,
+              "reason": "refused",
+              "ruleId": "ACC-001",
+              "refusalTier": 1
+            }
+          },
+          {
+            "type": "request-ended",
+            "data": {
+              "reason": "refused",
+              "ruleId": "ACC-001",
+              "refusalTier": 1
+            }
+          }
+        ],
+        "external_intents": []
       }
     }
   ]

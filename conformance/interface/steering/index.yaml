@@ -1,0 +1,28 @@
+{
+  "cases": [
+    {
+      "id": "steering-pins",
+      "case": "interface/steering/pins/case.yaml",
+      "promises": [
+        "NAM-014",
+        "SCH-015"
+      ]
+    },
+    {
+      "id": "steering-records",
+      "case": "interface/steering/records/case.yaml",
+      "promises": [
+        "SCH-015",
+        "SCH-019"
+      ]
+    },
+    {
+      "id": "steering-unsupported",
+      "case": "interface/steering/unsupported/case.yaml",
+      "promises": [
+        "CON-017",
+        "CON-021"
+      ]
+    }
+  ]
+}

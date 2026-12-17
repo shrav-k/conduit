@@ -243,16 +243,28 @@
   layer: convention
   level: must
   when: >-
-    An authorized request or answer would change state, end work or disclose a secret.
+    An authorized request or answer would change state, end work, steer or request
+    interruption of running work, or disclose a secret.
   then: >-
     Require confirmation for widening standing authority, acts declared destructive (CNF-010),
     pairing each half, sign-in through the login's Pool (LGN-004), root's private value setting
     or secret write and each separate root secret read. Sign each project answer, binding any
     group together. Root signs Machine join issuance, loss and decisions to admit or refuse
     (MCH-022). Sign retirement of an Interface with clients and deliberate termination of
-    running work, including effective cancellation and stop (INST-018). CLT-003, CLT-004 and
+    running work, including effective cancellation and stop (INST-018). Sign every
+    interrupt request, including root's, even if work continues. CNF-011 requires a
+    signature for even a brief interrupt grant. Plain supplemental text alone requests
+    no signed effect. Require one deliberate submit per steer. CLT-003, CLT-004 and
     CNF-005 govern exit and freeze. Check the real effects, including nested changes, at commit.
   observable: >-
+    For interruption bind the installation, acting Interface, actual client, qualified
+    operation, Agent, Instance, invocation and attempt, both grant IDs and revisions,
+    exact inputs, terms, effects, expiry and final key (CNF-013, IFC-069, IFC-070).
+    Warn that tools may survive. For this act alone resolve `destroysData: false` and
+    `requiredKeyClass: any`. Refuse missing or invalid proof under CNF-001. Direct the
+    requester to obtain fresh confirmation for this exact attempt. No sibling inherits
+    approval. Recheck and spend once with durable dispatch (CNF-016), even on subsequent
+    rejection by the harness. An earlier turn end voids unspent approval.
     Detaching, closing grants, pausing Hooks, reversible dismissal, acknowledging a lapse and
     retiring an idle object without another signed effect need no signature. Idle means no
     continuing work would end. Protocol loss, lease expiry and timeouts remain effective.

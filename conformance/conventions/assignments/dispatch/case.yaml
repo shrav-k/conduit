@@ -1,12 +1,13 @@
 id: assignments-dispatch
-title: Only the original assignment can start its worker, and only an actual dispatch spends a turn
-layers: [language, convention]
+title: Only dispatch spends an assignment turn, and a bounded turn with unknown outcome never replays
+layers: [language, convention, interface]
 profile: first-build
-promises: [CON-038, CON-039, CON-040, CON-041, OPS-012, OPS-024, SCT-016]
+promises: [CON-038, CON-039, CON-040, CON-041, IFC-006, IFC-025, OPS-012, OPS-024, SCT-016]
 initial: {recipe: empty}
 files:
   fixture: fixture.json
-  # The synthetic worker offers deduplication to distinguish OPS-012 replay.
+  # Only an original turn on a Type offering an IFC-081 intervention carries turnAttempt.
+  # This keyed worker deduplicates but offers neither intervention.
   package: package.yaml
   contracts: contracts.yaml
   manifest: project/conduit.yaml
@@ -178,7 +179,20 @@ steps:
   expect:
     reply: {pending: true}
     record_facts: [{type: invocation-dispatched, data: {invocation: $call, attempt: 1, debit: {name: first-job}}}]
-    external_intents: [{invocation: $call, attempt: 1}]
+    external_intents:
+    - invocation: $call
+      attempt: 1
+      call:
+        method: tools/call
+        params:
+          name: turn.v1
+          _meta:
+            io.github.shrav-k.conduit/invocation: $call
+            io.github.shrav-k.conduit/idempotencyKey: attempt
+    absent:
+    - /external_intents/0/call/params/_meta/io.github.shrav-k.conduit~1turnAttempt
+    - /external_intents/0/call/params/_meta/io.github.shrav-k.conduit~1attempt
+    - /external_intents/0/call/params/arguments/turnAttempt
 - input:
     kind: complete
     invocation: $call
@@ -188,8 +202,12 @@ steps:
       time: '2098-12-31T23:59:00Z'
       ids: [00000000-0000-4000-a018-000014000001, 00000000-0000-4000-a018-000014000002, 00000000-0000-4000-a018-000014000003, 00000000-0000-4000-a018-000014000004, 00000000-0000-4000-a018-000014000005]
   expect:
-    reply: {_meta: {io.github.shrav-k.conduit/outcome: unknown}}
+    reply:
+      isError: true
+      _meta: {io.github.shrav-k.conduit/outcome: unknown, io.github.shrav-k.conduit/invocation: $call}
+    record_facts: [{type: invocation-ended, data: {invocation: $call, attempt: 1, outcome: unknown}}]
     external_intents: []
+# OPS-012 bars replay of this bounded turn (CON-040). An attempt number cannot rule out a late effect.
 - input:
     kind: invoke
     request: {identity: {kind: object, id: $dispatcher, client: {id: $client, name: fixture}}, tool: first.turn.v1, arguments: {message: work}}
@@ -198,7 +216,22 @@ steps:
       time: '2098-12-31T23:59:00Z'
       ids: [00000000-0000-4000-a018-000015000001, 00000000-0000-4000-a018-000015000002, 00000000-0000-4000-a018-000015000003, 00000000-0000-4000-a018-000015000004, 00000000-0000-4000-a018-000015000005]
   expect:
-    reply: {_meta: {io.github.shrav-k.conduit/outcome: unknown}}
+    reply:
+      isError: true
+      _meta: {io.github.shrav-k.conduit/outcome: unknown, io.github.shrav-k.conduit/invocation: $call}
+    records:
+    - type: access-decision
+      id: 00000000-0000-4000-a018-000015000001
+      specversion: '1.0'
+      source: urn:conduit:first-build
+      time: '2098-12-31T23:59:00Z'
+      data: {permitted: true, idempotencyKey: attempt}
+    - type: request-ended
+      id: 00000000-0000-4000-a018-000015000002
+      specversion: '1.0'
+      source: urn:conduit:first-build
+      time: '2098-12-31T23:59:00Z'
+      data: {invocation: $call, outcome: unknown}
     external_intents: []
 - input:
     kind: invoke
@@ -259,7 +292,20 @@ steps:
   expect:
     reply: {pending: true}
     record_facts: [{type: invocation-dispatched, data: {invocation: $retry, attempt: 1, debit: {name: second-job}}}]
-    external_intents: [{invocation: $retry, attempt: 1}]
+    external_intents:
+    - invocation: $retry
+      attempt: 1
+      call:
+        method: tools/call
+        params:
+          name: turn.v1
+          _meta:
+            io.github.shrav-k.conduit/invocation: $retry
+            io.github.shrav-k.conduit/idempotencyKey: retry
+    absent:
+    - /external_intents/0/call/params/_meta/io.github.shrav-k.conduit~1turnAttempt
+    - /external_intents/0/call/params/_meta/io.github.shrav-k.conduit~1attempt
+    - /external_intents/0/call/params/arguments/turnAttempt
 - input:
     kind: complete
     invocation: $retry
@@ -269,7 +315,9 @@ steps:
       time: '2098-12-31T23:59:00Z'
       ids: [00000000-0000-4000-a018-000020000001, 00000000-0000-4000-a018-000020000002, 00000000-0000-4000-a018-000020000003, 00000000-0000-4000-a018-000020000004, 00000000-0000-4000-a018-000020000005]
   expect:
-    reply: {_meta: {io.github.shrav-k.conduit/outcome: failed}}
+    reply:
+      isError: true
+      _meta: {io.github.shrav-k.conduit/outcome: failed, io.github.shrav-k.conduit/invocation: $retry}
     external_intents: []
 - input:
     kind: invoke
@@ -297,7 +345,20 @@ steps:
   expect:
     reply: {pending: true}
     record_facts: [{type: invocation-dispatched, data: {invocation: $retry, attempt: 2, debit: {name: second-job}}}]
-    external_intents: [{invocation: $retry, attempt: 2}]
+    external_intents:
+    - invocation: $retry
+      attempt: 2
+      call:
+        method: tools/call
+        params:
+          name: turn.v1
+          _meta:
+            io.github.shrav-k.conduit/invocation: $retry
+            io.github.shrav-k.conduit/idempotencyKey: retry
+    absent:
+    - /external_intents/0/call/params/_meta/io.github.shrav-k.conduit~1turnAttempt
+    - /external_intents/0/call/params/_meta/io.github.shrav-k.conduit~1attempt
+    - /external_intents/0/call/params/arguments/turnAttempt
 - input:
     kind: invoke
     request: {identity: {kind: object, id: 00000000-0000-4000-8000-000000000005}, tool: management.inspect.v1, arguments: {object: {kind: Conduit, name: second}}}

@@ -1,0 +1,21 @@
+{
+  "list": {
+    "objects": [
+      {"kind":"Fleet","name":"work","id":"9007199254740993","template":false,"state":"ready","revision":"r2","extra":"PRIVATE"},
+      {"kind":"Machine","name":"unused","id":"m1","template":true}
+    ],
+    "packages": [],
+    "tombstones": [],
+    "pending": [{"id":"delay","kind":"notice","subject":[{"kind":"Fleet","id":"9007199254740993","name":"work"}],"expiry":"2030-01-01T00:00:00Z","state":"pending"}]
+  },
+  "inspect": {
+    "id":"9007199254740993","revision":"r2","packages":[],
+    "declared":{"value":"PRIVATE","prompt":"PRIVATE","requestToken":"PRIVATE"},
+    "status":{"state":"ready","reviews":["PRIVATE"]},"records":[]
+  },
+  "issue": {
+    "identifier":"REPORT-7","title":"PRIVATE","description":"PRIVATE","state":"PRIVATE",
+    "closed":false,"updatedAt":"2030-01-01T00:00:00Z"
+  },
+  "store": {"stateBytes":101,"warningAtBytes":100,"warning":true,"message":"PRIVATE"}
+}

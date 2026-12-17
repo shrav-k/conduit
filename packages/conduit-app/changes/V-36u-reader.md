@@ -1,0 +1,3 @@
+- Added: Dashboard, Fleet status, Records and generated read forms for the desktop app (D-45, D-74).
+- Security: The shell binds reads to the requesting window and active Interface (D-46, D-74).
+- Fixed: The reader checks the selected client before sending, retires old inbox handles on refresh and keeps matching search edits on focus (D-46, D-74).

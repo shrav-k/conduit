@@ -1,0 +1,150 @@
+* { box-sizing: border-box; }
+:root {
+  color-scheme: dark;
+  --line: var(--size-border) solid var(--color-divider);
+  --outline: var(--size-border) solid var(--color-edge);
+  --ring: var(--size-focusWidth) solid var(--color-focus);
+}
+body, h1, h2, h3, p, dl, dd, ul, figure { margin: 0; }
+body {
+  font: var(--weight-normal) var(--type-body)/var(--line-normal) var(--font-sans);
+  color: var(--color-text);
+  background: var(--color-canvas);
+  overflow-wrap: anywhere;
+}
+button, summary, input { font: inherit; color: inherit; }
+button { border: none; background: none; padding: 0; text-align: inherit; overflow-wrap: anywhere; }
+button, summary, a { transition: background-color var(--motion-feedback), color var(--motion-feedback); }
+a { color: var(--color-info); text-underline-offset: var(--space-xxs); }
+summary, a, button { cursor: pointer; }
+:focus-visible, .focus-preview, [tabindex="-1"]:focus {
+  outline: var(--ring);
+  outline-offset: var(--size-focusOffset);
+}
+:where(a, button, summary, [tabindex]) { scroll-margin: var(--space-lg); }
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+h1, .heading {
+  font-size: var(--type-heading);
+  line-height: var(--line-tight);
+  font-weight: var(--weight-heavy);
+  letter-spacing: var(--tracking-heading);
+}
+h2, .title { font-size: var(--type-title); font-weight: var(--weight-heavy); line-height: var(--line-tight); }
+h3, .subhead { font-size: var(--type-subhead); font-weight: var(--weight-bold); }
+strong, .actor { font-weight: var(--weight-bold); }
+.metric { font-size: var(--type-metric); font-weight: var(--weight-heavy); font-variant-numeric: tabular-nums; }
+.mono, .label, .status, kbd, code, .primary { font-family: var(--font-mono); }
+.label, .status {
+  font-size: var(--type-label);
+  letter-spacing: var(--tracking-label);
+  line-height: var(--line-normal);
+  font-weight: var(--weight-medium);
+  text-transform: uppercase;
+}
+.muted, .label, small, .identity, .meta, .deadline, .hint, .basis { color: var(--color-muted); }
+small, .meta, .deadline, kbd, .identity, .basis { font-size: var(--type-small); }
+.identity { line-height: var(--line-normal); }
+.installation { color: var(--color-secondary); }
+.actor { color: var(--color-text); }
+.inline, .between { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-row); }
+.between { justify-content: space-between; }
+.surface { background: var(--color-surface); border: var(--line); border-radius: var(--radius-card); }
+.control, .segment, .command, .binding, .place {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-sm);
+  line-height: var(--line-tight);
+  font-weight: var(--weight-medium);
+}
+.control {
+  justify-content: center;
+  min-height: var(--size-control);
+  border: var(--outline);
+  padding: var(--space-xs) var(--space-md);
+  border-radius: var(--radius-pill);
+  font-size: var(--type-small);
+  text-align: center;
+  background: var(--color-selected);
+  text-decoration: none;
+  color: var(--color-text);
+}
+.control.plain { background: var(--color-rail); }
+.control:is(:hover, .hover-preview), .segment:hover, .binding:hover, .command:hover, .place:hover,
+.queue:hover, .record:hover { background-color: var(--color-raised); }
+.control:is(:active, .active-preview), .segment[aria-pressed="true"], .place[aria-current],
+.record[aria-pressed="true"], .queue.selected { background: var(--color-pressed); }
+.control.primary, .control.primary:is(:hover, :active) {
+  color: var(--color-onPrimary);
+  background: var(--color-primary);
+  border-color: var(--color-primary);
+  font-weight: var(--weight-bold);
+}
+.control.primary:hover { text-decoration: underline; }
+.control.primary:active { box-shadow: inset 0 0 0 var(--space-hair) var(--color-onPrimary); }
+.control[aria-disabled="true"] {
+  background: var(--color-rail);
+  color: var(--color-secondary);
+  border-style: dashed;
+  cursor: not-allowed;
+}
+.status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+  border-radius: var(--radius-pill);
+  color: var(--color-secondary);
+  width: fit-content;
+  max-width: 100%;
+}
+.indicator { width: var(--size-dot); height: var(--size-dot); background: currentColor; border-radius: 50%; flex-shrink: 0; }
+.success { color: var(--color-success); }
+.warning, .condition { color: var(--color-warning); }
+.error { color: var(--color-error); }
+.info { color: var(--color-info); }
+.unknown {
+  color: var(--color-text);
+  padding: var(--space-hair) var(--space-sm);
+  border: var(--outline);
+  background: repeating-linear-gradient(135deg, var(--color-surface) 0 var(--space-xxs), var(--color-stripe) var(--space-xxs) var(--space-sm));
+}
+.unknown .indicator { background: none; height: auto; font-weight: var(--weight-heavy); }
+.mark {
+  width: var(--size-mark);
+  aspect-ratio: 1;
+  border-radius: 32%;
+  display: inline-block;
+  vertical-align: middle;
+  flex: none;
+}
+.mark.small { width: var(--size-markSmall); }
+.mark.large { width: var(--size-markLarge); }
+.mark.cobalt { background: radial-gradient(circle, var(--cobalt-0), var(--cobalt-1) 25%, var(--cobalt-2) 54%, var(--cobalt-3)); }
+.mark.ember { background: radial-gradient(circle at 50% 102%, var(--ember-0), var(--ember-1) 28%, var(--ember-2) 63%, var(--ember-3) 90%); }
+.mark.lime { background: radial-gradient(circle, var(--lime-0), var(--lime-1) 28%, var(--lime-2) 60%, var(--lime-3)); }
+.mark.pearl { background: radial-gradient(circle at 32% 26%, var(--pearl-0), var(--pearl-1) 31%, var(--pearl-2) 67%, var(--pearl-3)); }
+.mark.slate { background: radial-gradient(circle at 30% 23%, var(--slate-0), var(--slate-1) 26%, var(--slate-2) 57%, var(--slate-3)); }
+.mark.graphite { background: radial-gradient(circle at 50% 92%, var(--graphite-0), var(--graphite-1) 30%, var(--graphite-2) 58%, var(--graphite-3)); }
+.mark:is(.pearl,.slate,.graphite), .record .mark { border-radius: 50%; }
+@media (prefers-contrast: more) {
+  :root {
+    --color-secondary: var(--color-primary);
+    --color-muted: var(--color-primary);
+    --color-divider: var(--color-edge);
+    --color-edge: var(--color-text);
+    --color-focus: var(--color-primary);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  :root { --motion-feedback: var(--motion-reduced); }
+}
+@media (forced-colors: active) {
+  :root { --ring: var(--size-focusWidth) solid Highlight; }
+  .indicator, .mark { border: var(--size-border) solid currentColor; }
+}

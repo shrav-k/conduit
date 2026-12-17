@@ -1,0 +1,52 @@
+cut	verb or excluded export	binding or gap	owner
+current	init	local manifest only	V-36a-c
+current	register	register.v1, open.v1, set-up.v1	V-36a-c
+current	submit	register.v1, open.v1, set-up.v1	V-36a-c
+current	replace	replace.v1	V-36a-c
+current	install	install.v1	V-36a-c
+current	retire	retire.v1	V-36a-c
+current	unregister	unregister.v1	V-36a-c
+current	inspect	list.v1, inspect.v1	V-36r
+current	pending	list.v1, /client/inbox	V-36r
+current	answer	answer.v1, /client/answer	V-36a
+current	sign-in	sign-in.v1	V-36a-b
+current	records	/client/export	V-36r
+current	tools	no equivalent discovery contract	V-36a-c
+current	call	coverage.tsv by exact qualified export	V-36w
+current	value	list, set and unset require value projection and native forms	V-36a-c
+daemon	controller init	console only	V-36a-c
+daemon	run	service manager only	V-36a-c
+B1	list	list.v1	V-36r
+B1	inspect	inspect.v1	V-36r
+B1	close	close.v1	V-36w
+B1	call	coverage.tsv by exact qualified export	V-36w
+B1	call --detach	/client/task	V-36w
+B1	call --wait	/client/task	V-36w
+B1	call --cancel	/client/task, /client/challenge	V-36a
+B1	records	/client/export	V-36r
+B1	pending	/client/inbox	V-36r
+B1	pending --evidence	/client/evidence	V-36a-b
+B1	answer	/client/challenge, /client/answer, answer.v1	V-36a
+B2	machine list	list.v1	V-36a-b
+B2	machine inspect	inspect.v1	V-36a-b
+B2	machine admit	admit-machine.v1	V-36a-b
+B2	instance list	Instance facts pending	V-36a-b
+B2	instance start	Interface request under placement authority pending	V-36a-b
+B2	confirmer enroll	enroll-confirmer.v1	V-36a-b
+B2	confirmer list	list-confirmers.v1	V-36a-b
+B2	confirmer revoke	revoke-confirmer.v1	V-36a-b
+B2	confirmer renew-codes	renew-codes.v1	V-36a-b
+B2	sign-in	sign-in.v1	V-36a-b
+B3	apply	creation proposal contracts pending	V-36a-c
+B3	remove	retire.v1, unregister.v1	V-36a-c
+B3	package install	install.v1	V-36a-c
+B3	value set	value change contract pending	V-36a-c
+B3	secret set	/client/secret-write	V-36a-c
+B3	conduitd run	foreground entry only	V-36a-c
+B3	conduitd start	service management pending	V-36a-c
+B3	conduitd stop	controller stop contract pending	V-36a-c
+B3	conduitd status	service and authenticated health pending	V-36a-c
+no CLI	start-instance.v1	IFC-055 provider call only. B2 instance start needs a separate Interface request.	V-36a-b
+no CLI	inspect-instance.v1	IFC-055 provider call only. B2 instance list needs visible Instance facts.	V-36a-b
+no CLI	stop-instance.v1	IFC-055 provider call only. INST-018 reserves the separate management stop to root.	V-36a-b
+no CLI	set-secret.v1	SEC-026 controller dispatch only. B3 secret set uses the private root client exchange.	V-36a-c

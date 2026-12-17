@@ -1,0 +1,14 @@
+{
+  "permission": [
+    {
+      "identifier": "read-main",
+      "description": "The active reader can refresh, inspect, submit ordinary reads and bind Records.",
+      "commands": {"allow": ["refresh", "select_entry", "submit_read", "open_records"]}
+    },
+    {
+      "identifier": "page-records",
+      "description": "Records can page its own selection.",
+      "commands": {"allow": ["records_page"]}
+    }
+  ]
+}

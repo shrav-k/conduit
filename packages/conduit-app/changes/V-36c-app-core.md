@@ -1,0 +1,5 @@
+- Added: The app reads through conduit-client and projects authorized results into window-specific Rust views (D-45, D-46, D-74).
+- Fixed: The reader retains controller problems and deciding rules, rejects lossy numeric input and records the correct routes and callers in its operation table (D-06, D-46, D-74).
+- Changed: The app inventory identifies Instance start, inspection and stop as calls only the controller makes to the Machine's provider (D-17, D-32, D-46).
+- Changed: The app checks operation classifications against current contracts and withholds the controller's irreversible secret replacement (D-06, D-46, D-74).
+- Fixed: Changes to the spec, package manifests or package contracts now select the app's Rust checks in the local gate (D-58).

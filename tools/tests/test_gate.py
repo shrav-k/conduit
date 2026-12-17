@@ -3466,8 +3466,23 @@ sys.exit(7)
             if '"../../conformance' in text or '.join("conformance' in text:
                 self.assertTrue(any(path.startswith('conformance/') for path in reads), directory)
             for sibling in directories - {directory}:
-                if Path(sibling).parent == Path(directory).parent and '"../' + Path(sibling).name + '/' in text:
-                    self.assertTrue(any(path.startswith(sibling + '/') for path in reads), (directory, sibling))
+                if Path(sibling).parent != Path(directory).parent:
+                    continue
+                # Check every literal file, including reads covered by a package pattern.
+                prefix = '"../' + Path(sibling).name + '/'
+                for reference in text.split(prefix)[1:]:
+                    target = sibling + '/' + reference.partition('"')[0]
+                    self.assertTrue(any(gate.selects_path(target, read) for read in reads), (directory, target))
+
+        app = 'packages/conduit-app'
+        for path, expected in [('spec/core/operations.yaml', True),
+                               ('packages/example/conduit.yaml', True),
+                               ('packages/example/contracts.yaml', True),
+                               ('packages/example/README.md', False),
+                               ('packages/example/tests/contracts.yaml', False),
+                               ('fixtures/packages/example/conduit.yaml', False)]:
+            selected, _ = gate.select_rust([gate.RustDirectory(app, True, True)], {app: set()}, [path], False)
+            self.assertEqual(app in selected, expected, path)
 
     def test_a_silent_command_ends_at_the_silence_limit(self):
         for cancel in (None, gate.Cancellation()):

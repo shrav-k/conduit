@@ -1,0 +1,2 @@
+- Changed: a login Resource can declare `return: typed-code` beside `device`. The owner types the browser-issued code privately on the same sign-in task. V-20b and V-24 must match this hook return and input shape before they merge (D-39, owner, 2026-12-13).
+- Security: Conduit validates the code and relays it once to the waiting CLI on the login's Machine. It never keeps the code or gives it to an Agent. Until Network proves private delivery, only the Mac client through the local controller to `mac-docker` is allowed (D-39, D-41).

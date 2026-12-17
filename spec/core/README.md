@@ -561,9 +561,9 @@ sees the action (PND-002). Inspection alone gives only `delay-status.v1` (PND-01
 Fetch one action privately by ID through the inbox (IFC-079). Only the separate
 evidence read gives protected items to an authorized reader (PND-017).
 After a lost reply, use IFC-080 to look up the request without dispatch.
-The URL exchange is IFC-049:
-integrity-protected requestState, retries that poll, and URL capability errors -32021. No
-completion notification drives a hook.
+IFC-049 separates the HTTP task's single-use input state from the hook's own
+`requestState`. Missing URL support gives HTTP 400 for sign-in and -32021 on MCP.
+No completion notification drives a hook.
 
 A Type states literal logins in signIn.logins under LGN-001, exported as sign-in-login.v1.
 Their package or submission digest pins them. Client IDs shared with Types held at another
@@ -574,10 +574,12 @@ The person may ask for a login with signInLogin, except where the object's sign-
 a plain hook, one whose implementation is marked `plain` and whose item does not list it under
 `keyed`: it gets no name, and the request reports invalid before any part. Fixed-port logins are
 serialized (LGN-004).
-The URL matches that stated login, and the controller writes the message (IFC-049). Only the
-receiving Interface's bound tools/call retry carries signInReturn to the initiating hook,
-under PND-013. The return is checked, passed at most once and never kept; polling and the
-account check still decide completion. A plain hook and carried: false accept no return.
+The URL matches the stated login and the controller writes the message (IFC-049).
+For `device` the owner enters the displayed code in the browser. For `typed-code`
+the owner enters a browser-issued code privately in the same HTTP task. Only the
+original hook's waiting CLI receives it (IFC-073, LGN-015, LGN-016). Only a carried
+page or redirect uses `signInReturn` on the receiving Interface's bound retry
+(PND-013). Neither input is kept. The model account check decides completion.
 
 ## First start
 

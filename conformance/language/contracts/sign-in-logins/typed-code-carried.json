@@ -1,0 +1,40 @@
+{
+  "apiVersion": "github.com/shrav-k/conduit/v0",
+  "kind": "Type",
+  "metadata": {
+    "name": "signed-resource.v1"
+  },
+  "spec": {
+    "family": "Resource",
+    "machine": "none",
+    "schema": {
+      "type": "object",
+      "properties": {
+        "modelAccount": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "modelAccount"
+      ]
+    },
+    "requires": [
+      "github.com/shrav-k/conduit/core#sign-in-hook.v1",
+      "github.com/shrav-k/conduit/core#model-account-hook.v1",
+      "github.com/shrav-k/conduit/core#sign-out-hook.v1"
+    ],
+    "signIn": {
+      "modelAccount": "/modelAccount",
+      "logins": [
+        {
+          "name": "browser-code",
+          "return": "typed-code",
+          "authorization": "https://example.org/resource/authorize",
+          "clientId": "placeholder-resource-typed",
+          "page": "https://example.org/manual",
+          "carried": true
+        }
+      ]
+    }
+  }
+}

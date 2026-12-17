@@ -285,12 +285,13 @@ anything else the table leaves to a controller.
 
 The optional type-spec.v1 member signIn holds exactly the required account pointer and a
 non-empty logins list of sign-in-login.v1 (LGN-001). That schema checks literal values, the
-four return kinds, their required and forbidden members, HTTPS authorization without query,
+return kinds, their required and forbidden members, HTTPS authorization without query,
 fragment or user information, nonempty HTTPS hosts for authorization, page and issuer,
 hosted redirect pages without fragments or user information (queries are allowed), loopback
 redirect hosts and ports, redirect paths without `?` or `#`, and carried and issuer where
 allowed. It rejects every unlisted member. A device login states its clientId too, though its
-relayed verification URL carries none (RFC 8628 section 3.1).
+relayed verification URL carries none (RFC 8628 section 3.1). A `typed-code` login
+requires `page` and forbids `carried`.
 
 LGN-001 adds cross-document checks: the required configuration path confined to string or
 null, no control whose `changes` reaches the model account place, distinct login names and no

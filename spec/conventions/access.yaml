@@ -888,7 +888,9 @@
     lapsed or wrong-Machine tokens before CLT-010 on invitations, CLT-011 on verification
     steps or certificate renewal, PND-017 on evidence and SEC-026 on secret writes.
     Then check FLEET-012 for current mandate and role and HOOK-005 for declaration,
-    allowance and pause. Check each independently required grant in the same order.
+    allowance and pause, then LGN-016 on the typed-code route. For LGN-016 give the
+    private delivery requirement and permitted route specified there.
+    Check each independently required grant in the same order.
     (7) The restrictions are ACC-008, PROTO-013, PROTO-006, then PROTO-008 for a question
     held past its bound, then CON-040 on remaining starts and deadlines.
     (8) Last, CNF-001 on confirmation. For task proof direct the

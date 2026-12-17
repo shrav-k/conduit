@@ -41,6 +41,11 @@
       "reason": "Race verified endpoints, send once, cut after dispatch and reject an unbound remote token, stale epoch or weaker relay."
     },
     {
+      "id": "LGN-016",
+      "kind": "unbuilt",
+      "reason": "V-17d checks the sole pre-Network route and refusal of all other pairs. Network must prove private cross-Machine entry through the controller to the bound CLI before opening each additional pair. Recheck admission, placement and handoff and refuse unproved routes."
+    },
+    {
       "id": "MCH-013",
       "kind": "unbuilt",
       "reason": "Verify root signature for join issuance and the join's enrollment ID instead of the join line in the ordinary result."

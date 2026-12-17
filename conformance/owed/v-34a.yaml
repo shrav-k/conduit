@@ -1,0 +1,9 @@
+{
+  "promises": [
+    {
+      "id": "LGN-015",
+      "kind": "unbuilt",
+      "reason": "Prove live typed-code delivery to the original waiting Claude Code CLI in its login Instance on both plan kinds. Report the personal plan separately. Managed seats wait for the Team gate. Check service attestation, no replay, no persistence and no Agent disclosure."
+    }
+  ]
+}

@@ -390,7 +390,7 @@ work per builder and the serial dependencies.
   order's pull request and checked at the reads. A real behavior difference, scope outside the
   order, or direction still stops the builder ("Builders fix mechanical gaps", owner, 2026-12-13).
 
-**State (12-17, through #729).** V-01 merged (#670, `a6bd8f79`); V-28 merged (#672,
+**State (12-17, through #730).** V-01 merged (#670, `a6bd8f79`); V-28 merged (#672,
 `76de9ef7`); V-02 merged (#673, `1de6b9ba`); V-11s-a merged (#671, `42f4c371`); V-11 merged
 (#676, `fdfa9bb4`); V-03a merged (#677, `844714f7`); V-04 merged (#675, `ec4ce76f`);
 V-03t merged (#678, `26ac7344`); V-05 merged (#679, `4a18131c`); V-12 merged (#680, `1696f1b6`);
@@ -430,6 +430,7 @@ V-26s merged (#723).
 V-36c and V-36u merged (#727).
 V-18w cut T merged (#728).
 V-08s merged (#729).
+V-07t merged (#730).
 Work paused from 18:54 PST on 12-15 to 08:35 PST on 12-16 (items 484 and 486).
 
 ### Before the switch
@@ -486,7 +487,7 @@ inspection per restriction. Only the remaining multi-sender proof goes on to V-1
 | V-06p | Spec, peer systems, words only: core's `peer.v1` Resource; an Interface for the peer acting here; imported Resources (`import:` in place of `machine:`); what the owner's root Interface may do in the owner's other system; `pair` and the `peer` commands; first trust by a typed fingerprint. **May slip** past the switch, not past v0 | Claude | M | V-05, V-06, V-02b | not started |
 | V-07 | Spec: lifecycle, operations, records, pending actions, secrets; logins (one login volume per model account per Machine, signed in by device code); who may read a secret; the write behind `conduit secret set`; `condition.v1`'s values lowercase with hyphens (`sign-in-undone`; statuses `true`, `false`, `unknown` [default]); the request files' design rewrites go to V-07b | Claude | L (1.5) | V-04, V-05 | merged (#683) |
 | V-07b | The request files' design rewrites (V-07's brief, Appendix C). **May slip** | Claude | L | V-07 | started; paused so V-21b takes its PC slot (item 489) |
-| V-07t | Spec, typed-code sign-in in general beside device code ("Allow for this in general", owner, 2026-12-15). Amend LGN-014 under D-39 and align LGN-004, IFC-049, IFC-073, PND-013, PND-014 and the sign-in hook's declared return where they assume device code only. The owner types a browser-issued code privately once into the waiting sign-in task. It is relayed, validated, to the one waiting CLI on the login's own Machine, never reaches an Agent and is never kept. Before Network only the Mac client to `mac-docker` pair is open (owner, 2026-12-16). Owed rows name V-17d, V-34a and Network. Keep `docs/decisions.md` within its size limit (items 314 and 485) | Codex; Claude if filtered | S [estimate] | V-07, V-08t, V-34r. Before V-17d's build and V-20b's merge [default] | not started |
+| V-07t | Spec, typed-code sign-in in general beside device code ("Allow for this in general", owner, 2026-12-15). Amend LGN-014 under D-39 and align LGN-004, IFC-049, IFC-073, PND-013, PND-014 and the sign-in hook's declared return where they assume device code only. The owner types a browser-issued code privately once into the waiting sign-in task. It is relayed, validated, to the one waiting CLI on the login's own Machine, never reaches an Agent and is never kept. Before Network only the Mac client to `mac-docker` pair is open (owner, 2026-12-16). Owed rows name V-17d, V-34a and Network. Keep `docs/decisions.md` within its size limit (items 314 and 485) | Codex; Claude if filtered | S [estimate] | V-07, V-08t, V-34r. Before V-17d's build and V-20b's merge [default] | merged (#730) |
 | V-08a | Spec, interface I: `start-instance.v1`, the attach stream, conduitd's two roles | Claude | M | V-05 | merged (#685) |
 | V-08b | Spec, Interface cut A. Each admitted client carries one whole Interface. Cover stewardship, the owner-only socket, D-46's plain HTTP binding of every controller operation, enrollment, listing and revocation of confirmer keys, freeze, recovery codes and console recovery. Bind a signature to the exact act (items 217, 218, 228, 229, 232, 242 and 245, owner, 2026-12-14) | Codex | L (1.5) | V-06, V-07. First of A to D | merged (#703) |
 | V-08t | Spec, V-08b cut B. On task handoff accept new input, void the old challenge and bind a fresh one to the continuing client. Cover the authorized inbox, secrets, filtered status, records and exports, and V-18f's journal and stream for coordinator and Agent turns. Keep past sign-in codes protected and recheck the same readers on every read. Filter participant reports as in section 1 (items 231, 232, 241, 250, 260 and 266, owner, 2026-12-14) | Codex | L (1.5) | V-06, V-07. Draft alongside A, merge after V-08b | merged (#706) |

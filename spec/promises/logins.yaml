@@ -10,8 +10,8 @@
 # Instance of the login, which neither INST-001 nor INST-012 starts yet.
 # LGN-011 no longer holds back a runtime provider's retirement while an object names it;
 # PRV-006 still cites it for that, and the build keeps that rule until runtime providers go.
-# LGN-004 governs sign-in scope. The core description and compiled cause still describe
-# Agent sign-in. The login Resource’s Pool authorizes `sign-in.v1`. The core `answer.v1`
+# LGN-004 governs sign-in scope. The compiled cause still describes Agent sign-in.
+# The login Resource’s Pool authorizes `sign-in.v1`. The core `answer.v1`
 # description still uses the inspection target alone. Apply ACC-033 and PND-009 instead.
 # This file carries no change narrative; the reasons are in the records listed in spec/README.md, 'Where the reasons are'.
 
@@ -23,14 +23,15 @@
   then: >-
     It is a Resource Type. `signIn` holds exactly `modelAccount`, a pointer into configuration,
     and `logins`, a non-empty list of `sign-in-login.v1`, each written literally, with distinct
-    names. A login states `name`, `return` (`device`, `redirect`, `page` or `service`),
-    `authorization` and `clientId`, with what its `return` requires. The Type requires
+    names. A login states `name`, `return` (`device`, `typed-code`, `redirect`, `page` or
+    `service`), `authorization`, `clientId` and what its `return` requires. The Type requires
     `sign-in-hook.v1`, `model-account-hook.v1` and `sign-out-hook.v1`. A contract that breaks
     these rules is rejected at install or submission.
   observable: >-
     `device` states the verification page; `redirect` the loopback host, ports and a path with
-    neither `?` nor `#`; `page` and `service` the HTTPS page used as `redirect_uri`, which holds
-    no user information. Only `redirect` may state `issuer`. No other member is allowed. The
+    neither `?` nor `#`. For `typed-code`, `page` and `service` require the HTTPS `page` used as
+    `redirect_uri`, without user information. Only `redirect` may state `issuer`. Require
+    `carried` for `redirect` and `page` alone. No other member is allowed. The
     model account place and every member on its path are required, the place is confined to
     string or null (MAN-017), and no control's `changes` holds it, lies inside it or over it
     (CTR-006). No URL passes IFC-049's checks for two of its logins, fixed ports included. The
@@ -110,7 +111,8 @@
     login, never its expected model account.
   observable: >-
     The action's evidence names the expected model account (subject to PND-004), the login
-    started by name, and a device code as one item of kind `code`. Its `where` is a
+    started by name and, for each device code issued, one item of kind `code`. A typed
+    code is never evidence (PND-014). A device code's `where` is a
     stable string reference to the verification page in the pinned login declaration
     (contract digest, Type and login names). Keep that declaration for historical lookup
     under PND-017. Its `proves` identifies this attempt. Completion needs LGN-005.
@@ -156,7 +158,12 @@
     `model-account-hook.v1`. An expected model account match ignoring ASCII case succeeds
     with `modelAccount` and answers `signed-in`. Otherwise call `sign-in-hook.v1` in the
     login Instance on its Machine. Relay its URL (IFC-049), protect device codes (LGN-003)
-    and take typed input once on this request (IFC-073, PND-014).
+    and take typed input only for a declared `typed-code` login (IFC-073, PND-014).
+    For typed input use the same `pending-action.v1` of kind `sign-in` with the login
+    Resource as subject, LGN-003 evidence and its original expiry (PND-001, PND-003).
+    Bind the action ID, initiating Interface, task, invocation, attempt, login name,
+    revision, Machine and Instance to the waiting hook. Only that task takes the code.
+    Entry neither answers the action nor proves sign-in.
   observable: >-
     Poll `model-account-hook.v1` under LGN-005 until match or DL18. Each hook is a part.
     After caller and route authorization, a non-login or null expected model account reports
@@ -165,17 +172,26 @@
     to that login's Pool sends `sign-in.v1` for that login. A `signInLogin`
     that names no login the Type states, or that names one for a hook marked `plain` (IFC-007),
     reports invalid before any part, for a plain hook its diagnostic saying that such a hook
-    gets no login name and that the request may be sent without `signInLogin`. A `signInLogin`
-    naming a stated login is passed to the hook, which starts that login or fails, its
-    diagnostic naming this promise and why; without one the hook starts one of the Type's
-    logins. The request reports unavailable where another `sign-in.v1` in progress on the same
+    gets no login name and that the request may be sent without `signInLogin`.
+    Honor an explicit eligible name (LGN-014). If the name is omitted and `typed-code`
+    is eligible, the controller decides before the first part, even on the controller's
+    native Machine. It selects the sole eligible name or, if several qualify, reports
+    invalid under LGN-004 and asks for a name. If the name is omitted and no eligible
+    method uses `typed-code`, the hook chooses among eligible methods.
+    For a `typed-code` selection by client or controller, check LGN-016 before dispatch.
+    Report invalid under LGN-004 if that hook does not carry Conduit's keys (IFC-006).
+    An explicit `device` choice needs no typed-code route check. Pass any client or
+    controller selection to the hook, which starts that login or fails with a diagnostic
+    naming this promise and why. Never substitute a method.
+    The request reports unavailable where another `sign-in.v1` in progress on the same
     Machine may start a login stating a fixed port that this one may also start, its diagnostic
     naming the port; logins on different Machines never conflict. A `sign-in.v1` while an
     earlier one, a setup or a retirement of the same login is in progress reports conflict. The
     conflict and unavailable results name the other invocation's pending action only where the
-    caller may see it (PND-002). The typed code is a new input of that step, not PND-013's
-    `signInReturn`; a client that cannot take the step gets `sign-in.v1` ended failed, its
-    diagnostic naming this promise and saying that the login asks for a typed code, and the hook
+    caller may see it (PND-002). For `typed-code` require a new private input step on
+    this request (IFC-049, LGN-015). If the client supports URLs but cannot take this
+    step, `sign-in.v1` ends failed before prompting, including at handoff.
+    The diagnostic names LGN-004 and says the login needs a typed code. The hook
     gets no code. A decline or cancel on a retry ends failed; DL18 ending without completion
     ends unknown, and a later answer changes nothing but LGN-005's hold (OPS-013); where that
     answer reports the expected model account, a diagnostic names this promise and says that the
@@ -188,8 +204,8 @@
   level: must
   when: >-
     A `model-account-hook.v1` part checks the model account during setup, before
-    `sign-in-hook.v1` in `sign-in.v1`, or while polling after that hook's URL elicitation or
-    device code.
+    `sign-in-hook.v1` in `sign-in.v1`, or while polling after that hook's URL elicitation,
+    including device and typed codes.
   then: >-
     Only the expected model account, compared ignoring ASCII case, completes sign-in. The check
     before `sign-in-hook.v1` follows LGN-004: no model account, another model account, or a
@@ -617,15 +633,59 @@
   layer: convention
   level: must
   when: >-
-    `sign-in.v1` signs in a login Resource placed on a Machine whose `isolation` is `container`
-    or `vm` (CTR-019), or on a Machine other than the controller's.
+    `sign-in.v1` signs in a login Resource on any Machine.
   then: >-
-    The sign-in hook runs in an Instance of the login on the login's own Machine and starts a
-    login whose `return` is `device`, so the login it completes is written into the login's
-    own login volume there (INST-009, LGN-013). Never import or copy a login back to the
-    controller. Verify the expected model account before use (LGN-005). Keep the volume
+    For a native login on the controller's Machine all declared methods are eligible
+    for selection. On a Machine whose `isolation` is `container` or `vm` (CTR-019), or
+    on any Machine other than the controller's, only `return: device` or
+    `return: typed-code` is eligible. Resolve any possible typed-code selection under
+    LGN-004 before the first part. Check the selected route under LGN-016 for
+    `typed-code` only. The sign-in hook runs in the login's own Instance on its
+    Machine. Write the resulting login into its own login volume there (INST-009,
+    LGN-013). Never import or copy a login back to the controller. Verify the expected
+    model account before use (LGN-005). On an isolated or remote Machine keep the volume
     signed in through active use until sign-out, revocation or retirement.
   observable: >-
-    Show the code only under PND-017. A Type without a `device` login cannot sign in there,
-    and `sign-in.v1` reports invalid, naming this promise and the login. The login volume is the
-    login's alone; the Agents whose login Conduit targets the login mount it (LGN-013).
+    Show a device code only under PND-017. Validate a typed code under IFC-073 and
+    relay it once to the waiting CLI on that Machine (LGN-015, LGN-016). Never keep
+    it or give it to an Agent. On an isolated or remote Machine report invalid under
+    LGN-014 before any part for a Type offering neither method or a selection outside
+    them. Name the login and both methods. The volume belongs to the login alone.
+    Its Agents mount it under LGN-013.
+
+- id: LGN-015
+  layer: convention
+  level: must
+  when: >-
+    A login Resource uses `typed-code`, including a login shared by Agents.
+  then: >-
+    The sign-in hook offers its URL only while one CLI it started waits for a code.
+    The owner opens the checked URL in a browser on their device and privately types
+    the complete browser-issued code into Conduit's CLI or app. Relay it once under
+    IFC-049 and IFC-073 to that hook and only to that waiting process's private
+    standard input on the login's Machine. Keep it nowhere and give it to no Agent
+    (PND-014).
+  observable: >-
+    At delivery the hook rechecks that the original process still waits. Never start
+    another process or retry a write, even on loss of the reply. The hook succeeds only
+    if that CLI took the code. Report a known delivery failure as failed and uncertain
+    delivery as unknown, naming LGN-015 and why without input. Only LGN-005 establishes
+    the model account, whatever the subscription plan.
+
+- id: LGN-016
+  layer: convention
+  level: must
+  when: >-
+    The client or controller selects `typed-code` on any Machine, or a client
+    continues that sign-in.
+  then: >-
+    Until Network proves private delivery for a pair, permit only the Mac client
+    through its local controller to its admitted guest `mac-docker`. Check the verified
+    local peer (IFC-061) and resolved Machine identities and placement, never names
+    alone. Check before dispatch, before showing the prompt and again at input and
+    delivery, including after handoff.
+  observable: >-
+    Report refused under LGN-016 for every other pair (ACC-056, OPS-023). Say the
+    route lacks private delivery and name the permitted route. Send no code. A browser's
+    location grants no entry. Network opens another pair only after proving private
+    delivery from the admitted client through the controller to that login's CLI.

@@ -17,7 +17,7 @@
 #                           LGN-002 (the closed guard alternatives: levers and control
 #                           on a signIn Resource requiring guard-hook.v1, or a non-empty
 #                           unique loginTypes list on an Agent stating login)
-#   sign-in-login.v1        LGN-001 (literal logins, their four return kinds and members)
+#   sign-in-login.v1        LGN-001 (literal logins, their return kinds and members)
 #   capability-spec.v1      CTR-003
 #   operation-spec.v1       CTR-002 (`inputSchema` and `outputSchema`, whose properties are
 #                           the inputs and the outputs, a property name being any non-empty
@@ -508,16 +508,16 @@ metadata:
   name: sign-in-login.v1
   description: >-
     One literal login a Type states under LGN-001, pinned with its contract. No value is a
-    pointer into configuration. Device uses the service's verification page and a user
-    code that an admitted client of root shows, or that the program shows on its Machine (RFC
-    8628); redirect uses loopback (RFC 8252); page returns an opaque code; service
-    completes through its own HTTPS page. Nothing returns through Conduit for device or
-    service.
+    pointer into configuration. For device the owner enters the displayed code on the
+    verification page (RFC 8628, PND-017). For typed-code the owner enters a code from
+    the HTTPS page privately on the waiting sign-in task (LGN-004). Redirect uses loopback
+    (RFC 8252). Page returns an opaque code. Service completes on its own HTTPS page.
+    Only redirect and page declare carried (PND-013).
 spec:
   type: object
   properties:
     name: {$ref: github.com/shrav-k/conduit/core#name.v1}
-    return: {enum: [device, redirect, page, service]}
+    return: {enum: [device, typed-code, redirect, page, service]}
     authorization:
       type: string
       format: uri
@@ -573,7 +573,7 @@ spec:
         issuer: false
   - if:
       properties:
-        return: {enum: [page, service]}
+        return: {enum: [typed-code, page, service]}
     then:
       required: [page]
     else:

@@ -213,8 +213,12 @@
   layer: convention
   level: must
   when: >-
-    An Interface's retry of sign-in.v1 carries signInReturn.
+    An Interface retries `sign-in.v1` with `signInReturn` or typed input.
   then: >-
+    For the `typed-code` step use only private `response.value` under IFC-073 and
+    LGN-015. It takes no `signInReturn`, listener or paste relay. After access reject
+    mixed carriers as invalid under PND-013 before testing for conflict (OPS-023).
+    The remaining return checks govern `signInReturn` alone.
     Check and consume IFC-073 client state first, including fresh state on handoff.
     Take `signInReturn` {value, via} privately in the HTTP task `input` response by
     listener or paste. Pass no rejected input. Require fresh client state for correction.
@@ -267,7 +271,8 @@
     output. Run a loopback listener only when certain the client is not on
     `signInLogin.machine`. Otherwise or on bind failure ask for paste. Match path, Host
     and state and stop after the match or at DL18.
-    For carried false, only the login Machine and external client terminate the channel.
+    For redirect or page with `carried: false`, only the login Machine and external
+    client terminate the channel.
     Conduit never terminates, decrypts, copies or logs it or handles pasted input. Forward
     only from URL relay until sign-in ends, to that Machine’s loopback at the exact redirect
     port. Report a bind conflict naming the port and open no substitute. Only LGN-005 checks
@@ -281,14 +286,16 @@
     controller holds either for delivery to the sign-in hook.
   then: >-
     The value persists, reaches an Agent or appears in a result, response metadata, echo,
-    notification, diagnostic, log or record, even under REC-002. Retain no code, state,
+    notification, diagnostic, log, record, store, evidence, export, feed, command line,
+    environment or login volume, even under REC-002. Retain no code, state,
     error_description, error_uri or other part of a return in diagnostics. Keep neither
     value in memory beyond the hook retry delivering it or, without delivery, the carrying
     request.
   observable: >-
     Only the originating package and login receive accepted input on the same sign-in
-    callback. Pass a typed response as private step input and a carried return only in
-    retry `_meta` (IFC-006, PND-013). Restart loses both. A refusal names the failed check
+    callback. Pass a typed code only as IFC-049's private step input and a carried
+    return only as `signInReturn` (IFC-006, PND-013). Discard immediately on delivery
+    or rejection at each hop. Restart loses both. A refusal names the failed check
     and cause. Misplaced `signInReturn` reports invalid naming PND-013 and the key.
 
 - id: PND-017

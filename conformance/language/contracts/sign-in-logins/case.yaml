@@ -7,7 +7,7 @@
     "LGN-001",
     "SUB-005"
   ],
-  "title": "Literal Type logins, four return kinds and their closed schema",
+  "title": "Literal Type logins, including device and typed codes, and their closed schema",
   "profile": "first-build",
   "initial": {
     "recipe": "empty"
@@ -42,7 +42,9 @@
     "hosted-page-queries.json": "hosted-page-queries.json",
     "redirect-path-query.json": "redirect-path-query.json",
     "redirect-path-fragment.json": "redirect-path-fragment.json",
-    "page-user-information.json": "page-user-information.json"
+    "page-user-information.json": "page-user-information.json",
+    "typed-code-no-page.json": "typed-code-no-page.json",
+    "typed-code-carried.json": "typed-code-carried.json"
   },
   "steps": [
     {
@@ -892,6 +894,66 @@
             "keyword": "pattern",
             "contract": "sign-in-login.v1",
             "pointer": "/properties/page/pattern",
+            "root_schema": "contract.v1"
+          }
+        ]
+      }
+    },
+    {
+      "input": {
+        "kind": "load",
+        "files": [
+          "typed-code-no-page.json"
+        ]
+      },
+      "expect": {
+        "accepted": false,
+        "diagnostics": [
+          {
+            "ruleId": "SUB-005",
+            "level": "error"
+          }
+        ],
+        "diagnostic_facts": [
+          {
+            "index": 0,
+            "message_contains": [
+              "sign-in-login.v1"
+            ],
+            "keyword_location": true,
+            "keyword": "required",
+            "contract": "sign-in-login.v1",
+            "pointer": "/allOf/1/then/required",
+            "root_schema": "contract.v1"
+          }
+        ]
+      }
+    },
+    {
+      "input": {
+        "kind": "load",
+        "files": [
+          "typed-code-carried.json"
+        ]
+      },
+      "expect": {
+        "accepted": false,
+        "diagnostics": [
+          {
+            "ruleId": "SUB-005",
+            "level": "error"
+          }
+        ],
+        "diagnostic_facts": [
+          {
+            "index": 0,
+            "message_contains": [
+              "sign-in-login.v1"
+            ],
+            "keyword_location": true,
+            "keyword": "carried",
+            "contract": "sign-in-login.v1",
+            "pointer": "/allOf/2/else/properties/carried",
             "root_schema": "contract.v1"
           }
         ]

@@ -269,21 +269,42 @@ fn authority_and_routes() {
         assert_eq!(operation(enclosing)["spec"]["reservedToRoot"], true);
         expected.insert(format!("{core}#{hook}"), ("provider only", "controller"));
     }
-    let provider = &documents("../agent-claude-code/conduit.yaml")[0];
-    let contracts = documents("../agent-claude-code/contracts.yaml");
-    let home = contracts
-        .iter()
-        .find(|d| d["kind"] == "Type" && d["metadata"]["name"] == "account-home.v2")
-        .unwrap();
-    let spec = &home["spec"];
-    let control = spec["guard"]["control"].as_str().unwrap();
-    assert_eq!(control, "#set-guard.v1");
-    assert_eq!(spec["family"], "Resource");
-    assert_eq!(spec["implementation"][control], "#login-v2");
-    expected.insert(
-        format!("{}{control}", provider["address"].as_str().unwrap()),
-        ("login Resource", "active Interface"),
-    );
+    // LGN-002 (DEC-119): each login Type's guard control is served by the
+    // login itself, and a Conduit whose consumer is an Agent and that lists
+    // it is never opened, so only an Interface may call it. REV-007: what it
+    // changes is the Type's levers.
+    for (package, login, implementation) in [
+        ("agent-claude-code", "account-home.v2", "#login-v2"),
+        ("agent-codex", "codex-login.v1", "#login"),
+    ] {
+        let provider = &documents(&format!("../{package}/conduit.yaml"))[0];
+        let contracts = documents(&format!("../{package}/contracts.yaml"));
+        let home = contracts
+            .iter()
+            .find(|d| d["kind"] == "Type" && d["metadata"]["name"] == login)
+            .unwrap();
+        let spec = &home["spec"];
+        let control = spec["guard"]["control"].as_str().unwrap();
+        assert_eq!(control, "#set-guard.v1");
+        assert_eq!(spec["family"], "Resource");
+        assert_eq!(spec["implementation"][control], implementation);
+        let operation = contracts
+            .iter()
+            .find(|d| {
+                d["kind"] == "Operation"
+                    && format!("#{}", d["metadata"]["name"].as_str().unwrap()) == control
+            })
+            .unwrap();
+        assert_ne!(operation["spec"]["reservedToRoot"], true, "{package}");
+        assert_eq!(
+            operation["spec"]["changes"]["levers"], spec["guard"]["levers"],
+            "{package}"
+        );
+        expected.insert(
+            format!("{}{control}", provider["address"].as_str().unwrap()),
+            ("login Resource", "active Interface"),
+        );
+    }
 
     let actual = rows(COVERAGE, 16)
         .filter(|r| expected.contains_key(r[0]))

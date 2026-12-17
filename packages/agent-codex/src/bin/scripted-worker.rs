@@ -83,8 +83,20 @@ pub fn fixture(_: Option<i32>, file: &std::fs::File) -> Option<&'static str> {
         .then_some("scripted")
 }
 
+pub const GUARD_NOW: i64 = 1_800_000_000;
+
 #[cfg(not(test))]
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
-    wrapper::run(|config| config.client_provenance = fixture).await
+    wrapper::run(|config| {
+        config.client_provenance = fixture;
+        if std::path::Path::new("guard-read.json").is_file() {
+            config.scripted_reader = Some(agent_adapter::guard::ScriptedReader {
+                now: GUARD_NOW,
+                version: "0.177.3",
+                read: || Ok(serde_json::from_slice(&std::fs::read("guard-read.json")?)?),
+            });
+        }
+    })
+    .await
 }

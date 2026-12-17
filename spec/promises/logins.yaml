@@ -253,7 +253,8 @@
     OPS-023's reasons and the holds of LGN-003, LGN-005 and PND-018 have been decided,
     and none applies.
   then: >-
-    Before dispatch the request is decided on the login's guard report (LGN-010).
+    Subject to IMP-013, decide the request on the login's guard report before dispatch
+    (LGN-010).
     Where one is current, the request is dispatched if the report's `allow` is true and
     held if it is false, and nothing is asked. Where none is current, the request waits,
     not dispatched, for the login's ask: the controller's call of `guard-hook.v1` on the
@@ -431,7 +432,8 @@
     `windows` and it has no `properties`. Where a value also fails the schema, the
     warning reports only the schema failure. The call's outcome, its result, its other
     records and every decision are as without the key, but that keeping it may end a
-    login's guard report under LGN-010. The result that the controller gives
+    login's guard report under LGN-010 or supply the direct evidence and pairs required
+    by IMP-013. The result that the controller gives
     the consumer does not carry it, so no caller is relayed it. Inspection shows it
     under LGN-009. The record holds it whatever the Type's `records` states (CTR-004).
     Under SEC-015, the controller ignores the limits member of any read of a secret without
@@ -476,7 +478,7 @@
     inspection of any other template or object shows no `limits`. The controller sums nothing and
     compares no allowance, percentage or duration. No outcome, access, dispatch, hold or
     lifecycle state depends on it, apart from ending a login's guard report under
-    LGN-010, and an inspection starts no call to fill it
+    LGN-010 and detecting an omitted active window under IMP-013. Inspection starts no call
     (OBS-006).
 
 - id: LGN-010
@@ -497,7 +499,8 @@
     holds no `guard`. A kept report is current from its keep time until the
     first of these ends it for good: for a report that is not single use,
     `validForSeconds` seconds pass on the controller's own clock; a single-use report
-    allows its one call; the controller keeps a limits member (LGN-008) in the end
+    allows its one call; an unused single-use warning for the included-usage
+    profile reaches one minute from observation; the controller keeps a limits member (LGN-008) in the end
     record of a call to the login, or to an Agent whose login Conduit targets it,
     other than the hook's call that gave the report; or a control stores a value at
     or under the Type's levers place (REV-007). A report given by a call that was
@@ -534,7 +537,11 @@
     when it passed DL21, or `not-dispatched` when it could not be dispatched. Where
     the Type states no `guard`, it gives `checked` false alone.
   observable: >-
-    Validity counts from the keep time, never from `observedAt`, with no minimum or
+    Recovery ends a positive permission under the included-usage profile
+    (IMP-013). Determine that profile from the live Type and levers even when
+    an earlier controller stored only the report. The private evidence survives.
+    The freshness limit on an unused warning counts from observation. Otherwise
+    validity counts from the keep time, with no minimum or
     bound beyond `guard-report.v1`'s schema. The controller checks only the output's
     shape and keeps the report as received; the implementation answers for what it says.
     Each reported client value maps a field its client gave, by a table in its package's

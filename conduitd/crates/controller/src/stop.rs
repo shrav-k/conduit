@@ -98,7 +98,7 @@ pub(crate) fn ask(
                 (v["state"] == "in-progress"
                     && (v["discovery"] == "pending"
                         || v.get("guard_wait").is_some()
-                        || v.get("debit").is_some() && v["dispatchConfirmed"] != true)
+                        || requests::dispatch_reserved(v) && v["dispatchConfirmed"] != true)
                     && v["hook"] != true
                     && !part)
                     .then_some(i)

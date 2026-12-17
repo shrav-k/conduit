@@ -154,6 +154,7 @@ fn codex_v1_keeps_its_shape() {
     for expected in [
         "  family: Agent\n",
         "  login: {place: /login}\n",
+        "  guard: {loginTypes: ['#codex-login.v1']}\n",
         "login: {$ref: github.com/shrav-k/conduit/core#resource-reference.v1}",
         "required: [directory, turnDeadlineSeconds, effort, accountServices, model, login, instructions, outputSchema]",
         "  records: {inputs: false, outputs: false}",
@@ -204,17 +205,30 @@ fn codex_v1_keeps_its_shape() {
 fn codex_login_v1_keeps_its_shape() {
     let login = type_document("codex-login.v1");
     assert!(login.contains("  family: Resource\n"));
-    assert!(login.contains("      account: {type: string}\n    required: [account]\n"));
+    assert!(login.contains("    required: [account, guard]"));
+    for required in [
+        "  guard: {levers: /guard, control: '#set-guard.v1'}",
+        "  controls: ['#set-guard.v1']",
+        "  offers: ['#login-guard.v1']",
+        "billing: {enum: [included]}",
+        "paidUsage: {enum: [refuse]}",
+        "whenUnknown: {enum: [hold]}",
+        "    '#set-guard.v1': '#login'",
+    ] {
+        assert!(login.contains(required), "missing {required}");
+    }
+    assert!(type_document("set-guard.v1").contains("  changes: {levers: /guard}"));
+    assert!(type_document("login-guard.v1").contains("  operations: ['#set-guard.v1']"));
     assert!(login.contains("  signIn:\n    modelAccount: /account\n"));
-    assert!(!login.contains("  offers:") && !login.contains("guard"));
     assert!(login.contains("  records: {inputs: false, outputs: false}"));
-    for hook in ["sign-in", "model-account", "sign-out", "retire"] {
+    for hook in ["sign-in", "model-account", "sign-out", "retire", "guard"] {
         let operation = format!("'github.com/shrav-k/conduit/core#{hook}-hook.v1'");
         assert!(login.contains(&format!("  - {operation}\n")));
         assert!(login.contains(&format!("    {operation}: '#login'\n")));
     }
     let (_, item) = items();
-    assert!(item.contains("command: [bin/agent-codex, --login-resource]\n"));
+    assert!(item.contains("command: [bin/agent-codex, --login-resource, --guard]\n"));
+    assert!(item.contains("    keyed: ['github.com/shrav-k/conduit/core#sign-in-hook.v1']\n"));
     check_item(
         item,
         &[
@@ -228,6 +242,8 @@ fn codex_login_v1_keeps_its_shape() {
                 "sign-out",
             ),
             ("github.com/shrav-k/conduit/core#retire-hook.v1", "retire"),
+            ("github.com/shrav-k/conduit/core#guard-hook.v1", "guard"),
+            ("#set-guard.v1", "set-guard"),
         ],
         false,
     );
@@ -235,8 +251,8 @@ fn codex_login_v1_keeps_its_shape() {
 
 #[test]
 fn the_package_pins_the_agent_contracts() {
-    assert!(MANIFEST.contains("packages:\n  example.org/conduit/agent:\n    version: 0.1.0\n    digest: sha256:f4fdcc7b471f45c431a4037959022f4673a9f07ff71fbc9d3739dae9c7bf5a66\nexports:\n- codex.v1\n- codex-login.v1\nimplementations:\n"));
-    assert_eq!(CONTRACTS.split("\n---\n").count(), 2);
+    assert!(MANIFEST.contains("packages:\n  example.org/conduit/agent:\n    version: 0.1.0\n    digest: sha256:f4fdcc7b471f45c431a4037959022f4673a9f07ff71fbc9d3739dae9c7bf5a66\nexports:\n- codex.v1\n- codex-login.v1\n- set-guard.v1\n- login-guard.v1\nimplementations:\n"));
+    assert_eq!(CONTRACTS.split("\n---\n").count(), 4);
     let operations = ["turn.v1", "new-conversation.v1", "history.v1"];
     let capabilities = ["conversation.v1", "history-reading.v1"];
     for source in [MANIFEST, CONTRACTS] {

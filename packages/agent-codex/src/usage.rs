@@ -65,12 +65,13 @@ fn windows(bucket: &Value) -> impl Iterator<Item = &Value> {
 }
 
 pub(super) fn limit(result: &Value) -> (Value, Option<&'static str>) {
-    let buckets = std::iter::once(&result["rateLimits"]).chain(
-        result["rateLimitsByLimitId"]
-            .as_object()
-            .into_iter()
-            .flat_map(|entries| entries.values()),
-    );
+    let map = result["rateLimitsByLimitId"]
+        .as_object()
+        .filter(|m| !m.is_empty());
+    let buckets = map
+        .into_iter()
+        .flat_map(|m| m.values())
+        .chain(map.is_none().then_some(&result["rateLimits"]));
     let reported = buckets.clone().flat_map(windows).next().is_some();
     let reset = |window: &&Value| window["resetsAt"].as_i64();
     let selected = buckets

@@ -8,3 +8,12 @@ implementations:
   scripted:
     implements: [example.org/conduit/agent#turn.v1, example.org/conduit/agent#new-conversation.v1]
     command: [scripted]
+  resource:
+    implements:
+    - github.com/shrav-k/conduit/core#model-account-hook.v1
+    - github.com/shrav-k/conduit/core#sign-in-hook.v1
+    - github.com/shrav-k/conduit/core#sign-out-hook.v1
+    - github.com/shrav-k/conduit/core#guard-hook.v1
+    - '#set-guard.v1'
+    command:
+    - /fixture/login-resource

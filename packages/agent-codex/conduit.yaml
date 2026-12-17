@@ -8,6 +8,8 @@ packages:
 exports:
 - codex.v1
 - codex-login.v1
+- set-guard.v1
+- login-guard.v1
 implementations:
   worker:
     implements:
@@ -40,10 +42,15 @@ implementations:
     - 'github.com/shrav-k/conduit/core#model-account-hook.v1'
     - 'github.com/shrav-k/conduit/core#sign-out-hook.v1'
     - 'github.com/shrav-k/conduit/core#retire-hook.v1'
-    command: [bin/agent-codex, --login-resource]
+    - 'github.com/shrav-k/conduit/core#guard-hook.v1'
+    - '#set-guard.v1'
+    command: [bin/agent-codex, --login-resource, --guard]
     plain: true
+    keyed: ['github.com/shrav-k/conduit/core#sign-in-hook.v1']
     tools:
       'github.com/shrav-k/conduit/core#sign-in-hook.v1': sign-in
       'github.com/shrav-k/conduit/core#model-account-hook.v1': account
       'github.com/shrav-k/conduit/core#sign-out-hook.v1': sign-out
       'github.com/shrav-k/conduit/core#retire-hook.v1': retire
+      'github.com/shrav-k/conduit/core#guard-hook.v1': guard
+      '#set-guard.v1': set-guard

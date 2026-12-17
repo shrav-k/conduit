@@ -83,7 +83,7 @@ impl ServerHandler for Wrapper {
                 "name":"guard", "description":"Decide whether model work may start on this login.",
                 "inputSchema":{"type":"object","properties":{
                     "levers":{"type":"object"}, "limits":{"type":"object"},
-                    "previous":{"type":["object","null"]}
+                    "previous":{"type":["object","null"]}, "roleMargins":{"type":"array","maxItems":64}, "crossing":{"type":"object"}
                 },"required":["levers","limits","previous"],"additionalProperties":false}
             })).unwrap());
             tools.push(serde_json::from_value(json!({
@@ -359,7 +359,15 @@ impl ServerHandler for Wrapper {
                 if let Some(fields) = error.downcast_ref::<FailedTurn>().map(FailedTurn::fields) {
                     content.push(ContentBlock::text(fields.to_string()));
                 }
-                CallToolResult::error(content)
+                let mut result = CallToolResult::error(content);
+                if let Some(limits) = error
+                    .downcast_ref::<FailedTurn>()
+                    .and_then(|f| f.limits.as_ref())
+                {
+                    result.meta =
+                        Some(serde_json::from_value(json!({guard::LIMITS_MEMBER:limits})).unwrap());
+                }
+                result
             }
         };
         Ok(result.into())
@@ -446,6 +454,7 @@ pub(crate) async fn run(configure: impl FnOnce(&mut Config)) -> Result<()> {
     };
     let mut config = Config::from_env(mode)?;
     configure(&mut config);
+    config.scripted_limits = env!("CARGO_BIN_NAME") == "scripted-worker";
     if let Some(program) = program {
         config.set_client_program(std::path::Path::new(program));
     }

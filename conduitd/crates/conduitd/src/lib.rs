@@ -1883,6 +1883,26 @@ impl Drop for Shell {
         // runs no destructors and leaves recovery to handle uncertainty.
         if let Ok(mut writer) = self.writer.lock() {
             writer.reservations.audit();
+            // A failed correction can outlive the last request. Give the
+            // same REC-007 queue a final flush on an orderly shutdown.
+            if !self.outcome_unknown.is_cancelled()
+                && writer
+                    .held_records
+                    .iter()
+                    .any(RecordFault::has_guard_evidence)
+                && let Ok(mut stored) = writer.store.take()
+            {
+                if self
+                    .retry_held(&mut writer, &mut stored, &mut CommitMeasures::default())
+                    .is_ok()
+                {
+                    writer.store.remember(stored);
+                } else {
+                    eprintln!(
+                        "REC-007: the store could not keep pending guard evidence at shutdown"
+                    );
+                }
+            }
             if let Err(e) = self.settle_pending(&mut writer) {
                 eprintln!("REC-007: could not record the outstanding dispatch decisions: {e}");
             }

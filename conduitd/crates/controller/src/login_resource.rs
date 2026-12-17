@@ -86,7 +86,10 @@ pub(crate) fn hold_work(
                 .invocations
                 .iter()
                 .find(|v| {
+                    // The dispatch check after discovery must not count this
+                    // same attempt as the other turn on a lapsed login.
                     v["state"] == "in-progress"
+                        && v["id"] != route["invocation"]
                         && v.get("guard_wait").is_none()
                         && v["contract"]["spec"]["startsModelWork"] == true
                         && id(&v["held_target"]) == Some(&resource["id"])

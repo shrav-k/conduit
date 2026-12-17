@@ -51,19 +51,40 @@ fn change_state(shell: &Shell, change: impl FnOnce(&mut conduit_controller::Stat
 }
 
 fn fixture(path: &Path, plain: bool) -> Shell {
+    fixture_at(
+        path,
+        plain,
+        &Utc::now().to_rfc3339_opts(SecondsFormat::Secs, true),
+    )
+}
+
+fn fixture_at(path: &Path, plain: bool, kept: &str) -> Shell {
     let shell = establish_steps(open(path), 1);
     let registered = shell
         .submit(registration(&shell, plain), &MissingExecutor)
         .unwrap();
     assert_eq!(registered["accepted"], true, "{registered}");
-    // Stand in for an already admitted client and a ready worker. No client file or model.
+    // A ready worker with a reusable permission at the fixture clock.
+    // Tests of a fresh guard ask remove this permission before the call.
+    let login = actor(&shell, "login");
+    let mut report = single_report(&shell)["result"]["structuredContent"]["guard"].clone();
+    report["singleUse"] = json!(false);
+    report["observedAt"] = json!(kept);
+    report["validForSeconds"] = json!(3600);
     change_state(&shell, |state| {
+        let permission = json!({"report":report,"invocation":"fixture","keptAt":kept,"ended":null});
+        state
+            .guard_reports
+            .insert(login, serde_json::from_value(permission).unwrap());
         for o in &mut state.objects {
             if o["name"] == "dispatch" {
                 o["_clients"] =
                     json!([{"id":"00000000-0000-4000-a018-900000000001","name":"fixture"}]);
             }
-            if matches!(o["name"].as_str(), Some("dispatch" | "worker" | "fleet")) {
+            if matches!(
+                o["name"].as_str(),
+                Some("dispatch" | "worker" | "fleet" | "login")
+            ) {
                 o["state"] = json!("ready");
             }
         }
@@ -300,7 +321,8 @@ fn at(shell: &Shell, time: &str) {
 fn assignment_discovery_rechecks_deadline_close_and_clock_rollback() {
     for boundary in ["before", "equal", "later", "close", "replacement"] {
         let temp = temporary();
-        let shell = fixture(temp.path(), false);
+        let shell = fixture_at(temp.path(), false, "2098-12-31T23:59:00Z");
+        at(&shell, "2098-12-31T23:59:00Z");
         let receipts = Receipts::default();
         let input = turn(&shell, "first", "work");
         let pending = shell.begin(input, &Discover).unwrap();
@@ -526,35 +548,28 @@ fn assignment_close_and_lease_loss_do_not_refill_or_end_dispatched_work() {
 }
 
 pub(crate) fn attach_login(shell: &Shell, guarded: bool) {
-    let base = repository().join("conformance/language/contracts/guard-shape");
-    let manifest = boundary::value(&base.join("conduit.json")).unwrap();
-    let mut documents: Value =
-        serde_json::from_slice(&std::fs::read(base.join("valid-documents.json")).unwrap()).unwrap();
-    documents.as_array_mut().unwrap().retain(|d| {
-        matches!(
-            d["kind"].as_str(),
-            Some("Type" | "Capability" | "Operation" | "Pool" | "Resource")
-        )
-    });
-    let sender = actor(shell, "root");
-    let state = shell.state().unwrap();
-    let path = state
-        .objects
-        .iter()
-        .find(|o| o["local_name"] == "management" && o["consumer"] == sender)
-        .unwrap();
-    let reply=shell.submit(json!({"kind":"register-project","snapshots":[],"project":{"manifest":manifest,"documents":documents},"builtin":shell.context.builtin,
-        "request":{"sender":sender,"caller":sender,"conduit":path["id"],"target":path["target"],"operation":format!("{}#register.v1",shell.context.core_package)}}),&MissingExecutor).unwrap();
-    assert_eq!(reply["accepted"], true, "{reply}");
+    // The dispatch project already attaches the login. The socket fixture
+    // still needs it ready before it can ask or supply a single-use report.
     let login = actor(shell, "login");
-    let writer = shell.writer.lock().unwrap();
-    let mut memory = writer.store.take().unwrap();
-    for o in &mut Arc::make_mut(&mut memory.state).objects {
-        if o["name"] == "worker" && o.get("spec").is_none() {
-            o["login_resource_place"] = json!("/login");
-            o["config"]["login"] = json!({"kind":"Resource","id":login});
-        } else if o["id"] == login {
-            o["state"] = json!("ready");
+    let worker = actor(shell, "worker");
+    change_state(shell, |state| {
+        let worker = state.objects.iter().find(|o| o["id"] == worker).unwrap();
+        assert_eq!(worker["login_resource_place"], "/login");
+        assert_eq!(worker["config"]["login"]["id"], login);
+        let resource = state.objects.iter_mut().find(|o| o["id"] == login).unwrap();
+        resource["state"] = json!("ready");
+    });
+    require_fresh_login(shell, guarded);
+}
+
+fn require_fresh_login(shell: &Shell, guarded: bool) {
+    let login = actor(shell, "login");
+    change_state(shell, |state| {
+        state.guard_reports.remove(&login);
+        for o in &mut state.objects {
+            if o["id"] != login {
+                continue;
+            }
             if !guarded {
                 for scope in o["held"]["environment"]["scopes"]
                     .as_object_mut()
@@ -569,12 +584,7 @@ pub(crate) fn attach_login(shell: &Shell, guarded: bool) {
                 }
             }
         }
-    }
-    writer
-        .store
-        .write_state(&memory.state, &memory.output_times)
-        .unwrap();
-    writer.store.remember(memory);
+    });
 }
 
 #[test]
@@ -591,7 +601,7 @@ fn assignment_guard_release_checks_capacity_time_and_spending() {
         let allowed = matches!(mode, "allow" | "single");
         let temp = temporary();
         let shell = fixture(temp.path(), true);
-        attach_login(&shell, mode != "unguarded");
+        require_fresh_login(&shell, mode != "unguarded");
         let receipts = Receipts::default();
         let pending = shell
             .begin(turn(&shell, "first", "held"), &receipts)
@@ -725,7 +735,8 @@ fn assignment_direct_registration_locates_bad_terms_without_publication() {
 #[test]
 fn assignment_requires_the_client_and_a_future_deadline() {
     let temp = temporary();
-    let shell = fixture(temp.path(), true);
+    let shell = fixture_at(temp.path(), true, "2098-12-31T23:59:00Z");
+    at(&shell, "2098-12-31T23:59:00Z");
     let receipts = Receipts::default();
     let mut missing = turn(&shell, "first", "bare");
     missing["request"]["identity"]
@@ -880,7 +891,7 @@ fn report_once(shell: &Shell, ask: &Value, exec: &dyn Executor) {
 fn assignment_single_order() {
     let temp = temporary();
     let shell = fixture(temp.path(), false);
-    attach_login(&shell, true);
+    require_fresh_login(&shell, true);
     let receipts = Receipts::default();
     let first = shell
         .begin(turn(&shell, "first", "earlier"), &receipts)
@@ -910,7 +921,7 @@ fn assignment_single_order() {
 fn assignment_single_readback() {
     let temp = temporary();
     let shell = fixture(temp.path(), false);
-    attach_login(&shell, true);
+    require_fresh_login(&shell, true);
     let receipts = Receipts::default();
     let first = shell
         .begin(turn(&shell, "first", "once"), &receipts)
@@ -1049,7 +1060,7 @@ fn assignment_superseded_report_stays_spent() {
 fn role_proof(mode: &str) {
     let temp = temporary();
     let shell = fixture(temp.path(), true);
-    attach_login(&shell, true);
+    require_fresh_login(&shell, true);
     let receipts = Receipts::default();
     let first = shell
         .begin(turn(&shell, "first", "one"), &receipts)
@@ -1125,7 +1136,7 @@ fn assignment_discovery_passes_a_single_use_past_a_failed_check() {
     for failed in ["close", "discovery", "epoch", "cancel"] {
         let temp = temporary();
         let shell = fixture(temp.path(), false);
-        attach_login(&shell, true);
+        require_fresh_login(&shell, true);
         let receipts = Receipts::default();
         let first = shell
             .begin(turn(&shell, "first", "first"), &receipts)
@@ -1306,7 +1317,7 @@ fn assignment_broad_and_onward_access_cannot_start_model_work() {
     let temp = temporary();
     let shell = fixture(temp.path(), true);
     let receipts = Receipts::default();
-    attach_login(&shell, true);
+    require_fresh_login(&shell, true);
     let other = json!({"id":"00000000-0000-4000-a018-900000000099","name":"other"});
     // Use the ordinary conversation grant with a second admitted Interface,
     // then with an Agent as consumer. Keep the allowing report current.
@@ -1454,7 +1465,7 @@ fn assignment_discovery_checks_current_grant_worker_and_report() {
         let receipts = Receipts::default();
         let guarded = matches!(change, "ended" | "superseded" | "paid" | "spent");
         let pending = if guarded {
-            attach_login(&shell, true);
+            require_fresh_login(&shell, true);
             let ticket = shell
                 .begin(turn(&shell, "first", "change"), &receipts)
                 .unwrap();
@@ -1543,7 +1554,7 @@ fn assignment_repeat_cannot_cross_a_revision() {
 fn assignment_later_waiter_never_gets_a_second_dispatch_check() {
     let temp = temporary();
     let shell = fixture(temp.path(), false);
-    attach_login(&shell, true);
+    require_fresh_login(&shell, true);
     let receipts = Receipts::default();
     let first = shell
         .begin(turn(&shell, "first", "earlier"), &receipts)
@@ -1571,7 +1582,7 @@ fn assignment_discovery_fault_ends_the_entire_wait() {
     for fault in [store::WriteFault::Write, store::WriteFault::DirectorySync] {
         let temp = temporary();
         let shell = fixture(temp.path(), false);
-        attach_login(&shell, true);
+        require_fresh_login(&shell, true);
         let receipts = Receipts::default();
         let first = shell
             .begin(turn(&shell, "first", "earlier"), &receipts)
@@ -1601,7 +1612,7 @@ fn assignment_discovery_fault_ends_the_entire_wait() {
 
 #[test]
 fn assignment_discovery_rechecks_a_new_login() {
-    // The held target had no login. Only the final check sees this change.
+    // Replace the login after discovery begins. Only the final check sees this change.
     for (guarded, rule) in [(false, "IMP-013"), (true, "LGN-006")] {
         let temp = temporary();
         let shell = fixture(temp.path(), false);
@@ -1609,7 +1620,25 @@ fn assignment_discovery_rechecks_a_new_login() {
         let ticket = shell
             .begin(turn(&shell, "first", "changed"), &Discover)
             .unwrap();
-        attach_login(&shell, guarded);
+        require_fresh_login(&shell, guarded);
+        let login = actor(&shell, "login");
+        change_state(&shell, |state| {
+            let mut replacement = state
+                .objects
+                .iter()
+                .find(|o| o["id"] == login)
+                .unwrap()
+                .clone();
+            replacement["id"] = json!("00000000-0000-4000-a018-900000000079");
+            replacement["name"] = json!("new-login");
+            let worker = state
+                .objects
+                .iter_mut()
+                .find(|o| o["name"] == "worker")
+                .unwrap();
+            worker["config"]["login"]["id"] = replacement["id"].clone();
+            state.objects.push(replacement);
+        });
         announce(&shell, &ticket, &receipts);
         let reply = ticket.try_reply().unwrap().expect("new login checked");
         assert_eq!(
@@ -1625,7 +1654,7 @@ fn assignment_discovery_rechecks_a_new_login() {
 fn assignment_discovery_refreshes_an_ended_report_for_waiters() {
     let temp = temporary();
     let shell = fixture(temp.path(), false);
-    attach_login(&shell, true);
+    require_fresh_login(&shell, true);
     let receipts = Receipts::default();
     let first = shell
         .begin(turn(&shell, "first", "earlier"), &receipts)
@@ -1668,7 +1697,7 @@ mod extra_exits {
         let calls = Receipts::default();
         let mut input = turn(&shell, "first", "cleanup");
         if guarded {
-            attach_login(&shell, true);
+            require_fresh_login(&shell, true);
             let _waiting = shell.begin(input, &calls).unwrap();
             let ask = calls.0.lock().unwrap()[0].0.clone();
             input = json!({"kind":"complete","invocation":ask,"attempt":1,"completion":single_report(&shell)});
@@ -1713,7 +1742,7 @@ mod extra_exits {
     fn stop_wait(plain: bool) {
         let temp = temporary();
         let shell = fixture(temp.path(), plain);
-        attach_login(&shell, true);
+        require_fresh_login(&shell, true);
         let calls = Receipts::default();
         let waiter = shell.begin(turn(&shell, "first", "stop"), &calls).unwrap();
         let ask = calls.0.lock().unwrap()[0].0.clone();
@@ -1752,7 +1781,7 @@ mod extra_exits {
     fn discovery_refusal_fault(mode: &str) {
         let temp = temporary();
         let shell = fixture(temp.path(), false);
-        attach_login(&shell, true);
+        require_fresh_login(&shell, true);
         let calls = Receipts::default();
         let a = shell.begin(turn(&shell, "first", "a"), &calls).unwrap();
         let b = shell.begin(turn(&shell, "second", "b"), &calls).unwrap();
@@ -1824,7 +1853,7 @@ mod extra_exits {
     fn no_winner(readback: bool) {
         let temp = temporary();
         let shell = fixture(temp.path(), false);
-        attach_login(&shell, true);
+        require_fresh_login(&shell, true);
         let calls = Receipts::default();
         let a = shell.begin(turn(&shell, "first", "a"), &calls).unwrap();
         let b = shell.begin(turn(&shell, "second", "b"), &calls).unwrap();
@@ -1876,7 +1905,7 @@ mod extra_exits {
         let temp = temporary();
         let shell = fixture(temp.path(), true);
         let calls = Receipts::default();
-        attach_login(&shell, true);
+        require_fresh_login(&shell, true);
         let _t = shell.begin(turn(&shell, "first", "first"), &calls).unwrap();
         let ask = calls.0.lock().unwrap()[0].0.clone();
         assert!(
@@ -1907,7 +1936,7 @@ mod extra_exits {
         let temp = temporary();
         let shell = fixture(temp.path(), true);
         let calls = Receipts::default();
-        attach_login(&shell, true);
+        require_fresh_login(&shell, true);
         let a = shell.begin(turn(&shell, "first", "a"), &calls).unwrap();
         let b = shell.begin(turn(&shell, "second", "b"), &calls).unwrap();
         let ask = calls.0.lock().unwrap()[0].0.clone();
@@ -2006,7 +2035,7 @@ mod further_exits {
         let d = temporary();
         let shell = fixture(d.path(), true);
         let calls = Receipts::default();
-        attach_login(&shell, true);
+        require_fresh_login(&shell, true);
         let t = shell.begin(turn(&shell, "first", "one"), &calls).unwrap();
         let ask = calls.0.lock().unwrap()[0].0.clone();
         let pending = shell
@@ -2035,7 +2064,7 @@ mod further_exits {
         let d = temporary();
         let shell = fixture(d.path(), false);
         let calls = Receipts::default();
-        attach_login(&shell, true);
+        require_fresh_login(&shell, true);
         let _a = shell.begin(turn(&shell, "first", "one"), &calls).unwrap();
         let _b = shell.begin(turn(&shell, "second", "two"), &calls).unwrap();
         let ask = calls.0.lock().unwrap()[0].0.clone();
@@ -2062,7 +2091,7 @@ mod further_exits {
         let d = temporary();
         let shell = fixture(d.path(), false);
         let calls = Receipts::default();
-        attach_login(&shell, true);
+        require_fresh_login(&shell, true);
         let a = shell.begin(turn(&shell, "first", "one"), &calls).unwrap();
         let b = shell.begin(turn(&shell, "second", "two"), &calls).unwrap();
         let ask = calls.0.lock().unwrap()[0].0.clone();
@@ -2086,7 +2115,7 @@ fn no_run_after_allow() {
     let shell = Arc::new(fixture(&dir.path().join("state"), true));
     let runner = crate::runner::Runner::for_test(&shell, dir.path().join("unused")).unwrap();
     let calls = Receipts::default();
-    attach_login(&shell, true);
+    require_fresh_login(&shell, true);
     let first = shell.begin(turn(&shell, "first", "head"), &calls).unwrap();
     let next = shell.begin(turn(&shell, "second", "tail"), &calls).unwrap();
     let ask = calls.0.lock().unwrap()[0].0.clone();
@@ -2158,7 +2187,7 @@ mod settlement {
         let dir = temporary();
         let path = dir.path().join("state");
         let mut shell = Arc::new(fixture(&path, plain));
-        attach_login(&shell, true);
+        require_fresh_login(&shell, true);
         exercise(&mut shell, dir.path(), site, plain, spent);
         drop(shell);
         check(&open(&path), spent, site);
@@ -2315,7 +2344,7 @@ mod settlement {
     fn stress(group: &str, plain: bool) {
         let dir = temporary();
         let mut shell = Arc::new(fixture(&dir.path().join("state"), plain));
-        attach_login(&shell, true);
+        require_fresh_login(&shell, true);
         let baseline = shell.state().unwrap();
         for &(name, site, plain_case, spent) in SITES {
             if !name.starts_with(group) {
@@ -2360,7 +2389,7 @@ mod settlement {
     fn dispatch_stress_guard_deadline() {
         let dir = temporary();
         let shell = fixture(dir.path(), true);
-        attach_login(&shell, true);
+        require_fresh_login(&shell, true);
         let baseline = shell.state().unwrap();
         for stage in ["queued", "discovering", "awaiting-report"] {
             change_state(&shell, |state| *state = (*baseline).clone());
@@ -2487,7 +2516,7 @@ mod settlement {
             !site.starts_with("nested") && site != "followup",
         );
         let calls = Receipts::default();
-        attach_login(&shell, true);
+        require_fresh_login(&shell, true);
         let head = shell.begin(turn(&shell, "first", "head"), &calls).unwrap();
         let tail = shell.begin(turn(&shell, "second", "tail"), &calls).unwrap();
         let ask = calls.0.lock().unwrap()[0].0.clone();
@@ -2547,7 +2576,7 @@ mod settlement {
         let dir = temporary();
         let path = dir.path().join("state");
         let shell = Arc::new(fixture(&path, true));
-        attach_login(&shell, true);
+        require_fresh_login(&shell, true);
         let calls = Receipts::default();
         let head = shell.begin(turn(&shell, "first", "head"), &calls).unwrap();
         let tail = shell.begin(turn(&shell, "second", "tail"), &calls).unwrap();
@@ -2593,7 +2622,7 @@ mod settlement {
         for shutdown in [true, false] {
             let dir = temporary();
             let shell = fixture(dir.path(), true);
-            attach_login(&shell, true);
+            require_fresh_login(&shell, true);
             let calls = Receipts::default();
             let head = shell.begin(turn(&shell, "first", "head"), &calls).unwrap();
             let tail = shell.begin(turn(&shell, "second", "tail"), &calls).unwrap();
@@ -2637,7 +2666,7 @@ mod settlement {
         let dir = temporary();
         let shell = fixture(dir.path(), true);
         let calls = Receipts::default();
-        attach_login(&shell, true);
+        require_fresh_login(&shell, true);
         let head = shell.begin(turn(&shell, "first", "head"), &calls).unwrap();
         let tail = shell.begin(turn(&shell, "second", "tail"), &calls).unwrap();
         let ask = calls.0.lock().unwrap()[0].0.clone();
@@ -2710,7 +2739,7 @@ mod recheck2 {
         let mut head = None;
         let mut tail = None;
         let ask = if guarded {
-            attach_login(&shell, true);
+            require_fresh_login(&shell, true);
             head = Some(shell.begin(turn(&shell, "first", "head"), &calls).unwrap());
             tail = Some(shell.begin(turn(&shell, "second", "tail"), &calls).unwrap());
             Some(calls.0.lock().unwrap()[0].0.clone())
@@ -2966,7 +2995,7 @@ mod recheck2 {
         let dir = temporary();
         let shell = fixture(dir.path(), true);
         let calls = Receipts::default();
-        attach_login(&shell, true);
+        require_fresh_login(&shell, true);
         let head = shell.begin(turn(&shell, "first", "head"), &calls).unwrap();
         let tail = shell.begin(turn(&shell, "second", "tail"), &calls).unwrap();
         let ask = calls.0.lock().unwrap()[0].0.clone();
@@ -3203,7 +3232,7 @@ mod recheck2 {
         let dir = temporary();
         let shell = fixture(dir.path(), true);
         let calls = Receipts::default();
-        attach_login(&shell, true);
+        require_fresh_login(&shell, true);
         let head = shell.begin(turn(&shell, "first", "head"), &calls).unwrap();
         let ask = calls.0.lock().unwrap()[0].0.clone();
         let id = head.invocation().unwrap();

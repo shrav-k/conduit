@@ -208,6 +208,37 @@ pub(super) fn run_case(
     project: packages::Project,
     count: usize,
 ) -> (State, Context, BTreeMap<String, Value>) {
+    replay(source, project, count, false)
+}
+
+// These older vectors exercise lapse, limits and stop after dispatch. Give
+// them a fresh, positive observation without changing the vector's records.
+pub(super) fn included_case(
+    source: &str,
+    project: packages::Project,
+    count: usize,
+) -> (State, Context, BTreeMap<String, Value>) {
+    replay(source, project, count, true)
+}
+
+pub(super) fn included(state: &mut State, time: &str) {
+    let id = subject(state, "Resource", "login")["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let mut report = crate::guard_tests::report_one();
+    report["observedAt"] = json!(time);
+    state.guard_reports.insert(id,serde_json::from_value(json!({
+        "report":report,"invocation":"00000000-0000-4000-a317-000000000001","keptAt":time,"ended":null
+    })).unwrap());
+}
+
+fn replay(
+    source: &str,
+    project: packages::Project,
+    count: usize,
+    permitted: bool,
+) -> (State, Context, BTreeMap<String, Value>) {
     let c = context();
     let case = from_json(source);
     let mut state = State::default();
@@ -232,7 +263,14 @@ pub(super) fn run_case(
         } else {
             serde_json::from_value(input).unwrap()
         };
-        let t = step(&state, input, &c).unwrap();
+        let mut t = step(&state, input, &c).unwrap();
+        if permitted && index >= 1 {
+            // The notice can advance the fixture clock by ten days.
+            included(
+                &mut t.state,
+                item["input"]["evidence"]["time"].as_str().unwrap(),
+            );
+        }
         let mut expected = item["expect"]["reply"].clone();
         substitute(&mut expected, &captures);
         assert_fields(&t.reply, &expected, index + 1);
@@ -506,9 +544,9 @@ fn login_resource_run_binding() {
 
 #[test]
 fn login_resource_lapse_and_hold() {
-    let (mut state, c, _) = run_case(
+    let (mut state, c, _) = included_case(
         include_str!("../tests/fixtures/cases/conventions/requests/login-resource-lapse/case.yaml"),
-        retired_fixture!("conventions/requests/login-resource-lapse", ""),
+        crate::guard_tests::discovered_guarded(),
         usize::MAX,
     );
     let root = subject(&state, "Interface", "root")["id"].clone();
@@ -584,11 +622,11 @@ fn login_resource_lapse_and_hold() {
 
 #[test]
 fn login_resource_plain_url_lapse() {
-    let (state, _, captures) = run_case(
+    let (state, _, captures) = included_case(
         include_str!(
             "../tests/fixtures/cases/conventions/requests/login-resource-one-at-a-time/case.yaml"
         ),
-        retired_fixture!("conventions/requests/login-resource-one-at-a-time", ""),
+        crate::guard_tests::guarded(),
         12,
     );
     let ending = state
@@ -608,9 +646,9 @@ fn login_resource_one_call_at_a_time() {
     let source = include_str!(
         "../tests/fixtures/cases/conventions/requests/login-resource-one-at-a-time/case.yaml"
     );
-    let project = retired_fixture!("conventions/requests/login-resource-one-at-a-time", "");
-    run_case(source, project.clone(), usize::MAX);
-    let (mut active, c, captures) = run_case(source, project.clone(), 13);
+    let project = crate::guard_tests::guarded();
+    included_case(source, project.clone(), usize::MAX);
+    let (mut active, c, captures) = included_case(source, project.clone(), 13);
     let login = subject(&active, "Resource", "login")["id"]
         .as_str()
         .unwrap()
@@ -645,7 +683,7 @@ fn login_resource_one_call_at_a_time() {
     assert!(text.contains("a call of an Agent of it"));
     assert!(!text.contains(captures["runningB"].as_str().unwrap()));
 
-    let (ready, c, _) = run_case(source, project, 10);
+    let (ready, c, _) = included_case(source, project, 10);
     let root = &subject(&ready, "Interface", "root")["id"];
     let request = invoke(&ready, &c, 168, root, "call-a.status.v1", json!({}));
     let lapse = complete(
@@ -769,11 +807,11 @@ fn login_resource_retirement_never_runs_with_an_ineligible_directory() {
 
 #[test]
 fn login_resource_lapse_evidence_obeys_agent_inspection_scope() {
-    let (mut state, c, captures) = run_case(
+    let (mut state, c, captures) = included_case(
         include_str!(
             "../tests/fixtures/cases/conventions/requests/login-resource-one-at-a-time/case.yaml"
         ),
-        retired_fixture!("conventions/requests/login-resource-one-at-a-time", ""),
+        crate::guard_tests::guarded(),
         12,
     );
     let root = subject(&state, "Interface", "root")["id"].clone();
@@ -816,11 +854,7 @@ fn login_resource_notice_cites_the_triggering_request_record() {
     let source = include_str!(
         "../tests/fixtures/cases/conventions/requests/login-resource-one-at-a-time/case.yaml"
     );
-    let (mut state, c, captures) = run_case(
-        source,
-        retired_fixture!("conventions/requests/login-resource-one-at-a-time", ""),
-        11,
-    );
+    let (mut state, c, captures) = included_case(source, crate::guard_tests::guarded(), 11);
     let request = state
         .records
         .iter()

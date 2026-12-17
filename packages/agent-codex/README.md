@@ -4,7 +4,7 @@ The wrapper accepts stable Codex 0.177.x. Tests on macOS simulated patch
 versions, installation layouts, updates during turns and limit reads, and
 successful signature checks. The production check rejected an ad hoc
 signature. No genuine signed vendor build ran end to end through this
-wrapper. Linux is untested.
+wrapper. Linux tests use a scripted client.
 
 `example.org/conduit/agent-codex` 0.1.0 supplies two Types. Install the
 [Agent contracts](../agent/README.md) first. The package manifest pins their
@@ -16,7 +16,7 @@ version and archive digest.
 | `codex-login.v1` | `login` | Keep one model account's login for Agents on the same Machine |
 
 The worker runs `bin/agent-codex --shared-login --history`. The login runs
-`bin/agent-codex --login-resource`. Both speak MCP over standard input and output.
+`bin/agent-codex --login-resource --guard`. Both speak MCP over standard input and output.
 The wrapper refuses a bare invocation.
 
 Both Types list `computer` and `container-host` for the existing
@@ -198,13 +198,98 @@ pending.
 The login's hooks handle sign-in, model account checks, sign-out and
 retirement. The browser login is the default. LGN-014 calls for device sign-in
 on the login's Machine for container, VM and remote placements. This release
-still refuses the device login. V-20b supplies the container flow. The login
-Type has no usage guard until V-35.
+still refuses the device login. V-20b supplies the container flow.
 
 Retiring the Agent stops its client, removes history and empties its client home.
 The Resource stays signed in. Retiring the login signs out and empties the
 login's client home. Sign-out alone keeps that home. Vendor revocation is
 unconfirmed.
+
+## Usage guard
+
+Give the login an explicit guard alongside its model account. These are the
+trial settings. Omitting the guard or requesting paid usage fails validation.
+
+```yaml
+guard:
+  billing: included
+  paidUsage: refuse
+  whenUnknown: hold
+  staleAfterMinutes: 1
+  windows:
+    default:
+      warnAt: 80
+      refuseAt: 90
+```
+
+The controller calls the login's guard before model work. Only an authorized
+Interface can use `set-guard.v1` to change the levers. A change ends the
+permission and requires another check. It cannot authorize spending.
+
+Codex 0.177.3 can confirm inclusion without reporting paid usage. It
+does not report whether work beyond inclusion would be billed or whether
+overage is being billed now. The guard leaves both facts and the paid reset
+unknown. Credit availability, unlimited credits, a balance, plan, spending
+control or depletion label establishes neither fact. Map each only when a
+verified client version reports it directly.
+
+The verified client serves `account/rateLimits/read` over stdio with
+`excludeResetCreditDetails: true`. The guard maps top-level
+`ordinaryUsageAllowed` to `usageAllowed`. False means inclusion is spent.
+Null or missing means the guard cannot tell. The guard reads primary and
+secondary windows from `rateLimitsByLimitId`, falling back to `rateLimits`
+only when the map has no entries. It checks a mirror for conflicts.
+It keeps `usedPercent`, converts Unix reset seconds to UTC and maps
+`windowDurationMins` to `windowMinutes`. The recognized IDs are
+`codex/codex/300m`, `codex/codex/10080m`, `codex/codex/15m` and
+`codex/codex-other/60m`. Unknown, duplicate, incomplete or expired windows
+cannot establish room. Only an exact true from a read less than one minute
+old can allow a start. At 90% used in any window the guard holds. A warning
+at 80% permits at most one start before a fresh read. Tighter settings apply
+earlier. IMP-013 names the failed check and the live deciding window when known.
+
+The adapter and controller apply the same decision to the login's evidence.
+The controller keeps observations in harness order, including readings without
+a reset. A late response cannot bypass an intervening reading. A missing reset
+or sequence holds the start. Recovery checks the current profile and requires
+a fresh ask before reusing the login.
+
+The controller matches the approved Agent ID and revision, configured model,
+client version, invocation, attempt, window and reset. Set the model explicitly
+to measure a role. Missing or late readings, overlaps, reversals and mismatched
+pairs leave gaps. A gap never replaces a good pair. A new revision starts at
+the conservative threshold. The shared guard ask receives only bounded pairs
+by position in `roleMargins`. The package returns the hold for each position
+outside the public guard report. Once a window has three good pairs, require
+room for its largest increase in the last eight plus two percentage points.
+At 88% used, a worker with an 11-point peak needs 13 points and holds. A
+verifier with a 6-point peak needs 8 and may start if every check passes.
+
+If a later reading denies ordinary usage or reports paid usage in use, the
+controller records the observation and holds further starts for that login.
+A pending write blocks starts through record correction. An expired window
+cannot identify the reset of a later denial. A restart or elapsed time cannot
+clear this hold. After the reported reset,
+a new request can prompt an online check. Only confirmation of inclusion in a
+later reset epoch for every affected window clears the crossing. If the reset
+was unknown when the crossing was observed, any new request can prompt an
+online check. The hold then lasts until a reading of that window made after
+the crossing reports its reset, and until that reset passes. A window's length
+never ends it. A crossing that names no window has no reset to observe: it
+holds without an online check, and the refusal says so. A crossing that
+meets an earlier one never replaces or weakens it. A conflicting
+mirror scope holds even at low usage. Incomplete windows cannot hide a direct
+denial. A late answer cannot replace newer evidence. No spending approval is
+available here.
+
+The scripted client supplies independent possible, current and reset fields
+for tests. The released wrapper accepts no such extension. The guard report
+always includes all three paid fields. A limits observation omits the paid
+block when the client supplied none of them. The wrapper also attempts a
+closing read on a completed turn within the turn's deadline. A missing
+reading leaves a gap. Limits travel in result metadata for the controller
+to keep, outside the conversation and its history. This start check cannot
+cap a running turn or reserve room against other use.
 
 ## Conversations and history
 

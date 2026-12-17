@@ -76,6 +76,7 @@ spec:
     required: [directory, turnDeadlineSeconds, effort, accountServices, model, login, instructions, outputSchema]
     additionalProperties: false
   login: {place: /login}
+  guard: {loginTypes: ['#codex-login.v1']}
   offers: ['example.org/conduit/agent#conversation.v1', 'example.org/conduit/agent#history-reading.v1']
   requires:
   - 'github.com/shrav-k/conduit/core#setup-hook.v1'
@@ -94,7 +95,9 @@ metadata:
   name: codex-login.v1
   description: >-
     Keeps one model account's Codex login on one Machine in the Resource's home, for
-    its Agents on any plan. Only the Resource's own hooks sign it in and out.
+    its Agents. Only the Resource's own hooks sign it in and out. The usage guard
+    requires the client to confirm included usage and room for this role in every window.
+    Only an Interface may tune the guard. No lever permits spending.
 spec:
   family: Resource
   machine: {kinds: [computer, container-host], platforms: [darwin/arm64, linux/amd64, linux/arm64]}
@@ -102,8 +105,40 @@ spec:
     type: object
     properties:
       account: {type: string}
-    required: [account]
+      guard:
+        type: object
+        properties:
+          billing: {enum: [included]}
+          paidUsage: {enum: [refuse]}
+          whenUnknown: {enum: [hold]}
+          staleAfterMinutes: {enum: [1]}
+          windows:
+            type: object
+            properties:
+              default:
+                type: object
+                properties:
+                  warnAt: {type: integer, minimum: 1, maximum: 80}
+                  refuseAt: {type: integer, minimum: 1, maximum: 90}
+                required: [warnAt, refuseAt]
+                additionalProperties: false
+            required: [default]
+            additionalProperties: false
+        required: [billing, paidUsage, whenUnknown, staleAfterMinutes, windows]
+        additionalProperties: false
+        if:
+          properties:
+            whenUnknown: {const: allow}
+          required: [whenUnknown]
+        then:
+          properties:
+            paidUsage: {enum: [allow]}
+    required: [account, guard]
     additionalProperties: false
+  protocols: {mcp: {}}
+  guard: {levers: /guard, control: '#set-guard.v1'}
+  controls: ['#set-guard.v1']
+  offers: ['#login-guard.v1']
   signIn:
     modelAccount: /account
     logins:
@@ -123,9 +158,38 @@ spec:
   - 'github.com/shrav-k/conduit/core#model-account-hook.v1'
   - 'github.com/shrav-k/conduit/core#sign-out-hook.v1'
   - 'github.com/shrav-k/conduit/core#retire-hook.v1'
+  - 'github.com/shrav-k/conduit/core#guard-hook.v1'
   implementation:
     'github.com/shrav-k/conduit/core#sign-in-hook.v1': '#login'
     'github.com/shrav-k/conduit/core#model-account-hook.v1': '#login'
     'github.com/shrav-k/conduit/core#sign-out-hook.v1': '#login'
     'github.com/shrav-k/conduit/core#retire-hook.v1': '#login'
+    'github.com/shrav-k/conduit/core#guard-hook.v1': '#login'
+    '#set-guard.v1': '#login'
   records: {inputs: false, outputs: false}
+---
+apiVersion: github.com/shrav-k/conduit/v0
+kind: Operation
+metadata:
+  name: set-guard.v1
+  description: >-
+    Set this login's usage levers at `/guard` (LGN-002, REV-007). A value stored
+    there ends the login's report (LGN-010). No Agent may hold it (DEC-119).
+spec:
+  changes: {levers: /guard}
+  startsModelWork: false
+  effect: Set the levers for the next guard check.
+  inputSchema:
+    type: object
+    properties:
+      levers: {type: object}
+      revision: {$ref: github.com/shrav-k/conduit/core#revision.v1}
+    required: [revision]
+    additionalProperties: false
+---
+apiVersion: github.com/shrav-k/conduit/v0
+kind: Capability
+metadata:
+  name: login-guard.v1
+spec:
+  operations: ['#set-guard.v1']

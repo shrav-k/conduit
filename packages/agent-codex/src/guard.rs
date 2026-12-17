@@ -1,5 +1,8 @@
 //! The login's guard policy. Only the arguments supply levers and kept observations.
+#[path = "../../../conduitd/crates/controller/src/included.rs"]
+mod included;
 use anyhow::{Result, ensure};
+use included::{observation_key, seconds, threshold};
 use serde_json::{Map, Value, json};
 use std::{
     collections::BTreeMap,
@@ -23,6 +26,15 @@ const WINDOW_IDS: [&str; 4] = [
     "codex/codex/15m",
     "codex/codex-other/60m",
 ];
+
+/// The scripted worker can supply a raw App Server answer and its observation
+/// time. It still goes through the guard's decoder, decision and result mapping.
+#[derive(Clone, Copy, Debug)]
+pub struct ScriptedReader {
+    pub now: i64,
+    pub version: &'static str,
+    pub read: fn() -> Result<(Value, i64)>,
+}
 
 pub struct Guard {
     config: Config,
@@ -79,10 +91,20 @@ impl Guard {
         );
         resolve_client_home(&self.config, false)?;
         let input = Input::read(arguments)?;
-        let time = now();
+        let margins = arguments.get("roleMargins");
+        let crossing = arguments.get("crossing");
+        let scripted = self
+            .config
+            .scripted_reader
+            .filter(|_| self.config.scripted_limits);
+        let clock = || scripted.map_or_else(now, |reader| reader.now);
+        let time = clock();
         let policy_only = input.levers["billing"] == "paid-from-first-token"
             && input.levers["paidUsage"] != "allow";
-        if policy_only || input.current(time) {
+        if crossing.is_none()
+            && (policy_only
+                || (self.config.scripted_limits && margins.is_none() && input.current(time)))
+        {
             let report = decide(&input, None, None, Value::Null, time);
             return Ok(result(report, None));
         }
@@ -91,6 +113,12 @@ impl Guard {
         let mut version = None;
         let read = if budget.is_zero() {
             Err(ReadTimedOut.into())
+        } else if let Some(reader) = scripted {
+            version = Some(reader.version.to_owned());
+            (reader.read)().and_then(|(answer, observed)| {
+                map_limits(&answer, observed, true)
+                    .ok_or_else(|| anyhow::anyhow!("guard hook (read): invalid scripted answer"))
+            })
         } else {
             read_app_server(
                 &self.config,
@@ -99,7 +127,7 @@ impl Guard {
                 AppServerDeadline::Guard(budget, request, &self.reader, &mut version),
                 METHOD,
                 json!({"excludeResetCreditDetails":true}),
-                |answer| map_limits(answer, now()),
+                |answer| map_limits(answer, now(), self.config.scripted_limits),
             )
             .await
         };
@@ -117,13 +145,31 @@ impl Guard {
                 }),
             ),
         };
-        let report = decide(&input, limits.as_ref(), failed, client.clone(), now());
+        let checked_at = clock();
+        let report = if crossing.is_some() {
+            included_report(
+                &input,
+                limits.as_ref(),
+                failed,
+                client.clone(),
+                checked_at,
+                crossing,
+            )
+        } else {
+            decide(&input, limits.as_ref(), failed, client.clone(), checked_at)
+        };
         if client.is_null() {
             limits = None;
         } else if let Some(limits) = &mut limits {
             limits["client"] = client.clone();
         }
+        let verdicts = margins
+            .map(|rows| role_margins(rows, limits.as_ref(), input.levers, checked_at))
+            .transpose()?;
         let mut answer = result(report, limits);
+        if let Some(verdicts) = verdicts {
+            answer["structuredContent"]["roleMargins"] = verdicts;
+        }
         if failed == Some("read-failed") && client.is_null() {
             answer["content"][0]["text"] = format!(
                 "Guard read failed before a verified client was available. {}.",
@@ -133,6 +179,96 @@ impl Guard {
         }
         Ok(answer)
     }
+}
+
+// Project the one fresh read into the same decision as the writer. A
+// concurrent close can still veto this answer at the writer.
+fn included_report(
+    input: &Input<'_>,
+    read: Option<&Value>,
+    failed: Option<&str>,
+    client: Value,
+    now: i64,
+    crossing: Option<&Value>,
+) -> Value {
+    let read = read.unwrap_or(&Value::Null);
+    let paid = &read["paidUsage"];
+    let mut report = json!({"allow":false,"reason":"cannot-tell","lever":null,"window":null,
+        "paidUsage":{"possible":paid["possible"],"inUse":paid["inUse"],"resetsAt":paid["resetsAt"]},
+        "cannotTell":null,"lifts":null,"observedAt":read["observedAt"],
+        "source":{"client":client,"method":METHOD},"validForSeconds":60,"singleUse":false});
+    let ledger = included::Ledger {
+        read,
+        report: None,
+        crossing,
+        sequence: Some(1),
+        confirming: true,
+        latest: vec![],
+    };
+    let selected = match included::decide(
+        ledger,
+        included::Role::default(),
+        input.levers,
+        (now, String::new()),
+    ) {
+        Ok(warning) => {
+            report["allow"] = json!(true);
+            if warning.is_some() {
+                report["reason"] = json!("warning");
+                report["singleUse"] = json!(true);
+                report["validForSeconds"] = json!(0);
+            } else {
+                report["reason"] = json!("within-levers");
+                let until = read["windows"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .chain([paid])
+                    .filter_map(|w| seconds(&w["resetsAt"]))
+                    .min()
+                    .unwrap();
+                report["validForSeconds"] =
+                    json!((until.min(seconds(&read["observedAt"]).unwrap() + 60) - now).max(1));
+            }
+            warning
+        }
+        Err(hold) => {
+            report["lifts"] = json!("newer-report");
+            match hold.reason {
+                "included-spent" | "paid-in-use" => {
+                    report["reason"] = json!(hold.reason);
+                    report["lever"] =
+                        json!({"pointer":"/guard/paidUsage","value":input.levers["paidUsage"]});
+                }
+                "threshold" => report["reason"] = json!("threshold"),
+                _ => {
+                    report["cannotTell"] = json!(failed.unwrap_or("not-reported"));
+                    report["lever"] = json!({"pointer":"/guard/whenUnknown","value":"hold"});
+                }
+            }
+            hold.window
+        }
+    };
+    if let Some(w) = selected {
+        report["window"] =
+            json!({"id":w["id"],"resetsAt":w["resetsAt"],"usedPercent":w["usedPercent"]});
+        if report["lever"].is_null() {
+            let name = if report["allow"] == true {
+                "warnAt"
+            } else {
+                "refuseAt"
+            };
+            let (pointer, value) =
+                threshold(input.levers, w["id"].as_str().unwrap(), name).unwrap();
+            report["lever"] = json!({"pointer":pointer,"value":value});
+        }
+        if report["reason"] != "cannot-tell" && report["allow"] == false {
+            report["lifts"] = json!("at-time");
+            report["validForSeconds"] =
+                json!((seconds(&w["resetsAt"]).unwrap() - now).clamp(1, 604800));
+        }
+    }
+    report
 }
 
 /// Controller validation governs the values. The control deliberately takes no session lock.
@@ -172,7 +308,12 @@ struct Input<'a> {
 impl<'a> Input<'a> {
     fn read(arguments: &'a Map<String, Value>) -> Result<Self> {
         let invalid = "guard hook (input): invalid arguments";
-        ensure!(arguments.len() == 3, "{invalid}");
+        ensure!(
+            arguments.len()
+                == 3 + usize::from(arguments.contains_key("roleMargins"))
+                    + usize::from(arguments.contains_key("crossing")),
+            "{invalid}"
+        );
         let levers = arguments
             .get("levers")
             .filter(|v| v.is_object())
@@ -245,20 +386,25 @@ impl<'a> Input<'a> {
     }
 
     fn current(&self, now: i64) -> bool {
-        self.limits["state"] == "observed"
-            && fresh(&self.limits["newest"], now, self.stale)
+        // Only the newest member can answer. Historical non-null signals are
+        // for inspection, even when the timestamps of two records tie.
+        let latest = &self.limits["newest"];
+        let paid = &latest["paidUsage"];
+        self.stale > 60
+            && self.previous["reason"] != "warning"
+            && self.limits["state"] == "observed"
+            && fresh(latest, now, self.stale)
             && current_signal(&self.limits["signals"]["usageAllowed"], now, self.stale)
-            && (self.levers["paidUsage"] != "refuse-if-possible"
-                || current_signal(
-                    &self.limits["signals"]["paidUsage"]["possible"],
-                    now,
-                    self.stale,
-                ))
-            && self.limits["windows"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .all(|w| w["state"] != "unknown" && fresh(w, now, self.stale))
+            && (latest["usageAllowed"].is_null()
+                || ((self.levers["paidUsage"] != "refuse-if-possible"
+                    || paid["possible"].is_boolean())
+                    && !expired(&paid["resetsAt"], now)
+                    && self.limits["windows"].as_array().unwrap().iter().all(|w| {
+                        w["invocation"] == latest["invocation"]
+                            && w["observedAt"] == latest["observedAt"]
+                            && w["state"] != "unknown"
+                            && !expired(&w["resetsAt"], now)
+                    })))
     }
 }
 
@@ -281,188 +427,140 @@ fn now() -> i64 {
         .as_secs() as i64
 }
 
-// Parse RFC 3339 offsets and fractional seconds as well as the package's UTC seconds.
-// Fractions are rounded down, so a kept value is never treated as younger than it is.
-fn seconds(value: &Value) -> Option<i64> {
-    let text = value.as_str()?;
-    let b = text.as_bytes();
-    if b.len() < 20
-        || b[4] != b'-'
-        || b[7] != b'-'
-        || !matches!(b[10], b'T' | b't')
-        || b[13] != b':'
-        || b[16] != b':'
-    {
-        return None;
-    }
-    let number = |start: usize, end: usize| -> Option<i64> {
-        let part = text.get(start..end)?;
-        part.bytes().all(|c| c.is_ascii_digit()).then_some(())?;
-        part.parse().ok()
-    };
-    let (year, month, day) = (number(0, 4)?, number(5, 7)?, number(8, 10)?);
-    let (hour, minute, second) = (number(11, 13)?, number(14, 16)?, number(17, 19)?);
-    if !(1..=12).contains(&month)
-        || !(1..=31).contains(&day)
-        || hour > 23
-        || minute > 59
-        || second > 60
-    {
-        return None;
-    }
-    let year = year - i64::from(month <= 2);
-    let era = year.div_euclid(400);
-    let y = year - era * 400;
-    let m = month + if month > 2 { -3 } else { 9 };
-    let days = era * 146097 + y * 365 + y / 4 - y / 100 + (153 * m + 2) / 5 + day - 1 - 719468;
-    let mut suffix = &text[19..];
-    if let Some(fraction) = suffix.strip_prefix('.') {
-        let n = fraction.bytes().take_while(u8::is_ascii_digit).count();
-        if n == 0 {
-            return None;
-        }
-        suffix = &fraction[n..];
-    }
-    let offset = if matches!(suffix, "Z" | "z") {
-        0
-    } else {
-        let b = suffix.as_bytes();
-        if b.len() != 6 || !matches!(b[0], b'+' | b'-') || b[3] != b':' {
-            return None;
-        }
-        let h: i64 = suffix.get(1..3)?.parse().ok()?;
-        let m: i64 = suffix.get(4..6)?.parse().ok()?;
-        if h > 23 || m > 59 {
-            return None;
-        }
-        (h * 3600 + m * 60) * if b[0] == b'+' { 1 } else { -1 }
-    };
-    Some(days * 86400 + hour * 3600 + minute * 60 + second - offset)
-}
-
-fn observation_key(value: &Value) -> Option<(i64, String)> {
-    let seconds = seconds(value)?;
-    let fraction: String = value
-        .as_str()?
-        .get(19..)?
-        .strip_prefix('.')
-        .unwrap_or("")
-        .chars()
-        .take_while(char::is_ascii_digit)
-        .collect();
-    Some((seconds, fraction.trim_end_matches('0').to_owned()))
-}
-
 fn fresh(value: &Value, now: i64, stale: i64) -> bool {
-    seconds(&value["observedAt"]).is_some_and(|time| now.saturating_sub(time) < stale)
+    seconds(&value["observedAt"])
+        .is_some_and(|time| time <= now && now.saturating_sub(time) < stale)
 }
 
 fn current_signal(value: &Value, now: i64, stale: i64) -> bool {
     value["value"].is_boolean() && fresh(value, now, stale)
 }
 
-fn map_limits(answer: &Value, observed: i64) -> Option<Value> {
-    if !answer.is_object() {
+fn expired(reset: &Value, now: i64) -> bool {
+    !reset.is_null() && seconds(reset).is_none_or(|time| time <= now)
+}
+
+pub(super) fn closing_limits(answer: &Value, version: &str, scripted: bool) -> Option<Value> {
+    let mut limits = map_limits(answer, now(), scripted)?;
+    limits["client"] = json!({"name":"codex","version":version});
+    Some(limits)
+}
+
+fn map_limits(answer: &Value, observed: i64, scripted: bool) -> Option<Value> {
+    // A bad window can prevent a start, but cannot erase an independent
+    // direct denial. Never synthesize permission from a partial response.
+    map_windows(answer, observed, scripted).or_else(|| {
+        let paid = scripted && answer["paidUsage"]["inUse"] == true;
+        if answer["ordinaryUsageAllowed"] != false && !paid {
+            return None;
+        }
+        let mut read = json!({"method":METHOD,"observedAt":usage::utc(observed)?,
+            "usageAllowed":answer["ordinaryUsageAllowed"].as_bool(),
+            "windows":[],"noWindows":"read-failed"});
+        if paid {
+            read["paidUsage"] = json!({"possible":answer["paidUsage"]["possible"].as_bool(),
+                "inUse":true,"resetsAt":answer["paidUsage"]["resetsAt"].as_i64().and_then(usage::utc)});
+        }
+        Some(read)
+    })
+}
+
+fn map_windows(answer: &Value, observed: i64, scripted: bool) -> Option<Value> {
+    if answer.as_object()?.is_empty() {
         return None;
     }
-    let snapshots: Vec<(&str, &Value)> = match answer["rateLimitsByLimitId"].as_object() {
-        Some(map) if !map.is_empty() => map.iter().map(|(k, v)| (k.as_str(), v)).collect(),
-        _ => answer
-            .get("rateLimits")
-            .filter(|v| v.is_object())
-            .into_iter()
-            .map(|v| (v["limitId"].as_str().unwrap_or(""), v))
-            .collect(),
+    let mut conflict = None;
+    let snapshots: Vec<_> = match &answer["rateLimitsByLimitId"] {
+        Value::Object(map) if !map.is_empty() => {
+            if let Some(mirror) = answer.get("rateLimits").filter(|v| !v.is_null()) {
+                let id = mirror["limitId"].as_str().unwrap_or("codex");
+                let bucket = map.get(id)?;
+                if ["primary", "secondary", "scope"]
+                    .iter()
+                    .any(|key| mirror[key] != bucket[key])
+                {
+                    conflict = Some(id);
+                }
+            }
+            map.iter().map(|(k, v)| (k.as_str(), v)).collect()
+        }
+        Value::Object(_) | Value::Null => match &answer["rateLimits"] {
+            Value::Null => vec![],
+            v => vec![(v["limitId"].as_str().unwrap_or("codex"), v)],
+        },
+        _ => return None,
     };
     let mut candidates = Vec::new();
     let mut counts = BTreeMap::new();
     let mut omitted = 0;
-    for (name, snapshot) in &snapshots {
+    let mut ordinary = false;
+    for (name, snapshot) in snapshots {
+        snapshot.as_object()?;
+        if !snapshot["limitId"].is_null() && snapshot["limitId"] != name {
+            return None;
+        }
+        let mut found = false;
         for window in [&snapshot["primary"], &snapshot["secondary"]]
             .into_iter()
-            .filter(|v| v.is_object())
+            .filter(|v| !v.is_null())
         {
-            let id = match (*name, window["windowDurationMins"].as_f64()) {
-                ("codex", Some(300.0)) => WINDOW_IDS[0],
-                ("codex", Some(10080.0)) => WINDOW_IDS[1],
-                ("codex", Some(15.0)) => WINDOW_IDS[2],
-                ("codex_other", Some(60.0)) => WINDOW_IDS[3],
+            window.as_object()?;
+            found = true;
+            // Retain the safe fixed ID for the diagnostic, never a raw scope.
+            let unknown = conflict == Some(name)
+                || !window["scope"].is_null()
+                || !snapshot["scope"].is_null();
+            let id = match (name, window["windowDurationMins"].as_u64()) {
+                ("codex", Some(300)) => WINDOW_IDS[0],
+                ("codex", Some(10080)) => WINDOW_IDS[1],
+                ("codex", Some(15)) => WINDOW_IDS[2],
+                ("codex_other", Some(60)) => WINDOW_IDS[3],
                 _ => {
                     omitted += 1;
                     continue;
                 }
             };
+            ordinary |= name == "codex";
             *counts.entry(id).or_insert(0) += 1;
-            let percent = window["usedPercent"].as_f64().filter(|p| *p >= 0.0);
+            let percent = window["usedPercent"]
+                .as_f64()
+                .filter(|p| !unknown && *p >= 0.0);
             candidates.push(json!({"id":id,"windowMinutes":window["windowDurationMins"],
                 "usedPercent":percent,"resetsAt":window["resetsAt"].as_i64().and_then(usage::utc),
                 "state":if percent.is_some_and(|p| p >= 100.0) {"reached"} else {"allowed"},
-                "scope":null}));
+                "scope":if unknown { Some("unknown") } else { None }}));
+        }
+        if !found {
+            return None;
         }
     }
     candidates.retain(|window| {
-        if counts[window["id"].as_str().unwrap()] > 1 {
+        let duplicate = counts[window["id"].as_str().unwrap()] > 1;
+        if duplicate {
             omitted += 1;
-            false
-        } else {
-            true
         }
+        !duplicate
     });
-    // The core member has a bounded count; do not invent a smaller observation.
-    if omitted > 64 {
+    if omitted > 64 || (!ordinary && !candidates.is_empty()) {
         return None;
     }
-    let fields: Vec<&Value> = std::iter::once(answer)
-        .chain(snapshots.iter().map(|(_, v)| *v))
-        .collect();
-    let allowed = if fields.iter().any(|v| v["ordinaryUsageAllowed"] == false) {
-        Some(false)
-    } else if fields.iter().any(|v| v["ordinaryUsageAllowed"] == true) {
-        Some(true)
-    } else if snapshots.iter().any(|(_, v)| {
-        matches!(
-            v["rateLimitReachedType"].as_str(),
-            Some(
-                "rate_limit_reached"
-                    | "workspace_owner_usage_limit_reached"
-                    | "workspace_member_usage_limit_reached"
-            )
-        )
-    }) {
-        Some(false)
-    } else {
-        None
-    };
-    let depleted = |v: &&Value| {
-        v["rateLimitReachedType"]
-            .as_str()
-            .is_some_and(|s| s.ends_with("_credits_depleted"))
-    };
-    let paid_given = fields.iter().any(|v| {
-        v.get("credits").is_some() || v.get("spendControlReached").is_some() || depleted(v)
-    });
-    let possible = if fields
-        .iter()
-        .any(|v| v["spendControlReached"] == true || depleted(v))
-    {
-        Some(false)
-    } else if fields
-        .iter()
-        .any(|v| v["credits"]["hasCredits"] == true || v["credits"]["unlimited"] == true)
-    {
-        Some(true)
-    } else if fields
-        .iter()
-        .any(|v| v["credits"]["hasCredits"] == false && v["credits"]["unlimited"] == false)
-    {
-        Some(false)
-    } else {
-        None
-    };
     let mut report = json!({"method":METHOD,"observedAt":usage::utc(observed)?,
-        "usageAllowed":allowed,"windows":candidates});
-    if paid_given {
-        report["paidUsage"] = json!({"possible":possible,"inUse":null,"resetsAt":null});
+        "usageAllowed":answer["ordinaryUsageAllowed"].as_bool(),"windows":candidates});
+    // 0.177.3 has no fields with these meanings. Only the scripted
+    // App Server implements the direct, independently nullable signals.
+    let paid = &answer["paidUsage"];
+    if scripted
+        && ["possible", "inUse", "resetsAt"]
+            .iter()
+            .any(|k| paid.get(k).is_some())
+    {
+        let reset = if paid["resetsAt"].is_null() {
+            None
+        } else {
+            Some(usage::utc(paid["resetsAt"].as_i64()?)?)
+        };
+        report["paidUsage"] = json!({"possible":paid["possible"].as_bool(),
+            "inUse":paid["inUse"].as_bool(),"resetsAt":reset});
     }
     if omitted > 0 {
         report["windowsOmitted"] = json!(omitted);
@@ -470,27 +568,6 @@ fn map_limits(answer: &Value, observed: i64) -> Option<Value> {
         report["noWindows"] = json!("no-event");
     }
     Some(report)
-}
-
-fn threshold<'a>(levers: &'a Value, id: &str, name: &str) -> Option<(String, &'a Value)> {
-    let parts: Vec<_> = id.split('/').collect();
-    let mut keys = vec![id.to_owned()];
-    if parts.len() == 3 {
-        keys.push(format!("{}/{}/*", parts[0], parts[1]));
-    }
-    keys.push(format!("{}/*", parts[0]));
-    keys.push("default".into());
-    keys.into_iter().find_map(|key| {
-        levers["windows"][&key].get(name).map(|v| {
-            (
-                format!(
-                    "/guard/windows/{}/{name}",
-                    key.replace('~', "~0").replace('/', "~1")
-                ),
-                v,
-            )
-        })
-    })
 }
 
 fn latest<'a>(windows: impl Iterator<Item = &'a Value>) -> Option<&'a Value> {
@@ -504,82 +581,35 @@ fn decide(
     client: Value,
     now: i64,
 ) -> Value {
+    if included::profile(input.levers) {
+        return included_report(input, read, failed, client, now, None);
+    }
     let levers = input.levers;
     let limits = input.limits;
     let signals = &limits["signals"];
     let read_made = read.is_some() || failed.is_some();
-    let null_usage = read
-        .unwrap_or(&limits["newest"])
-        .get("usageAllowed")
-        .is_some_and(Value::is_null);
+    let observation = if failed.is_some() {
+        &Value::Null
+    } else {
+        read.unwrap_or(&limits["newest"])
+    };
+    let allowed = &observation["usageAllowed"];
+    let null_usage = !allowed.is_boolean();
+    let paid = &observation["paidUsage"];
+    let possible = &paid["possible"];
     let current = |signal: &Value| current_signal(signal, now, input.stale);
-    let signal = |name: &str| {
-        let kept = if name == "usageAllowed" {
-            &signals[name]
-        } else {
-            &signals["paidUsage"][name]
-        };
-        let given = read.map(|r| {
-            if name == "usageAllowed" {
-                &r[name]
-            } else {
-                &r["paidUsage"][name]
-            }
-        });
-        // LGN-010: an explicitly null included-usage observation is no answer.
-        if name == "usageAllowed" && null_usage {
-            return (Value::Null, Value::Null);
-        }
-        if let Some(value) = given.filter(|v| v.is_boolean()) {
-            return (value.clone(), read.unwrap()["observedAt"].clone());
-        }
-        if current(kept) {
-            (kept["value"].clone(), kept["observedAt"].clone())
-        } else {
-            (Value::Null, Value::Null)
-        }
-    };
-    let (allowed, allowed_at) = signal("usageAllowed");
-    let (possible, possible_at) = signal("possible");
-    let (in_use, _) = signal("inUse");
-    let paid = json!({"possible":possible,"inUse":in_use,
-        "resetsAt":if read.is_some_and(|r| r.get("paidUsage").is_some()) {
-            read.unwrap()["paidUsage"]["resetsAt"].clone()
-        } else if current(&signals["paidUsage"]["possible"]) {
-            signals["paidUsage"]["possible"]["resetsAt"].clone()
-        } else if current(&signals["paidUsage"]["inUse"]) {
-            signals["paidUsage"]["inUse"]["resetsAt"].clone()
-        } else {Value::Null}});
-    let windows: Vec<&Value> = if let Some(read) = read {
-        read["windows"].as_array().unwrap().iter().collect()
-    } else {
-        limits["windows"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .filter(|w| w["state"] != "unknown" && fresh(w, now, input.stale))
-            .collect()
-    };
-    let mut times = vec![allowed_at, possible_at];
-    if let Some(read) = read {
-        times.push(read["observedAt"].clone());
-    } else {
-        if fresh(&limits["newest"], now, input.stale) {
-            times.push(limits["newest"]["observedAt"].clone());
-        }
-        times.extend(windows.iter().map(|w| w["observedAt"].clone()));
-    }
-    let oldest = times
+    let windows: Vec<_> = read.unwrap_or(limits)["windows"]
+        .as_array()
+        .unwrap()
         .iter()
-        .filter(|v| seconds(v).is_some())
-        .min_by_key(|v| observation_key(v));
-    let remaining = (input.stale
-        - oldest
-            .and_then(seconds)
-            .map_or(0, |time| (now - time).max(0)))
-    .clamp(1, 604800);
+        .filter(|_| failed.is_none())
+        .collect();
+    let oldest = &observation["observedAt"];
+    let remaining = seconds(oldest)
+        .map_or(input.stale, |time| input.stale - (now - time))
+        .clamp(1, 604800);
     let mut report = json!({"allow":true,"reason":"within-levers","lever":null,"window":null,
-        "paidUsage":paid,"cannotTell":null,"lifts":null,
+        "paidUsage":{"possible":possible,"inUse":paid["inUse"],"resetsAt":paid["resetsAt"]},"cannotTell":null,"lifts":null,
         "observedAt":oldest,
         "source":{"client":client,"method":if read_made {METHOD} else {"limits"}},
         "validForSeconds":remaining,"singleUse":false});
@@ -591,7 +621,11 @@ fn decide(
         report["observedAt"] = Value::Null;
         report["source"] = json!({"client":null,"method":"levers"});
         report["validForSeconds"] = json!(input.stale);
-    } else if !null_usage && levers["paidUsage"] == "refuse-if-possible" && possible == true {
+    } else if allowed == true && paid["inUse"] == true {
+        report["reason"] = json!("paid-in-use");
+        report["lever"] = lever("paidUsage");
+        report["lifts"] = json!("newer-report");
+    } else if allowed == true && levers["paidUsage"] == "refuse-if-possible" && possible == true {
         report["reason"] = json!("paid-possible");
         report["lever"] = lever("paidUsage");
         report["lifts"] = json!("newer-report");
@@ -617,17 +651,27 @@ fn decide(
             .as_u64()
             .unwrap_or(0)
             > 0;
-        let unknown = allowed.is_null()
-            || (levers["paidUsage"] == "refuse-if-possible" && possible.is_null())
-            || (levers["windows"]["default"].get("refuseAt").is_some() && omitted)
-            || failed.is_some();
+        let incomplete = windows.iter().copied().find(|w| {
+            w["state"] == "unknown"
+                || !w["usedPercent"].is_number()
+                || !w["scope"].is_null()
+                || !w["id"].as_str().is_some_and(|id| WINDOW_IDS.contains(&id))
+                || seconds(&w["resetsAt"]).is_none_or(|reset| reset <= now)
+        });
+        let unknown = null_usage
+            || (levers["paidUsage"] == "refuse-if-possible" && !possible.is_boolean())
+            || expired(&paid["resetsAt"], now)
+            || omitted
+            || windows.is_empty()
+            || !fresh(observation, now, input.stale)
+            || incomplete.is_some();
         let mut selected = None;
         if !null_usage && levers["paidUsage"] != "allow" && (allowed == false || reached.is_some())
         {
             report["reason"] = json!("included-spent");
             report["lever"] = lever("paidUsage");
             report["lifts"] = json!("newer-report");
-            selected = reached;
+            selected = reached.or(incomplete);
         } else if let Some(window) = refused.filter(|_| !null_usage) {
             report["reason"] = json!("threshold");
             let (pointer, value) =
@@ -636,6 +680,7 @@ fn decide(
             report["lifts"] = json!("newer-report");
             selected = Some(window);
         } else if unknown {
+            selected = incomplete;
             report["reason"] = json!("cannot-tell");
             report["lever"] = lever("whenUnknown");
             let stale = (allowed.is_null()
@@ -689,11 +734,26 @@ fn decide(
             let (pointer, value) =
                 threshold(levers, window["id"].as_str().unwrap(), "warnAt").unwrap();
             report["lever"] = json!({"pointer":pointer,"value":value});
+            report["singleUse"] = json!(true);
+            report["validForSeconds"] = json!(0);
             selected = Some(window);
+        } else {
+            // Never let a reusable permission run beyond any reported reset.
+            for reset in windows
+                .iter()
+                .map(|w| &w["resetsAt"])
+                .chain([&paid["resetsAt"]])
+            {
+                if let Some(end) = seconds(reset) {
+                    report["validForSeconds"] =
+                        json!(report["validForSeconds"].as_i64().unwrap().min(end - now));
+                }
+            }
         }
         if let Some(window) = selected {
             report["window"] = json!({"id":window["id"],"usedPercent":window["usedPercent"],"resetsAt":window["resetsAt"]});
-            if !report["lifts"].is_null()
+            if report["reason"] != "cannot-tell"
+                && !report["lifts"].is_null()
                 && let Some(reset) = seconds(&window["resetsAt"])
             {
                 report["lifts"] = json!("at-time");
@@ -703,4 +763,211 @@ fn decide(
     }
     report["allow"] = json!(report["lifts"].is_null());
     report
+}
+
+// A row's position is its opaque identity for this ask alone. The last pair
+// is provisional. A reversal must not evict even the oldest good observation.
+fn role_margins(rows: &Value, read: Option<&Value>, levers: &Value, now: i64) -> Result<Value> {
+    const INVALID: &str = "guard hook (input): invalid window pairs under IMP-013";
+    let rows = rows
+        .as_array()
+        .filter(|r| r.len() <= 64)
+        .ok_or_else(|| anyhow::anyhow!(INVALID))?;
+    let mut answers = Vec::with_capacity(rows.len());
+    for row in rows {
+        let (_, discard) = included::margin(row).ok_or_else(|| anyhow::anyhow!(INVALID))?;
+        let ledger = included::Ledger {
+            read: read.unwrap_or(&Value::Null),
+            report: None,
+            crossing: None,
+            sequence: Some(1),
+            confirming: true,
+            latest: vec![],
+        };
+        let role = included::Role {
+            rows: vec![(row, false)],
+            ..Default::default()
+        };
+        let hold = included::decide(ledger, role, levers, (now, String::new()))
+            .is_err_and(|h| h.reason == included::MARGIN);
+        answers.push(json!({"hold":hold,"discardLast":discard}));
+    }
+    Ok(Value::Array(answers))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn included_turn_needs_a_fresh_true_and_all_windows_below_refusal() {
+        let levers = json!({"billing":"included","paidUsage":"refuse","whenUnknown":"hold","staleAfterMinutes":1,
+            "windows":{"default":{"warnAt":80,"refuseAt":90}}});
+        let input = Input {
+            levers: &levers,
+            limits: &Value::Null,
+            previous: &Value::Null,
+            stale: 60,
+        };
+        let now = 1_800_000_000;
+        for case in [
+            "ordinary", "missing", "null", "denied", "string", "scope", "second", "stale",
+            "future", "reset", "credits",
+        ] {
+            let mut raw = json!({"ordinaryUsageAllowed":true,"rateLimitsByLimitId":{"codex":{
+                "primary":{"windowDurationMins":300,"usedPercent":15,"resetsAt":now+120},
+                "secondary":{"windowDurationMins":10080,"usedPercent":89,"resetsAt":now+300},
+                "credits":{"hasCredits":true,"unlimited":true},"rateLimitReachedType":"workspace_credits_depleted"
+            }}});
+            let mut observed = now;
+            let second = &mut raw["rateLimitsByLimitId"]["codex"]["secondary"];
+            match case {
+                "missing" => {
+                    raw.as_object_mut().unwrap().remove("ordinaryUsageAllowed");
+                }
+                "null" => raw["ordinaryUsageAllowed"] = Value::Null,
+                "denied" => raw["ordinaryUsageAllowed"] = json!(false),
+                "string" => raw["ordinaryUsageAllowed"] = json!("true"),
+                "scope" => second["scope"] = json!("unknown"),
+                "second" => second["usedPercent"] = json!(90),
+                "reset" => second["resetsAt"] = json!(now),
+                "stale" => observed -= 60,
+                "future" => observed += 1,
+                "credits" => raw["paidUsage"] = json!({"inUse":true}),
+                _ => {}
+            }
+            let read = map_limits(&raw, observed, case == "credits").unwrap();
+            let report = decide(&input, Some(&read), None, Value::Null, now);
+            assert_eq!(report["allow"], case == "ordinary", "{case}");
+            if case == "second" {
+                assert_eq!(report["window"]["id"], "codex/codex/10080m");
+            }
+            if case == "ordinary" {
+                assert!(read.get("paidUsage").is_none());
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod verify_v35g {
+    use super::*;
+
+    fn policy(raw: &Value) -> Value {
+        let levers = json!({"billing":"included","paidUsage":"refuse","whenUnknown":"hold",
+        "staleAfterMinutes":1,"windows":{"default":{"warnAt":80,"refuseAt":90}}});
+        let input = Input {
+            levers: &levers,
+            limits: &Value::Null,
+            previous: &Value::Null,
+            stale: 60,
+        };
+        let at = 1800000000;
+        let Some(read) = map_limits(raw, at, false) else {
+            return json!({"allow":false,"reason":"invalid"});
+        };
+        decide(&input, Some(&read), None, Value::Null, at)
+    }
+    fn raw() -> Value {
+        json!({"ordinaryUsageAllowed":true,"rateLimitsByLimitId":{"codex":{
+         "primary":{"usedPercent":25,"windowDurationMins":300,"resetsAt":1800000300}}}})
+    }
+    #[test]
+    fn verify_mirror_scope() {
+        let mut report = raw();
+        assert_eq!(policy(&report)["allow"], true);
+        report["rateLimits"] = report["rateLimitsByLimitId"]["codex"].clone();
+        report["rateLimits"]["scope"] = json!("unknown");
+        assert_eq!(
+            policy(&report)["allow"],
+            false,
+            "conflicting snapshot scope"
+        );
+    }
+    #[test]
+    fn verify_known_window_on_bad_scope() {
+        let mut report = raw();
+        report["rateLimitsByLimitId"]["codex"]["primary"]["scope"] = json!("unknown");
+        let result = policy(&report);
+        assert_eq!(result["allow"], false);
+        assert_eq!(
+            result["window"]["id"], "codex/codex/300m",
+            "lost recognizable deciding window, reason {}",
+            result["reason"]
+        );
+    }
+    #[test]
+    fn verify_crossing_with_empty_bucket() {
+        let mut report = raw();
+        report["ordinaryUsageAllowed"] = json!(false);
+        report["rateLimitsByLimitId"]["codex_other"] = json!({"primary":null,"secondary":null});
+        let close = closing_limits(&report, "0.177.3", false);
+        assert_eq!(
+            close.as_ref().and_then(|r| r["usageAllowed"].as_bool()),
+            Some(false),
+            "dropped direct denial on close"
+        );
+    }
+    #[test]
+    fn verify_crossing_with_mirror_conflict() {
+        let mut report = raw();
+        report["ordinaryUsageAllowed"] = json!(false);
+        report["rateLimits"] = report["rateLimitsByLimitId"]["codex"].clone();
+        report["rateLimits"]["primary"]["usedPercent"] = json!(96);
+        let close = closing_limits(&report, "0.177.3", false);
+        assert_eq!(
+            close.as_ref().and_then(|r| r["usageAllowed"].as_bool()),
+            Some(false),
+            "dropped direct denial on close"
+        );
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn guard_crossing_requires_a_later_epoch_on_each_window() {
+    let old = json!({"windows":[
+        {"id":"codex/codex/300m","resetsAt":"2026-11-21T14:00:00Z"},
+        {"id":"codex/codex/10080m","resetsAt":"2026-11-21T15:00:00Z"}]});
+    let mut read = json!({"observedAt":"2026-11-21T15:01:00Z",
+        "windows":[{"id":"codex/codex/300m","resetsAt":"2026-11-21T19:00:00Z"}]});
+    for case in ["missing", "same", "early", "later"] {
+        if case != "missing" {
+            read["windows"].as_array_mut().unwrap().truncate(1);
+            read["windows"].as_array_mut().unwrap().push(json!({"id":"codex/codex/10080m",
+                "resetsAt":if case=="same" {"2026-11-21T15:00:00Z"} else {"2026-11-28T15:00:00Z"}}));
+        }
+        read["observedAt"] = json!(if case == "early" {
+            "2026-11-21T14:59:59Z"
+        } else {
+            "2026-11-21T15:01:00Z"
+        });
+        read["usageAllowed"] = json!(true);
+        for w in read["windows"].as_array_mut().unwrap() {
+            w["usedPercent"] = json!(20);
+            w["windowMinutes"] = json!(300);
+        }
+        let time = observation_key(&read["observedAt"]).unwrap();
+        let ledger = included::Ledger {
+            read: &read,
+            report: None,
+            crossing: Some(&old),
+            sequence: Some(1),
+            confirming: true,
+            latest: vec![],
+        };
+        let ruling = included::decide(
+            ledger,
+            Default::default(),
+            &json!({"windows":{"default":{"refuseAt":90}}}),
+            time,
+        );
+        assert_eq!(ruling.is_ok(), case == "later", "{case}");
+        if let Err(hold) = ruling {
+            assert_eq!(hold.window.is_some(), case == "early");
+            if case == "early" {
+                assert_eq!(hold.window.unwrap()["id"], "codex/codex/10080m");
+            }
+        }
+    }
 }

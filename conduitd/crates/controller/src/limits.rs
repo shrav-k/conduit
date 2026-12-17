@@ -19,10 +19,30 @@ pub struct Observations {
     signals: BTreeMap<String, Value>,
 }
 
+// LGN-009 permits checking reset instants. Percentage comparisons belong
+// to the package. Only windows read by the deciding ask limit this report.
+pub(crate) fn reset_since_ask(state: &State, login: &str, time: &str) -> bool {
+    let Some(observations) = state.limit_observations.get(login) else {
+        return false;
+    };
+    let Some(ask) = state.guard_reports.get(login) else {
+        return false;
+    };
+    observations.windows.values().any(|w| {
+        w["invocation"] == ask.invocation
+            && w["resetsAt"]
+                .as_str()
+                .and_then(instant)
+                .zip(instant(time))
+                .is_some_and(|(reset, now)| reset <= now)
+    })
+}
+
 pub(crate) struct Report {
     value: Value,
     object: Option<Value>,
     login: Option<String>,
+    profile: bool,
 }
 
 impl Report {
@@ -43,6 +63,7 @@ impl Report {
             value,
             object,
             login,
+            profile: crate::guard::profile(&target["config"]["guard"]),
         })
     }
 
@@ -53,6 +74,12 @@ impl Report {
         first_record: usize,
         invocation: &str,
     ) {
+        let measured = self.profile
+            || self
+                .login
+                .as_deref()
+                .or_else(|| self.object.as_ref()?["id"].as_str())
+                .is_some_and(|login| crate::guard::measured(&t.state, login, c));
         let Some((ended, stored)) = usage::end_records(
             &mut t.records[first_record..],
             &mut t.state.records,
@@ -66,6 +93,14 @@ impl Report {
             if let Some(object) = self.object.as_ref()
                 && let Some(id) = object["id"].as_str()
             {
+                crate::guard::observe(
+                    &mut t.state.guard_reports,
+                    self.login.as_deref().unwrap_or(id),
+                    invocation,
+                    &self.value,
+                    measured,
+                    ended["time"].as_str().unwrap(),
+                );
                 let evidence = json!({
                     "observedAt":self.value["observedAt"],"source":ended["source"],
                     "object":object,"invocation":invocation,

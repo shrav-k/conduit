@@ -601,7 +601,15 @@ fn app_server(args: &[String]) {
         return;
     };
     if read["method"] == "account/rateLimits/read" {
-        emit(json!({"id":read["id"],"result":{}}));
+        assert_eq!(read["params"], json!({"excludeResetCreditDetails":true}));
+        let answer = if home.join("s1-model-account").is_file() {
+            json!({"ordinaryUsageAllowed":true,
+                "rateLimitsByLimitId":{"codex":{"primary":{"windowDurationMins":300,
+                "usedPercent":20,"resetsAt":4102444800_i64}}}})
+        } else {
+            json!({})
+        };
+        emit(json!({"id":read["id"],"result":answer}));
         return;
     }
     let result = script.get("answer").cloned().unwrap_or_else(|| {

@@ -79,26 +79,45 @@ pub(crate) fn wait(
     route: &Value,
 ) -> Result<bool> {
     let v = t.state.invocations[i].clone();
-    if v["contract"]["spec"]["startsModelWork"] != true {
+    if v["contract"]["spec"]["startsModelWork"] != true || v["held_target"]["kind"] != "Agent" {
         return Ok(false);
     }
     let Some(login) = login_resource::resource(&t.state, &v["held_target"]).cloned() else {
-        return Ok(false);
+        requests::spending_hold(t, a, c, i, "the Agent has no checked login")?;
+        return Ok(true);
     };
     let ty = inventory::object_type(&login, c)?;
     let Some(place) = ty["spec"]["guard"]["levers"].as_str() else {
-        return Ok(false);
+        requests::spending_hold(t, a, c, i, "the login Type has no usage guard")?;
+        return Ok(true);
     };
     let login_id = login["id"].as_str().ok_or("login has no ID")?;
+    let verdict = guard::decision(
+        &t.state,
+        login_id,
+        Some(&v["held_target"]),
+        &a.evidence.time,
+        c,
+    );
+    let (retry, reset) = (verdict.retry, verdict.reset);
+    if verdict.crossed
+        && !retry
+        && let Some(check) = verdict.failure
+    {
+        requests::spending_hold(t, a, c, i, &check)?;
+        return Ok(true);
+    }
     if no_report(&t.state, login_id, &a.evidence.time).is_some()
-        || guard::current(&t.state, login_id, &a.evidence.time).is_some()
+        || (!retry
+            && !t.state.guard_asks.contains_key(login_id)
+            && guard::current(&t.state, login_id, &a.evidence.time).is_some())
     {
         t.state.invocations[i]["guard_tool"] = route["tool"].clone();
         if defer_to_selection(t, i, login_id) {
             return Ok(true);
         }
-        let dispatch = decide_report(t, a, c, i, login_id, &mut None)?;
-        if dispatch {
+        let dispatch = decide_report(t, a, c, i, login_id, None)?;
+        if dispatch && v["plain"] == true {
             t.state.invocations[i]
                 .as_object_mut()
                 .unwrap()
@@ -121,11 +140,17 @@ pub(crate) fn wait(
         let item = &implementation["item"];
         let plain = item["plain"] == true && !requests::keyed_hook(item, &op);
         let id = a.next(&mut t.state)?;
-        let arguments = json!({
+        let mut arguments = json!({
             "levers":login["config"].pointer(place),
             "limits":limits::status(&t.state, &login, &a.evidence.time, c),
             "previous":guard::newest(&t.state, login_id)
         });
+        if let Some(rows) = guard::margin_input(&t.state, login_id, &arguments["levers"]) {
+            arguments["roleMargins"] = rows;
+            if let Some(event) = reset {
+                arguments["crossing"] = event;
+            }
+        }
         // This is neither a request nor a part. In particular no sender, serving,
         // Conduit, key or inherited filter can grant this invocation authority.
         let mut ask = json!({"id":id,"hook":true,"caller":v["caller"],"causedBy":v["id"],
@@ -133,6 +158,14 @@ pub(crate) fn wait(
             "state":"in-progress","plain":plain,"contract":contract,"held_target":target,
             "implementation":implementation,"needs_result":false,"attempt":1,
             "config":login["config"],"revision":login["revision"]});
+        if ask["arguments"].get("roleMargins").is_some() {
+            ask["guard_sequence"] = json!(guard::issue(
+                &mut t.state,
+                login_id,
+                ask["id"].as_str().unwrap(),
+                &a.evidence.time
+            ));
+        }
         if !plain {
             ask["discovery"] = json!("pending");
         }
@@ -216,6 +249,148 @@ fn defer_to_selection(t: &mut Transition, i: usize, login: &str) -> bool {
     true
 }
 
+// IMP-013 has no paid exception in this build. The package owns the
+// percentages. The controller checks the verdict and the reported paid state.
+//
+// These are LGN-006 checks on any guarded login's kept report, outside the
+// included-first rule (owner, 2026-12-16), which `guard::judge` decides alone
+// for the measured profile. They can only add holds. On a measured login the
+// report and reset checks repeat `included::decide`. The running-warning rule
+// is the separate one-running-turn-after-warning rule for a login.
+fn spending_failure(
+    state: &State,
+    login: &str,
+    report: &Value,
+    time: &str,
+) -> Option<&'static str> {
+    if report["allow"] != true {
+        return None;
+    }
+    if report["reason"] == "cannot-tell" {
+        return Some("the guard could not confirm included usage");
+    }
+    let paid = &report["paidUsage"];
+    if paid["inUse"] == true {
+        return Some("paid usage is in use");
+    }
+    if limits::reset_since_ask(state, login, time) {
+        return Some("a usage window observed by the guard has reset");
+    }
+    for reset in [&paid["resetsAt"], &report["window"]["resetsAt"]] {
+        if !reset.is_null()
+            && reset
+                .as_str()
+                .and_then(limits::instant)
+                .zip(limits::instant(time))
+                .is_none_or(|(reset, now)| reset <= now)
+        {
+            return Some("the reported reset time has passed or cannot be checked");
+        }
+    }
+    // Until account attestation is available, overlapping logins cannot
+    // be proved independent. Count work already dispatched, never waiters.
+    let warning = report["reason"] == "warning" && report["singleUse"] == true;
+    if state.invocations.iter().any(|v| {
+        v["state"] == "in-progress"
+            && v["contract"]["spec"]["startsModelWork"] == true
+            && v.get("guard_wait").is_none()
+            && v["discovery"] != "pending"
+            && v["guard_invocation"].is_string()
+            && (warning || v["guard_warning"]["properties"]["guard"]["report"]["singleUse"] == true)
+    }) {
+        return Some("a usage warning requires the running turn to finish first");
+    }
+    None
+}
+
+pub(crate) fn hold_after_discovery(
+    t: &mut Transition,
+    a: &mut Allocation<'_>,
+    c: &Context,
+    i: usize,
+) -> Result<bool> {
+    let v = t.state.invocations[i].clone();
+    if v["hook"] == true
+        || v["contract"]["spec"]["startsModelWork"] != true
+        || v["held_target"]["kind"] != "Agent"
+    {
+        return Ok(false);
+    }
+    let mut route = requests::recorded_route(&v);
+    route["tool"] = v["guard_tool"].clone();
+    route["dispatched"] = json!(false);
+    if requests::hold_before_dispatch(
+        t,
+        a,
+        c,
+        &v["held_target"],
+        &v["contract"],
+        &mut route,
+        v["login_request_record"]
+            .as_str()
+            .ok_or("guarded discovery lacks an access record")?,
+    )? {
+        requests::end_waiting(t, i)?;
+        return Ok(true);
+    }
+    // Assigned calls recheck the live grant, client and worker in debit.
+    let assigned = v.get("assignmentRevision").is_some();
+    if !assigned && let Some(condition) = dispatch_condition(&t.state, &v, c) {
+        requests::reject_waiting(
+            t,
+            a,
+            c,
+            i,
+            &format!(
+                "{condition} The call was not dispatched, started no model work and is not queued. Send a fresh request to retry."
+            ),
+        )?;
+        return Ok(true);
+    }
+    let login = login_resource::id(&v["held_target"])
+        .and_then(Value::as_str)
+        .ok_or("guarded discovery lacks a login")?;
+    let time = &a.evidence.time;
+    let verdict = guard::decision(
+        &t.state,
+        login,
+        Some(&t.state.invocations[i]["held_target"]),
+        time,
+        c,
+    );
+    if verdict.crossed
+        && let Some(check) = &verdict.failure
+    {
+        requests::spending_hold(t, a, c, i, check)?;
+        return Ok(true);
+    }
+    let permitted = guard::current(&t.state, login, time)
+        .filter(|_| v["guard_invocation"] == t.state.guard_reports[login].invocation);
+    if permitted.is_some()
+        && let Some(check) = verdict.failure
+    {
+        requests::spending_hold(t, a, c, i, &check)?;
+        return Ok(true);
+    }
+    if assigned && permitted.is_none() {
+        // The common assignment check reports LGN-006 for a lost selection.
+        return Ok(false);
+    }
+    let reason = match permitted {
+        Some(report) => spending_failure(&t.state, login, report, time),
+        None => Some("the guard permission ended during discovery"),
+    };
+    if let Some(check) = reason {
+        requests::spending_hold(t, a, c, i, check)?;
+        return Ok(true);
+    }
+    t.state.invocations[i]
+        .as_object_mut()
+        .unwrap()
+        .remove("guard_tool");
+    Ok(false)
+}
+
 /// LGN-006: decide only here, after the other holds and dispatch conditions.
 /// `spent` belongs to this ask's settlement, never to a later arriving call.
 fn decide_report(
@@ -224,9 +399,22 @@ fn decide_report(
     c: &Context,
     i: usize,
     login: &str,
-    spent: &mut Option<Value>,
+    spent: Option<&Value>,
 ) -> Result<bool> {
     let time = &a.evidence.time;
+    let verdict = guard::decision(
+        &t.state,
+        login,
+        Some(&t.state.invocations[i]["held_target"]),
+        time,
+        c,
+    );
+    if verdict.crossed
+        && let Some(check) = &verdict.failure
+    {
+        requests::spending_hold(t, a, c, i, check)?;
+        return Ok(false);
+    }
     // The period decides first, even if a newer report was kept meanwhile.
     let period = no_report(&t.state, login, time)
         .filter(|_| spent.is_none())
@@ -237,8 +425,18 @@ fn decide_report(
         None
     };
     if let Some(report) = &report {
+        if let Some(check) = verdict.failure {
+            requests::spending_hold(t, a, c, i, &check)?;
+            return Ok(false);
+        }
         if report["allow"] == true {
-            if matches!(report["reason"].as_str(), Some("warning" | "cannot-tell")) {
+            if let Some(check) = spending_failure(&t.state, login, report, time) {
+                requests::spending_hold(t, a, c, i, check)?;
+                return Ok(false);
+            }
+            t.state.invocations[i]["guard_invocation"] =
+                json!(t.state.guard_reports[login].invocation);
+            if report["reason"] == "warning" {
                 let v = &t.state.invocations[i];
                 let login_object =
                     access::object_by_id(&t.state, &json!(login)).ok_or("warned login absent")?;
@@ -262,28 +460,23 @@ fn decide_report(
                     "properties":{"guard":form}
                 });
             }
+            let measured = guard::profile(
+                &access::object_by_id(&t.state, &json!(login)).unwrap()["config"]["guard"],
+            );
+            let v = &mut t.state.invocations[i];
             if report["singleUse"] == true
-                && t.state.invocations[i].get("assignmentRevision").is_some()
+                && (v.get("assignmentRevision").is_some() || v["plain"] != true || measured)
             {
-                // A plain dispatch can still be suppressed after persistence.
                 let kept = &t.state.guard_reports[login];
-                t.state.invocations[i]["guard_selection"] = json!({
+                v["guard_selection"] = json!({
                     "login": login, "report": kept.invocation, "keptAt": kept.kept_at, "waiters": []
                 });
-            } else if report["singleUse"] == true {
-                *spent = Some(t.state.invocations[i].clone());
-                guard::end(
-                    &mut t.state.guard_reports,
-                    login,
-                    time,
-                    guard::End::SingleUse,
-                    None,
-                );
             }
             return Ok(true);
         }
     } else if period.is_none() && spent.is_none() {
-        return Ok(true);
+        requests::spending_hold(t, a, c, i, "there is no current guard permission")?;
+        return Ok(false);
     }
     let v = t.state.invocations[i].clone();
     let login_object = access::object_by_id(&t.state, &json!(login)).ok_or("held login absent")?;
@@ -297,7 +490,7 @@ fn decide_report(
         .unwrap_or_else(|| status["invocation"].clone());
     let cause = if let Some(period) = period.as_ref() {
         HoldCause::NoReport { period }
-    } else if let Some(allowed) = spent.as_ref() {
+    } else if let Some(allowed) = spent {
         HoldCause::AfterCall {
             allowed,
             ended_at: allowed["guard_selection"]["keptAt"]
@@ -589,6 +782,22 @@ fn release_waiters(
             requests::record_fault_unavailable(t, a, c, i, requests::UnsentDispatch::DecisionKept)?;
             continue;
         }
+        if let Some(allowed) = &spent {
+            if guard::kept_by(&t.state, login, report)
+                && let Some(check) = guard::margin_failure(
+                    &t.state,
+                    login,
+                    &t.state.invocations[i]["held_target"],
+                    &a.evidence.time,
+                    c,
+                )
+            {
+                requests::spending_hold(t, a, c, i, &check)?;
+            } else {
+                decide_report(t, a, c, i, login, Some(allowed))?;
+            }
+            continue;
+        }
         if requests::refuse_revoked_client(t, a, c, i)? {
             continue;
         }
@@ -612,15 +821,9 @@ fn release_waiters(
             continue;
         }
         if matches!(release, Release::Refresh) {
-            // Keep the request's identity and position; the first remaining
-            // waiter causes the fresh ask and the rest join it.
             if !wait(t, a, c, i, &route)? {
                 requests::dispatch_waiting(t, a, c, i)?;
             }
-            continue;
-        }
-        if spent.is_some() {
-            decide_report(t, a, c, i, login, &mut spent)?;
             continue;
         }
         if defer_to_selection(t, i, login) {
@@ -633,8 +836,21 @@ fn release_waiters(
             requests::reject_waiting(t, a, c, i, &message)?;
             continue;
         }
-        if decide_report(t, a, c, i, login, &mut spent)? {
+        if decide_report(t, a, c, i, login, None)? {
+            let single = guard::current(&t.state, login, &a.evidence.time)
+                .is_some_and(|r| r["singleUse"] == true);
             requests::dispatch_waiting(t, a, c, i)?;
+            if single
+                && v["plain"] == true
+                && v.get("assignmentRevision").is_none()
+                && !t
+                    .state
+                    .invocations
+                    .iter()
+                    .any(|call| call["id"] == v["id"] && call.get("guard_selection").is_some())
+            {
+                spent = Some(v);
+            }
         }
     }
     Ok(())
@@ -684,6 +900,12 @@ fn dispatch_condition(state: &State, waiting: &Value, c: &Context) -> Option<Str
                 return Some(format!(
                     "{label}'s open state could not be checked {during}."
                 ));
+            }
+            if cursor
+                .get("grant_revision")
+                .is_some_and(|revision| *revision != path["revision"])
+            {
+                return Some(format!("{label} changed revision {during}."));
             }
             if !access::open(path) {
                 return Some(format!("{label} was closed {during}."));
@@ -740,6 +962,7 @@ fn dispatch_condition(state: &State, waiting: &Value, c: &Context) -> Option<Str
 
 /// Recovery has already ended every waiter; settle the asks without dispatching.
 pub(crate) fn recovered(t: &mut Transition, a: &mut Allocation<'_>, c: &Context) -> Result<()> {
+    guard::invalidate_permissions(&mut t.state, &a.evidence.time, c);
     for ask in t.state.guard_asks.values_mut() {
         ask.end_cause = Some("unknown".into());
     }

@@ -197,6 +197,16 @@ impl Reservations {
         })
     }
 
+    // Scripted store fixtures supply the next completion themselves. Return
+    // the transport permit to its owner without claiming a send. The owner
+    // remains live until that completion or the normal teardown settlement.
+    #[cfg(test)]
+    pub(super) fn await_scripted_completion(&self, permit: Permit) {
+        let owner = &self.live[permit.key()];
+        assert!(Arc::ptr_eq(&owner.permit, &permit.active));
+        assert!(owner.permit.swap(false, Ordering::AcqRel));
+    }
+
     // An adapter can defer discovery. The selection remains with the
     // writer until its completion, cancellation or orderly shutdown.
     pub(super) fn deferred_discovery(&self, permit: Permit) {
@@ -250,9 +260,9 @@ impl Writer {
             else {
                 continue;
             };
-            let phase = if v.get("debit").is_some() {
+            let phase = if conduit_controller::requests::dispatch_reserved(v) {
                 Phase::Worker
-            } else if v.get("assignmentRevision").is_some() {
+            } else if v.get("assignmentRevision").is_some() || v.get("guard_selection").is_some() {
                 Phase::Discovery
             } else if t
                 .state

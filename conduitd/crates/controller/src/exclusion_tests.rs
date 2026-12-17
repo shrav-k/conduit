@@ -23,8 +23,41 @@ struct Fixture {
     serial: u32,
 }
 impl Fixture {
-    fn new(p: packages::Project) -> Self {
-        let (state, c, _) = run_case(CASE, p, 27);
+    fn new(mut p: packages::Project) -> Self {
+        let guardian = crate::guard_tests::guarded();
+        p.manifest.as_mut().unwrap()["implementations"]["resource"] =
+            guardian.manifest.unwrap()["implementations"]["resource"].clone();
+        for doc in &mut p.documents {
+            let is_agent = doc["metadata"]["name"] == "copy-agent.v1";
+            let Some(spec) = doc.get_mut("spec") else {
+                continue;
+            };
+            if is_agent {
+                spec["schema"]["properties"]["login"] =
+                    json!({"$ref":"github.com/shrav-k/conduit/core#resource-reference.v1"});
+                spec["schema"]["required"] = json!(["copy", "login"]);
+                spec["login"] = json!({"place":"/login"});
+                spec["guard"] = json!({"loginTypes":["#login-holder.v1"]});
+            } else if spec["type"] == "#copy-agent.v1" {
+                spec["config"]["login"] = json!("login");
+            }
+        }
+        p.documents
+            .extend(guardian.documents.into_iter().filter(|d| {
+                matches!(
+                    d["metadata"]["name"].as_str(),
+                    Some(
+                        "login-pool"
+                            | "logins"
+                            | "login-holder.v1"
+                            | "login-holder"
+                            | "login"
+                            | "set-guard.v1"
+                    )
+                )
+            }));
+        let (mut state, c, _) = run_case(CASE, p, 27);
+        crate::login_resource_tests::included(&mut state, "2026-11-21T13:00:00Z");
         Self {
             state,
             c,
@@ -57,6 +90,9 @@ impl Fixture {
         arguments: Value,
         key: Option<&str>,
     ) -> Transition {
+        if key.is_some() {
+            crate::login_resource_tests::included(&mut self.state, "2026-11-25T10:00:00Z");
+        }
         let t = if let Some(key) = key {
             let evidence = self.evidence();
             step(&self.state, Input::Invoke {
@@ -65,6 +101,7 @@ impl Fixture {
             }, &self.c).unwrap()
         } else {
             let n = self.next();
+            crate::login_resource_tests::included(&mut self.state, "2026-11-21T13:00:00Z");
             invoke(&self.state, &self.c, n, actor, tool, arguments)
         };
         self.state = t.state.clone();
@@ -232,7 +269,10 @@ fn works_on_reads_the_agent_its_conduits_and_its_references() {
         )
         .unwrap()
     );
-    let mut expected = BTreeSet::from([copy["id"].as_str().unwrap().to_owned()]);
+    let mut expected = BTreeSet::from([
+        copy["id"].as_str().unwrap().to_owned(),
+        f.id("Resource", "login").as_str().unwrap().to_owned(),
+    ]);
     for k in ["machine", "runtime"] {
         if let Some(id) = access::id(&a[k]).as_str() {
             expected.insert(id.into());

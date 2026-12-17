@@ -1,0 +1,1 @@
+- Added: the inventory classifies the Codex login’s guard control, served by the login and called only by an Interface (LGN-002).

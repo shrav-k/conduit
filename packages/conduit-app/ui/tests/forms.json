@@ -1,0 +1,172 @@
+[
+  {
+    "handle": "list",
+    "read": "list",
+    "root": {
+      "control": {
+        "object": [
+          {
+            "control": "text",
+            "handle": 1,
+            "limits": [
+              {
+                "enum": [
+                  "Interface",
+                  "Agent",
+                  "Resource",
+                  "Pool",
+                  "Fleet",
+                  "Machine",
+                  "Conduit",
+                  "Type",
+                  "Capability",
+                  "Operation",
+                  "Requirement",
+                  "Schema"
+                ],
+                "excludedPattern": null,
+                "exclusiveMaximum": null,
+                "exclusiveMinimum": null,
+                "exclusiveSets": null,
+                "format": null,
+                "maxItems": null,
+                "maxLength": null,
+                "maximum": null,
+                "minItems": null,
+                "minLength": null,
+                "minimum": null,
+                "pattern": null,
+                "uniqueItems": false
+              }
+            ],
+            "name": "kind",
+            "nullable": false,
+            "required": false
+          }
+        ]
+      },
+      "handle": 0,
+      "limits": [],
+      "name": "",
+      "nullable": false,
+      "required": true
+    }
+  },
+  {
+    "handle": "inspect",
+    "read": "inspect",
+    "root": {
+      "control": {
+        "object": [
+          {
+            "control": "selection",
+            "handle": 2,
+            "limits": [],
+            "name": "object",
+            "nullable": false,
+            "required": true
+          }
+        ]
+      },
+      "handle": 0,
+      "limits": [],
+      "name": "",
+      "nullable": false,
+      "required": true
+    }
+  },
+  {
+    "handle": "store-size",
+    "read": "store-size",
+    "root": {
+      "control": {
+        "object": []
+      },
+      "handle": 0,
+      "limits": [],
+      "name": "",
+      "nullable": false,
+      "required": true
+    }
+  },
+  {
+    "handle": "issues",
+    "read": "issues",
+    "root": {
+      "control": {
+        "object": [
+          {
+            "control": "integer",
+            "handle": 1,
+            "limits": [
+              {
+                "enum": null,
+                "excludedPattern": null,
+                "exclusiveMaximum": null,
+                "exclusiveMinimum": null,
+                "exclusiveSets": null,
+                "format": null,
+                "maxItems": null,
+                "maxLength": null,
+                "maximum": null,
+                "minItems": null,
+                "minLength": null,
+                "minimum": 1.0,
+                "pattern": null,
+                "uniqueItems": false
+              }
+            ],
+            "name": "limit",
+            "nullable": false,
+            "required": true
+          }
+        ]
+      },
+      "handle": 0,
+      "limits": [],
+      "name": "",
+      "nullable": false,
+      "required": true
+    }
+  },
+  {
+    "handle": "issue",
+    "read": "issue",
+    "root": {
+      "control": {
+        "object": [
+          {
+            "control": "text",
+            "handle": 1,
+            "limits": [
+              {
+                "enum": null,
+                "excludedPattern": "^-|[^A-Za-z0-9-]",
+                "exclusiveMaximum": null,
+                "exclusiveMinimum": null,
+                "exclusiveSets": null,
+                "format": null,
+                "maxItems": null,
+                "maxLength": null,
+                "maximum": null,
+                "minItems": null,
+                "minLength": null,
+                "minimum": null,
+                "pattern": "^[A-Za-z0-9-]{1,64}$",
+                "uniqueItems": false
+              }
+            ],
+            "name": "issue",
+            "nullable": false,
+            "required": true
+          }
+        ]
+      },
+      "handle": 0,
+      "limits": [],
+      "name": "",
+      "nullable": false,
+      "required": true
+    }
+  }
+]

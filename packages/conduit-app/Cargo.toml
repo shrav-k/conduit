@@ -1,0 +1,44 @@
+[package]
+name = "conduit-app"
+version = "0.1.0"
+description = "Rust sessions and window-bound views for the Conduit root app."
+edition = "2024"
+rust-version = "1.97.1"
+license = "Apache-2.0"
+publish = false
+
+[features]
+desktop = ["dep:tauri", "dep:tauri-build"]
+
+[dependencies]
+conduit-client = { path = "../../conduitd/crates/client" }
+conduit-loader = { path = "../../conduitd/crates/loader" }
+getrandom = "0.3"
+jsonschema = { version = "=0.61.0", default-features = false }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+tauri = { version = "=2.13.1", optional = true, default-features = false, features = ["wry", "custom-protocol"] }
+
+[target.'cfg(target_os = "macos")'.build-dependencies]
+tauri-build = { version = "=2.8.1", optional = true }
+
+[dev-dependencies]
+client-vectors = { path = "tests/decoder" }
+syn = { version = "=2.0.119", features = ["full"] }
+tauri-utils = { version = "=2.11.1", features = ["build"] }
+tokio = { version = "1", features = ["macros", "rt"] }
+
+[package.metadata.conduit]
+reads = [
+    "spec/", "packages/", "conduitd/crates/client/src/", "conduitd/vectors/client/exchanges.json",
+    "conduitd/vectors/client/problems.json", "conduitd/crates/conduitd/src/help.rs",
+    "conduitd/crates/conduitd/src/main.rs", "conduitd/crates/conduitd/src/daemon.rs",
+]
+
+[[bin]]
+name = "conduit-reader"
+path = "src/main.rs"
+required-features = ["desktop"]

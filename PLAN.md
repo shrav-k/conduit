@@ -390,7 +390,7 @@ work per builder and the serial dependencies.
   order's pull request and checked at the reads. A real behavior difference, scope outside the
   order, or direction still stops the builder ("Builders fix mechanical gaps", owner, 2026-12-13).
 
-**State (12-16, through #726).** V-01 merged (#670, `a6bd8f79`); V-28 merged (#672,
+**State (12-16, through #727).** V-01 merged (#670, `a6bd8f79`); V-28 merged (#672,
 `76de9ef7`); V-02 merged (#673, `1de6b9ba`); V-11s-a merged (#671, `42f4c371`); V-11 merged
 (#676, `fdfa9bb4`); V-03a merged (#677, `844714f7`); V-04 merged (#675, `ec4ce76f`);
 V-03t merged (#678, `26ac7344`); V-05 merged (#679, `4a18131c`); V-12 merged (#680, `1696f1b6`);
@@ -427,6 +427,7 @@ V-26 cut K merged (#724).
 Plan sync 7 (items 489 to 512) merged (#725).
 V-03 merged (#726).
 V-26s merged (#723).
+V-36c and V-36u merged (#727).
 Work paused from 18:54 PST on 12-15 to 08:35 PST on 12-16 (items 484 and 486).
 
 ### Before the switch
@@ -556,8 +557,8 @@ inspection per restriction. Only the remaining multi-sender proof goes on to V-1
 | V-34r | Research for V-34a: Claude Code's sign-in in a headless container with the code kept to the owner's screen; its refresh, in place or by rename; the hosts to allow and refuse; its telemetry switches; a version pin; a non-root user. Text, no slot. **Beside** | coordinator | S | — | done (item 411); its questions answered (item 485) |
 | V-34a | `agent-claude-code` on V-20c's shared wrapper crate; a Claude Code layer on V-21's base image; its typed-code sign-in under V-07t: the owner types the browser-issued code privately back to the waiting CLI, and it never reaches an Agent. Pin the newest Claude Code release at dispatch. Report the personal-account result separately; managed seats wait for the Team-account rule (item 485). **Beside**: in the lowest ranks, pausing like the SQLite orders | Claude | M [estimate] | V-20c, V-21, V-34r, V-07t | not started; brief ready (item 487) |
 | V-36x | **Beside**. Record D-45's timing exception, trace second-client admission and date the option in experiment 035 | Codex on Mac | S (0.5) · 0/2 | D-45 (owner, 2026-12-15), V-27, V-08c, V-08r, V-18a Part 1 | merged (#717) |
-| V-36c | **Beside**. Stage 1. Rust views, CLI inventory and forms over V-18e's typed calls and operation descriptors | Codex | L (1.5) · 12/6 | Reviewed V-36x scope and V-18a Part 1 to start. Land after V-36x and V-18e with an external consumer check | portable work done; Mac steps next (item 480) |
-| V-36u | **Beside**. Stage 1. Port reviewed layouts, generate read controls and harden Tauri 2 with separate permissions per window | Codex | XL (2) · 10/14 | V-36c, V-36x trace and review of the draft's fifth row (screenshots) | portable work done (item 402); Mac steps after V-36c |
+| V-36c | **Beside**. Stage 1. Rust views, CLI inventory and forms over V-18e's typed calls and operation descriptors | Codex | L (1.5) · 12/6 | Reviewed V-36x scope and V-18a Part 1 to start. Land after V-36x and V-18e with an external consumer check | merged (#727) |
+| V-36u | **Beside**. Stage 1. Port reviewed layouts, generate read controls and harden Tauri 2 with separate permissions per window | Codex | XL (2) · 10/14 | V-36c, V-36x trace and review of the draft's fifth row (screenshots) | merged (#727) |
 | V-36r | **Beside**. Stage 1. Admit the installed app independently. Refresh Dashboard, Fleet, filtered Records and authorized generated reads | Codex | L (1.5) · 4/14 withdrawn pending repricing | V-36u, V-08n's [invitation route](#second-client-admission) implemented by V-18a with V-18b's CLI command, merged V-18a and V-18e with their scratch join and V-18k provider | live admission held |
 | V-36w | **Beside**. Stage 2. Generated ordinary writes, addressed calls, task status and recovery after a lost reply | Codex | L (1.5) · 12/6 | V-36r, V-18e. Compare with V-18b B1 before landing. Use V-18p and V-16v as their operations land | not started |
 | V-36f | **Beside**. Stage 2. Fleet history and live follow with gap recovery. Keep Refresh | Codex | M (1) · 8/4 | V-36r. Agree on the reader at V-18f S1 and land after V-18f and its producers. Independent of V-36w and V-36a | not started |

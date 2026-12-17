@@ -1,0 +1,43 @@
+[package]
+name = "client-vectors"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.97.1"
+license = "Apache-2.0"
+publish = false
+
+[features]
+attended = []
+
+[lib]
+path = "lib.rs"
+test = false
+doctest = false
+
+# Compile the client's own private decoder with the app's locked versions.
+[dependencies]
+base64 = "0.22"
+chrono = "0.4"
+conduit-loader = { path = "../../../../conduitd/crates/loader" }
+fs2 = "0.4"
+getrandom = "0.3"
+http-body-util = "0.1"
+hyper = { version = "1", features = ["client", "http1"] }
+hyper-util = { version = "0.1", features = ["tokio"] }
+jsonschema = { version = "=0.61.0", default-features = false }
+libc = "0.2"
+p256 = { version = "0.13", features = ["ecdsa"] }
+rmcp = { version = "=3.9.0", default-features = false }
+rustix = { version = "1", features = ["fs", "process"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["raw_value"] }
+serde_json_canonicalizer = "=0.3.2"
+sha2 = "0.10"
+tokio = { version = "1", features = ["rt", "net", "time", "macros"] }
+url = "2"
+zeroize = "1"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+core-foundation = "=0.10.1"
+security-framework = { version = "=3.7.0", default-features = false, features = ["OSX_10_15"] }
+security-framework-sys = { version = "=2.17.0", default-features = false, features = ["OSX_10_15"] }

@@ -1,0 +1,6 @@
+{
+  "identifier": "main-reader",
+  "description": "Read permitted observations and open their Records.",
+  "windows": ["main"],
+  "permissions": ["read-main"]
+}

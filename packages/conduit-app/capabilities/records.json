@@ -1,0 +1,6 @@
+{
+  "identifier": "records-reader",
+  "description": "Read the next page of this bound view.",
+  "windows": ["records"],
+  "permissions": ["page-records"]
+}

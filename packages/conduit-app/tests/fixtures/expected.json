@@ -1,0 +1,14 @@
+{
+  "inspection": {"view":"inspection","data":{"id":"9007199254740993","revision":"r2","state":"ready","delays":[]}},
+  "issues": {"view":"issues","data":[{"identifier":"REPORT-7","closed":false,"updatedAt":"2030-01-01T00:00:00Z"}]},
+  "store": {"view":"store","data":{"bytes":"101","threshold":"100","warning":true}},
+  "clients": {"view":"clients","data":[{"id":"client","name":"console","state":"active"},{"id":"target-a","name":"sample","state":"active"}]},
+  "detail": {"view":"detail","data":{"id":"action-b","kind":"elicitation","expiry":"2030-01-01T00:01:00Z","state":"awaiting-enrollment"}},
+  "problems": [
+    [400,"IFC-067","invalid"], [401,"IFC-032","unauthenticated"], [401,"CLT-004","frozen"],
+    [401,"CNF-006","paused"], [403,"REC-008","refused"], [403,"IFC-016","refused"],
+    [403,"ACC-001","refused"], [409,"IFC-073","conflict"], [409,"OPS-032","conflict"],
+    [503,"PROTO-007","unavailable"], [503,"ACC-037","unavailable"], [502,"OPS-003","failed"],
+    [502,"REC-007","unknown"]
+  ]
+}

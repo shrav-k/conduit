@@ -86,6 +86,10 @@ NOT_BUILT_WHY = ('listed in macos_only of checks.yml, which CI does not build; '
 OWN_PATHS_ONLY = {}
 # directory, path read, evidence file within the directory, literal evidence in that file.
 RUST_READS = (
+    ('packages/conduit-app', 'spec/', 'tests/inventory.rs', '"../../spec'),
+    # The inventory enumerates packages, including those without Cargo manifests.
+    ('packages/conduit-app', 'packages/*/conduit.yaml', 'tests/inventory/contracts.rs', 'path.join("conduit.yaml")'),
+    ('packages/conduit-app', 'packages/*/contracts.yaml', 'tests/inventory/contracts.rs', 'vec!["contracts.yaml".into()]'),
     ('packages/tracker', 'spec/', 'tests/schema_drift.rs', '"../../spec'),
     ('packages/linear', 'spec/', 'tests/schema_drift.rs', '"../../spec'),
     ('packages/linear', 'packages/tracker/contracts.yaml', 'tests/schema_drift.rs', '"../tracker/contracts.yaml'),
@@ -422,6 +426,10 @@ def select_conduitd(members, dependencies, changed, all_tests):
 
 
 def selects_path(path, entry):
+    # Match one package name even for a deleted file. Path.match alone also
+    # accepts suffixes such as fixtures/packages/example/contracts.yaml.
+    if entry.startswith('packages/*/'):
+        return path.count('/') == entry.count('/') and PurePosixPath(path).match(entry)
     return path.startswith(entry) if entry.endswith('/') else path == entry
 
 

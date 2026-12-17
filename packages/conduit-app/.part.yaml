@@ -1,0 +1,12 @@
+name: app
+kind: package
+owner: packages
+status: partial
+provides:
+- example.org/conduit/app
+dependsOn:
+- conduit-client
+- conduit-loader
+- core-package
+- promises
+- example.org/conduit/tracker

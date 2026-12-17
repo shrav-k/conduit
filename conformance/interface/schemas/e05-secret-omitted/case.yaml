@@ -8,19 +8,33 @@
     "IFC-012",
     "SEC-007"
   ],
-  "title": "Secret reads remain controller-only; no consumer tool is presented",
+  "title": "Neither secret operation is presented to a consumer",
   "profile": "first-build",
   "initial": {
     "recipe": "empty"
   },
   "files": {
-    "fixture": "fixture.json"
+    "fixture": "fixture.json",
+    "write": "write.json"
   },
   "steps": [
     {
       "input": {
         "kind": "schema-case",
         "file": "fixture"
+      },
+      "expect": {
+        "reply": {
+          "tool": null,
+          "reason": "refused"
+        },
+        "stateUnchanged": true
+      }
+    },
+    {
+      "input": {
+        "kind": "schema-case",
+        "file": "write"
       },
       "expect": {
         "reply": {

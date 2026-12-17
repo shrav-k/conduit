@@ -65,6 +65,35 @@ fn output_schema_copy_matches_spec() {
         .find(|doc| doc["kind"] == "Operation" && doc["metadata"]["name"] == "get-secret.v1")
         .expect("get-secret.v1 is present");
     assert!(operation["spec"]["outputSchema"] == secrets_file::output_schema());
+    assert!(
+        operation["spec"].get("inputSchema").is_none() && operation["spec"].get("effect").is_none()
+    );
+    let write = documents(&root.join("core/operations.yaml"))
+        .into_iter()
+        .find(|d| d["metadata"]["name"] == "set-secret.v1")
+        .unwrap();
+    assert_eq!(write["spec"]["inputSchema"], secrets_file::output_schema());
+    assert_eq!(write["spec"]["destroysData"], true);
+    assert!(write["spec"]["effect"].is_string() && write["spec"].get("outputSchema").is_none());
+    let ty = documents(&Path::new(env!("CARGO_MANIFEST_DIR")).join("contracts.yaml")).remove(0);
+    let locator = jsonschema::validator_for(&ty["spec"]["schema"]).unwrap();
+    for entry in [
+        "",
+        "X",
+        "x\n",
+        "a.b",
+        "/x",
+        "%61",
+        "é",
+        "-a",
+        "_a",
+        "a\0b",
+        &"x".repeat(128),
+    ] {
+        assert!(!locator.is_valid(&json!({"entry":entry})));
+    }
+    assert!(locator.is_valid(&json!({"entry":"0".repeat(127)})));
+    assert!(!locator.is_valid(&json!({"entry":"one","path":"/x"})));
 }
 
 #[test]

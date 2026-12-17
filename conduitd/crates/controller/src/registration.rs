@@ -2153,6 +2153,26 @@ fn forbid_provider(h: &Held, q: &str, core: &str) -> Checked<()> {
     Ok(())
 }
 
+pub(crate) fn secret_selection_fault(
+    env: &Environment,
+    indexes: &Indexes,
+    contexts: &BTreeMap<String, Value>,
+    scope: &str,
+    spec: &Value,
+    core: &str,
+) -> Option<String> {
+    let held = Held {
+        environment: env.clone(),
+        indexes: indexes.clone(),
+        contexts: json!(contexts),
+        scope: scope.into(),
+        object_inputs: BTreeMap::new(),
+    };
+    implementations(&held, spec, "Resource", core)
+        .err()
+        .map(|e| format!("{}: {}", e.rule, e.text))
+}
+
 fn implementations(h: &Held, spec: &Value, kind: &str, core: &str) -> Checked<Value> {
     if kind == "Conduit" {
         let bounds: Vec<_> = items(spec, "requirements")
@@ -2264,6 +2284,15 @@ fn implementations(h: &Held, spec: &Value, kind: &str, core: &str) -> Checked<Va
         }
         let destroys =
             definition.ok_or_else(|| fault("TPL-005", format!("{q} does not implement {op}")))?;
+        if (op == format!("{core}#get-secret.v1") || op == format!("{core}#set-secret.v1"))
+            && implementation.get("command").is_none()
+            && implementation.get("package").is_none()
+        {
+            return Err(fault(
+                "SEC-005",
+                format!("{q} selects no store program for {op}"),
+            ));
+        }
         if implementation.get("command").is_some() || implementation.get("package").is_some() {
             run_items.insert(q.clone());
         }
@@ -4677,6 +4706,14 @@ fn reject_with_client_conflicts(
     });
     diagnostics.dedup();
     let invalid = diagnostics.iter().any(invalid_registration_fault);
+    if diagnostics.iter().any(|d| d.rule == "SEC-026") {
+        let route = crate::explain::ids(request, json!({}));
+        end_request(t, evidence, &route, None, "refused", "SEC-026", context)?;
+        let diagnostic =
+            crate::explain::diagnostic(&t.state, &route, context, "refused", "SEC-026")?;
+        t.reply = json!({"accepted":false,"reason":"refused","diagnostics":[diagnostic]});
+        return Ok(Some(crate::explain::Rejection::new("refused", "SEC-026")));
+    }
     let reason = if invalid { "invalid" } else { "conflict" };
     let mut promises = diagnostics
         .iter()

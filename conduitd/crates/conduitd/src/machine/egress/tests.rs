@@ -51,12 +51,15 @@ fn register_with_lease(
     let mut docs = read("same-documents.json");
     let mut manifest = boundary::value(&facts.join("same-manifest.json")).unwrap();
     if config["credential"].is_object() {
-        manifest["implementations"]["provider"] = json!({"command":["synthetic-provider"],"implements":["github.com/shrav-k/conduit/core#get-secret.v1"]});
+        manifest["implementations"]["provider"] = json!({"command":["synthetic-provider"],
+            "implements":["github.com/shrav-k/conduit/core#get-secret.v1",
+                          "github.com/shrav-k/conduit/core#set-secret.v1"]});
         docs.extend([
             json!({"kind":"Type","metadata":{"name":"stored.v1"},"spec":{
                 "family":"Resource","machine":{"kinds":["computer"],"platforms":["darwin/arm64"]},
                 "offers":["github.com/shrav-k/conduit/core#secret.v1"],
-                "implementation":{"github.com/shrav-k/conduit/core#get-secret.v1":"#provider"},
+                "implementation":{"github.com/shrav-k/conduit/core#get-secret.v1":"#provider",
+                                  "github.com/shrav-k/conduit/core#set-secret.v1":"#provider"},
                 "records":{"inputs":false,"outputs":false},"schema":{"type":"object"}}}),
             json!({"kind":"Resource","metadata":{"name":"stored-t"},"spec":{"type":"#stored.v1","config":{}}}),
             json!({"kind":"Resource","metadata":{"name":"stored"},"from":"#stored-t","owner":"core","machine":"lab-host"})

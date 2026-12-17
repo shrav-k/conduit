@@ -1,0 +1,3 @@
+- Changed: Check both secret operations at installation and submission and call the selected store without starting an Instance (D-37).
+- Security: Pin the private directory on the Machine and withhold recognized client credentials from every launch (D-36).
+- Security: Store calls and launch reads clear their own copies of a private value on every exit, and the limits of that clearing are documented (D-37).

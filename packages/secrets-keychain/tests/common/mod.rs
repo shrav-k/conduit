@@ -84,12 +84,6 @@ pub fn request(config: Value) -> CallToolRequestParams {
     .expect("build request")
 }
 
-pub fn with_meta(request: CallToolRequestParams, key: &str, value: Value) -> CallToolRequestParams {
-    let mut wire = serde_json::to_value(request).expect("serialize request");
-    wire["_meta"][key] = value;
-    serde_json::from_value(wire).expect("build request")
-}
-
 pub fn failed(wire: &Value, message: &str) {
     assert!(
         wire["isError"] == true && wire["_meta"][OUTCOME] == "failed",

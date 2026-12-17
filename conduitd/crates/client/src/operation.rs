@@ -1675,6 +1675,24 @@ mod tests {
             json!({"outcome":"succeeded","outputs":private})
         ));
         assert!(covered.insert(core("get-secret.v1")));
+        // SEC-026 reserves replacement for the controller's private route.
+        let input = schema("input.set-secret.v1");
+        assert!(input.is_valid(&private));
+        for invalid in [
+            json!({}),
+            json!({"value":1}),
+            json!({"value":"fixture","extra":true}),
+        ] {
+            assert!(!input.is_valid(&invalid));
+        }
+        assert!(schema("output.set-secret.v1").is_valid(&json!({})));
+        assert!(!schema("output.set-secret.v1").is_valid(&private));
+        assert!(Descriptor::core("set-secret.v1").is_err());
+        assert!(!retained(
+            &core("set-secret.v1"),
+            json!({"outcome":"succeeded","outputs":{}})
+        ));
+        assert!(covered.insert(core("set-secret.v1")));
         assert_eq!(covered, CONTRACTS.operations.keys().cloned().collect());
     }
 

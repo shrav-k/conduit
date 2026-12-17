@@ -2580,7 +2580,8 @@ enum SecretReadFault {
     CloseDuringRead,
     RestartCloseDuringRead,
     RestartCloseAfterRun,
-    Inspect,
+    InspectProvider,
+    InspectConsumer,
     Discovery,
     Restart,
     NullRestriction,
@@ -2677,7 +2678,7 @@ fn secret_read_record_fault(fault: SecretReadFault) {
                     }
                     let outcome = format!("{}outcome", self.shell.context.meta_prefix);
                     Ok(Execution::Complete(json!({"kind":"result","result":{
-                        "structuredContent":{"value":self.withheld},"_meta":{outcome:"succeeded"}
+                        "content":[],"structuredContent":{"value":self.withheld},"_meta":{outcome:"succeeded"}
                     }})))
                 }
                 _ => panic!("unexpected store server request"),
@@ -2690,7 +2691,10 @@ fn secret_read_record_fault(fault: SecretReadFault) {
             let run = format!("{core}#run.v1");
             if intent["operation"] == inspect {
                 if self.inspections.fetch_add(1, Ordering::SeqCst) == 0
-                    && self.fault == SecretReadFault::Inspect
+                    && matches!(
+                        self.fault,
+                        SecretReadFault::InspectProvider | SecretReadFault::InspectConsumer
+                    )
                 {
                     fail_writes(self.shell, store::WriteFault::Write, 1);
                 }
@@ -2717,18 +2721,11 @@ fn secret_read_record_fault(fault: SecretReadFault) {
         )
         .unwrap();
     let root = actor(&shell, "root");
-    let spec = conduit_loader::Specification::read(&repository().join("spec")).unwrap();
-    let project = boundary::project(
-        &fixtures::cases().join("conventions/secret-reads/project"),
-        &spec,
-    )
-    .unwrap();
-    let manifest = project.manifest.unwrap();
     let registered = shell
         .submit(
             json!({"kind":"invoke","request":{
                 "identity":{"kind":"object","id":root},"tool":"management.register.v1",
-                "arguments":{"documents":project.documents,"manifest":manifest}
+                "arguments":placement_tests::provider_project()
             }}),
             &MissingExecutor,
         )
@@ -2778,11 +2775,12 @@ fn secret_read_record_fault(fault: SecretReadFault) {
             &probe,
         )
     };
-    let provider = setup("fixture-secret");
-    let result = if fault == SecretReadFault::Inspect {
-        provider
+    let result = if fault == SecretReadFault::InspectProvider {
+        setup("fixture-provider")
     } else {
-        assert_eq!(provider.unwrap()["isError"], false);
+        assert_eq!(setup("fixture-secret").unwrap()["isError"], false);
+        assert_eq!(probe.inspections.load(Ordering::SeqCst), 0);
+        *shell.trace.lock().unwrap() = Some(Vec::new());
         setup("consumer")
     };
     if matches!(
@@ -2902,7 +2900,10 @@ fn secret_read_record_fault(fault: SecretReadFault) {
         assert_memory_equals_disk(&shell);
         return;
     }
-    let inspect_fault = fault == SecretReadFault::Inspect;
+    let inspect_fault = matches!(
+        fault,
+        SecretReadFault::InspectProvider | SecretReadFault::InspectConsumer
+    );
     let recover = fault == SecretReadFault::Restart;
     assert_eq!(
         probe.discoveries.load(Ordering::SeqCst),
@@ -2914,6 +2915,9 @@ fn secret_read_record_fault(fault: SecretReadFault) {
     assert!(shell.writer.lock().unwrap().read_values.is_empty());
     let context = shell.context.clone();
     let withheld = probe.withheld.clone();
+    let trace = serde_json::to_string(&*shell.trace.lock().unwrap()).unwrap();
+    let marker = withheld.trim().rsplit('.').next().unwrap();
+    assert!(!marker.is_empty() && !trace.contains(marker));
     let shell = if recover {
         drop(shell);
         Shell::open(temp.path(), context, Config::default()).unwrap()
@@ -2968,7 +2972,7 @@ fn secret_read_record_fault(fault: SecretReadFault) {
             invocation["operation"] == format!("{}#get-secret.v1", shell.context.core_package)
         })
         .expect("discovery did not commit");
-    assert_eq!(read["state"], "unavailable");
+    assert_eq!(read["state"], if token { "failed" } else { "unavailable" });
     let read_records: Vec<_> = state
         .records
         .iter()
@@ -2981,7 +2985,7 @@ fn secret_read_record_fault(fault: SecretReadFault) {
             .collect();
         assert_eq!(ended.len(), 1);
         assert_eq!(ended[0]["data"]["ruleId"], "CLT-002");
-        assert_eq!(ended[0]["data"]["reason"], "unavailable");
+        assert_eq!(ended[0]["data"]["outcome"], "failed");
         let kept = serde_json::to_string(&state.records).unwrap();
         for part in withheld.trim().split('.') {
             assert!(!kept.contains(part));
@@ -3018,7 +3022,12 @@ fn secret_read_record_fault(fault: SecretReadFault) {
 
 #[test]
 fn a_setup_whose_records_cannot_be_kept_asks_for_no_run() {
-    secret_read_record_fault(SecretReadFault::Inspect);
+    secret_read_record_fault(SecretReadFault::InspectProvider);
+}
+
+#[test]
+fn a_secret_consumer_inspection_record_fault_stops_before_discovery() {
+    secret_read_record_fault(SecretReadFault::InspectConsumer);
 }
 
 #[test]
@@ -4788,16 +4797,11 @@ fn placement_close_serializes_with_queued_launch_and_survives_reopen() {
         let root = actor(&shell, "root");
         let invoke = |tool: &str, args: Value| json!({"kind":"invoke","request":{"identity":{"kind":"object","id":root},"tool":tool,"arguments":args}});
         let spec = conduit_loader::Specification::read(&repository().join("spec")).unwrap();
-        let project = boundary::project(
-            &fixtures::cases().join("conventions/secret-reads/project"),
-            &spec,
-        )
-        .unwrap();
         let registered = shell
             .submit(
                 invoke(
                     "management.register.v1",
-                    json!({"documents":project.documents,"manifest":project.manifest}),
+                    placement_tests::provider_project(),
                 ),
                 &executor,
             )
@@ -4811,10 +4815,10 @@ fn placement_close_serializes_with_queued_launch_and_survives_reopen() {
             .find(|p| p["local_name"] == "local")
             .unwrap()
             .clone();
-        let subject = actor(&shell, "fixture-secret");
+        let subject = actor(&shell, "fixture-provider");
         let setup = invoke(
             "demo.set-up.v1",
-            json!({"object":{"kind":"Resource","name":"fixture-secret"}}),
+            json!({"object":{"kind":"Resource","name":"fixture-provider"}}),
         );
         let inspect = shell.commit(setup.clone()).unwrap();
         let id = inspect.intents[0].descriptor["invocation"].clone();

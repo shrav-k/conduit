@@ -1,0 +1,10 @@
+{
+  "snapshots": [],
+  "project": {
+    "files": {
+      "conduit.json": "write-only-conduit",
+      "documents.json": "write-only-documents"
+    },
+    "directory": null
+  }
+}

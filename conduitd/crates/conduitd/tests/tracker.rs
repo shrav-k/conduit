@@ -423,7 +423,6 @@ fn http() -> reqwest::Client {
 struct Tracker {
     temp: tempfile::TempDir,
     store: PathBuf,
-    login: PathBuf,
     control_token: String,
     graphql: String,
     control_url: String,
@@ -441,7 +440,10 @@ impl Tracker {
         let artifacts = artifacts();
         let temp = tempfile::tempdir().unwrap();
         let store = temp.path().join("store");
-        let login = temp.path().join("login");
+        use std::os::unix::fs::DirBuilderExt;
+        let secrets = temp.path().join("store-secrets");
+        fs::DirBuilder::new().mode(0o700).create(&secrets).unwrap();
+        let login = secrets.join("login");
         let issues = temp.path().join("issues.json");
         let connection = temp.path().join("stub.json");
         let fixture: Vec<_> = (1..=2)
@@ -510,7 +512,6 @@ impl Tracker {
         let mut h = Self {
             temp,
             store,
-            login,
             control_token,
             graphql,
             control_url,
@@ -530,7 +531,7 @@ impl Tracker {
         }
         h.register("pool", vec![
             doc("Resource", "login-template", json!({"spec":{
-                "type":format!("{FILE}#file-secret.v1"),"config":{"path":h.login}}})),
+                "type":format!("{FILE}#file-secret.v1"),"config":{"entry":"login"}}})),
             secret_conduit("secret-read",
                 &[&format!("{CORE}#get-secret.v1")], None),
             doc("Resource", "team-template", json!({"spec":{

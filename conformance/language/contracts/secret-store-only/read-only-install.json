@@ -1,0 +1,11 @@
+{
+  "name": "secret-store-only",
+  "address": "example.org/vectors/secret-store-only",
+  "version": "0.1.0",
+  "digest": "sha256:a0010c5dcfb209a504a1eb21b22d0301a5a49742781abd6c5ff61aa6b618db16",
+  "directory": "file:///packages/store/",
+  "completion": {
+    "status": "complete",
+    "file": "read-only-archive"
+  }
+}

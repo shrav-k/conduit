@@ -146,6 +146,12 @@ pub(crate) fn listed_in<'a>(path: &'a Value, core: &str) -> Result<Vec<Entry<'a>
         return Err("CON-017: whole-host HTTP takes no operation map".into());
     }
     let ops = entries(path)?;
+    if ops
+        .iter()
+        .any(|op| op.name == format!("{core}#set-secret.v1"))
+    {
+        return Err("SEC-026: use the private secret write route as root".into());
+    }
     let mut seen = BTreeSet::new();
     if protocol == Protocol::Secret && ops.len() != 1 {
         return Err("SEC-009: missing secret read".into());

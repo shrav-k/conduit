@@ -6,7 +6,7 @@
 #
 # The core package is not listed, and may not be (NAM-020, NAM-021). Every package listed is
 # installed before the project is registered (PKG-006).
-# `keychain-store` implements `get-secret.v1`. `git-mirror-server` is `plain`, with `tools`:
+# `keychain-store` implements both secret operations. `git-mirror-server` is `plain`, with `tools`:
 # an existing server reads none of Conduit's keys (PKG-020, IFC-037).
 #
 # This file carries no change narrative; the reasons are in the records listed in spec/README.md, 'Where the reasons are'.
@@ -32,11 +32,12 @@ implementations:
       - github.com/shrav-k/conduit/core#stop.v1
       - github.com/shrav-k/conduit/core#inspect-run.v1
     command: [bin/docker-runner]
-  # An implementation of `get-secret.v1`, which reads the macOS keychain item that its
+  # An implementation of both secret operations for the item that its
   # object's configuration locates (SEC-006).
   keychain-store:
     implements:
       - github.com/shrav-k/conduit/core#get-secret.v1
+      - github.com/shrav-k/conduit/core#set-secret.v1
     command: [bin/keychain-store]
   # An existing server, found by name, that mirrors a Git repository. It was not written for
   # this specification, so it is marked `plain` and `tools` names the tool that serves

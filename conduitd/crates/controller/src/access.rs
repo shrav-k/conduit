@@ -56,7 +56,10 @@ impl std::fmt::Debug for SignInReturn {
     }
 }
 
-#[derive(Clone, Debug, Deserialize)]
+/// Its arguments, capabilities and sign-in values can carry a private value, such as a
+/// refused `set-secret.v1` request's. Its `Debug` form withholds them, as `SignInReturn`'s
+/// does.
+#[derive(Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct AccessRequest {
     pub identity: Identity,
@@ -74,6 +77,30 @@ pub struct AccessRequest {
     pub sign_in_login: Option<Value>,
     #[serde(default, rename = "signInReturn")]
     pub sign_in_return: Option<SignInReturn>,
+}
+
+impl std::fmt::Debug for AccessRequest {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        // Naming every field makes a new one choose whether it is shown.
+        let Self {
+            identity,
+            tool,
+            arguments: _,
+            serving,
+            readable,
+            authority_readable,
+            client_capabilities: _,
+            sign_in_login: _,
+            sign_in_return: _,
+        } = self;
+        f.debug_struct("AccessRequest")
+            .field("identity", identity)
+            .field("tool", tool)
+            .field("serving", serving)
+            .field("readable", readable)
+            .field("authority_readable", authority_readable)
+            .finish_non_exhaustive()
+    }
 }
 fn yes() -> bool {
     true
@@ -1089,6 +1116,9 @@ fn evaluate_path(
     {
         return Ok(Verdict::reason("refused", "LGN-012"));
     }
+    if op == context.qualified("set-secret.v1") {
+        return Ok(Verdict::reason("refused", "SEC-026"));
+    }
     if op == context.qualified("get-secret.v1") {
         return Ok(Verdict::reason("refused", "SEC-007"));
     }
@@ -1361,6 +1391,12 @@ fn evaluate_path(
                 }
             }
             // ACC-056: SEC-008 precedes ACC-032 regardless of operation-list order.
+            if crate::grants::entries(conduit)?
+                .iter()
+                .any(|e| e.name == context.qualified("set-secret.v1"))
+            {
+                return Ok(Verdict::reason("refused", "SEC-026"));
+            }
             let subject = crate::grants::listed_in(conduit, &context.core_package)?;
             if id(&conduit["consumer"]) != &root["id"]
                 && view.object(&conduit["target"])?.is_some_and(|target| {

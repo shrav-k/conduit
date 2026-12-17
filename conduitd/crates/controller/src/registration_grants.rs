@@ -152,6 +152,18 @@ pub(super) fn check(
     // A list destination replaces an existing element. Its unknown
     // name cannot change the count, even when no names are known yet.
     let list = spec["operations"].as_array();
+    if let Some(e) = entries
+        .iter()
+        .find(|e| e.name == format!("{core}#set-secret.v1"))
+    {
+        return Err(at(
+            fault(
+                "SEC-026",
+                "A Conduit cannot list set-secret.v1. Use the private secret write route as root.",
+            ),
+            &e.pointer,
+        ));
+    }
     let count = list.map_or(entries.len(), Vec::len);
     if protocol == Protocol::Secret && count != 1 {
         return Err(at(

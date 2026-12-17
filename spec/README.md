@@ -40,7 +40,7 @@ belongs to.
 The provider contracts are not a fourth layer. Each is a capability of the core package whose
 operations are written as any operation is, and its promises fall in the three layers: what a
 provider's type must state, how an object names its runtime provider and which Conduits may
-reach a provider are `language`, as in CTR-016, CON-034, PRV-006, SEC-005 and SEC-022; what
+reach a provider are `language`, as in CTR-016, CON-034, PRV-006 and SEC-005; what
 the controller asks of a provider, by a provider call or by a read of a secret, and what a provider
 must do are `convention`, as in IFC-055, INST-001, SEC-025, IFC-057 and SEC-010; and what an
 implementation of `get-secret.v1` must do with a secret, and what any implementation that is
@@ -231,7 +231,7 @@ none.
 | [promises/confirmers.yaml](promises/confirmers.yaml) | Signing, recovery and the acts requiring confirmation | Draft |
 | [core/](core/README.md) | The core package, written out as documents: what it exports, and the promise that needs each export | Draft; its one implementation is also an export |
 | [core/conduit.yaml](core/conduit.yaml) | The core package's manifest: its address, its version, its exports and its one implementation, the controller itself | Draft |
-| [core/operations.yaml](core/operations.yaml) | The Operation contracts: every management verb, the setup, retire and sign-in hooks and the guard hook, the operations of the three provider capabilities that the controller invokes by provider calls, and `get-secret.v1` | Draft |
+| [core/operations.yaml](core/operations.yaml) | The Operation contracts: every management verb, the setup, retire and sign-in hooks and the guard hook, the operations of the three provider capabilities that the controller invokes by provider calls, and both secret operations | Draft |
 | [core/capabilities.yaml](core/capabilities.yaml) | The Capability contracts: what `management`, `access`, Pools and Fleets offer, and the four provider capabilities | Draft |
 | [core/types.yaml](core/types.yaml) | The Type contracts: the basic Interface, Pool and Fleet types, and the types of a node, of a value Resource, of `management` and of `access` | Draft |
 | [core/requirements.yaml](core/requirements.yaml) | The Requirement contracts `bound.v1` and `shared-host.v1`, which the controller applies itself | Draft |
@@ -599,19 +599,19 @@ it. Each point cites the promises that state its parts; the reasons are in the
 - A value in a process's environment is readable by that process, by what it starts, by root,
   and by the user's other processes that the kernel admits, and it serves every caller of that
   process alike.
-- An Agent's model that can run commands can read its own credential, and only the root
-  Interface's choice of which Conduits to a secret Resource it opens limits which secret
-  reaches an Agent's process through the controller (SEC-008).
-- A secret Resource's server that the controller does not run itself stands behind a gate
-  that admits only the controller's proof. The request and returned value cross confidential
-  and unaltered (IFC-059, IFC-060, IFC-017, SEC-006). What the gate admits on the server's
-  machine is stated by IFC-059.
+- An Agent's model that can run commands can read its own credential, its model login
+  (LGN-013). No secret reaches an Agent's process through the controller: a Conduit that
+  lists `get-secret.v1` has a Resource as its consumer (SEC-009), and only that consumer's
+  enforcer holds and adds credentials for its target (SEC-010).
+- A secret Resource's placement selects the Machine on which the store program serves
+  both operations. The machine role receives the request from the controller and
+  returns its result privately. The Resource has no running Instance (SEC-005, SEC-006).
 - A copy that a store's package keeps is outside the controller (SEC-006, SEC-017).
 - A value that an implementation returns or sends is data from then on (SEC-019).
 - Opening a Conduit that lists `get-secret.v1` also trusts the secret Resource's locator,
   which any actor that may register that Resource writes (SEC-005).
-- A secret bound to an argument is in the arguments of the process, which process listings
-  show (INST-001, SEC-010).
+- An Instance's own secrets require private delivery at launch. Argument and variable
+  names can identify bindings. They never carry the values (SEC-010, SEC-025).
 - A value rotated in its store reaches an object's implementation only in a later run, one
   that a further setup, or a retirement that is to send the retire hook, asks for once the run
   has ended, or one that INST-007 makes again for a Resource on the controller's own runner after the

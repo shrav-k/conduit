@@ -1,0 +1,2 @@
+- Changed: SEC-005 requires a placed secret Resource to select both get-secret.v1 and set-secret.v1 and keeps its locator immutable (D-37).
+- Removed: SEC-022 → SEC-005 (D-37).

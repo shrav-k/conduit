@@ -1,7 +1,7 @@
 # The Operation contracts of the core package: the store read (FST-008), every management
 # verb (OPS-019, CON-024), the two hooks that a template may select (LIF-045, LIF-046),
 # the operations of the provider capabilities (CTR-016), which the controller invokes by
-# provider calls (IFC-055), and the one operation of a secret Resource (SEC-005).
+# provider calls (IFC-055), and both operations of a secret Resource (SEC-005).
 # Which capability includes each is in
 # capabilities.yaml, and which open Conduit authorizes each management verb is ACC-033.
 #
@@ -53,8 +53,8 @@
 #     ENR-008. See core/README.md for capability membership. No Operation contract
 #     states a default implementation
 #     (CTR-002). A template selects each of the two hooks, the operations of the provider
-#     capabilities and `get-secret.v1`, or its type's default does (TPL-004), and the controller
-#     implements none of them (MAN-012, SEC-020). No plain implementation implements an
+#     capabilities and both secret operations, or its Type's default does (TPL-004).
+#     The controller implements none (MAN-012, SEC-020). No plain implementation implements an
 #     operation of `runtime-provider.v1`, `machine-provider.v1` or `package-source.v1`, because
 #     a provider call carries Conduit's keys and declares its extension (PKG-020, IFC-055,
 #     IFC-037).
@@ -1035,7 +1035,7 @@ metadata:
     `access` as a target. A Conduit that lists either ask of ACC-058 is opened only as an Agent's
     asking Conduit (ACC-058). A Conduit that lists an operation reserved to the root Interface is
     opened only for the root Interface, and one that lists `get-secret.v1` only where the root
-    Interface asks on its own behalf and the consumer is a Resource or an Agent; any other such
+    Interface asks on its own behalf and the consumer is a Resource; any other such
     request reports refused. A request to open a Conduit that is already open changes nothing and
     succeeds. A closed Conduit has been removed, so a request that names one, like one that names a
     Conduit that does not exist, reports invalid, or refused where the actor's own Conduit to
@@ -1662,24 +1662,35 @@ kind: Operation
 metadata:
   name: get-secret.v1
   description: >-
-    Give the value of the secret that the locator in the secret Resource's configuration names,
-    read only from the store that the locator names, never from the configuration and never from
-    another store. Where the store cannot be read, the outcome is failed and there is no value.
-    No actor's request for this operation is dispatched, whatever Conduit lists it, and no tool
-    is presented for it: the only requests for it that are dispatched are the controller's reads
-    before a run; and, once the controller has restarted or the part of it that held the run has
-    stopped, its reads before it runs again a Resource whose run on its own runner ended with
-    it, for the caller of the setup that last asked for that run. Each is made for an object and
-    through that object's own open Conduit to the secret Resource, as it stands when the read is
-    made. The server that gives the value, where a runtime provider other than the controller's
-    own runner runs it, is reached only with the controller's proof, through that provider's
-    gate. The controller's own runner reaches the process it runs over stdio.
+    Return the exact value at this Resource's locator privately. Only the controller
+    calls the store program, through the referring Resource's Conduit for launch or
+    without a Conduit for a confirmed root client read. A failed read gives no value.
 spec:
   outputSchema:
     type: object
     properties:
       value: {type: string}
     required: [value]
+    additionalProperties: false
+---
+apiVersion: github.com/shrav-k/conduit/v0
+kind: Operation
+metadata:
+  name: set-secret.v1
+  description: >-
+    Replace the value at this Resource's locator. Only the controller calls the
+    store program after hardware confirmation on the private root client route.
+    No Conduit lists this operation. Never echo the input. Report unknown on
+    uncertain delivery or durability and never retry automatically.
+spec:
+  inputSchema:
+    type: object
+    properties:
+      value: {type: string}
+    required: [value]
+    additionalProperties: false
+  effect: Replaces the stored secret irreversibly at the same locator.
+  destroysData: true
 ---
 apiVersion: github.com/shrav-k/conduit/v0
 kind: Operation

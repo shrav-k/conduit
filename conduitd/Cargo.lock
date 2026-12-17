@@ -445,6 +445,7 @@ dependencies = [
  "fluent-uri",
  "jsonschema",
  "percent-encoding",
+ "rmcp",
  "semver",
  "serde",
  "serde_json",

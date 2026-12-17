@@ -1,0 +1,1 @@
+- Changed: Tests double only the settings command's output and the Security framework calls, send every request that could reach a lookup to a doubled in-process server, and document why installation refuses the read-only Type (D-40).

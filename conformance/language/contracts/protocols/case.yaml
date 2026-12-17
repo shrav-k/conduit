@@ -50,7 +50,11 @@
     "type-list-documents.json": "type-list-documents.json",
     "type-list.json": "type-list.json",
     "type-typo-documents.json": "type-typo-documents.json",
-    "type-typo.json": "type-typo.json"
+    "type-typo.json": "type-typo.json",
+    "store-set-documents": "store-set-documents.json",
+    "store-set": "store-set.json",
+    "store-set-input-documents": "store-set-input-documents.json",
+    "store-set-input": "store-set-input.json"
   },
   "steps": [
     {
@@ -133,6 +137,130 @@
         "required_promises": [
           "FST-001"
         ]
+      }
+    },
+    {
+      "input": {
+        "kind": "register-project",
+        "file": "store-set-input",
+        "evidence": {
+          "time": "2026-11-21T12:00:00Z",
+          "ids": [
+            "00000000-0000-4000-8000-000000090100",
+            "00000000-0000-4000-8000-000000090101",
+            "00000000-0000-4000-8000-000000090102",
+            "00000000-0000-4000-8000-000000090103"
+          ],
+          "revisions": [
+            "rev10-0",
+            "rev10-1",
+            "rev10-2",
+            "rev10-3",
+            "rev10-4",
+            "rev10-5",
+            "rev10-6",
+            "rev10-7",
+            "rev10-8",
+            "rev10-9",
+            "rev10-10",
+            "rev10-11"
+          ],
+          "suffixes": [
+            "s1000",
+            "s1001",
+            "s1002",
+            "s1003",
+            "s1004",
+            "s1005",
+            "s1006",
+            "s1007"
+          ]
+        },
+        "request": {
+          "sender": "00000000-0000-4000-8000-000000000005",
+          "caller": "00000000-0000-4000-8000-000000000005",
+          "conduit": "00000000-0000-4000-8000-000000000006",
+          "target": "00000000-0000-4000-8000-000000000003",
+          "operation": "@core#register.v1"
+        }
+      },
+      "expect": {
+        "reply": {
+          "accepted": false,
+          "reason": "refused",
+          "diagnostics": [
+            {
+              "ruleId": "SEC-026",
+              "level": "error"
+            }
+          ]
+        },
+        "external_intents": [],
+        "record_facts": [],
+        "required_promises": [],
+        "stateUnchanged": true
+      }
+    },
+    {
+      "input": {
+        "kind": "register-project",
+        "file": "store-set",
+        "evidence": {
+          "time": "2026-11-21T12:00:00Z",
+          "ids": [
+            "00000000-0000-4000-8000-000000090200",
+            "00000000-0000-4000-8000-000000090201",
+            "00000000-0000-4000-8000-000000090202",
+            "00000000-0000-4000-8000-000000090203"
+          ],
+          "revisions": [
+            "rev10-0",
+            "rev10-1",
+            "rev10-2",
+            "rev10-3",
+            "rev10-4",
+            "rev10-5",
+            "rev10-6",
+            "rev10-7",
+            "rev10-8",
+            "rev10-9",
+            "rev10-10",
+            "rev10-11"
+          ],
+          "suffixes": [
+            "s1000",
+            "s1001",
+            "s1002",
+            "s1003",
+            "s1004",
+            "s1005",
+            "s1006",
+            "s1007"
+          ]
+        },
+        "request": {
+          "sender": "00000000-0000-4000-8000-000000000005",
+          "caller": "00000000-0000-4000-8000-000000000005",
+          "conduit": "00000000-0000-4000-8000-000000000006",
+          "target": "00000000-0000-4000-8000-000000000003",
+          "operation": "@core#register.v1"
+        }
+      },
+      "expect": {
+        "reply": {
+          "accepted": false,
+          "reason": "refused",
+          "diagnostics": [
+            {
+              "ruleId": "SEC-026",
+              "level": "error"
+            }
+          ]
+        },
+        "external_intents": [],
+        "record_facts": [],
+        "required_promises": [],
+        "stateUnchanged": true
       }
     },
     {

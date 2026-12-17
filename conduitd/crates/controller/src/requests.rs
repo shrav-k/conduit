@@ -9,7 +9,9 @@ use serde_json::{Value, json};
 use std::borrow::Cow;
 use std::collections::BTreeSet;
 
-#[derive(Clone, Debug, Deserialize)]
+/// Its `Debug` form gives only the kind and safe status: a result can carry a private
+/// value or an implementation's reflected text.
+#[derive(Clone, Deserialize)]
 #[serde(tag = "kind", rename_all = "kebab-case", deny_unknown_fields)]
 pub enum Completion {
     Result {
@@ -29,8 +31,50 @@ pub enum Completion {
         sent: bool,
     },
     EpochRefused,
+    NoReceiver,
     Missing,
 }
+
+impl std::fmt::Debug for Completion {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Result { result } => f
+                .debug_struct("Result")
+                .field("isError", &result.get("isError").and_then(Value::as_bool))
+                .finish_non_exhaustive(),
+            Self::ClientToken { .. } => f.debug_struct("ClientToken").finish_non_exhaustive(),
+            Self::ProtocolError { code, .. } => f
+                .debug_struct("ProtocolError")
+                .field("code", code)
+                .finish_non_exhaustive(),
+            Self::LeaseExpired { sent } => {
+                f.debug_struct("LeaseExpired").field("sent", sent).finish()
+            }
+            Self::EpochRefused => f.write_str("EpochRefused"),
+            Self::NoReceiver => f.write_str("NoReceiver"),
+            Self::Missing => f.write_str("Missing"),
+        }
+    }
+}
+
+/// IFC-009: a tool result is read only once it decodes as the pinned MCP SDK's typed
+/// `CallToolResult`, every content block and its annotations included. Anything else
+/// settles as unknown. The decoder's error is dropped unread, because it can quote the
+/// reply. The SDK reads structured content as any JSON value, so a null stands in for it
+/// while the rest decodes, and a private value is not copied for the check.
+pub fn decodes_as_tool_result(result: &mut Value) -> bool {
+    let Some(fields) = result.as_object_mut() else {
+        return false;
+    };
+    // `take` leaves the key present, so the SDK still sees that the field was sent.
+    let structured = fields.get_mut("structuredContent").map(Value::take);
+    let typed = rmcp::model::CallToolResult::deserialize(&*result).is_ok();
+    if let Some(value) = structured {
+        result["structuredContent"] = value;
+    }
+    typed
+}
+
 fn mark(c: &Context, key: &str) -> String {
     format!("{}{key}", c.meta_prefix)
 }
@@ -569,7 +613,7 @@ pub(crate) fn record_content(t: &Transition, c: &Context, data: &mut Value) -> R
         if !keep {
             continue;
         }
-        if setting == "outputs" && op == c.qualified("get-secret.v1") {
+        if op == c.qualified("set-secret.v1") || op == c.qualified("get-secret.v1") {
             continue;
         }
         if let Some(mut value) = value {
@@ -1245,6 +1289,62 @@ fn intent(v: &Value, state: &State, c: &Context) -> Result<Value> {
 
 const CAPABILITIES: &str = "io.modelcontextprotocol/clientCapabilities";
 
+/// Reconstruct the exact store instruction from the committed attempt. No
+/// caller-supplied metadata can convert a generic dispatch into a store call.
+pub fn store_instruction(state: &State, intent: &Value, c: &Context) -> bool {
+    let Some(v) = state.invocations.iter().find(|v| {
+        v["id"] == intent["invocation"]
+            && v["attempt"] == intent["attempt"]
+            && v["state"] == "in-progress"
+            && v["cancelled"] != true
+    }) else {
+        return false;
+    };
+    let Some(object) = access::object(state, &v["target"]) else {
+        return false;
+    };
+    let Some(op) = v["operation"].as_str() else {
+        return false;
+    };
+    if !crate::secrets::store(object, c)
+        || object["resolved_implementations"][op] != v["implementation"]
+        || object["config"] != v["config"]
+        || object["revision"] != v["revision"]
+    {
+        return false;
+    }
+    let discover = if v["hook"] == true
+        && [c.qualified("setup-hook.v1"), c.qualified("retire-hook.v1")].contains(&op.to_owned())
+    {
+        v["discovery"] == "pending"
+    } else {
+        if op != c.qualified("get-secret.v1")
+            || object["state"] != "ready"
+            || v["arguments"] != json!({})
+            || !v["conduit"].is_string()
+            || !v["serving"].is_string()
+            || !v["caller"].is_string()
+        {
+            return false;
+        }
+        if !crate::secrets::current_grant(state, v, c) {
+            return false;
+        }
+        match v["secret_read"]["phase"].as_str() {
+            Some("discover") => true,
+            Some("dispatched") => false,
+            _ => return false,
+        }
+    };
+    let mut expected = if discover {
+        discovery_intent(v, c)
+    } else {
+        dispatch_intent(v, false, c)
+    };
+    expected["epoch"] = intent["epoch"].clone();
+    expected == *intent
+}
+
 pub(crate) fn discovery_intent(v: &Value, c: &Context) -> Value {
     let extension = mark(c, "implementation-interface");
     json!({"kind":"dispatch","invocation":v["id"],"attempt":v["attempt"],
@@ -1294,7 +1394,7 @@ pub(crate) fn dispatch_intent(v: &Value, url_elicitation: bool, c: &Context) -> 
         ] {
             meta[mark(c, key)] = value.clone();
         }
-        if v["hook"] != true {
+        if v["hook"] != true && v["conduit"].is_string() {
             meta[mark(c, "conduit")] = v["conduit"].clone();
         }
         if !v["key"].is_null() {
@@ -3017,7 +3117,9 @@ fn complete_call(
     // reads and writes unanswered, including the key of a keyed attempt.
     let expired_after_dispatch = matches!(completion, Completion::LeaseExpired { sent: true });
     let answered = match &completion {
-        Completion::Missing | Completion::LeaseExpired { sent: true } => false,
+        Completion::Missing | Completion::LeaseExpired { sent: true } | Completion::NoReceiver => {
+            false
+        }
         Completion::Result { result } => response_ends_call(result),
         _ => true,
     };
@@ -6793,16 +6895,19 @@ mod tests {
 
     #[test]
     fn records_omit_secret_read_outputs_whatever_the_type_retains() {
-        let (t, c) = recording_fixture(
-            "get-secret.v1",
-            json!({"type":"object"}),
-            json!({"name":"token"}),
-        );
-        let mut data = json!({"invocation":"invocation-id","outputs":{"value":"synthetic-secret"}});
-        record_content(&t, &c, &mut data).unwrap();
-        assert_eq!(data["inputs"], json!({"name":"token"}));
-        assert!(data.get("outputs").is_none());
-        assert!(!data.to_string().contains("synthetic-secret"));
+        for operation in ["get-secret.v1", "set-secret.v1"] {
+            let (t, c) = recording_fixture(
+                operation,
+                json!({"type":"object"}),
+                json!({"value":"synthetic-secret"}),
+            );
+            let mut data =
+                json!({"invocation":"invocation-id","outputs":{"value":"synthetic-secret"}});
+            record_content(&t, &c, &mut data).unwrap();
+            assert!(data.get("inputs").is_none());
+            assert!(data.get("outputs").is_none());
+            assert!(!data.to_string().contains("synthetic-secret"));
+        }
     }
 
     #[test]

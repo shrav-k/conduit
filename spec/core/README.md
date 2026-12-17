@@ -226,14 +226,15 @@ no such Conduit. The read takes `{}` and returns only `stateBytes`, `warningAtBy
 | `accept-machine.v1` | No capability | The controller, by provider call within root's admission | MCH-018, IFC-055 |
 | `remove-machine.v1` | No capability | The controller, by provider call within root's refusal | ENR-008, ENR-012, IFC-055 |
 | `fetch-package.v1` | `package-source.v1` | The controller, by a provider call | PRV-017 |
-| `get-secret.v1` | `secret.v1` | The controller's reads alone, which are requests through the object's own Conduit | SEC-005 to SEC-007, SEC-010, INST-007 |
+| `get-secret.v1` | `secret.v1` | Launch reads through the referring Resource's Conduit and confirmed private reads | SEC-005 to SEC-007, SEC-010, INST-007 |
+| `set-secret.v1` | `secret.v1` | Confirmed private replacement without a Conduit | SEC-005, SEC-026 |
 
 No Operation contract states a default implementation (CTR-002), and `controller` implements none
-of these sixteen (MAN-012, SEC-020): a template selects an implementation for each that it needs,
-or its type's default does (TPL-004). A provider call is not a request: no Conduit permits it, no access
+of these operations (MAN-012, SEC-020). A template selects each implementation it needs,
+or its Type's default does (TPL-004). A provider call is not a request: no Conduit permits it, no access
 decision is made for it, and it is recorded (IFC-055). So no Conduit lists an operation of
 `runtime-provider.v1`, `machine-provider.v1` or `package-source.v1` (CON-034). A Conduit may
-list `get-secret.v1`, and only the root Interface opens one, for a Resource or an Agent
+list `get-secret.v1`, and only the root Interface opens one, for a Resource
 (SEC-008); no actor's request for it is dispatched and no tool is presented for it (SEC-007,
 IFC-012). None of the provider operations, nor `get-secret.v1`, states an `effect`, apart
 from run.v1, run.v2, stop.v1 and the three enrollment provider operations (ENR-002, MCH-018,
@@ -467,7 +468,7 @@ A provider is a Resource whose type offers one of the four provider capabilities
 of them (CTR-016): `runtime-provider.v1` runs an object's implementation item, stops it and
 reports its state. `machine-provider.v1` reports Machines, their labels and their states.
 `package-source.v1` fetches archives for the URL schemes it claims, and
-`secret.v1`, which the type of a secret Resource offers, gives the value of the secret
+`secret.v1`, which the type of a secret Resource offers, reads or replaces the secret
 that the Resource's locator names. The user picks one by registering a
 Resource of its type. An Agent or a Resource names the runtime provider that runs it in its
 standard argument `runtime` (PRV-006); the machine provider and the package-source providers
@@ -532,12 +533,13 @@ provider call declares Conduit's extension (IFC-055, IFC-037), so no plain imple
 implements an operation of `runtime-provider.v1`, `machine-provider.v1` or `package-source.v1`
 (PKG-020).
 
-A secret Resource's type is its store's own Type, whose schema is the form of the locator, which
-lists no control (SEC-005) and which offers no other capability (SEC-022). A place that
-`secret-reference.v1` governs holds a reference to a secret Resource and never the secret itself
-(SEC-001, SEC-002). The controller reads a secret for an object before each run it asks for, through that object's
-own open Conduit to the secret Resource, and passes the value in the run's `secrets`
-(SEC-010, SEC-011); it keeps no copy and puts the value nowhere else (SEC-017, SEC-018).
+The secret Resource's Type offers only `secret.v1`. Its schema describes the fixed
+locator. It lists no controls and selects both operations on one program (SEC-005).
+A place governed by `secret-reference.v1` holds a reference to a secret Resource
+(SEC-001, SEC-002). Placement selects the Machine for the program. Neither operation
+creates an Instance. A launch read uses the referring Resource's open Conduit.
+Private root client reads and replacements have no Conduit. The controller keeps
+no copy of the value (SEC-007, SEC-010, SEC-017, SEC-018, SEC-025, SEC-026).
 
 ## Pending actions and account hooks
 
@@ -630,7 +632,7 @@ Every Machine offers `machine-placement.v1` (MCH-023).
 | `runtime-provider.v1` | Capability | CTR-016, PRV-006, INST-001 |
 | `machine-provider.v1` | Capability | CTR-016, PRV-013, MCH-021 |
 | `package-source.v1` | Capability | CTR-016, PRV-016, PRV-017 |
-| `secret.v1` | Capability | SEC-002, SEC-005, SEC-022, CTR-016 |
+| `secret.v1` | Capability | SEC-002, SEC-005, CTR-016 |
 | `register.v1` | Operation | OPS-019, ACC-033, SUB-006 |
 | `replace.v1` | Operation | SUB-009, SUB-007 |
 | `unregister.v1` | Operation | LIF-012, LIF-017, LIF-036, LIF-037 |
@@ -653,6 +655,7 @@ Every Machine offers `machine-placement.v1` (MCH-023).
 | `inspect-run.v1` | Operation | PRV-009, INST-008, IFC-017 |
 | `list-machines.v1` | Operation | MCH-021 |
 | `fetch-package.v1` | Operation | PRV-017 |
+| `set-secret.v1` | Operation | SEC-005, SEC-006, SEC-026 |
 | `get-secret.v1` | Operation | SEC-005, SEC-006, SEC-010, INST-007 |
 | `store-size.v1` | Operation | FST-008 |
 | `bound.v1` | Requirement | ACC-029, ACC-030, CON-028 |

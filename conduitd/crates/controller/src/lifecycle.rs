@@ -792,7 +792,9 @@ fn advance(t: &mut Transition, a: &mut Allocation<'_>, c: &Context, i: usize) ->
             );
             return settle(t, a, c, i);
         }
-        if let Some(run) = run {
+        if let Some(run) = run
+            && !crate::secrets::store(&o, c)
+        {
             t.state.invocations[i]["setup"]["item"] = run;
             t.state.invocations[i]["setup"]["run_phase"] = json!("inspect-run");
             let runtime_unavailable = o

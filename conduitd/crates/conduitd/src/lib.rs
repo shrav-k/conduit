@@ -221,7 +221,7 @@ struct Writer {
     // MCH-036: opening an absent store must not advance role evidence.
     creation_fence: Option<machine::Fence>,
     waiters: BTreeMap<(String, u64), Vec<Weak<ReplyCell>>>,
-    read_values: BTreeMap<String, String>,
+    read_values: BTreeMap<String, zeroize::Zeroizing<String>>,
     // REC-007: the replied-to steps waiting for the next state write.
     held_records: VecDeque<RecordFault>,
     open_micros: Option<u64>,
@@ -260,8 +260,69 @@ struct Committed {
 
 struct Intent {
     descriptor: Value,
-    secrets: Option<Value>,
+    secrets: Option<Wiped>,
     from_record_fault: bool,
+}
+
+/// An owned JSON value that may hold a secret's value or text a store reflected. Every
+/// string and map key in it is zeroed when it drops, so success, error, cancellation and
+/// timeout paths all clear it (SEC-017, SEC-026).
+///
+/// It clears only its own allocations. It cannot reach a copy that another library made
+/// while parsing, decoding or serializing, a buffer that the allocator released as it grew,
+/// the kernel's pipe buffers, the store program's own memory, or a launch's delivery once
+/// the executor holds it. Swap and core dumps are the operating system's. The record and
+/// store scans in the tests show what persists, not what memory still holds.
+pub(crate) struct Wiped(Value);
+
+impl Wiped {
+    pub(crate) fn new(value: Value) -> Self {
+        Self(value)
+    }
+
+    /// Moves the value out. The guard keeps a null.
+    pub(crate) fn take(&mut self) -> Value {
+        self.0.take()
+    }
+}
+
+impl std::ops::Deref for Wiped {
+    type Target = Value;
+    fn deref(&self) -> &Value {
+        &self.0
+    }
+}
+
+impl std::ops::DerefMut for Wiped {
+    fn deref_mut(&mut self) -> &mut Value {
+        &mut self.0
+    }
+}
+
+impl Drop for Wiped {
+    fn drop(&mut self) {
+        wipe(&mut self.0);
+    }
+}
+
+/// Zeroes every string and map key in `value` and leaves a null. It walks with its own
+/// stack, so a deeply nested reply neither overflows nor drops recursively.
+pub(crate) fn wipe(value: &mut Value) {
+    use zeroize::Zeroize;
+    let mut pending = vec![value.take()];
+    while let Some(value) = pending.pop() {
+        match value {
+            Value::String(mut text) => text.zeroize(),
+            Value::Array(items) => pending.extend(items),
+            Value::Object(members) => {
+                for (mut key, item) in members {
+                    key.zeroize();
+                    pending.push(item);
+                }
+            }
+            _ => {}
+        }
+    }
 }
 
 #[derive(Debug)]
@@ -971,7 +1032,10 @@ impl Shell {
         Ok(())
     }
 
-    fn commit_input(&self, mut input: Value, fail_closed: bool) -> Result<Committed> {
+    fn commit_input(&self, input: Value, fail_closed: bool) -> Result<Committed> {
+        // A store's completion may carry a private value. Until it is moved out below,
+        // every early return clears it.
+        let mut input = Wiped::new(input);
         let mut writer = self.writer.lock().map_err(|_| "writer lock poisoned")?;
         let started = Instant::now();
         let kind = input["kind"].as_str().unwrap_or("").to_string();
@@ -979,28 +1043,39 @@ impl Shell {
         if creating && kind != "first-start" {
             return Err(self.no_commit());
         }
-        let mut read_value = (kind == "complete")
-            .then(|| {
-                Some((
-                    input["invocation"].as_str()?.to_owned(),
-                    input["completion"]["result"]["structuredContent"]["value"]
-                        .as_str()?
-                        .to_owned(),
-                ))
-            })
-            .flatten();
         let mut measures = CommitMeasures::default();
         // DL2: taking memory leaves the cache empty on every failed step/write.
         let mut stored = writer.store.take()?;
-        if read_value
-            .as_ref()
-            .is_some_and(|(_, value)| self.authority.is_client_token(value))
-            && input["completion"]["kind"] == "result"
-            && stored.state.invocations.iter().any(|invocation| {
-                invocation["id"] == input["invocation"] && invocation["secret_read"].is_object()
+        // Never pass the private string into a transition or a record retry.
+        // The closed store output schema requires only its presence and type.
+        // A stale or repeated completion of a secret read loses its value too.
+        let mut read_value = None;
+        let current_read = (kind == "complete" && input["completion"]["kind"] == "result")
+            .then(|| {
+                stored
+                    .state
+                    .invocations
+                    .iter()
+                    .find(|v| v["id"] == input["invocation"] && v["secret_read"].is_object())
             })
+            .flatten()
+            .map(|v| {
+                v["state"] == "in-progress"
+                    && v["attempt"] == input["attempt"]
+                    && v["secret_read"]["phase"] == "dispatched"
+            });
+        if let Some(current) = current_read
+            && let Some(Value::String(value)) =
+                input.pointer_mut("/completion/result/structuredContent/value")
         {
-            input["completion"]["kind"] = json!("client-token");
+            let value = zeroize::Zeroizing::new(std::mem::take(value));
+            if !current {
+                // Dropped here, cleared. The controller settles the stale completion.
+            } else if self.authority.is_client_token(&value) {
+                input["completion"] = json!({"kind":"client-token","result":{}});
+            } else if let Some(id) = input["invocation"].as_str() {
+                read_value = Some((id.to_owned(), value));
+            }
         }
         let previous_asks: BTreeSet<_> = stored
             .state
@@ -1053,7 +1128,8 @@ impl Shell {
             Err(error) => return Err(error.into()),
         };
         let step_started = Instant::now();
-        let transition = self.transition_input(state, &writer.store, input, &writer.held_records);
+        let transition =
+            self.transition_input(state, &writer.store, input.take(), &writer.held_records);
         measures.step_time += step_started.elapsed();
         let (mut t, input) = if creating {
             let (t, input) =
@@ -1228,7 +1304,8 @@ impl Shell {
             .into_iter()
             .map(|descriptor| {
                 let secrets = if let Some(bindings) = descriptor.get("secretBindings") {
-                    let mut secrets = bindings.clone();
+                    // The launch's copy of each value is cleared on every exit from here.
+                    let mut secrets = Wiped::new(bindings.clone());
                     let mut used = BTreeSet::new();
                     for map in secrets.as_object_mut().unwrap().values_mut() {
                         for value in map.as_object_mut().unwrap().values_mut() {
@@ -1239,6 +1316,7 @@ impl Shell {
                                     .read_values
                                     .get(id)
                                     .ok_or("secret read value unavailable")?
+                                    .as_str()
                             );
                         }
                     }
@@ -1485,7 +1563,18 @@ impl Shell {
             from_record_fault,
         }) = queue.pop_front()
         {
-            let preflight = if intent["kind"] == "provider-call"
+            // Until the private receiver is joined the production shell must
+            // stop before a launch read, including its discovery request.
+            let preflight = if !cfg!(any(test, feature = "store-checks"))
+                && intent["kind"] == "dispatch"
+                && self
+                    .state()?
+                    .invocations
+                    .iter()
+                    .any(|v| v["id"] == intent["invocation"] && v["secret_read"].is_object())
+            {
+                Some(Execution::Complete(json!({"kind":"no-receiver"})))
+            } else if intent["kind"] == "provider-call"
                 && intent["operation"] == format!("{}#run.v2", self.context.core_package)
             {
                 self.complete_run_archive(&mut intent)?
@@ -1531,9 +1620,9 @@ impl Shell {
                 (None, "dispatch") => executor.dispatch(&intent)?,
                 (None, "refresh-tools-and-call") => executor.refresh_tools_and_call(&intent)?,
                 (None, "builtin-runner") => {
-                    if let Some(secrets) = secrets {
-                        let mut run = intent.clone();
-                        run["inputs"]["secrets"] = secrets;
+                    if let Some(mut secrets) = secrets {
+                        let mut run = Wiped::new(intent.clone());
+                        run["inputs"]["secrets"] = secrets.take();
                         executor.builtin_runner(&run, identity.as_ref())?
                     } else {
                         executor.builtin_runner(&intent, identity.as_ref())?

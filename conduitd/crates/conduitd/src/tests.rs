@@ -1,3 +1,5 @@
+#[path = "assignment_tests.rs"]
+mod assignment_tests;
 #[path = "fixtures.rs"]
 mod fixtures;
 #[path = "guard_tests.rs"]
@@ -3589,6 +3591,8 @@ mod parity {
             "guard_reports":{"l-1":{"report":{"allow":true},"invocation":"i-1","keptAt":at,"ended":null}},
             "guard_asks":{"l-1":{"invocation":"i-1","started_at":at,"waiters":[]}},
             "guard_no_reports":{"l-2":{"invocation":"i-2","cause":"timeout","ended_at":at}},
+            "assignment_usage":{"c-1":{"name":"work","revision":"r-1","consumer":"interface-1",
+                "target":"o-1","turns":2,"deadline":at,"used":0,"expired":false}},
             "bound_targets":{"b-1":{"kind":"Agent"}},"record_gaps":[{"from":1,"to":2}],
             "invocations":[{"id":"i-1","state":"in-progress"},{"id":"i-2","state":"succeeded"}],
             "installed_packages":[{"package":installed,"files":{}}],
@@ -3607,6 +3611,7 @@ mod parity {
                             .push(json!({"copy":first}));
                     }
                     document["tombstones"]["t-2"] = json!({"kind":"Pool"});
+                    document["assignment_usage"]["c-1"]["used"] = json!(1);
                     times.insert("i-3".into(), at.into());
                 }
                 2 => {
@@ -3614,10 +3619,11 @@ mod parity {
                         document[member].as_array_mut().unwrap().rotate_left(1);
                     }
                     document["pending_actions"]["p-1"]["kind"] = json!("dismiss");
+                    document["assignment_usage"]["c-1"]["expired"] = json!(true);
                     times.remove("i-2");
                 }
                 3 => {
-                    for member in ["record_gaps", "tombstones"] {
+                    for member in ["record_gaps", "tombstones", "assignment_usage"] {
                         document.as_object_mut().unwrap().remove(member);
                     }
                     document["records"] = json!([]);

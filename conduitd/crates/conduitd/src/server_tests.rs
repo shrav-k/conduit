@@ -224,6 +224,23 @@ fn fixed_shell(path: &Path) -> Shell {
     fixed_endpoint_shell(path)
 }
 
+// The vector supplies every answer, including the discovery result.
+// Hand off the requests exactly as for an asynchronous adapter.
+#[derive(Default)]
+struct ObservedAsks(Mutex<Vec<Value>>);
+impl Executor for ObservedAsks {
+    fn dispatch(&self, _: &Value) -> Result<Execution> {
+        Ok(Execution::Deferred)
+    }
+    fn refresh_tools_and_call(&self, _: &Value) -> Result<Execution> {
+        Ok(Execution::Deferred)
+    }
+    fn guard_asks_started(&self, asks: &[Value]) -> Result<()> {
+        self.0.lock().unwrap().extend_from_slice(asks);
+        Ok(())
+    }
+}
+
 fn established_case(path: &Path, case: &Path, through: usize) -> Shell {
     established_case_with(path, case, through, |_| {})
 }
@@ -350,7 +367,21 @@ fn established_case_with(
             }
             _ => {}
         }
-        shell.commit(input).unwrap();
+        let committed = shell.commit(input).unwrap();
+        let calls = committed
+            .intents
+            .into_iter()
+            .filter(|i| i.descriptor["kind"] == "dispatch")
+            .collect();
+        shell
+            .drive_committed(
+                calls,
+                vec![],
+                committed.guard_asks,
+                false,
+                &ObservedAsks::default(),
+            )
+            .unwrap();
         if let Some(captures) = step["capture"].as_object() {
             let trace = shell.trace.lock().unwrap();
             let value = capture_value(trace.as_ref().unwrap().last().unwrap());
@@ -3136,6 +3167,8 @@ fn guard_asks_kept_across_a_reopen() {
     assert_memory_equals_disk(&shell);
     drop(ticket);
     drop(shell);
+    // Delivery was confirmed. Only recovery can end the unanswered ask.
+    assert_eq!(read(temp.path())["guard_asks"][&login]["invocation"], ask);
     let shell = open(temp.path());
     let first = read(temp.path())["guard_asks"].clone();
     assert!(
@@ -3181,7 +3214,7 @@ async fn guard_ask_ends_at_its_deadline() {
     let peer = client.peer().clone();
     let call_task =
         tokio::spawn(async move { peer.call_tool(call("call-a.turn.v1", json!({}))).await });
-    let ask = tokio::time::timeout(Duration::from_secs(10), async {
+    let ask = wait_support::future("guard ask deadline transition", wait_support::HANG, async {
         loop {
             let ended = shell
                 .trace
@@ -3199,8 +3232,15 @@ async fn guard_ask_ends_at_its_deadline() {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
     })
-    .await
-    .expect("the serving timer must end the guard ask");
+    .await;
+    assert!(
+        !shell
+            .writer
+            .lock()
+            .unwrap()
+            .reservations
+            .contains_key(&(ask.as_str().unwrap().into(), 1))
+    );
     assert!(
         shell
             .state()
@@ -3226,20 +3266,10 @@ async fn guard_ask_ends_at_its_deadline() {
     client.cancel().await.unwrap();
     stop.cancel();
     task.await.unwrap().unwrap();
+}
 
-    struct ObservedAsks(Mutex<Vec<Value>>);
-    impl Executor for ObservedAsks {
-        fn dispatch(&self, _: &Value) -> Result<Execution> {
-            Ok(Execution::Deferred)
-        }
-        fn refresh_tools_and_call(&self, _: &Value) -> Result<Execution> {
-            Ok(Execution::Deferred)
-        }
-        fn guard_asks_started(&self, asks: &[Value]) -> Result<()> {
-            self.0.lock().unwrap().extend_from_slice(asks);
-            Ok(())
-        }
-    }
+#[test]
+fn guard_ask_refresh_starts_a_new_deadline() {
     let temp = temporary();
     let case = fixtures::cases().join("conventions/requests/guard-single-use");
     let shell = established_case(temp.path(), &case, 32);
@@ -3249,7 +3279,15 @@ async fn guard_ask_ends_at_its_deadline() {
         .unwrap();
     let ask = state.guard_asks[login].invocation.clone();
     let vector = boundary::value(&case.join("case.yaml")).unwrap();
-    let executor = ObservedAsks(Mutex::new(Vec::new()));
+    let executor = ObservedAsks::default();
+    assert!(
+        shell
+            .writer
+            .lock()
+            .unwrap()
+            .reservations
+            .contains_key(&(ask.clone(), 1))
+    );
     shell
         .complete(
             &ask,
@@ -3258,7 +3296,7 @@ async fn guard_ask_ends_at_its_deadline() {
             &executor,
         )
         .unwrap();
-    let observed = executor.0.lock().unwrap();
+    let observed = executor.0.lock().unwrap().clone();
     assert_eq!(observed.len(), 1);
     assert_eq!(
         observed[0]["invocation"],
@@ -3269,6 +3307,31 @@ async fn guard_ask_ends_at_its_deadline() {
         observed[0]["startedAt"],
         shell.state().unwrap().guard_asks[login].started_at
     );
+    let deadline = |invocation: &str| {
+        shell
+            .submit(
+                json!({
+                    "kind":"guard-ask-deadline", "invocation":invocation, "attempt":1
+                }),
+                &executor,
+            )
+            .unwrap()["askEnded"]
+            .clone()
+    };
+    let fresh = observed[0]["invocation"].as_str().unwrap();
+    assert_ne!(fresh, ask);
+    assert_eq!(deadline(&ask), false, "superseded timer");
+    assert!(
+        shell
+            .writer
+            .lock()
+            .unwrap()
+            .reservations
+            .contains_key(&(fresh.to_owned(), 1))
+    );
+    assert_eq!(deadline(fresh), true);
+    assert_eq!(deadline(fresh), false, "duplicate timer");
+    assert!(shell.writer.lock().unwrap().reservations.is_empty());
 }
 
 // OPS-037: all transports and stores in these tests belong to this temporary fixture.

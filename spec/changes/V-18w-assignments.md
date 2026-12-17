@@ -1,0 +1,1 @@
+- Added: Object and sectioned documents accept an assignment on a standalone turn Conduit (owner, 2026-12-13).

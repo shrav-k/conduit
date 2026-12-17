@@ -1,0 +1,331 @@
+id: assignments-dispatch
+title: Only the original assignment can start its worker, and only an actual dispatch spends a turn
+layers: [language, convention]
+profile: first-build
+promises: [CON-038, CON-039, CON-040, CON-041, OPS-012, OPS-024, SCT-016]
+initial: {recipe: empty}
+files:
+  fixture: fixture.json
+  # The synthetic worker offers deduplication to distinguish OPS-012 replay.
+  package: package.yaml
+  contracts: contracts.yaml
+  manifest: project/conduit.yaml
+  worker: project/worker.yaml
+  grants: project/grants.yaml
+steps:
+- input:
+    kind: first-start
+    trustDomain: store.example
+    machine:
+      name: local
+      hostname: lab.example
+      labels: {kubernetes.io/hostname: lab.example, kubernetes.io/os: linux, kubernetes.io/arch: arm64}
+      state: reachable
+    evidence:
+      time: '2026-12-01T12:00:00Z'
+      revisions: [r1, r2, r3, r4, r5, r6, r7, r8, r9, r10]
+      suffixes: [abc01, abc02, abc03, abc04]
+      ids: [00000000-0000-4000-8000-000000000001, 00000000-0000-4000-8000-000000000002, 00000000-0000-4000-8000-000000000003,
+            00000000-0000-4000-8000-000000000004, 00000000-0000-4000-8000-000000000005, 00000000-0000-4000-8000-000000000006,
+            00000000-0000-4000-8000-000000000007, 00000000-0000-4000-8000-000000000008, 00000000-0000-4000-8000-000000000009,
+            00000000-0000-4000-8000-000000000010, 00000000-0000-4000-8000-000000000011, 00000000-0000-4000-8000-000000000012,
+            00000000-0000-4000-8000-000000000013, 00000000-0000-4000-8000-000000000014, 00000000-0000-4000-8000-000000000015,
+            00000000-0000-4000-8000-000000000016, 00000000-0000-4000-8000-000000000017, 00000000-0000-4000-8000-000000000018,
+            00000000-0000-4000-8000-000000000019, 00000000-0000-4000-8000-000000000020, 00000000-0000-4000-8000-000000000021,
+            00000000-0000-4000-8000-000000000022, 00000000-0000-4000-8000-000000000023, 00000000-0000-4000-8000-000000000024,
+            00000000-0000-4000-8000-000000000025, 00000000-0000-4000-8000-000000000026, 00000000-0000-4000-8000-000000000027,
+            00000000-0000-4000-8000-000000000028, 00000000-0000-4000-8000-000000000029, 00000000-0000-4000-8000-000000000030]
+  expect:
+    reply: {started: true}
+    state: {started: true}
+    record_facts: []
+    required_promises: []
+    external_intents: []
+- input:
+    kind: register-project
+    file: fixture
+    request: {sender: 00000000-0000-4000-8000-000000000005, caller: 00000000-0000-4000-8000-000000000005, conduit: 00000000-0000-4000-8000-000000000006, target: 00000000-0000-4000-8000-000000000003, operation: '@core#register.v1'}
+    evidence:
+      time: '2098-12-31T23:59:00Z'
+      ids: [00000000-0000-4000-a018-000002000001, 00000000-0000-4000-a018-000002000002, 00000000-0000-4000-a018-000002000003, 00000000-0000-4000-a018-000002000004, 00000000-0000-4000-a018-000002000005, 00000000-0000-4000-a018-000002000006, 00000000-0000-4000-a018-000002000007, 00000000-0000-4000-a018-000002000008, 00000000-0000-4000-a018-000002000009, 00000000-0000-4000-a018-000002000010, 00000000-0000-4000-a018-000002000011, 00000000-0000-4000-a018-000002000012, 00000000-0000-4000-a018-000002000013, 00000000-0000-4000-a018-000002000014, 00000000-0000-4000-a018-000002000015, 00000000-0000-4000-a018-000002000016, 00000000-0000-4000-a018-000002000017, 00000000-0000-4000-a018-000002000018, 00000000-0000-4000-a018-000002000019, 00000000-0000-4000-a018-000002000020, 00000000-0000-4000-a018-000002000021, 00000000-0000-4000-a018-000002000022, 00000000-0000-4000-a018-000002000023, 00000000-0000-4000-a018-000002000024, 00000000-0000-4000-a018-000002000025, 00000000-0000-4000-a018-000002000026, 00000000-0000-4000-a018-000002000027, 00000000-0000-4000-a018-000002000028, 00000000-0000-4000-a018-000002000029, 00000000-0000-4000-a018-000002000030, 00000000-0000-4000-a018-000002000031, 00000000-0000-4000-a018-000002000032, 00000000-0000-4000-a018-000002000033, 00000000-0000-4000-a018-000002000034, 00000000-0000-4000-a018-000002000035, 00000000-0000-4000-a018-000002000036, 00000000-0000-4000-a018-000002000037, 00000000-0000-4000-a018-000002000038, 00000000-0000-4000-a018-000002000039, 00000000-0000-4000-a018-000002000040, 00000000-0000-4000-a018-000002000041, 00000000-0000-4000-a018-000002000042, 00000000-0000-4000-a018-000002000043, 00000000-0000-4000-a018-000002000044]
+      revisions: [r1, r2, r3, r4, r5, r6, r7, r8, r9, r10, r11, r12, r13, r14, r15, r16]
+      suffixes: [abc01, abc02, abc03]
+  expect:
+    reply: {accepted: true}
+    state: {started: true}
+    record_facts: []
+    required_promises: []
+    external_intents: []
+- input:
+    kind: invoke
+    request: {identity: {kind: object, id: 00000000-0000-4000-8000-000000000005}, tool: management.admit-client.v1, arguments: {interface: {kind: Interface, name: dispatch}, name: fixture}}
+    evidence:
+      time: '2098-12-31T23:59:00Z'
+      ids: [00000000-0000-4000-a018-000003000001, 00000000-0000-4000-a018-000003000002, 00000000-0000-4000-a018-000003000003, 00000000-0000-4000-a018-000003000004, 00000000-0000-4000-a018-000003000005, 00000000-0000-4000-a018-000003000006, 00000000-0000-4000-a018-000003000007, 00000000-0000-4000-a018-000003000008]
+  capture: {dispatcher: /reply/structuredContent/client/interface/id, client: /reply/structuredContent/client/id}
+  expect:
+    reply: {isError: false}
+    external_intents: []
+- input:
+    kind: invoke
+    request: {identity: {kind: object, id: 00000000-0000-4000-8000-000000000005}, tool: access.open.v1, arguments: {conduit: {kind: Conduit, name: first}}}
+    evidence:
+      time: '2098-12-31T23:59:00Z'
+      ids: [00000000-0000-4000-a018-000004000001, 00000000-0000-4000-a018-000004000002, 00000000-0000-4000-a018-000004000003, 00000000-0000-4000-a018-000004000004, 00000000-0000-4000-a018-000004000005, 00000000-0000-4000-a018-000004000006, 00000000-0000-4000-a018-000004000007]
+  expect:
+    reply: {isError: false}
+    external_intents: []
+- input:
+    kind: invoke
+    request: {identity: {kind: object, id: 00000000-0000-4000-8000-000000000005}, tool: access.open.v1, arguments: {conduit: {kind: Conduit, name: second}}}
+    evidence:
+      time: '2098-12-31T23:59:00Z'
+      ids: [00000000-0000-4000-a018-000005000001, 00000000-0000-4000-a018-000005000002, 00000000-0000-4000-a018-000005000003, 00000000-0000-4000-a018-000005000004, 00000000-0000-4000-a018-000005000005, 00000000-0000-4000-a018-000005000006, 00000000-0000-4000-a018-000005000007]
+  expect:
+    reply: {isError: false}
+    external_intents: []
+- input:
+    kind: invoke
+    request: {identity: {kind: object, id: 00000000-0000-4000-8000-000000000005}, tool: access.open.v1, arguments: {conduit: {kind: Conduit, name: broad}}}
+    evidence:
+      time: '2098-12-31T23:59:00Z'
+      ids: [00000000-0000-4000-a018-000006000001, 00000000-0000-4000-a018-000006000002, 00000000-0000-4000-a018-000006000003, 00000000-0000-4000-a018-000006000004, 00000000-0000-4000-a018-000006000005, 00000000-0000-4000-a018-000006000006, 00000000-0000-4000-a018-000006000007]
+  expect:
+    reply: {isError: false}
+    external_intents: []
+- input:
+    kind: invoke
+    request: {identity: {kind: object, id: 00000000-0000-4000-8000-000000000005}, tool: management.set-up.v1, arguments: {object: {kind: Fleet, name: fleet}}}
+    evidence:
+      time: '2098-12-31T23:59:00Z'
+      ids: [00000000-0000-4000-a018-000007000001, 00000000-0000-4000-a018-000007000002, 00000000-0000-4000-a018-000007000003, 00000000-0000-4000-a018-000007000004, 00000000-0000-4000-a018-000007000005, 00000000-0000-4000-a018-000007000006, 00000000-0000-4000-a018-000007000007, 00000000-0000-4000-a018-000007000008, 00000000-0000-4000-a018-000007000009, 00000000-0000-4000-a018-000007000010]
+  expect:
+    reply: {isError: false}
+    external_intents: []
+- input:
+    kind: invoke
+    request: {identity: {kind: object, id: 00000000-0000-4000-8000-000000000005}, tool: fleet.set-up.v1, arguments: {object: {kind: Agent, name: worker}}}
+    evidence:
+      time: '2098-12-31T23:59:00Z'
+      ids: [00000000-0000-4000-a018-000008000001, 00000000-0000-4000-a018-000008000002, 00000000-0000-4000-a018-000008000003, 00000000-0000-4000-a018-000008000004, 00000000-0000-4000-a018-000008000005, 00000000-0000-4000-a018-000008000006, 00000000-0000-4000-a018-000008000007, 00000000-0000-4000-a018-000008000008, 00000000-0000-4000-a018-000008000009, 00000000-0000-4000-a018-000008000010]
+  capture: {setup: /reply/invocation}
+  expect:
+    reply: {pending: true}
+- input:
+    kind: setup-report
+    invocation: $setup
+    report: {kind: inspect-run, state: stopped}
+    evidence:
+      time: '2098-12-31T23:59:00Z'
+      ids: [00000000-0000-4000-a018-000009000001, 00000000-0000-4000-a018-000009000002, 00000000-0000-4000-a018-000009000003, 00000000-0000-4000-a018-000009000004, 00000000-0000-4000-a018-000009000005]
+  expect:
+    reply: {pending: true}
+- input:
+    kind: setup-report
+    invocation: $setup
+    report: {kind: run, outcome: succeeded}
+    evidence:
+      time: '2098-12-31T23:59:00Z'
+      ids: [00000000-0000-4000-a018-000010000001, 00000000-0000-4000-a018-000010000002, 00000000-0000-4000-a018-000010000003, 00000000-0000-4000-a018-000010000004, 00000000-0000-4000-a018-000010000005, 00000000-0000-4000-a018-000010000006, 00000000-0000-4000-a018-000010000007, 00000000-0000-4000-a018-000010000008]
+  expect:
+    reply: {isError: false}
+    external_intents: []
+- input:
+    kind: invoke
+    request: {identity: {kind: object, id: 00000000-0000-4000-8000-000000000005}, tool: broad.turn.v1, arguments: {message: work}}
+    evidence:
+      time: '2098-12-31T23:59:00Z'
+      ids: [00000000-0000-4000-a018-000011000001, 00000000-0000-4000-a018-000011000002]
+  expect:
+    reply: {error: {code: -32602, data: {io.github.shrav-k.conduit/reason: refused, diagnostics: [{ruleId: ACC-001}]}}}
+    external_intents: []
+- input:
+    kind: invoke
+    request: {identity: {kind: object, id: 00000000-0000-4000-8000-000000000005}, tool: management.inspect.v1, arguments: {object: {kind: Conduit, name: first}}}
+    evidence:
+      time: '2098-12-31T23:59:00Z'
+      ids: [00000000-0000-4000-a018-000012000001, 00000000-0000-4000-a018-000012000002, 00000000-0000-4000-a018-000012000003, 00000000-0000-4000-a018-000012000004, 00000000-0000-4000-a018-000012000005, 00000000-0000-4000-a018-000012000006]
+  expect:
+    reply:
+      structuredContent:
+        declared: {assignment: {name: first-job, deadline: '2099-01-01T00:00:00Z'}}
+        status: {assignment: {used: 0, remaining: 1, closed: false, enforcement: {turns: enforced, deadline: enforced}}}
+    external_intents: []
+- input:
+    kind: invoke
+    request: {identity: {kind: object, id: $dispatcher, client: {id: $client, name: fixture}}, tool: first.turn.v1, arguments: {message: work}}
+    key: attempt
+    evidence:
+      time: '2098-12-31T23:59:00Z'
+      ids: [00000000-0000-4000-a018-000013000001, 00000000-0000-4000-a018-000013000002, 00000000-0000-4000-a018-000013000003, 00000000-0000-4000-a018-000013000004, 00000000-0000-4000-a018-000013000005]
+  capture: {call: /reply/invocation}
+  expect:
+    reply: {pending: true}
+    external_intents: [{call: {method: server/discover}}]
+- input:
+    kind: complete
+    invocation: $call
+    attempt: 1
+    completion:
+      kind: result
+      result:
+        capabilities:
+          extensions:
+            io.github.shrav-k.conduit/implementation-interface: {revision: v0}
+    evidence:
+      time: '2098-12-31T23:59:00Z'
+      ids: [00000000-0000-4000-a018-000051000001, 00000000-0000-4000-a018-000051000002, 00000000-0000-4000-a018-000051000003]
+  expect:
+    reply: {pending: true}
+    record_facts: [{type: invocation-dispatched, data: {invocation: $call, attempt: 1, debit: {name: first-job}}}]
+    external_intents: [{invocation: $call, attempt: 1}]
+- input:
+    kind: complete
+    invocation: $call
+    attempt: 1
+    completion: {kind: missing}
+    evidence:
+      time: '2098-12-31T23:59:00Z'
+      ids: [00000000-0000-4000-a018-000014000001, 00000000-0000-4000-a018-000014000002, 00000000-0000-4000-a018-000014000003, 00000000-0000-4000-a018-000014000004, 00000000-0000-4000-a018-000014000005]
+  expect:
+    reply: {_meta: {io.github.shrav-k.conduit/outcome: unknown}}
+    external_intents: []
+- input:
+    kind: invoke
+    request: {identity: {kind: object, id: $dispatcher, client: {id: $client, name: fixture}}, tool: first.turn.v1, arguments: {message: work}}
+    key: attempt
+    evidence:
+      time: '2098-12-31T23:59:00Z'
+      ids: [00000000-0000-4000-a018-000015000001, 00000000-0000-4000-a018-000015000002, 00000000-0000-4000-a018-000015000003, 00000000-0000-4000-a018-000015000004, 00000000-0000-4000-a018-000015000005]
+  expect:
+    reply: {_meta: {io.github.shrav-k.conduit/outcome: unknown}}
+    external_intents: []
+- input:
+    kind: invoke
+    request: {identity: {kind: object, id: 00000000-0000-4000-8000-000000000005}, tool: management.inspect.v1, arguments: {object: {kind: Conduit, name: first}}}
+    evidence:
+      time: '2098-12-31T23:59:00Z'
+      ids: [00000000-0000-4000-a018-000016000001, 00000000-0000-4000-a018-000016000002, 00000000-0000-4000-a018-000016000003, 00000000-0000-4000-a018-000016000004, 00000000-0000-4000-a018-000016000005, 00000000-0000-4000-a018-000016000006]
+  expect:
+    reply:
+      structuredContent:
+        declared: {assignment: {name: first-job, deadline: '2099-01-01T00:00:00Z'}}
+        status: {assignment: {used: 1, remaining: 0, closed: false, enforcement: {turns: enforced, deadline: enforced}}}
+    external_intents: []
+- input:
+    kind: invoke
+    request: {identity: {kind: object, id: $dispatcher, client: {id: $client, name: fixture}}, tool: second.turn.v1, arguments: {message: work}}
+    key: attempt
+    evidence:
+      time: '2098-12-31T23:59:00Z'
+      ids: [00000000-0000-4000-a018-000017000001, 00000000-0000-4000-a018-000017000002, 00000000-0000-4000-a018-000017000003]
+  expect:
+    reply: {error: {code: -32602, data: {io.github.shrav-k.conduit/reason: refused, diagnostics: [{ruleId: ACC-001}]}}}
+    external_intents: []
+- input:
+    kind: invoke
+    request: {identity: {kind: object, id: $dispatcher, client: {id: $client, name: fixture}}, tool: first.turn.v1, arguments: {message: work}}
+    key: fresh
+    evidence:
+      time: '2098-12-31T23:59:00Z'
+      ids: [00000000-0000-4000-a018-000018000001, 00000000-0000-4000-a018-000018000002, 00000000-0000-4000-a018-000018000003, 00000000-0000-4000-a018-000018000004]
+  expect:
+    reply: {_meta: {io.github.shrav-k.conduit/reason: refused}, structuredContent: {diagnostics: [{ruleId: CON-040}]}}
+    external_intents: []
+- input:
+    kind: invoke
+    request: {identity: {kind: object, id: $dispatcher, client: {id: $client, name: fixture}}, tool: second.turn.v1, arguments: {message: work}}
+    key: retry
+    evidence:
+      time: '2098-12-31T23:59:00Z'
+      ids: [00000000-0000-4000-a018-000019000001, 00000000-0000-4000-a018-000019000002, 00000000-0000-4000-a018-000019000003, 00000000-0000-4000-a018-000019000004, 00000000-0000-4000-a018-000019000005]
+  capture: {retry: /reply/invocation}
+  expect:
+    reply: {pending: true}
+    external_intents: [{call: {method: server/discover}}]
+- input:
+    kind: complete
+    invocation: $retry
+    attempt: 1
+    completion:
+      kind: result
+      result:
+        capabilities:
+          extensions:
+            io.github.shrav-k.conduit/implementation-interface: {revision: v0}
+    evidence:
+      time: '2098-12-31T23:59:00Z'
+      ids: [00000000-0000-4000-a018-000052000001, 00000000-0000-4000-a018-000052000002, 00000000-0000-4000-a018-000052000003]
+  expect:
+    reply: {pending: true}
+    record_facts: [{type: invocation-dispatched, data: {invocation: $retry, attempt: 1, debit: {name: second-job}}}]
+    external_intents: [{invocation: $retry, attempt: 1}]
+- input:
+    kind: complete
+    invocation: $retry
+    attempt: 1
+    completion: {kind: result, result: {isError: true, _meta: {io.github.shrav-k.conduit/outcome: failed}, content: []}}
+    evidence:
+      time: '2098-12-31T23:59:00Z'
+      ids: [00000000-0000-4000-a018-000020000001, 00000000-0000-4000-a018-000020000002, 00000000-0000-4000-a018-000020000003, 00000000-0000-4000-a018-000020000004, 00000000-0000-4000-a018-000020000005]
+  expect:
+    reply: {_meta: {io.github.shrav-k.conduit/outcome: failed}}
+    external_intents: []
+- input:
+    kind: invoke
+    request: {identity: {kind: object, id: $dispatcher, client: {id: $client, name: fixture}}, tool: second.turn.v1, arguments: {message: work}}
+    key: retry
+    evidence:
+      time: '2098-12-31T23:59:00Z'
+      ids: [00000000-0000-4000-a018-000021000001, 00000000-0000-4000-a018-000021000002, 00000000-0000-4000-a018-000021000003, 00000000-0000-4000-a018-000021000004, 00000000-0000-4000-a018-000021000005]
+  expect:
+    reply: {pending: true}
+    external_intents: [{call: {method: server/discover}}]
+- input:
+    kind: complete
+    invocation: $retry
+    attempt: 2
+    completion:
+      kind: result
+      result:
+        capabilities:
+          extensions:
+            io.github.shrav-k.conduit/implementation-interface: {revision: v0}
+    evidence:
+      time: '2098-12-31T23:59:00Z'
+      ids: [00000000-0000-4000-a018-000053000001, 00000000-0000-4000-a018-000053000002, 00000000-0000-4000-a018-000053000003]
+  expect:
+    reply: {pending: true}
+    record_facts: [{type: invocation-dispatched, data: {invocation: $retry, attempt: 2, debit: {name: second-job}}}]
+    external_intents: [{invocation: $retry, attempt: 2}]
+- input:
+    kind: invoke
+    request: {identity: {kind: object, id: 00000000-0000-4000-8000-000000000005}, tool: management.inspect.v1, arguments: {object: {kind: Conduit, name: second}}}
+    evidence:
+      time: '2098-12-31T23:59:00Z'
+      ids: [00000000-0000-4000-a018-000022000001, 00000000-0000-4000-a018-000022000002, 00000000-0000-4000-a018-000022000003, 00000000-0000-4000-a018-000022000004, 00000000-0000-4000-a018-000022000005, 00000000-0000-4000-a018-000022000006]
+  expect:
+    reply:
+      structuredContent:
+        declared: {assignment: {name: second-job, deadline: '2099-01-01T00:00:00Z'}}
+        status: {assignment: {used: 2, remaining: 0, closed: false, enforcement: {turns: enforced, deadline: enforced}}}
+    external_intents: []
+- input:
+    kind: invoke
+    request: {identity: {kind: object, id: 00000000-0000-4000-8000-000000000005}, tool: access.close.v1, arguments: {conduit: {kind: Conduit, name: second}}}
+    evidence:
+      time: '2098-12-31T23:59:00Z'
+      ids: [00000000-0000-4000-a018-000023000001, 00000000-0000-4000-a018-000023000002, 00000000-0000-4000-a018-000023000003, 00000000-0000-4000-a018-000023000004, 00000000-0000-4000-a018-000023000005, 00000000-0000-4000-a018-000023000006, 00000000-0000-4000-a018-000023000007, 00000000-0000-4000-a018-000023000008, 00000000-0000-4000-a018-000023000009]
+  expect:
+    reply: {isError: false}
+    external_intents: []
+- input:
+    kind: invoke
+    request: {identity: {kind: object, id: $dispatcher, client: {id: $client, name: fixture}}, tool: second.turn.v1, arguments: {message: work}}
+    key: fresh
+    evidence:
+      time: '2098-12-31T23:59:00Z'
+      ids: [00000000-0000-4000-a018-000024000001, 00000000-0000-4000-a018-000024000002]
+  expect:
+    reply: {error: {code: -32602, data: {io.github.shrav-k.conduit/reason: refused, diagnostics: [{ruleId: ACC-001}]}}}
+    external_intents: []

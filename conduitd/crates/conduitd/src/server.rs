@@ -246,6 +246,9 @@ impl ServingExecutor {
     }
 }
 impl Executor for ServingExecutor {
+    fn machine_dispatch(&self) -> Option<crate::runner::MachineDispatch<'_>> {
+        self.inner.machine_dispatch()
+    }
     fn dispatch(&self, v: &Value) -> Result<Execution> {
         self.inner.dispatch(v)
     }

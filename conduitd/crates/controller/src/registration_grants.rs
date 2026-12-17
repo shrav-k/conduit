@@ -382,6 +382,15 @@ pub(super) fn resolve(o: &mut Value, h: &Held, all: &[Value], core: &str) -> Che
     };
     let target = endpoint("target")?;
     let consumer = endpoint("consumer")?;
+    if o.get("assignment").is_some()
+        && !crate::assignment::resolved(consumer, target, &resolved.names)
+    {
+        return Err(fault(
+            "CON-039",
+            "an assignment requires one Interface, one worker Agent and turn.v1 alone",
+        )
+        .at_argument("assignment"));
+    }
     let ty = target["type"].as_str().unwrap_or("Machine");
     let wrong = |what: &str, pointer: &str| {
         at(

@@ -1,0 +1,46 @@
+apiVersion: github.com/shrav-k/conduit/v0
+kind: Type
+metadata: {name: scripted.v1}
+spec:
+  family: Agent
+  machine: {kinds: [computer], platforms: [darwin/arm64, linux/amd64, linux/arm64]}
+  schema: {type: object}
+  offers: [example.org/conduit/agent#conversation.v1]
+  requires: []
+  implementation:
+    example.org/conduit/agent#turn.v1: '#scripted'
+    example.org/conduit/agent#new-conversation.v1: '#scripted'
+---
+apiVersion: github.com/shrav-k/conduit/v0
+kind: Agent
+metadata: {name: scripted-worker}
+spec: {type: '#scripted.v1', config: {}}
+---
+apiVersion: github.com/shrav-k/conduit/v0
+kind: Fleet
+metadata: {name: fleet}
+from: github.com/shrav-k/conduit/core#fleet
+---
+apiVersion: github.com/shrav-k/conduit/v0
+kind: Agent
+metadata: {name: worker}
+from: scripted-worker
+owner: fleet
+machine: local
+---
+apiVersion: github.com/shrav-k/conduit/v0
+kind: Interface
+metadata: {name: dispatcher}
+spec: {type: github.com/shrav-k/conduit/core#interface.v1}
+---
+apiVersion: github.com/shrav-k/conduit/v0
+kind: Interface
+metadata: {name: dispatch}
+from: dispatcher
+---
+apiVersion: github.com/shrav-k/conduit/v0
+kind: Conduit
+metadata: {name: broad}
+from: example.org/conduit/agent#conversation
+consumer: {kind: Interface, name: root}
+target: {kind: Agent, name: worker}

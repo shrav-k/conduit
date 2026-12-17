@@ -407,8 +407,8 @@ The current core contracts cover a subset of Fleet operations and question repli
 They do not yet implement roles, declared Hooks or project questions. Their rules
 for references apply to reference inputs. Only the scalar fields listed in LIF-031
 address existing Fleet subjects by ID. They accept no resolved map.
-The current document schemas reject `assignment` until validation, enforcement and inspection
-are available together. Unsupported bounds cannot be ignored (CON-038 to CON-041).
+Both document schemas accept `assignment` on a standalone turn Conduit. Its count and
+deadline are enforced at dispatch and available for inspection (CON-038 to CON-041).
 The filtered Fleet roster read remains to be specified (FLEET-017).
 
 Two named exceptions to the [preservation tests](../HOW-WE-WORK.md#preservation-tests) apply.

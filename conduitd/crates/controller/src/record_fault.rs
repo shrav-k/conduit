@@ -10,7 +10,22 @@ pub struct RecordFault {
     action: Action,
 }
 
+/// A decision serialized with stop and cancellation by the machine writer.
+#[doc(hidden)]
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Delivery {
+    Handed,
+    Confirmed,
+    Uncertain,
+    Unsent(&'static str),
+}
+
 enum Action {
+    Delivery {
+        invocation: String,
+        attempt: u64,
+        delivery: Delivery,
+    },
     Git {
         decision: bool,
         data: Value,
@@ -26,6 +41,7 @@ enum Action {
     Continue {
         invocation: String,
         attempt: Option<u64>,
+        reversed: bool,
         reason: Option<(String, Value)>,
         reads: Vec<(Value, &'static str)>,
         cancellations: Vec<Value>,
@@ -46,6 +62,25 @@ enum Boundary {
 }
 
 impl RecordFault {
+    /// A durable handoff decision is retried like a record correction. It
+    /// never repeats an executor call, even when its own write is lost.
+    #[doc(hidden)]
+    pub fn delivery(
+        evidence: Evidence,
+        invocation: String,
+        attempt: u64,
+        delivery: Delivery,
+    ) -> Self {
+        Self {
+            evidence,
+            action: Action::Delivery {
+                invocation,
+                attempt,
+                delivery,
+            },
+        }
+    }
+
     /// Internal workspace adapter for a single serving-role commit.
     /// Readback in step determines what is actually missing on each replay.
     #[doc(hidden)]
@@ -252,8 +287,56 @@ impl RecordFault {
             input_required: vec![],
             validated_reason: None,
         };
+        crate::assignment::observe(&mut t.state, &self.evidence.time);
         let mut propagate_cause = false;
         match &self.action {
+            Action::Delivery {
+                invocation,
+                attempt,
+                delivery,
+            } => {
+                let Some(i) = t.state.invocations.iter().position(|v| {
+                    v["id"] == *invocation
+                        && v["attempt"] == *attempt
+                        && v["state"] == "in-progress"
+                        && (v["dispatchConfirmed"] != true || *delivery == Delivery::Uncertain)
+                }) else {
+                    t.reply = json!({"ignored":true});
+                    return Ok(t);
+                };
+                if let Delivery::Unsent(cause) = delivery {
+                    if requests::handed(&t.state.invocations[i]) {
+                        return Err(
+                            "CON-041: cannot infer non-dispatch after adapter handoff".into()
+                        );
+                    }
+                    requests::record_fault_unavailable(
+                        &mut t,
+                        &mut a,
+                        c,
+                        i,
+                        requests::UnsentDispatch::Delivery(cause),
+                    )?;
+                } else {
+                    t.decisions.clear();
+                    match delivery {
+                        Delivery::Handed => {
+                            t.state.invocations[i]["adapterHandoff"] = json!("active");
+                        }
+                        Delivery::Uncertain => requests::uncertain_handoff(&mut t, &mut a, c, i)?,
+                        Delivery::Confirmed => {
+                            t.state.invocations[i]["dispatchConfirmed"] = json!(true);
+                            crate::guard_ask::confirm_sent(&mut t, &mut a, c, i)?;
+                        }
+                        Delivery::Unsent(_) => unreachable!(),
+                    }
+                    for reply in &mut t.request_replies {
+                        explain::first_text(&mut reply.reply, c);
+                    }
+                    t.reply = json!({"confirmed":true});
+                    return Ok(t);
+                }
+            }
             Action::Git { decision, data } => {
                 let mut decided = false;
                 for r in &t.state.records {
@@ -288,6 +371,7 @@ impl RecordFault {
             Action::Continue {
                 invocation,
                 attempt,
+                reversed,
                 reason,
                 reads,
                 cancellations,
@@ -319,7 +403,9 @@ impl RecordFault {
                         secrets::record_fault(&mut t, &mut a, c, i, reason.as_ref(), false)?;
                     } else if let Some((reason, restriction)) = reason {
                         requests::record_fault_reason(&mut t, &mut a, c, i, reason, restriction)?;
-                    } else if t.state.invocations[i]["discovery"] == "pending" {
+                    } else if !*reversed && requests::handed(&t.state.invocations[i]) {
+                        requests::uncertain_handoff(&mut t, &mut a, c, i)?;
+                    } else if *reversed || t.state.invocations[i]["discovery"] == "pending" {
                         requests::record_fault_unavailable(
                             &mut t,
                             &mut a,
@@ -417,9 +503,22 @@ fn continuation(
     attempt: Option<u64>,
     reason: Option<(String, Value)>,
 ) -> Action {
+    // A failed write of a proved non-dispatch still owes that exact correction.
+    let reversed = trial.records.iter().any(|r| {
+        let data = &r["data"];
+        data["invocation"] == invocation
+            && attempt.is_some_and(|n| data["attempt"] == n)
+            && data["debitReversed"].is_object()
+    });
+    // A refusal can answer a live discovery and transfer its claim. Preserving
+    // only the outer error would discard both the answer and the transfer.
+    let answered = trial
+        .request_replies
+        .iter()
+        .any(|reply| reply.invocation == invocation && attempt.is_none_or(|n| reply.attempt == n));
     if trial.reply["ignored"] == true
         || trial.reply["waitEnded"] == false
-        || trial.reply.get("error").is_some()
+        || !answered && !reversed && trial.reply.get("error").is_some()
     {
         return Action::Preserve {
             reply: trial.reply.clone(),
@@ -450,6 +549,7 @@ fn continuation(
     Action::Continue {
         invocation,
         attempt,
+        reversed,
         reason,
         reads,
         cancellations: trial

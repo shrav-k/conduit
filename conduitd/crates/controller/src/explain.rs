@@ -24,6 +24,14 @@ impl Rejection {
 
 pub const REFUSAL_CAUSES: &[(&str, &str)] = &[
     (
+        "CON-040",
+        "Start within the remaining count and before the deadline.",
+    ),
+    (
+        "ACC-061",
+        "Choose an end within the granting Conduit's authority.",
+    ),
+    (
         "PROTO-006",
         "The operation's when: condition does not hold for this request.",
     ),
@@ -152,6 +160,22 @@ pub(crate) fn dispatch_record_read_back(operation: &str, rule: &str) -> Value {
 }
 
 pub const REASON_CAUSES: &[(&str, &str)] = &[
+    (
+        "CON-040",
+        "The controller could not establish the time or remaining assignment count. No turn started.",
+    ),
+    (
+        "ACC-061",
+        "The assignment deadline must still be in the future when opened.",
+    ),
+    (
+        "IMP-013",
+        "Included usage is spent or uncertain and no verifiable spending approval covers this turn. No model work started or remains queued.",
+    ),
+    (
+        "LGN-006",
+        "The login has no current allowance at dispatch. No model work started or remains queued.",
+    ),
     (
         "ACC-014",
         "The enforcer cannot evaluate a required restriction on this operation.",
@@ -865,7 +889,17 @@ pub(crate) fn diagnostic(
         );
     }
     let tier = tier(state, route, c)?;
-    let cause = if rule == "LGN-002" && route["guardControl"].is_object() {
+    let cause = if rule == "CON-040" {
+        if crate::assignment::status(state, path.unwrap_or(&Value::Null), false)
+            .is_some_and(|s| s["expired"] == true)
+        {
+            format!("{cause} The assignment deadline has passed. No turn started.")
+        } else {
+            format!("{cause} No assignment turns remain. No turn started.")
+        }
+    } else if rule == "ACC-001" && crate::assignment::worker(state, &route["target"]) {
+        "Worker turns require the original open assignment and its Interface's admitted client. No work started.".into()
+    } else if rule == "LGN-002" && route["guardControl"].is_object() {
         let reference = &route["arguments"]["conduit"];
         let named = reference
             .as_str()

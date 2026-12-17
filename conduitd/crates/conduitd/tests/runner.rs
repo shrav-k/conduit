@@ -1330,14 +1330,39 @@ fn implementation_input_request_reaches_the_core_and_its_retry_is_sent_as_writte
         "target": id(&shell, "shared"),
         "call": {"method":"tools/call","params":params}
     });
-    assert!(matches!(
-        runner.dispatch(&retry).unwrap(),
-        Execution::Deferred
-    ));
-    until(
-        "implementation_input_request_reaches_the_core_and_its_retry_is_sent_as_written: provider call count",
-        || call_count(parent.path()) == 2,
+    // IFC-016 ended the original invocation. No stop was requested and a
+    // returned requestState cannot reopen that attempt (OPS-013).
+    let error = runner.dispatch(&retry).err().expect("ended attempt");
+    assert!(error.contains("OPS-013"), "{error}");
+    assert_eq!(call_count(parent.path()), 1);
+
+    // Test the transport with the same parameters on a live instruction.
+    // Only the controller supplies the attempt, target and epoch.
+    struct Retry<'a> {
+        runner: &'a Runner,
+        params: &'a Value,
+    }
+    impl Executor for Retry<'_> {
+        fn dispatch(&self, intent: &Value) -> conduitd::Result<Execution> {
+            let mut call = intent.clone();
+            assert_eq!(call["call"]["method"], "tools/call");
+            call["call"]["params"] = self.params.clone();
+            self.runner.dispatch(&call)
+        }
+    }
+    let adapter = Retry {
+        runner: &runner,
+        params: &params,
+    };
+    let request = input(
+        &shell,
+        "agent-b",
+        "project.file.read.v1",
+        json!({"path":"x"}),
     );
+    let live = shell.submit(request.clone(), &adapter).unwrap();
+    assert_eq!(outcome(&shell, &live), "succeeded", "{live}");
+    assert_eq!(call_count(parent.path()), 2);
     let wire = lines(&wire_path);
     let second = wire
         .iter()
@@ -1345,6 +1370,44 @@ fn implementation_input_request_reaches_the_core_and_its_retry_is_sent_as_writte
         .nth(1)
         .unwrap();
     assert_eq!(second["params"], params);
+
+    // Compete for the writer. A stop can refuse a fresh start or allow
+    // the acquired call to finish. Check the durable result against the wire.
+    let barrier = std::sync::Barrier::new(2);
+    let answer = std::thread::scope(|s| {
+        let start = s.spawn(|| {
+            barrier.wait();
+            shell.submit(request, &adapter).unwrap()
+        });
+        barrier.wait();
+        shell
+            .submit(json!({"kind":"stop","means":"token"}), &runner)
+            .unwrap();
+        start.join().unwrap()
+    });
+    let count = call_count(parent.path());
+    if outcome(&shell, &answer) == "succeeded" {
+        assert_eq!(count, 3);
+        assert_eq!(
+            lines(&wire_path)
+                .iter()
+                .filter(|v| v["method"] == "tools/call")
+                .nth(2)
+                .unwrap()["params"],
+            params
+        );
+    } else {
+        assert_eq!(
+            answer["_meta"][format!("{}reason", shell.context.meta_prefix)],
+            "unavailable",
+            "{answer}"
+        );
+        assert_eq!(
+            answer["structuredContent"]["diagnostics"][0]["ruleId"], "OPS-037",
+            "{answer}"
+        );
+        assert_eq!(count, 2);
+    }
 }
 
 #[test]

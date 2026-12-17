@@ -63,6 +63,9 @@ pub(crate) fn make(
         return Err("tombstone ID collision".into());
     }
     let mut stone = json!({"id":id,"object":object(o),"time":time,"cause":cause});
+    if let Some(bound) = crate::assignment::status(&t.state, o, true) {
+        stone["assignment"] = bound;
+    }
     if !v["caller"].is_null() {
         stone["by"] = v["caller"].clone();
     }

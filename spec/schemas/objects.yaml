@@ -179,6 +179,20 @@ spec:
           $ref: github.com/shrav-k/conduit/core#value-entries.v1
         as:
           $ref: github.com/shrav-k/conduit/core#name.v1
+        assignment:
+          type: object
+          properties:
+            name: {$ref: github.com/shrav-k/conduit/core#name.v1}
+            turns: {type: integer, minimum: 1, maximum: 9007199254740991}
+            deadline: {type: string, format: date-time}
+          required: [name, turns, deadline]
+          additionalProperties: false
+      dependentSchemas:
+        assignment:
+          properties:
+            from: {const: example.org/conduit/agent#turn}
+            consumer: {properties: {kind: {const: Interface}}}
+            target: {properties: {kind: {const: Agent}}}
       required:
       - apiVersion
       - kind

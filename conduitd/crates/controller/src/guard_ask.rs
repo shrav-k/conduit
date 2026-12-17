@@ -94,6 +94,9 @@ pub(crate) fn wait(
         || guard::current(&t.state, login_id, &a.evidence.time).is_some()
     {
         t.state.invocations[i]["guard_tool"] = route["tool"].clone();
+        if defer_to_selection(t, i, login_id) {
+            return Ok(true);
+        }
         let dispatch = decide_report(t, a, c, i, login_id, &mut None)?;
         if dispatch {
             t.state.invocations[i]
@@ -103,6 +106,10 @@ pub(crate) fn wait(
         }
         return Ok(!dispatch);
     }
+    t.state.invocations[i]
+        .as_object_mut()
+        .unwrap()
+        .remove("discovery");
     t.state.guard_no_reports.remove(login_id);
     let ask = if let Some(ask) = t.state.guard_asks.get(login_id) {
         ask.invocation.clone()
@@ -181,6 +188,34 @@ pub(crate) fn wait(
     Ok(true)
 }
 
+// Keep the ask's order on the one candidate awaiting discovery or delivery. Other
+// waiters, including new arrivals, cannot compete by answering first.
+fn defer_to_selection(t: &mut Transition, i: usize, login: &str) -> bool {
+    let Some(kept) = t.state.guard_reports.get(login) else {
+        return false;
+    };
+    let v = &t.state.invocations[i];
+    let waiter = json!({"invocation":v["id"],"attempt":v["attempt"]});
+    let Some(head) =
+        t.state.invocations.iter_mut().find(|v| {
+            v["state"] == "in-progress" && v["guard_selection"]["report"] == kept.invocation
+        })
+    else {
+        return false;
+    };
+    head["guard_selection"]["waiters"]
+        .as_array_mut()
+        .unwrap()
+        .push(waiter);
+    let v = &mut t.state.invocations[i];
+    v["guard_wait"] = json!(kept.invocation);
+    // These calls are also waiting on discovery for OPS-037. Only the
+    // candidate has a discovery intent. guard_wait fences completions here.
+    v["discovery"] = json!("pending");
+    t.reply = json!({"pending":true,"invocation":v["id"],"attempt":v["attempt"]});
+    true
+}
+
 /// LGN-006: decide only here, after the other holds and dispatch conditions.
 /// `spent` belongs to this ask's settlement, never to a later arriving call.
 fn decide_report(
@@ -193,8 +228,10 @@ fn decide_report(
 ) -> Result<bool> {
     let time = &a.evidence.time;
     // The period decides first, even if a newer report was kept meanwhile.
-    let period = no_report(&t.state, login, time).cloned();
-    let report = if period.is_none() {
+    let period = no_report(&t.state, login, time)
+        .filter(|_| spent.is_none())
+        .cloned();
+    let report = if period.is_none() && spent.is_none() {
         guard::current(&t.state, login, time).cloned()
     } else {
         None
@@ -225,7 +262,15 @@ fn decide_report(
                     "properties":{"guard":form}
                 });
             }
-            if report["singleUse"] == true {
+            if report["singleUse"] == true
+                && t.state.invocations[i].get("assignmentRevision").is_some()
+            {
+                // A plain dispatch can still be suppressed after persistence.
+                let kept = &t.state.guard_reports[login];
+                t.state.invocations[i]["guard_selection"] = json!({
+                    "login": login, "report": kept.invocation, "keptAt": kept.kept_at, "waiters": []
+                });
+            } else if report["singleUse"] == true {
                 *spent = Some(t.state.invocations[i].clone());
                 guard::end(
                     &mut t.state.guard_reports,
@@ -244,16 +289,20 @@ fn decide_report(
     let login_object = access::object_by_id(&t.state, &json!(login)).ok_or("held login absent")?;
     let status = guard::status(&t.state, login_object, &v["caller"], time, c)
         .ok_or("held login has no guard status")?;
-    let ask = period
+    let ask = spent
         .as_ref()
-        .map(|p| json!(p.invocation))
+        .and_then(|v| v["guard_selection"].get("report"))
+        .cloned()
+        .or_else(|| period.as_ref().map(|p| json!(p.invocation)))
         .unwrap_or_else(|| status["invocation"].clone());
     let cause = if let Some(period) = period.as_ref() {
         HoldCause::NoReport { period }
     } else if let Some(allowed) = spent.as_ref() {
         HoldCause::AfterCall {
             allowed,
-            ended_at: time,
+            ended_at: allowed["guard_selection"]["keptAt"]
+                .as_str()
+                .unwrap_or_else(|| &t.state.guard_reports[login].kept_at),
         }
     } else {
         HoldCause::Report {
@@ -417,69 +466,177 @@ fn settle_ended(
                 },
             );
         }
-        let mut spent = None;
-        for waiter in ask.waiters {
-            let Some(i) = t.state.invocations.iter().position(|v| {
-                v["id"] == waiter.invocation
-                    && v["attempt"] == waiter.attempt
-                    && v["state"] == "in-progress"
-                    && v["guard_wait"] == ask.invocation
-            }) else {
-                continue;
-            };
+        release_waiters(
+            t,
+            a,
+            c,
+            &login,
+            &ask.invocation,
+            ask.waiters,
             if record_fault {
-                // REC-007 precedes all holds: no guard record can be kept here.
-                // The original access decision stands, without a second one.
-                requests::record_fault_unavailable(
-                    t,
-                    a,
-                    c,
-                    i,
-                    requests::UnsentDispatch::DecisionKept,
-                )?;
-                continue;
-            }
-            if requests::refuse_revoked_client(t, a, c, i)? {
-                continue;
-            }
-            let v = t.state.invocations[i].clone();
-            let mut route = json!({"target":v["target"],"caller":v["caller"],"consumer":v["sender"],
+                Release::Fault
+            } else if kept && ask.levers_changed {
+                Release::Refresh
+            } else {
+                Release::Ready(None)
+            },
+        )?;
+    }
+    t.reply = reply;
+    Ok(())
+}
+
+enum Release<'a> {
+    Fault,
+    Refresh,
+    Ready(Option<&'a Value>),
+}
+
+// Discovery cannot spend a report. Only a committed dispatch settles the
+// remaining waiters after-call. A failed check passes the use down the list.
+pub(crate) fn discovered(
+    t: &mut Transition,
+    a: &mut Allocation<'_>,
+    c: &Context,
+    v: &Value,
+    fault: bool,
+) -> Result<()> {
+    let Some(selection) = v.get("guard_selection") else {
+        return Ok(());
+    };
+    let login = selection["login"].as_str().ok_or("missing guard login")?;
+    let report = selection["report"].as_str().ok_or("missing guard report")?;
+    // A charge transfers the selection to delivery. It is still provisional.
+    if let Some(call) = t
+        .state
+        .invocations
+        .iter_mut()
+        .find(|call| call["id"] == v["id"] && call["attempt"] == v["attempt"])
+    {
+        if call["singleUse"]["report"] == report {
+            return Ok(());
+        }
+        call.as_object_mut().unwrap().remove("guard_selection");
+    }
+    let release = if fault {
+        Release::Fault
+    } else if v.get("debit").is_some() {
+        // A role refusal of the selected worker suppresses its dependent holds.
+        Release::Fault
+    } else if !guard::kept_by(&t.state, login, report)
+        || guard::current(&t.state, login, &a.evidence.time).is_none()
+    {
+        Release::Refresh
+    } else {
+        Release::Ready(None)
+    };
+    let waiters = serde_json::from_value(selection["waiters"].clone())
+        .map_err(|_| "invalid guard waiters")?;
+    let reply = t.reply.clone();
+    release_waiters(t, a, c, login, report, waiters, release)?;
+    t.reply = reply;
+    Ok(())
+}
+
+/// Only the owner of the dispatch reservation can release an after-call hold.
+/// Use the original report even if a later ask has already replaced it.
+pub(crate) fn confirm_sent(
+    t: &mut Transition,
+    a: &mut Allocation<'_>,
+    c: &Context,
+    i: usize,
+) -> Result<()> {
+    let v = t.state.invocations[i].clone();
+    let Some(selection) = v.get("guard_selection") else {
+        return Ok(());
+    };
+    let login = selection["login"].as_str().ok_or("missing guard login")?;
+    let report = selection["report"].as_str().ok_or("missing guard report")?;
+    let waiters = serde_json::from_value(selection["waiters"].clone())
+        .map_err(|_| "invalid guard waiters")?;
+    t.state.invocations[i]
+        .as_object_mut()
+        .unwrap()
+        .remove("guard_selection");
+    release_waiters(t, a, c, login, report, waiters, Release::Ready(Some(&v)))
+}
+
+fn release_waiters(
+    t: &mut Transition,
+    a: &mut Allocation<'_>,
+    c: &Context,
+    login: &str,
+    report: &str,
+    waiters: Vec<Waiter>,
+    release: Release<'_>,
+) -> Result<()> {
+    let mut spent = match release {
+        Release::Ready(allowed) => allowed.cloned(),
+        _ => None,
+    };
+    for waiter in waiters {
+        let Some(i) = t.state.invocations.iter().position(|v| {
+            v["id"] == waiter.invocation
+                && v["attempt"] == waiter.attempt
+                && v["state"] == "in-progress"
+                && v["guard_wait"] == report
+        }) else {
+            continue;
+        };
+        if matches!(release, Release::Fault) {
+            // REC-007 precedes all holds: no guard record can be kept here.
+            // The original access decision stands, without a second one.
+            requests::record_fault_unavailable(t, a, c, i, requests::UnsentDispatch::DecisionKept)?;
+            continue;
+        }
+        if requests::refuse_revoked_client(t, a, c, i)? {
+            continue;
+        }
+        let v = t.state.invocations[i].clone();
+        let mut route = json!({"target":v["target"],"caller":v["caller"],"consumer":v["sender"],
                 "conduit":v["conduit"],"operation":v["operation"],"serving":v["serving"],
                 "invocation":v["id"],"attempt":v["attempt"],"idempotencyKey":v["key"],
                 "tool":v["guard_tool"],"dispatched":false});
-            if requests::hold_before_dispatch(
-                t,
-                a,
-                c,
-                &v["held_target"],
-                &v["contract"],
-                &mut route,
-                v["login_request_record"]
-                    .as_str()
-                    .ok_or("waiting request has no access record")?,
-            )? {
-                requests::end_waiting(t, i)?;
-                continue;
-            }
-            if kept && ask.levers_changed && !record_fault {
-                // Keep the request's identity and position; the first remaining
-                // waiter causes the fresh ask and the rest join it.
-                wait(t, a, c, i, &route)?;
-                continue;
-            }
-            if let Some(condition) = dispatch_condition(&t.state, &v, c) {
-                let message = format!(
-                    "{condition} The call was not dispatched, started no model work and is not queued; a call sent again is decided afresh."
-                );
-                requests::reject_waiting(t, a, c, i, &message)?;
-                continue;
-            }
-            if decide_report(t, a, c, i, &login, &mut spent)? {
+        if requests::hold_before_dispatch(
+            t,
+            a,
+            c,
+            &v["held_target"],
+            &v["contract"],
+            &mut route,
+            v["login_request_record"]
+                .as_str()
+                .ok_or("waiting request has no access record")?,
+        )? {
+            requests::end_waiting(t, i)?;
+            continue;
+        }
+        if matches!(release, Release::Refresh) {
+            // Keep the request's identity and position; the first remaining
+            // waiter causes the fresh ask and the rest join it.
+            if !wait(t, a, c, i, &route)? {
                 requests::dispatch_waiting(t, a, c, i)?;
             }
+            continue;
+        }
+        if spent.is_some() {
+            decide_report(t, a, c, i, login, &mut spent)?;
+            continue;
+        }
+        if defer_to_selection(t, i, login) {
+            continue;
+        }
+        if let Some(condition) = dispatch_condition(&t.state, &v, c) {
+            let message = format!(
+                "{condition} The call was not dispatched, started no model work and is not queued; a call sent again is decided afresh."
+            );
+            requests::reject_waiting(t, a, c, i, &message)?;
+            continue;
+        }
+        if decide_report(t, a, c, i, login, &mut spent)? {
+            requests::dispatch_waiting(t, a, c, i)?;
         }
     }
-    t.reply = reply;
     Ok(())
 }
 

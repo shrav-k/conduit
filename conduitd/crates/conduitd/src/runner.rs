@@ -52,7 +52,7 @@ enum Launch {
 }
 #[derive(Clone)]
 enum Claim {
-    Dispatch(Arc<AtomicBool>),
+    Dispatch(Arc<DispatchGate>),
     Start {
         setup: String,
         operation: String,
@@ -63,7 +63,25 @@ enum Claim {
 impl Claim {
     fn denied(self, owner: &Inner) -> bool {
         match self {
-            Self::Dispatch(flag) => flag.swap(true, Ordering::SeqCst),
+            Self::Dispatch(gate) => {
+                #[cfg(test)]
+                let shell = owner.shell.upgrade();
+                #[cfg(test)]
+                let stopped = shell
+                    .as_ref()
+                    .is_some_and(|s| s.stop_at("stop-before-claim"));
+                let acquired = gate.claim();
+                #[cfg(test)]
+                if let Some(shell) = shell
+                    && (stopped || shell.stop_at("stop-after-claim"))
+                {
+                    // A stop can publish the reply before this writer returns.
+                    // Let the test observe the decision at the wire itself.
+                    *shell.dispatch_fault.lock().unwrap() =
+                        Some(if acquired { "acquired" } else { "denied" });
+                }
+                !acquired
+            }
             Self::Start {
                 setup,
                 operation,
@@ -125,6 +143,10 @@ impl ProcessGroup {
         }
     }
     fn is_absent(&self) -> bool {
+        #[cfg(test)]
+        if self.pid == 0 {
+            return true;
+        } // in-memory transport
         // Only ESRCH proves absence; EPERM can mean an unreaped zombie remains.
         (unsafe { libc::kill(-self.pid, 0) }) == -1
             && std::io::Error::last_os_error().raw_os_error() == Some(libc::ESRCH)
@@ -156,6 +178,10 @@ impl ProcessGroup {
     }
     pub(crate) fn stop(&self) {
         if !self.stopped.swap(true, Ordering::SeqCst) {
+            #[cfg(test)]
+            if self.pid == 0 {
+                return;
+            } // in-memory transport
             // SAFETY: a negative PID addresses only the group created for this child.
             unsafe {
                 libc::kill(-self.pid, libc::SIGKILL);
@@ -751,7 +777,28 @@ impl Drop for Runner {
         }
     }
 }
+/// An opaque capability. Only a Runner belonging to this shell can
+/// take a queued permit and defer the decision to DispatchGate::claim.
+pub struct MachineDispatch<'a>(&'a Arc<Inner>);
+
+impl MachineDispatch<'_> {
+    pub(super) fn start(
+        &self,
+        shell: &Shell,
+        intent: &Value,
+        permit: &mut Option<crate::Permit>,
+    ) -> Result<Execution> {
+        if !std::ptr::eq(self.0.shell.as_ptr(), shell) {
+            return Err("OPS-037: the dispatch belongs to another controller".into());
+        }
+        self.0.dispatch_later(intent, false, permit)
+    }
+}
+
 impl Executor for Runner {
+    fn machine_dispatch(&self) -> Option<MachineDispatch<'_>> {
+        Some(MachineDispatch(&self.inner))
+    }
     fn provider_call(&self, intent: &Value, identity: Option<&RunIdentity>) -> Result<Execution> {
         self.inner.provider_call(intent, identity)
     }
@@ -773,6 +820,9 @@ impl Executor for Runner {
 }
 // Arc permits deferred work to use the same executor for any intents its completion emits.
 impl Executor for Arc<Inner> {
+    fn machine_dispatch(&self) -> Option<MachineDispatch<'_>> {
+        Some(MachineDispatch(self))
+    }
     fn provider_call(&self, intent: &Value, identity: Option<&RunIdentity>) -> Result<Execution> {
         if !self.admit(intent)? {
             return Ok(Execution::SetupReport(json!({"kind":"epoch-refused"})));
@@ -941,10 +991,10 @@ impl Executor for Arc<Inner> {
         Ok(Execution::Deferred)
     }
     fn dispatch(&self, intent: &Value) -> Result<Execution> {
-        self.dispatch_later(intent, false)
+        self.dispatch_later(intent, false, &mut None)
     }
     fn refresh_tools_and_call(&self, intent: &Value) -> Result<Execution> {
-        self.dispatch_later(intent, true)
+        self.dispatch_later(intent, true, &mut None)
     }
     fn cancel(&self, intent: &Value) -> Result<Execution> {
         self.instruction(intent)?;
@@ -2248,12 +2298,16 @@ struct ExactCall(
     bool,
     Option<Claim>,
 );
-struct Wire {
-    reader: tokio::io::Lines<BufReader<ChildStdout>>,
-    writer: Arc<AsyncMutex<Option<ChildStdin>>>,
+struct Wire<R = ChildStdout, W = ChildStdin> {
+    reader: tokio::io::Lines<BufReader<R>>,
+    writer: Arc<AsyncMutex<Option<W>>>,
     responses: Responses,
 }
-impl Transport<RoleClient> for Wire {
+impl<R, W> Transport<RoleClient> for Wire<R, W>
+where
+    R: tokio::io::AsyncRead + Unpin + Send + 'static,
+    W: tokio::io::AsyncWrite + Unpin + Send + 'static,
+{
     type Error = std::io::Error;
     fn send(
         &mut self,
@@ -2286,7 +2340,35 @@ impl Transport<RoleClient> for Wire {
         async move {
             let mut bytes = serde_json::to_vec(&value)?;
             bytes.push(b'\n');
+            #[cfg(test)]
+            let owner = check.as_ref().and_then(|v| v.0.upgrade());
+            #[cfg(test)]
+            let fault = |site: &str| -> std::io::Result<()> {
+                if owner.as_ref().is_some_and(|owner| owner.trip(site)) {
+                    Err(std::io::ErrorKind::BrokenPipe.into())
+                } else {
+                    Ok(())
+                }
+            };
+            #[cfg(test)]
+            fault("wire-lock")?;
             let mut writer = writer.lock().await;
+            #[cfg(test)]
+            fault("wire-check")?;
+            #[cfg(test)]
+            if owner
+                .as_ref()
+                .is_some_and(|owner| owner.trip("writer-timeout"))
+            {
+                // Release the delayed writer only after the timeout fenced
+                // it, independent of how long either task took to run.
+                let Some((_, _, _, _, Some(Claim::Dispatch(gate)))) = &check else {
+                    panic!("expected worker gate");
+                };
+                while gate.outcome.lock().unwrap().is_none() {
+                    tokio::time::sleep(Duration::from_millis(10)).await;
+                }
+            }
             let writer = writer.as_mut().ok_or(std::io::ErrorKind::BrokenPipe)?;
             if let Some((weak, id, group, cleanup, claim)) = check
                 && (!weak.upgrade().is_some_and(|owner| {
@@ -2301,7 +2383,14 @@ impl Transport<RoleClient> for Wire {
             {
                 return Err(std::io::ErrorKind::PermissionDenied.into());
             }
+            #[cfg(test)]
+            if fault("partial").is_err() {
+                writer.write_all(&bytes[..1]).await?;
+                return Err(std::io::ErrorKind::BrokenPipe.into());
+            }
             writer.write_all(&bytes).await?;
+            #[cfg(test)]
+            fault("flush")?;
             writer.flush().await
         }
     }
@@ -2348,8 +2437,205 @@ async fn notify_cancel(peer: &Peer<RoleClient>, id: RequestId, reason: Option<&s
         .await
         .map_err(|_| "cancellation send failed".into())
 }
+// Fence delayed writes on future cancellation as well as ordinary return.
+// Discovery and the following worker call share a key. Disarm the discovery
+// owner before driving its successor so it cannot undo the new owner.
+struct DispatchGate {
+    // None until claimed or revoked. A timeout cannot observe a claim
+    // halfway through the writer's durable decision.
+    outcome: Mutex<Option<bool>>,
+    key: Attempt,
+    shell: Option<Weak<Shell>>,
+}
+
+impl DispatchGate {
+    fn claim(&self) -> bool {
+        let mut outcome = self.outcome.lock().unwrap();
+        if outcome.is_some() {
+            return false;
+        }
+        // This is the last check under the wire lock. From here write_all
+        // may leave a prefix even on error. Stop and delivery share a writer.
+        let sent = self.shell.as_ref().is_none_or(|s| {
+            s.upgrade()
+                .is_some_and(|shell| shell.confirm_sent(&self.key).unwrap_or(false))
+        });
+        *outcome = Some(sent);
+        sent
+    }
+
+    fn close(&self) -> bool {
+        *self.outcome.lock().unwrap().get_or_insert(false)
+    }
+}
+
+struct PendingDispatch {
+    gate: Option<Arc<DispatchGate>>,
+    permit: Option<crate::Permit>,
+}
+
+impl PendingDispatch {
+    fn new(
+        shell: &Arc<Shell>,
+        key: &Attempt,
+        permit: &mut Option<crate::Permit>,
+    ) -> Result<Option<Self>> {
+        #[cfg(test)]
+        shell.stop_at("stop-before-acquire");
+        let mut writer = shell.writer.lock().map_err(|_| "writer lock poisoned")?;
+        if permit.as_ref().is_some_and(|p| !p.active()) {
+            // The controller won between dequeue and acquisition. Its
+            // recorded answer is authoritative, including OPS-037.
+            return Ok(None);
+        }
+        let reserved = writer.reservations.contains_key(key);
+        if reserved {
+            // The wire claim still competes with stop under this writer.
+            writer
+                .reservations
+                .bind_runner(shell, key, permit.as_mut())?;
+        } else {
+            // Ordinary dispatches have no later assignment claim. Acquire
+            // only a live call. A completed invocation is not a stop.
+            let state = shell.committed_state(&writer)?;
+            let Some(v) = state
+                .invocations
+                .iter()
+                .find(|v| v["id"] == key.0 && v["attempt"] == key.1 && v["state"] == "in-progress")
+            else {
+                return Err(if state.stop.is_some() {
+                    "OPS-037: dispatch ended before the machine role acquired the call"
+                } else {
+                    "OPS-013: no live attempt for this dispatch. An ended attempt cannot be sent again."
+                }.into());
+            };
+            if v.get("assignmentRevision").is_some() || v.get("guard_wait").is_some() {
+                return Err(
+                    "CON-041: a held or already acquired call has no dispatch permit".into(),
+                );
+            }
+        }
+        Ok(Some(Self {
+            permit: permit.take(),
+            gate: Some(Arc::new(DispatchGate {
+                key: key.clone(),
+                outcome: Mutex::default(),
+                shell: reserved.then(|| Arc::downgrade(shell)),
+            })),
+        }))
+    }
+
+    fn gate(&self) -> &Arc<DispatchGate> {
+        self.gate.as_ref().unwrap()
+    }
+
+    fn delivered(mut self) {
+        self.gate.take();
+    }
+}
+
+impl Drop for PendingDispatch {
+    fn drop(&mut self) {
+        if let Some(gate) = self.gate.take() {
+            if gate.close() {
+                return;
+            }
+            if let Some(shell) = gate.shell.as_ref().and_then(Weak::upgrade)
+                && let Err(error) = shell.abandon(&gate.key)
+            {
+                eprintln!("REC-007: failed to settle an abandoned dispatch: {error}");
+            }
+        }
+    }
+}
+
+// Winning the writer claim permits a partial write. Only losing it proves
+// no send, including after a timeout or replacement of the selected run.
+fn dispatch_completion(valid: bool, sent: bool, current: bool, result: Value) -> Value {
+    if !valid {
+        json!({"kind":"lease-expired","sent":sent})
+    } else if !sent {
+        json!({"kind":"not-sent"})
+    } else if current {
+        result
+    } else {
+        json!({"kind":"missing"})
+    }
+}
+
+#[test]
+fn assignment_writer_claim_fences_unsent_calls() {
+    let gate = || DispatchGate {
+        key: ("attempt".into(), 1),
+        shell: None,
+        outcome: Mutex::default(),
+    };
+    let timed_out = gate();
+    assert!(!timed_out.close());
+    assert!(!timed_out.claim(), "late write after proof of no send");
+    let claimed = gate();
+    assert!(claimed.claim());
+    assert!(!claimed.claim(), "duplicate write");
+    assert!(claimed.close());
+    assert!(claimed.close(), "the claim survives duplicate completion");
+    for current in [true, false] {
+        let missing = json!({"kind":"missing"});
+        assert_eq!(
+            dispatch_completion(true, false, current, missing.clone())["kind"],
+            "not-sent"
+        );
+        assert_eq!(
+            dispatch_completion(true, true, current, missing.clone()),
+            missing
+        );
+        for sent in [true, false] {
+            assert_eq!(
+                dispatch_completion(false, sent, current, missing.clone()),
+                json!({"kind":"lease-expired","sent":sent})
+            );
+        }
+    }
+}
+
 impl Inner {
-    fn dispatch_later(self: &Arc<Self>, intent: &Value, refresh: bool) -> Result<Execution> {
+    #[cfg(test)]
+    fn trip(&self, site: &str) -> bool {
+        self.shell.upgrade().is_some_and(|s| s.trip(site))
+    }
+
+    async fn cancel_deadline(
+        &self,
+        peer: &Peer<RoleClient>,
+        id: RequestId,
+        reason: &str,
+    ) -> Result<()> {
+        #[cfg(test)]
+        if self.trip("deadline-cancel") {
+            return Err("injected cancellation failure".into());
+        }
+        notify_cancel(peer, id, Some(reason)).await
+    }
+
+    fn dispatch_later(
+        self: &Arc<Self>,
+        intent: &Value,
+        refresh: bool,
+        permit: &mut Option<crate::Permit>,
+    ) -> Result<Execution> {
+        // Until PendingDispatch takes the permit the queue owns every
+        // preparation failure, including an error before a task exists.
+        #[cfg(test)]
+        if self.trip("prepare") {
+            return Err("injected machine preparation failure".into());
+        }
+        #[cfg(test)]
+        if self.trip("epoch") {
+            return Ok(Execution::Complete(json!({"kind":"epoch-refused"})));
+        }
+        #[cfg(test)]
+        if self.trip("lease") {
+            return Ok(Execution::Complete(json!({"kind":"lease-expired"})));
+        }
         if !self.admit(intent)? {
             return Ok(Execution::Complete(json!({"kind":"epoch-refused"})));
         }
@@ -2359,6 +2645,8 @@ impl Inner {
         let key = attempt(intent)?;
         let target = string(intent, "target")?;
         let shell = self.shell.upgrade().ok_or("shell stopped")?;
+        #[cfg(test)]
+        shell.checkpoint("state")?;
         let state = shell.state()?;
         if state.objects.iter().any(|o| {
             o["id"] == target
@@ -2374,29 +2662,46 @@ impl Inner {
             return self.store_later(key, intent.clone(), generation);
         }
         drop(state);
+        #[cfg(test)]
+        shell.checkpoint("provider")?;
         if let Some(execution) =
             machine_provider::dispatch(self, intent, generation, &key, refresh)?
         {
             return Ok(execution);
         }
         if intent["call"]["method"] == "server/discover" {
-            return self.discover_later(key, target.to_owned(), intent["call"].clone(), generation);
+            return self.discover_later(
+                key,
+                target.to_owned(),
+                intent["call"].clone(),
+                generation,
+                permit,
+            );
         }
         let pinned = self.discovered_dispatches.lock().unwrap().remove(&key);
         let run = pinned.or_else(|| self.runs.lock().unwrap().get(target).cloned());
         let Some(run) = run else {
-            return Ok(Execution::Missing);
+            return Ok(Execution::Complete(json!({"kind":"not-sent"})));
         };
         let shell = self.shell.upgrade().ok_or("shell stopped")?;
         let timeout = shell.config.call_timeout;
         let extension = format!("{}implementation-interface", shell.context.meta_prefix);
         let intent = intent.clone();
         let this = self.clone();
+        let Some(pending) = PendingDispatch::new(&shell, &key, permit)? else {
+            return Ok(Execution::Deferred);
+        };
         self.handle.spawn(async move {
             // OPS-012. The writer and the end of the attempt compete for this
             // claim. Once the writer wins, a partial write cannot exclude effects.
-            let claim = Arc::new(AtomicBool::new(false));
+            #[cfg(test)]
+            if this.trip("drop-task") { return; }
+            let claim = pending.gate();
             let completion = tokio::time::timeout(timeout, async {
+                #[cfg(test)]
+                if this.trip("generation"){ return Ok(json!({"kind":"lease-expired"})); }
+                #[cfg(test)]
+                if this.trip("capability"){return Err("injected discovery mismatch".into());}
                 if this.check(false) != Some(generation) {
                     return Ok(json!({"kind":"lease-expired"}));
                 }
@@ -2412,6 +2717,8 @@ impl Inner {
                     // A new run may have replaced the session whose result the core read.
                     return Err("run has no matching discovery result".into());
                 }
+                #[cfg(test)]
+                let refresh = refresh || this.trip("refresh");
                 if refresh {
                     let refreshed = this
                         .call(&run, &key, json!({"method":"tools/list","params":{}}))
@@ -2431,14 +2738,14 @@ impl Inner {
                 .await
             })
             .await;
-            let sent = claim.swap(true, Ordering::SeqCst);
+            let sent = claim.close();
             let request = this.requests.lock().unwrap().remove(&key);
             if let Some((peer, id)) = request {
                 run.responses.lock().unwrap().remove(&id);
                 if completion.is_err() {
                     let unsent = match tokio::time::timeout(
                         DEADLINE_CANCEL_TIMEOUT,
-                        notify_cancel(&peer, id, Some("call deadline exceeded")),
+                        this.cancel_deadline(&peer, id, "call deadline exceeded"),
                     )
                     .await
                     {
@@ -2471,22 +2778,24 @@ impl Inner {
                 return;
             };
             let valid = this.check(false) == Some(generation);
+            #[cfg(test)]
+            let valid=valid && !this.trip("late-lease");
             let committed = {
                 let runs = this.runs.lock().unwrap();
-                let completion = if !valid {
-                    json!({"kind":"lease-expired","sent":sent})
-                } else if runs.owns(&run) {
-                    completion
-                } else {
-                    json!({"kind":"missing"})
-                };
-                shell.commit_input(
+                let current=runs.owns(&run);
+                #[cfg(test)]
+                let current=current && !this.trip("late-replacement");
+                let completion = dispatch_completion(valid, sent, current, completion);
+                shell.commit_if_live(
                     json!({"kind":"complete","invocation":key.0,
                             "attempt":key.1,"completion":completion}),
                     true,
+                    if sent { None } else { pending.permit.as_ref() },
                 )
             };
             if let Err(e) = committed.and_then(|next| {
+                pending.delivered();
+                let Some(next) = next else { return Ok(()) };
                 shell.drive_committed(
                     next.intents,
                     next.notifications,
@@ -2503,6 +2812,10 @@ impl Inner {
     async fn read_discovery(&self, run: &Run, key: &Attempt, call: &Value) -> Result<Value> {
         run.discovery
             .get_or_try_init(|| async {
+                #[cfg(test)]
+                if self.trip("discovery-init") {
+                    return Err("injected discovery failure".into());
+                }
                 let answer = self.call(run, key, call.clone()).await?;
                 if answer["kind"] != "result" {
                     return Err("implementation discovery did not return a result".into());
@@ -2519,13 +2832,13 @@ impl Inner {
         target: String,
         call: Value,
         generation: u64,
+        permit: &mut Option<crate::Permit>,
     ) -> Result<Execution> {
-        let timeout = self
-            .shell
-            .upgrade()
-            .ok_or("shell stopped")?
-            .config
-            .call_timeout;
+        let shell = self.shell.upgrade().ok_or("shell stopped")?;
+        let timeout = shell.config.call_timeout;
+        let Some(pending) = PendingDispatch::new(&shell, &key, permit)? else {
+            return Ok(Execution::Deferred);
+        };
         let this = self.clone();
         self.handle.spawn(async move {
             let deadline = tokio::time::Instant::now() + timeout;
@@ -2535,6 +2848,10 @@ impl Inner {
                 .unwrap()
                 .as_ref()
                 .and_then(Weak::upgrade);
+            #[cfg(test)]
+            if this.trip("drop-discovery") {
+                return;
+            }
             let result = async {
                 loop {
                     let run = if this.check(false) == Some(generation) {
@@ -2555,7 +2872,7 @@ impl Inner {
                             if reply.is_err() {
                                 let _ = tokio::time::timeout(
                                     DEADLINE_CANCEL_TIMEOUT,
-                                    notify_cancel(&peer, id, Some("discovery deadline exceeded")),
+                                    this.cancel_deadline(&peer, id, "discovery deadline exceeded"),
                                 )
                                 .await;
                             }
@@ -2576,6 +2893,14 @@ impl Inner {
                             (None, None) => true,
                             _ => false,
                         };
+                        #[cfg(test)]
+                        if this.trip("discovery-retry") {
+                            continue;
+                        }
+                        #[cfg(test)]
+                        let valid = valid && !this.trip("discovery-lease");
+                        #[cfg(test)]
+                        let same = same && !this.trip("discovery-replaced");
                         if valid && !same && tokio::time::Instant::now() < deadline {
                             continue;
                         }
@@ -2584,9 +2909,16 @@ impl Inner {
                         } else if !same {
                             completion = json!({"kind":"missing"});
                         }
-                        let committed = shell
-                            .commit(json!({"kind":"complete","invocation":key.0,
-                            "attempt":key.1,"completion":completion}))?;
+                        let Some(committed) = shell.commit_if_live(
+                            json!({"kind":"complete","invocation":key.0,
+                            "attempt":key.1,"completion":completion}),
+                            false,
+                            pending.permit.as_ref(),
+                        )?
+                        else {
+                            pending.delivered();
+                            return Ok(());
+                        };
                         if let Some(run) = run
                             && committed.intents.iter().any(|intent| {
                                 intent.descriptor["kind"] == "dispatch"
@@ -2602,9 +2934,12 @@ impl Inner {
                         }
                         committed
                     };
-                    let result = shell.drive(
+                    pending.delivered();
+                    let result = shell.drive_committed(
                         committed.intents,
                         committed.notifications,
+                        committed.guard_asks,
+                        committed.fault_endings.is_some(),
                         executor.as_deref().unwrap_or(&this),
                     );
                     this.discovered_dispatches.lock().unwrap().remove(&key);
@@ -2631,22 +2966,40 @@ impl Inner {
         cleanup: bool,
         claim: Option<Claim>,
     ) -> Result<Value> {
-        if !cleanup && self.check(false).is_none() {
+        let leased = cleanup || self.check(false).is_some();
+        #[cfg(test)]
+        let leased = leased && !self.trip("call-lease");
+        if !leased {
             return Err("ACC-001: machine role lease expired".into());
         }
-        if !self.runs.lock().unwrap().owns(run) {
+        let current = self.runs.lock().unwrap().owns(run);
+        #[cfg(test)]
+        let current = current && !self.trip("replacement");
+        if !current {
             return Err(format!(
                 "{} no longer owns the session (INST-012)",
                 run.instance.label()
             ));
         }
-        if run.group.stopped.load(Ordering::SeqCst) || run.transport_closed() {
+        let closed = run.group.stopped.load(Ordering::SeqCst) || run.transport_closed();
+        #[cfg(test)]
+        let closed = closed || self.trip("transport");
+        if closed {
             self.note_provider_end(run, ProviderEndCause::TransportFailure);
             return Err("run stopped".into());
         }
-        if self.cancelled_attempts.lock().unwrap().contains(key) {
+        let cancelled = self.cancelled_attempts.lock().unwrap().contains(key);
+        #[cfg(test)]
+        let cancelled = cancelled || self.trip("cancelled");
+        if cancelled {
             return Err("attempt cancelled".into());
         }
+        #[cfg(test)]
+        let call = if self.trip("encoding") {
+            Value::Null
+        } else {
+            call
+        };
         let mut request: ClientRequest =
             serde_json::from_value(call.clone()).map_err(|_| "invalid intent call")?;
         let veto = match &claim {
@@ -2657,6 +3010,11 @@ impl Inner {
             veto.as_ref()
                 .is_some_and(|flag| flag.load(Ordering::SeqCst))
         };
+        #[cfg(test)]
+        let cancel_at_writer = match &claim {
+            Some(Claim::Dispatch(gate)) if self.trip("cancel-notice") => Some(gate.clone()),
+            _ => None,
+        };
         request.extensions_mut().insert(ExactCall(
             call,
             self.owner.clone(),
@@ -2666,6 +3024,10 @@ impl Inner {
             claim,
         ));
         let peer = run.service.peer().clone();
+        #[cfg(test)]
+        if self.trip("enqueue") {
+            return Err("injected request queue failure".into());
+        }
         let handle = peer
             .send_cancellable_request(request, PeerRequestOptions::no_options())
             .await
@@ -2685,6 +3047,15 @@ impl Inner {
             .insert(key.clone(), (peer.clone(), id.clone()));
         if self.cancelled_attempts.lock().unwrap().contains(key) {
             notify_cancel(&peer, id.clone(), None).await?;
+        }
+        #[cfg(test)]
+        if let Some(gate) = cancel_at_writer {
+            // An enqueued request may still be behind the send lock.
+            while gate.outcome.lock().unwrap().is_none() {
+                tokio::task::yield_now().await;
+            }
+            notify_cancel(&peer, id.clone(), None).await?;
+            return Err("cancelled at writer".into());
         }
         let response = handle.await_response().await;
         self.requests.lock().unwrap().remove(key);
@@ -4483,6 +4854,93 @@ mod provider {
                 assert_eq!(message["params"]["name"], "list-machines.v1");
             }
         }
+    }
+}
+
+// Drive the real MCP client, session pin, writer permit and timeout paths
+// without a child process. Count only complete worker requests at the peer.
+#[cfg(test)]
+impl Runner {
+    pub(crate) fn assignment_peer(
+        &self,
+        target: &str,
+        fail_discovery: bool,
+    ) -> Arc<std::sync::atomic::AtomicUsize> {
+        let inner = &self.inner;
+        let receipts = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let calls = receipts.clone();
+        let shell = inner.shell.clone();
+        self._runtime.block_on(async move {
+            let (client,server)=tokio::io::duplex(65536);
+            let (reader,writer)=tokio::io::split(client);
+            tokio::spawn(async move {
+                let (read,mut write)=tokio::io::split(server);
+                let mut lines=BufReader::new(read).lines();
+                while let Ok(Some(line))=lines.next_line().await {
+                    let request:Value=serde_json::from_str(&line).unwrap();
+                    let Some(id)=request.get("id") else {continue};
+                    let Some(shell)=shell.upgrade() else {break};
+                    let result=match request["method"].as_str().unwrap() {
+                        "initialize"=>json!({"protocolVersion":request["params"]["protocolVersion"],
+                            "capabilities":{},"serverInfo":{"name":"fixture","version":"1"}}),
+                        "server/discover"=>{
+                            if shell.trip("discovery-timeout") {
+                                *shell.dispatch_fault.lock().unwrap() = Some("deadline-cancel");
+                                continue;
+                            }
+                            if fail_discovery {json!({})} else {
+                                let meta=&request["params"]["_meta"]["io.modelcontextprotocol/clientCapabilities"];
+                                json!({"capabilities":{"extensions":meta["extensions"]}})
+                            }
+                        }
+                        "tools/list"=>Value::Null,
+                        "tools/call"=>{
+                            calls.fetch_add(1,Ordering::SeqCst);
+                            if shell.trip("timeout") {
+                                *shell.dispatch_fault.lock().unwrap() = Some("deadline-cancel");
+                                continue;
+                            }
+                            if shell.trip("malformed") {
+                                Value::Null
+                            } else {
+                                let outcome = format!("{}outcome",shell.context.meta_prefix);
+                                json!({"content":[],"isError":false,"_meta":{outcome:"succeeded"},
+                                    "structuredContent":{"text":"done","clientTools":{"status":"not_reported","observations":[]}}})
+                            }
+                        }
+                        _=>unreachable!(),
+                    };
+                    let reply=if result.is_null() {
+                        let error=json!({"code":-32603,"message":"injected error"});
+                        json!({"jsonrpc":"2.0","id":id,"error":error})
+                    } else {json!({"jsonrpc":"2.0","id":id,"result":result})};
+                    if write.write_all(format!("{reply}\n").as_bytes()).await.is_err(){break}
+                }
+            });
+            let responses=Arc::new(Mutex::new(HashMap::new()));
+            let transport=Wire {
+                reader:BufReader::new(reader).lines(),
+                writer:Arc::new(AsyncMutex::new(Some(writer))),
+                responses:responses.clone(),
+            };
+            let service=().serve(transport).await.unwrap();
+            let generation=inner.check(false).unwrap();
+            let mut runs=inner.runs.lock().unwrap();
+            let start=runs.reserve(target,generation).unwrap();
+            let run=Arc::new(Run {
+                instance:start.candidate.clone(),service,
+                entries: RunEntries::new(inner.errors.clone(),inner.cleanup.clone()),
+                group: Arc::new(ProcessGroup {
+                    pid:0,
+                    stopped:AtomicBool::new(false),
+                    lifetime:Mutex::default(),
+                    reported:Default::default(),
+                }),
+                responses,discovery:OnceCell::new(),setup:"fixture".into(),provider:None,url:None,
+            });
+            assert!(runs.publish(&start,run));
+        });
+        receipts
     }
 }
 

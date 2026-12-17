@@ -31,6 +31,7 @@ pub enum Completion {
         sent: bool,
     },
     EpochRefused,
+    NotSent,
     NoReceiver,
     Missing,
 }
@@ -50,6 +51,7 @@ impl std::fmt::Debug for Completion {
             Self::LeaseExpired { sent } => {
                 f.debug_struct("LeaseExpired").field("sent", sent).finish()
             }
+            Self::NotSent => f.write_str("NotSent"),
             Self::EpochRefused => f.write_str("EpochRefused"),
             Self::NoReceiver => f.write_str("NoReceiver"),
             Self::Missing => f.write_str("Missing"),
@@ -195,7 +197,50 @@ fn record_dispatch(
     c: &Context,
     i: usize,
     mut data: Value,
-) -> Result<()> {
+) -> Result<bool> {
+    let v = &t.state.invocations[i];
+    if v.get("assignmentRevision").is_some()
+        || (v["contract"]["spec"]["startsModelWork"] == true
+            && crate::assignment::worker(&t.state, &v["target"]))
+    {
+        if v["discovery"] == "read" && v.get("login_request_record").is_some() {
+            let call = v.clone();
+            let mut route = recorded_route(&call);
+            route["tool"] = call["assignmentTool"].clone();
+            route["dispatched"] = json!(false);
+            if hold_before_dispatch(
+                t,
+                a,
+                c,
+                &call["held_target"],
+                &call["contract"],
+                &mut route,
+                call["login_request_record"]
+                    .as_str()
+                    .ok_or("waiting request has no access record")?,
+            )? {
+                end_waiting(t, i)?;
+                return Ok(false);
+            }
+        }
+        match crate::assignment::debit(&mut t.state, i, &a.evidence.time, c)? {
+            Ok(debit) => {
+                t.decisions.push(decision("debit-assignment",&["CON-039","CON-040","CON-041","REC-001"],&[],
+                    json!({"conduit":t.state.invocations[i]["conduit"],"invocation":data["invocation"],"attempt":data["attempt"]}),vec![]));
+                data["debit"] = debit.clone();
+                t.state.invocations[i]["debit"] = debit;
+            }
+            Err((reason, rule)) => {
+                let v = &t.state.invocations[i];
+                let mut route = recorded_route(v);
+                route["tool"] = v["assignmentTool"].clone();
+                route["dispatched"] = json!(false);
+                reject(t, a, c, &route, reason, rule, None, None)?;
+                end_waiting(t, i)?;
+                return Ok(false);
+            }
+        }
+    }
     let warning = t.state.invocations[i].get("guard_warning").cloned();
     if let Some(warning) = &warning {
         data["guardWarning"] = warning.clone();
@@ -204,7 +249,7 @@ fn record_dispatch(
     if warning.is_some() {
         t.state.invocations[i]["guard_warning_dispatched"] = json!(true);
     }
-    Ok(())
+    Ok(true)
 }
 
 // Record content follows the held Type, rather than the retention of the repeat
@@ -1515,6 +1560,16 @@ pub(crate) fn hold_before_dispatch(
         }
         return Ok(true);
     }
+    // Grant loss while waiting still belongs to LGN-006, even if the
+    // arriving report would also trigger a spending hold.
+    if contract["spec"]["startsModelWork"] == true
+        && access::object_by_id(&t.state, &route["conduit"])
+            .is_some_and(|p| access::open(p) && p.get("assignment").is_some())
+        && crate::assignment::spending_hold(&t.state, target, &a.evidence.time, c)?
+    {
+        reject(t, a, c, route, "unavailable", "IMP-013", None, None)?;
+        return Ok(true);
+    }
     let held_for_sign_in = sign_in::request_is_held(&t.state, target, contract);
     let held_for_undo = sign_in::request_is_held_for_sign_in_undone(&t.state, &target["id"]);
     if held_for_sign_in || held_for_undo {
@@ -1638,7 +1693,7 @@ fn invoke_inner(
     if key.as_ref().is_some_and(String::is_empty) {
         return Err("empty idempotency key at boundary".into());
     }
-    let v = access::evaluate_keyed(
+    let mut v = access::evaluate_keyed(
         &t.state,
         &access::PublicationView::new(&t.state, c),
         request,
@@ -1700,6 +1755,49 @@ fn invoke_inner(
     {
         route["serving"] = json!(serving);
     }
+    // ACC-037 forbids a repeat or grant lookup before access is established.
+    let (existing, assignment) = if v.reason.is_none() {
+        let existing = key.as_ref().and_then(|key| {
+            t.state.invocations.iter().position(|i| {
+                i["key"] == *key
+                    && i["sender"] == route["consumer"]
+                    && i["caller"] == route["caller"]
+                    && i["target"] == route["target"]
+            })
+        });
+        let path = access::object_by_id(&t.state, &route["conduit"]);
+        let assignment = path
+            .filter(|p| p.get("assignment").is_some())
+            .map(|p| p["revision"].clone());
+        if let Some(old) = existing.map(|i| &t.state.invocations[i])
+            && (assignment.is_some() || old.get("assignmentRevision").is_some())
+            && (old["conduit"] != route["conduit"]
+                || old.get("assignmentRevision") != assignment.as_ref())
+        {
+            v.reason = Some("refused");
+            v.rules = vec!["ACC-001"];
+        }
+        if existing.is_none()
+            && assignment.is_some()
+            && let Err((reason, rule)) =
+                crate::assignment::capacity(&t.state, &route["conduit"], &a.evidence.time)
+        {
+            v.reason = Some(reason);
+            v.rules = vec![rule];
+        }
+        if route["operation"] == c.qualified("open.v1")
+            && let Some(grant) =
+                access::fixed_object(&t.state, &route["arguments"]["conduit"], "Conduit")
+            && let Some((reason, rule)) =
+                crate::assignment::opening(&t.state, grant, path, &a.evidence.time)
+        {
+            v.reason = Some(reason);
+            v.rules = vec![rule];
+        }
+        (existing, assignment)
+    } else {
+        (None, None)
+    };
     let mut access_data = route.clone();
     if !access_data.is_object() {
         access_data = json!({});
@@ -1936,14 +2034,6 @@ fn invoke_inner(
         &serde_json_canonicalizer::to_vec(&json!({"operation":op,"arguments":route["arguments"]}))
             .map_err(|e| e.to_string())?,
     );
-    let existing = key.as_ref().and_then(|key| {
-        t.state.invocations.iter().position(|i| {
-            i["key"] == *key
-                && i["sender"] == route["consumer"]
-                && i["caller"] == route["caller"]
-                && i["target"] == route["target"]
-        })
-    });
     let previous = existing.map(|i| t.state.invocations[i].clone());
     let mut redispatch = false;
     if let Some(old) = &previous {
@@ -1990,6 +2080,7 @@ fn invoke_inner(
         let readonly = read_only(&contract["spec"]);
         redispatch = old["state"] == "failed"
             || old["state"] == "unknown"
+                && assignment.is_none()
                 && old["plain"] != true
                 && contract["spec"]["deduplicates"] == true
             || old["state"] == "succeeded" && filtered && readonly;
@@ -2114,6 +2205,13 @@ fn invoke_inner(
             vec![],
         ));
         return end(t, a, c, &route, Some(outcome), None, Some(&old["id"]));
+    }
+    if redispatch
+        && assignment.is_some()
+        && let Err((reason, rule)) =
+            crate::assignment::capacity(&t.state, &route["conduit"], &a.evidence.time)
+    {
+        return reject(t, a, c, &route, reason, rule, None, None);
     }
     if hold_before_dispatch(t, a, c, &target, &contract, &mut route, &access_record_id)? {
         return Ok(());
@@ -2331,7 +2429,17 @@ fn invoke_inner(
         return Err("controller operation belongs to its lifecycle or records transition".into());
     }
     let plain = implementation["item"]["plain"] == true;
-    let mut invocation = json!({"id":id,"key":key,"sender":route["consumer"],"caller":route["caller"],"target":route["target"],"conduit":route["conduit"],"operation":op,"arguments":route["arguments"],"digest":digest,"filters":route["filters"],"state":"in-progress","plain":plain,"contract":contract,"held_target":target,"implementation":implementation,"needs_result":plain || contract["spec"].get("outputSchema").is_some(),"attempt":previous.as_ref().and_then(|v|v["attempt"].as_u64()).unwrap_or(0)+1,"wire_retried":false,"config":target["config"],"revision":target["revision"]});
+    let attempt = previous
+        .as_ref()
+        .and_then(|v| v["attempt"].as_u64())
+        .unwrap_or(0)
+        .checked_add(1)
+        .ok_or("OPS-024: attempt count exhausted")?;
+    let mut invocation = json!({"id":id,"key":key,"sender":route["consumer"],"caller":route["caller"],"target":route["target"],"conduit":route["conduit"],"operation":op,"arguments":route["arguments"],"digest":digest,"filters":route["filters"],"state":"in-progress","plain":plain,"contract":contract,"held_target":target,"implementation":implementation,"needs_result":plain || contract["spec"].get("outputSchema").is_some(),"attempt":attempt,"wire_retried":false,"config":target["config"],"revision":target["revision"]});
+    if let Some(revision) = assignment {
+        invocation["assignmentRevision"] = revision;
+        invocation["assignmentTool"] = json!(request.tool);
+    }
     if let Some(client) = route.get("client").filter(|client| !client.is_null()) {
         invocation["client"] = client.clone();
     }
@@ -2465,7 +2573,9 @@ fn invoke_inner(
     }
     if !discover {
         order_control_dispatch(&mut t.state, i)?;
-        record_dispatch(t, a, c, i, data)?;
+        if !record_dispatch(t, a, c, i, data)? {
+            return Ok(());
+        }
     }
     if let Some(action) = retried {
         pending::record_answer(t, a, c, &action)?;
@@ -2651,9 +2761,16 @@ pub(crate) fn refuse_revoked_client(
     if identity.is_current(&t.state) {
         return Ok(false);
     }
-    // Do not recover the former caller, client or arguments from this invocation.
-    let route = json!({"invocation":v["id"],"attempt":v["attempt"],
+    // A waiting request has no current client. A dispatch correction must
+    // still attribute the original debit, even after client removal.
+    let mut route = json!({"invocation":v["id"],"attempt":v["attempt"],
         "operation":v["operation"],"identityStatus":"not-established","dispatched":false});
+    if v.get("debit").is_some() {
+        route = recorded_route(&v);
+        route["identityStatus"] = json!("not-established");
+        route["dispatched"] = json!(false);
+        crate::assignment::unsent(&mut t.state, &v, &mut route)?;
+    }
     reject(t, a, c, &route, "refused", "IFC-022", None, None)?;
     fault_reply(t, &v)?;
     if let Some(restored) = restore_or_remove_invocation(&mut t.state, i, &v) {
@@ -2675,13 +2792,16 @@ pub(crate) fn dispatch_waiting(
     let v = &mut t.state.invocations[i];
     v.as_object_mut().unwrap().remove("guard_wait");
     v.as_object_mut().unwrap().remove("guard_tool");
+    v.as_object_mut().unwrap().remove("discovery");
     if v["plain"] != true {
         v["discovery"] = json!("pending");
     }
     let v = v.clone();
     if v["plain"] == true {
         order_control_dispatch(&mut t.state, i)?;
-        record_dispatch(t, a, c, i, recorded_route(&v))?;
+        if !record_dispatch(t, a, c, i, recorded_route(&v))? {
+            return Ok(());
+        }
         t.external_intents.push(intent(&v, &t.state, c)?);
     } else {
         t.external_intents.push(discovery_intent(&v, c));
@@ -2783,6 +2903,7 @@ pub(crate) fn role_refusal(
     if !refuse_revoked_client(t, a, c, i)? {
         let mut route = recorded_route(&v);
         route["dispatched"] = json!(false);
+        crate::assignment::unsent(&mut t.state, &v, &mut route)?;
         let diagnostic = role_diagnostic(t, c, &v, epoch)?;
         reject_diagnostics(
             t,
@@ -3012,7 +3133,43 @@ pub(crate) fn complete(
         };
         return crate::secrets::complete(t, &mut a, c, i, attempt, completion);
     }
-    if v["attempt"] != attempt || v["state"] != "in-progress" {
+    let no_send = matches!(
+        completion,
+        Completion::NotSent | Completion::EpochRefused | Completion::LeaseExpired { sent: false }
+    );
+    if no_send
+        && v["attempt"] == attempt
+        && v["state"] == "unknown"
+        && v["adapterHandoff"] == "uncertain"
+        && v["dispatchConfirmed"] != true
+    {
+        // A definite machine refusal can arrive after an interrupt. Correct
+        // the original debit once. The outcome stays unknown (OPS-013).
+        let mut a = Allocation {
+            evidence,
+            cursor: 0,
+        };
+        let mut route = recorded_route(&v);
+        crate::assignment::unsent(&mut t.state, &v, &mut route)?;
+        t.state.invocations[i]["adapterHandoff"] = json!("unsent");
+        route["outcome"] = json!("unknown");
+        route["ruleId"] = json!("CON-041");
+        record(t, &mut a, c, "request-ended", route)?;
+        t.decisions.push(decision(
+            "correct-unsent-dispatch",
+            &["CON-041", "OPS-013"],
+            &[],
+            json!({"invocation":id,"attempt":attempt}),
+            vec![],
+        ));
+        t.reply = json!({"corrected":true});
+        return Ok(());
+    }
+    if v["attempt"] != attempt
+        || v["state"] != "in-progress"
+        || v.get("guard_wait").is_some()
+        || no_send && v["dispatchConfirmed"] == true
+    {
         // Late or duplicate completions never change a settled or cancelled outcome.
         t.decisions.push(decision(
             "ignore-late-completion",
@@ -3024,6 +3181,17 @@ pub(crate) fn complete(
         t.reply = json!({"ignored":true});
         return Ok(());
     }
+    if matches!(completion, Completion::NotSent) {
+        if v.get("debit").is_some() || v.get("guard_selection").is_some() {
+            let mut a = Allocation {
+                evidence,
+                cursor: 0,
+            };
+            return record_fault_unavailable(t, &mut a, c, i, UnsentDispatch::NotSent);
+        }
+        // Unbounded calls retain their existing missing-result behavior.
+        completion = Completion::Missing;
+    }
     if matches!(
         completion,
         Completion::LeaseExpired { sent: false } | Completion::EpochRefused
@@ -3032,13 +3200,15 @@ pub(crate) fn complete(
             evidence,
             cursor: 0,
         };
-        return role_refusal(
+        role_refusal(
             t,
             &mut a,
             c,
             i,
             matches!(completion, Completion::EpochRefused),
-        );
+        )?;
+        crate::guard_ask::discovered(t, &mut a, c, &v, false)?;
+        return crate::guard_ask::settle(t, evidence, c);
     }
     let first_record = t.records.len();
     let (usage, limits, guard) = if v["discovery"] == "pending" {
@@ -3077,6 +3247,18 @@ fn complete_call(
         evidence,
         cursor: 0,
     };
+    if handed(&v) {
+        // Commit a synchronous answer and its guard decision together. A
+        // malformed response cannot lose the owner before validation.
+        if matches!(
+            completion,
+            Completion::Missing | Completion::LeaseExpired { sent: true }
+        ) {
+            return uncertain_handoff(t, &mut a, c, i);
+        }
+        t.state.invocations[i]["dispatchConfirmed"] = json!(true);
+        crate::guard_ask::confirm_sent(t, &mut a, c, i)?;
+    }
     let discovering = v["discovery"] == "pending";
     let readonly = read_only(&v["contract"]["spec"]);
     let repairing = matches!(completion, Completion::ProtocolError { code: -32020, .. })
@@ -3103,7 +3285,8 @@ fn complete_call(
         return crate::lifecycle::child_ended(t, &mut a, c, i);
     }
     if discovering {
-        return complete_discovery(t, &mut a, c, i, &v, completion);
+        complete_discovery(t, &mut a, c, i, &v, completion)?;
+        return crate::guard_ask::discovered(t, &mut a, c, &v, false);
     }
     let plain = v["plain"] == true;
     let sign_in_part = sign_in::is_part(&t.state, &v, c);
@@ -3318,9 +3501,45 @@ fn complete_call(
 }
 
 fn recorded_route(v: &Value) -> Value {
-    json!({"target":v["target"],"caller":v["caller"],"consumer":v["sender"],
+    let mut route = json!({"target":v["target"],"caller":v["caller"],"consumer":v["sender"],
         "conduit":v["conduit"],"operation":v["operation"],"serving":v["serving"],
-        "invocation":v["id"],"attempt":v["attempt"],"idempotencyKey":v["key"],"causedBy":v["causedBy"]})
+        "invocation":v["id"],"attempt":v["attempt"],"idempotencyKey":v["key"],"causedBy":v["causedBy"]});
+    if let Some(client) = v.get("client") {
+        route["client"] = client.clone();
+    }
+    route
+}
+
+pub(crate) fn handed(v: &Value) -> bool {
+    v["state"] == "in-progress" && v["adapterHandoff"] == "active"
+}
+
+// The adapter can already have sent the call. Stop, cancellation and
+// transport errors supply no evidence either way (OPS-007).
+pub(crate) fn uncertain_handoff(
+    t: &mut Transition,
+    a: &mut Allocation<'_>,
+    c: &Context,
+    i: usize,
+) -> Result<()> {
+    let v = &mut t.state.invocations[i];
+    if !handed(v) {
+        return Err("OPS-007: no outstanding adapter handoff".into());
+    }
+    v["adapterHandoff"] = json!("uncertain");
+    v["unanswered_or_succeeded"] = json!(true);
+    let cause = explain::outcome_cause(v, "unknown", "OPS-007")?;
+    crate::guard_ask::confirm_sent(t, a, c, i)?;
+    finish(
+        t,
+        a,
+        c,
+        i,
+        "unknown",
+        json!({}),
+        json!([]),
+        Some(vec![cause]),
+    )
 }
 
 pub(crate) fn finish_record_fault(
@@ -3396,6 +3615,8 @@ pub(crate) enum UnsentDispatch {
     Proposed,
     DecisionKept,
     ReadBack,
+    NotSent,
+    Delivery(&'static str),
     Stopping,
 }
 
@@ -3411,6 +3632,7 @@ fn reject_unsent(
     if v.get("guard_wait").is_some() {
         route["dispatched"] = json!(false);
     }
+    crate::assignment::unsent(&mut t.state, &v, &mut route)?;
     if matches!(stage, UnsentDispatch::Proposed) {
         discard_proposed_dispatch(t, &v["id"]);
         let mut data = route.clone();
@@ -3421,11 +3643,22 @@ fn reject_unsent(
         record(t, a, c, "access-decision", data)?;
     }
     let restored = restore_or_remove_invocation(&mut t.state, i, &v);
-    if matches!(stage, UnsentDispatch::ReadBack) {
+    if matches!(
+        stage,
+        UnsentDispatch::ReadBack | UnsentDispatch::NotSent | UnsentDispatch::Delivery(_)
+    ) {
         let operation = v["operation"]
             .as_str()
             .ok_or("invocation has no operation")?;
-        let diagnostic = explain::dispatch_record_read_back(operation, "REC-007");
+        let diagnostic = if let UnsentDispatch::Delivery(cause) = stage {
+            json!({"ruleId":"REC-007","level":"error","message":{"text":format!(
+                "{operation} is unavailable under REC-007. {cause} No call was sent. Retry after the controller is ready.")}})
+        } else if matches!(stage, UnsentDispatch::NotSent) {
+            json!({"ruleId":"REC-007","level":"error","message":{"text":format!(
+                "{operation} is unavailable under REC-007. The machine role could not send the recorded call to the worker. Check the worker's run before retrying.")}})
+        } else {
+            explain::dispatch_record_read_back(operation, "REC-007")
+        };
         reject_diagnostics(
             t,
             a,
@@ -3469,6 +3702,7 @@ pub(crate) fn record_fault_unavailable(
     stage: UnsentDispatch,
 ) -> Result<()> {
     let v = reject_unsent(t, a, c, i, stage)?;
+    crate::guard_ask::discovered(t, a, c, &v, true)?;
     fault_reply(t, &v)?;
     crate::lifecycle::child_answered(t, a, c, &v, "unavailable")
 }
@@ -3527,6 +3761,13 @@ fn restore_or_remove_invocation(state: &mut State, i: usize, v: &Value) -> Optio
                 fields.remove(name);
             }
         }
+        fields.remove("debit");
+        fields.remove("singleUse");
+        fields.remove("dispatchConfirmed");
+        fields.remove("adapterHandoff");
+        fields.remove("guard_selection");
+        fields.remove("guard_wait");
+        fields.remove("guard_tool");
         fields.remove("previous");
         Some(i)
     } else {
@@ -3582,13 +3823,15 @@ fn complete_discovery(
             record_hook_dispatch(t, a, c, v)?;
         } else {
             order_control_dispatch(&mut t.state, i)?;
-            record_dispatch(
+            if !record_dispatch(
                 t,
                 a,
                 c,
                 i,
                 json!({"invocation":v["id"],"attempt":v["attempt"]}),
-            )?;
+            )? {
+                return Ok(());
+            }
         }
         t.decisions.push(decision(
             "read-implementation-discovery",
@@ -3805,6 +4048,32 @@ pub(crate) fn cancel_with_allocation(
         .as_str()
         .ok_or("invocation lacks ID")?
         .to_owned();
+    let in_adapter = handed(&t.state.invocations[i]);
+    if !in_adapter
+        && t.state.invocations[i].get("debit").is_some()
+        && t.state.invocations[i]["dispatchConfirmed"] != true
+    {
+        return record_fault_unavailable(
+            t,
+            a,
+            c,
+            i,
+            UnsentDispatch::Delivery(
+                "The request was cancelled before the writer acquired the call.",
+            ),
+        );
+    }
+    if !in_adapter && t.state.invocations[i].get("guard_selection").is_some() {
+        let v = t.state.invocations[i].clone();
+        reject_waiting(
+            t,
+            a,
+            c,
+            i,
+            "The call was cancelled during discovery before dispatch.",
+        )?;
+        return crate::guard_ask::discovered(t, a, c, &v, crate::stop::cutting(&t.state));
+    }
     if t.state.invocations[i].get("guard_wait").is_some() {
         reject_waiting(
             t,
@@ -3851,6 +4120,9 @@ pub(crate) fn cancel_with_allocation(
         json!({"invocation":id}),
         vec![],
     ));
+    if in_adapter {
+        return uncertain_handoff(t, a, c, i);
+    }
     let failed = t.state.invocations[i]["plain"] != true
         && confirmation.as_ref().is_some_and(|r| {
             response_ends_call(r)

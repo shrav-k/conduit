@@ -1,0 +1,26 @@
+{
+  "cases": [
+    {
+      "id": "assignments-dispatch",
+      "case": "conventions/assignments/dispatch/case.yaml",
+      "promises": [
+        "CON-038",
+        "CON-039",
+        "CON-040",
+        "CON-041",
+        "OPS-012",
+        "OPS-024",
+        "SCT-016"
+      ]
+    },
+    {
+      "id": "assignments-terms",
+      "case": "conventions/assignments/terms/case.yaml",
+      "promises": [
+        "CON-038",
+        "CON-039",
+        "SCT-016"
+      ]
+    }
+  ]
+}

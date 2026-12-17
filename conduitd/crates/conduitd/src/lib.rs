@@ -136,6 +136,11 @@ pub enum Execution {
 }
 
 pub trait Executor: Send + Sync {
+    /// Only the built-in Runner can defer handoff until the wire lock.
+    #[doc(hidden)]
+    fn machine_dispatch(&self) -> Option<runner::MachineDispatch<'_>> {
+        None
+    }
     fn dispatch(&self, _intent: &Value) -> Result<Execution> {
         Ok(Execution::Missing)
     }
@@ -216,7 +221,37 @@ impl Ticket {
     }
 }
 
+type Attempt = (String, u64);
+
+mod reservation;
+use conduit_controller::Delivery;
+use reservation::{Permit, Reservations, Unsent};
+
+fn dispatch_key(intent: &Value) -> Option<Attempt> {
+    (intent["kind"] == "dispatch").then_some(())?;
+    Some((
+        intent["invocation"].as_str()?.to_owned(),
+        intent["attempt"].as_u64()?,
+    ))
+}
+
+impl Writer {
+    fn publish(&mut self, replies: &[conduit_controller::RequestReply]) {
+        for ended in replies {
+            if let Some(cells) = self
+                .waiters
+                .remove(&(ended.invocation.clone(), ended.attempt))
+            {
+                for cell in cells.iter().filter_map(Weak::upgrade) {
+                    cell.finish(Ok(ended.reply.clone()));
+                }
+            }
+        }
+    }
+}
+
 struct Writer {
+    reservations: Reservations,
     store: Store,
     // MCH-036: opening an absent store must not advance role evidence.
     creation_fence: Option<machine::Fence>,
@@ -259,6 +294,7 @@ struct Committed {
 }
 
 struct Intent {
+    permit: Option<Permit>,
     descriptor: Value,
     secrets: Option<Wiped>,
     from_record_fault: bool,
@@ -374,6 +410,8 @@ pub struct Shell {
     #[cfg(test)]
     trace: Mutex<Option<Vec<Transition>>>,
     #[cfg(test)]
+    dispatch_fault: Mutex<Option<&'static str>>,
+    #[cfg(test)]
     client_file_fault: std::sync::atomic::AtomicBool,
 }
 
@@ -459,6 +497,7 @@ impl Shell {
             git: Default::default(),
             run_groups: Mutex::new(Vec::new()),
             writer: Mutex::new(Writer {
+                reservations: Reservations::default(),
                 store,
                 creation_fence,
                 waiters: BTreeMap::new(),
@@ -480,6 +519,8 @@ impl Shell {
             output_time: None,
             #[cfg(test)]
             trace: Mutex::new(None),
+            #[cfg(test)]
+            dispatch_fault: Mutex::default(),
             #[cfg(test)]
             client_file_fault: std::sync::atomic::AtomicBool::new(false),
         };
@@ -1032,11 +1073,113 @@ impl Shell {
         Ok(())
     }
 
+    /// Serialize the correction with the attempt and any client removal or
+    /// closure. This path deliberately does not re-enter post-commit cleanup.
+    /// Keep the same immutable decision on a failed write, never a runnable intent.
+    fn persist_delivery(
+        &self,
+        writer: &mut Writer,
+        (id, n): &Attempt,
+        delivery: Delivery,
+    ) -> Result<()> {
+        if self.outcome_unknown.is_cancelled() {
+            return Err("D-04: store commit outcome unknown".into());
+        }
+        #[cfg(test)]
+        match delivery {
+            Delivery::Handed => self.checkpoint("handoff-write")?,
+            Delivery::Confirmed => self.checkpoint("confirm-write")?,
+            _ => (),
+        }
+        let mut stored = writer.store.take()?;
+        let state = self.replay_held(
+            Arc::unwrap_or_clone(std::mem::take(&mut stored.state)),
+            &writer.held_records,
+        )?;
+        let evidence = conduit_controller::Evidence {
+            time: Utc::now().to_rfc3339_opts(SecondsFormat::Millis, true),
+            ids: (0..(256 + state.invocations.len() * 4))
+                .map(|_| Uuid::new_v4().to_string())
+                .collect(),
+            state_bytes: None,
+            revisions: vec![],
+            suffixes: vec![],
+        };
+        let settlement = RecordFault::delivery(evidence, id.clone(), *n, delivery);
+        let t = settlement.step(state, &self.context)?;
+        if delivery == Delivery::Handed && t.reply["ignored"] == true {
+            return Err("CON-041: dispatch ended before adapter handoff".into());
+        }
+        match self.persist(writer, &mut stored, &t) {
+            Ok(_) => {
+                writer.held_records.clear();
+                stored.state = Arc::new(t.state);
+                writer.store.remember(stored);
+            }
+            Err(PersistenceError::Write(error)) => {
+                if error.may_have_landed() {
+                    writer.held_records.clear();
+                } else if matches!(delivery, Delivery::Handed | Delivery::Confirmed) {
+                    // A queued write grants no permission to call the adapter
+                    // or the Runner's wire. The owner decides the failure.
+                    return Err(error.message);
+                } else {
+                    writer.held_records.push_back(settlement);
+                }
+            }
+            Err(error) => return Err(error.into()),
+        }
+        writer.publish(&t.request_replies);
+        Ok(())
+    }
+
+    #[cfg(test)]
+    fn trip(&self, site: &str) -> bool {
+        self.dispatch_fault
+            .lock()
+            .unwrap()
+            .take_if(|s| *s == site)
+            .is_some()
+    }
+
+    #[cfg(test)]
+    fn stop_at(&self, site: &str) -> bool {
+        let stopped = self.trip(site);
+        if stopped {
+            self.submit(json!({"kind":"stop","means":"token"}), &MissingExecutor)
+                .unwrap();
+        }
+        stopped
+    }
+
+    #[cfg(test)]
+    fn checkpoint(&self, site: &str) -> Result<()> {
+        if self.trip(site) {
+            return Err(format!("injected dispatch fault at {site}"));
+        }
+        Ok(())
+    }
+
     fn commit_input(&self, input: Value, fail_closed: bool) -> Result<Committed> {
+        // An unconditional commit has no permit to lose.
+        Ok(self.commit_if_live(input, fail_closed, None)?.unwrap())
+    }
+
+    // Check a still-unclaimed delivery and commit its result under the
+    // same lock. A stop or deadline can already have answered the ticket.
+    fn commit_if_live(
+        &self,
+        input: Value,
+        fail_closed: bool,
+        held: Option<&Permit>,
+    ) -> Result<Option<Committed>> {
         // A store's completion may carry a private value. Until it is moved out below,
         // every early return clears it.
         let mut input = Wiped::new(input);
         let mut writer = self.writer.lock().map_err(|_| "writer lock poisoned")?;
+        if held.is_some_and(|p| !p.active()) {
+            return Ok(None);
+        }
         let started = Instant::now();
         let kind = input["kind"].as_str().unwrap_or("").to_string();
         let creating = !writer.store.has_commit()?;
@@ -1225,273 +1368,303 @@ impl Shell {
         };
         let mut kept_fault = false;
         if let Some(renamed) = failed {
-            let fault = if kind == "role-git" {
-                RecordFault::git(
-                    serde_json::from_value(input["evidence"].clone()).map_err(|e| e.to_string())?,
-                    &t,
-                )?
+            let readback = if renamed {
+                writer.reserve(&t)
             } else {
-                let input =
-                    serde_json::from_value(input).map_err(|e| format!("embedding input: {e}"))?;
-                RecordFault::from_trial(input, &t, renamed)?
+                Vec::new()
             };
-            drop(t);
-            stored = writer.store.take()?;
-            let state = self.replay_held(
-                Arc::unwrap_or_clone(std::mem::take(&mut stored.state)),
-                &writer.held_records,
-            )?;
-            let step_started = Instant::now();
-            t = fault.step(state, &self.context)?;
-            measures.step_time += step_started.elapsed();
-            match self.persist(&writer, &mut stored, &t) {
-                Ok(written) => {
-                    measures.written(written);
-                    writer.held_records.clear();
-                    kept_fault = true;
-                }
-                Err(PersistenceError::Write(error)) => {
-                    if error.may_have_landed() {
+            let recovery = (|| -> Result<_> {
+                let fault = if kind == "role-git" {
+                    RecordFault::git(
+                        serde_json::from_value(input["evidence"].clone())
+                            .map_err(|e| e.to_string())?,
+                        &t,
+                    )?
+                } else {
+                    let input = serde_json::from_value(input)
+                        .map_err(|e| format!("embedding input: {e}"))?;
+                    RecordFault::from_trial(input, &t, renamed)?
+                };
+                drop(t);
+                let mut stored = writer.store.take()?;
+                let state = self.replay_held(
+                    Arc::unwrap_or_clone(std::mem::take(&mut stored.state)),
+                    &writer.held_records,
+                )?;
+                let step_started = Instant::now();
+                let t = fault.step(state, &self.context)?;
+                measures.step_time += step_started.elapsed();
+                match self.persist(&writer, &mut stored, &t) {
+                    Ok(written) => {
+                        measures.written(written);
                         writer.held_records.clear();
-                    } else {
-                        writer.held_records.push_back(fault);
+                        kept_fault = true;
                     }
-                    stored = writer.store.take()?;
-                    // CLT-003: the state read back is what the reply reports; reconcile
-                    // client files against it before replying, as after a kept fault.
-                    if writer.client_files_dirty {
-                        writer.store.clean_admitted_clients(&stored.state)?;
-                        writer.client_files_dirty = false;
+                    Err(PersistenceError::Write(error)) => {
+                        if error.may_have_landed() {
+                            writer.held_records.clear();
+                        } else {
+                            writer.held_records.push_back(fault);
+                        }
+                        stored = writer.store.take()?;
                     }
+                    Err(error) => return Err(error.into()),
                 }
-                Err(error) => return Err(error.into()),
-            }
+                Ok((stored, t))
+            })();
+            (stored, t) = match recovery {
+                Ok(pair) => pair,
+                Err(error) => {
+                    self.settle_batch(&mut writer, readback, Unsent::Publication)?;
+                    return Err(error);
+                }
+            };
             read_value = None;
         }
-        // INST-009/LIF-035: reconcile only after removal is durable. A directory
-        // whose delete fails remains the retry marker, including across restart.
-        if failed.is_none() {
-            writer.store.clean_state_directories(&t.state)?;
-        }
-        // CLT-003: a successfully persisted recovery is authoritative too. Do this
-        // before publishing any reply, and clear the retry marker only after cleanup.
-        if (failed.is_none() || kept_fault) && writer.client_files_dirty {
-            writer.store.clean_admitted_clients(&t.state)?;
-            writer.client_files_dirty = false;
-        }
-        #[cfg(test)]
-        if let Some(trace) = self
-            .trace
-            .lock()
-            .map_err(|_| "trace lock poisoned")?
-            .as_mut()
-        {
-            // DL2: retain a transition only when its test explicitly requests a trace.
-            trace.push(t.clone());
-        }
-        if let Some((id, value)) = read_value
-            && t.records.iter().any(|r| {
-                r["type"] == "request-ended"
-                    && r["data"]["invocation"] == id
-                    && r["data"]["operation"]
-                        == format!("{}#get-secret.v1", self.context.core_package)
-                    && r["data"]["outcome"] == "succeeded"
-            })
-        {
-            writer.read_values.insert(id, value);
-        }
-        let intents = std::mem::take(&mut t.external_intents)
-            .into_iter()
-            .map(|descriptor| {
-                let secrets = if let Some(bindings) = descriptor.get("secretBindings") {
-                    // The launch's copy of each value is cleared on every exit from here.
-                    let mut secrets = Wiped::new(bindings.clone());
-                    let mut used = BTreeSet::new();
-                    for map in secrets.as_object_mut().unwrap().values_mut() {
-                        for value in map.as_object_mut().unwrap().values_mut() {
-                            let id = value.as_str().ok_or("missing secret read ID")?;
-                            used.insert(id.to_owned());
-                            *value = json!(
-                                writer
-                                    .read_values
-                                    .get(id)
-                                    .ok_or("secret read value unavailable")?
-                                    .as_str()
-                            );
-                        }
-                    }
-                    for id in used {
-                        writer.read_values.remove(&id);
-                    }
-                    Some(secrets)
+        let reserved = writer.reserve(&t);
+        let publication = (|| -> Result<Committed> {
+            // INST-009/LIF-035: reconcile only after removal is durable. A directory
+            // whose delete fails remains the retry marker, including across restart.
+            if failed.is_none() {
+                #[cfg(test)]
+                self.checkpoint("directories")?;
+                writer.store.clean_state_directories(&t.state)?;
+            }
+            // CLT-003: after a second write failure reconcile against the
+            // image actually read back. Keep the retry flag until success.
+            if writer.client_files_dirty {
+                #[cfg(test)]
+                self.checkpoint("clients")?;
+                let authoritative = if failed.is_none() || kept_fault {
+                    &t.state
                 } else {
-                    None
+                    &stored.state
                 };
-                Ok(Intent {
-                    descriptor,
-                    secrets,
-                    from_record_fault: failed.is_some(),
+                writer.store.clean_admitted_clients(authoritative)?;
+                writer.client_files_dirty = false;
+            }
+            #[cfg(test)]
+            self.checkpoint("trace")?;
+            #[cfg(test)]
+            if let Some(trace) = self
+                .trace
+                .lock()
+                .map_err(|_| "trace lock poisoned")?
+                .as_mut()
+            {
+                // DL2: retain a transition only when its test explicitly requests a trace.
+                trace.push(t.clone());
+            }
+            if let Some((id, value)) = read_value
+                && t.records.iter().any(|r| {
+                    r["type"] == "request-ended"
+                        && r["data"]["invocation"] == id
+                        && r["data"]["operation"]
+                            == format!("{}#get-secret.v1", self.context.core_package)
+                        && r["data"]["outcome"] == "succeeded"
                 })
-            })
-            .collect::<Result<_>>()?;
-        writer.read_values.retain(|id, _| {
-            t.state.invocations.iter().any(|v| {
-                v["state"] == "in-progress"
-                    && v["secret_reads"]["reads"]
-                        .as_object()
-                        .is_some_and(|reads| reads.values().any(|read| read == id.as_str()))
-            })
-        });
-        let pending = if t.reply["pending"] == true {
-            let id = t.reply["invocation"]
-                .as_str()
-                .ok_or("pending reply has no invocation")?
-                .to_string();
-            let attempt = t
-                .state
-                .invocations
-                .iter()
-                .find(|v| v["id"] == id)
-                .and_then(|v| v["attempt"].as_u64())
-                .ok_or("pending reply has no request attempt")?;
-            Some((id, attempt))
-        } else {
-            None
-        };
-        // A last expiry write can also return an unknown outcome. Keep all tickets pending
-        // through that write. Ordinary expiry errors still allow the durable replies below.
-        if failed.is_none() || kept_fault {
-            stored.state = Arc::new(std::mem::take(&mut t.state));
-        }
-        let retention = if failed.is_none() {
-            self.retention(&writer, &mut stored, &mut measures)
-        } else {
-            Ok(())
-        };
-        if let Err(PersistenceError::Unknown(message)) = retention {
-            return Err(message);
-        }
-        for ended in &t.request_replies {
-            if let Some(cells) = writer
-                .waiters
-                .remove(&(ended.invocation.clone(), ended.attempt))
             {
-                for cell in cells.iter().filter_map(Weak::upgrade) {
-                    cell.finish(Ok(ended.reply.clone()));
+                writer.read_values.insert(id, value);
+            }
+            #[cfg(test)]
+            self.checkpoint("bindings")?;
+            let mut intents: Vec<Intent> = std::mem::take(&mut t.external_intents)
+                .into_iter()
+                .map(|descriptor| {
+                    let secrets = if let Some(bindings) = descriptor.get("secretBindings") {
+                        // The launch's copy of each value is cleared on every exit from here.
+                        let mut secrets = Wiped::new(bindings.clone());
+                        let mut used = BTreeSet::new();
+                        for map in secrets.as_object_mut().unwrap().values_mut() {
+                            for value in map.as_object_mut().unwrap().values_mut() {
+                                let id = value.as_str().ok_or("missing secret read ID")?;
+                                used.insert(id.to_owned());
+                                *value = json!(
+                                    writer
+                                        .read_values
+                                        .get(id)
+                                        .ok_or("secret read value unavailable")?
+                                        .as_str()
+                                );
+                            }
+                        }
+                        for id in used {
+                            writer.read_values.remove(&id);
+                        }
+                        Some(secrets)
+                    } else {
+                        None
+                    };
+                    Ok(Intent {
+                        permit: None,
+                        descriptor,
+                        secrets,
+                        from_record_fault: failed.is_some(),
+                    })
+                })
+                .collect::<Result<_>>()?;
+            writer.read_values.retain(|id, _| {
+                t.state.invocations.iter().any(|v| {
+                    v["state"] == "in-progress"
+                        && v["secret_reads"]["reads"]
+                            .as_object()
+                            .is_some_and(|reads| reads.values().any(|read| read == id.as_str()))
+                })
+            });
+            #[cfg(test)]
+            self.checkpoint("pending")?;
+            let pending = if t.reply["pending"] == true {
+                let id = t.reply["invocation"]
+                    .as_str()
+                    .ok_or("pending reply has no invocation")?
+                    .to_string();
+                let attempt = t
+                    .state
+                    .invocations
+                    .iter()
+                    .find(|v| v["id"] == id)
+                    .and_then(|v| v["attempt"].as_u64())
+                    .ok_or("pending reply has no request attempt")?;
+                Some((id, attempt))
+            } else {
+                None
+            };
+            // A last expiry write can also return an unknown outcome. Keep all tickets pending
+            // through that write. Ordinary expiry errors still allow the durable replies below.
+            if failed.is_none() || kept_fault {
+                stored.state = Arc::new(std::mem::take(&mut t.state));
+            }
+            #[cfg(test)]
+            self.checkpoint("expiry")?;
+            let retention = if failed.is_none() {
+                self.retention(&writer, &mut stored, &mut measures)
+            } else {
+                Ok(())
+            };
+            if let Err(PersistenceError::Unknown(message)) = retention {
+                return Err(message);
+            }
+            writer.publish(&t.request_replies);
+            writer.waiters.retain(|_, cells| {
+                cells.retain(|cell| cell.strong_count() > 0);
+                !cells.is_empty()
+            });
+            let cell = Arc::new(ReplyCell::default());
+            let invocation = if let Some((id, attempt)) = pending {
+                writer
+                    .waiters
+                    .entry((id.clone(), attempt))
+                    .or_default()
+                    .push(Arc::downgrade(&cell));
+                Some(id)
+            } else {
+                cell.finish(Ok(t.reply.clone()));
+                None
+            };
+            #[cfg(test)]
+            self.checkpoint("reply")?;
+            for input in std::mem::take(&mut t.input_required) {
+                let attempt = input.attempt;
+                if let Some(cells) = writer.waiters.remove(&(input.invocation.clone(), attempt)) {
+                    let value = serde_json::to_value(input).map_err(|e| e.to_string())?;
+                    let reply = json!({"inputRequired": value});
+                    for cell in cells.iter().filter_map(Weak::upgrade) {
+                        cell.finish(Ok(reply.clone()));
+                    }
                 }
             }
-        }
-        writer.waiters.retain(|_, cells| {
-            cells.retain(|cell| cell.strong_count() > 0);
-            !cells.is_empty()
-        });
-        let cell = Arc::new(ReplyCell::default());
-        let invocation = if let Some((id, attempt)) = pending {
-            writer
-                .waiters
-                .entry((id.clone(), attempt))
-                .or_default()
-                .push(Arc::downgrade(&cell));
-            Some(id)
-        } else {
-            cell.finish(Ok(t.reply.clone()));
-            None
-        };
-        for input in std::mem::take(&mut t.input_required) {
-            let attempt = input.attempt;
-            if let Some(cells) = writer.waiters.remove(&(input.invocation.clone(), attempt)) {
-                let value = serde_json::to_value(input).map_err(|e| e.to_string())?;
-                let reply = json!({"inputRequired": value});
-                for cell in cells.iter().filter_map(Weak::upgrade) {
-                    cell.finish(Ok(reply.clone()));
+            retention?;
+            #[cfg(test)]
+            self.checkpoint("notifications")?;
+            let mut notifications = conduit_controller::access::tool_list_changes(
+                &before,
+                &stored.state,
+                &self.context,
+            )?;
+            for o in before.objects.iter().filter(|o| {
+                o.get("spec").is_none() && (o["kind"] == "Agent" || o["kind"] == "Interface")
+            }) {
+                if !stored.state.objects.iter().any(|n| n["id"] == o["id"])
+                    || o["kind"] == "Interface"
+                        && stored
+                            .state
+                            .objects
+                            .iter()
+                            .any(|n| n["id"] == o["id"] && n["_clients"] != o["_clients"])
+                {
+                    notifications.push(json!({"consumer":o["id"],"method":"consumer-ended"}));
                 }
             }
-        }
-        retention?;
-        let mut notifications =
-            conduit_controller::access::tool_list_changes(&before, &stored.state, &self.context)?;
-        for o in before.objects.iter().filter(|o| {
-            o.get("spec").is_none() && (o["kind"] == "Agent" || o["kind"] == "Interface")
-        }) {
-            if !stored.state.objects.iter().any(|n| n["id"] == o["id"])
-                || o["kind"] == "Interface"
-                    && stored
-                        .state
-                        .objects
-                        .iter()
-                        .any(|n| n["id"] == o["id"] && n["_clients"] != o["_clients"])
-            {
-                notifications.push(json!({"consumer":o["id"],"method":"consumer-ended"}));
-            }
-        }
-        // Only committed state starts timers, including asks born in completions.
-        let guard_asks = stored.state.guard_asks.values()
+            // Only committed state starts timers, including asks born in completions.
+            let guard_asks = stored.state.guard_asks.values()
             .filter(|ask| !previous_asks.contains(&ask.invocation))
             .filter_map(|ask| {
                 let invocation = stored.state.invocations.iter().find(|v| v["id"] == ask.invocation && v["state"] == "in-progress")?;
                 Some(json!({"invocation":ask.invocation,"attempt":invocation["attempt"],"startedAt":ask.started_at}))
             }).collect();
-        let invocations = stored.state.invocations.len();
-        let fault_endings = failed.map(|_| {
-            t.records
-                .iter()
-                .filter(|r| r["type"] == "request-ended")
-                .filter_map(|r| r["data"]["invocation"].as_str().map(str::to_owned))
-                .chain(t.request_replies.iter().map(|r| r.invocation.clone()))
-                .collect()
-        });
-        writer.store.remember(stored);
-        let commit_micros = micros(started.elapsed());
-        // These optional measures cannot turn a durable commit into a failure.
-        let mut line = json!({
-            "at": Utc::now().to_rfc3339_opts(SecondsFormat::Millis, true),
-            "input": kind,
-            "stateBytes": measures.state_bytes,
-            "writtenBytes": measures.written_bytes,
-            "invocations": invocations,
-            "writes": measures.writes,
-            "stepMicros": micros(measures.step_time),
-            "writeMicros": micros(measures.write_time),
-            "commitMicros": commit_micros,
-        });
-        if let Some(open_micros) = writer.open_micros.take() {
-            line["openMicros"] = json!(open_micros);
-        }
-        if writer.unwritten > 0 {
-            line["unwritten"] = json!(writer.unwritten);
-        }
-        let mut bytes = line.to_string().into_bytes();
-        bytes.push(b'\n');
-        match store::append_commit_measures(&writer.store.directory, &bytes) {
-            Ok(()) => writer.unwritten = 0,
-            Err(error) => {
-                let _ = writeln!(
-                    std::io::stderr(),
-                    "conduit: the measures line of a commit of kind {kind} was not appended: {error}"
-                );
-                writer.unwritten = writer.unwritten.saturating_add(1);
+            let invocations = stored.state.invocations.len();
+            let fault_endings = failed.map(|_| {
+                t.records
+                    .iter()
+                    .filter(|r| r["type"] == "request-ended")
+                    .filter_map(|r| r["data"]["invocation"].as_str().map(str::to_owned))
+                    .chain(t.request_replies.iter().map(|r| r.invocation.clone()))
+                    .collect()
+            });
+            writer.store.remember(stored);
+            let commit_micros = micros(started.elapsed());
+            // These optional measures cannot turn a durable commit into a failure.
+            let mut line = json!({
+                "at": Utc::now().to_rfc3339_opts(SecondsFormat::Millis, true),
+                "input": kind,
+                "stateBytes": measures.state_bytes,
+                "writtenBytes": measures.written_bytes,
+                "invocations": invocations,
+                "writes": measures.writes,
+                "stepMicros": micros(measures.step_time),
+                "writeMicros": micros(measures.write_time),
+                "commitMicros": commit_micros,
+            });
+            if let Some(open_micros) = writer.open_micros.take() {
+                line["openMicros"] = json!(open_micros);
             }
+            if writer.unwritten > 0 {
+                line["unwritten"] = json!(writer.unwritten);
+            }
+            let mut bytes = line.to_string().into_bytes();
+            bytes.push(b'\n');
+            match store::append_commit_measures(&writer.store.directory, &bytes) {
+                Ok(()) => writer.unwritten = 0,
+                Err(error) => {
+                    let _ = writeln!(
+                        std::io::stderr(),
+                        "conduit: the measures line of a commit of kind {kind} was not appended: {error}"
+                    );
+                    writer.unwritten = writer.unwritten.saturating_add(1);
+                }
+            }
+            // Issue move-only permits only after all fallible publication.
+            for intent in &mut intents {
+                intent.permit =
+                    dispatch_key(&intent.descriptor).and_then(|key| writer.reservations.issue(key));
+            }
+            Ok(Committed {
+                ticket: Ticket { invocation, cell },
+                intents,
+                notifications,
+                fault_endings,
+                guard_asks,
+            })
+        })();
+        if publication.is_err() {
+            // A durable refusal may have settled a selection without creating
+            // another intent. Its tickets must survive a later cleanup error.
+            if !self.outcome_unknown.is_cancelled() {
+                writer.publish(&t.request_replies);
+            }
+            self.settle_batch(&mut writer, reserved, Unsent::Publication)?;
         }
-        Ok(Committed {
-            ticket: Ticket { invocation, cell },
-            intents,
-            notifications,
-            fault_endings,
-            guard_asks,
-        })
-    }
-
-    fn drive(
-        &self,
-        intents: Vec<Intent>,
-        notifications: Vec<Value>,
-        executor: &dyn Executor,
-    ) -> Result<()> {
-        let from_record_fault = intents.iter().any(|intent| intent.from_record_fault);
-        // A discovery commit never starts a guard ask, so this path hands off
-        // no asks. A future discovery change that starts asks must carry them here
-        // so guard_asks_started installs their DL21 timers.
-        self.drive_committed(intents, notifications, vec![], from_record_fault, executor)
+        publication.map(Some)
     }
 
     fn complete_run_archive(&self, intent: &mut Value) -> Result<Option<Execution>> {
@@ -1550,147 +1723,226 @@ impl Shell {
         from_record_fault: bool,
         executor: &dyn Executor,
     ) -> Result<()> {
-        let notices = executor.tools_changed(&notifications);
-        let timers = executor.guard_asks_started(&guard_asks);
-        if !from_record_fault {
-            notices?;
-            timers?;
-        }
+        // Keep ownership of the head until the adapter accepts it. A single
+        // exit drains the unoffered suffix, including work born in completions.
         let mut queue = VecDeque::from(intents);
-        while let Some(Intent {
-            descriptor: mut intent,
-            secrets,
-            from_record_fault,
-        }) = queue.pop_front()
-        {
-            // Until the private receiver is joined the production shell must
-            // stop before a launch read, including its discovery request.
-            let preflight = if !cfg!(any(test, feature = "store-checks"))
-                && intent["kind"] == "dispatch"
-                && self
-                    .state()?
-                    .invocations
-                    .iter()
-                    .any(|v| v["id"] == intent["invocation"] && v["secret_read"].is_object())
-            {
-                Some(Execution::Complete(json!({"kind":"no-receiver"})))
-            } else if intent["kind"] == "provider-call"
-                && intent["operation"] == format!("{}#run.v2", self.context.core_package)
-            {
-                self.complete_run_archive(&mut intent)?
-            } else {
-                None
-            };
-            let kind = intent["kind"].as_str().ok_or("intent has no kind")?;
-            let run = preflight.is_none()
-                && matches!(kind, "builtin-runner" | "provider-call")
-                && intent["operation"]
-                    .as_str()
-                    .is_some_and(|op| self.context.is_run_operation(op));
-            // Serialize currency with identity creation. Release the writer
-            // before entering any executor, which can call back synchronously.
-            let (identity, preflight) = if run {
-                let writer = self.writer.lock().map_err(|_| "writer lock poisoned")?;
-                if !conduit_controller::placement::current(
-                    self.committed_state(&writer)?.as_ref(),
-                    &intent["invocation"],
-                    &intent["subject"],
-                    &intent["placement"],
-                ) {
-                    (
-                        None,
-                        Some(Execution::SetupReport(
-                            json!({"kind":"placement-lost","placement":intent["placement"]}),
-                        )),
-                    )
-                } else {
-                    let descriptor = &intent["inputs"]["identity"];
-                    let identity = if kind == "provider-call" {
-                        self.provider_identity(&writer, descriptor)?
-                    } else {
-                        Some(self.run_identity(&writer, descriptor)?)
-                    };
-                    (identity, None)
-                }
-            } else {
-                (None, preflight)
-            };
-            let execution = match (preflight, kind) {
-                (Some(execution), _) => execution,
-                (None, "dispatch") => executor.dispatch(&intent)?,
-                (None, "refresh-tools-and-call") => executor.refresh_tools_and_call(&intent)?,
-                (None, "builtin-runner") => {
-                    if let Some(mut secrets) = secrets {
-                        let mut run = Wiped::new(intent.clone());
-                        run["inputs"]["secrets"] = secrets.take();
-                        executor.builtin_runner(&run, identity.as_ref())?
-                    } else {
-                        executor.builtin_runner(&intent, identity.as_ref())?
-                    }
-                }
-                (None, "provider-call") => executor.provider_call(&intent, identity.as_ref())?,
-                (None, "cancel" | "cancel-setup-parts") => {
-                    let result = if kind == "cancel" {
-                        executor.cancel(&intent)
-                    } else {
-                        executor.cancel_setup_parts(&intent)
-                    };
-                    if from_record_fault {
-                        // The result was already decided by REC-007. Cancellation
-                        // is a notification and cannot replace that result.
-                        continue;
-                    }
-                    result?
-                }
-                _ => return Err("embedding error: unsupported intent kind".into()),
-            };
-            // A built-in run takes the directory with the identity. Otherwise the
-            // call owns it only until returning, including error/missing paths.
-            drop(identity);
-            let execution = if matches!(execution, Execution::Missing) {
-                missing(&intent, &self.context)?
-            } else {
-                execution
-            };
-            let input = match execution {
-                Execution::Complete(completion)
-                    if matches!(kind, "dispatch" | "refresh-tools-and-call") =>
-                {
-                    json!({"kind":"complete","invocation":intent["invocation"],"attempt":intent["attempt"],"completion":completion})
-                }
-                Execution::SetupReport(report)
-                    if matches!(kind, "builtin-runner" | "provider-call") =>
-                {
-                    json!({"kind":"setup-report","invocation":intent["invocation"],"report":report})
-                }
-                Execution::Deferred => continue,
-                Execution::Done if matches!(kind, "cancel" | "cancel-setup-parts") => continue,
-                _ => return Err("embedding error: executor response does not match intent".into()),
-            };
-            let next = self.commit_input(input, true)?;
-            let notices = executor.tools_changed(&next.notifications);
-            let timers = executor.guard_asks_started(&next.guard_asks);
-            if let Some(ended) = &next.fault_endings {
-                queue.retain(|queued| {
-                    matches!(
-                        queued.descriptor["kind"].as_str(),
-                        Some("cancel" | "cancel-setup-parts")
-                    ) || !queued.descriptor["invocation"]
-                        .as_str()
-                        .is_some_and(|id| ended.contains(id))
-                });
-            } else {
+        let mut current = None;
+        let result = (|| -> Result<()> {
+            let notices = executor.tools_changed(&notifications);
+            let timers = executor.guard_asks_started(&guard_asks);
+            if !from_record_fault {
                 notices?;
                 timers?;
             }
-            queue.extend(next.intents);
+            while let Some(Intent {
+                permit,
+                descriptor: mut intent,
+                secrets,
+                from_record_fault,
+            }) = queue.pop_front()
+            {
+                current = permit;
+                if current.as_ref().is_some_and(|p| !p.active()) {
+                    // Stop or cancellation already settled this queued attempt.
+                    continue;
+                }
+                #[cfg(test)]
+                self.checkpoint("preflight")?;
+                // Until the private receiver is joined the production shell must
+                // stop before a launch read, including its discovery request.
+                let preflight =
+                    if !cfg!(any(test, feature = "store-checks"))
+                        && intent["kind"] == "dispatch"
+                        && self.state()?.invocations.iter().any(|v| {
+                            v["id"] == intent["invocation"] && v["secret_read"].is_object()
+                        })
+                    {
+                        Some(Execution::Complete(json!({"kind":"no-receiver"})))
+                    } else if intent["kind"] == "provider-call"
+                        && intent["operation"] == format!("{}#run.v2", self.context.core_package)
+                    {
+                        self.complete_run_archive(&mut intent)?
+                    } else {
+                        None
+                    };
+                let kind = intent["kind"].as_str().ok_or("intent has no kind")?;
+                let run = preflight.is_none()
+                    && matches!(kind, "builtin-runner" | "provider-call")
+                    && intent["operation"]
+                        .as_str()
+                        .is_some_and(|op| self.context.is_run_operation(op));
+                // Serialize currency with identity creation. Release the writer
+                // before entering any executor, which can call back synchronously.
+                let (identity, preflight) = if run {
+                    let writer = self.writer.lock().map_err(|_| "writer lock poisoned")?;
+                    if !conduit_controller::placement::current(
+                        self.committed_state(&writer)?.as_ref(),
+                        &intent["invocation"],
+                        &intent["subject"],
+                        &intent["placement"],
+                    ) {
+                        (
+                            None,
+                            Some(Execution::SetupReport(
+                                json!({"kind":"placement-lost","placement":intent["placement"]}),
+                            )),
+                        )
+                    } else {
+                        let descriptor = &intent["inputs"]["identity"];
+                        let identity = if kind == "provider-call" {
+                            self.provider_identity(&writer, descriptor)?
+                        } else {
+                            Some(self.run_identity(&writer, descriptor)?)
+                        };
+                        (identity, None)
+                    }
+                } else {
+                    (None, preflight)
+                };
+                #[cfg(test)]
+                self.checkpoint("adapter")?;
+                let mut machine_offer = false;
+                let execution = match (preflight, kind) {
+                    (Some(execution), _) => execution,
+                    (None, "dispatch") => {
+                        if let Some(machine) = executor.machine_dispatch() {
+                            machine_offer = true;
+                            machine.start(self, &intent, &mut current)?
+                        } else {
+                            if let Some(permit) = &current
+                                && !self.handoff(permit)?
+                            {
+                                continue;
+                            }
+                            let offered = executor.dispatch(&intent)?;
+                            if let Some(permit) = &current
+                                && intent["call"]["method"] != "server/discover"
+                                && matches!(offered, Execution::Deferred)
+                            {
+                                self.confirm_sent(permit.key())?;
+                            }
+                            offered
+                        }
+                    }
+                    (None, "refresh-tools-and-call") => executor.refresh_tools_and_call(&intent)?,
+                    (None, "builtin-runner") => {
+                        if let Some(mut secrets) = secrets {
+                            let mut run = Wiped::new(intent.clone());
+                            run["inputs"]["secrets"] = secrets.take();
+                            executor.builtin_runner(&run, identity.as_ref())?
+                        } else {
+                            executor.builtin_runner(&intent, identity.as_ref())?
+                        }
+                    }
+                    (None, "provider-call") => {
+                        executor.provider_call(&intent, identity.as_ref())?
+                    }
+                    (None, "cancel" | "cancel-setup-parts") => {
+                        let result = if kind == "cancel" {
+                            executor.cancel(&intent)
+                        } else {
+                            executor.cancel_setup_parts(&intent)
+                        };
+                        if from_record_fault {
+                            // The result was already decided by REC-007. Cancellation
+                            // is a notification and cannot replace that result.
+                            continue;
+                        }
+                        result?
+                    }
+                    _ => return Err("embedding error: unsupported intent kind".into()),
+                };
+                // A built-in run takes the directory with the identity. Otherwise the
+                // call owns it only until returning, including error/missing paths.
+                drop(identity);
+                let execution = if matches!(execution, Execution::Missing) {
+                    missing(&intent, &self.context)?
+                } else {
+                    execution
+                };
+                let input = match execution {
+                    Execution::Complete(completion)
+                        if matches!(kind, "dispatch" | "refresh-tools-and-call") =>
+                    {
+                        json!({"kind":"complete","invocation":intent["invocation"],"attempt":intent["attempt"],"completion":completion})
+                    }
+                    Execution::SetupReport(report)
+                        if matches!(kind, "builtin-runner" | "provider-call") =>
+                    {
+                        json!({"kind":"setup-report","invocation":intent["invocation"],"report":report})
+                    }
+                    Execution::Deferred => {
+                        if let Some(permit) = current.take() {
+                            self.writer
+                                .lock()
+                                .map_err(|_| "writer lock poisoned")?
+                                .reservations
+                                .deferred_discovery(permit);
+                        }
+                        continue;
+                    }
+                    Execution::Done if matches!(kind, "cancel" | "cancel-setup-parts") => continue,
+                    _ => {
+                        return Err(
+                            "embedding error: executor response does not match intent".into()
+                        );
+                    }
+                };
+                // A synchronous adapter can still provide late evidence
+                // after handoff. Only guard a machine refusal before send.
+                let held = if machine_offer {
+                    current.as_ref()
+                } else {
+                    None
+                };
+                let Some(next) = self.commit_if_live(input, true, held)? else {
+                    continue;
+                };
+                current = None;
+                queue.extend(next.intents);
+                #[cfg(test)]
+                self.checkpoint("followup")?;
+                let notices = executor.tools_changed(&next.notifications);
+                let timers = executor.guard_asks_started(&next.guard_asks);
+                if let Some(ended) = &next.fault_endings {
+                    queue.retain(|queued| {
+                        matches!(
+                            queued.descriptor["kind"].as_str(),
+                            Some("cancel" | "cancel-setup-parts")
+                        ) || !queued.descriptor["invocation"]
+                            .as_str()
+                            .is_some_and(|id| ended.contains(id))
+                    });
+                } else {
+                    notices?;
+                    timers?;
+                }
+            }
+            Ok(())
+        })();
+        if result.is_err() {
+            let mut writer = self.writer.lock().map_err(|_| "writer lock poisoned")?;
+            let pending = current
+                .iter()
+                .chain(queue.iter().filter_map(|i| i.permit.as_ref()))
+                .filter(|p| p.active())
+                .map(|p| p.key().clone());
+            self.settle_batch(&mut writer, pending, Unsent::Delivery)?;
         }
-        Ok(())
+        result
     }
 }
 
 impl Drop for Shell {
     fn drop(&mut self) {
+        // Normal teardown can still prove there was no writer. Process loss
+        // runs no destructors and leaves recovery to handle uncertainty.
+        if let Ok(mut writer) = self.writer.lock() {
+            writer.reservations.audit();
+            if let Err(e) = self.settle_pending(&mut writer) {
+                eprintln!("REC-007: could not record the outstanding dispatch decisions: {e}");
+            }
+        }
         if let Ok(groups) = self.run_groups.lock() {
             for group in groups.iter() {
                 group.stop();

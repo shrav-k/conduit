@@ -415,7 +415,7 @@ impl Expansion<'_> {
                     if self.member_faults.blocks(&place) {
                         continue;
                     }
-                    let mut ends = copy(item, &["consumer", "target", "as"]);
+                    let mut ends = copy(item, &["consumer", "target", "as", "assignment"]);
                     self.conduit((&place, "SCT-016"), name, item, &mut ends);
                 } else {
                     self.object_definition(&place, family, name, item, owners);

@@ -390,7 +390,7 @@ work per builder and the serial dependencies.
   order's pull request and checked at the reads. A real behavior difference, scope outside the
   order, or direction still stops the builder ("Builders fix mechanical gaps", owner, 2026-12-13).
 
-**State (12-16, through #727).** V-01 merged (#670, `a6bd8f79`); V-28 merged (#672,
+**State (12-16, through #728).** V-01 merged (#670, `a6bd8f79`); V-28 merged (#672,
 `76de9ef7`); V-02 merged (#673, `1de6b9ba`); V-11s-a merged (#671, `42f4c371`); V-11 merged
 (#676, `fdfa9bb4`); V-03a merged (#677, `844714f7`); V-04 merged (#675, `ec4ce76f`);
 V-03t merged (#678, `26ac7344`); V-05 merged (#679, `4a18131c`); V-12 merged (#680, `1696f1b6`);
@@ -428,6 +428,7 @@ Plan sync 7 (items 489 to 512) merged (#725).
 V-03 merged (#726).
 V-26s merged (#723).
 V-36c and V-36u merged (#727).
+V-18w cut T merged (#728).
 Work paused from 18:54 PST on 12-15 to 08:35 PST on 12-16 (items 484 and 486).
 
 ### Before the switch
@@ -533,7 +534,7 @@ inspection per restriction. Only the remaining multi-sender proof goes on to V-1
 | V-18b-b | Seed CLI, B2. Machine list, inspect and admit, Instance list and start, `sign-in` with device codes only for authorized clients and a typed code taken privately once under V-07t (item 485) and `conduit confirmer` enroll, list, revoke and renew-codes (items 100, 231, 257 and 267). A root client enrolls its hardware key through admission. No separate confirmer invitation (item 490, owner, 2026-12-16) | Codex until Claude 2 signs in | L (1.5) [estimate] | V-18b, V-13d, V-16v, V-17d. Parallel with B3 | not started; brief ready (item 487) |
 | V-18b-c | Seed CLI, B3. `apply`, `remove`, `package install`, `value set`, `secret set` and `conduitd` run, start, stop and status. Show declared destruction at install (items 234, 237, 257 and 267) | Codex until Claude 2 signs in | L (1.5) [estimate] | V-18b, V-26s. Use V-19's service contract even if installation slips. Parallel with B2 | not started; brief ready (item 491) |
 | V-18f | The change feed. One durable, append-only journal per Fleet in commit order for pending actions, Instance states, Machine status and records. Clients page through history and tail it over HTTP/2 or HTTP/3 with Server-Sent Events (SSE) from the same opaque cursor, with long polling as fallback. Agents use MCP subscriptions and the same cursor read. Deliver at least once and apply each event once by ID. Reauthorize each page, stream and reconnect. Cut reads and pushes on freeze or revocation. A frozen client needs an explicit thaw and a fresh check. Disconnecting leaves the turn running. Live partial turn text belongs to V-36t (items 250 and 266, owner, 2026-12-14). With V-18a document DL8 retention until root purges. Trim referenced journal entries at purge, mark the IFC-076 gap and disclose backup retention until rotation. Expose `sequence` if possible, otherwise V-18r adds it (item 501) [default] | Codex until Claude 2 signs in | XL (2.5) [estimate] | V-18a, V-18e. Check V-13d and V-16v before merge | not started |
-| V-18w | Dispatch, cut T. The controller checks each named assignment's turn Conduit and deadline, debits it once at durable dispatch, exposes the remaining bound and honors close (items 177, 179, 181 and 267) | Codex | L (1.5) [estimate] | V-08f, V-14 cut A | built in part; rebasing onto #721 before its closing pass (item 488) |
+| V-18w | Dispatch, cut T. The controller checks each named assignment's turn Conduit and deadline, debits it once at durable dispatch, exposes the remaining bound and honors close (items 177, 179, 181 and 267) | Codex | L (1.5) [estimate] | V-08f, V-14 cut A | merged (#728) |
 | V-18w-w | Dispatch, cut W. Ship the external dispatch and completion client at the switch on its own admitted Interface, without a workflow service. Write the core as the Activity layer the Temporal worker later wraps (item 499, owner, 2026-12-16). Use controller records and the feed to wake the coordinator once per completion. Derive the wake's idempotency key from the causing invocation (item 501) [default]. Retire the waiter, handler and preflight scripts (items 153, 177, 179, 218, 242 and 267) | Codex | M (1) [estimate] | V-18w, V-08b, V-08t, V-08p, V-18a, V-18e, V-18p. Prove wake and restart with V-18f | not started; brief ready (item 491), Activity layer agreed (item 499) |
 | V-19 | Start `conduitd` at login under launchd from a retained, revision-matched build. Keep the Mac awake during Agent turns (items 191 and 192, owner, 2026-12-13). Packaging belongs to V-19p (item 219, owner, 2026-12-14). **May slip** | Codex | M (items 198 and 207) [estimate] | V-11, V-13. Q3 still gates the launchd test and whether its evidence is required for merge (item 198) | not started |
 | V-20a | `agent` and `agent-codex` reset: accepts Codex clients in the tested stable 0.177.x range; its own sandbox off only inside a container; the shared wrapper crate is V-20c's. Ranked first | Codex | L (2.0) | V-04, V-07, V-02 | merged (#691) |

@@ -475,6 +475,7 @@ pub fn validate_store(state: &State) -> Result<()> {
             Protocol::of(spec).map_err(|why| format!("CON-016: {why}"))?;
         } else {
             validate_resolved(path)?;
+            crate::assignment::validate(state, path)?;
         }
     }
     for stone in state

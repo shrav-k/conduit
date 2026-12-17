@@ -13,6 +13,7 @@
 
 pub mod access;
 pub mod archives;
+mod assignment;
 mod cascade;
 mod client_ids;
 mod clients;
@@ -38,7 +39,7 @@ pub mod machines;
 pub mod packages;
 mod pending;
 mod record_fault;
-pub use record_fault::RecordFault;
+pub use record_fault::{Delivery, RecordFault};
 pub mod placement;
 pub mod records;
 pub mod registration;
@@ -131,6 +132,9 @@ pub struct State {
     /// LGN-006 / DL2: fixed no-report periods, independent of active asks.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub guard_no_reports: BTreeMap<String, guard_ask::NoReport>,
+    /// CON-041: usage by grant ID outlives closure, tombstone lift and record purge.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub assignment_usage: BTreeMap<String, assignment::Usage>,
     /// ACC-029 / ACC-053 / ACC-055: immutable kind and owner facts for IDs named by bounds.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub bound_targets: BTreeMap<String, Value>,
@@ -213,6 +217,7 @@ impl State {
             guard_reports,
             guard_asks,
             guard_no_reports,
+            assignment_usage,
             bound_targets,
             record_gaps,
             invocations,
@@ -244,6 +249,8 @@ impl State {
             #[serde(skip_serializing_if = "BTreeMap::is_empty")]
             guard_no_reports: &'a BTreeMap<String, guard_ask::NoReport>,
             #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+            assignment_usage: &'a BTreeMap<String, assignment::Usage>,
+            #[serde(skip_serializing_if = "BTreeMap::is_empty")]
             bound_targets: &'a BTreeMap<String, Value>,
             #[serde(skip_serializing_if = "<[Value]>::is_empty")]
             record_gaps: &'a [Value],
@@ -268,6 +275,7 @@ impl State {
             guard_reports,
             guard_asks,
             guard_no_reports,
+            assignment_usage,
             bound_targets,
             record_gaps,
             invocations,
@@ -696,8 +704,18 @@ pub fn step(state: &State, input: Input, context: &Context) -> Result<Transition
 }
 
 /// DL2/DL6: consume the caller's State; an error consumes it as well.
-pub fn step_owned(state: State, input: Input, context: &Context) -> Result<Transition> {
+pub fn step_owned(mut state: State, input: Input, context: &Context) -> Result<Transition> {
     let request = reply_context(&input);
+    // Internal transitions also observe controller time, even without a client reply.
+    let observed = match &input {
+        Input::RestartResource { evidence, .. }
+        | Input::RoleProviderStop { evidence, .. }
+        | Input::RoleRefusedEpoch { evidence, .. } => Some(&evidence.time),
+        _ => request.as_ref().map(|(time, _)| time),
+    };
+    if let Some(time) = observed {
+        assignment::observe(&mut state, time);
+    }
     let completion = completion_caller(&state, &input);
     let mut transition = step_body(state, input, context)?;
     // MCH-036: stamp all six Executor instructions before the Shell commits.

@@ -370,9 +370,29 @@ fn digest(value: &str) -> String {
 #[test]
 #[ignore = "controller-owned stdio server fixture"]
 fn scripted_server() {
+    use std::os::unix::fs::MetadataExt;
     let value = std::env::var("TEST_VALUE").expect("run variable missing");
     assert!(std::env::var_os("TEST_UNUSED").is_none());
     let dir = PathBuf::from(std::env::var_os("TEST_DIR").unwrap());
+    // A consumer never inherits the handle reserved for the installed store.
+    let private = fs::metadata(dir.join("store-secrets")).unwrap();
+    for entry in fs::read_dir("/dev/fd").unwrap() {
+        let fd: i32 = entry
+            .unwrap()
+            .file_name()
+            .to_str()
+            .unwrap()
+            .parse()
+            .unwrap();
+        let mut stat = std::mem::MaybeUninit::uninit();
+        // SAFETY: fstat writes a complete stat on success. No ownership changes.
+        if unsafe { libc::fstat(fd, stat.as_mut_ptr()) } == 0 {
+            let stat = unsafe { stat.assume_init() };
+            #[allow(clippy::unnecessary_cast)] // Darwin dev_t is signed.
+            let identity = (stat.st_dev as u64, stat.st_ino as u64);
+            assert_ne!(identity, (private.dev(), private.ino()));
+        }
+    }
     fs::write(dir.join("digest"), digest(&value)).unwrap();
     drop(value);
     thread::spawn(move || {
@@ -415,10 +435,19 @@ fn restart_with_lease(renew: bool) {
     let (archive, package_digest) = pack(&repository);
     let parent = tempfile::tempdir().unwrap();
     let store = parent.path().join("store");
-    let marker_file = parent.path().join("marker");
+    let port = test_endpoint(&store, &[]);
+    let marker_file = parent.path().join("store-secrets/marker");
     let first = format!("synthetic-{}", Uuid::new_v4());
     let second = format!("synthetic-{}", Uuid::new_v4());
-    let markers = [first.as_str(), second.as_str()];
+    let hashes = [digest(&first), digest(&second)];
+    let markers = [
+        first.as_str(),
+        second.as_str(),
+        &first[10..26],
+        &second[10..26],
+        &hashes[0],
+        &hashes[1],
+    ];
     fs::OpenOptions::new()
         .write(true)
         .create_new(true)
@@ -427,7 +456,6 @@ fn restart_with_lease(renew: bool) {
         .unwrap()
         .write_all(first.as_bytes())
         .unwrap();
-    let port = test_endpoint(&store, &markers);
 
     let mut controller = Controller::new(&store, &repository, port);
     let shell = &controller.shell;
@@ -448,7 +476,7 @@ fn restart_with_lease(renew: bool) {
     for doc in &mut project.documents {
         if doc["kind"] == "Resource" && doc["metadata"]["name"] == "fixture-secret-t" {
             doc["spec"] =
-                json!({"type":format!("{PACKAGE}#file-secret.v1"),"config":{"path":marker_file}});
+                json!({"type":format!("{PACKAGE}#file-secret.v1"),"config":{"entry":"marker"}});
         } else if doc["kind"] == "Resource" && doc["metadata"]["name"] == "consumer-t" {
             doc["spec"]["config"]["directory"] = json!(parent.path());
         } else if doc["kind"] == "Conduit" {
@@ -486,7 +514,7 @@ fn restart_with_lease(renew: bool) {
     if !renew {
         assert!(!controller.runner.test_renewal(300, 300, false));
         let next=controller.shell.begin(json!({"kind":"invoke","request":{"identity":{"kind":"object","id":root["id"]},"tool":"demo.set-up.v1","arguments":{"object":{"kind":"Resource","name":consumer["name"]}}}}),controller.executor.as_ref()).unwrap();
-        assert_eq!(controller.run_intents(&provider["id"]), 1);
+        assert_eq!(controller.run_intents(&provider["id"]), 0);
         let reply = next.try_reply().unwrap().unwrap();
         assert!(
             reply.to_string().contains("ACC-001") && reply.to_string().contains("lease expired")
@@ -506,7 +534,7 @@ fn restart_with_lease(renew: bool) {
     let name = consumer["name"].as_str().unwrap();
     setup(&store, &markers, "Resource", name, true);
     let read2 = ended_read(&controller.shell, "outcome", "succeeded");
-    assert_eq!(controller.run_intents(&provider["id"]), 1);
+    assert_eq!(controller.run_intents(&provider["id"]), 0);
     assert_ne!(read1["data"]["invocation"], read2["data"]["invocation"]);
     assert_ne!(read1["data"]["serving"], read2["data"]["serving"]);
     assert_eq!(
@@ -593,21 +621,15 @@ fn restart_with_lease(renew: bool) {
     until("lease cleanup before renewal", || {
         controller.runner.test_renewal(301, 301, true)
     });
-    let settled = controller.shell.state().unwrap();
-    let setup = settled
-        .invocations
-        .iter()
-        .rev()
-        .find(|v| v["object"] == provider["id"] && v.get("secret_provider_run").is_some())
-        .unwrap();
-    // This launch belongs to the restart after the original setup.
-    assert!(setup["secret_provider_launch"].is_string());
-    assert_ne!(setup["secret_provider_launch"], setup["id"]);
-    assert_eq!(
-        setup["secret_provider_end"]["launch"],
-        setup["secret_provider_launch"]
+    assert!(
+        !controller
+            .shell
+            .state()
+            .unwrap()
+            .invocations
+            .iter()
+            .any(|v| v["object"] == provider["id"] && v.get("secret_provider_run").is_some())
     );
-    assert_eq!(setup["secret_provider_end"]["cause"], "lease-ended");
     assert_eq!(controller.runner.running_count(), 0);
     scan(&store, &markers);
     drop(controller);
@@ -665,21 +687,18 @@ fn a_provider_that_ends_during_a_read_is_not_relaunched_after_shutdown() {
     let consumer = locate(&controller.shell, "Resource", "consumer");
     setup(&store, &[], "Resource", "fixture-secret", true);
     setup(&store, &[], "Resource", "consumer", false);
-    assert_eq!(controller.run_intents(&provider["id"]), 1);
+    assert_eq!(controller.run_intents(&provider["id"]), 0);
     assert_eq!(controller.run_intents(&consumer["id"]), 0);
     ended_read(&controller.shell, "outcome", "unknown");
+    assert_eq!(controller.runner.running_count(), 0);
     assert!(
-        controller
+        !controller
             .shell
             .state()
             .unwrap()
             .invocations
             .iter()
-            .any(|invocation| {
-                invocation["object"] == provider["id"]
-                    && invocation["secret_provider_end"]["launch"] == invocation["id"]
-                    && invocation["secret_provider_end"]["cause"] == "transport-failure"
-            })
+            .any(|v| v["object"] == provider["id"] && v.get("secret_provider_launch").is_some())
     );
     drop(controller);
 
@@ -694,17 +713,22 @@ fn a_provider_that_ends_during_a_read_is_not_relaunched_after_shutdown() {
         false,
     );
     let read = one_read_for_setup(&controller.shell, since, &failed);
-    assert_eq!(read["data"]["reason"], "unavailable");
+    assert_eq!(read["data"]["outcome"], "unknown");
     assert_eq!(controller.run_intents(&provider["id"]), 0);
     assert_eq!(controller.run_intents(&consumer["id"]), 0);
 }
 
 #[test]
-fn no_agent_run_is_given_a_client_token() {
+fn no_agent_or_resource_run_is_given_a_client_token() {
     let runtime = tokio::runtime::Runtime::new().unwrap();
     let repository = repository();
     let (archive, package_digest) = pack(&repository);
-    for (kind, newline) in [("Agent", false), ("Agent", true), ("Resource", false)] {
+    for (kind, newline) in [
+        ("Agent", false),
+        ("Agent", true),
+        ("Resource", false),
+        ("Resource", true),
+    ] {
         let parent = tempfile::tempdir().unwrap();
         let store = parent.path().join("store");
         let port = test_endpoint(&store, &[]);
@@ -721,13 +745,17 @@ fn no_agent_run_is_given_a_client_token() {
         assert_eq!(admitted["isError"], false);
         let token_file = store.join(admitted["structuredContent"]["file"].as_str().unwrap());
         let token = fs::read_to_string(&token_file).unwrap();
+        let mut synthetic = fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .mode(0o600)
+            .open(parent.path().join("store-secrets/synthetic"))
+            .unwrap();
+        synthetic.write_all(token.as_bytes()).unwrap();
         if newline {
-            let mut file = fs::OpenOptions::new()
-                .append(true)
-                .open(&token_file)
-                .unwrap();
-            file.write_all(b"\n").unwrap();
+            synthetic.write_all(b"\n").unwrap();
         }
+        drop(synthetic);
         boundary::install_package(&shell, &repository, &archive).unwrap();
         let mut project = project(&repository);
         let manifest = project.manifest.as_mut().unwrap();
@@ -755,7 +783,7 @@ fn no_agent_run_is_given_a_client_token() {
                     doc["spec"]["config"]["directory"] = json!(parent.path());
                 }
                 "fixture-secret-t" => {
-                    doc["spec"] = json!({"type":format!("{PACKAGE}#file-secret.v1"),"config":{"path":token_file}})
+                    doc["spec"] = json!({"type":format!("{PACKAGE}#file-secret.v1"),"config":{"entry":"synthetic"}})
                 }
                 _ => {}
             }
@@ -842,8 +870,10 @@ fn no_agent_run_is_given_a_client_token() {
         });
         no_marker(&reply, &[&token, token.split('.').nth(2).unwrap()]);
         let consumer = locate(&shell, kind, "client-test-consumer");
-        ended_read(&shell, "outcome", "succeeded");
-        assert_eq!(controller.run_intents(&consumer["id"]), 1);
+        let end = ended_read(&shell, "outcome", "failed");
+        assert_eq!(end["data"]["ruleId"], "CLT-002");
+        assert_eq!(controller.run_intents(&consumer["id"]), 0);
+        assert!(!parent.path().join("digest").exists());
         let bytes = serde_json::to_vec(&shell.state().unwrap().records).unwrap();
         let count = [&token, token.split('.').nth(2).unwrap()]
             .iter()

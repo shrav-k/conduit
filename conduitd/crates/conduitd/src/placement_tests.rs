@@ -39,13 +39,29 @@ fn first() -> (Context, State) {
     .state;
     (c, s)
 }
-fn provider_project() -> Value {
+pub(super) fn provider_project() -> Value {
     let spec = conduit_loader::Specification::read(&repository().join("spec")).unwrap();
-    let project = crate::boundary::project(
+    let mut project = crate::boundary::project(
         &super::fixtures::cases().join("conventions/secret-reads/project"),
         &spec,
     )
     .unwrap();
+    // SEC-005 stores have no Instance. Exercise launch and recovery with
+    // a separate native provider in the same Pool as the read fixture.
+    let base = "crates/conduitd/tests/fixtures/cases/conventions/setup/review-relative-provider";
+    let manifest = data(&format!("{base}/manifest.json"));
+    let docs = data(&format!("{base}/documents.json"));
+    project.manifest.as_mut().unwrap()["implementations"]["provider-server"] =
+        manifest["implementations"]["provider-server"].clone();
+    let mut provider = docs[5].clone();
+    provider["metadata"]["name"] = json!("fixture-provider");
+    provider["owner"] = json!("demo");
+    let mut template = docs[4].clone();
+    template["metadata"]["name"] = json!("fixture-provider-t");
+    provider["from"] = json!("fixture-provider-t");
+    project
+        .documents
+        .extend([docs[3].clone(), template, provider]);
     json!({"manifest":project.manifest,"documents":project.documents})
 }
 fn fixture() -> (Context, State, Value) {
@@ -61,10 +77,20 @@ fn fixture() -> (Context, State, Value) {
         .state
         .objects
         .iter()
-        .find(|o| o["name"] == "fixture-secret")
+        .find(|o| o["name"] == "fixture-provider")
         .unwrap()["id"]
         .clone();
-    (c, t.state, worker)
+    let store = go(&c, &t.state, 0, store_setup());
+    assert_eq!(store.reply["isError"], false, "{}", store.reply);
+    assert!(store.external_intents.is_empty());
+    (c, store.state, worker)
+}
+fn store_setup() -> Value {
+    req(
+        &root(),
+        "demo.set-up.v1",
+        json!({"object":{"kind":"Resource","name":"fixture-secret"}}),
+    )
 }
 fn report(id: &Value, r: Value) -> Value {
     json!({"kind":"setup-report","invocation":id,"report":r})
@@ -76,7 +102,7 @@ fn setup(who: &Value, key: &str) -> Value {
     let mut req = req(
         who,
         "demo.set-up.v1",
-        json!({"object":{"kind":"Resource","name":"fixture-secret"}}),
+        json!({"object":{"kind":"Resource","name":"fixture-provider"}}),
     );
     req["key"] = json!(key);
     req
@@ -208,7 +234,7 @@ fn disclose(c: &Context, v: &Value) -> Value {
         json!({"capabilities":{"extensions":{format!("{}implementation-interface",c.meta_prefix):{"revision":"v0"}}}}),
     )
 }
-fn consumer_setup(c: &Context, s: &State, n: usize) -> Transition {
+fn discover_read(c: &Context, s: &State, n: usize) -> Transition {
     let mut input = setup(&root(), "consumer");
     input["request"]["arguments"]["object"]["name"] = json!("consumer");
     let t = go(c, s, n, input);
@@ -220,11 +246,179 @@ fn consumer_setup(c: &Context, s: &State, n: usize) -> Transition {
         stopped(&t.external_intents[0]["invocation"]),
     )
 }
+// Preserve the outstanding read waiter's placement checks separately from
+// SEC-005 store discovery. Only the runnable provider has a restart ledger.
+fn consumer_setup(c: &Context, s: &State, n: usize) -> Transition {
+    let mut t = discover_read(c, s, n);
+    assert_eq!(t.external_intents.len(), 1, "{}", t.reply);
+    let discovery = t.external_intents.pop().unwrap();
+    assert_eq!(discovery["call"]["method"], "server/discover");
+    let provider = s
+        .objects
+        .iter()
+        .find(|o| o["name"] == "fixture-provider")
+        .unwrap();
+    let mut evidence: conduit_controller::Evidence =
+        serde_json::from_value(with_evidence(n + 1, json!({}))["evidence"].clone()).unwrap();
+    evidence
+        .ids
+        .retain(|id| !t.state.allocated_ids.contains(id));
+    if !t
+        .test_read_waiter(&evidence, c, &discovery["invocation"], &provider["id"])
+        .unwrap()
+    {
+        t.external_intents.push(discovery);
+    }
+    t
+}
+
+fn assert_stopped_read(t: &Transition, read: &Value, rule: &str, remedy: &str) {
+    assert!(
+        t.external_intents.is_empty(),
+        "{rule} dispatched another operation"
+    );
+    let ended: Vec<_> = t
+        .records
+        .iter()
+        .filter(|r| r["type"] == "request-ended" && r["data"]["invocation"] == *read)
+        .collect();
+    assert_eq!(ended.len(), 1, "{rule}");
+    assert_eq!(ended[0]["data"]["ruleId"], rule);
+    let state = reload(&t.state);
+    let v = state.invocations.iter().find(|v| v["id"] == *read).unwrap();
+    let parent = state
+        .invocations
+        .iter()
+        .find(|p| p["id"] == v["secret_read"]["run"])
+        .unwrap();
+    assert_ne!(parent["state"], "in-progress", "{rule}");
+    assert!(parent.get("secret_reads").is_none(), "{rule}");
+    assert!(t.reply.to_string().contains(remedy), "{rule}: {}", t.reply);
+}
+
+#[test]
+fn secret_read_rechecks_placement_before_grants_after_discovery() {
+    let (c, s, _) = fixture();
+    let t = discover_read(&c, &s, 2);
+    let read = &t.external_intents[0]["invocation"];
+    let grant = &t
+        .state
+        .invocations
+        .iter()
+        .find(|v| v["id"] == *read)
+        .unwrap()["conduit"];
+    for stale in [true, false] {
+        let mut s = reload(&t.state);
+        s.objects
+            .retain(|o| o["id"] != *grant && !(stale && o["local_name"] == "local"));
+        let end = go(&c, &s, 4, disclose(&c, read));
+        let reason = if stale { "INST-007" } else { "ACC-001" };
+        assert_stopped_read(
+            &end,
+            read,
+            reason,
+            if stale { "CON-036" } else { "unavailable" },
+        );
+        assert!(!end.reply.to_string().contains("lease expired"));
+    }
+}
+
+#[test]
+fn secret_read_reports_restart_refusals_and_placement_remedies() {
+    let (c, s, _) = fixture();
+    let (s, _) = run(&c, &s, 2, &root(), "provider", "succeeded");
+    let recovered = go(&c, &s, 5, json!({"kind":"recover"}));
+    let t = consumer_setup(&c, &recovered.state, 6);
+    let restart = &t.external_intents[0]["invocation"];
+    let read = &t
+        .state
+        .invocations
+        .iter()
+        .find(|v| v["secret_read"]["restart"] == *restart)
+        .unwrap()["id"];
+    for (kind, rule, remedy) in [
+        ("lease-expired", "ACC-001", "lease expired"),
+        ("epoch-refused", "MCH-036", "instruction epoch"),
+    ] {
+        let end = go(
+            &c,
+            &reload(&t.state),
+            8,
+            report(restart, json!({"kind":kind})),
+        );
+        assert_stopped_read(&end, read, rule, remedy);
+    }
+    for rule in ["CON-036", "ACC-014", "ACC-039", "ACC-019", "ACC-034"] {
+        // A failed earlier attempt retains only its placement diagnostic for waiters.
+        let mut failed = t.state.clone();
+        let attempt = failed
+            .invocations
+            .iter_mut()
+            .find(|v| v["id"] == *restart)
+            .unwrap();
+        attempt["diagnostic"] = json!({"ruleId":rule});
+        let end = go(
+            &c,
+            &reload(&failed),
+            8,
+            report(restart, json!({"kind":"run","outcome":"failed"})),
+        );
+        assert_stopped_read(
+            &end,
+            read,
+            rule,
+            "explicit provider setup with Machine permission",
+        );
+    }
+}
+
+#[test]
+fn secret_read_reports_private_delivery_and_explicit_role_refusal_without_restart() {
+    let (c, s, _) = fixture();
+    let store = &s
+        .objects
+        .iter()
+        .find(|o| o["name"] == "fixture-secret")
+        .unwrap()["id"];
+    let sweep = go(&c, &s, 2, json!({"kind":"restart-resource","object":store}));
+    assert_eq!(sweep.reply["skipped"], true);
+    assert!(sweep.external_intents.is_empty());
+    let t = discover_read(&c, &s, 3);
+    let read = &t.external_intents[0]["invocation"];
+    let dispatch = go(&c, &t.state, 5, disclose(&c, read));
+    for (completion, rule, remedy) in [
+        (
+            json!({"kind":"no-receiver"}),
+            "SEC-025",
+            "no private launch receiver",
+        ),
+        (
+            json!({"kind":"client-token","result":{"value":"withheld-marker"}}),
+            "CLT-002",
+            "a client credential cannot be delivered",
+        ),
+        (json!({"kind":"lease-expired"}), "ACC-001", "lease expired"),
+    ] {
+        let input =
+            json!({"kind":"complete","invocation":read,"attempt":1,"completion":completion});
+        let end = go(&c, &reload(&dispatch.state), 6, input);
+        assert_stopped_read(&end, read, rule, remedy);
+        if rule != "ACC-001" {
+            assert!(end.reply.to_string().contains("TEST_VALUE"));
+        }
+        assert!(
+            !serde_json::to_string(&end)
+                .unwrap()
+                .contains("withheld-marker")
+        );
+    }
+}
+
 #[test]
 fn rec002_reread_names_the_setup() {
     let (c, s, _) = fixture();
     let (s, _) = run(&c, &s, 2, &root(), "provider", "succeeded");
-    let t = consumer_setup(&c, &s, 5);
+    let t = discover_read(&c, &s, 5);
     let k = placement(&t)["setup"].clone();
     let w = placement(&t)["object"].clone();
     let read = &t.external_intents[0]["invocation"];
@@ -236,7 +430,7 @@ fn rec002_reread_names_the_setup() {
         8,
         completed(
             read,
-            json!({"structuredContent":{"value":"synthetic"},"_meta":{format!("{}outcome",c.meta_prefix):"succeeded"}}),
+            json!({"content":[],"structuredContent":{"value":"synthetic"},"_meta":{format!("{}outcome",c.meta_prefix):"succeeded"}}),
         ),
     );
     assert_eq!(v.external_intents[0]["invocation"], k);
@@ -709,19 +903,9 @@ fn placement_own_runner_checks_again_after_identity_before_spawn() {
         )
         .unwrap();
     let root = json!(super::actor(&shell, "root"));
-    let spec = conduit_loader::Specification::read(&repository().join("spec")).unwrap();
-    let project = crate::boundary::project(
-        &super::fixtures::cases().join("conventions/secret-reads/project"),
-        &spec,
-    )
-    .unwrap();
     let reply = shell
         .submit(
-            req(
-                &root,
-                "management.register.v1",
-                json!({"manifest":project.manifest,"documents":project.documents}),
-            ),
+            req(&root, "management.register.v1", provider_project()),
             &MissingExecutor,
         )
         .unwrap();
@@ -834,9 +1018,14 @@ fn both_waiters_share_one_provider_restart_across_its_own_delayed_read() {
     let (s, k) = run(&c, &s, 2, &root(), "provider", "succeeded");
     let mut s = go(&c, &s, 5, json!({"kind":"recover"})).state;
     add_runtime_subject(&mut s, &w);
-    // Give the runtime a dependency on a second, already running secret
-    // provider. Clone the fixture's binding and its matching read grant.
-    let mut backend = s.objects.iter().find(|o| o["id"] == w).unwrap().clone();
+    // Give the runtime a dependency on a second store. Clone the binding and grant.
+    let mut backend = s
+        .objects
+        .iter()
+        .find(|o| o["name"] == "fixture-secret")
+        .unwrap()
+        .clone();
+    let store = backend["id"].clone();
     backend["id"] = json!("00000000-0000-4000-a015-000000000092");
     backend["name"] = json!("backend");
     let consumer = &s.objects.iter().find(|o| o["name"] == "consumer").unwrap()["id"];
@@ -845,7 +1034,7 @@ fn both_waiters_share_one_provider_restart_across_its_own_delayed_read() {
         .iter()
         .find(|o| {
             o["consumer"].get("id").unwrap_or(&o["consumer"]) == consumer
-                && o["target"].get("id").unwrap_or(&o["target"]) == &w
+                && o["target"].get("id").unwrap_or(&o["target"]) == &store
         })
         .unwrap()
         .clone();
@@ -914,7 +1103,7 @@ fn both_waiters_share_one_provider_restart_across_its_own_delayed_read() {
             12,
             completed(
                 read,
-                json!({"structuredContent":{"value":"synthetic"},"_meta":{format!("{}outcome",c.meta_prefix):"succeeded"}}),
+                json!({"content":[],"structuredContent":{"value":"synthetic"},"_meta":{format!("{}outcome",c.meta_prefix):"succeeded"}}),
             ),
         );
         assert!(lost.external_intents.is_empty());
@@ -947,7 +1136,7 @@ fn both_waiters_share_one_provider_restart_across_its_own_delayed_read() {
             12,
             completed(
                 read,
-                json!({"structuredContent":{"value":"synthetic"},"_meta":{format!("{}outcome",c.meta_prefix):"succeeded"}}),
+                json!({"content":[],"structuredContent":{"value":"synthetic"},"_meta":{format!("{}outcome",c.meta_prefix):"succeeded"}}),
             ),
         );
         assert!(end.external_intents.is_empty());
@@ -1432,6 +1621,15 @@ fn explicit_setup_already_in_progress_blocks_recovery_in_either_waiter_order() {
                     "{}",
                     t.reply
                 );
+                if !call {
+                    let read = &t
+                        .state
+                        .invocations
+                        .iter()
+                        .find(|v| v.get("secret_read").is_some())
+                        .unwrap()["id"];
+                    assert_stopped_read(&t, read, "REV-014", "already being set up or changed");
+                }
                 assert!(
                     !t.state
                         .invocations
@@ -1719,8 +1917,7 @@ fn runtime_routes(c: &Context, s: &State, subject: &Value, expected: Authority<'
                 }
             }
             if route == "read" {
-                // CON-024 only permits native secret readers. Restore the
-                // fixture's native implementation for this waiter alone.
+                // Model the original native provider for the pending read.
                 let reader = state
                     .objects
                     .iter_mut()
@@ -1804,13 +2001,12 @@ fn runtime_routes(c: &Context, s: &State, subject: &Value, expected: Authority<'
 fn runtime_sender_authority() {
     use Authority::*;
     let (c, mut s, a, viewer) = runtime_fixture();
-    // Use the runtime of Resource a for the existing secret provider so its
-    // consumer and read Conduit refer to the very same subject as the sweep.
+    // Use the runtime of Resource a for the provider shared by all three routes.
     let runtime = s.objects.iter().find(|o| o["id"] == a).unwrap()["runtime"].clone();
     let resource = s
         .objects
         .iter_mut()
-        .find(|o| o["name"] == "fixture-secret")
+        .find(|o| o["name"] == "fixture-provider")
         .unwrap();
     resource["runtime"] = runtime;
     let subject = resource["id"].clone();
@@ -2068,7 +2264,7 @@ fn native_authority(private: bool) {
     use Initialization::*;
     let exe = std::env::current_exe().unwrap();
     let mut project = provider_project();
-    project["manifest"]["implementations"]["store-exec"]["command"] = json!([
+    project["manifest"]["implementations"]["provider-server"]["command"] = json!([
         exe,
         "--exact",
         "runner::provider::generic_provider_tests::scripted_generic_provider",
@@ -2083,7 +2279,7 @@ fn native_authority(private: bool) {
         let dir = super::temporary();
         let mut project = project.clone();
         if row == GuardExecFailure {
-            project["manifest"]["implementations"]["store-exec"]["command"] =
+            project["manifest"]["implementations"]["provider-server"]["command"] =
                 json!([dir.path().join("absent-program")]);
         }
         let path = dir.path().join("store");
@@ -2103,6 +2299,7 @@ fn native_authority(private: bool) {
             .unwrap();
         for request in [
             req(&root, "management.register.v1", project.clone()),
+            store_setup(),
             req(&root, "management.register.v1", viewer_project()),
             req(&root, "access.open.v1", json!({"conduit":"sender-local"})),
             req(&root, "access.open.v1", json!({"conduit":"sender-demo"})),
@@ -2111,7 +2308,7 @@ fn native_authority(private: bool) {
             assert_eq!(reply["isError"], false, "{reply}");
         }
         let viewer = json!(super::actor(&shell, "viewer"));
-        let w = json!(super::actor(&shell, "fixture-secret"));
+        let w = json!(super::actor(&shell, "fixture-provider"));
         let scripted = super::Scripted {
             replies: std::sync::Mutex::new(
                 [

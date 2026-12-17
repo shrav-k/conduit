@@ -288,14 +288,14 @@
   then: >-
     Its family is Resource, it states `machine` under CTR-017, and it states no `protocols`. It
     offers no other provider capability. It may offer other capabilities, unless it offers
-    `secret.v1` (SEC-022); CTR-018's `protocols` rule does not apply to it. A Type listing
+    `secret.v1` (SEC-005); CTR-018's `protocols` rule does not apply to it. A Type listing
     `run.v2` under `requires` offers `runtime-provider.v1`; a runtime provider need not list
     `run.v2`. A Type that breaks these rules is rejected at installation or submission. A call
     of `run.v2` is governed by the promises that govern `run.v1` and the operations of
     `runtime-provider.v1`.
   observable: >-
     The diagnostic names the Type and the capabilities or key. Its operations are governed by
-    PKG-020, TPL-004 and SEC-006, and a secret Resource's capabilities by SEC-022.
+    PKG-020, TPL-004 and SEC-006, and a secret Resource's capabilities by SEC-005.
 
 - id: CTR-017
   layer: language

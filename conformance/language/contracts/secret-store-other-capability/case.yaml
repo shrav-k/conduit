@@ -4,7 +4,7 @@
     "language"
   ],
   "promises": [
-    "SEC-022"
+    "SEC-005"
   ],
   "title": "Refuse a second capability on a secret store Type",
   "profile": "first-build",
@@ -27,7 +27,11 @@
           "accepted": false,
           "diagnostics": [
             {
-              "ruleId": "SEC-022"
+              "ruleId": "SEC-005",
+              "level": "error",
+              "message": {
+                "text": "example.org/vectors/secret-store-other-capability: secret store Type test-store.v1 offers capabilities github.com/shrav-k/conduit/core#secret.v1, #listing.v1"
+              }
             }
           ],
           "reason": "invalid"
@@ -36,7 +40,7 @@
         "external_intents": [],
         "stateUnchanged": true,
         "required_promises": [
-          "SEC-022"
+          "SEC-005"
         ],
         "absent": [
           "/reply/environment",

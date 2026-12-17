@@ -1023,6 +1023,42 @@ impl Catalog {
             }
             contexts.insert(scope.clone(), held);
         }
+        // Installation and submission use the same held selection as registration.
+        for (scope, project) in &projects {
+            for doc in &project.documents {
+                let spec = &doc["spec"];
+                let ty = if doc["kind"] == "Type" {
+                    doc
+                } else if doc["kind"] == "Resource"
+                    && doc.get("from").is_none()
+                    && let Some(r) = spec["type"].as_str()
+                    && let Ok((s, n)) = resolve_name(&env, &indexes, scope, r, "Type", core)
+                {
+                    &indexes[&s][&n]
+                } else {
+                    continue;
+                };
+                if !strings(&ty["spec"], "offers").any(|cap| cap == format!("{core}#secret.v1")) {
+                    continue;
+                }
+                let defaults =
+                    json!({"type":format!("#{}",ty["metadata"]["name"].as_str().unwrap())});
+                let selected = if doc["kind"] == "Type" {
+                    &defaults
+                } else {
+                    spec
+                };
+                if let Some(why) = crate::registration::secret_selection_fault(
+                    &env, &indexes, &contexts, scope, selected, core,
+                ) {
+                    let name = ty["metadata"]["name"].as_str().unwrap();
+                    diagnostics.push(diag("SEC-005",format!("{}: secret store Type {name}: {why}. Select a program implementing both secret operations",display_address(&env.scopes[scope].address))));
+                }
+            }
+        }
+        if diagnostics.iter().any(|d| d["level"] == "error") {
+            return Ok(rejected(diagnostics));
+        }
         decisions.push(decision(
             "resolve-snapshot-context",
             &[
@@ -1045,7 +1081,7 @@ impl Catalog {
             "check-implementation-context",
             &[
                 "PKG-019", "PKG-020", "MAN-010", "MAN-013", "MAN-017", "MAN-018", "NAM-022",
-                "TPL-004", "CTR-016", "CTR-017", "CTR-018", "CTR-019", "PKG-033",
+                "TPL-004", "SEC-005", "CTR-016", "CTR-017", "CTR-018", "CTR-019", "PKG-033",
             ],
             &[],
             json!({}),
@@ -2111,13 +2147,16 @@ fn secret_type_faults(scope: &str, doc: &Value, offers: &[(&str, (String, String
             )
         })
         .collect();
-    if offers.iter().any(|offer| !is_secret(offer)) {
+    if doc["spec"]["family"] != "Resource" || !doc["spec"]["machine"].is_object() {
+        faults.push(diag("SEC-005", format!("{scope}: secret store Type {name} requires family Resource and a supported Machine declaration")));
+    }
+    if offers.len() != 1 {
         let capabilities = offers
             .iter()
             .map(|(reference, _)| *reference)
             .collect::<Vec<_>>();
         faults.push(diag(
-            "SEC-022",
+            "SEC-005",
             format!(
                 "{scope}: secret store Type {name} offers capabilities {}",
                 capabilities.join(", ")
@@ -3217,8 +3256,7 @@ mod tests {
     use super::*;
     #[test]
     fn secret_type_faults_name_every_control_and_capability() {
-        let doc =
-            json!({"metadata":{"name":"store.v1"},"spec":{"controls":["#first.v1","#second.v1"]}});
+        let doc = json!({"metadata":{"name":"store.v1"},"spec":{"family":"Resource","machine":{},"controls":["#first.v1","#second.v1"]}});
         let offers = [
             ("core#secret.v1", ("core".into(), "secret.v1".into())),
             ("#another.v1", ("project".into(), "another.v1".into())),
@@ -3236,7 +3274,7 @@ mod tests {
                     "project: secret store Type store.v1 lists control #second.v1"
                 ),
                 diag(
-                    "SEC-022",
+                    "SEC-005",
                     "project: secret store Type store.v1 offers capabilities core#secret.v1, #another.v1"
                 ),
             ]

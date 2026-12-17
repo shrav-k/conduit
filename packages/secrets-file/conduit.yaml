@@ -6,4 +6,5 @@ implementations:
   provider:
     implements:
     - github.com/shrav-k/conduit/core#get-secret.v1
+    - github.com/shrav-k/conduit/core#set-secret.v1
     command: [bin/secrets-file]

@@ -58,6 +58,8 @@ security-framework = { version = "=3.7.0", default-features = false, features = 
 security-framework-sys = { version = "=2.17.0", default-features = false, features = ["OSX_10_15"] }
 
 [dev-dependencies]
+# Exercise reads waiting on a provider restart across both test stores.
+conduit-controller = { path = "../controller", features = ["test-hooks"] }
 tokio = { version = "1", features = ["test-util"] }
 tempfile = "3"
 semver = "1"
@@ -81,5 +83,6 @@ reads = [
     "spec/", "conformance/", "conduitd/examples/",
     "packages/agent/", "packages/agent-claude-code/", "packages/agent-codex/",
     "packages/docker/", "packages/egress/", "packages/github/", "packages/linear/", "packages/secrets-file/",
+    "packages/secrets-keychain/conduit.yaml", "packages/secrets-keychain/contracts.yaml",
     "packages/tracker/",
 ]

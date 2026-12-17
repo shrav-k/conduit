@@ -362,6 +362,40 @@ fn init_refuses_an_identity_in_the_file_or_a_trust_domain_option() {
 }
 
 #[test]
+fn init_refuses_parent_links_and_overlapping_secret_directories() {
+    for kind in ["parent-link", "inside-store", "around-store"] {
+        let mut lab = Lab::new();
+        let parent = lab.temp.path().join("parent");
+        let wanted = parent.join("secret");
+        match kind {
+            "parent-link" => {
+                let real = lab.temp.path().join("real");
+                fs::create_dir(&real).unwrap();
+                std::os::unix::fs::symlink(real, &parent).unwrap();
+                lab.config["secretsDirectory"] = json!(wanted);
+            }
+            "inside-store" => lab.config["secretsDirectory"] = json!(lab.store.join("entry")),
+            _ => lab.config["storeDirectory"] = json!(lab.secrets.join("store")),
+        }
+        lab.write();
+        let before = snapshot(lab.temp.path());
+        let output = lab.command(&["controller", "init"]).output().unwrap();
+        refusal(
+            &output,
+            &[
+                "secretsDirectory",
+                if kind == "parent-link" {
+                    "symbolic link"
+                } else {
+                    "storeDirectory"
+                },
+            ],
+        );
+        assert_eq!(before, snapshot(lab.temp.path()));
+    }
+}
+
+#[test]
 fn run_refuses_before_opening() {
     let mut lab = Lab::new();
     let initialized = lab.initialized();

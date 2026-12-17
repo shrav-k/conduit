@@ -548,7 +548,6 @@ mod tests {
                 "CLT-011",
                 "PND-017",
                 "REC-008",
-                "SEC-026",
                 "CNF-001",
                 "IFC-016",
                 "IMP-008"

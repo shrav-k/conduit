@@ -226,6 +226,12 @@ fn assert_setup(steps: &[Value], names: &[&str]) {
     }
 }
 
+fn secrets(root: &Path) -> PathBuf {
+    use std::os::unix::fs::DirBuilderExt;
+    let dir = root.join("store-secrets");
+    fs::DirBuilder::new().mode(0o700).create(&dir).unwrap();
+    dir
+}
 fn project(directory: &Path, marker_file: &Path, file: &str, github: &str) -> Vec<Value> {
     fs::create_dir(directory).unwrap();
     fs::write(directory.join("conduit.yaml"),json!({
@@ -247,7 +253,7 @@ fn project(directory: &Path, marker_file: &Path, file: &str, github: &str) -> Ve
             "Resource",
             "file-token",
             json!({"spec":{
-                "type":format!("{FILE}#file-secret.v1"),"config":{"path":marker_file}
+                "type":format!("{FILE}#file-secret.v1"),"config":{"entry":marker_file.file_name().unwrap().to_str().unwrap()}
             }}),
         ),
         doc(
@@ -367,7 +373,7 @@ async fn github_through_the_controller() {
     let home = tempfile::tempdir().unwrap();
     let root = home.path().canonicalize().unwrap();
     let marker = format!("synthetic-{}", Uuid::new_v4());
-    let marker_file = root.join("marker");
+    let marker_file = secrets(&root).join("marker");
     fs::OpenOptions::new()
         .create_new(true)
         .write(true)
@@ -539,7 +545,8 @@ async fn pull_requests_through_roots_write_conduit() {
         format!("synthetic-{}", Uuid::new_v4()),
         format!("synthetic-{}", Uuid::new_v4()),
     ];
-    let files = [root.join("read-marker"), root.join("write-marker")];
+    let dir = secrets(&root);
+    let files = [dir.join("read-marker"), dir.join("write-marker")];
     for (path, marker) in files.iter().zip(&markers) {
         fs::OpenOptions::new()
             .create_new(true)
@@ -574,7 +581,7 @@ async fn pull_requests_through_roots_write_conduit() {
     let mut docs = project(&directory, &files[0], &file_digest, &github_digest);
     docs.extend([
         doc("Resource","write-file-token",json!({"spec":{
-            "type":format!("{FILE}#file-secret.v1"),"config":{"path":files[1]}
+            "type":format!("{FILE}#file-secret.v1"),"config":{"entry":"write-marker"}
         }})),
         doc("Resource","writer-t",json!({"spec":{
             "type":format!("{GITHUB}#pull-requests.v1"),"config":{"repository":"octo/allowed","base":"main"},

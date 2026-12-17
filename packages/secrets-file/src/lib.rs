@@ -3,14 +3,16 @@
 compile_error!("secrets-file requires Unix");
 
 use rmcp::{ErrorData, RoleServer, ServerHandler, model::*, service::RequestContext};
-use rustix::fs::{FileType, Mode, OFlags, fstat, open};
+mod store;
 use serde_json::{Value, json};
-use std::{fs::File, io::Read, path::Path};
+use std::fs::File;
+use zeroize::Zeroizing;
 
 pub const BINARY: &str = "secrets-file";
 pub const EXTENSION: &str = "io.github.shrav-k.conduit/implementation-interface";
 pub const PREFIX: &str = "io.github.shrav-k.conduit/";
 pub const OPERATION: &str = "github.com/shrav-k/conduit/core#get-secret.v1";
+pub const SET: &str = "github.com/shrav-k/conduit/core#set-secret.v1";
 pub const OUTCOME: &str = "io.github.shrav-k.conduit/outcome";
 pub const REASON: &str = "io.github.shrav-k.conduit/reason";
 pub const RESTRICTION: &str = "io.github.shrav-k.conduit/restriction";
@@ -20,79 +22,22 @@ pub fn output_schema() -> Value {
     serde_json::from_str(include_str!("output-schema.json")).unwrap()
 }
 
-fn read_secret(config: &Value) -> Result<String, &'static str> {
-    let config = config
-        .as_object()
-        .ok_or("configuration must be an object containing only path")?;
-    if config.len() != 1 || !config.contains_key("path") {
-        return Err("configuration must contain path and no extra keys");
-    }
-    let path = config["path"]
-        .as_str()
-        .ok_or("configuration path must be an absolute path string")?;
-    if !Path::new(path).is_absolute() || path.contains('\0') {
-        return Err("configuration path must be an absolute path without NUL bytes");
-    }
-    // NONBLOCK prevents opening a FIFO from waiting before the descriptor is checked.
-    // Parent links are allowed: do not canonicalize or compare path spellings.
-    let fd = open(
-        path,
-        OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::CLOEXEC,
-        Mode::empty(),
-    )
-    .map_err(|error| match error {
-        rustix::io::Errno::NOENT => "secret file is missing",
-        rustix::io::Errno::ACCESS | rustix::io::Errno::PERM => {
-            "secret file is unreadable: permission denied"
-        }
-        rustix::io::Errno::LOOP => {
-            "secret file is a symbolic link or a path contains a symbolic-link loop"
-        }
-        _ => "secret file could not be opened for reading",
-    })?;
-    let stat = fstat(&fd).map_err(|_| "secret file descriptor could not be inspected")?;
-    if FileType::from_raw_mode(stat.st_mode) != FileType::RegularFile {
-        return Err("secret file is not a regular file");
-    }
-    if stat.st_mode & 0o077 != 0 {
-        return Err(
-            "secret file permissions allow group or other access; mode & 0077 must be zero",
-        );
-    }
-    if stat.st_size > MAX_VALUE_BYTES as i64 {
-        return Err("secret file exceeds the 65536-byte size bound");
-    }
-    let mut bytes = Vec::new();
-    // One extra byte detects growth after fstat without an unbounded allocation/read.
-    File::from(fd)
-        .take((MAX_VALUE_BYTES + 1) as u64)
-        .read_to_end(&mut bytes)
-        .map_err(|_| "secret file could not be read")?;
-    if bytes.len() > MAX_VALUE_BYTES {
-        return Err("secret file exceeds the 65536-byte size bound");
-    }
-    let mut value = String::from_utf8(bytes).map_err(|_| "secret file is not valid UTF-8")?;
-    if value.ends_with('\n') {
-        value.pop();
-    }
-    Ok(value)
-}
-
-fn answer(result: Result<String, &'static str>) -> CallToolResponse {
-    let wire = match result {
-        Ok(value) => {
-            json!({"content":[],"structuredContent":{"value":value},"isError":false,"_meta":{OUTCOME:"succeeded"}})
-        }
+fn answer(result: Result<Option<String>, &'static str>) -> CallToolResponse {
+    let mut wire = match &result {
+        Ok(_) => json!({"content":[],"isError":false,"_meta":{OUTCOME:"succeeded"}}),
         Err(message) => {
             json!({"content":[{"type":"text","text":message}],"isError":true,"_meta":{OUTCOME:"failed"}})
         }
     };
+    if let Ok(Some(value)) = result {
+        wire["structuredContent"]["value"] = Value::String(value);
+    }
     serde_json::from_value::<CallToolResult>(wire)
         .unwrap()
         .into()
 }
 
-pub struct FileServer;
+pub struct FileServer(pub Option<File>);
 
 impl ServerHandler for FileServer {
     fn get_info(&self) -> ServerConfig {
@@ -112,7 +57,10 @@ impl ServerHandler for FileServer {
         _: Option<PaginatedRequestParams>,
         _: RequestContext<RoleServer>,
     ) -> Result<ListToolsResult, ErrorData> {
-        Ok(ListToolsResult::with_all_items(vec![serde_json::from_value(json!({"name":"get-secret.v1","inputSchema":{"type":"object"},"outputSchema":output_schema()})).unwrap()]))
+        Ok(ListToolsResult::with_all_items(vec![
+            serde_json::from_value(json!({"name":"get-secret.v1","inputSchema":{"type":"object","additionalProperties":false},"outputSchema":output_schema()})).unwrap(),
+            serde_json::from_value(json!({"name":"set-secret.v1","inputSchema":output_schema()})).unwrap()
+        ]))
     }
 
     async fn call_tool(
@@ -120,6 +68,11 @@ impl ServerHandler for FileServer {
         request: CallToolRequestParams,
         context: RequestContext<RoleServer>,
     ) -> Result<CallToolResponse, ErrorData> {
+        let mut args = request.arguments.unwrap_or_default();
+        let value = args.remove("value").map(|v| match v {
+            Value::String(s) => Some(Zeroizing::new(s)),
+            _ => None,
+        });
         let meta = serde_json::to_value(context.meta).unwrap_or(Value::Null);
         if meta["io.modelcontextprotocol/clientCapabilities"]["extensions"][EXTENSION]["revision"]
             != "v0"
@@ -132,19 +85,57 @@ impl ServerHandler for FileServer {
         if let Some(restriction) = filters.first() {
             return Ok(serde_json::from_value::<CallToolResult>(json!({"content":[{"type":"text","text":"file store cannot apply the requested filter; performed nothing"}],"isError":true,"_meta":{REASON:"unavailable",RESTRICTION:restriction}})).unwrap().into());
         }
-        if request.name != "get-secret.v1" || meta[format!("{PREFIX}operation")] != OPERATION {
-            return Ok(answer(Err("unknown file store operation")));
+        let operation = &meta[format!("{PREFIX}operation")];
+        let set = match request.name.as_ref() {
+            "get-secret.v1" if operation == OPERATION => false,
+            "set-secret.v1" if operation == SET => true,
+            _ => return Ok(answer(Err("SEC-006: unknown file store operation"))),
+        };
+        let conduit = meta.get(format!("{PREFIX}conduit"));
+        if conduit.is_some_and(|id| set || id.as_str().is_none_or(str::is_empty))
+            || ["object", "invocation", "caller", "revision"]
+                .iter()
+                .any(|key| {
+                    meta[format!("{PREFIX}{key}")]
+                        .as_str()
+                        .is_none_or(str::is_empty)
+                })
+        {
+            return Ok(answer(Err("IFC-006: missing or invalid request metadata")));
         }
-        for key in ["object", "invocation", "caller", "revision", "conduit"] {
-            if !meta[format!("{PREFIX}{key}")]
-                .as_str()
-                .is_some_and(|value| !value.is_empty())
-            {
-                return Ok(answer(Err(
-                    "request metadata requires non-empty object, operation, invocation, caller, revision and conduit",
-                )));
+        if !args.is_empty()
+            || request.input_responses.is_some()
+            || request.request_state.is_some()
+            || set != value.is_some()
+            || matches!(value, Some(None))
+        {
+            return Ok(answer(Err(
+                "SEC-005: read takes no arguments and replacement takes only value",
+            )));
+        }
+        let config = &meta[format!("{PREFIX}config")];
+        let Some(entry) = config["entry"]
+            .as_str()
+            .filter(|s| store::valid(s) && config.as_object().is_some_and(|m| m.len() == 1))
+        else {
+            return Ok(answer(Err(
+                "SEC-006: configuration requires one lowercase entry name",
+            )));
+        };
+        let Some(dir) = self.0.as_ref().filter(|dir| store::directory(dir).is_ok()) else {
+            return Ok(answer(Err(
+                "SEC-006: private directory unavailable. Check secretsDirectory",
+            )));
+        };
+        match value.flatten() {
+            None=> Ok(answer(store::read(dir,entry).map(Some))),
+            Some(input)=>match store::replace(dir,entry,&input, |_|Ok(())) {
+                store::Replacement::Done=> Ok(answer(Ok(None))),
+                store::Replacement::Failed(e)=>Ok(answer(Err(e))),
+                store::Replacement::Unknown=>Ok(serde_json::from_value::<CallToolResult>(json!({
+                    "content":[{"type":"text","text":"SEC-006: replacement durability is unknown. Verify before writing again."}],
+                    "isError":true,"_meta":{OUTCOME:"unknown"}})).unwrap().into())
             }
         }
-        Ok(answer(read_secret(&meta[format!("{PREFIX}config")])))
     }
 }

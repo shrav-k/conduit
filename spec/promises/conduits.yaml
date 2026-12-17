@@ -191,7 +191,7 @@
     `write`, over `git`, `fetch` and `push`, and over whole-host `http`, none. The list may be
     empty. What each permits is PROTO-002.
     A Conduit with no protocol lists `get-secret.v1` alone, and its target is a Resource
-    whose Type offers the core package's `secret.v1` (SEC-002, SEC-022).
+    whose Type offers the core package's `secret.v1` (SEC-002, SEC-005).
   observable: >-
     An operation its protocol does not allow is rejected with a diagnostic naming it. A list or map
     that an input supplies is checked in the same way when the Conduit is made (TPL-123).

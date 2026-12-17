@@ -1535,6 +1535,9 @@ pub(crate) fn publication_omission(
     operation: &str,
     context: &Context,
 ) -> Result<Option<(&'static str, &'static str)>> {
+    if operation == context.qualified("set-secret.v1") {
+        return Ok(Some(("SEC-026", "refused")));
+    }
     if operation == context.qualified("get-secret.v1") {
         return Ok(Some(("SEC-007", "refused")));
     }
@@ -1602,6 +1605,7 @@ pub(crate) fn publish_normalized(
 ) -> Result<(Value, Decision)> {
     if let Some((rule, reason)) = publication_omission(target, operation, context)? {
         let (action, rules): (&str, &[&str]) = match rule {
+            "SEC-026" => ("omit-secret-tool", &["IFC-012", "SEC-026"]),
             "SEC-007" => ("omit-secret-tool", &["IFC-012", "SEC-007"]),
             "NAM-023" => ("omit-missing-contract", &["IFC-033", "NAM-023"]),
             _ => ("omit-absent-control", &["IFC-012", "TPL-013"]),

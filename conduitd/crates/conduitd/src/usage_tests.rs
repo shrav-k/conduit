@@ -178,7 +178,7 @@ fn a_secret_read_ignores_its_usage_in_its_invocation_end() {
             let result = with_usage(
                 self.shell,
                 json!({
-                    "isError":false,"structuredContent":{"value":""},
+                    "content":[],"isError":false,"structuredContent":{"value":""},
                     "_meta":{format!("{}outcome",self.shell.context.meta_prefix):"succeeded"}
                 }),
                 self.member.clone(),

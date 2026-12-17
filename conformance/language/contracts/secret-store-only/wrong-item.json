@@ -1,0 +1,10 @@
+{
+  "snapshots": [],
+  "project": {
+    "files": {
+      "conduit.json": "wrong-item-conduit",
+      "documents.json": "wrong-item-documents"
+    },
+    "directory": null
+  }
+}

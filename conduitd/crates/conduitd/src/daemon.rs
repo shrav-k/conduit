@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 use std::{
     fs,
     io::{self, Write},
-    os::unix::fs::{DirBuilderExt, MetadataExt, PermissionsExt},
+    os::unix::fs::{MetadataExt, PermissionsExt},
     path::{Path, PathBuf},
     sync::Arc,
 };
@@ -172,44 +172,104 @@ fn new_store(directory: &Path) -> Result<()> {
     Ok(())
 }
 
-fn secrets(directory: &Path, create: bool) -> Result<()> {
-    if create
-        && let Err(error) = fs::symlink_metadata(directory)
-        && error.kind() == io::ErrorKind::NotFound
-    {
-        fs::DirBuilder::new()
-            .recursive(true)
-            .mode(0o700)
-            .create(directory)
-            .map_err(|e| {
-                format!(
-                    "secretsDirectory {}: cannot create private directory: {e} (D-36); create it with mode 0700 or name another directory",
-                    directory.display()
+// Check the open object. Refuse extended ACLs, including inherited defaults.
+#[cfg(target_os = "linux")]
+fn private_acl(file: &std::fs::File) -> bool {
+    use std::os::fd::AsRawFd;
+    [c"system.posix_acl_access", c"system.posix_acl_default"]
+        .iter()
+        .all(|name| {
+            // SAFETY: a zero-size query writes no bytes.
+            (unsafe { libc::fgetxattr(file.as_raw_fd(), name.as_ptr(), std::ptr::null_mut(), 0) })
+                == -1
+                && matches!(
+                    std::io::Error::last_os_error().raw_os_error(),
+                    Some(libc::ENODATA | libc::ENOTSUP)
                 )
-            })?;
+        })
+}
+
+#[cfg(target_os = "macos")]
+fn private_acl(file: &std::fs::File) -> bool {
+    use std::{ffi::c_void, os::fd::AsRawFd};
+    unsafe extern "C" {
+        fn acl_get_fd_np(fd: i32, kind: i32) -> *mut c_void;
+        fn acl_get_entry(acl: *mut c_void, index: i32, entry: *mut *mut c_void) -> i32;
+        fn acl_free(acl: *mut c_void) -> i32;
     }
-    let metadata = fs::symlink_metadata(directory).map_err(|e| format!("secretsDirectory {}: {e}; expected a real directory with mode 0700 owned by the running user (D-36); create it with mode 0700 or name another directory; nothing changed", directory.display()))?;
-    if !metadata.is_dir()
-        || metadata.permissions().mode() & 0o7777 != 0o700
-        || metadata.uid() != unsafe { libc::geteuid() }
-    {
-        let kind = if metadata.is_symlink() {
-            "a symbolic link"
-        } else if metadata.is_dir() {
-            "a directory"
-        } else if metadata.is_file() {
-            "a file"
-        } else {
-            "a special file"
+    // SAFETY: the descriptor stays open. Release the returned ACL exactly once.
+    unsafe {
+        let acl = acl_get_fd_np(file.as_raw_fd(), 0x100); // ACL_TYPE_EXTENDED
+        if acl.is_null() {
+            return std::io::Error::last_os_error().raw_os_error() == Some(libc::ENOENT);
+        }
+        let mut entry = std::ptr::null_mut();
+        let empty = acl_get_entry(acl, 0, &mut entry) == -1
+            && std::io::Error::last_os_error().raw_os_error() == Some(libc::EINVAL);
+        acl_free(acl);
+        empty
+    }
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "macos")))]
+fn private_acl(_: &std::fs::File) -> bool {
+    false
+}
+
+pub(crate) fn secrets(directory: &Path, create: bool) -> Result<fs::File> {
+    use rustix::fs::{Mode, OFlags, mkdirat, open, openat};
+    let failure = |cause: &str| {
+        format!(
+            "secretsDirectory {}: {cause}. Expected a real directory with mode 0700 owned by the running user and no extended ACL (D-36). Remove links and create it privately. Startup stopped and nothing changed",
+            directory.display()
+        )
+    };
+    let flags =
+        OFlags::RDONLY | OFlags::CLOEXEC | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::NONBLOCK;
+    let mut dir = fs::File::from(
+        open("/", flags, Mode::empty()).map_err(|_| failure("cannot open filesystem root"))?,
+    );
+    if !directory.is_absolute() {
+        return Err(failure("expected an absolute path"));
+    }
+    for component in directory.components().skip(1) {
+        let std::path::Component::Normal(name) = component else {
+            return Err(failure("invalid directory component"));
         };
-        return Err(format!(
-            "secretsDirectory {}: found {kind}, mode {:04o}, owner {}; expected a real directory with mode 0700 owned by the running user (D-36); create it with mode 0700 or name another directory; nothing changed",
-            directory.display(),
-            metadata.permissions().mode() & 0o7777,
-            metadata.uid()
-        ));
+        let mut opened = openat(&dir, name, flags, Mode::empty());
+        if create && matches!(opened, Err(rustix::io::Errno::NOENT)) {
+            mkdirat(&dir, name, Mode::RWXU).map_err(|_| failure("cannot create a directory"))?;
+            opened = openat(&dir, name, flags, Mode::empty());
+        }
+        dir = fs::File::from(opened.map_err(|_| {
+            let kind = match rustix::fs::statat(&dir, name, rustix::fs::AtFlags::SYMLINK_NOFOLLOW) {
+                Ok(m)
+                    if rustix::fs::FileType::from_raw_mode(m.st_mode)
+                        == rustix::fs::FileType::Symlink =>
+                {
+                    "found a symbolic link"
+                }
+                Ok(_) => "found a file or inaccessible directory",
+                _ => "cannot open a directory",
+            };
+            failure(kind)
+        })?);
     }
-    Ok(())
+    let m = dir
+        .metadata()
+        .map_err(|_| failure("cannot inspect a directory"))?;
+    if !m.is_dir()
+        || m.mode() & 0o7777 != 0o700
+        || m.uid() != rustix::process::geteuid().as_raw()
+        || !private_acl(&dir)
+    {
+        return Err(failure(&format!(
+            "found a directory with mode {:04o}, owner {} or an unsafe ACL",
+            m.mode() & 0o7777,
+            m.uid()
+        )));
+    }
+    Ok(dir)
 }
 
 fn init(mut config: Configuration) -> Result<()> {
@@ -273,7 +333,7 @@ fn run(mut config: Configuration, file: &Path) -> Result<()> {
         ));
     }
     store::refuse_other_kind(directory, config.store, file)?;
-    secrets(&config.secrets_directory, false)?;
+    let secrets = secrets(&config.secrets_directory, false)?;
     let identity_path = directory.join("controller-id");
     let pin = config.identity.as_deref().unwrap_or("no pin");
     let identity = fs::read_to_string(&identity_path).map_err(|e| format!("identity: {} is missing or unreadable ({e}); expected the store's controller identity, configured pin {pin} (D-33); restore controller-id from this store's backup or make a new store with conduitd controller init; nothing changed", identity_path.display()))?;
@@ -314,10 +374,10 @@ fn run(mut config: Configuration, file: &Path) -> Result<()> {
         config.runtime,
         Some(&config_dir),
     )?);
-    serve(controller, directory, &config_dir)
+    serve(controller, directory, &config_dir, secrets)
 }
 
-fn serve(shell: Arc<Shell>, store: &Path, config_dir: &Path) -> Result<()> {
+fn serve(shell: Arc<Shell>, store: &Path, config_dir: &Path, secrets: fs::File) -> Result<()> {
     crate::server::preflight(&shell)?;
     // The checked declaration stays in the store. Observe the computer running
     // this controller before startup can dispatch any setup.
@@ -337,10 +397,11 @@ fn serve(shell: Arc<Shell>, store: &Path, config_dir: &Path) -> Result<()> {
     let ready = json!({"ready":{"url":current.url,"store":current.store}});
     // DL2/DL13: token subjects come from the shared last-commit snapshot.
     shell.issue_client_token(&object_id(shell.state()?.as_ref(), "root")?)?;
-    let runner = Runner::new(
+    let runner = Runner::with_secrets(
         &shell,
         config_dir,
         std::env::current_exe().map_err(|e| e.to_string())?,
+        Some(secrets),
     )?;
     let executor = Arc::new(crate::server::ServingExecutor::new(runner.executor()));
     let completion_executor: Arc<dyn crate::Executor> = executor.clone();

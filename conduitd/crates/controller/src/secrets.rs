@@ -151,20 +151,24 @@ fn run_selection<'a>(
     })
 }
 
-pub(crate) fn is_own_runner_provider(object: &Value, c: &Context) -> bool {
-    object.get("runtime").is_none()
-        && [
-            "get-secret.v1",
-            "run.v1",
-            "list-machines.v1",
-            "fetch-package.v1",
-        ]
-        .into_iter()
-        .any(|operation| {
+pub(crate) fn store(object: &Value, c: &Context) -> bool {
+    object["kind"] == "Resource"
+        && ["get-secret.v1", "set-secret.v1"].iter().all(|op| {
             object["resolved_implementations"]
-                .get(c.qualified(operation))
+                .get(c.qualified(op))
                 .is_some()
         })
+}
+
+pub(crate) fn is_own_runner_provider(object: &Value, c: &Context) -> bool {
+    object.get("runtime").is_none()
+        && ["run.v1", "list-machines.v1", "fetch-package.v1"]
+            .into_iter()
+            .any(|operation| {
+                object["resolved_implementations"]
+                    .get(c.qualified(operation))
+                    .is_some()
+            })
 }
 
 fn emit_run(
@@ -299,6 +303,56 @@ fn advance(t: &mut Transition, a: &mut Allocation<'_>, c: &Context, i: usize) ->
     decide(t, a, c, read)
 }
 
+fn launch_grants<'a>(
+    state: &'a crate::State,
+    v: &'a Value,
+    c: &'a Context,
+) -> impl Iterator<Item = &'a Value> {
+    let op = v["operation"].as_str().unwrap_or("");
+    state.objects.iter().filter(move |path| {
+        access::open(path)
+            && access::id(&path["consumer"]) == &v["sender"]
+            && access::id(&path["target"]) == &v["target"]
+            && path.get("protocol").is_none()
+            && op == c.qualified("get-secret.v1")
+            && crate::grants::listed_in(path, &c.core_package)
+                .is_ok_and(|ops| ops.len() == 1 && ops[0].name == op)
+            && access::object(state, &v["sender"]).is_some_and(|o| o["kind"] == "Resource")
+    })
+}
+
+fn launch_filters(path: &Value, c: &Context) -> Vec<Value> {
+    path["requirements"]
+        .as_object()
+        .into_iter()
+        .flat_map(|m| m.values())
+        .filter(|r| {
+            r["requirement"]
+                .as_str()
+                .is_some_and(|q| !q.starts_with(&format!("{}#", c.core_package)))
+        })
+        .cloned()
+        .collect()
+}
+
+pub(crate) fn current_grant(state: &crate::State, v: &Value, c: &Context) -> bool {
+    let mut grants = launch_grants(state, v, c);
+    let Some(path) = grants.next() else {
+        return false;
+    };
+    grants.next().is_none()
+        && path["id"] == v["conduit"]
+        && v["filters"] == json!(launch_filters(path, c))
+        && state.invocations.iter().any(|run| {
+            run["id"] == v["secret_read"]["run"]
+                && run["state"] == "in-progress"
+                && run["cancelled"] != true
+                && run["object"] == v["sender"]
+                && run["caller"] == v["caller"]
+                && run["provider_restart"].get("setup").unwrap_or(&run["id"]) == &v["serving"]
+        })
+}
+
 fn decide(t: &mut Transition, a: &mut Allocation<'_>, c: &Context, i: usize) -> Result<()> {
     let v = t.state.invocations[i].clone();
     let run = find(t, &v["secret_read"]["run"])?;
@@ -308,18 +362,10 @@ fn decide(t: &mut Transition, a: &mut Allocation<'_>, c: &Context, i: usize) -> 
     }
     let op = v["operation"].as_str().unwrap();
     let target = access::object(&t.state, &v["target"]);
-    let mut paths = t.state.objects.iter().filter(|path| {
-        access::open(path)
-            && access::id(&path["consumer"]) == &v["sender"]
-            && access::id(&path["target"]) == &v["target"]
-            && path.get("protocol").is_none()
-            && op == c.qualified("get-secret.v1")
-            && crate::grants::listed_in(path, &c.core_package)
-                .is_ok_and(|ops| ops.len() == 1 && ops[0].name == op)
-            && access::object(&t.state, &v["sender"]).is_some_and(|o| o["kind"] == "Resource")
-    });
-    let first = paths.next();
-    let multiple = paths.next().is_some();
+    let (first, multiple) = {
+        let mut paths = launch_grants(&t.state, &v, c);
+        (paths.next(), paths.next().is_some())
+    };
     let path = first.filter(|_| !multiple);
     let retiring = t.state.invocations[run].get("retirement").is_some();
     let consumer = access::object(&t.state, &v["sender"]);
@@ -334,7 +380,11 @@ fn decide(t: &mut Transition, a: &mut Allocation<'_>, c: &Context, i: usize) -> 
         Some(("refused", "SEC-010"))
     } else if target.is_none_or(|o| o["state"] != "ready")
         || implementation.as_ref().is_none()
-        || target.is_some_and(|o| o.get("runtime").is_some())
+        || target.is_some_and(|o| {
+            !store(o, c)
+                || o.get("runtime").is_some()
+                || lifecycle::machine_unready(&t.state, o).is_some()
+        })
     {
         Some(("unavailable", "CON-024"))
     } else {
@@ -353,21 +403,8 @@ fn decide(t: &mut Transition, a: &mut Allocation<'_>, c: &Context, i: usize) -> 
         record_decision(t, a, c, i, Some((reason, rule)))?;
         return end(t, a, c, i, reason, Some(rule), None);
     }
-    if v["secret_read"]["phase"] != "discovered" && restart_if_needed(t, a, c, i, None)? {
-        return Ok(());
-    }
     let path = path.unwrap();
-    let filters: Vec<_> = path["requirements"]
-        .as_object()
-        .into_iter()
-        .flat_map(|m| m.values())
-        .filter(|r| {
-            r["requirement"]
-                .as_str()
-                .is_some_and(|q| !q.starts_with(&format!("{}#", c.core_package)))
-        })
-        .cloned()
-        .collect();
+    let filters = launch_filters(&path, c);
     let object = access::object(&t.state, &v["target"]).unwrap().clone();
     let held = crate::registration::publication_object(&object, c)?;
     let (_, _, contract) = schemas::operation(&held, op, &c.core_package)?;
@@ -484,8 +521,13 @@ pub(crate) fn complete(
         completion,
         requests::Completion::LeaseExpired { .. } | requests::Completion::EpochRefused
     ) {
+        t.state.invocations[i]["secret_read"]["role_refused"] = json!(true);
         record_decision(t, a, c, i, Some(("refused", "ACC-001")))?;
         return end(t, a, c, i, "refused", Some("ACC-001"), None);
+    }
+    if matches!(completion, requests::Completion::NoReceiver) {
+        record_decision(t, a, c, i, Some(("unavailable", "SEC-025")))?;
+        return end(t, a, c, i, "unavailable", Some("SEC-025"), None);
     }
     if v["secret_read"]["phase"] == "discover" {
         let extension = format!("{}implementation-interface", c.meta_prefix);
@@ -505,25 +547,26 @@ pub(crate) fn complete(
         t.reply = json!({"ignored":true});
         return Ok(());
     }
-    let completion = match completion {
-        requests::Completion::ClientToken { result } => {
-            if t.state
-                .objects
-                .iter()
-                .any(|object| object["id"] == v["sender"] && object["kind"] == "Agent")
-            {
-                return end(t, a, c, i, "unavailable", Some("CLT-002"), None);
-            }
-            requests::Completion::Result { result }
-        }
-        other => other,
-    };
+    if matches!(completion, requests::Completion::ClientToken { .. }) {
+        return end(t, a, c, i, "failed", Some("CLT-002"), None);
+    }
     let mut outcome = "unknown";
-    if let requests::Completion::Result { result } = completion {
+    if let requests::Completion::Result { mut result } = completion {
+        // IFC-009: no outcome or filter reason counts before the typed decode.
+        let typed = requests::decodes_as_tool_result(&mut result);
         let meta = &result["_meta"];
         let stated = meta.get(format!("{}outcome", c.meta_prefix));
         let reason = meta.get(format!("{}reason", c.meta_prefix));
-        if result.get("resultType").is_none_or(|r| r == "complete") {
+        if typed
+            && result.get("resultType").is_none_or(|r| r == "complete")
+            && result.get("isError").is_none_or(Value::is_boolean)
+            && result["content"].as_array().is_some_and(|blocks| {
+                blocks
+                    .iter()
+                    .all(|b| b["type"] == "text" && b["text"].is_string())
+            })
+            && (result["isError"] != true || result.get("structuredContent").is_none())
+        {
             if v["plain"] == true {
                 outcome = if result["isError"] == true {
                     "failed"
@@ -545,7 +588,9 @@ pub(crate) fn complete(
                 };
                 t.validated_reason = Some((reason.into(), restriction.clone()));
                 return end(t, a, c, i, reason, Some(rule), Some(restriction));
-            } else if reason.is_none() {
+            } else if reason.is_none()
+                && meta.get(format!("{}restriction", c.meta_prefix)).is_none()
+            {
                 outcome = match (stated.and_then(Value::as_str), result["isError"] == true) {
                     (Some("succeeded"), false) => "succeeded",
                     (Some("failed"), true) => "failed",
@@ -569,15 +614,15 @@ pub(crate) fn complete(
                 outcome = "unknown";
             }
         }
-    } else if let requests::Completion::ProtocolError { code, .. } = completion {
-        if code == -32020 && v["wire_retried"] != true {
-            let mut intent = requests::dispatch_intent(&v, false, c);
-            intent["kind"] = json!("refresh-tools-and-call");
-            t.external_intents.push(intent);
-            t.state.invocations[i]["wire_retried"] = json!(true);
-            return Ok(());
-        }
+    } else if let requests::Completion::ProtocolError { code, data } = completion {
         if v["plain"] == true {
+            outcome = "failed";
+        } else if code == -32021
+            && data["requiredCapabilities"]["extensions"]
+                [format!("{}implementation-interface", c.meta_prefix)]["revision"]
+                .is_string()
+        {
+            t.state.invocations[i]["extensionRevision"] = json!("v0");
             outcome = "failed";
         }
     }
@@ -610,14 +655,18 @@ fn end(
     let v = &mut t.state.invocations[i];
     v["state"] = json!(status);
     let mut data = json!({"invocation":v["id"]});
+    if let Some(revision) = v.get("extensionRevision") {
+        data["extensionRevision"] = revision.clone();
+    }
     let run = v["secret_read"]["run"].clone();
-    let placement_failure = rule
-        .and_then(placement_rule)
-        .filter(|_| v["secret_read"].get("restart").is_some());
-    let restart_refused =
-        matches!(rule, Some("ACC-001" | "MCH-036")) && v["secret_read"].get("restart").is_some();
+    let restart = v["secret_read"].get("restart").is_some();
+    let role_refused = v["secret_read"]["role_refused"] == true;
     if let Some(rule) = rule {
-        data["reason"] = json!(status);
+        data[if status == "failed" {
+            "outcome"
+        } else {
+            "reason"
+        }] = json!(status);
         data["ruleId"] = json!(rule);
         if let Some(refusal) = refusal {
             let diagnostic = &refusal["structuredContent"]["diagnostics"][0];
@@ -630,7 +679,7 @@ fn end(
     } else {
         data["outcome"] = json!(status);
     }
-    if v["secret_read"]["phase"] == "dispatched" && rule.is_none() {
+    if v["secret_read"]["phase"] == "dispatched" && (rule.is_none() || status == "failed") {
         requests::record(t, a, c, "invocation-ended", data.clone())?;
     }
     requests::record(t, a, c, "request-ended", data)?;
@@ -640,44 +689,45 @@ fn end(
         return Ok(());
     }
     if status == "succeeded" {
-        advance(t, a, c, i)
-    } else if rule == Some("REV-014") {
-        t.state.invocations[i]
-            .as_object_mut()
-            .unwrap()
-            .remove("secret_reads");
-        lifecycle::provider_part_unavailable(
-            t,
-            a,
-            c,
-            i,
-            json!({"ruleId":"REV-014","level":"error",
-            "message":{"text":"The secret provider is already being set up or changed. Wait for that work to end before requesting setup again."}}),
-        )
-    } else if let Some(rule) = placement_failure {
-        t.state.invocations[i]
-            .as_object_mut()
-            .unwrap()
-            .remove("secret_reads");
-        lifecycle::provider_part_unavailable(
-            t,
-            a,
-            c,
-            i,
-            json!({"ruleId":rule,"level":"error",
-            "message":{"text":format!("The secret provider could not restart under {rule}. Request an explicit provider setup with Machine permission.")}}),
-        )
-    } else if restart_refused && t.state.invocations[i]["operation"].is_string() {
-        t.state.invocations[i]
-            .as_object_mut()
-            .unwrap()
-            .remove("secret_reads");
-        let diagnostic =
-            requests::role_diagnostic(t, c, &t.state.invocations[i], rule == Some("MCH-036"))?;
-        lifecycle::provider_part_unavailable(t, a, c, i, diagnostic)
-    } else {
-        unavailable(t, a, c, i)
+        return advance(t, a, c, i);
     }
+    let run = &t.state.invocations[i];
+    let diagnostic = match rule {
+        Some("ACC-001" | "MCH-036") if restart && run["operation"].is_string() => {
+            requests::role_diagnostic(t, c, run, rule == Some("MCH-036"))?
+        }
+        Some(id) if restart && placement_rule(id).is_some() => json!({"ruleId":id,"level":"error",
+            "message":{"text":format!("The secret provider could not restart under {id}. Request an explicit provider setup with Machine permission.")}}),
+        Some("REV-014") => json!({"ruleId":"REV-014","level":"error",
+            "message":{"text":"The secret provider is already being set up or changed. Wait for that work to end before requesting setup again."}}),
+        Some("SEC-025" | "CLT-002") => {
+            let owner = access::object(&t.state, &run["object"]).ok_or("missing launch subject")?;
+            let (_, bindings) = lifecycle::run_inputs(owner, run, c)?;
+            let names: Vec<_> = bindings
+                .as_object()
+                .unwrap()
+                .values()
+                .flat_map(|map| map.as_object().unwrap().keys())
+                .cloned()
+                .collect();
+            let remedy = if rule == Some("SEC-025") {
+                "no private launch receiver is available. Remove the binding or use a provider with a private receiver"
+            } else {
+                "a client credential cannot be delivered. Remove it and use an external Interface"
+            };
+            json!({"ruleId":rule,"level":"error","message":{"text":format!(
+                "Cannot start {} with {} through get-secret.v1. {remedy}",owner["name"],names.join(", "))}})
+        }
+        Some("ACC-001" | "MCH-036") if role_refused && run["operation"].is_string() => {
+            requests::role_diagnostic(t, c, run, rule == Some("MCH-036"))?
+        }
+        _ => return unavailable(t, a, c, i),
+    };
+    t.state.invocations[i]
+        .as_object_mut()
+        .unwrap()
+        .remove("secret_reads");
+    lifecycle::provider_part_unavailable(t, a, c, i, diagnostic)
 }
 
 pub(crate) fn record_fault(
@@ -827,8 +877,43 @@ pub(crate) fn restart_if_needed(
     waiter: usize,
     call: Option<&Value>,
 ) -> Result<bool> {
-    let v = t.state.invocations[waiter].clone();
-    let provider = call.map_or(&v["target"], |intent| &intent["provider"]);
+    let provider = call
+        .map_or(
+            &t.state.invocations[waiter]["target"],
+            |intent| &intent["provider"],
+        )
+        .clone();
+    restart_for(t, a, c, waiter, call, &provider)
+}
+
+// SEC-005 stores have no Instance. Let placement tests exercise an outstanding
+// read waiting on a runnable provider without starting a store on a new read.
+#[cfg(feature = "test-hooks")]
+impl Transition {
+    pub fn test_read_waiter(
+        &mut self,
+        evidence: &crate::Evidence,
+        c: &Context,
+        read: &Value,
+        provider: &Value,
+    ) -> Result<bool> {
+        let waiter = find(self, read)?;
+        let mut a = Allocation {
+            evidence,
+            cursor: 0,
+        };
+        restart_for(self, &mut a, c, waiter, None, provider)
+    }
+}
+
+fn restart_for(
+    t: &mut Transition,
+    a: &mut Allocation<'_>,
+    c: &Context,
+    waiter: usize,
+    call: Option<&Value>,
+    provider: &Value,
+) -> Result<bool> {
     if access::object(&t.state, provider).is_none_or(|object| object["state"] == "retired") {
         return Ok(false);
     }
@@ -844,7 +929,7 @@ pub(crate) fn restart_if_needed(
         }
         // A provider whose own run depends on itself cannot be made available.
         if call.is_none() {
-            let mut run = v["secret_read"]["run"].clone();
+            let mut run = t.state.invocations[waiter]["secret_read"]["run"].clone();
             loop {
                 let parent = &t.state.invocations[find(t, &run)?];
                 if parent["id"] == t.state.invocations[i]["id"] {
@@ -1109,7 +1194,8 @@ pub(crate) fn recover_resource(
         attempt,
         needed,
     } = history(&t.state, subject);
-    if attempt.is_some()
+    if store(object, c)
+        || attempt.is_some()
         || lifecycle::busy(&t.state, subject, None)
         || (is_own_runner_provider(object, c)
             && !needed
@@ -1445,6 +1531,120 @@ pub(crate) fn cancel(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const MARKER: &str = "private-marker";
+
+    fn withheld(item: &impl std::fmt::Debug) {
+        assert!(
+            !format!("{item:?}").contains(MARKER),
+            "a Debug form kept a private payload"
+        );
+    }
+
+    #[test]
+    fn debug_forms_withhold_secret_values_and_reflected_text() {
+        let evidence = json!({"time":"2026-01-01T00:00:00Z","ids":[]});
+        for completion in [
+            json!({"kind":"result","result":{"content":[],"isError":false,
+                "structuredContent":{"value":MARKER},"_meta":{"test/outcome":"succeeded"}}}),
+            json!({"kind":"result","result":{"content":[{"type":"text","text":MARKER}],
+                "isError":true,"_meta":{"test/outcome":"failed"}}}),
+            json!({"kind":"client-token","result":{"value":MARKER}}),
+            json!({"kind":"protocol-error","code":-32021,"data":{"echo":MARKER}}),
+        ] {
+            withheld(&serde_json::from_value::<requests::Completion>(completion.clone()).unwrap());
+            let input = json!({"kind":"complete","evidence":evidence,"invocation":"read",
+                "attempt":1,"completion":completion});
+            withheld(&serde_json::from_value::<crate::Input>(input).unwrap());
+        }
+        // No actor may call the set operation, so this request is always refused (SEC-026).
+        let request = json!({"identity":{"kind":"none"},"tool":"management.set-secret.v1",
+            "arguments":{"value":MARKER},"clientCapabilities":{"echo":MARKER},
+            "signInLogin":{"echo":MARKER},"signInReturn":{"echo":MARKER}});
+        withheld(&serde_json::from_value::<access::AccessRequest>(request.clone()).unwrap());
+        for kind in ["invoke", "access"] {
+            let input = json!({"kind":kind,"evidence":evidence,"request":request});
+            withheld(&serde_json::from_value::<crate::Input>(input).unwrap());
+        }
+    }
+
+    #[test]
+    fn secret_endings_match_the_attempt_and_drop_reflections() {
+        use crate::explain::tests::{evidence, fixture, transition};
+        let (mut state, c) = fixture();
+        let filter = json!({"requirement":"example.org/test#only.v1"});
+        state.invocations = vec![
+            json!({"id":"setup","state":"failed"}),
+            json!({"id":"read","caller":"root","sender":"agent","target":"management",
+            "operation":c.qualified("get-secret.v1"),"state":"in-progress","attempt":1,
+            "filters":[filter],"secret_read":{"phase":"dispatched","run":"setup"}}),
+        ];
+        let meta = format!("{}implementation-interface", c.meta_prefix);
+        let failed = json!({"content":[{"type":"text","text":"reflection"}],"isError":true,"_meta":{"test/outcome":"failed"}});
+        let nothing = json!({"content":[],"isError":true,"_meta":{"test/reason":"unavailable","test/restriction":filter}});
+        let mut conflict = nothing.clone();
+        conflict["_meta"]["test/outcome"] = json!("failed");
+        // The pinned SDK rejects this block, so neither an outcome nor a reason counts.
+        let malformed = |mut result: Value| {
+            result["content"] = json!([{"type":"text","text":"ack","annotations":{"audience":17}}]);
+            requests::Completion::Result { result }
+        };
+        for (completion, status) in [
+            (malformed(failed.clone()), "unknown"),
+            (malformed(nothing.clone()), "unknown"),
+            (requests::Completion::Result { result: failed }, "failed"),
+            (requests::Completion::Missing, "unknown"),
+            (requests::Completion::Result { result: conflict }, "unknown"),
+            (
+                requests::Completion::Result { result: nothing },
+                "unavailable",
+            ),
+            (
+                requests::Completion::ProtocolError {
+                    code: -32021,
+                    data: json!({"requiredCapabilities":{"extensions":{meta:{"revision":"v1"}}}}),
+                },
+                "failed",
+            ),
+        ] {
+            let mut t = transition(state.clone());
+            let proof = evidence();
+            let mut a = Allocation {
+                evidence: &proof,
+                cursor: 0,
+            };
+            complete(&mut t, &mut a, &c, 1, 2, completion.clone()).unwrap();
+            assert!(t.records.is_empty());
+            complete(&mut t, &mut a, &c, 1, 1, completion.clone()).unwrap();
+            assert_eq!(t.state.invocations[1]["state"], status);
+            assert_eq!(t.validated_reason.is_some(), status == "unavailable");
+            assert!(t.external_intents.is_empty());
+            if matches!(completion, requests::Completion::ProtocolError { .. }) {
+                assert_eq!(t.records.last().unwrap()["data"]["extensionRevision"], "v0");
+            }
+            if status == "unavailable" {
+                let mut fault = transition(state.clone());
+                record_fault(
+                    &mut fault,
+                    &mut a,
+                    &c,
+                    1,
+                    t.validated_reason.as_ref(),
+                    false,
+                )
+                .unwrap();
+                assert_eq!(fault.records.last().unwrap()["data"]["restriction"], filter);
+            }
+            let records = t.records.clone();
+            complete(&mut t, &mut a, &c, 1, 1, completion).unwrap();
+            assert_eq!(t.records, records);
+            assert!(
+                !serde_json::to_string(&t.state)
+                    .unwrap()
+                    .contains("reflection")
+            );
+        }
+    }
 
     #[test]
     fn ambiguous_read_has_an_internal_refusal_diagnostic() {

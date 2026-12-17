@@ -128,6 +128,7 @@ pub const REFUSAL_CAUSES: &[(&str, &str)] = &[
         "LGN-004",
         "Only an Interface acting on its own behalf may sign in with the required Conduit; a scoped Interface signs in only Agents of its scoped Fleets, and Resources remain root's; other consumers may not open a Conduit listing sign-in.",
     ),
+    ("SEC-026", "Use the private secret write route as root."),
     (
         "SEC-007",
         "get-secret is never dispatched for an object request; the controller alone reads it.",
@@ -1382,6 +1383,10 @@ pub(crate) mod tests {
     }
 
     pub(crate) fn fixture() -> (State, Context) {
+        fixture_with_operations(&[])
+    }
+
+    fn fixture_with_operations(extra: &[&str]) -> (State, Context) {
         let core = "test.core";
         let mut contracts = BTreeMap::new();
         for name in [
@@ -1396,7 +1401,10 @@ pub(crate) mod tests {
             "reserved.v1",
             "set-up.v1",
             "control.v1",
-        ] {
+        ]
+        .into_iter()
+        .chain(extra.iter().copied())
+        {
             contracts.insert(name.into(),json!({"kind":"Operation","metadata":{"name":name},"spec":{"inputSchema":{"type":"object"},"reservedToRoot":name == "reserved.v1"}}));
         }
         contracts.insert(
@@ -2479,6 +2487,46 @@ pub(crate) mod tests {
                 &request("agent", "management.get-secret.v1", json!({}))
             ),
             "SEC-007"
+        );
+    }
+    #[test]
+    fn secret_operations_cannot_be_called_by_an_actor() {
+        let (mut s, c) = fixture_with_operations(&["set-secret.v1"]);
+        s.objects.push(json!({"kind":"Conduit","id":"serve-agent","name":"serve-agent","consumer":"root","target":"agent","state":"ready","open":true,"protocol":"mcp","operations":[]}));
+        s.invocations.push(json!({"id":"call","target":"agent","caller":"root","conduit":"serve-agent","state":"in-progress","filters":[]}));
+        for (op, rule) in [("get-secret.v1", "SEC-007"), ("set-secret.v1", "SEC-026")] {
+            for (sender, serving) in [("root", None), ("agent", None), ("agent", Some("call"))] {
+                let path = item_mut(&mut s, &format!("{sender}-management"));
+                path["operations"] = json!([c.qualified(op)]);
+                let mut r = request(
+                    sender,
+                    &format!("management.{op}"),
+                    json!({"value":"sensitive-test-fragment"}),
+                );
+                r.serving = serving.map(str::to_owned);
+                let mut t = transition(s.clone());
+                crate::requests::invoke(&mut t, &evidence(), &r, None, &c).unwrap();
+                assert!(t.external_intents.is_empty());
+                assert!(
+                    t.records.iter().any(|r| r["data"]["ruleId"] == rule),
+                    "{sender}: {op}"
+                );
+                assert!(
+                    !serde_json::to_string(&t.state)
+                        .unwrap()
+                        .contains("sensitive-test-fragment")
+                );
+                assert!(!t.reply.to_string().contains("sensitive-test-fragment"));
+            }
+        }
+        s.objects.push(json!({"kind":"Conduit","id":"forbidden","name":"forbidden","consumer":"other","target":"management","state":"registered","open":false,"operations":[c.qualified("set-secret.v1")]}));
+        assert_eq!(
+            verdict(
+                &s,
+                &c,
+                &request("root", "access.open.v1", json!({"conduit":"forbidden"}))
+            ),
+            "SEC-026"
         );
     }
     #[test]

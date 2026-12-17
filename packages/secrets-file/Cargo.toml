@@ -15,6 +15,8 @@ tar = "0.4"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "io-std"] }
 
 [target.'cfg(unix)'.dependencies]
+libc = "0.2"
+zeroize = "1"
 rustix = { version = "1", features = ["fs", "process"] }
 
 [dev-dependencies]

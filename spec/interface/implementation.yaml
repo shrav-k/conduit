@@ -101,7 +101,7 @@
   then: >-
     The call declares the extension (IFC-037). In `_meta` alone it carries
     `io.github.shrav-k.conduit/object` and `io.github.shrav-k.conduit/caller` IDs (SEC-011 for
-    launch reads, root for private reads under SEC-007), qualified
+    launch reads, root for private calls under SEC-007 and SEC-026), qualified
     `io.github.shrav-k.conduit/operation` (SUB-008),
     controller-assigned `io.github.shrav-k.conduit/invocation` ID,
     `io.github.shrav-k.conduit/filters` (IFC-018), stored `io.github.shrav-k.conduit/config`
@@ -192,11 +192,11 @@
     An object consumes an open Conduit or an object calls a tool by name.
   then: >-
     For the consumer established per request on any connection (IFC-022), take each listed
-    operation of each of its open `mcp` Conduits (CON-035). Exclude `get-secret.v1`, absent controls
-    and operations lacking target contracts (IFC-033). On a Conduit to a Machine, show
-    `register.v1` and `set-up.v1` only in inspection. They authorize placement within a request
-    (CON-036). A direct call through that Conduit reports refused under ACC-033.
-    Decide through the supplying Conduit.
+    operation of each of its open `mcp` Conduits (CON-035). Exclude `get-secret.v1`,
+    `set-secret.v1`, absent controls and operations lacking target contracts (IFC-033).
+    On a Conduit to a Machine, show `register.v1` and `set-up.v1` only in inspection. They
+    authorize placement within a request (CON-036). A direct call through that Conduit
+    reports refused under ACC-033. Decide through the supplying Conduit.
     Serve Interfaces only under IFC-064. Present an MCP server only to Agents and to Resources
     making onward requests (IFC-015). There give exactly one tool per remaining operation per
     Conduit, joining local and versioned export names with a dot. For unpresented names apply

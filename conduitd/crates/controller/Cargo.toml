@@ -24,6 +24,12 @@ tar = { version = "0.4", default-features = false }
 chrono = { version = "0.4", default-features = false, features = ["std"] }
 
 url = "2"
+# IFC-009: tool results are decoded as the pinned MCP SDK's typed result before any outcome
+# counts. Only its model types are used; the daemon pins the same version.
+rmcp = { version = "=3.9.0", default-features = false }
+
+[features]
+test-hooks = []
 
 [package.metadata.conduit]
 # Paths from the repository root, outside this crate, that its build or tests read. The merge

@@ -54,7 +54,7 @@
 # (CTR-004, TPL-004); that a Type that offers a provider capability is of the family Resource
 # and offers no other (CTR-016), that one that offers `package-source.v1` requires `schemes` and
 # lists no control whose `changes` reaches `/schemes` (PRV-016) and that one that offers
-# `secret.v1` lists no control (SEC-005) and offers no other capability (SEC-022);
+# `secret.v1` lists no control (SEC-005) and offers no other capability (SEC-005);
 # that the place each pointer of `signIn` and `login` names and
 # every member on its path are required by the Type's `schema`, and the place is confined
 # to string or null for `signIn` and to `resource-reference.v1` for `login`

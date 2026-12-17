@@ -3,7 +3,7 @@ use rmcp::{ErrorData, RoleServer, ServerHandler, model::*, service::RequestConte
 use serde_json::{Value, json};
 use std::path::Path;
 
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", all(unix, test)))]
 mod keychain;
 
 pub const BINARY: &str = "secrets-keychain";
@@ -44,10 +44,10 @@ async fn read_secret(config: &Value) -> Result<String, &'static str> {
     read_keychain(Path::new(path), service, account).await
 }
 
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", all(unix, test)))]
 use keychain::read as read_keychain;
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(not(any(target_os = "macos", all(unix, test))))]
 async fn read_keychain(_: &Path, _: &str, _: &str) -> Result<String, &'static str> {
     Err("keychain store could not be read: the store runs only on macOS")
 }
@@ -122,3 +122,7 @@ impl ServerHandler for KeychainServer {
         Ok(answer(read_secret(&meta[format!("{PREFIX}config")]).await))
     }
 }
+
+#[cfg(all(unix, test))]
+#[path = "../tests/keychain/mod.rs"]
+mod doubles;

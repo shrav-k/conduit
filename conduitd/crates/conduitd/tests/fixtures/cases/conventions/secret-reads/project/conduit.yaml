@@ -2,7 +2,7 @@ apiVersion: github.com/shrav-k/conduit/v0
 address: example.org/vectors/secret-reads
 implementations:
   store-exec:
-    implements: [github.com/shrav-k/conduit/core#get-secret.v1]
+    implements: [github.com/shrav-k/conduit/core#get-secret.v1, github.com/shrav-k/conduit/core#set-secret.v1]
     command: [/fixture/store]
     supports: ['#read-filter.v1']
   consumer-exec:

@@ -46,6 +46,7 @@ enum Launch {
     Placement(Value),
     MachineProvider,
     Bridge,
+    Store,
     #[cfg(test)]
     ScriptedPeer,
 }
@@ -100,7 +101,10 @@ const PROGRAM_NOT_STARTED: i32 = i32::MIN + 1;
 
 const DEADLINE_CANCEL_TIMEOUT: Duration = Duration::from_secs(5);
 
+mod store_call;
+
 enum SpawnMode {
+    FileStore,
     Standard,
     Private,
     Probe,
@@ -192,7 +196,20 @@ fn spawn_guarded_program() -> Result<std::process::Child> {
     let program = args.next().ok_or("guard needs program")?;
     let mut command = Command::new(program);
     command.env_clear();
-    if mode == "--private-launch" {
+    if mode == "--file-store" {
+        // The guard owns FD 3. Replace it only in the authorized child.
+        // SAFETY: dup2 and close are async-signal-safe, and FD 4 was
+        // supplied explicitly by the machine role for this one program.
+        unsafe {
+            command.pre_exec(|| {
+                if libc::dup2(4, 3) < 0 {
+                    return Err(std::io::Error::last_os_error());
+                }
+                libc::close(4);
+                Ok(())
+            });
+        }
+    } else if mode == "--private-launch" {
         // The guard's own argv and environment carry no bound values. Only its
         // child receives this launch data, and FD 4 closes before that child starts.
         let pipe = unsafe { fs::File::from_raw_fd(4) };
@@ -214,7 +231,15 @@ fn spawn_guarded_program() -> Result<std::process::Child> {
             Ok(())
         });
     }
-    command.spawn().map_err(|_| "run spawn failed".into())
+    let child = command.spawn().map_err(|_| "run spawn failed")?;
+    drop(command);
+    if mode == "--file-store" {
+        // SAFETY: this guard inherited the directory at FD 4 exclusively.
+        unsafe {
+            libc::close(4);
+        }
+    }
+    Ok(child)
 }
 
 /// Internal entry point used by conduit before opening any store or Tokio runtime.
@@ -427,6 +452,8 @@ pub(crate) struct Inner {
     provider_stops: Mutex<Vec<ProviderDispatch>>,
     requests: Mutex<BTreeMap<Attempt, (Peer<RoleClient>, RequestId)>>,
     cancelled_attempts: Mutex<BTreeSet<Attempt>>,
+    secrets: Option<fs::File>,
+    stores: Mutex<BTreeMap<Attempt, store_call::Pipe>>,
     program_lock: Mutex<()>,
     errors: Arc<Mutex<Vec<String>>>,
     completion_executor: Mutex<Option<Weak<dyn Executor>>>,
@@ -465,14 +492,28 @@ impl Runner {
 
     #[cfg(any(test, feature = "store-checks"))]
     pub fn for_test(shell: &Arc<Shell>, guard_program: PathBuf) -> Result<Self> {
-        Self::new(
+        let parent = shell.directory.parent().unwrap();
+        let dir = parent.join("store-secrets");
+        Self::with_secrets(
             shell,
-            &shell.directory.parent().unwrap().join("role-config"),
+            &parent.join("role-config"),
             guard_program,
+            dir.exists()
+                .then(|| crate::daemon::secrets(&dir, false))
+                .transpose()?,
         )
     }
 
     pub fn new(shell: &Arc<Shell>, config: &Path, guard_program: PathBuf) -> Result<Self> {
+        Self::with_secrets(shell, config, guard_program, None)
+    }
+
+    pub(crate) fn with_secrets(
+        shell: &Arc<Shell>,
+        config: &Path,
+        guard_program: PathBuf,
+        secrets: Option<fs::File>,
+    ) -> Result<Self> {
         let mut fence = crate::machine::Fence::new(config, shell.authority.trust_domain())?;
         let epoch = shell.epoch()?;
         fence.preflight(epoch)?;
@@ -517,6 +558,8 @@ impl Runner {
             provider_stops: Mutex::new(Vec::new()),
             requests: Mutex::new(BTreeMap::new()),
             cancelled_attempts: Mutex::new(BTreeSet::new()),
+            secrets,
+            stores: Mutex::new(BTreeMap::new()),
             program_lock: Mutex::new(()),
             errors: Arc::new(Mutex::new(Vec::new())),
             completion_executor: Mutex::new(None),
@@ -1292,7 +1335,29 @@ impl Inner {
         };
         let mut command = Command::new(&self.guard);
         command.arg("__run-guard").env_clear();
-        if private {
+        let file_store = matches!(mode, SpawnMode::FileStore);
+        if file_store {
+            let directory = self
+                .secrets
+                .as_ref()
+                .ok_or("SEC-006: missing secretsDirectory")?;
+            let source = unsafe { libc::fcntl(directory.as_raw_fd(), libc::F_DUPFD_CLOEXEC, 10) };
+            if source < 0 {
+                return Err("SEC-006: cannot duplicate secretsDirectory".into());
+            }
+            // SAFETY: this fresh descriptor cannot collide with the lifetime FD
+            // or the private launch pipe. All parent handles remain close-on-exec.
+            let source = unsafe { OwnedFd::from_raw_fd(source) };
+            command.arg("--file-store").arg(program);
+            unsafe {
+                command.pre_exec(move || {
+                    if libc::dup2(source.as_raw_fd(), 4) < 0 {
+                        return Err(std::io::Error::last_os_error());
+                    }
+                    Ok(())
+                });
+            }
+        } else if private {
             command.arg("--private-launch").arg(program);
         } else {
             command
@@ -1332,7 +1397,7 @@ impl Inner {
             return Err("Setup lost its Instance reservation before spawn (INST-004).".into());
         }
         // The guard process is the last unsent own-runner handoff. A
-        // bridge connects to an already started program and is not a start.
+        // bridge connects to an existing program. SEC-005 store calls have no Instance.
         let native = if let Launch::Placement(placement) = launch {
             let start = start.ok_or("Native launch needs an Instance reservation (INST-004).")?;
             let writer = shell.writer.lock().map_err(|_| "writer lock poisoned")?;
@@ -2293,6 +2358,22 @@ impl Inner {
         };
         let key = attempt(intent)?;
         let target = string(intent, "target")?;
+        let shell = self.shell.upgrade().ok_or("shell stopped")?;
+        let state = shell.state()?;
+        if state.objects.iter().any(|o| {
+            o["id"] == target
+                && o["resolved_implementations"]
+                    .get(format!("{}#get-secret.v1", shell.context.core_package))
+                    .is_some()
+        }) {
+            if refresh
+                || !conduit_controller::requests::store_instruction(&state, intent, &shell.context)
+            {
+                return Ok(Execution::Missing);
+            }
+            return self.store_later(key, intent.clone(), generation);
+        }
+        drop(state);
         if let Some(execution) =
             machine_provider::dispatch(self, intent, generation, &key, refresh)?
         {

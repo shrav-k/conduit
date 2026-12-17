@@ -1,73 +1,72 @@
 # File secret store
 
-Unix-only package `example.org/conduit/secrets-file`, version 0.1.0. Its Resource Type
-`file-secret.v1` offers only the core `secret.v1`, implements `get-secret.v1`,
-lists no controls, and records neither inputs nor outputs. The controller's own runner starts
-`bin/secrets-file` on the machine holding the file and connects over stdio.
+The Unix package `example.org/conduit/secrets-file` at 0.1.0 supplies the Resource
+Type `file-secret.v1`. The locator is a single configuration field, for example
+`{entry: build_token}`. Use 1 to 127 lowercase ASCII letters, digits, underscores
+or hyphens, starting with a letter or digit. Changing the locator requires another
+Resource. Replacing its contents leaves the Resource revision unchanged.
 
-The locator is the object's configuration `{path: <absolute path to one file>}`.
-No extra configuration keys are accepted. Each request opens that file only; the store
-never takes a value from configuration, environment variables or another file, and has
-no fallback. There is no version, stage or structured-key selection.
+## Who can reach an entry
 
-The file must be readable by the process, regular, and have `mode & 0o077 == 0`:
-no group or other read, write or execute permissions. Mode 0600 or 0400 is suitable
-when the process can read the file. The store opens with `O_NOFOLLOW`, then checks the
-opened descriptor with `fstat` before reading. A symbolic link as the final component
-is refused. Parent-directory links are allowed; paths are never compared against a
-canonical spelling. Nonblocking open allows FIFOs to be refused without waiting.
-Docker secret mounts at 0444 and Kubernetes secret mounts using links or 0644 are
-refused. Copying a mounted secret to a private regular file, outside this provider,
-requires the operator to manage that copy's permissions, replacement and removal.
+The machine role opens the service user's `secretsDirectory` at startup. Keep it
+separate from `storeDirectory`, mode 0700, with no links along the path or extended
+ACLs. Restart the role to select a different directory. Only the installed file
+program selected for that Machine inherits the handle on descriptor 3. Every name
+is relative to that handle. A missing descriptor fails closed.
 
-The largest accepted file is **65,536 bytes (64 KiB)** before UTF-8 decoding or newline
-removal. A read consumes at most 65,537 bytes, including one byte to detect overflow
-if the file grows after inspection. The response's `value` is UTF-8 with exactly one
-final `\n` removed. A second newline remains, as does a `\r` preceding the final
-newline. Empty files give an empty value. Missing, unreadable, nonregular, non-UTF-8,
-oversized and improperly permissioned files give `failed`, an explicit safe message
-and no value. Read buffers and decoding errors are never logged or formatted.
+Each call uses a fresh private MCP stdio connection without a running Instance.
+Discovery and the call require the implementation-interface extension at revision
+`v0`. The controller checks authority. Metadata alone confers none. An unsupported
+filter returns `unavailable` with the first restriction before file access.
 
-The store retains no copy, cache or persistent state and logs no value. Each read
-reopens the locator, so a replacement is visible on the next call, and removal fails
-the next call. This makes no claim about clearing process memory or crash dumps.
-The original secret file remains under the operator's control.
+- `get-secret.v1` takes no arguments and returns one private string `value`.
+  A launch read uses the referring Resource's open Conduit. A private read uses
+  no Conduit. An absent or unsafe file fails the read. There is no fallback.
+- `set-secret.v1` takes only `value` and returns no value. Replacement is destructive
+  and cannot be undone. No Conduit or public tool grants it. The private client
+  route awaits confirmation support. Only isolated tests exercise writes today.
 
-`get-secret.v1` arrives as a request through the reading object's own Conduit, rather
-than a provider call. Its `_meta` carries `object`, `operation`, `invocation`,
-`caller`, `filters`, `config`, `revision` and `conduit` under Conduit's prefix.
-Discovery advertises the implementation-interface extension at revision `v0`;
-missing or unsupported declarations answer -32021 before any read. This store
-supports no filters: a nonempty list returns `reason: unavailable`, the first
-restriction unchanged, `isError: true` and no outcome, before reading anything.
-The MCP tool is used for controller dispatch; it does not authorize actors to read secrets.
-The controller supplies authorization, delivery and its recording obligations.
+Both operations preserve exact UTF-8 up to 65,536 bytes inclusive, including empty
+values, carriage returns and trailing newlines. Each read opens anew without
+following links or blocking on FIFOs. It verifies ownership, a single link, private
+permissions and ACLs on the regular file itself. Use mode 0600 or 0400. The read
+checks file size and consumes at most one additional byte to detect growth.
 
-Every Type states `machine` with kind `computer` and platforms `darwin/arm64`, `linux/amd64`,
-`linux/arm64`.
-The secret provider Type has no `protocols` (CTR-016).
+## Replacement and recovery
+
+Writers lock `.<entry>.lock` across processes. Leave that file in place. When two
+writers create it at once, macOS can answer one with `ENOENT`; that writer retries
+the create a few times with a short pause, and any other error fails at once. Under the
+lock a writer clears a verified leftover `.<entry>.tmp`, exclusively creates a
+0600 temporary, writes and syncs it, rechecks both names, then renames within the
+directory. It acknowledges success only after syncing the directory. Readers can
+keep an open handle to the previous complete value during replacement. An Instance
+already holding a value retains it until it ends.
+
+A failure before rename leaves the previous entry intact. After an uncertain
+rename or directory sync the outcome is `unknown`. Check the current value through
+an authorized read before acting. The program never retries a replacement or
+restores a previous file over a later writer. An interrupted write can leave a
+private temporary until the next replacement.
+
+These guarantees rely on local Unix file locking, atomic rename and the filesystem
+and device honoring sync. They make no power-loss guarantee beyond those facilities.
+A process with the same user ID or superuser privileges can interfere with files
+and memory. Use a dedicated service user. Neither operation logs values or caches
+them. Keep backups and crash dumps private.
 
 ## D15 inventory
 
-The fields follow [S10's measures](https://github.com/shrav-k/conduit/blob/ef0c3231c32cb622d2ad4b24efdaabd0d2645cf6/experiments/021-s10-swapped-providers/README.md#measures).
-Evidence here is package tests; controller integration and the shared store suite are untested.
-
-| Field | Status and evidence |
+| Field | Implementation |
 | --- | --- |
-| (a) Own operations and custom code | Observed: [src/lib.rs](src/lib.rs), `read_secret` (line 23) implements the locator, descriptor checks, bounded read and newline rule; `answer` (line 81) forms safe outcomes; `FileServer::{get_info, discover, list_tools, call_tool}` (lines 97 onward) implements the MCP surface, request metadata checks and filter refusal. [src/main.rs](src/main.rs), `main` (line 6), starts stdio. [src/bin/package.rs](src/bin/package.rs), `run` (line 10), builds the archive and digest. [tests/mcp.rs](tests/mcp.rs) exercises these paths through the binary. |
-| (b) Delegated backing-tool operations | Observed: Unix `open`/`fstat` through rustix, descriptor reads and UTF-8 conversion through Rust std; rmcp handles MCP/stdio, Tokio schedules it, serde_json encodes it; tar, flate2 and sha2 build and digest archives. These are external crates, with no repository crate dependency or backing CLI. The copied MCP/archive/schema-test scaffolding from `provider-local-machine` is disclosed below. |
-| (c) Persistent state, ownership and stop/restart | Provider state absent: the source file is operator-owned at the configured absolute path; the provider creates no state directory or second file. No stop/restart obligations for provider state. Reopening on every call, replacement and removal are observed in `utf8_newline_boundaries_and_no_cache`; `parent_directory_symlinks_are_allowed` covers linked parents. Packaging alone writes ignored `dist/` artifacts. |
-| (d) Operator setup, credentials, gate and recovery | Observed in tests: create a private regular UTF-8 file, set its permissions, and supply its absolute locator. No store credential, login session, network endpoint, setup script, supervisor or gate configuration is needed with the controller's own runner over stdio. On failure, repair the file or permissions, or replace it at the same path; the next request reopens it. A new locator requires a new Resource. Controller-run setup and end-to-end recovery remain untested here. |
-
-The independent crate copies and adapts the small MCP/discovery/result construction,
-deterministic archive builder, package test and YAML schema-reference converter from
-[provider-local-machine](https://github.com/shrav-k/conduit/blob/ef0c3231c32cb622d2ad4b24efdaabd0d2645cf6/packages/provider-local-machine/README.md). It adds request metadata
-handling for secret reads and has no machine-provider state or calls. This duplication
-is deliberate under work order 132's prohibition on repository crate dependencies.
+| Operations | [MCP handler](src/lib.rs) and [file operations](src/store.rs) |
+| Delegation | rmcp handles stdio. Unix supplies descriptors, locks, rename and sync. |
+| Persistent state | The service user owns the entry, lock and any interrupted temporary. |
+| Setup and recovery | Configure the private directory as above. Check permissions and the selected entry after a failure. |
 
 ## Build and check
 
-Rust is pinned to 1.97.1. Run one Cargo command at a time from this directory:
+Rust is pinned to 1.97.1. Run these commands one at a time.
 
 ```sh
 cargo fmt --check

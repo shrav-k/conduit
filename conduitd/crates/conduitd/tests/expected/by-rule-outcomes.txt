@@ -34,7 +34,7 @@ SCH-019-default-that-is-not-a-duration.yaml named invalid SCH-019
 SCH-019-default-that-is-not-a-uuid.yaml named invalid SCH-019
 SCH-019-input-default-fails-its-schema.yaml named invalid SCH-019
 SEC-001-secret-reference-beside-a-string.yaml named invalid SEC-001
-SEC-022-type-of-a-secret-resource-that-offers-another-capability.yaml named invalid SEC-022
+SEC-005-type-of-a-secret-resource-that-offers-another-capability.yaml named invalid SEC-005
 TPL-003-template-selects-an-operation-of-the-controller.yaml named invalid TPL-003
 TPL-004-offered-operation-without-an-implementation.yaml named invalid TPL-004
 TPL-019-two-items-that-are-run.yaml named invalid TPL-019

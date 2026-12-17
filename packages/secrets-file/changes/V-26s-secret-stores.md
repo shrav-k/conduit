@@ -1,0 +1,1 @@
+- Changed: Read and atomically replace one private UTF-8 entry under the Machine’s pinned directory, preserving every byte (D-37).

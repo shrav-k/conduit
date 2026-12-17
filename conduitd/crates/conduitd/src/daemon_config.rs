@@ -126,11 +126,13 @@ impl Configuration {
             reader.required(top, "secretsDirectory")?,
             home,
         )?;
-        if directory_key(&store_directory) == directory_key(&secrets_directory) {
+        let store_key = directory_key(&store_directory);
+        let secrets_key = directory_key(&secrets_directory);
+        if store_key.starts_with(&secrets_key) || secrets_key.starts_with(&store_key) {
             return Err(reader.error(
                 "secretsDirectory",
                 &secrets_directory.display().to_string(),
-                "a directory different from storeDirectory",
+                "a directory different from storeDirectory, with neither inside the other",
             ));
         }
         let identity = top

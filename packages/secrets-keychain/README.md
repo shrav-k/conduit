@@ -3,7 +3,8 @@
 Package `example.org/conduit/secrets-keychain`, version 0.1.0, supplies the Resource Type
 `keychain-secret.v1`. It offers only the core `secret.v1` capability, implements
 `get-secret.v1` through `bin/secrets-keychain` over stdio, and records neither inputs nor
-outputs.
+outputs. Installation fails under SEC-005 because this read-only declaration lacks
+`set-secret.v1`. The controller checks it without running the binary.
 
 The locator is `{keychain, service, account}`. The keychain path is absolute and names a
 regular file. The other two fields are the non-empty service and account attributes of
@@ -32,10 +33,9 @@ provider binary by naming it with `-T <the binary>`. For a dedicated keychain in
 partitioned format, the owner also adds the binary's `cdhash:` to the item's partition list.
 A rebuild that changes the code-directory hash
 loses access, so each such upgrade repeats the owner's authorization step A63-OKC.
-Experiment 005 tested the rebuild and the two keychain formats. The package tests use
-throwaway keychains and authorize the development binary at its test path. Authorizing
-the copy the controller installs at its own path is outside the package tests.
 [Experiment 005](https://github.com/shrav-k/conduit/blob/ef0c3231c32cb622d2ad4b24efdaabd0d2645cf6/experiments/005-macos-keychain/README.md#what-it-means-for-a-macos-keychain-provider-package)
+tested the rebuild and the two keychain formats. Package tests double only the settings
+command's output and the Security framework calls.
 
 Conduit dispatches the operation as the reading object through its own Conduit. Discovery
 advertises the implementation-interface extension at revision `v0`. The provider checks
@@ -50,10 +50,10 @@ The secret provider Type has no `protocols` (CTR-016).
 
 | Field | Status and evidence |
 | --- | --- |
-| (a) Own operations and custom code | Locator checks and the MCP surface are in [src/lib.rs](src/lib.rs). Selected-keychain reads and fixed failure outcomes are in [src/keychain.rs](src/keychain.rs). [MCP tests](tests/mcp.rs) and [keychain tests](tests/keychain.rs) exercise the binary. |
+| (a) Own operations and custom code | Locator checks and the MCP surface are in [src/lib.rs](src/lib.rs). Selected-keychain reads and fixed failure outcomes are in [src/keychain.rs](src/keychain.rs). [MCP tests](tests/mcp.rs) and [keychain tests](tests/keychain/mod.rs) exercise discovery and simulated reads. |
 | (b) Delegated backing-tool operations | Apple's Security framework performs explicit-file generic password reads. rmcp handles MCP over stdio. The deterministic archive builder uses tar, flate2, and sha2. |
-| (c) Persistent state, ownership and stop/restart | The owner retains the keychain. The provider reopens it each time and creates no persistent state. The keychain tests cover item updates and the lock and unlock of a throwaway. |
-| (d) Operator setup, credentials, gate and recovery | The owner configures the locator and authorizes the binary in the logged-in session. A locked keychain must be unlocked by its owner. Re-run A63-OKC when the binary's hash changes. The package tests exercise local authorization and leave controller integration for S2-3. |
+| (c) Persistent state, ownership and stop/restart | The owner retains the keychain. The provider reopens it each time and creates no persistent state. The keychain tests cover item updates and the lock and unlock of the simulated store. |
+| (d) Operator setup, credentials, gate and recovery | The owner configures the locator and authorizes the binary in the logged-in session. A locked keychain must be unlocked by its owner. Re-run A63-OKC when the binary's hash changes. The package tests simulate denied access. |
 
 The crate adapts [secrets-file](../secrets-file/README.md)'s discovery, extension and
 metadata checks, archive builder, and schema drift tests. It has no repository crate
@@ -74,10 +74,11 @@ The builder writes `dist/secrets-keychain.tar.gz` and its SHA-256 digest. Archiv
 compare two builds. The schema drift tests validate the package documents and compare the
 copied output schema with the core contract when the specification is present.
 
-The macOS tests use only throwaway keychains created inside their own temporary
-directories. They add and update items through the Security framework with interaction
-disabled in the process making the changes. They check that the user's search list and
-default setting match before and after, compare generated markers by digest, and require
-empty provider stderr. The locator tests cover the login basename and an alias to that
-basename. A unit test uses temporary stand-in files to check default-path matching,
-including symlinks, case variants and hard links.
+The tests replace the settings command's output and the Security framework calls with
+doubles and use ordinary scratch files. The default-path parsing, interaction guard, status
+mapping and MCP handler run as built. The tests never query settings, create a Keychain or
+ask for consent. The production binary starts only for discovery, listing and a clean
+shutdown with silent stderr. Every request that could reach a lookup goes to the doubled
+in-process server. The doubles cover selection, rotation, lock and status bits, missing and
+refused items, a failed settings command or framework step with no later call, aliases,
+oversized data and invalid UTF-8.

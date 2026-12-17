@@ -1,0 +1,11 @@
+{
+  "name": "secret-store-control",
+  "address": "example.org/vectors/secret-store-control",
+  "version": "0.1.0",
+  "digest": "sha256:c8478f477d6bf8dad01b3d0f7f1a5adf411791b6006c5f9c5c262493ccbf16ec",
+  "directory": "file:///packages/control/",
+  "completion": {
+    "status": "complete",
+    "file": "archive"
+  }
+}

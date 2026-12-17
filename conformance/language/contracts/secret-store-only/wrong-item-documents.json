@@ -1,0 +1,41 @@
+[
+  {
+    "apiVersion": "github.com/shrav-k/conduit/v0",
+    "kind": "Type",
+    "metadata": {
+      "name": "test-store.v1"
+    },
+    "spec": {
+      "family": "Resource",
+      "machine": {
+        "kinds": [
+          "computer"
+        ],
+        "platforms": [
+          "darwin/arm64",
+          "linux/amd64",
+          "linux/arm64"
+        ]
+      },
+      "offers": [
+        "github.com/shrav-k/conduit/core#secret.v1"
+      ],
+      "schema": {
+        "type": "object",
+        "properties": {
+          "location": {
+            "type": "string"
+          }
+        }
+      },
+      "implementation": {
+        "github.com/shrav-k/conduit/core#set-secret.v1": "#unused",
+        "github.com/shrav-k/conduit/core#get-secret.v1": "#store-exec"
+      },
+      "records": {
+        "inputs": false,
+        "outputs": false
+      }
+    }
+  }
+]

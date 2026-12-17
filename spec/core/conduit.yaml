@@ -4,7 +4,7 @@
 # is the controller itself: it states none of `command` and `package` and no `supports`
 # (MAN-012). It implements `store-size.v1` and the management verbs (OPS-019, CON-024), with no
 # selection in any template or type and no default in its contract (TPL-004, CTR-002). It serves
-# none of the hooks, operations of provider capabilities or `get-secret.v1` through this
+# none of the hooks, operations of provider capabilities or either secret operation through this
 # implementation (MAN-012, SEC-020). The controller's own runner, machine provider and
 # fetching serve where no provider does, without being selected as an implementation (MCH-020).
 #
@@ -111,6 +111,7 @@ exports:
   - stop-instance.v1
   - fetch-package.v1
   - get-secret.v1
+  - set-secret.v1
   - store-size.v1
   # Requirements (requirements.yaml).
   - bound.v1

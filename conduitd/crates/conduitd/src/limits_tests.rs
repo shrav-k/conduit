@@ -13,7 +13,7 @@ fn a_secret_read_ignores_its_limits_in_its_invocation_end() {
             }
             assert_eq!(intent["call"]["params"]["name"], "get-secret.v1");
             let result = json!({
-                "isError":false,"structuredContent":{"value":""},
+                "content":[],"isError":false,"structuredContent":{"value":""},
                 "_meta":{format!("{}outcome",self.shell.context.meta_prefix):"succeeded",
                          format!("{}limits",self.shell.context.meta_prefix):self.member}
             });

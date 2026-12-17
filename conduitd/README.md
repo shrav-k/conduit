@@ -650,8 +650,14 @@ Ticket that waits for a core ending. Transition.request_replies carries the core
 final replies, correlated by invocation and attempt, so a refusal is delivered even if the
 core removes the invocation or restores its previous success. The [runner](crates/conduitd/src/runner.rs)
 executes committed run, dispatch, refresh and cancellation intents outside that mutex, returning
-completions through the shell. The controller reads secrets from the
-[file store](../packages/secrets-file/README.md) for its own runner.
+completions through the shell. A secret Resource selects a program on its Machine
+without starting an Instance. The [file store](../packages/secrets-file/README.md)
+uses a directory pinned at role startup. Installation checks both operations even
+when the package exports only a Type. A Conduit can never grant replacement.
+Private client confirmation and delivery are pending. Production launches that
+need their own secret stop before reading it until a private receiver is available
+(SEC-025). The installed program's private calls are exercised with synthetic
+decisions in tests.
 
 The machine role also accepts a committed Instance ID and attempt from the controller
 embedding. It supervises the Machine provider as a private stdio child outside the Instance

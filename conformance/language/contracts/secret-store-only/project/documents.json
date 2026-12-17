@@ -29,6 +29,7 @@
         }
       },
       "implementation": {
+        "github.com/shrav-k/conduit/core#set-secret.v1": "#store-exec",
         "github.com/shrav-k/conduit/core#get-secret.v1": "#store-exec"
       },
       "records": {

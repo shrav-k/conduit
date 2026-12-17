@@ -1,0 +1,10 @@
+{
+  "snapshots": [],
+  "project": {
+    "files": {
+      "conduit.json": "bad-override-conduit",
+      "documents.json": "bad-override-documents"
+    },
+    "directory": null
+  }
+}

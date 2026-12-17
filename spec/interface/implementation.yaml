@@ -109,11 +109,13 @@
     `io.github.shrav-k.conduit/revision` (REV-001). Include `io.github.shrav-k.conduit/conduit`
     with the supplying Conduit's ID only when one supplied the request. Send
     `io.github.shrav-k.conduit/idempotencyKey` when supplied or assigned under OPS-028. For
-    `sign-in-hook.v1` include `io.github.shrav-k.conduit/signInLogin` {name} for a requested
-    login and `io.github.shrav-k.conduit/signInReturn` {value} on PND-013's retry. Omit sender
-    and attempt order. Omit attempt number except for the controller's
-    `io.github.shrav-k.conduit/turnAttempt` on the original turn under IFC-081.
-    Implementations recognize an invocation by its unique ID,
+    `sign-in-hook.v1` include `io.github.shrav-k.conduit/signInLogin` {name} for a login
+    selected by the client or controller (LGN-004). Only on the original hook's retry
+    include `io.github.shrav-k.conduit/typedCode` for typed input (IFC-049) or
+    `io.github.shrav-k.conduit/signInReturn` {value} for a carried return (PND-013).
+    Never combine them. Omit sender and attempt order. Omit attempt number except
+    for the controller's `io.github.shrav-k.conduit/turnAttempt` on the original turn
+    under IFC-081. Implementations recognize an invocation by its unique ID,
     stable across attempts, never by idempotency key alone (OPS-008).
   observable: >-
     A setup or retire hook has its assigned key and inherited filters but no `conduit`. A
@@ -263,7 +265,8 @@
   then: >-
     Use `io.modelcontextprotocol/tasks` only if both MCP sides declare it. Require an
     upstream declaration before offering it downstream. HTTP counts as declaring tasks
-    only for downstream negotiation. Exclude hooks allowing carried returns (IFC-049).
+    only for downstream negotiation. Exclude hooks allowing carried returns or typed
+    codes (IFC-049).
     For `tasks/get`, `tasks/update`, `tasks/cancel` and
     `subscriptions/listen` naming the task in `taskIds`, recheck the originating object,
     operation, original grant and restrictions (ACC-002, ACC-036). Require the grant
@@ -682,8 +685,9 @@
     Declare only IFC-037’s extension where applicable, tasks under IFC-016 and supported
     elicitation modes. Offer form and URL for PROTO-008 tool calls on 2026-07-28 sessions.
     Separately offer URL for signIn requests and hooks with a supporting revision.
-    Withhold implementation tasks from the first call of a hook that may select a
-    carried return (IFC-049). No elicitation on older sessions or provider calls.
+    Withhold implementation tasks from the first hook call if `typed-code` is selected
+    or the hook may use a carried return (IFC-049). No elicitation on older sessions
+    or provider calls.
     Never offer roots or sampling (PROTO-009).
     Apply the same tests to plain calls, omitting Conduit’s extension under IFC-007.
   observable: >-
@@ -752,20 +756,26 @@
     An authorized Interface signs in or enrolls a Machine with a secret-free URL action.
   then: >-
     Clients declare `elicitation: {url: {}}` in HTTP `Conduit-Client-Capabilities`.
+    Clients supporting private typed entry also declare `typedCode: true` there.
     Require client proof and IFC-073 input state even with negotiated implementation
-    tasks. Check support after access before dispatch. Without support report invalid
-    (400) for sign-in or return enrollment and pending IDs immediately for enrollment.
-    Otherwise relay only a controller message and URL as private task input.
+    tasks. Check URL support after access and before dispatch. Without URL support
+    report invalid (HTTP 400) for sign-in or return enrollment and pending IDs
+    immediately for enrollment. If `typed-code` is selected and the client declares
+    URL support without `typedCode: true`, `sign-in.v1` ends failed under LGN-004
+    before prompting, including at handoff. When these checks pass, relay the URL
+    prompt as private task input with only a controller message and URL. For
+    `typed-code` follow consent with the private step below.
     Only on the implementation side use MCP `clientCapabilities`, -32021 with invalid
     `reason` and `requiredCapabilities` for missing URL support, and `tools/call`
     `input_required` with one `elicitation/create` in `inputRequests` (`mode` url),
     or negotiated `tasks/get` and `tasks/update` without MCP requestState (IFC-016).
     Keep the HTTP task in either case.
   observable: >-
-    If the hook may select any `carried: true` redirect or page login, use stateful
-    `tools/call` from the start, even with task support. Require the hook’s own
-    `requestState` before relay. Fail the sign-in under IFC-049 if absent. Never restart
-    to obtain it. Retry only under PND-013. Keep HTTP input state separate.
+    If `typed-code` is selected or the hook may start a `carried: true` redirect or
+    page, use stateful `tools/call` from the start, even with task support. Require
+    the hook’s own `requestState` before relay. Fail the sign-in under IFC-049 if
+    absent. Never restart to obtain it. Retry only under PND-013 or for the typed step
+    below. Keep HTTP input state separate.
     Never send elicitationId or completion notification. Never fetch, follow or log the
     URL or put it in records, tool content or structured outputs. Require HTTPS without
     credentials, personal data or preauthorization. For sign-in match
@@ -773,9 +783,10 @@
     Forbid user information, fragment and repeated parameters. Device requires the exact
     verification page without query.
     Otherwise require client_id matching clientId, response_type code and redirect_uri matching
-    the page for page or service, or HTTP with stated host, port (1024–65535 for any), path and
-    no query for redirect. Redirect and page require `code_challenge_method` S256, 43 base64url
-    characters in `code_challenge` and at least 22 unreserved in state. Fail before relay
+    the page for typed-code, page or service, or HTTP with stated host, port (1024–65535
+    for any), path and no query for redirect. Redirect, page and typed-code require
+    `code_challenge_method` S256, 43 base64url characters in `code_challenge` and
+    at least 22 unreserved in state. Fail before relay
     on mismatch naming IFC-049, check and field without values. Show login Resource, Type,
     package, Machine, host, expected model account and required return. Never forward callback
     text. Accept `io.github.shrav-k.conduit/deviceCode` only in the keyed
@@ -784,15 +795,29 @@
     terminal results. Such values raise nothing. Protect each issuance and replacement
     under LGN-003 and PND-017. Explain private display without echo or, if none is usable,
     say so and give the program’s display location. Bind retries to IFC-073 through DL18.
-    For sign-in, consent allows polling only. Without retry run no later part.
+    Without retry run no later part. For sign-in, URL consent alone allows only
+    polling except where it opens the typed step.
+    For `typed-code` the keyed hook's URL `InputRequiredResult` binds its own
+    `requestState` to the one waiting CLI (LGN-015). After URL acceptance
+    give the initiating Interface a fresh input revision on the same HTTP task. Its private
+    prompt holds exactly `{message, pendingAction}`. Give the existing sign-in action
+    ID and controller instructions naming the login, Machine, waiting CLI and expiry.
+    Ask for the browser-issued code once, masked and without history. Require
+    `signInLogin.return` equal to `typed-code` and `acceptsReturn` false. Never infer
+    eligibility from text, a page return or a device code.
+    Only on IFC-073 acceptance retry that same `tools/call` once with its own
+    `requestState`, URL accept in `inputResponses` and the unchanged code string as
+    private request `_meta` input under IFC-006. Never put it in tool arguments or
+    a form. Poll under LGN-005. Consent or delivery alone completes no sign-in.
     Enrollment prompts name enrollment and next step only (MCH-014). After checked opening
     under MCH-013 no client reply changes enrollment or its action. Accept, decline and
     cancel each succeed immediately with both IDs without polling. DL18 succeeds with
     the same IDs. Apply OPS-009 and OPS-034 on repeat. For sign-in, request
     `signInLogin` may select {name}. On each input and final result for a relayed login give
     `signInLogin` {name, return, machine, acceptsReturn} as result metadata only. Use object.v1
-    for the Machine. Set acceptsReturn exactly by PND-013’s first check and add its delivery
-    fields. Withhold URL, login metadata and return from Agents. For carried false require
+    for the Machine. Set acceptsReturn exactly by PND-013’s first carried return check
+    and add its delivery fields. Withhold URL, login metadata, code and return from Agents.
+    For a redirect or page with `carried: false` require
     direct completion on that Machine under PND-013.
 
 - id: IFC-055

@@ -243,8 +243,8 @@ Each entry gives **Owner**, the owner's words quoted exactly, cited by date as (
 
 ### D-39. Shared logins
 - **Owner:** "The whole point of conduit was to streamline logins and have shared authentication flows." (owner, 2026-11-19); "Device code via Conduit" (owner, 2026-12-12). "Allow for this in general" (owner, 2026-12-15)
-- **Rule:** Only Pool-owned login Resources sign in, one per model account per Machine with its levers, limits and subscription login volume. Mount it in that model account's Instances and show that they share a login. Fleets own only Agents, whose `login` names the Conduit to it. A contributor's Agents use only that contributor's accounts. Before the switch build container sign-in through Conduit by device code or a browser code typed privately by the owner. Validate and relay it once to the waiting CLI. Never keep it or give it to an Agent. Until Network relay typed codes only from the Mac client through the local controller to `mac-docker`.
-- **From:** DEC-015, 042, 078, 116, 121, 122; items 17, 71, 74, 485, 489 · **Tag:** owner
+- **Rule:** Only Pool-owned login Resources sign in, one per model account per Machine with its levers, limits and subscription login volume. Mount it in that model account's Instances and show sharing. Fleets own only Agents, whose `login` names its Conduit. A contributor's Agents use only that contributor's model accounts. Before the switch support container sign-in by device code or a browser code the owner types privately. Validate and relay it once to the waiting CLI on the login's Machine. Never keep it or give it to an Agent. Until Network, typed codes travel only from the Mac client through the local controller to `mac-docker`.
+- **From:** DEC-015, 042, 078, 116, 121, 122; items 17, 71, 74, 115, 485, 489 · **Tag:** owner
 
 ### D-40. Logins for tests, and added logins
 - **Owner:** "for now claude is the operator." (owner, 2026-12-11)

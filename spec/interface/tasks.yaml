@@ -36,9 +36,14 @@
     Interface, task, invocation, input revision and expiry. Require it unchanged with
     private `response` on `input` (IFC-049 for sign-in). After authorization reject
     mismatches or tampering as invalid, expired, used or superseded state as conflict.
-    Atomically consume each properly bound retry’s state even for a rejected return. Require
-    fresh state to correct it. Acceptance invalidates all competing states for that
-    revision.
+    Atomically consume each properly bound retry’s state even for a rejected return
+    or typed code. Require fresh state to correct it. Acceptance invalidates all
+    competing states for that revision.
+    For IFC-049's typed step bind the action and hook under LGN-004 too. Accept
+    entry only through `/client/task` with `action: input` and `response` holding
+    exactly `action: accept` and `value`. Client and controller each require a string
+    of 1–512 visible ASCII bytes (0x21–0x7e), without trimming or URL decoding.
+    Decline and cancel carry no value.
     For effective `cancel` or signed `input` use private POST `/client/challenge` with
     `exchange: task` and the exact final task fields (`taskId`, `action` and, only for
     input, `requestState` and `response`). Omit `route` and `secretRef`.
@@ -51,6 +56,17 @@
     CNF-001 and direct the eligible client to obtain fresh proof. Serialize spend with
     acceptance or cancellation (OPS-027). Racing replies advance once. Never transfer
     proof, match number, process token, private input or consumed return.
+    For typed input apply OPS-023. An unknown task or another Interface gets the
+    same IFC-016 refusal (IFC-072). Check the original grant and LGN-016 before
+    confirmation (ACC-056). After access, report invalid under IFC-073 for bad
+    binding, shape, length or character set. Otherwise report conflict under IFC-073
+    for a second entry, then for an expired task (DL18), action (DL19) or input
+    state, then for used or superseded state, then if no single matching sign-in
+    task and CLI still wait. Name only the deciding rule and cause without input.
+    Pass nothing on rejection. Recheck at relay and serialize acceptance with
+    takeover, cancellation, expiry and action closure.
+    Before forwarding spend the step once for the whole attempt, even if delivery
+    fails or is uncertain. Never reopen it on retry, handoff or restart.
 
 - id: IFC-074
   layer: interface

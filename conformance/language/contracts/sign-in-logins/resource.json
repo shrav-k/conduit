@@ -55,6 +55,19 @@
             "path": "/done"
           },
           "carried": false
+        },
+        {
+          "name": "device",
+          "return": "device",
+          "authorization": "https://example.org/device",
+          "clientId": "placeholder-resource-device"
+        },
+        {
+          "name": "browser-code",
+          "return": "typed-code",
+          "authorization": "https://example.org/resource/authorize",
+          "clientId": "placeholder-resource-typed",
+          "page": "https://example.org/manual"
         }
       ]
     }

@@ -460,7 +460,7 @@ intact. Retry a held request after sign-in. A wrong model account requires undo.
 A failed undo or late mismatch can keep the login unavailable (LGN-003, LGN-005).
 
 Only active clients of root or the initiating Interface can read current and past
-sign-in codes privately (PND-017).
+device codes privately (PND-017). A typed code is never available for reading (PND-014).
 
 An installed package holds the credential of every login it runs and could take it without
 any return through Conduit. The defense is choosing packages, pinned by digest (LGN-001).
@@ -482,8 +482,10 @@ An Agent’s home holds temporary working files. Keep persistent data in Resourc
 Deleting the home alone needs no destructive-act approval. Erasing Resource data does
 (owner, 2026-12-14).
 
-Remote and isolated logins use device flow in that volume (LGN-014). For a login with
-`carried: false`, only the external client and the login Machine handle a pasted or
+Remote and isolated logins use device or typed codes in that volume (LGN-014).
+For typed codes the owner enters the browser-issued code privately on the waiting
+task. Only its login CLI receives it, once, on an allowed route (LGN-015, LGN-016).
+For `carried: false`, only the external client and the login Machine handle a pasted or
 forwarded return (PND-013). The channel identifies no model account. Only the service’s
 report can establish that the expected model account signed in (LGN-005).
 

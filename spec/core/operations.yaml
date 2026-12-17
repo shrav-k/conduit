@@ -2044,34 +2044,33 @@ kind: Operation
 metadata:
   name: sign-in.v1
   description: >-
-    Sign in an object for the configured expected account (LGN-004, LGN-005, IFC-049).
-    Only an Interface on its own behalf, through the owning Fleet for an Agent or owning Pool for
-    a Resource; Resources are root-only, and other Interfaces sign in Agents of scoped Fleets only.
-    model-account-hook runs first; the expected account succeeds; no account, another account or a
-    failed or unknown check proceeds to sign-in-hook, which relays a URL action. Retries poll for
-    the account, a failed or unknown poll counting as none yet; a wrong account found then is
-    undone and the invocation fails with the action still pending. A failed undo, or an account
-    other than the expected one and than the one the first check found, reported by a check that
-    answers after DL18, holds every request to the object but the parts of sign-in.v1, of a
-    setup and of its retirement (LGN-005). Missing URL capability returns
-    -32021. No held request resumes and no later hook runs after DL18, and a check that answers
-    after it changes nothing but another account's hold under LGN-005 (LGN-004).
-    The optional request _meta signInLogin asks for one stated login; an unknown name reports
+    Root or an authorized Interface acting for itself signs in a login Resource through
+    its Pool (LGN-004). An Agent target is invalid. First run model-account-hook.
+    The expected model account succeeds. On no match or a failed or unknown check,
+    sign-in-hook gives a URL. For device, enter the displayed code in the browser.
+    For typed-code, enter the browser-issued code privately once on this task
+    (LGN-014 to LGN-016, IFC-049, IFC-073). Poll for the expected model account.
+    A failed or unknown poll counts as none yet. Undo a new mismatch and fail with
+    the action still pending. A failed undo or late new mismatch holds the login
+    under LGN-005. Missing URL capability reports invalid (IFC-049).
+    No held request resumes and no later hook runs after DL18. A late check changes
+    only the mismatch hold.
+    The optional Conduit-Sign-In-Login header asks for one stated login. An unknown name reports
     invalid before any part, with the stated names, and so does any name where the object's
     sign-in-hook is plain, its item not listing it under keyed, since a plain hook gets no
-    name. Without one the hook chooses. Before any
-    part, a fixed port shared with a login an in-progress sign-in may start reports
+    name. Without one apply LGN-004's selection rules. Before any part, a fixed port
+    shared with a login an in-progress sign-in may start reports
     unavailable, naming the port and only a visible pending action (LGN-004). Before any part,
     a sign-in.v1 for an object whose earlier sign-in.v1, setup or retirement has been
     dispatched and has not ended reports conflict, naming LGN-004 and only a visible pending
-    action. The hook's URL
-    must match exactly one stated login and the asked-for one; the controller writes the message
-    (IFC-049). Only the receiving Interface's tools/call retry in its bound
-    invocation may carry signInReturn under PND-013; its checked value reaches only the
+    action. The hook's URL must match exactly one stated login and any selection.
+    The controller writes the message (IFC-049). Only the receiving Interface's
+    bound HTTP task input may carry
+    signInReturn for redirect or page under PND-013. Its checked value reaches only the
     initiating hook's waiting program and is never kept. A return on a first request, another
     operation or tasks/update reports invalid after access and before dispatch, with a
     diagnostic naming PND-013 and the key and no value. Decisions follow OPS-023. Polling and
-    the account check continue after a return, delivered, undelivered or refused.
+    the model account check continue after a return, delivered, undelivered or refused.
 spec:
   inputSchema:
     type: object
@@ -2091,21 +2090,23 @@ spec:
         type: string
     required:
     - modelAccount
-  effect: Sign in the object and answer its sign-in action when the expected account is verified.
+  effect: Sign in the login Resource and answer its action on expected model account verification.
 ---
 apiVersion: github.com/shrav-k/conduit/v0
 kind: Operation
 metadata:
   name: sign-in-hook.v1
   description: >-
-    Begin the client login and return URL-mode elicitation to the controller inside sign-in.v1
-    or setup (LGN-001, LGN-005). No consumer calls it and no model work starts. Where it
-    carries Conduit's keys it may give a device login's user code in its
-    InputRequiredResult's _meta as io.github.shrav-k.conduit/deviceCode, which the controller
-    keeps as the sign-in action's evidence and relays nowhere (IFC-049, LGN-003, PND-004).
-    It does not prove completion; model-account-hook checks that. Start one of its Type's stated
-    logins, the one signInLogin asks for where present, or fail with a diagnostic naming
-    LGN-004 and why; give its URL under IFC-049. On the controller's retry carrying
+    Within sign-in.v1 or setup start the selected declared login in the login Resource's
+    Instance or fail naming LGN-004 and why. No consumer calls it and no model work starts.
+    Return a URL-mode InputRequiredResult under IFC-049. For device a keyed
+    hook may include io.github.shrav-k.conduit/deviceCode in result _meta for protected
+    display (LGN-003, PND-017). Take no code back. For typed-code within sign-in.v1 the keyed
+    hook gives its own requestState while one CLI waits. On the same call's retry
+    take io.github.shrav-k.conduit/typedCode only in private request _meta and pass
+    it once to that CLI (IFC-073, LGN-015, LGN-016). Never keep it or give it to an
+    Agent (PND-014). Neither flow proves completion. Only model-account-hook checks
+    that (LGN-005). For redirect or page, on the controller's retry carrying
     signInReturn and the hook call's own requestState, give the value only to the program
     waiting on that login: for redirect, a request to the relayed redirect_uri port and
     path on its own machine's loopback; for page, the program's input (PND-013). Contact

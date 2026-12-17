@@ -20,15 +20,21 @@ slow-timeout = { period = "60s" }
 retries = 0
 fail-fast = false
 
+# The freeze check starts no process, so its output pipes close when it exits. A pipe still
+# open a second later is held by another process: fail and name the holder, not a pass.
+[[profile.default.overrides]]
+filter = 'package(conduitd) & test(=client_api::tests::socket::a_blocked_unix_write_rechecks_freeze_without_readiness)'
+leak-timeout = { period = "1s", result = "fail" }
+
 # agents.rs packs agent, agent-claude-code and agent-codex.
 [[profile.default.overrides]]
 filter = 'package(conduitd) & binary(=agents)'
 test-group = "archives-agents"
 priority = 70
 
-# github.rs, secrets.rs and tracker.rs all pack secrets-file.
+# The store pipe test and these integration binaries all pack secrets-file.
 [[profile.default.overrides]]
-filter = 'package(conduitd) & (binary(=github) | binary(=secrets) | binary(=tracker))'
+filter = 'package(conduitd) & (binary(=github) | binary(=secrets) | binary(=tracker) | test(=runner::store_call::tests::committed_private_calls_bind_the_held_program_and_pinned_directory))'
 test-group = "archives-secrets-file"
 priority = 70
 

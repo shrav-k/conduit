@@ -1,5 +1,5 @@
 #[path = "assignment_tests.rs"]
-mod assignment_tests;
+pub(crate) mod assignment_tests;
 #[path = "fixtures.rs"]
 mod fixtures;
 #[path = "guard_tests.rs"]
@@ -194,48 +194,78 @@ fn every_controller_operation_is_executable_or_unfinished_with_its_order() {
             .iter()
             .map(|entry| entry.as_str().unwrap().strip_prefix(&prefix).unwrap())
             .collect();
-    let mut listed = BTreeMap::new();
-    let mut faults = Vec::new();
-    for (operation, list) in server::EXECUTABLE_CONTROLLER_OPERATIONS
-        .iter()
-        .map(|operation| (*operation, "EXECUTABLE_CONTROLLER_OPERATIONS"))
-        .chain(
-            server::UNFINISHED_CONTROLLER_OPERATIONS
-                .iter()
-                .map(|(operation, _)| (*operation, "UNFINISHED_CONTROLLER_OPERATIONS")),
-        )
-    {
-        if let Some(previous) = listed.insert(operation, list) {
-            faults.push(format!("{operation}: duplicate in {previous} and {list}"));
+    assert_eq!(
+        controller.len(),
+        manifest["implementations"]["controller"]["implements"]
+            .as_array()
+            .unwrap()
+            .len()
+    );
+    let inventory = |executable: &[&str]| {
+        let mut listed = BTreeMap::new();
+        let mut faults = Vec::new();
+        for (operation, list) in executable
+            .iter()
+            .map(|operation| (*operation, "EXECUTABLE_CONTROLLER_OPERATIONS"))
+            .chain(
+                server::UNFINISHED_CONTROLLER_OPERATIONS
+                    .iter()
+                    .map(|(operation, _)| (*operation, "UNFINISHED_CONTROLLER_OPERATIONS")),
+            )
+        {
+            if let Some(previous) = listed.insert(operation, list) {
+                faults.push(format!("{operation}: duplicate in {previous} and {list}"));
+            }
+            if !controller.contains(operation) {
+                faults.push(format!(
+                    "{operation}: stale in {list}; absent from core controller"
+                ));
+            }
         }
-        if !controller.contains(operation) {
-            faults.push(format!(
-                "{operation}: stale in {list}; absent from core controller"
-            ));
-        }
-    }
-    for operation in controller {
-        if !listed.contains_key(operation) {
-            faults.push(format!(
+        for operation in &controller {
+            if !listed.contains_key(operation) {
+                faults.push(format!(
                 "{operation}: missing from EXECUTABLE_CONTROLLER_OPERATIONS and UNFINISHED_CONTROLLER_OPERATIONS"
             ));
+            }
         }
-    }
-    for (operation, order) in server::UNFINISHED_CONTROLLER_OPERATIONS {
-        let bytes = order.as_bytes();
-        let numbered = (bytes.len() == 3 || bytes.len() == 4)
-            && bytes[..3].iter().all(u8::is_ascii_digit)
-            && (bytes.len() == 3 || bytes[3].is_ascii_lowercase());
-        let decision = order.strip_prefix("DEC-").is_some_and(|digits| {
-            digits.len() == 3 && digits.bytes().all(|byte| byte.is_ascii_digit())
-        });
-        if !numbered && !decision && order != "none yet: ROADMAP.md S3, AUDIT.md A35" {
-            faults.push(format!(
-                "{operation}: invalid order {order:?} in UNFINISHED_CONTROLLER_OPERATIONS"
-            ));
+        for (operation, order) in server::UNFINISHED_CONTROLLER_OPERATIONS {
+            let bytes = order.as_bytes();
+            let work_order = order.strip_prefix("V-").is_some_and(|name| {
+                let b = name.as_bytes();
+                b.len() == 3 && b[..2].iter().all(u8::is_ascii_digit) && b[2].is_ascii_lowercase()
+            });
+            let numbered = (bytes.len() == 3 || bytes.len() == 4)
+                && bytes[..3].iter().all(u8::is_ascii_digit)
+                && (bytes.len() == 3 || bytes[3].is_ascii_lowercase());
+            let decision = order.strip_prefix("DEC-").is_some_and(|digits| {
+                digits.len() == 3 && digits.bytes().all(|byte| byte.is_ascii_digit())
+            });
+            if !numbered
+                && !work_order
+                && !decision
+                && order != "none yet: ROADMAP.md S3, AUDIT.md A35"
+            {
+                faults.push(format!(
+                    "{operation}: invalid order {order:?} in UNFINISHED_CONTROLLER_OPERATIONS"
+                ));
+            }
         }
-    }
+        faults
+    };
+    let operations = server::EXECUTABLE_CONTROLLER_OPERATIONS;
+    let faults = inventory(&operations);
     assert!(faults.is_empty(), "{}", faults.join("\n"));
+    for missing in operations {
+        let reduced: Vec<_> = operations
+            .iter()
+            .copied()
+            .filter(|op| *op != missing)
+            .collect();
+        let faults = inventory(&reduced);
+        assert_eq!(faults.len(), 1);
+        assert!(faults[0].starts_with(&format!("{missing}: missing")));
+    }
 }
 
 fn open(path: &Path) -> Shell {
@@ -695,7 +725,7 @@ fn s1_whole_through_store_loop_and_scripted_executor() {
     );
 }
 
-fn scripted_discovery(intent: &Value) -> Option<Execution> {
+pub(crate) fn scripted_discovery(intent: &Value) -> Option<Execution> {
     (intent["call"]["method"] == "server/discover").then(|| {
         Execution::Complete(json!({"kind":"result","result":{"capabilities":{
             "extensions":intent["call"]["params"]["_meta"]
@@ -2974,6 +3004,8 @@ fn secret_read_record_fault(fault: SecretReadFault) {
             invocation["operation"] == format!("{}#get-secret.v1", shell.context.core_package)
         })
         .expect("discovery did not commit");
+    // CLT-002 fails the dispatched read. SEC-012 separately makes
+    // the dependent launch unavailable.
     assert_eq!(read["state"], if token { "failed" } else { "unavailable" });
     let read_records: Vec<_> = state
         .records
@@ -2988,6 +3020,14 @@ fn secret_read_record_fault(fault: SecretReadFault) {
         assert_eq!(ended.len(), 1);
         assert_eq!(ended[0]["data"]["ruleId"], "CLT-002");
         assert_eq!(ended[0]["data"]["outcome"], "failed");
+        assert!(ended[0]["data"].get("reason").is_none());
+        let invocation_ends: Vec<_> = read_records
+            .iter()
+            .filter(|r| r["type"] == "invocation-ended")
+            .collect();
+        assert_eq!(invocation_ends.len(), 1);
+        assert_eq!(invocation_ends[0]["data"]["outcome"], "failed");
+        assert_eq!(invocation_ends[0]["data"]["ruleId"], "CLT-002");
         let kept = serde_json::to_string(&state.records).unwrap();
         for part in withheld.trim().split('.') {
             assert!(!kept.contains(part));

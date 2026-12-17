@@ -172,3 +172,75 @@ pub fn unchanged(directory: &Path, before: &Mark) -> bool {
 pub fn changed(directory: &Path, before: &Mark) -> bool {
     !unchanged(directory, before)
 }
+
+/// Private socket tests need a bounded absolute path with no symlink
+/// ancestors, regardless of the length of the build's temporary directory
+/// (sun_path holds 104 bytes on macOS). TMPDIR never chooses it. Each test
+/// process gets its own owner-only root under the user's private temporary
+/// directory. The root is removed when the process exits, including the
+/// read-only program folders that `TempDir` cannot remove.
+pub fn socket_root() -> PathBuf {
+    use std::os::unix::fs::PermissionsExt;
+    static ROOT: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+    extern "C" fn remove_root() {
+        if let Some(root) = ROOT.get() {
+            remove_tree(root);
+        }
+    }
+    ROOT.get_or_init(|| {
+        let root = private_temporary().join(format!("cdt-{}", std::process::id()));
+        // No live process shares this ID, so an existing root is stale.
+        remove_tree(&root);
+        std::fs::create_dir(&root).unwrap();
+        std::fs::set_permissions(&root, std::fs::Permissions::from_mode(0o700)).unwrap();
+        // SAFETY: registers a function that takes no arguments and does not unwind.
+        assert_eq!(unsafe { libc::atexit(remove_root) }, 0);
+        root
+    })
+    .clone()
+}
+
+// Restore owner write access below `root`, then remove it. Errors are ignored:
+// this runs at exit, and a later process with the same ID removes leftovers.
+fn remove_tree(root: &Path) {
+    use std::os::unix::fs::PermissionsExt;
+    fn writable(path: &Path) {
+        let Ok(metadata) = std::fs::symlink_metadata(path) else {
+            return;
+        };
+        if metadata.is_dir() {
+            let _ = std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o700));
+            if let Ok(entries) = std::fs::read_dir(path) {
+                for entry in entries.flatten() {
+                    writable(&entry.path());
+                }
+            }
+        }
+    }
+    writable(root);
+    let _ = std::fs::remove_dir_all(root);
+}
+
+fn private_temporary() -> PathBuf {
+    #[cfg(target_os = "macos")]
+    {
+        // The listener rejects writable ancestors, including /private/tmp.
+        // Darwin's private user directory is independent of TMPDIR.
+        use std::os::unix::ffi::OsStrExt;
+        let mut bytes = [0u8; libc::PATH_MAX as usize];
+        // SAFETY: the output buffer has exactly the supplied writable size.
+        let n = unsafe {
+            libc::confstr(
+                libc::_CS_DARWIN_USER_TEMP_DIR,
+                bytes.as_mut_ptr().cast(),
+                bytes.len(),
+            )
+        };
+        assert!((2..=bytes.len()).contains(&n));
+        Path::new(OsStr::from_bytes(&bytes[..n - 1]))
+            .canonicalize()
+            .unwrap()
+    }
+    #[cfg(not(target_os = "macos"))]
+    PathBuf::from("/tmp")
+}

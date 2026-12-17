@@ -1,8 +1,10 @@
 //! Durable boundary for the pure core, with an optional owned stdio runner.
 pub mod author;
 pub mod boundary;
+pub mod client_api;
 #[cfg(test)]
 mod client_tests;
+pub mod console;
 pub mod daemon;
 mod daemon_config;
 pub mod diagnostics;
@@ -11,6 +13,8 @@ mod https;
 mod identity;
 mod install;
 mod machine;
+mod pipeline;
+use pipeline::{Intent, Publisher, Writer};
 pub mod runner;
 pub mod server;
 pub mod sign_in;
@@ -141,6 +145,21 @@ pub trait Executor: Send + Sync {
     fn machine_dispatch(&self) -> Option<runner::MachineDispatch<'_>> {
         None
     }
+    /// Live Instances whose launch consumed this Resource. The runner
+    /// retains Resource IDs only, never values or their fingerprints.
+    fn private_holders(&self, _resource: &str) -> Vec<String> {
+        Vec::new()
+    }
+
+    /// A single private delivery. Never forward its completion to a task,
+    /// waiter, log or general-purpose completion handler.
+    fn private_dispatch(
+        &self,
+        _call: crate::runner::PrivateCall<'_>,
+    ) -> crate::runner::PrivateAnswer {
+        crate::runner::PrivateAnswer::Unavailable
+    }
+
     fn dispatch(&self, _intent: &Value) -> Result<Execution> {
         Ok(Execution::Missing)
     }
@@ -250,21 +269,6 @@ impl Writer {
     }
 }
 
-struct Writer {
-    reservations: Reservations,
-    store: Store,
-    // MCH-036: opening an absent store must not advance role evidence.
-    creation_fence: Option<machine::Fence>,
-    waiters: BTreeMap<(String, u64), Vec<Weak<ReplyCell>>>,
-    read_values: BTreeMap<String, zeroize::Zeroizing<String>>,
-    // REC-007: the replied-to steps waiting for the next state write.
-    held_records: VecDeque<RecordFault>,
-    open_micros: Option<u64>,
-    unwritten: u64,
-    // CLT-003: keep failed cleanup pending even when a later commit changes no clients.
-    client_files_dirty: bool,
-}
-
 fn micros(duration: Duration) -> u64 {
     duration.as_micros().min(u64::MAX as u128) as u64
 }
@@ -291,13 +295,6 @@ struct Committed {
     notifications: Vec<Value>,
     fault_endings: Option<BTreeSet<String>>,
     guard_asks: Vec<Value>,
-}
-
-struct Intent {
-    permit: Option<Permit>,
-    descriptor: Value,
-    secrets: Option<Wiped>,
-    from_record_fault: bool,
 }
 
 /// An owned JSON value that may hold a secret's value or text a store reflected. Every
@@ -453,6 +450,13 @@ impl Shell {
         let (backend, marker) = store::chosen(directory, config.store)?;
         let store = Store::open(directory, backend, marker)?;
         let present = store.has_commit()?;
+        // Only the daemon owns a local client endpoint. Never recover a
+        // half-founded installation as a usable shell.
+        match &store.snapshot()?.trust {
+            conduit_controller::authority::Trust::Empty=>(),
+            conduit_controller::authority::Trust::Active(_) if role.is_some()=>(),
+            _=>return Err("IFC-061: this store requires the admitted-client listener. The legacy shell cannot open it.".into()),
+        }
         if role.is_some() {
             let state = store.snapshot()?;
             if state.started {
@@ -496,17 +500,11 @@ impl Shell {
             directory: store.directory.clone(),
             git: Default::default(),
             run_groups: Mutex::new(Vec::new()),
-            writer: Mutex::new(Writer {
-                reservations: Reservations::default(),
+            writer: Mutex::new(Writer::new(
                 store,
                 creation_fence,
-                waiters: BTreeMap::new(),
-                read_values: BTreeMap::new(),
-                held_records: VecDeque::new(),
-                open_micros: Some(micros(started.elapsed())),
-                unwritten: 0,
-                client_files_dirty: false,
-            }),
+                Some(micros(started.elapsed())),
+            )),
             authority,
             context,
             config,
@@ -532,6 +530,10 @@ impl Shell {
             }
         }
         Ok(shell)
+    }
+
+    fn client_credential(&self, state: &State, value: &str) -> bool {
+        self.authority.is_client_token(value) || client_api::client_material(state, value)
     }
 
     pub fn epoch(&self) -> Result<u64> {
@@ -747,6 +749,18 @@ impl Shell {
                         .any(|k| o["kind"] == *k)
             })
             .ok_or("token subject is not an object")?;
+        if subject["kind"] == "Interface"
+            && !matches!(state.trust, conduit_controller::authority::Trust::Empty)
+        {
+            return Err(
+                "IFC-061: an Interface requires an admitted client on the local socket".into(),
+            );
+        }
+        // Instance identities already have their audience-specific delivery.
+        // No client token directory or root alias exists on a founded installation.
+        if !matches!(state.trust, conduit_controller::authority::Trust::Empty) {
+            return Ok(());
+        }
         let directory = writer.store.directory.join("client-tokens");
         store::private_directory(&directory)?;
         let token = self.authority.token(object, &self.config.controller_url)?;
@@ -1214,7 +1228,7 @@ impl Shell {
             let value = zeroize::Zeroizing::new(std::mem::take(value));
             if !current {
                 // Dropped here, cleared. The controller settles the stale completion.
-            } else if self.authority.is_client_token(&value) {
+            } else if self.client_credential(&stored.state, &value) {
                 input["completion"] = json!({"kind":"client-token","result":{}});
             } else if let Some(id) = input["invocation"].as_str() {
                 read_value = Some((id.to_owned(), value));
@@ -1421,250 +1435,179 @@ impl Shell {
             };
             read_value = None;
         }
-        let reserved = writer.reserve(&t);
-        let publication = (|| -> Result<Committed> {
-            // INST-009/LIF-035: reconcile only after removal is durable. A directory
-            // whose delete fails remains the retry marker, including across restart.
-            if failed.is_none() {
-                #[cfg(test)]
-                self.checkpoint("directories")?;
-                writer.store.clean_state_directories(&t.state)?;
-            }
-            // CLT-003: after a second write failure reconcile against the
-            // image actually read back. Keep the retry flag until success.
-            if writer.client_files_dirty {
-                #[cfg(test)]
-                self.checkpoint("clients")?;
-                let authoritative = if failed.is_none() || kept_fault {
-                    &t.state
-                } else {
-                    &stored.state
-                };
-                writer.store.clean_admitted_clients(authoritative)?;
-                writer.client_files_dirty = false;
-            }
-            #[cfg(test)]
-            self.checkpoint("trace")?;
-            #[cfg(test)]
-            if let Some(trace) = self
-                .trace
-                .lock()
-                .map_err(|_| "trace lock poisoned")?
-                .as_mut()
-            {
-                // DL2: retain a transition only when its test explicitly requests a trace.
-                trace.push(t.clone());
-            }
-            if let Some((id, value)) = read_value
-                && t.records.iter().any(|r| {
-                    r["type"] == "request-ended"
-                        && r["data"]["invocation"] == id
-                        && r["data"]["operation"]
-                            == format!("{}#get-secret.v1", self.context.core_package)
-                        && r["data"]["outcome"] == "succeeded"
-                })
-            {
-                writer.read_values.insert(id, value);
-            }
-            #[cfg(test)]
-            self.checkpoint("bindings")?;
-            let mut intents: Vec<Intent> = std::mem::take(&mut t.external_intents)
-                .into_iter()
-                .map(|descriptor| {
-                    let secrets = if let Some(bindings) = descriptor.get("secretBindings") {
-                        // The launch's copy of each value is cleared on every exit from here.
-                        let mut secrets = Wiped::new(bindings.clone());
-                        let mut used = BTreeSet::new();
-                        for map in secrets.as_object_mut().unwrap().values_mut() {
-                            for value in map.as_object_mut().unwrap().values_mut() {
-                                let id = value.as_str().ok_or("missing secret read ID")?;
-                                used.insert(id.to_owned());
-                                *value = json!(
-                                    writer
-                                        .read_values
-                                        .get(id)
-                                        .ok_or("secret read value unavailable")?
-                                        .as_str()
-                                );
-                            }
-                        }
-                        for id in used {
-                            writer.read_values.remove(&id);
-                        }
-                        Some(secrets)
+        let ((ticket, notifications, fault_endings, guard_asks), intents) =
+            Publisher::Shell(self).commit(&mut writer, t, failed.is_some(), |writer, t| {
+                // INST-009/LIF-035: reconcile only after removal is durable. A directory
+                // whose delete fails remains the retry marker, including across restart.
+                if failed.is_none() {
+                    #[cfg(test)]
+                    self.checkpoint("directories")?;
+                    writer.store.clean_state_directories(&t.state)?;
+                }
+                // CLT-003: after a second write failure reconcile against the
+                // image actually read back. Keep the retry flag until success.
+                if writer.client_files_dirty {
+                    #[cfg(test)]
+                    self.checkpoint("clients")?;
+                    let authoritative = if failed.is_none() || kept_fault {
+                        &t.state
                     } else {
-                        None
+                        &stored.state
                     };
-                    Ok(Intent {
-                        permit: None,
-                        descriptor,
-                        secrets,
-                        from_record_fault: failed.is_some(),
+                    writer.store.clean_admitted_clients(authoritative)?;
+                    writer.client_files_dirty = false;
+                }
+                #[cfg(test)]
+                self.checkpoint("trace")?;
+                #[cfg(test)]
+                if let Some(trace) = self
+                    .trace
+                    .lock()
+                    .map_err(|_| "trace lock poisoned")?
+                    .as_mut()
+                {
+                    // DL2: retain a transition only when its test explicitly requests a trace.
+                    trace.push(t.clone());
+                }
+                if let Some((id, value)) = read_value
+                    && t.records.iter().any(|r| {
+                        r["type"] == "request-ended"
+                            && r["data"]["invocation"] == id
+                            && r["data"]["operation"]
+                                == format!("{}#get-secret.v1", self.context.core_package)
+                            && r["data"]["outcome"] == "succeeded"
                     })
-                })
-                .collect::<Result<_>>()?;
-            writer.read_values.retain(|id, _| {
-                t.state.invocations.iter().any(|v| {
-                    v["state"] == "in-progress"
-                        && v["secret_reads"]["reads"]
-                            .as_object()
-                            .is_some_and(|reads| reads.values().any(|read| read == id.as_str()))
-                })
-            });
-            #[cfg(test)]
-            self.checkpoint("pending")?;
-            let pending = if t.reply["pending"] == true {
-                let id = t.reply["invocation"]
-                    .as_str()
-                    .ok_or("pending reply has no invocation")?
-                    .to_string();
-                let attempt = t
-                    .state
-                    .invocations
-                    .iter()
-                    .find(|v| v["id"] == id)
-                    .and_then(|v| v["attempt"].as_u64())
-                    .ok_or("pending reply has no request attempt")?;
-                Some((id, attempt))
-            } else {
-                None
-            };
-            // A last expiry write can also return an unknown outcome. Keep all tickets pending
-            // through that write. Ordinary expiry errors still allow the durable replies below.
-            if failed.is_none() || kept_fault {
-                stored.state = Arc::new(std::mem::take(&mut t.state));
-            }
-            #[cfg(test)]
-            self.checkpoint("expiry")?;
-            let retention = if failed.is_none() {
-                self.retention(&writer, &mut stored, &mut measures)
-            } else {
-                Ok(())
-            };
-            if let Err(PersistenceError::Unknown(message)) = retention {
-                return Err(message);
-            }
-            writer.publish(&t.request_replies);
-            writer.waiters.retain(|_, cells| {
-                cells.retain(|cell| cell.strong_count() > 0);
-                !cells.is_empty()
-            });
-            let cell = Arc::new(ReplyCell::default());
-            let invocation = if let Some((id, attempt)) = pending {
-                writer
-                    .waiters
-                    .entry((id.clone(), attempt))
-                    .or_default()
-                    .push(Arc::downgrade(&cell));
-                Some(id)
-            } else {
-                cell.finish(Ok(t.reply.clone()));
-                None
-            };
-            #[cfg(test)]
-            self.checkpoint("reply")?;
-            for input in std::mem::take(&mut t.input_required) {
-                let attempt = input.attempt;
-                if let Some(cells) = writer.waiters.remove(&(input.invocation.clone(), attempt)) {
-                    let value = serde_json::to_value(input).map_err(|e| e.to_string())?;
-                    let reply = json!({"inputRequired": value});
-                    for cell in cells.iter().filter_map(Weak::upgrade) {
-                        cell.finish(Ok(reply.clone()));
+                {
+                    writer.read_values.insert(id, value);
+                }
+                #[cfg(test)]
+                self.checkpoint("bindings")?;
+                let bindings = pipeline::bindings(writer, &t.external_intents)?;
+                writer.read_values.retain(|id, _| {
+                    t.state.invocations.iter().any(|v| {
+                        v["state"] == "in-progress"
+                            && v["secret_reads"]["reads"]
+                                .as_object()
+                                .is_some_and(|reads| reads.values().any(|read| read == id.as_str()))
+                    })
+                });
+                #[cfg(test)]
+                self.checkpoint("pending")?;
+                let pending = if t.reply["pending"] == true {
+                    let id = t.reply["invocation"]
+                        .as_str()
+                        .ok_or("pending reply has no invocation")?
+                        .to_string();
+                    let attempt = t
+                        .state
+                        .invocations
+                        .iter()
+                        .find(|v| v["id"] == id)
+                        .and_then(|v| v["attempt"].as_u64())
+                        .ok_or("pending reply has no request attempt")?;
+                    Some((id, attempt))
+                } else {
+                    None
+                };
+                // A last expiry write can also return an unknown outcome. Keep all tickets pending
+                // through that write. Ordinary expiry errors still allow the durable replies below.
+                if failed.is_none() || kept_fault {
+                    stored.state = Arc::new(std::mem::take(&mut t.state));
+                }
+                #[cfg(test)]
+                self.checkpoint("expiry")?;
+                let retention = if failed.is_none() {
+                    self.retention(writer, &mut stored, &mut measures)
+                } else {
+                    Ok(())
+                };
+                if let Err(PersistenceError::Unknown(message)) = retention {
+                    return Err(message);
+                }
+                writer.publish(&t.request_replies);
+                writer.waiters.retain(|_, cells| {
+                    cells.retain(|cell| cell.strong_count() > 0);
+                    !cells.is_empty()
+                });
+                let cell = Arc::new(ReplyCell::default());
+                let invocation = if let Some((id, attempt)) = pending {
+                    writer
+                        .waiters
+                        .entry((id.clone(), attempt))
+                        .or_default()
+                        .push(Arc::downgrade(&cell));
+                    Some(id)
+                } else {
+                    cell.finish(Ok(t.reply.clone()));
+                    None
+                };
+                #[cfg(test)]
+                self.checkpoint("reply")?;
+                writer.store.turns.observe(&stored.state, &t.input_required);
+                for input in std::mem::take(&mut t.input_required) {
+                    let attempt = input.attempt;
+                    if let Some(cells) = writer.waiters.remove(&(input.invocation.clone(), attempt)) {
+                        let value = serde_json::to_value(input).map_err(|e| e.to_string())?;
+                        let reply = json!({"inputRequired": value});
+                        for cell in cells.iter().filter_map(Weak::upgrade) {
+                            cell.finish(Ok(reply.clone()));
+                        }
                     }
                 }
-            }
-            retention?;
-            #[cfg(test)]
-            self.checkpoint("notifications")?;
-            let mut notifications = conduit_controller::access::tool_list_changes(
-                &before,
-                &stored.state,
-                &self.context,
-            )?;
-            for o in before.objects.iter().filter(|o| {
-                o.get("spec").is_none() && (o["kind"] == "Agent" || o["kind"] == "Interface")
-            }) {
-                if !stored.state.objects.iter().any(|n| n["id"] == o["id"])
-                    || o["kind"] == "Interface"
-                        && stored
-                            .state
-                            .objects
-                            .iter()
-                            .any(|n| n["id"] == o["id"] && n["_clients"] != o["_clients"])
-                {
-                    notifications.push(json!({"consumer":o["id"],"method":"consumer-ended"}));
+                retention?;
+                #[cfg(test)]
+                self.checkpoint("notifications")?;
+                let (notifications, guard_asks) = pipeline::notices(&before, &previous_asks, &stored.state, &self.context)?;
+                let invocations = stored.state.invocations.len();
+                let fault_endings = failed.map(|_| {
+                    t.records
+                        .iter()
+                        .filter(|r| r["type"] == "request-ended")
+                        .filter_map(|r| r["data"]["invocation"].as_str().map(str::to_owned))
+                        .chain(t.request_replies.iter().map(|r| r.invocation.clone()))
+                        .collect()
+                });
+                writer.store.remember(stored);
+                let commit_micros = micros(started.elapsed());
+                // These optional measures cannot turn a durable commit into a failure.
+                let mut line = json!({
+                    "at": Utc::now().to_rfc3339_opts(SecondsFormat::Millis, true),
+                    "input": kind,
+                    "stateBytes": measures.state_bytes,
+                    "writtenBytes": measures.written_bytes,
+                    "invocations": invocations,
+                    "writes": measures.writes,
+                    "stepMicros": micros(measures.step_time),
+                    "writeMicros": micros(measures.write_time),
+                    "commitMicros": commit_micros,
+                });
+                if let Some(open_micros) = writer.open_micros.take() {
+                    line["openMicros"] = json!(open_micros);
                 }
-            }
-            // Only committed state starts timers, including asks born in completions.
-            let guard_asks = stored.state.guard_asks.values()
-            .filter(|ask| !previous_asks.contains(&ask.invocation))
-            .filter_map(|ask| {
-                let invocation = stored.state.invocations.iter().find(|v| v["id"] == ask.invocation && v["state"] == "in-progress")?;
-                Some(json!({"invocation":ask.invocation,"attempt":invocation["attempt"],"startedAt":ask.started_at}))
-            }).collect();
-            let invocations = stored.state.invocations.len();
-            let fault_endings = failed.map(|_| {
-                t.records
-                    .iter()
-                    .filter(|r| r["type"] == "request-ended")
-                    .filter_map(|r| r["data"]["invocation"].as_str().map(str::to_owned))
-                    .chain(t.request_replies.iter().map(|r| r.invocation.clone()))
-                    .collect()
-            });
-            writer.store.remember(stored);
-            let commit_micros = micros(started.elapsed());
-            // These optional measures cannot turn a durable commit into a failure.
-            let mut line = json!({
-                "at": Utc::now().to_rfc3339_opts(SecondsFormat::Millis, true),
-                "input": kind,
-                "stateBytes": measures.state_bytes,
-                "writtenBytes": measures.written_bytes,
-                "invocations": invocations,
-                "writes": measures.writes,
-                "stepMicros": micros(measures.step_time),
-                "writeMicros": micros(measures.write_time),
-                "commitMicros": commit_micros,
-            });
-            if let Some(open_micros) = writer.open_micros.take() {
-                line["openMicros"] = json!(open_micros);
-            }
-            if writer.unwritten > 0 {
-                line["unwritten"] = json!(writer.unwritten);
-            }
-            let mut bytes = line.to_string().into_bytes();
-            bytes.push(b'\n');
-            match store::append_commit_measures(&writer.store.directory, &bytes) {
-                Ok(()) => writer.unwritten = 0,
-                Err(error) => {
-                    let _ = writeln!(
-                        std::io::stderr(),
-                        "conduit: the measures line of a commit of kind {kind} was not appended: {error}"
-                    );
-                    writer.unwritten = writer.unwritten.saturating_add(1);
+                if writer.unwritten > 0 {
+                    line["unwritten"] = json!(writer.unwritten);
                 }
-            }
-            // Issue move-only permits only after all fallible publication.
-            for intent in &mut intents {
-                intent.permit =
-                    dispatch_key(&intent.descriptor).and_then(|key| writer.reservations.issue(key));
-            }
-            Ok(Committed {
-                ticket: Ticket { invocation, cell },
-                intents,
-                notifications,
-                fault_endings,
-                guard_asks,
-            })
-        })();
-        if publication.is_err() {
-            // A durable refusal may have settled a selection without creating
-            // another intent. Its tickets must survive a later cleanup error.
-            if !self.outcome_unknown.is_cancelled() {
-                writer.publish(&t.request_replies);
-            }
-            self.settle_batch(&mut writer, reserved, Unsent::Publication)?;
-        }
-        publication.map(Some)
+                let mut bytes = line.to_string().into_bytes();
+                bytes.push(b'\n');
+                match store::append_commit_measures(&writer.store.directory, &bytes) {
+                    Ok(()) => writer.unwritten = 0,
+                    Err(error) => {
+                        let _ = writeln!(
+                            std::io::stderr(),
+                            "conduit: the measures line of a commit of kind {kind} was not appended: {error}"
+                        );
+                        writer.unwritten = writer.unwritten.saturating_add(1);
+                    }
+                }
+                Ok(((Ticket { invocation, cell }, notifications, fault_endings, guard_asks), bindings))
+            })?;
+        Ok(Some(Committed {
+            ticket,
+            intents,
+            notifications,
+            fault_endings,
+            guard_asks,
+        }))
     }
 
     fn complete_run_archive(&self, intent: &mut Value) -> Result<Option<Execution>> {
@@ -1739,6 +1682,7 @@ impl Shell {
                 descriptor: mut intent,
                 secrets,
                 from_record_fault,
+                ..
             }) = queue.pop_front()
             {
                 current = permit;

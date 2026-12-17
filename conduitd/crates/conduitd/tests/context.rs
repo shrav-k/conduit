@@ -21,7 +21,7 @@ struct Lab {
 
 impl Lab {
     fn new() -> Self {
-        let directory = tempfile::tempdir().unwrap();
+        let directory = tempfile::tempdir_in(conduitd::store_checks::socket_root()).unwrap();
         let inside = |name| directory.path().join(name);
         let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
         let url = format!("http://{}/mcp", listener.local_addr().unwrap());
@@ -37,7 +37,11 @@ impl Lab {
     }
 
     fn command(&self, verb: &str) -> Command {
-        let mut command = Command::new(env!("CARGO_BIN_EXE_conduit"));
+        let mut command = Command::new(if matches!(verb, "init" | "--version") {
+            env!("CARGO_BIN_EXE_conduit")
+        } else {
+            env!("CARGO_BIN_EXE_fixture-installation")
+        });
         command
             .arg(verb)
             .current_dir(&self.project)
@@ -128,7 +132,7 @@ impl Lab {
             .expect("cannot read ready line");
         assert_eq!(
             serde_json::from_str::<Value>(&ready).expect("serve must print its JSON ready line"),
-            json!({"ready":{"store":self.store.canonicalize().unwrap(),"url":self.url}})
+            conduitd_support::ready(&self.store, &self.url)
         );
         server
     }
@@ -205,8 +209,7 @@ fn serve_records_the_controller_context() {
         .unwrap();
         assert_eq!(
             record,
-            json!({"store":lab.store.canonicalize().unwrap(),"url":lab.url,
-            "version":version})
+            json!({"socket":lab.store.canonicalize().unwrap().join("client.sock"),"controller":conduitd_support::ready(&lab.store,&lab.url)["ready"]["controller"],"version":version})
         );
         assert_eq!(mode(&first.config), 0o700);
         assert_eq!(mode(&file), 0o600);
@@ -307,6 +310,7 @@ fn bare_commands_use_the_context_and_stop_on_a_stale_one() {
         json!({"store":"relative-store","url":lab.url,"version":"fixture-version"}),
     ] {
         fs::write(&file, serde_json::to_vec(&wrong).unwrap()).unwrap();
+        fs::set_permissions(&file, fs::Permissions::from_mode(0o600)).unwrap();
         expect_stop(lab.command("inspect"), &[file.to_str().unwrap()], &original);
     }
     let missing = lab.directory.path().join("not-a-store");
@@ -316,7 +320,7 @@ fn bare_commands_use_the_context_and_stop_on_a_stale_one() {
     ] {
         fs::write(
             &file,
-            serde_json::to_vec(&json!({"store":store,"url":url,"version":"fixture-version"}))
+            serde_json::to_vec(&json!({"socket":store.join("client.sock"),"controller":url,"version":"fixture-version"}))
                 .unwrap(),
         )
         .unwrap();
@@ -333,7 +337,7 @@ fn bare_commands_use_the_context_and_stop_on_a_stale_one() {
     fs::write(
         &file,
         serde_json::to_vec(&json!({
-            "store":foreign.store,"url":foreign.url,"version":"fixture-version"
+            "socket":foreign.store.join("client.sock"),"controller":conduitd_support::ready(&foreign.store,&foreign.url)["ready"]["controller"],"version":"fixture-version"
         }))
         .unwrap(),
     )
@@ -343,7 +347,7 @@ fn bare_commands_use_the_context_and_stop_on_a_stale_one() {
         &[
             foreign.store.to_str().unwrap(),
             &foreign.url,
-            "Auth required",
+            "cannot reach",
         ],
         &original,
     );
@@ -404,7 +408,7 @@ fn context_requires_the_persisted_controller_url() {
 fn context_and_cache_diagnostics_escape_path_line_breaks() {
     let mut lab = Lab::new();
     lab.config = lab.directory.path().join("config\nline\rbreak");
-    lab.store = lab.directory.path().join("store\nline");
+    lab.store = lab.directory.path().join("s\nx");
     lab.init_store();
     let server = lab.start(&lab.config);
 
@@ -413,7 +417,7 @@ fn context_and_cache_diagnostics_escape_path_line_breaks() {
     let diagnostic = stderr(&output);
     assert_eq!(diagnostic.lines().count(), 1);
     assert!(diagnostic.contains("config\\nline\\rbreak/context.json"));
-    assert!(diagnostic.contains("store\\nline"));
+    assert!(diagnostic.contains("s\\nx"));
 
     fs::remove_file(lab.context_file()).unwrap();
     let output = lab.command("tools").output().unwrap();
@@ -456,33 +460,33 @@ fn quiet_root_probe_reports_the_serving_error_on_one_line() {
 
     let runtime = tokio::runtime::Runtime::new().unwrap();
     for (json_rpc, expected) in [
-        (false, "Unexpected content type"),
+        (false, "invalid fixture response"),
         (true, "fixture declined\\r\\nsecond line"),
     ] {
-        let mut lab = Lab::new();
-        let listener = runtime
-            .block_on(tokio::net::TcpListener::bind(("127.0.0.1", 0)))
-            .unwrap();
-        lab.url = format!("http://{}/mcp", listener.local_addr().unwrap());
+        let lab = Lab::new();
         lab.init_store();
+        let _entered = runtime.enter();
+        let listener = tokio::net::UnixListener::bind(lab.store.join("client.sock")).unwrap();
         fs::create_dir(&lab.config).unwrap();
         fs::write(
             lab.context_file(),
-            serde_json::to_vec(&json!({"store":lab.store,"url":lab.url,"version":"fixture"}))
+            serde_json::to_vec(&json!({"socket":lab.store.join("client.sock"),"controller":conduitd_support::ready(&lab.store,&lab.url)["ready"]["controller"],"version":"fixture"}))
                 .unwrap(),
         )
         .unwrap();
+        fs::set_permissions(lab.context_file(), fs::Permissions::from_mode(0o600)).unwrap();
         let app = Router::new().route(
-            "/mcp",
-            post(move |Json(request): Json<Value>| async move {
-                if json_rpc {
-                    Json(json!({"jsonrpc":"2.0","id":request["id"],"error":{
-                        "code":-32603,"message":"fixture declined\r\nsecond line"
-                    }}))
-                    .into_response()
+            "/operations/list.v1",
+            post(move || async move {
+                let mut response = if json_rpc {
+                    Json(json!({"detail":"fixture declined\r\nsecond line"})).into_response()
                 } else {
                     "plain HTTP answer".into_response()
-                }
+                };
+                response
+                    .headers_mut()
+                    .insert("cache-control", "no-store".parse().unwrap());
+                response
             }),
         );
         let server = runtime.spawn(async move { axum::serve(listener, app).await.unwrap() });

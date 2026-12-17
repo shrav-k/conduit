@@ -5,6 +5,40 @@ use crate::{
 };
 use serde_json::{Value, json};
 
+/// REC-001. Client-only transitions have no implementation request. Give
+/// their closed public facts the same allocation and order as all other events.
+pub fn client_event(
+    state: &mut State,
+    evidence: &crate::Evidence,
+    event: &str,
+    mut data: Value,
+    program_check: &str,
+) -> Result<()> {
+    let a = state.trust.active()?;
+    let source = a.record_source.clone();
+    if let Some(id) = data["client"].as_str() {
+        let client = a
+            .clients
+            .get(id)
+            .ok_or("REC-007: unknown client in audit record")?;
+        data["client"] = json!({"id":id,"name":client.name});
+        crate::confirmation::local_peer(&mut data, program_check);
+    }
+    if let Some(interface) = data.get("interface").cloned() {
+        data["caller"] = interface.clone();
+        data["consumer"] = interface;
+    }
+    data.as_object_mut()
+        .ok_or("REC-007: expected client record fields")?
+        .retain(|_, v| !v.is_null());
+    Allocation {
+        evidence,
+        cursor: 0,
+    }
+    .record_from(state, &source, event, data)?;
+    Ok(())
+}
+
 pub(crate) fn handles(op: &str, c: &Context) -> bool {
     [
         "store-size.v1",
@@ -36,6 +70,7 @@ pub(crate) fn preflight(
     route: &Value,
     c: &Context,
     a: &Allocation<'_>,
+    values: &mut Vec<Value>,
 ) -> Result<Option<PreflightRejection>> {
     if let Some(rejection) = crate::clients::preflight(s, route, c) {
         return Ok(Some(rejection));
@@ -142,6 +177,18 @@ pub(crate) fn preflight(
             // Keep the chosen reason class and rule even when the diagnostics sort differently.
             rejection.diagnostics = Some(trial.reply["diagnostics"].clone());
             return Ok(Some(rejection));
+        }
+        // Only a materialized Resource sets a value. Resolve aliases, template
+        // inputs, defaults and placement in the same trial used for dispatch.
+        for o in trial.state.objects.iter().filter(|o| {
+            o["kind"] == "Resource"
+                && o.get("spec").is_none()
+                && o["type"] == c.qualified("value.v1")
+                && !s
+                    .allocated_ids
+                    .contains(o["id"].as_str().unwrap_or_default())
+        }) {
+            values.push(crate::confirmation::value_part(s, &trial.state, o)?);
         }
     }
     Ok(None)
@@ -264,6 +311,355 @@ fn record_names(r: &Value, id: &Value) -> bool {
             && r["data"]["answer"]["subject"]
                 .as_array()
                 .is_some_and(|subjects| subjects.iter().any(|subject| subject["id"] == *id))
+}
+
+/// IFC-079 is a closed projection. Never copy evidence, codes or a producer's
+/// entire review into the public part of an inbox entry.
+fn inbox_review(action: &Value) -> Value {
+    let held = action.get("review").unwrap_or(action);
+    let mut review = json!({});
+    if let Some(question) = held
+        .get("question")
+        .or_else(|| held.get("message"))
+        .and_then(Value::as_str)
+        .filter(|s| !s.is_empty())
+    {
+        review["question"] = json!(question);
+    }
+    match action["kind"].as_str() {
+        Some("elicitation") if action["mode"] == "form" && held["requestedSchema"].is_object() => {
+            review["requestedSchema"] = held["requestedSchema"].clone()
+        }
+        Some("elicitation")
+            if action["mode"] == "url"
+                && action["protected"] != true
+                && held["url"]
+                    .as_str()
+                    .is_some_and(|s| url::Url::parse(s).is_ok()) =>
+        {
+            review["url"] = held["url"].clone()
+        }
+        Some("creation" | "proposal") => {
+            for key in ["proposedTerms", "effectiveDifference"] {
+                if held[key].is_object() {
+                    review[key] = held[key].clone()
+                }
+            }
+        }
+        _ => (),
+    }
+    review
+}
+
+/// IFC-079. Use the same publication, operation and restrictions as an
+/// attempted answer. No invocation is created by a read.
+pub fn inbox(
+    state: &State,
+    ctx: &Context,
+    identity: &access::Identity,
+    at: &str,
+    selected: Option<&str>,
+) -> Result<Value> {
+    let hidden = "PND-009: no current answering right for this action";
+    let holder = access::established(state, identity).map_err(|_| hidden)?;
+    if holder["kind"] != "Interface" {
+        return Err(hidden.into());
+    }
+    let publication = access::PublicationView::new(state, ctx);
+    let mut ids = vec![];
+    for action in pending::held_actions(state, ctx) {
+        let Some(id) = action["id"].as_str() else {
+            continue;
+        };
+        if selected.is_some_and(|wanted| wanted != id)
+            || action.get("answer").is_some()
+            || !pending::is_raised_at(&action, at)
+            || pending::action_named(state, id, Some(at), ctx)
+                .is_none_or(|a| a.get("answer").is_some())
+        {
+            continue;
+        }
+        let Some(view) = pending::raised_view(&action, holder, state, at, ctx)? else {
+            continue;
+        };
+        let (op, allowed, args) = match action["kind"].as_str() {
+            Some("setup" | "notice") => {
+                let choice = if action["kind"] == "setup" {
+                    "dismissed"
+                } else {
+                    "acknowledged"
+                };
+                (
+                    "answer.v1",
+                    json!([choice]),
+                    json!({"action":id,"answer":choice}),
+                )
+            }
+            Some("sign-in") => {
+                let subject = &action["subject"][0];
+                (
+                    "sign-in.v1",
+                    json!([]),
+                    json!({"object":{"kind":subject["kind"],"name":subject["name"]}}),
+                )
+            }
+            _ => continue,
+        };
+        let mut answers = vec![];
+        for grant in state.objects.iter().filter(|o| {
+            access::open(o)
+                && access::id(&o["consumer"]) == &holder["id"]
+                && access::unexpired(o, at)
+        }) {
+            let Some(local) = grant["local_name"].as_str() else {
+                continue;
+            };
+            let query = access::AccessRequest {
+                identity: identity.clone(),
+                tool: format!("{local}.{op}"),
+                arguments: args.clone(),
+                serving: None,
+                readable: true,
+                authority_readable: true,
+                client_capabilities: None,
+                sign_in_login: None,
+                sign_in_return: None,
+            };
+            let decision = access::evaluate(state, &publication, &query, ctx, false)?;
+            if decision.reason.is_none()
+                && decision.route["conduit"] == grant["id"]
+                && decision.route["operation"] == ctx.qualified(op)
+            {
+                answers.push(json!({"operation":op,"route":local,"allowedAnswers":allowed}));
+            }
+        }
+        if answers.is_empty() {
+            continue;
+        }
+        if selected.is_some() {
+            let phase = view
+                .get("answerState")
+                .cloned()
+                .unwrap_or_else(|| json!("pending"));
+            let review = inbox_review(&view);
+            return Ok(
+                json!({"id":id,"kind":view["kind"],"expiry":view["expiry"],"state":phase,
+                "answers":answers,"review":review}),
+            );
+        }
+        ids.push(id.to_owned());
+    }
+    if selected.is_some() {
+        return Err(hidden.into());
+    }
+    Ok(json!({"actions":ids}))
+}
+
+/// Never let a general record projection substitute for a private read.
+fn public_record(value: &mut Value) {
+    match value {
+        Value::Object(fields) => {
+            fields.retain(|k, _| {
+                !matches!(
+                    k.as_str(),
+                    "evidence"
+                        | "question"
+                        | "prompt"
+                        | "requestedSchema"
+                        | "invitation"
+                        | "invitationCode"
+                        | "deviceCode"
+                        | "fingerprint"
+                        | "proof"
+                        | "signature"
+                        | "requestState"
+                        | "requestToken"
+                        | "responses"
+                        | "elicitationResponse"
+                        | "questionResponse"
+                )
+            });
+            if matches!(
+                fields.get("kind").and_then(Value::as_str),
+                Some("question" | "elicitation")
+            ) {
+                fields.remove("value");
+                fields.remove("response");
+                fields.remove("answer");
+            }
+            for v in fields.values_mut() {
+                public_record(v);
+            }
+        }
+        Value::Array(items) => items.iter_mut().for_each(public_record),
+        _ => (),
+    }
+}
+
+fn projected_record(r: &Value, root: bool, visible: &std::collections::BTreeSet<String>) -> Value {
+    let mut record = r.clone();
+    public_record(&mut record);
+    if !root {
+        if record["subject"]
+            .as_str()
+            .is_some_and(|id| !visible.contains(id))
+        {
+            record.as_object_mut().unwrap().remove("subject");
+        }
+        if let Some(data) = record["data"].as_object_mut() {
+            data.retain(|k, v| match k.as_str() {
+                "consumer" | "target" | "object" | "caller" | "conduit" | "fleet"
+                | "loginResource" => v.as_str().is_some_and(|id| visible.contains(id)),
+                "reason" | "outcome" | "ruleId" | "time" | "operation" | "invocation"
+                | "refusalTier" => true,
+                _ => false,
+            });
+        }
+    }
+    record
+}
+
+fn visible_objects(
+    state: &State,
+    ctx: &Context,
+    actor: &Value,
+    at: &str,
+) -> Result<std::collections::BTreeSet<String>> {
+    let mut visible = std::collections::BTreeSet::new();
+    for object in &state.objects {
+        if let Some(id) = object["id"].as_str()
+            && access::may_inspect_at(state, actor, object, ctx, at)?
+        {
+            visible.insert(id.to_owned());
+        }
+    }
+    Ok(visible)
+}
+
+/// OPS-009. Restrict the saved result to the current view. No new objects,
+/// records, or answers may enter the historical result.
+pub fn retained_view(
+    state: &State,
+    ctx: &Context,
+    v: &Value,
+    at: &str,
+    mut out: Value,
+) -> Result<Option<Value>> {
+    let actor = &v["caller"];
+    let root = *actor == state.trust.active()?.root;
+    let pending = pending::own_interface(state, actor, &v["sender"]);
+    let visible = visible_objects(state, ctx, actor, at)?;
+    let actions = if let Some(holder) = pending {
+        pending::raised_views(holder, state, at, ctx)?
+    } else {
+        vec![]
+    };
+    if v["operation"] == ctx.qualified("list.v1") {
+        if let Some(items) = out["objects"].as_array_mut() {
+            items.retain(|o| o["id"].as_str().is_some_and(|id| visible.contains(id)));
+        }
+        if let Some(packages) = out["packages"].as_array_mut()
+            && !access::may_inspect_packages(state, actor, ctx)?
+        {
+            packages.clear();
+        }
+        if let Some(tombstones) = out["tombstones"].as_array_mut() {
+            tombstones.retain(|stone| {
+                state.tombstones.values().any(|s| s == stone)
+                    && crate::inventory::visible(state, actor, stone, ctx)
+            });
+        }
+    } else if v["operation"] == ctx.qualified("inspect.v1") {
+        let Some(o) = access::object_by_id(state, &out["id"]) else {
+            return Ok(None);
+        };
+        if !access::may_inspect_at(state, actor, o, ctx, at)? {
+            return Ok(None);
+        }
+        if o["type"] == ctx.qualified("value.v1") {
+            // Never replay the private setting or the input that supplied it.
+            out.as_object_mut().unwrap().remove("declared");
+        }
+        if o["kind"] == "Interface"
+            && !root
+            && *actor != o["id"]
+            && let Some(status) = out["status"].as_object_mut()
+        {
+            for field in ["clients", "confirmers", "steward"] {
+                status.remove(field);
+            }
+        }
+        if let Some(rows) = out["records"].as_array_mut() {
+            rows.retain(|r| state.records.iter().any(|held| held["id"] == r["id"]));
+            for row in rows {
+                *row = projected_record(row, root, &visible);
+            }
+        }
+    }
+    for pointer in ["/pending", "/status/pending"] {
+        if let Some(items) = out.pointer_mut(pointer).and_then(Value::as_array_mut) {
+            items.retain(|item| actions.contains(item));
+        }
+    }
+    public_record(&mut out);
+    Ok(Some(out))
+}
+
+/// REC-008. Resolve the inspection subjects against the current graph even
+/// for a page in an earlier cut. The cursor contains no read authority.
+pub fn client_export(
+    state: &State,
+    ctx: &Context,
+    identity: &access::Identity,
+    full: bool,
+    at: &str,
+    cut: &[String],
+    limit: usize,
+) -> Result<(Value, Option<usize>)> {
+    let holder = access::established(state, identity).map_err(|_| "REC-008: no active reader")?;
+    let root = holder["id"] == state.trust.active()?.root;
+    if holder["kind"] != "Interface" || full && !root {
+        return Err("REC-008: Request a scoped export, or use an active root client.".into());
+    }
+    let visible = if full {
+        Default::default()
+    } else {
+        visible_objects(state, ctx, &holder["id"], at)?
+    };
+    let mut records = vec![];
+    let mut complete = true;
+    let by_id = state
+        .records
+        .iter()
+        .filter_map(|r| r["id"].as_str().map(|id| (id, r)))
+        .collect::<std::collections::BTreeMap<_, _>>();
+    let mut next = None;
+    for (offset, id) in cut.iter().enumerate() {
+        let Some(&r) = by_id.get(id.as_str()) else {
+            complete = false;
+            continue;
+        };
+        if !full && !visible.iter().any(|id| record_names(r, &json!(id))) {
+            continue;
+        }
+        // Never expose an empty page or cursor just because the source
+        // has more records about someone else's objects.
+        if records.len() == limit {
+            next = Some(offset);
+            break;
+        }
+        let record = projected_record(r, root, &visible);
+        records.push(record);
+    }
+    let gaps = if full {
+        state.record_gaps.clone()
+    } else {
+        vec![]
+    };
+    Ok((
+        json!({"records":records,"gaps":gaps,"complete":complete && state.record_gaps.is_empty()}),
+        next,
+    ))
 }
 
 pub(crate) fn export(t: &mut Transition, unreadable: &[String]) -> Result<()> {
@@ -434,6 +830,7 @@ pub(crate) fn execute(
         outputs = json!({"objects":t.reply["objects"],"diagnostics":t.reply["diagnostics"]});
         for r in &mut t.records[start..] {
             r["data"]["invocation"] = v["id"].clone();
+            crate::confirmation::attach_record(&mut r["data"], &v);
             if r["data"].get("placement").is_some() {
                 for (field, source) in [("serving", "serving"), ("idempotencyKey", "key")] {
                     if let Some(value) = v.get(source).filter(|v| !v.is_null()) {
@@ -636,7 +1033,18 @@ pub(crate) fn execute(
             status["assignment"] = bound;
         }
         if o["kind"] == "Interface" {
-            status["clients"] = o.get("_clients").cloned().unwrap_or(json!([]));
+            if let crate::authority::Trust::Active(authority) = &t.state.trust {
+                let subject = o["id"].as_str().ok_or("CLT-005: missing Interface ID")?;
+                if v["caller"] == authority.root || v["caller"] == subject {
+                    if subject != authority.root {
+                        status["steward"] = json!(authority.root);
+                    }
+                    status["clients"] = json!(authority.clients(subject));
+                    status["confirmers"] = json!(authority.confirmers(subject));
+                }
+            } else {
+                status["clients"] = o.get("_clients").cloned().unwrap_or(json!([]));
+            }
         }
         if store_read {
             status["store"] = store_size(t, a, &o["id"])?;
@@ -775,6 +1183,13 @@ pub(crate) fn execute(
             }
         }
         let holder = pending::own_interface(&t.state, &v["caller"], &v["sender"]);
+        let active = t.state.trust.active().ok();
+        let root = active.is_some_and(|a| v["caller"] == a.root);
+        let visible = if active.is_some() && !root {
+            visible_objects(&t.state, c, &v["caller"], &a.evidence.time)?
+        } else {
+            Default::default()
+        };
         let records: Vec<_> = t
             .state
             .records
@@ -794,6 +1209,9 @@ pub(crate) fn execute(
                 {
                     record["data"]["answer"]["evidence"] =
                         pending::answer_evidence(&r["data"]["answer"], holder, &t.state, c)?;
+                }
+                if active.is_some() {
+                    record = projected_record(&record, root, &visible);
                 }
                 Ok(record)
             })

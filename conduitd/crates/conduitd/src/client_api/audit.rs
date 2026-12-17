@@ -1,0 +1,219 @@
+//! Public client events join the controller record sequence in the writer
+//! transaction that made the decision. Never serialize a request or proof.
+use super::*;
+use conduit_controller::{Context, Evidence, records};
+
+pub(super) fn event(s: &mut State, now: Time, kind: &str, data: Value) -> Result<()> {
+    let evidence = Evidence {
+        time: timestamp(now),
+        ids: vec![uuid::Uuid::new_v4().to_string()],
+        revisions: vec![],
+        suffixes: vec![],
+        state_bytes: None,
+    };
+    records::client_event(s, &evidence, kind, data, Peer::program_check())
+        .map_err(|_| "REC-007: could not record client event".into())
+}
+
+/// Notices are also used by trust review. Project only public fields, including
+/// the actual answering client separately from the original requester.
+pub(super) fn notices(s: &mut State, start: usize) -> Result<()> {
+    let Ok(a) = s.trust.active() else {
+        return Ok(());
+    };
+    let end = a.notices.len();
+    for i in start..end {
+        let n = &s.trust.active()?.notices[i];
+        let rule = n["rule"].as_str();
+        let kind = match rule {
+            Some("CNF-017") if n.get("phase").is_some() => "confirmation",
+            Some("CNF-002" | "CNF-007" | "CNF-008") => "console",
+            Some("CLT-010") => "client-join",
+            Some("PND-017") if n["outcome"] == "succeeded" => "evidence-read",
+            Some("REC-008" | "IFC-079") if n["decision"] == "allow" => {
+                if rule == Some("REC-008") {
+                    "export"
+                } else {
+                    "inbox-read"
+                }
+            }
+            // Dispatch, task requests, and denials have their own records.
+            _ => continue,
+        };
+        let mut data = json!({"ruleId":rule,"outcome":"succeeded","conduit":n["grant"]});
+        for key in [
+            "interface",
+            "client",
+            "subject",
+            "requester",
+            "target",
+            "operation",
+            "approvalId",
+            "decision",
+            "phase",
+            "revision",
+            "exchange",
+            "action",
+            "transaction",
+            "class",
+            "keyId",
+            "step",
+            "generation",
+            "channel",
+            "delivery",
+        ] {
+            if let Some(v) = n.get(key) {
+                data[key] = v.clone();
+            }
+        }
+        if let Some(id) = n.get("pendingAction") {
+            data["pendingAction"] = json!([id]);
+        }
+        if kind == "client-join" || kind == "console" {
+            data["admittedClient"] = data["client"].take();
+            data["identityStatus"] = json!("not-established");
+        }
+        if let Some(facts) = n["approvalRecord"].as_object() {
+            data.as_object_mut().unwrap().extend(facts.clone());
+            // The answer was made by the signing client on its own Interface.
+            data["interface"] = n["interface"].clone();
+        }
+        let now = n["time"]
+            .as_str()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or_else(Utc::now);
+        event(s, now, kind, data)?;
+    }
+    Ok(())
+}
+
+pub(super) fn identity(
+    state: &mut State,
+    who: &Principal,
+    v: &Value,
+    now: Time,
+    repeat: bool,
+) -> Result<()> {
+    let mut data = json!({"interface":who.interface(),"client":who.client(),"conduit":v["conduit"],
+        "operation":v["operation"],"subject":v["subject"],"target":v["target"],"invocation":v["id"],
+        "attempt":v["attempt"],"idempotencyKey":v["key"],"decision":"allow","dispatched":!repeat,
+        "requester":v["client"]["id"],"approvalMode":"one-click"});
+    conduit_controller::confirmation::attach_record(&mut data, v);
+    event(state, now, "access-decision", data.clone())?;
+    if !repeat {
+        event(state, now, "invocation-dispatched", data.clone())?;
+        if let Some(change) = state
+            .trust
+            .active()?
+            .notices
+            .last()
+            .filter(|n| n["invocation"] == v["id"])
+        {
+            let mut effect = data.clone();
+            for key in [
+                "idBound",
+                "removed",
+                "clients",
+                "revoked",
+                "generation",
+                "enrollment",
+            ] {
+                if let Some(value) = change.get(key) {
+                    effect[key] = value.clone();
+                }
+            }
+            event(state, now, "object-change", effect)?;
+        }
+        data["outcome"] = v["state"].clone();
+        if let Some(client) = v.pointer("/retained/outputs/client") {
+            data["outputs"] = json!({"client":client});
+        }
+        event(state, now, "invocation-ended", data.clone())?;
+    }
+    data["outcome"] = v["state"].clone();
+    event(state, now, "request-ended", data)
+}
+
+pub(super) fn continuation(
+    s: &mut State,
+    who: &Principal,
+    index: usize,
+    action: &str,
+    approval: Option<&Value>,
+    now: Time,
+) -> Result<()> {
+    let v = &s.invocations[index];
+    let mut data = json!({"interface":who.interface(),"client":who.client(),"action":action,
+        "conduit":v["conduit"],"target":v["target"],"operation":v["operation"],
+        "invocation":v["id"],"attempt":v["attempt"],"outcome":"succeeded","decision":"allow"});
+    if let Some(facts) = approval.and_then(Value::as_object) {
+        data.as_object_mut().unwrap().extend(facts.clone());
+    }
+    // The approval names the signer. The task keeps its originator.
+    data["requester"] = v["client"].get("id").unwrap_or(&v["client"]).clone();
+    event(s, now, "task-continuation", data)
+}
+
+pub(super) struct Denial<'a> {
+    pub actor: Option<&'a Principal>,
+    pub path: &'a str,
+    pub route: Option<&'a str>,
+    pub reason: &'a str,
+    pub rule: &'a Value,
+    pub key: Option<&'a str>,
+}
+impl Denial<'_> {
+    pub fn record(&self, state: &mut State, ctx: &Context, now: Time) -> Result<()> {
+        let mut data =
+            json!({"decision":"deny","reason":self.reason,"ruleId":self.rule,"dispatched":false});
+        if self.reason == "refused" {
+            data["refusalTier"] = json!(1);
+        }
+        if let Some(who) = self.actor {
+            data["interface"] = json!(who.interface());
+            data["client"] = json!(who.client());
+            data["idempotencyKey"] = json!(self.key);
+            if let Some(name) = self.path.strip_prefix("/operations/") {
+                if let Some(grant) = state.objects.iter().find(|o| {
+                    o["kind"] == "Conduit"
+                        && o["open"] == true
+                        && o["consumer"].get("id").unwrap_or(&o["consumer"]) == who.interface()
+                        && o["local_name"].as_str() == self.route
+                }) {
+                    data["conduit"] = grant["id"].clone();
+                    data["target"] = grant["target"]
+                        .get("id")
+                        .unwrap_or(&grant["target"])
+                        .clone();
+                    if ctx.core_environment.scopes["core"]
+                        .contracts
+                        .contains_key(name)
+                    {
+                        data["operation"] = json!(format!("{}#{name}", ctx.core_package));
+                    }
+                }
+            } else if let Some(exchange) = self.path.strip_prefix("/client/")
+                && matches!(
+                    exchange,
+                    "challenge"
+                        | "answer"
+                        | "inbox"
+                        | "task"
+                        | "lookup"
+                        | "export"
+                        | "secret-read"
+                        | "secret-write"
+                        | "evidence"
+                        | "stream"
+                        | "history"
+                )
+            {
+                data["exchange"] = json!(exchange);
+            }
+        } else {
+            data["identityStatus"] = json!("not-established");
+        }
+        event(state, now, "access-decision", data.clone())?;
+        event(state, now, "request-ended", data)
+    }
+}

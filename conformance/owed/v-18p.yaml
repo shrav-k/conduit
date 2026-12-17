@@ -51,6 +51,16 @@
       "reason": "Interface target refusals and placement arguments cover direct registration. Check proposal resolution and no partial registration. V-14c then rechecks Machine consumers separately. V-18w checks top-level assignment with framed and translated bounds. V-30f rejects a supplied Hook endpoint and tests the internal grant."
     },
     {
+      "id": "PND-001",
+      "kind": "unbuilt",
+      "reason": "Its cases were retired by V-03a: requests-sign-in-hold, requests-sign-in-lapse-and-conflict, requests-sign-in-setup-account, setup-action-at-root. Check pending IDs, subjects, evidence and answer attribution, then V-18p checks creation and V-37a checks access requests. V-31b checks the elicitation kind and the consumer Agent as subject. Exercise correlation with invocation and expiry, separate from challenge state. V-18p checks exact proposals. V-13d repeats a guest report. Verify one admission ID and sole Machine subject distinct from any join enrollment or signing challenge."
+    },
+    {
+      "id": "PND-003",
+      "kind": "unbuilt",
+      "reason": "Exercise a pending proposal and a decision after the signing rights change. Check the original terms, current inbox rights and the approval again before execution."
+    },
+    {
       "id": "PND-020",
       "kind": "unbuilt",
       "reason": "Reject bare assent and changed terms. Exercise two approvals racing for one atomic effect as the authorized Interface with the proposal as cause."

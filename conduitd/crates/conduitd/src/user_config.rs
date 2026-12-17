@@ -35,6 +35,47 @@ pub fn directory() -> Result<PathBuf> {
     Ok(home.join(".config/conduit"))
 }
 
+/// Public discovery alone supplies neither proof nor a trust pin.
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ClientEndpoint {
+    pub socket: PathBuf,
+    pub controller: String,
+    pub version: String,
+}
+impl ClientEndpoint {
+    pub fn record(&self) -> Result<()> {
+        let dir = directory()?;
+        write_private(
+            &dir,
+            CONTEXT_FILE,
+            &serde_json::to_vec(self).map_err(|_| "IFC-061: cannot encode client endpoint")?,
+        )
+        .map_err(|error| {
+            format!(
+                "cannot write {:?}: {}",
+                dir.join(CONTEXT_FILE),
+                escape_line_breaks(&error)
+            )
+        })
+    }
+
+    pub fn read() -> Result<Self> {
+        let file = directory()?.join(CONTEXT_FILE);
+        let invalid = "IFC-061: start the controller and select an admitted client by reference";
+        let endpoint: Self =
+            serde_json::from_slice(&store::private_read(&file).map_err(|_| invalid)?)
+                .map_err(|_| invalid)?;
+        if !endpoint.socket.is_absolute()
+            || endpoint.controller.is_empty()
+            || endpoint.version.is_empty()
+        {
+            return Err(invalid.into());
+        }
+        Ok(endpoint)
+    }
+}
+
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ControllerContext {

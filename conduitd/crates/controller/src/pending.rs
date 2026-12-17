@@ -813,7 +813,23 @@ fn action_view(
     evidence.retain(|item| {
         all_visible && !matches!(item["kind"].as_str(), Some("code" | "fingerprint"))
     });
+    if awaiting_enrollment(action, holder, state) {
+        view["answerState"] = json!("awaiting-enrollment");
+    } else {
+        view.as_object_mut().unwrap().remove("answerState");
+    }
     Ok(Some(view))
+}
+
+/// A sign-in needs a fresh signature. Enrollment is independent of the
+/// answering right, so a missing key changes the detail, never eligibility.
+pub(crate) fn awaiting_enrollment(action: &Value, holder: &Value, state: &State) -> bool {
+    action["kind"] == "sign-in"
+        && state.trust.active().is_ok_and(|a| {
+            !a.keys
+                .values()
+                .any(|k| holder["id"] == k.interface && a.key_status(k) == "active")
+        })
 }
 
 /// PND-004: an answer's evidence follows the action's holder and inspection rules.
@@ -832,7 +848,7 @@ pub(crate) fn answer_evidence(
     Ok(json!([]))
 }
 
-fn held_actions(state: &State, context: &Context) -> Vec<Value> {
+pub(crate) fn held_actions(state: &State, context: &Context) -> Vec<Value> {
     let setup_operation = context.qualified("set-up.v1");
     let mut actions: Vec<_> = state
         .objects

@@ -2,7 +2,7 @@ use super::*;
 use std::process::Output;
 
 pub fn binary(directory: &Path, config: &Path) -> Command {
-    let mut command = Command::new(env!("CARGO_BIN_EXE_conduit"));
+    let mut command = Command::new(env!("CARGO_BIN_EXE_fixture-installation"));
     command
         .current_dir(directory)
         .env("CONDUIT_CONFIG_DIR", config);

@@ -147,6 +147,64 @@ pub(crate) fn fixed_object<'a>(
         object(state, reference)
     }
 }
+
+/// A fixed expiry is exclusive. An unreadable limit is never indefinite.
+pub fn unexpired(path: &Value, at: &str) -> bool {
+    let Some(limit) = path.get("expires") else {
+        return true;
+    };
+    let parse = chrono::DateTime::parse_from_rfc3339;
+    matches!((parse(at),limit.as_str().map(parse)),(Ok(now),Some(Ok(end))) if now<end)
+}
+
+/// IFC-016. Resolve the dispatch grant by identity even if another path now
+/// publishes the same tool. A read bypasses only the rate limit.
+pub fn continuation<'s>(
+    state: &'s State,
+    ctx: &Context,
+    interface: &str,
+    invocation: &Value,
+    read: bool,
+) -> Result<&'s Value> {
+    const CLOSED: &str = "ACC-001: the original grant is no longer open for this operation";
+    const MISSING: &str = "ACC-014: the controller cannot enforce this restriction";
+    if invocation["sender"] != interface || invocation["caller"] != interface {
+        return Err("IFC-016: continue from the initiating Interface".into());
+    }
+    let grant = object_by_id(state, &invocation["conduit"])
+        .filter(|p| {
+            open(p)
+                && id(&p["consumer"]) == &invocation["sender"]
+                && id(&p["target"]) == &invocation["target"]
+        })
+        .ok_or(CLOSED)?;
+    object_by_id(state, &invocation["target"])
+        .filter(|o| o["state"] != "retired")
+        .ok_or(CLOSED)?;
+    let entry = crate::grants::listed(grant)
+        .map_err(|_| MISSING)?
+        .into_iter()
+        .find(|e| invocation["operation"] == e.name)
+        .ok_or(CLOSED)?;
+    if entry
+        .limits
+        .and_then(Value::as_object)
+        .is_some_and(|m| m.keys().any(|k| !read || k != "rate"))
+    {
+        return Err(MISSING.into());
+    }
+    let prefix = format!("{}#", ctx.core_package);
+    let filters = requirements(grant).filter(|r| {
+        r["requirement"]
+            .as_str()
+            .is_some_and(|q| !q.starts_with(&prefix))
+    });
+    if !filters.eq(values(invocation, "filters")) {
+        return Err(CLOSED.into());
+    }
+    Ok(grant)
+}
+
 pub(crate) fn open(path: &Value) -> bool {
     path["kind"] == "Conduit" && path["open"] == true && path["state"] == "ready"
 }
@@ -243,6 +301,7 @@ pub(crate) fn keep_bound_targets(state: &mut State, context: &Context) {
 /// IFC-012/IFC-033: a call-local, objects-only publication view. Unread objects
 /// are never normalized; templates borrow their unchanged stored representation.
 pub struct PublicationView<'a> {
+    pub(crate) admitted_clients: bool,
     objects: &'a [Value],
     context: &'a Context,
     normalized: Vec<OnceCell<Result<Cow<'a, Value>>>>,
@@ -251,6 +310,7 @@ impl<'a> PublicationView<'a> {
     pub fn new(state: &'a State, context: &'a Context) -> Self {
         // IFC-033: no records, invocations, snapshots or package files enter the view.
         Self {
+            admitted_clients: matches!(state.trust, crate::authority::Trust::Active(_)),
             objects: &state.objects,
             context,
             normalized: (0..state.objects.len()).map(|_| OnceCell::new()).collect(),
@@ -367,12 +427,25 @@ pub(crate) fn established<'a>(
                     && o.get("spec").is_none()
                     && o["kind"] != "Conduit"
                     && o["kind"] != "Fleet"
-                    && client.as_ref().is_none_or(|client| {
-                        o["kind"] == "Interface"
-                            && o["_clients"].as_array().is_some_and(|clients| {
-                                clients.iter().any(|held| held["id"] == client.id)
-                            })
-                    })
+                    && match &state.trust {
+                        crate::authority::Trust::Founding { .. } => false,
+                        crate::authority::Trust::Active(a) if o["kind"] == "Interface" => {
+                            o["state"] != "retired"
+                                && client.as_ref().is_some_and(|client| {
+                                    a.clients.get(&client.id).is_some_and(|c| {
+                                        c.interface == *object
+                                            && c.name == client.name
+                                            && a.client_status(c) == "active"
+                                    })
+                                })
+                        }
+                        _ => client.as_ref().is_none_or(|client| {
+                            o["kind"] == "Interface"
+                                && o["_clients"].as_array().is_some_and(|clients| {
+                                    clients.iter().any(|held| held["id"] == client.id)
+                                })
+                        }),
+                    }
             })
             .ok_or(("refused", "IFC-022")),
     }
@@ -587,6 +660,28 @@ fn has_current_path(
                 && accepts(p)
         })
 }
+/// CLT-009. At the change, check the same resolved management grant
+/// against the current object graph, including nested endpoint references.
+pub fn current_management_grant(
+    state: &State,
+    interface: &str,
+    grant: &str,
+    operation: &str,
+) -> bool {
+    let core = crate::grants::CORE;
+    let management = format!("{core}#management");
+    let qualified = format!("{core}#{operation}");
+    state
+        .objects
+        .iter()
+        .find(|o| o["from"] == management && o["first_start"] == true)
+        .is_some_and(|target| {
+            has_current_path(state, &json!(interface), target, &qualified, |p| {
+                p["id"] == grant
+            })
+        })
+}
+
 /// OPS-036: package visibility requires inspect.v1 on management itself, independently
 /// of the Pool authority needed to inspect the management Resource as an object.
 pub(crate) fn may_inspect_packages(
@@ -619,6 +714,21 @@ pub(crate) fn may_inspect(
     ) || (machine_object(item)
         && current_path(state, actor, item, &context.qualified("inspect.v1"))))
 }
+pub(crate) fn may_inspect_at(
+    state: &State,
+    actor: &Value,
+    item: &Value,
+    ctx: &Context,
+    at: &str,
+) -> Result<bool> {
+    let through = |target: &Value| {
+        has_current_path(state, actor, target, &ctx.qualified("inspect.v1"), |p| {
+            unexpired(p, at)
+        })
+    };
+    Ok(through(inspection_route(state, item, ctx)?) || (machine_object(item) && through(item)))
+}
+
 pub(crate) fn inspection_route<'a>(
     state: &'a State,
     item: &Value,
@@ -1397,6 +1507,9 @@ fn evaluate_path(
                 return Ok(Verdict::reason("refused", "ACC-054"));
             }
             for entry in crate::grants::entries(conduit)? {
+                if entry.name == context.qualified("set-secret.v1") {
+                    return Ok(Verdict::reason("refused", "SEC-026"));
+                }
                 if entry.name == context.qualified("get-secret.v1")
                     && (object["id"] != root["id"]
                         || request.serving.is_some()

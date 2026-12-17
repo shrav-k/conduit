@@ -634,15 +634,7 @@ spec:
               - $ref: github.com/shrav-k/conduit/core#delay-status.v1
           clients:
             type: array
-            # Old build's temporary subset of IFC-064. V-18a replaces these items
-            # with its controller change, using client-status.v1 (CLT-005).
-            items:
-              type: object
-              properties:
-                id: {$ref: github.com/shrav-k/conduit/core#id.v1}
-                name: {$ref: github.com/shrav-k/conduit/core#name.v1}
-              required: [id, name]
-              additionalProperties: false
+            items: {$ref: github.com/shrav-k/conduit/core#client-status.v1}
           confirmers:
             type: array
             items: {$ref: github.com/shrav-k/conduit/core#confirmer-status.v1}
@@ -911,11 +903,7 @@ metadata:
     Types. REC-002 records only the confirmed client IDs as inputs.
     Show the package's marked operations before signing and return their qualified names
     in `destructiveOperations`, empty if none, even on an existing installation (CTR-002).
-    This build uses the old build's temporary subset (open input and output objects,
-    optional `destructiveOperations`), with IFC-064 row 13 governing installation.
 spec:
-  # Old build's temporary subset of IFC-064. V-18a replaces this open input
-  # with its controller change, closing the object under row 13.
   inputSchema:
     type: object
     properties:
@@ -927,8 +915,7 @@ spec:
         type: array
         items: {type: string, minLength: 1}
     required: [address, version, digest]
-  # Old build's temporary subset of IFC-064. V-18a replaces this open output
-  # with its controller change, closing the object under row 13.
+    additionalProperties: false
   outputSchema:
     type: object
     properties:
@@ -951,9 +938,8 @@ spec:
       diagnostics:
         type: array
         items: {$ref: github.com/shrav-k/conduit/core#diagnostic.v1}
-    # Old build's temporary subset of IFC-064. V-18a replaces this required list
-    # with its controller change, requiring diagnostics and destructiveOperations.
-    required: [diagnostics]
+    required: [diagnostics, destructiveOperations]
+    additionalProperties: false
   effect: Adds the package, at that version and digest, to the packages that are installed.
   deduplicates: true
 ---
@@ -2407,19 +2393,18 @@ metadata:
     Require the device kind, the client's own public key and the pending reference from
     first contact as `join`. Verify that join's possession proof for this key, kind and
     Interface (CLT-010, IFC-071). Protect the proof under CLT-012. Return only the receipt.
-    This build uses the old build's temporary subset (`interface` and `name` in,
-    `client` and `file` out), with IFC-064 row 1 governing admission.
 spec:
   deduplicates: true
   reservedToRoot: true
-  # Old build's temporary subset of IFC-064. V-18a replaces this input schema
-  # with its controller change, also requiring deviceKind, publicKey and join (CLT-001).
   inputSchema:
     type: object
     properties:
       interface: {$ref: github.com/shrav-k/conduit/core#interface-reference.v1}
       name: {$ref: github.com/shrav-k/conduit/core#name.v1}
-    required: [interface, name]
+      deviceKind: {const: device-p256}
+      publicKey: {type: string, minLength: 1}
+      join: {$ref: github.com/shrav-k/conduit/core#id.v1}
+    required: [interface, name, deviceKind, publicKey, join]
     additionalProperties: false
   outputSchema:
     type: object
@@ -2432,10 +2417,7 @@ spec:
           interface: {$ref: github.com/shrav-k/conduit/core#object.v1}
         required: [id, name, interface]
         additionalProperties: false
-      # Old build's temporary subset of IFC-064. V-18a replaces this output
-      # with its controller change, returning only the closed client receipt (CLT-001).
-      file: {type: string}
-    required: [client, file]
+    required: [client]
     additionalProperties: false
   effect: Binds a fresh client ID to the Interface and its verified request key.
 ---
@@ -2476,20 +2458,16 @@ metadata:
     The affected Interface, its steward or root may request removal under CLT-003 and
     CLT-009. To revoke the exiting client's own device key in the same commit, also
     supply `revokeKeyId`. Check both grants and CNF-005. Return only the client receipt.
-    This build uses the old build's temporary subset (only `interface` and `name` as
-    inputs, reserved to root), with IFC-064 row 2 governing removal.
 spec:
   deduplicates: true
-  # Old build's temporary subset of IFC-064. V-18a replaces the input schema and
-  # reservation together with its controller change. Require clientId, allow revokeKeyId
-  # and keep the reservation until CLT-003, CLT-009 and CNF-005 are enforced.
-  reservedToRoot: true
   inputSchema:
     type: object
     properties:
       interface: {$ref: github.com/shrav-k/conduit/core#interface-reference.v1}
       name: {$ref: github.com/shrav-k/conduit/core#name.v1}
-    required: [interface, name]
+      clientId: {$ref: github.com/shrav-k/conduit/core#id.v1}
+      revokeKeyId: {$ref: github.com/shrav-k/conduit/core#id.v1}
+    required: [interface, name, clientId]
     additionalProperties: false
   outputSchema:
     type: object

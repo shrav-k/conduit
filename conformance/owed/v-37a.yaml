@@ -21,6 +21,11 @@
       "reason": "Report two Type-declared Resource conditions in result metadata with distinct times and sources and an undeclared one. Check the warning and omission, secret-free messages, replacement of only one condition and removal at Instance end without inheritance. Verify no action, lifecycle change or model work."
     },
     {
+      "id": "PND-004",
+      "kind": "ahead-of-build",
+      "reason": "Its cases were retired by V-03a: requests-sign-in-device-code. V-18a tests evidence limited by inspection, including protected codes and fingerprints. V-17d checks the protected sign-in read. Compare inspectable facts and protected code or fingerprint on the same action. V-13d checks admission evidence and V-17d the code. Exclude ordinary URLs from Agent replies, evidence, records, exports and feeds. Check the required where reference without a prompt URL, parameters or text at V-17d. V-37a checks the controller uses standing authority without disclosing the operation, target, duration, deadline or other evidence to the coordinator Agent before or after escalation (ACC-062, PND-022). The schema case distinguishes eligible and delay rows. V-13d checks empty admission evidence in both tools and disclosure only through the protected read."
+    },
+    {
       "id": "PND-022",
       "kind": "unbuilt",
       "reason": "Compare coordinator satisfaction without an inbox item with an out-of-bounds ask requiring both Fleet rights. Race withdrawal with opening. Shorten the coordinator grant just before opening. Escalate the unchanged term without local satisfaction. Under FLEET-009 designate the asking Agent’s coordinator. Before any coordinator turn list as root. Within one grant and without a signature expect satisfied, no inbox item, the exact opening for the asker, the coordinator Conduit as authority and the ask as cause in one commit. Test no coordinator, wrong Fleet, split rights and required signatures. Route immediately to root and only Interfaces with both rights, then revoke one before opening. Include the coordinator’s own ask, which escalates directly. Require registration authority only for a new Conduit. Test the full duration and an exact grantEnd, with no request or evidence delivered to the coordinator Agent."

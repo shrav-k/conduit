@@ -16,10 +16,11 @@ use std::{
 const HELP: &str = "Conduit controller. Usage: conduitd COMMAND [ARGUMENTS]
 
 conduitd controller init [--config FILE]
-  Make a new store, generate its trust domain and create its private secrets directory.
-  Prints the first-start result, then the initialized store, identity and epoch as JSON lines.
+  Found a new installation at the console. Requires a console-v1 signer (CNF-002).
+conduitd confirmer recover [--config FILE]
+  Recover at the controller console with a console-v1 signer (CNF-008).
 conduitd run [--config FILE]
-  Read conduitd.yaml, hold the store and serve its fixed loopback MCP address.
+  Serve admitted clients on the private socket and Instances on the fixed MCP address.
   SIGTERM or Ctrl-C stops gracefully; a second signal ends the grace period immediately.
 conduitd --help
   Show commands without opening a store.
@@ -68,7 +69,9 @@ pub fn main_entry(arguments: &[String]) -> Result<()> {
         println!("{}", version_line());
         return Ok(());
     }
+    let recovery = matches!(arguments,[command,verb,..] if command=="confirmer" && verb=="recover");
     let (initialize, rest) = match arguments {
+        [_, _, rest @ ..] if recovery => (false, rest),
         [command, verb, rest @ ..] if command == "controller" && verb == "init" => (true, rest),
         [command, rest @ ..] if command == "controller" => {
             if rest == ["--help"] {
@@ -108,14 +111,16 @@ pub fn main_entry(arguments: &[String]) -> Result<()> {
     }
     let file = file.map(Ok).unwrap_or_else(daemon_config::default_file)?;
     let config = Configuration::read(&file)?;
-    if initialize {
+    if recovery {
+        recover(config, &file)
+    } else if initialize {
         init(config)
     } else {
         run(config, &file)
     }
 }
 
-fn new_store(directory: &Path) -> Result<()> {
+pub(crate) fn new_store(directory: &Path) -> Result<()> {
     let refusal = |why: &str| format!("{} {why}; nothing changed", directory.display());
     if store::exists(directory) {
         return Err(refusal(
@@ -169,6 +174,8 @@ fn new_store(directory: &Path) -> Result<()> {
             "has no existing parent directory; create the parent before controller init (D-36)",
         ));
     }
+    #[cfg(target_os = "macos")]
+    crate::client_api::platform(directory)?;
     Ok(())
 }
 
@@ -217,6 +224,15 @@ fn private_acl(_: &std::fs::File) -> bool {
 }
 
 pub(crate) fn secrets(directory: &Path, create: bool) -> Result<fs::File> {
+    open_secrets(directory, create)?.ok_or_else(|| format!(
+        "secretsDirectory {} is missing (D-36). Please create it as a private directory with mode 0700. Startup stopped and nothing changed",
+        directory.display()
+    ))
+}
+
+// Init can inspect an uncreated directory without making it. Walk every
+// existing component with NOFOLLOW even when the final entry is absent.
+fn open_secrets(directory: &Path, create: bool) -> Result<Option<fs::File>> {
     use rustix::fs::{Mode, OFlags, mkdirat, open, openat};
     let failure = |cause: &str| {
         format!(
@@ -237,7 +253,10 @@ pub(crate) fn secrets(directory: &Path, create: bool) -> Result<fs::File> {
             return Err(failure("invalid directory component"));
         };
         let mut opened = openat(&dir, name, flags, Mode::empty());
-        if create && matches!(opened, Err(rustix::io::Errno::NOENT)) {
+        if matches!(opened, Err(rustix::io::Errno::NOENT)) {
+            if !create {
+                return Ok(None);
+            }
             mkdirat(&dir, name, Mode::RWXU).map_err(|_| failure("cannot create a directory"))?;
             opened = openat(&dir, name, flags, Mode::empty());
         }
@@ -269,41 +288,29 @@ pub(crate) fn secrets(directory: &Path, create: bool) -> Result<fs::File> {
             m.uid()
         )));
     }
-    Ok(dir)
+    Ok(Some(dir))
 }
 
-fn init(mut config: Configuration) -> Result<()> {
+// CNF-002 and CNF-008 require console-v1 from the installed signer.
+// Test ceremonies drive the writer with verified possession and synthetic
+// signatures. There is no unsigned production fallback or token bootstrap.
+fn init(config: Configuration) -> Result<()> {
     if config.identity.is_some() {
-        return Err("the trust domain is generated at first start (D-33); remove `identity:`, run `conduitd controller init`, then add the identity it prints; nothing changed".into());
+        return Err("the trust domain is generated at first start (D-33); remove `identity:` before controller init; nothing changed".into());
     }
     let repository = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
-    let context = boundary::context(&repository)?;
-    let machine = config.machine_report(&context)?;
+    config.machine_report(&boundary::context(&repository)?)?;
     new_store(&config.store_directory)?;
-    secrets(&config.secrets_directory, true)?;
-    if let Some(local) = config.listen {
-        config.runtime.controller_url = local;
+    open_secrets(&config.secrets_directory, false)?;
+    Err("CNF-002: the installed confirmer does not yet support console-v1 founding. No store, admission or recovery codes were created.".into())
+}
+
+fn recover(config: Configuration, file: &Path) -> Result<()> {
+    store::refuse_other_kind(&config.store_directory, config.store, file)?;
+    if !store::exists(&config.store_directory) {
+        return Err("CNF-008: recovery requires an initialized store. No code was spent.".into());
     }
-    let result = (|| {
-        let controller = Shell::open(&config.store_directory, context, config.runtime)?;
-        let reply = controller.submit(
-            json!({"kind":"first-start","machine":machine}),
-            &MissingExecutor,
-        )?;
-        crate::author::ensure_success(&reply, "controller init first start")?;
-        controller.issue_client_token(&object_id(controller.state()?.as_ref(), "root")?)?;
-        println!("{reply}");
-        let identity = format!(
-            "spiffe://{}/conduit/controller",
-            controller.authority.trust_domain()
-        );
-        println!(
-            "{}",
-            json!({"initialized":{"store":config.store_directory,"identity":identity,"epoch":controller.epoch()?}})
-        );
-        Ok(())
-    })();
-    result.map_err(|error: String| format!("{error}; store at {} is incomplete; move it aside and run conduitd controller init again (D-33)", config.store_directory.display()))
+    Err("CNF-008: the installed confirmer does not yet support console-v1 recovery. No code was spent.".into())
 }
 
 /// Both programs must check the same private evidence before opening a writer.
@@ -323,7 +330,7 @@ fn check_role(stored: &store::Stored) -> Result<PathBuf> {
     Ok(config)
 }
 
-fn run(mut config: Configuration, file: &Path) -> Result<()> {
+fn run(config: Configuration, file: &Path) -> Result<()> {
     let directory = &config.store_directory;
     if !store::exists(directory) {
         return Err(format!(
@@ -333,6 +340,12 @@ fn run(mut config: Configuration, file: &Path) -> Result<()> {
         ));
     }
     store::refuse_other_kind(directory, config.store, file)?;
+    crate::client_api::platform(directory)?;
+    run_controller(config)
+}
+
+fn run_controller(mut config: Configuration) -> Result<()> {
+    let directory = &config.store_directory;
     let secrets = secrets(&config.secrets_directory, false)?;
     let identity_path = directory.join("controller-id");
     let pin = config.identity.as_deref().unwrap_or("no pin");
@@ -365,6 +378,7 @@ fn run(mut config: Configuration, file: &Path) -> Result<()> {
     config.runtime.controller_https_url = stored.controller_https_url;
     config.runtime.validate_serve()?;
     let stored = store::read_committed(directory)?;
+    stored.state.trust.active().map_err(|_|"CNF-002: this store has no complete signed founding. Use the controller console. Nothing was changed.")?;
     config.check_stored_machine(&stored.state.objects)?;
     let repository = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
     let config_dir = check_role(&stored)?;
@@ -389,14 +403,12 @@ fn serve(shell: Arc<Shell>, store: &Path, config_dir: &Path, secrets: fs::File) 
     let directory = store
         .canonicalize()
         .map_err(|error| format!("cannot resolve store path: {error}"))?;
-    let current = user_config::ControllerContext {
-        store: directory,
-        url: shell.config.controller_url.clone(),
+    let current = user_config::ClientEndpoint {
+        socket: directory.join("client.sock"),
+        controller: shell.state()?.trust.active()?.controller.clone(),
         version: client_version_line(),
     };
-    let ready = json!({"ready":{"url":current.url,"store":current.store}});
-    // DL2/DL13: token subjects come from the shared last-commit snapshot.
-    shell.issue_client_token(&object_id(shell.state()?.as_ref(), "root")?)?;
+    let ready = json!({"ready":{"socket":current.socket,"controller":current.controller}});
     let runner = Runner::with_secrets(
         &shell,
         config_dir,
@@ -493,6 +505,7 @@ pub fn set_up_objects(
     let mut success = true;
     let state = shell.state()?;
     let root = object_id(&state, "root")?;
+    let restart = registered.is_none() && state.trust.active().is_ok();
     for kind in ["Pool", "Fleet", "Resource", "Agent", "Interface"] {
         for object in state.objects.iter().filter(|v| {
             v["kind"] == kind
@@ -515,6 +528,11 @@ pub fn set_up_objects(
             if shutdown.is_some_and(|s| s.is_cancelled()) {
                 return Ok(success);
             }
+            // A founded installation can restart from launch evidence, never
+            // initiate fresh setup on behalf of a client during startup.
+            if restart && object["state"] != "ready" {
+                continue;
+            }
             let ticket = if object["state"] == "ready" {
                 shell.begin(
                     json!({"kind":"restart-resource","object":object["id"]}),
@@ -536,10 +554,25 @@ pub fn set_up_objects(
                 } else {
                     "management.set-up.v1".into()
                 };
-                shell.begin(json!({"kind":"invoke","request":{"identity":{"kind":"object","id":root},"tool":tool,"arguments":{"object":{"kind":kind,"name":object["name"]}}}}), executor)?
+                let arguments = json!({"object":{"kind":kind,"name":object["name"]}});
+                let identity = json!({"kind":"object","id":root});
+                #[cfg(feature = "store-checks")]
+                let identity = if registered.is_some()
+                    && crate::client_api::fixture::enabled(&shell.directory)
+                {
+                    crate::client_api::fixture::setup(shell, &tool, &arguments)?
+                } else {
+                    identity
+                };
+                shell.begin(json!({"kind":"invoke","request":{"identity":identity,"tool":tool,"arguments":arguments}}), executor)?
             };
-            let reply = if shutdown.is_some() {
+            let reply = if let Some(shutdown) = shutdown {
                 loop {
+                    // OPS-037 can cut an internal restart without a reply.
+                    // Let serve join the stop driver that drains or cuts it.
+                    if shutdown.is_cancelled() {
+                        return Ok(success);
+                    }
                     if let Some(reply) = ticket.try_reply()? {
                         break reply;
                     }

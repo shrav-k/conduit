@@ -5,22 +5,13 @@ pub mod cli;
 mod wait_support;
 
 use crate::package_target::package_target_dir;
-use conduitd::{
-    Config, Execution, Executor, MissingExecutor, RunIdentity, Shell, boundary, runner::Runner,
-    server,
-};
-use rmcp::{
-    RoleClient, ServiceExt,
-    model::CallToolRequestParams,
-    service::{RunningService, ServiceError},
-    transport::{
-        StreamableHttpClientTransport, streamable_http_client::StreamableHttpClientTransportConfig,
-    },
-};
+use conduitd::{Config, Execution, Executor, RunIdentity, Shell, boundary, runner::Runner, server};
+#[allow(clippy::duplicate_mod)]
+#[path = "../conduitd_support/mod.rs"]
+mod installation;
 use serde_json::{Value, json};
 use std::{
     collections::{BTreeMap, BTreeSet},
-    fs,
     net::{Ipv4Addr, TcpListener},
     path::{Path, PathBuf},
     process::Command,
@@ -252,7 +243,6 @@ impl Executor for Filesystem {
 }
 
 pub struct Controller {
-    root: RunningService<RoleClient, ()>,
     shutdown: CancellationToken,
     server: JoinHandle<conduitd::Result<()>>,
     _runner: OwnedRunner,
@@ -284,12 +274,22 @@ impl Controller {
 
     pub async fn start() -> Self {
         conduitd::install_crypto_provider();
-        let store = tempfile::tempdir().unwrap();
+        conduitd::client_api::fixture::via_program(env!("CARGO_BIN_EXE_fixture-installation"));
+        let store = tempfile::tempdir_in(conduitd::store_checks::socket_root()).unwrap();
         let directory = store.path().join("store");
         let reserved = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
         let endpoint = format!("http://{}/mcp", reserved.local_addr().unwrap());
+        let init = installation::command(&directory, "init", &["--url", &endpoint])
+            .output()
+            .unwrap();
+        assert!(
+            init.status.success(),
+            "{}",
+            String::from_utf8_lossy(&init.stderr)
+        );
+        assert_eq!(installation::first_reply(&init.stdout)["started"], true);
         let shell = Arc::new(
-            Shell::open(
+            Shell::open_with_role(
                 &directory,
                 boundary::context(&repository()).unwrap(),
                 Config {
@@ -298,32 +298,10 @@ impl Controller {
                     call_timeout: wait_support::HANG,
                     ..Config::default()
                 },
+                Some(&store.path().join("config")),
             )
             .unwrap(),
         );
-        let host = "plan-apply-fixture";
-        let start = shell.submit(
-            json!({"kind":"first-start","machine":{"hostname":host,"labels":{"kubernetes.io/hostname":host,"kubernetes.io/os":"linux","kubernetes.io/arch":"amd64"},"state":"reachable"}}),
-            &MissingExecutor,
-        ).unwrap();
-        assert_eq!(start["started"], true, "first start refused");
-        let id = shell
-            .state()
-            .unwrap()
-            .objects
-            .iter()
-            .find(|object| {
-                object["kind"] == "Interface"
-                    && object["name"] == "root"
-                    && object.get("spec").is_none()
-            })
-            .unwrap()["id"]
-            .as_str()
-            .unwrap()
-            .to_owned();
-        shell
-            .issue_client_token(&id)
-            .expect("could not provision temporary root client");
         let shutdown = CancellationToken::new();
         let runner = OwnedRunner(Some(
             Runner::for_test(&shell, PathBuf::from(env!("CARGO_BIN_EXE_conduit"))).unwrap(),
@@ -356,27 +334,7 @@ impl Controller {
         wait_support::future("server readiness", wait_support::HANG, started)
             .await
             .expect("server could not serve");
-        let root = wait_support::future(
-            "root MCP initialization",
-            wait_support::HANG,
-            ().serve(StreamableHttpClientTransport::with_client(
-                reqwest::Client::builder()
-                    .no_proxy()
-                    .retry(reqwest::retry::never())
-                    .build()
-                    .unwrap(),
-                StreamableHttpClientTransportConfig::with_uri(endpoint)
-                    .auth_header(
-                        fs::read_to_string(directory.join("client-tokens").join(id))
-                            .expect("temporary root client unavailable"),
-                    )
-                    .reinit_on_expired_session(false),
-            )),
-        )
-        .await
-        .unwrap_or_else(|_| panic!("root MCP initialization failed"));
         Self {
-            root,
             shutdown,
             server,
             _runner: runner,
@@ -386,34 +344,30 @@ impl Controller {
     }
 
     pub async fn call(&self, tool: &str, arguments: Value, key: Option<&str>) -> Value {
-        let mut request = CallToolRequestParams::new(tool.to_owned())
-            .with_arguments(arguments.as_object().unwrap().clone());
+        let mut command = tokio::process::Command::new(env!("CARGO_BIN_EXE_fixture-installation"));
+        command
+            .args(["call", "--store"])
+            .arg(self.directory())
+            .arg(tool)
+            .arg(arguments.to_string())
+            .env("HOME", self._store.path())
+            .env("CONDUIT_CONFIG_DIR", self._store.path().join("config"))
+            .kill_on_drop(true);
         if let Some(key) = key {
-            request.meta = Some(
-                serde_json::from_value(json!({
-                    format!("{META}idempotencyKey"):key,
-                    "io.modelcontextprotocol/clientCapabilities":{"extensions":{
-                        format!("{META}implementation-interface"):{"revision":"v0"}
-                    }}
-                }))
-                .unwrap(),
-            );
+            command.args(["--idempotency-key", key]);
         }
-        match wait_support::future(
+        let output = wait_support::future(
             &format!("{tool} reply"),
             wait_support::HANG,
-            self.root.call_tool(request),
+            command.output(),
         )
         .await
-        {
-            Ok(result) => serde_json::to_value(result).unwrap(),
-            Err(ServiceError::McpError(error)) => json!({"protocolError":error}),
-            Err(_) => panic!("{tool}: transport failed"),
-        }
+        .unwrap();
+        serde_json::from_slice(&output.stdout)
+            .unwrap_or_else(|_| panic!("{tool}: {}", String::from_utf8_lossy(&output.stderr)))
     }
 
     pub async fn close(self) {
-        let _ = self.root.cancel().await;
         self.shutdown.cancel();
         wait_support::future("server task end", wait_support::HANG, self.server)
             .await

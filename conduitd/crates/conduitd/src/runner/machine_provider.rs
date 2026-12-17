@@ -416,8 +416,9 @@ fn clear_strings(value: &mut Value) {
         _ => {}
     }
 }
-fn safe_bindings(
+pub(crate) fn safe_bindings(
     shell: &Shell,
+    state: &State,
     config: &Value,
     item: &Value,
 ) -> Result<(BTreeMap<String, String>, BTreeMap<String, String>)> {
@@ -434,7 +435,7 @@ fn safe_bindings(
         .any(|x| x.eq_ignore_ascii_case(k))
             || k.contains(['=', '\0'])
     };
-    fn private(shell: &Shell, v: &Value) -> bool {
+    fn private(shell: &Shell, state: &State, v: &Value) -> bool {
         match v {
             Value::String(s) => {
                 s.contains(&shell.config.controller_url)
@@ -443,24 +444,26 @@ fn safe_bindings(
                         .controller_https_url
                         .as_ref()
                         .is_some_and(|url| !url.is_empty() && s.contains(url))
-                    || shell.authority.is_client_token(s)
+                    || shell.client_credential(state, s)
                     || s.contains("PRIVATE KEY-----")
                     || s.contains("BEGIN CERTIFICATE")
             }
-            Value::Array(a) => a.iter().any(|v| private(shell, v)),
-            Value::Object(m) => v["isSecret"] == true || m.values().any(|v| private(shell, v)),
+            Value::Array(a) => a.iter().any(|v| private(shell, state, v)),
+            Value::Object(m) => {
+                v["isSecret"] == true || m.values().any(|v| private(shell, state, v))
+            }
             _ => false,
         }
     }
-    if private(shell, config)
+    if private(shell, state, config)
         || item["environment"]
             .as_object()
             .is_some_and(|m| m.keys().any(|k| reserved(k)))
         || item["package"]["environmentVariables"]
             .as_array()
             .is_some_and(|a| a.iter().any(|v| v["name"].as_str().is_some_and(reserved)))
-        || private(shell, item)
-        || private(shell, &json!([env, arguments]))
+        || private(shell, state, item)
+        || private(shell, state, &json!([env, arguments]))
     {
         return Err(INVALID.into());
     }
@@ -552,7 +555,7 @@ impl Runner {
                     .into(),
             );
         }
-        let (mut env, _) = safe_bindings(&shell, &p["config"], item)?;
+        let (mut env, _) = safe_bindings(&shell, &state, &p["config"], item)?;
         let home = self.inner.directory.join("providers");
         private_directory(&home)?;
         let home = home.join(
@@ -680,7 +683,7 @@ impl Provider<'_> {
                 .map_err(|_| "Restore the installed archive (INST-004).")?;
             item = original;
         }
-        let (env, arguments) = safe_bindings(shell, &subject["config"], item)?;
+        let (env, arguments) = safe_bindings(shell, state, &subject["config"], item)?;
         input["item"] = item.clone();
         input["environment"] = json!(env);
         input["packageArguments"] = json!(arguments);

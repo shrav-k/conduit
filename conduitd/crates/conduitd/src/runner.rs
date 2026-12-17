@@ -120,6 +120,10 @@ const PROGRAM_NOT_STARTED: i32 = i32::MIN + 1;
 const DEADLINE_CANCEL_TIMEOUT: Duration = Duration::from_secs(5);
 
 mod store_call;
+pub(crate) use store_call::private::Action as PrivateAction;
+#[cfg(test)]
+pub(crate) use store_call::private::plain_answer;
+pub use store_call::private::{Answer as PrivateAnswer, Committed as PrivateCall};
 
 enum SpawnMode {
     FileStore,
@@ -418,6 +422,7 @@ pub(crate) struct Run {
     responses: Responses,
     discovery: OnceCell<Value>,
     setup: String,
+    secret_resources: BTreeSet<String>,
     provider: Option<ProviderLaunch>,
     url: Option<String>,
 }
@@ -799,6 +804,17 @@ impl Executor for Runner {
     fn machine_dispatch(&self) -> Option<MachineDispatch<'_>> {
         Some(MachineDispatch(&self.inner))
     }
+
+    fn private_holders(&self, resource: &str) -> Vec<String> {
+        self.inner.private_holders(resource)
+    }
+
+    fn private_dispatch(
+        &self,
+        intent: crate::runner::PrivateCall<'_>,
+    ) -> crate::runner::PrivateAnswer {
+        self.inner.private_dispatch(intent)
+    }
     fn provider_call(&self, intent: &Value, identity: Option<&RunIdentity>) -> Result<Execution> {
         self.inner.provider_call(intent, identity)
     }
@@ -823,6 +839,25 @@ impl Executor for Arc<Inner> {
     fn machine_dispatch(&self) -> Option<MachineDispatch<'_>> {
         Some(MachineDispatch(self))
     }
+
+    fn private_holders(&self, resource: &str) -> Vec<String> {
+        self.runs
+            .lock()
+            .unwrap()
+            .values()
+            .filter(|run| run.secret_resources.contains(resource))
+            .map(|run| run.instance.id.to_string())
+            .collect()
+    }
+
+    fn private_dispatch(
+        &self,
+        intent: crate::runner::PrivateCall<'_>,
+    ) -> crate::runner::PrivateAnswer {
+        // Called from the service's blocking worker, outside the writer lock.
+        self.handle.block_on(self.consume(intent))
+    }
+
     fn provider_call(&self, intent: &Value, identity: Option<&RunIdentity>) -> Result<Execution> {
         if !self.admit(intent)? {
             return Ok(Execution::SetupReport(json!({"kind":"epoch-refused"})));
@@ -1578,6 +1613,28 @@ impl Inner {
         {
             return Err("Native launch requires the controller computer and loopback (DL13, IFC-057). Check placement.".into());
         }
+        let mut secret_resources = BTreeSet::new();
+        if let Some(bindings) = intent.get("secretBindings") {
+            for map in bindings
+                .as_object()
+                .ok_or("SEC-010: invalid launch bindings")?
+                .values()
+            {
+                for read in map
+                    .as_object()
+                    .ok_or("SEC-010: invalid launch bindings")?
+                    .values()
+                {
+                    let id = state
+                        .invocations
+                        .iter()
+                        .find(|v| v["id"] == *read && v["state"] == "succeeded")
+                        .and_then(|v| v["target"].as_str())
+                        .ok_or("SEC-010: missing committed launch read")?;
+                    secret_resources.insert(id.to_owned());
+                }
+            }
+        }
         let names = ["HOME", "LOGNAME", "PATH", "SHELL", "TERM", "USER"]
             .into_iter()
             .map(str::to_owned)
@@ -1693,6 +1750,7 @@ impl Inner {
                     responses,
                     discovery: OnceCell::new(),
                     setup,
+                    secret_resources,
                     provider: observe.then(|| ProviderLaunch {
                         subject: subject.clone(),
                         end: Mutex::new(None),
@@ -2291,7 +2349,7 @@ fn package_arguments(item: &Value, inputs: &Value) -> Result<Vec<String>> {
 // supplied method/params at the byte boundary; SDK bookkeeping must never reach plain MCP.
 #[derive(Clone)]
 struct ExactCall(
-    Value,
+    crate::client_api::Guarded,
     Weak<Inner>,
     Uuid,
     Weak<ProcessGroup>,
@@ -2337,8 +2395,10 @@ where
                 value.as_object_mut().unwrap().remove("params");
             }
         }
+        let value = crate::client_api::Guarded(value);
         async move {
-            let mut bytes = serde_json::to_vec(&value)?;
+            let mut bytes =
+                p256::elliptic_curve::zeroize::Zeroizing::new(serde_json::to_vec(&*value)?);
             bytes.push(b'\n');
             #[cfg(test)]
             let owner = check.as_ref().and_then(|v| v.0.upgrade());
@@ -2686,7 +2746,7 @@ impl Inner {
         let shell = self.shell.upgrade().ok_or("shell stopped")?;
         let timeout = shell.config.call_timeout;
         let extension = format!("{}implementation-interface", shell.context.meta_prefix);
-        let intent = intent.clone();
+        let mut guarded = crate::client_api::Guarded(intent["call"].clone());
         let this = self.clone();
         let Some(pending) = PendingDispatch::new(&shell, &key, permit)? else {
             return Ok(Execution::Deferred);
@@ -2705,10 +2765,11 @@ impl Inner {
                 if this.check(false) != Some(generation) {
                     return Ok(json!({"kind":"lease-expired"}));
                 }
-                let call = &intent["call"];
+                let call = &mut guarded.0;
                 const CAPABILITIES: &str = "io.modelcontextprotocol/clientCapabilities";
-                if call["params"]["_meta"][CAPABILITIES]["extensions"][&extension]["revision"]
-                    == "v0"
+                let keyed = call["params"]["_meta"][CAPABILITIES]["extensions"][&extension]
+                    ["revision"] == "v0";
+                if keyed
                     && !run.discovery.get().is_some_and(|answer| {
                         answer["result"]["capabilities"]["extensions"][&extension]["revision"]
                             == "v0"
@@ -2730,7 +2791,7 @@ impl Inner {
                 this.call_notifying_dispatch(
                     &run,
                     &key,
-                    call.clone(),
+                    call.take(),
                     None,
                     false,
                     Some(Claim::Dispatch(claim.clone())),
@@ -2966,6 +3027,7 @@ impl Inner {
         cleanup: bool,
         claim: Option<Claim>,
     ) -> Result<Value> {
+        let mut call = crate::client_api::Guarded(call);
         let leased = cleanup || self.check(false).is_some();
         #[cfg(test)]
         let leased = leased && !self.trip("call-lease");
@@ -2994,14 +3056,23 @@ impl Inner {
         if cancelled {
             return Err("attempt cancelled".into());
         }
+        // Replacing the guarded call drops the original through its wipe.
         #[cfg(test)]
-        let call = if self.trip("encoding") {
-            Value::Null
-        } else {
-            call
-        };
+        if self.trip("encoding") {
+            call = crate::client_api::Guarded(Value::Null);
+        }
+        // Only ExactCall needs the actual argument. Keep the SDK's bookkeeping
+        // copy free of it, including on cancellation or serialization failure.
+        let value = call
+            .0
+            .pointer_mut("/params/arguments/value")
+            .map(Value::take);
+        let envelope = call.0.clone();
+        if let Some(value) = value {
+            call.0["params"]["arguments"]["value"] = value;
+        }
         let mut request: ClientRequest =
-            serde_json::from_value(call.clone()).map_err(|_| "invalid intent call")?;
+            serde_json::from_value(envelope).map_err(|_| "invalid intent call")?;
         let veto = match &claim {
             Some(Claim::Start { veto, .. }) => Some(veto.clone()),
             _ => None,
@@ -4200,6 +4271,8 @@ mod provider {
                         responses,
                         discovery: OnceCell::new(),
                         setup: existing.map_or(setup, |r| &r.setup).into(),
+                        // Provider runs with secret bindings are unavailable.
+                        secret_resources: BTreeSet::new(),
                         url: Some(url),
                         provider: None,
                     });
@@ -4928,7 +5001,7 @@ impl Runner {
             let mut runs=inner.runs.lock().unwrap();
             let start=runs.reserve(target,generation).unwrap();
             let run=Arc::new(Run {
-                instance:start.candidate.clone(),service,
+                instance:start.candidate.clone(),service,secret_resources:BTreeSet::new(),
                 entries: RunEntries::new(inner.errors.clone(),inner.cleanup.clone()),
                 group: Arc::new(ProcessGroup {
                     pid:0,

@@ -198,6 +198,11 @@ fn coverage() {
     assert_eq!(typed_seen, typed.len());
 }
 
+// Compile the same command table and recognition predicate used by the CLI.
+#[allow(dead_code)]
+#[path = "../../../conduitd/crates/conduitd/src/help.rs"]
+mod help;
+
 #[test]
 fn cli_verbs() {
     let cli = include_str!("fixtures/cli.tsv");
@@ -205,23 +210,15 @@ fn cli_verbs() {
         .filter(|r| r[0] == "current")
         .map(|r| r[1])
         .collect();
-    let commands = include_str!("../../../conduitd/crates/conduitd/src/help.rs")
-        .split_once("= [")
-        .unwrap()
-        .1
-        .split_once("];")
-        .unwrap()
-        .0;
-    let advertised: BTreeSet<_> = commands
-        .split('(')
-        .skip(1)
-        .map(|s| s.split('"').nth(1).unwrap())
-        .collect();
-    assert_eq!(current, advertised);
     let main = include_str!("../../../conduitd/crates/conduitd/src/main.rs");
+    assert!(main.contains("if !help::known(&command)"));
+    let advertised: BTreeSet<_> = help::COMMANDS.iter().map(|&(name, _, _)| name).collect();
+    assert_eq!(advertised.len(), help::COMMANDS.len());
+    assert_eq!(current, advertised);
     for name in current {
-        assert!(main.contains(&format!("\"{name}\"")));
+        assert!(help::known(name), "unrecognized CLI command {name}");
     }
+    assert!(!help::known("unknown-command"));
     let daemon = include_str!("../../../conduitd/crates/conduitd/src/daemon.rs");
     let mut seen = BTreeSet::new();
     for row in rows(cli, 4) {

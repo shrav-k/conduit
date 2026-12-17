@@ -239,17 +239,13 @@ fn list_inspect() {
 #[test]
 fn typed_clients() {
     let (s, w) = start();
+    let mut missing = Catalog::load().unwrap();
+    missing.management.retain(|op| op != CLIENTS);
     assert!(matches!(
-        s.prepare(&w, MAIN, Command::Clients),
+        s.prepare_from(&w, MAIN, Command::Clients, &missing),
         Err(Local::Route)
     ));
-    // Model the IFC-064 route separately from the temporary subset at this pin.
-    let mut catalog = Catalog::load().unwrap();
-    catalog.management.push(CLIENTS.into());
-    let (ticket, Query::Clients(call)) = s
-        .prepare_from(&w, MAIN, Command::Clients, &catalog)
-        .unwrap()
-    else {
+    let (ticket, Query::Clients(call)) = s.prepare(&w, MAIN, Command::Clients).unwrap() else {
         panic!()
     };
     assert_eq!(call.operation(), CLIENTS);

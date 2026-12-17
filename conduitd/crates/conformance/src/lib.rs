@@ -1773,7 +1773,7 @@ mod explanation_regressions {
                 &state,
                 &context,
                 "management.install.v1",
-                json!({"name":"sample","address":address,"version":"0.1.0","digest":digest,"fetch":"file:///sample.tar.gz"}),
+                json!({"address":address,"version":"0.1.0","digest":digest,"fetch":"file:///sample.tar.gz"}),
                 Some(input.clone()),
             );
             assert_eq!(
@@ -1865,7 +1865,7 @@ mod explanation_regressions {
             &context,
             "management.install.v1",
             json!({
-                "name":"sample", "address":"example.org/sample", "version":"0.1.0",
+                "address":"example.org/sample", "version":"0.1.0",
                 "digest":format!("sha256:{}", "0".repeat(64)), "fetch":"file:///sample.tar.gz"
             }),
             Some(ArchiveInput {

@@ -16,6 +16,12 @@ path = "src/main.rs"
 name = "conduitd"
 path = "src/bin/conduitd.rs"
 
+# Synthetic console and request signer for disposable integration installations.
+[[bin]]
+name = "fixture-installation"
+path = "tests/fixtures/installation/main.rs"
+required-features = ["store-checks"]
+
 [dependencies]
 zeroize = "1"
 conduit-controller = { path = "../controller" }
@@ -80,7 +86,7 @@ store-checks = []
 # Paths from the repository root, outside this crate, that its build or tests read. The merge
 # gate runs this crate's tests, and its dependents', when one of them changes.
 reads = [
-    "spec/", "conformance/", "conduitd/examples/",
+    "spec/", "conformance/", "conduitd/examples/", "conduitd/vectors/client/",
     "packages/agent/", "packages/agent-claude-code/", "packages/agent-codex/",
     "packages/docker/", "packages/egress/", "packages/github/", "packages/linear/", "packages/secrets-file/",
     "packages/secrets-keychain/conduit.yaml", "packages/secrets-keychain/contracts.yaml",

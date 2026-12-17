@@ -421,6 +421,7 @@ fn http() -> reqwest::Client {
 }
 
 struct Tracker {
+    instances: std::collections::BTreeMap<String, String>,
     temp: tempfile::TempDir,
     store: PathBuf,
     control_token: String,
@@ -438,7 +439,7 @@ struct Tracker {
 impl Tracker {
     async fn new() -> Self {
         let artifacts = artifacts();
-        let temp = tempfile::tempdir().unwrap();
+        let temp = tempfile::tempdir_in(conduitd::store_checks::socket_root()).unwrap();
         let store = temp.path().join("store");
         use std::os::unix::fs::DirBuilderExt;
         let secrets = temp.path().join("store-secrets");
@@ -510,6 +511,7 @@ impl Tracker {
             .unwrap()
             .port();
         let mut h = Self {
+            instances: Default::default(),
             temp,
             store,
             control_token,
@@ -631,20 +633,55 @@ impl Tracker {
         h.register("agents", documents).await;
         h.stop(true).await;
         {
-            let shell = Shell::open(
+            let shell = Shell::open_with_role(
                 &h.store,
                 boundary::context(&repo()).unwrap(),
                 Config::for_store(&h.store).unwrap(),
+                Some(&h.temp.path().join("config")),
             )
             .unwrap();
             for name in ["worker", "coordinator"] {
                 let object = h.object("Agent", name);
-                shell
-                    .issue_client_token(object["id"].as_str().unwrap())
-                    .unwrap();
+                let id = object["id"].as_str().unwrap();
+                let token = conduitd::client_api::fixture::instance(&shell, id).unwrap();
+                h.audit.add(token.clone());
+                h.instances.insert(id.to_owned(), token);
             }
         }
         h.start().await;
+        // An active restart never authorizes new work. Ask through the
+        // admitted client after the restart so each launch happens once.
+        for (kind, name) in [
+            ("Pool", "tracker-pool"),
+            ("Fleet", "tracker-fleet"),
+            ("Resource", "login"),
+            ("Resource", "team"),
+            ("Agent", "worker"),
+            ("Agent", "coordinator"),
+        ] {
+            let state = h.state();
+            let object = h.object(kind, name);
+            let root = h.object("Interface", "root");
+            let path = conduit_controller::grants::implicit_route(
+                state["objects"].as_array().unwrap(),
+                &root["id"],
+                conduitd::daemon::reference_id(&object["owner"]),
+                &format!("{CORE}#set-up.v1"),
+            )
+            .and_then(conduitd::daemon::local_name)
+            .unwrap_or("management");
+            let result = h
+                .root(
+                    &format!("{path}.set-up.v1"),
+                    json!({"object":{"kind":kind,"name":name}}),
+                )
+                .await;
+            assert!(
+                conduitd::author::succeeded(&result),
+                "setup {name}: {}",
+                result["structuredContent"]["diagnostics"]
+            );
+        }
         h
     }
 
@@ -793,7 +830,7 @@ impl Tracker {
             .as_str()
             .unwrap()
             .to_owned();
-        let token = fs::read_to_string(self.store.join("client-tokens").join(id)).unwrap();
+        let token = self.instances[&id].clone();
         let notices = Arc::new(Mutex::new(0));
         let (proxy, url) =
             AgentProxy::start(self.http.clone(), self.url(), self.audit.clone()).await;

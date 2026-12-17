@@ -99,8 +99,16 @@ fresh Touch ID and login password prompts on a disposable installation.
 These are the reference build's **wire defaults** for the
 [client API](../spec/interface/client-api.yaml) and
 [continuations](../spec/interface/tasks.yaml). The [shared test vectors](vectors/client/)
-describe the binding ahead of the socket implementation. They do not enable a listener.
-The examples use synthetic values and a fixed clock.
+use synthetic values and a fixed clock.
+
+On macOS the controller serves active installations on the private Unix socket.
+A connection alone cannot establish an Interface. The Instance listener stays
+separate. The older unsigned setup and local token instructions below cannot
+bootstrap this service. Without a console signer that supports `console-v1`,
+founding and recovery stop under CNF-002 and CNF-008. Client commands require
+`--client REF` and custody of the client signing key. Until the signer is available,
+they stop under IFC-061 without sending. A process running as the same operating system user
+can still reach files readable by that user outside Conduit's managed paths.
 
 ### One request
 
@@ -140,21 +148,28 @@ Under CLT-010 a client join reserves an ID before request key creation. Each joi
 [joins.json](vectors/client/joins.json) uses two POSTs to `/client/join` for first
 contact. A reservation alone grants no access.
 
-1. Send `{invitation, purpose, subject, kind}`. The purpose is `enroll-client` for
-   a request key or `enroll-confirmer` for a confirmer. `subject` is the Interface ID
+1. Send `{invitation, purpose, subject, kind}`. Use `enroll-client` for the
+   request key. One root admission can also enroll its hardware confirmer.
+   `subject` is the Interface ID
    and `kind` is `device-p256`. Check the returned `{controller, purpose, subject, kind,
    nonce, expires}`. Only the `enroll-client` response also has `clientId`. That
    exchange atomically redeems the invitation and reserves the ID, binding the
-   nonce to the reservation. An abandoned ID stays unused. For `enroll-confirmer`
-   this step only issues a nonce bound to the invitation. Step 2 redeems the
-   invitation atomically with the verified proof.
+   nonce to the reservation. An abandoned ID stays unused.
 2. Send `{proof}`. The proof is the seven IFC-071 fields plus `signature`. Sign the
    six common response fields and `publicKey` under `enroll-v1`. The public point is
    uncompressed X9.63 in unpadded base64url. For a confirmer the request may also
    carry `custody` (`software` or `hardware`) and `attestation` (unpadded base64url
    bytes). Bind them to the verified proof. A claim alone cannot establish verified
    hardware (CNF-004). The result is `{join}`, the pending ID for comparison and
-   separate signed admission or enrollment.
+   separate signed admission.
+
+   To attach the hardware key to a root client, send `confirmer` alongside
+   `proof` in step 2. Its value holds a second `proof`, `custody` set to
+   `hardware` and any `attestation`. Use the same challenge with purpose
+   `enroll-confirmer` and the distinct signing point. Compare both public
+   keys on the protected read. Root signs both bindings together with a
+   hardware key. After admission this client can confirm any act root can.
+   There is no second invitation.
 
 For an operation send `{operation, route, inputs}` to `/client/challenge`. Use the
 versioned export name and local route. For a private call send `exchange` alongside the
@@ -238,6 +253,14 @@ open responses and discard queued content on loss of access (REC-008).
   clients may read enrollment evidence. A spent device proof is a `fact` whose
   value contains the original `challenge` and signed `proof`. Never return a spent
   invitation. Reading an item grants no right to continue the task.
+- **Client invitations.** An active client requests `invite-client.v1` on its own
+  Interface through `management`. Root signs the issuance. The lifetime runs from
+  the challenge, with a default of 300 seconds and a range of 1 through 600.
+  Only the requesting client can exchange `{invitationId}` at `/client/evidence`
+  for `{invitation}` once. A lost code requires a fresh signed issue, which also
+  voids any reservation or pending join from the previous invitation. After both
+  join exchanges, root reads `{enrollment}` with the join ID to compare the
+  device fingerprint privately before signing admission separately (CLT-013).
 - **Secrets.** Send `{secretRef}` to `/client/secret-read` for one private `{value}`
   string result. For `/client/secret-write` add the replacement string `value`.
   Use a named `secret-reference.v1`. Every read and write needs a fresh root
@@ -271,7 +294,8 @@ members apply where the corresponding fact exists (REC-002, CNF-017).
 | Verification | `verificationStep`, `channel`, `peerCheck` with `owner` (boolean) and `program` (check method), `transactionId` for a console ceremony |
 | Links | `actionId`, `actionRevision`, `proposalId`, `proposalRevision`, `approvalId`, `approvalRevision` |
 
-Keep the actual signer distinct from the requester. Console records identify the
+On a task continuation, `requester` remains the client that began the task and
+`client` identifies the client that continued it. Console records identify the
 transaction and signer without inventing a client. Keep protected evidence separate.
 
 ### Problems
@@ -314,8 +338,8 @@ For PROTO-007 exhaustion, `Retry-After` gives whole seconds and
   `conduit/client/test/confirmer`, without a line feed. Use RFC 6979 ECDSA with
   SHA-256 once and unpadded base64url DER. Both S forms verify. The stored
   signatures use RFC 6979 output without low-S normalization. Among the positive
-  examples, the `operation` and `capabilities` requests, `enroll-client` proof and
-  answer are high-S. Reject a redundant DER sign byte and a compressed point.
+  socket examples, the `operation` and `capabilities` requests, `enroll-client`
+  proof and answer are high-S. Reject a redundant DER sign byte and a compressed point.
 - In [joins.json](vectors/client/joins.json), `redeem` labels the first step for
   both purposes. Each `negatives` entry independently replaces the client's
   `prove` request. For `compressed-point`, substitute the compressed `publicKey` in
@@ -335,6 +359,37 @@ For PROTO-007 exhaustion, `Retry-After` gives whole seconds and
   fields above. Examples are independent unless linked by name or ID. The Interface
   named `root` has ID `interface-0001`. The route `management` reaches Resource
   `resource-0001`. The lookup of `task-report` precedes the `wait-ended` reply.
+
+### Console signatures
+
+[console.json](vectors/client/console.json) follows a separate synthetic installation
+through initialization and recovery. Display the complete resolved `terms`. Hash the
+RFC 8785 bytes of that object alone for `termsHash`. Each `signed` file gives the
+exact `["console-v1", payload]` bytes before its final line feed. Its `sha256` and
+signature cover those bytes under IFC-069 and IFC-071. Rebuild the terms at commit
+and require the same transaction, key and unexpired challenge. No socket exchange
+accepts a console signature.
+
+- [Founding](vectors/client/console-founding.json) binds the first key, client,
+  code generation and first-start objects and grants (CNF-002). The example
+  includes the IFC-064 additions to the management template in row order, then
+  both FST-002 guest operations. It describes the grant at the client API switch.
+- [Recovery](vectors/client/console-recovery.json) binds the replacement key,
+  next generation, client freezes, key revocations for loss and invalidation of
+  unfinished approvals (CNF-008). It requires no approving client.
+- [Recovery admission](vectors/client/console-recovery-admission.json) uses the
+  same recovery transaction ID and replacement key. Admitting the compared
+  client requires this separate signature with its own nonce.
+
+For these tests only, append a label to `conduit/client/test/console/` and hash
+the UTF-8 text once with SHA-256. Use the digest as a big-endian scalar for
+`founding-signer`, `founding-client`, `recovery-signer` or `recovery-client`.
+Use the first 16 bytes of the `trust-domain` digest and the first 20 bytes of
+each `founding-program` or `recovery-program` digest as lowercase hex. For each
+nonce use the unpadded base64url digest of the transaction name followed by
+`-nonce` under the same prefix. Founding and recovery use high-S signatures.
+All custody and program facts are simulated. The examples use no real recovery
+codes and enable no production signer.
 
 ## The core's boundary
 
@@ -471,8 +526,8 @@ read from the current run contract. The core creates no credential or directory.
 [`materialize_identity`](crates/conduitd/src/lib.rs) constructs the actual identity environment
 and files through its authority, for the named object. The address and token audience follow
 the runner: the loopback URL for the controller’s own runner, the fixed `https` URL for a runtime
-provider. `materialize_provider_identity` gives no identity without that second address, but
-still writes the store owner’s helper token with the loopback audience. For provider runs,
+provider. `materialize_provider_identity` gives no identity without that second address.
+An active installation issues no store-owner helper token. For provider runs,
 `ca.crt` holds the store’s root followed by the additional stored roots; own-runner runs get
 the store’s root alone. For each provider start the authority issues a new key and
 certificate naming the object. It keeps the SHA-256 digest of the DER leaf as a private
@@ -554,6 +609,12 @@ Setup starts wrappers only, and each `conduit call` to a turn tool starts model 
 The owner's [setup guides](https://github.com/shrav-k/conduit/blob/ef0c3231c32cb622d2ad4b24efdaabd0d2645cf6/docs/guides/README.md) prepare later experiments.
 
 ## The store, runner and command line
+
+> The configuration below describes the store layout. The older unsigned
+> initialization and helper commands in these examples are historical.
+> An active store requires a signed founding. See the [client API](../spec/interface/client-api.yaml)
+> for admission, proof and renewal. The integration tests use disposable
+> installations with synthetic signers. They cannot enable a daemon option.
 
 From this directory, write `conduitd.yaml`. The store's parent directory must exist;
 `controller init` accepts a missing or empty store directory and generates the trust domain.
@@ -661,8 +722,7 @@ successful steps persist; inspect and resume explicitly through `call`.
 `conduit --help` and `conduit COMMAND --help` describe arguments and examples without a store.
 `conduit --version` prints the crate version and build commit without a store. Uncommitted changes
 are omitted.
-`tools --as NAME` also accepts `KIND/NAME`, distinguishes absent objects from objects
-without a client identity, and explains setup/opening when no tools are presented.
+The CLI rejects direct caller selection with `--as` under IFC-061.
 Client initialization waits up to 10 seconds per attempt, with three attempts. Errors name
 the initialization step and elapsed wait. Authentication runs its blocking store read off
 the async workers. A sent request is never automatically retried, including after an expired
@@ -877,13 +937,13 @@ The store's `StateBackend` interface supplies the validated marker. Its `StateWr
 reads and commits the encoded State document and its output retention times together.
 The file backend uses atomic, fsynced writes, skipping commits that change nothing.
 The shared store retains the writer lock, cache, kept archives and
-files beside the state. The wrapper contains `format: conduit-store-file/5`, `epoch: 1`,
+files beside the state. The wrapper contains `format: conduit-store-file/6`, `epoch: 1`,
 `state` and `output_times`; an old or foreign wrapper is refused, never converted (D-07).
 
 With `store: sqlite`, the [SQLite store](crates/store-sqlite/README.md) keeps the same
 document and times in `state.db`, mode 0600, created whole by its first commit; a commit
 writes only the rows that changed. Its format is `conduit-store-sqlite/1`, and its marker
-pairs say `epoch: 1` and `controllerDocumentVersion: 5`. Both the controller and the CLI
+pairs say `epoch: 1` and `controllerDocumentVersion: 6`. Both the controller and the CLI
 refuse a different marker or format by name before recovery, including stores made before
 Machines, the founding Resource `store`, protocol grants or placement history. Version 5 keeps
 the placement and last launch with the setup so recovery can check the original sender.
@@ -1321,32 +1381,12 @@ and CONFORMANCE.md states what remains unfinished.
 
 ## Consumer HTTP adapter (I3-03)
 
-Select `listen.local` at initialization; the token audience is then fixed for that store.
-Using the configuration above on a fresh store:
+The Instance listener verifies the Bearer audience and Origin on each request.
+It presents only the current tools of the authenticated Instance. Active stores
+expose no root Interface or records endpoint there. An admitted client uses
+the private socket and proves each request separately (IFC-061, IFC-062).
 
-```sh
-cargo run --release -p conduitd --bin conduitd -- controller init --config conduitd.yaml
-cargo run --release -p conduitd --bin conduitd -- run --config conduitd.yaml
-```
-
-In another terminal, the store owner can use the root Interface through MCP:
-
-```sh
-cargo run --release -p conduitd -- tools --store /tmp/conduit-store
-cargo run --release -p conduitd -- call --store /tmp/conduit-store management.inspect.v1 '{"object":{"kind":"Interface","name":"root"}}'
-```
-
-`tools --as OBJECT` uses that materialized object's private helper token. Commands never
-print token files or recover the running store. SIGINT or SIGTERM stops the server
-gracefully, as [the command guide](https://github.com/shrav-k/conduit/blob/ef0c3231c32cb622d2ad4b24efdaabd0d2645cf6/engine/CLI.md#engine-context) describes (OPS-037).
-The adapter verifies Bearer tokens on every HTTP request, enforces its own Origin, presents
-exactly the core's private tools and forwards current-authority invokes. Pending calls wait
-for committed completion; cancellation reaches the core. Management operations still missing
-from the core answer internal error naming the unfinished operation and commit nothing.
-
-`conduitd run` starts the built-in runner and attempts outstanding setup before listening. Since
-order 027 on 2026-11-10, a failed setup is reported as the object's state and leaves the
-server listening, so the author can repair it through `submit` and `call`.
+A stop allows existing calls to finish during the grace period (OPS-037).
 For a ready Resource with a program, recovery uses the sender and caller of the setup that
 last started it, even when that setup retried an earlier key. Once a later launch may have
 taken effect, recovery cannot use the earlier setup. Until the guard process exists,
@@ -1371,6 +1411,8 @@ replacement followed by setup. These tests use scripted implementations and make
 See [CONFORMANCE.md](https://github.com/shrav-k/conduit/blob/ef0c3231c32cb622d2ad4b24efdaabd0d2645cf6/engine/CONFORMANCE.md#consumer-server-order-022) for these boundaries.
 
 ## Runnable Agent packages (work order 023)
+
+> These examples document the earlier helper CLI. Direct store selection is retired.
 
 [Live S1](examples/s1/README.md) replaces the registration-only Agent fixtures with the
 standalone [Claude Code](../packages/agent-claude-code/README.md) and
@@ -1405,6 +1447,8 @@ credential. This permits parallel model work within that Agent's access; see
 The other unshown checks carry forward.
 
 ## Change a serving project
+
+> These examples document the earlier helper CLI. Direct store selection is retired.
 
 As of 2026-11-10, orders 025 to 028 supply the commands below, help for every command and
 nonzero exit status for any unsuccessful result. Use `install` to install an archive and its

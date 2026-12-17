@@ -41,8 +41,7 @@ checks it.
 
 The unreleased core remains version 0.1.0. For the client API use the
 [binding table in IFC-064](../interface/client-api.yaml).
-[Clients and confirmation](#clients-and-confirmation) compares the old build's
-temporary subset with those contracts.
+See [Clients and confirmation](#clients-and-confirmation) for admission and key use.
 
 ## Names
 
@@ -122,7 +121,9 @@ socket holders. Their full lists belong to `status.facts`. Unknown means no curr
 observation. A socket holder alone says nothing about the number of neighbors. A neighbor
 neither grants access nor prevents setup. Before admission only reachability and a
 platform mismatch flag can disclose anything about a report. Neither report input is
-an operation. The package exports the Machine admission contracts without a capability.
+an operation. Guest admission and refusal belong to `object-management.v1` and
+remain reserved to root. Until V-13d provides the evidence checks, an authorized
+request for either operation reports unavailable under IFC-064 before confirmation.
 
 | Operation | Included in | `revision` input | `deduplicates` | Reserved to `root` | Promise |
 | --- | --- | --- | --- | --- | --- |
@@ -148,8 +149,8 @@ an operation. The package exports the Machine admission contracts without a capa
 | `answer.v1` | `object-management.v1`, `pool-management.v1`, `fleet-management.v1` | — | yes | — | PND-009, ACC-033 |
 | `sign-in.v1` | `pool-management.v1`, `fleet-management.v1` | — | no | — | LGN-004, LGN-005, IFC-049 |
 | `enroll-machine.v1` | No capability | — | no | yes | MCH-013, ACC-032, IFC-049 |
-| `admit-machine.v1` | No capability | — | no | yes | MCH-017, MCH-018, ACC-032 |
-| `refuse-machine.v1` | No capability | — | no | yes | ENR-008, ENR-012, ACC-032 |
+| `admit-machine.v1` | `object-management.v1` | — | no | yes | MCH-017, MCH-018, ACC-032 |
+| `refuse-machine.v1` | `object-management.v1` | — | no | yes | ENR-008, ENR-012, ACC-032 |
 | `admit-client.v1` | `object-management.v1` | — | yes | yes | CLT-001, CLT-002, ACC-032 |
 | `invite-client.v1` | `object-management.v1` | — | yes | — | IFC-064 row 14, IFC-068, CLT-013 |
 | `remove-client.v1` | `object-management.v1` | — | yes | — | CLT-003, CLT-009 |
@@ -167,24 +168,10 @@ an operation. The package exports the Machine admission contracts without a capa
 
 [IFC-064](../interface/client-api.yaml), the [client promises](../promises/clients.yaml)
 and the [confirmer promises](../promises/confirmers.yaml) govern both the controller
-and its clients. The manifest exports all the operations in the table. The middle
-column identifies the old build's temporary subset of the YAML. V-18a replaces
-that subset with its controller change.
-
-| Document | Old build's temporary subset | Governing binding under IFC-064 |
-| --- | --- | --- |
-| [operations.yaml](operations.yaml), `admit-client.v1` input | Only `interface` and `name` as inputs | Also require `deviceKind`, `publicKey` and `join`. Verify possession. Keep the root reservation. |
-| [operations.yaml](operations.yaml), `admit-client.v1` output | `client` and the token file path `file` | Return only the closed client receipt (CLT-001). |
-| [operations.yaml](operations.yaml), `inspect.v1` `status.clients` | `id` and `name` per admission | `client-status.v1` (CLT-005). |
-| [operations.yaml](operations.yaml), `remove-client.v1` | Only `interface` and `name` as inputs, reserved to root | Require `clientId`, allow `revokeKeyId` and remove the reservation only together with enforcement of CLT-003, CLT-009 and CNF-005. |
-| [operations.yaml](operations.yaml), `install.v1` input and output | Open objects | Closed objects (IFC-064 row 13). |
-| [operations.yaml](operations.yaml), `install.v1` output | Only `diagnostics` required | Require both `diagnostics` and `destructiveOperations`, even when empty. |
-| [conduit.yaml](conduit.yaml), `controller.implements` | Only admission and removal for clients | Keep existing entries and append missing operations in IFC-064 row order, each once. |
-| [capabilities.yaml](capabilities.yaml), `object-management.v1` operations | Same client subset | Keep existing entries and append missing operations in IFC-064 row order, each once. |
-| [templates.yaml](templates.yaml), `root-management` operations | Same client subset | Keep existing entries and append missing operations in IFC-064 row order, each once. |
-
-The old build still writes a token file and returns its path as `file`.
-Under the binding table admission and removal return only the CLT-001 receipt.
+and its clients. The manifest's `controller.implements`, the `object-management.v1`
+capability and the `root-management` template include the IFC-064 operations,
+followed by guest admission and refusal.
+Admission and removal return only the CLT-001 receipt.
 The request key and the confirmation key serve separate purposes. V-18i must settle
 who signs an ordinary steward change and which revision rule applies to it.
 Until V-18i implements `change-steward.v1`, `transfer-root.v1` and

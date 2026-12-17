@@ -21,9 +21,9 @@ pub(super) fn exists(directory: &Path) -> bool {
     std::fs::symlink_metadata(directory.join(NAME)).is_ok()
 }
 
-// Version 5 keeps placement and launch evidence for restart authority.
+// Version 6 adds client and recovery state to version 5’s placement and launch evidence.
 // The SQLite layout and epoch are unchanged.
-const DOCUMENT_VERSION: &str = "5";
+const DOCUMENT_VERSION: &str = "6";
 
 fn pairs(marker: &Marker) -> sqlite::Marker {
     vec![

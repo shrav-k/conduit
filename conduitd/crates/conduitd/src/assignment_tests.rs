@@ -5,7 +5,7 @@ fn root(shell: &Shell, tool: &str, arguments: Value) -> Value {
     shell.submit(json!({"kind":"invoke","request":{"identity":{"kind":"object","id":actor(shell,"root")},"tool":tool,"arguments":arguments}}), &MissingExecutor).unwrap()
 }
 
-fn registration(shell: &Shell, plain: bool) -> Value {
+pub(crate) fn registration(shell: &Shell, plain: bool) -> Value {
     let spec = conduit_loader::Specification::read(&repository().join("spec")).unwrap();
     let dir = repository().join("conformance/conventions/assignments/dispatch/project");
     let mut project = boundary::project(&dir, &spec).unwrap();
@@ -525,7 +525,7 @@ fn assignment_close_and_lease_loss_do_not_refill_or_end_dispatched_work() {
     assert_eq!(receipts.0.lock().unwrap().len(), 2);
 }
 
-fn attach_login(shell: &Shell, guarded: bool) {
+pub(crate) fn attach_login(shell: &Shell, guarded: bool) {
     let base = repository().join("conformance/language/contracts/guard-shape");
     let manifest = boundary::value(&base.join("conduit.json")).unwrap();
     let mut documents: Value =
@@ -863,7 +863,7 @@ fn assignment_integer() {
         );
     }
 }
-fn single_report(shell: &Shell) -> Value {
+pub(crate) fn single_report(shell: &Shell) -> Value {
     let report = json!({"allow":true,"reason":"within-levers","lever":null,"window":null,
             "paidUsage":{"possible":false,"inUse":false,"resetsAt":null},"cannotTell":null,
             "lifts":null,"observedAt":"2026-11-21T12:00:00Z","source":{"client":null,"method":"example-read"},

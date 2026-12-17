@@ -15,6 +15,7 @@ current	tools	no equivalent discovery contract	V-36a-c
 current	call	coverage.tsv by exact qualified export	V-36w
 current	value	list, set and unset require value projection and native forms	V-36a-c
 daemon	controller init	console only	V-36a-c
+daemon	confirmer recover	console only	V-36a-b
 daemon	run	service manager only	V-36a-c
 B1	list	list.v1	V-36r
 B1	inspect	inspect.v1	V-36r

@@ -3,7 +3,7 @@ use std::fs;
 
 #[test]
 fn short_form_directory_registers_through_the_cli() {
-    let temporary = tempfile::tempdir().unwrap();
+    let temporary = tempfile::tempdir_in(conduitd::store_checks::socket_root()).unwrap();
     let store = temporary.path().join("store");
     let project = temporary.path().join("project");
     fs::create_dir(&project).unwrap();

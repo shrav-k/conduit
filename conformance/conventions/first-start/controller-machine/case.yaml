@@ -17,7 +17,8 @@
     "ACC-024",
     "ACC-044",
     "CON-036",
-    "IFC-012"
+    "IFC-012",
+    "ACC-056"
   ],
   "title": "First start declares its configured Machine and appends root’s default without moving IDs",
   "profile": "first-build",
@@ -819,7 +820,8 @@
           "structuredContent": {
             "diagnostics": [
               {
-                "ruleId": "LIF-034"
+                "ruleId": "LIF-034",
+                "level": "error"
               }
             ]
           },
@@ -827,7 +829,25 @@
             "io.github.shrav-k.conduit/reason": "refused"
           }
         },
-        "external_intents": []
+        "external_intents": [],
+        "record_facts": [
+          {
+            "type": "access-decision"
+          },
+          {
+            "type": "request-ended",
+            "data": {
+              "reason": "refused",
+              "ruleId": "LIF-034"
+            }
+          }
+        ],
+        "absent": [
+          "/reply/_meta/io.github.shrav-k.conduit~1outcome",
+          "/records/0/data/outcome",
+          "/records/1/data/outcome",
+          "/records/2"
+        ]
       }
     },
     {
@@ -962,7 +982,8 @@
                   }
                 }
               ]
-            }
+            },
+            "id": "00000000-0000-4000-8000-000000000002"
           }
         },
         "external_intents": [],
@@ -1195,7 +1216,8 @@
           "structuredContent": {
             "diagnostics": [
               {
-                "ruleId": "LIF-034"
+                "ruleId": "LIF-034",
+                "level": "error"
               }
             ]
           },
@@ -1203,7 +1225,25 @@
             "io.github.shrav-k.conduit/reason": "refused"
           }
         },
-        "external_intents": []
+        "external_intents": [],
+        "record_facts": [
+          {
+            "type": "access-decision"
+          },
+          {
+            "type": "request-ended",
+            "data": {
+              "reason": "refused",
+              "ruleId": "LIF-034"
+            }
+          }
+        ],
+        "absent": [
+          "/reply/_meta/io.github.shrav-k.conduit~1outcome",
+          "/records/0/data/outcome",
+          "/records/1/data/outcome",
+          "/records/2"
+        ]
       }
     },
     {
@@ -1241,12 +1281,83 @@
           "structuredContent": {
             "diagnostics": [
               {
-                "ruleId": "LIF-034"
+                "ruleId": "LIF-034",
+                "level": "error",
+                "properties": {
+                  "refusal": {
+                    "tier": 2,
+                    "named": {
+                      "tool": "management.unregister.v1"
+                    }
+                  }
+                }
               }
             ]
           },
           "_meta": {
             "io.github.shrav-k.conduit/reason": "refused"
+          }
+        },
+        "external_intents": [],
+        "record_facts": [
+          {
+            "type": "access-decision"
+          },
+          {
+            "type": "request-ended",
+            "data": {
+              "reason": "refused",
+              "ruleId": "LIF-034",
+              "refusalTier": 2
+            }
+          }
+        ],
+        "absent": [
+          "/reply/_meta/io.github.shrav-k.conduit~1outcome",
+          "/records/0/data/outcome",
+          "/records/1/data/outcome",
+          "/records/2"
+        ]
+      }
+    },
+    {
+      "input": {
+        "kind": "invoke",
+        "evidence": {
+          "time": "2026-11-09T13:00:00Z",
+          "ids": [
+            "00000000-0000-4000-a013-000099000001",
+            "00000000-0000-4000-a013-000099000002",
+            "00000000-0000-4000-a013-000099000003",
+            "00000000-0000-4000-a013-000099000004",
+            "00000000-0000-4000-a013-000099000005",
+            "00000000-0000-4000-a013-000099000006"
+          ],
+          "stateBytes": 3456
+        },
+        "request": {
+          "identity": {
+            "kind": "object",
+            "id": "00000000-0000-4000-8000-000000000005"
+          },
+          "tool": "core.inspect.v1",
+          "arguments": {
+            "object": {
+              "kind": "Resource",
+              "name": "store"
+            }
+          }
+        }
+      },
+      "expect": {
+        "reply": {
+          "isError": false,
+          "structuredContent": {
+            "id": "00000000-0000-4000-8000-000000000028",
+            "revision": "r10",
+            "status": {
+              "state": "ready"
+            }
           }
         },
         "external_intents": []

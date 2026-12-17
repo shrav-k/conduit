@@ -97,15 +97,18 @@
   when: >-
     Root declares a Machine lost.
   then: >-
-    The Machine, its guests and theirs in turn, and every object placed on any of them are
-    retired, and each of their Instances that has not ended becomes `lost`. The status of each
-    states that its shutdown could not be confirmed because the Machine was declared lost. The
-    declaration takes effect at once, dispatches nothing and asks for no stop; a second one for
-    the same Machine changes nothing and succeeds. Require root's signature (CNF-001).
-    The record names the admitted client that asked and the confirmer that signed.
+    Refuse loss of the controller's Machine (LIF-034). Require root's signature (CNF-001).
+    Immediately retire the Machine, its guests recursively and every object placed on them. Mark
+    each affected nonterminal Instance `lost` (LIF-023). Close Conduits at either end (CON-008).
+    Dispatch no work to the provider and request no stop. Preserve confirmed shutdown. Only
+    unconfirmed shutdown becomes `unknown` (LIF-024). Repetition succeeds without change. Record
+    the admitted client and signer.
   observable: >-
-    ACC-032 refuses any other actor first. Inspecting each Machine and object so retired shows
-    that statement in its status.
+    ACC-032 refuses any other actor first. Show declared Machine loss separately on each
+    affected Machine and object. Give it as the reason for unknown shutdown. For a retained
+    Resource with previously confirmed shutdown, inspection still shows `confirmed` and
+    identifies retained data as the removal blocker without revealing its contents (LIF-014,
+    LIF-035).
 
 - id: MCH-008
   layer: language
@@ -121,7 +124,8 @@
   layer: convention
   level: must
   when: >-
-    An actor asks to set up an object whose Machine is not ready.
+    An otherwise permitted setup of a nonretired object needs a Machine that is not yet admitted
+    or is unavailable (LIF-015, LIF-032, OPS-023).
   then: >-
     The request is not dispatched, and reports unavailable.
   observable: >-
@@ -148,16 +152,16 @@
   layer: convention
   level: must
   when: >-
-    A Machine other than the controller's is reported not reachable by its provider, or is
-    `disconnected` (MCH-032), and a request, a setup or a retirement would be dispatched to an
-    object placed on it, or an Instance would be started or stopped there, other than the stop
-    that a request to unregister an object asks for (LIF-036).
+    A non-controller Machine is unreachable or `disconnected` (MCH-032). A request, setup or
+    retirement would dispatch to a placement there or an Instance would start or stop there.
+    Exclude unregistration's last stop (LIF-036) and retirement after declared loss (MCH-012).
   then: >-
-    It is not dispatched, and reports unavailable, and the Instances there read `unknown` at the
-    controller. The stop that unregistering an object asks for is still asked for. Nothing is
-    retired because a Machine cannot be reached, or because its provider reports it gone.
+    Report unavailable without dispatch. Show only affected nonterminal Instances as `unknown`
+    (OBS-003, INST-013). Neither loss of reachability nor a provider's report of disappearance
+    retires anything (LIF-023). MCH-012 governs retirement after signed loss.
   observable: >-
-    Inspecting the object shows the lifecycle state it had.
+    Inspection preserves lifecycle, placement and terminal facts. Only a signed declaration
+    under MCH-007 retires the placement for Machine loss.
 
 - id: MCH-012
   layer: convention
@@ -169,8 +173,8 @@
     None of them is done, and the hook's part reports unavailable. The stop is still asked for
     (INST-002).
   observable: >-
-    A retirement in which this holds does not succeed (OPS-022), and the object's shutdown stays
-    unknown (LIF-024).
+    A retirement with that unavailable hook does not succeed (OPS-022). Unconfirmed shutdown
+    stays unknown. A prior confirmation stands (LIF-024).
 
 - id: MCH-013
   layer: convention
@@ -335,8 +339,9 @@
     require CNF-001 and record the client, signer, evidence shown and verification step, never
     the typed fingerprint. At expiry mark it expired without actor, signature or dispatch
     (PND-003). Only the evidence read gives its evidence (reported name, platform, fingerprint,
-    runtime identity) to an admitted client of root (PND-017, PND-004). A tool lists only ID,
-    kind, subject, expiry and state.
+    runtime identity) to an admitted client of root (PND-017, PND-004). For eligible root use
+    `pending-action.v1` with ID, kind, subject, expiry, `evidence: []` and only the conditional
+    `answerState` under PND-002. Inspection alone permits only PND-019's delay status.
   observable: >-
     Root's pending actions show the action, and the evidence read shows its evidence. For a
     keyless guest, `subject` lists only the guest even after repeated reports. The host, runtime
@@ -399,7 +404,8 @@
     channel and answers a one-use challenge bound to guest, runtime and host. Bind those facts
     to root's signature (CNF-001). Record the channel and check `confirmed`. The provider pins
     the runtime identity at admission. A later different identity leaves the Machine permanently
-    unready with a condition naming both. Re-admission reports conflict. Admit the replacement
+    unavailable with a condition naming both. Preserve lifecycle and mark nonterminal
+    Instances lost (INST-015). Re-admission reports conflict. Admit the replacement
     only as a new Machine under its own document.
   observable: >-
     ACC-032 refuses any other actor first. For a keyless guest a missing host response reports
@@ -495,11 +501,13 @@
   when: >-
     A machine role's lease ends without being renewed.
   then: >-
-    The role closes every Conduit it enforces, wipes every credential it holds, and ends each
-    Instance it started, cause `lease-ended`, without the controller. Nothing passes there until
-    a new lease is issued.
+    Without the controller, the role cuts off all access through the Conduits it enforces
+    (ACC-036), wipes every credential it holds and stops all Instances it started. Nothing
+    passes until a new lease is issued. Lease expiry alone closes no Conduit and retires no
+    object (LIF-023).
   observable: >-
-    Each Instance so ended shows `endCause: lease-ended` (INST-014).
+    Report `endCause: lease-ended` for each Instance this ends once that evidence is available.
+    Preserve prior terminal facts (INST-013, INST-014).
 
 - id: MCH-034
   layer: convention
@@ -520,12 +528,13 @@
   when: >-
     A machine role connects again after its Machine was `disconnected` or not reachable.
   then: >-
-    The controller renews its lease only once the role presents the Machine's admitted key, the
-    Machine's platform and the current epoch; another key, another platform or a lower epoch is
-    refused, and the Machine stays not ready with a condition naming the cause. The role then
-    reconciles its Instances with the controller's records by Instance ID: an Instance the
-    records do not hold, or hold as `ended` or `lost`, is stopped, and one they hold as neither
-    `ended` nor `lost` that is not found becomes `lost`.
+    Renew only on presentation of the Machine's admitted key, platform and current epoch. Refuse
+    a different key or platform or a lower epoch. Keep the Machine unavailable with a condition
+    naming the cause, leaving lifecycle unchanged. On reconnection reconcile by Instance ID.
+    Stop any stray absent from the records or held as `ended` or `lost` without rewriting
+    terminal facts. Apply reported ends first. Mark a remaining nonterminal Instance `lost` only
+    on proof that its program is missing (INST-015). Incomplete observation leaves it `unknown`
+    (OBS-003).
   observable: >-
     Each stray stopped, and each Instance found missing, is recorded.
 

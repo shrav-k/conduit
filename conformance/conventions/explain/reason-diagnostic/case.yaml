@@ -157,6 +157,9 @@
         "external_intents": [],
         "record_facts": [
           {
+            "type": "access-decision"
+          },
+          {
             "type": "request-ended",
             "data": {
               "reason": "invalid",
@@ -177,7 +180,13 @@
               }
             ]
           }
-        }
+        },
+        "absent": [
+          "/reply/_meta/io.github.shrav-k.conduit~1outcome",
+          "/records/0/data/outcome",
+          "/records/1/data/outcome",
+          "/records/2"
+        ]
       }
     }
   ]

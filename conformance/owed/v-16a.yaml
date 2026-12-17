@@ -31,14 +31,19 @@
       "reason": "V-16g pins and proves each Instance's certificate on `run.v1`, `run.v2` and `inspect-run.v1`, tested by `repeated_start_selects_the_instance_and_inspection_rejects_the_other_leaf` and `run_v2_sends_the_pair_program_and_the_kept_archive`. IFC-060 needs the gate results of `start-instance.v1` and `inspect-instance.v1`, which V-16a builds with V-26."
     },
     {
+      "id": "IMP-007",
+      "kind": "unbuilt",
+      "reason": "Its cases were retired by V-03a: requests-cancellation, requests-reconcile-unfenced-restart, requests-repair-read-success, requests-restart-interrupted, requests-stop-grace-period-ends, requests-unknown-write. With V-16a's restart path, recover before reports or sweeps. Verify controller-restarted on affected live rows, one fresh Resource attempt with new checks and reads, no retry on refusal, no Agent start and no replay. Check original caller and data.setup, fresh invocation IDs and no serving on placement and reads. An unresolved stop survives the boot end and blocks the single attempt. Settlement alone must not trigger a retry."
+    },
+    {
       "id": "INST-001",
       "kind": "unbuilt",
-      "reason": "V-05 rewrote it for Instances: `start-instance.v1`, with the new Instance's ID and the sender's Conduit to the Machine checked, is unbuilt; the build starts a run, not an Instance. Its case comes with the Instance."
+      "reason": "Check the new Instance ID on start-instance.v1 and the sender's Machine Conduit. Start from a registered Agent whose first setup started Instance I and whose keyed setup hook then failed. I stays running and the Agent stays registered (LIF-004, LIF-027). Compare independent histories from there. In each, a fresh authorized setup reaches the Instance part after the required opens, with the same running report for I, no model account check and no cancellation. Without a stop, reuse I and retry the hook once with the same key (OPS-021, OPS-024, OPS-028). With an unresolved root stop (owed, unknown or missing reply), require the part to report unavailable naming INST-001 and withhold the hook. After conclusive proof that the stop had no effect and can no longer take effect, again expect reuse and one retry. None of these setups allocates a new Instance ID or sends a start. Separately, for a ready Agent whose hook succeeded, check zero new hook calls both with and without the unresolved stop. After proven absence with no pending start and all stops settled, check a fresh authorized start with a new ID."
     },
     {
       "id": "INST-002",
       "kind": "unbuilt",
-      "reason": "V-05 rewrote it for Instances: `stop-instance.v1` and the end cause `retired` are unbuilt; the build stops a run, not an Instance. Its case comes with the Instance."
+      "reason": "Check stop-instance.v1 and retired only for an end caused by retirement. Cross prior exit, controller restart or neither with a successful, failed, unknown, owed or missing provider reply. Check the first end and cause, the separate provider record, the retirement outcome with all other parts satisfied and the independent start block (INST-005)."
     },
     {
       "id": "INST-003",
@@ -48,12 +53,12 @@
     {
       "id": "INST-004",
       "kind": "unbuilt",
-      "reason": "No case cited it before V-03a, and no reason in the retired S1 inventory or code `ruleId` shows it built; build it or show it built, and write a case of its `then`."
+      "reason": "At the provider compare a running Instance eligible for reuse with an unresolved stop discovered on an incoming start. Check the returned ID only on success, uncertainty otherwise and no second execution or delivery of new launch values."
     },
     {
       "id": "INST-005",
       "kind": "unbuilt",
-      "reason": "No case cited it before V-03a, and no reason in the retired S1 inventory or code `ruleId` shows it built; build it or show it built, and write a case of its `then`."
+      "reason": "Lose a stop reply and preserve the block across restarts even with no proof of receipt. Contrast outstanding debt with positive proof of absence or of no effect. Check durable fulfillment by the original provider on the same ID after removal, no effect on a successor and a separate Machine-wide start restriction where promised."
     },
     {
       "id": "INST-006",
@@ -81,6 +86,21 @@
       "reason": "Inspection reports `mediated` in the records implementation; real routes around the controller and runtime confinement have no core-only proof. The owing order must report native, isolated or shared, and inventory those routes."
     },
     {
+      "id": "INST-012",
+      "kind": "ahead-of-build",
+      "reason": "Check authorized reuse, blocked starts while state is uncertain and fresh IDs on safe starts, including an eligible retire hook and Resource restart. Compare the same ID with and without stop debt. Neither reuse nor a blocked attempt allocates a new ID."
+    },
+    {
+      "id": "INST-013",
+      "kind": "ahead-of-build",
+      "reason": "The schema case checks state vocabulary. Check observation loss and recovery by ID, restart and preservation of both terminal states."
+    },
+    {
+      "id": "INST-014",
+      "kind": "ahead-of-build",
+      "reason": "The schema case checks end fields. Check actual ends, messages, causes and provider facts on status and record, including a late stop after a terminal report."
+    },
+    {
       "id": "INST-018",
       "kind": "ahead-of-build",
       "reason": "instances-root-stops-an-instance currently fails before stop at step 5. Prove the provider stop, then V-18a checks root-only signed management separately and V-18c the command and step 9. V-16a and V-18c name the management stop separately from the barred provider operation. V-18c replaces the case's management.stop-instance.v1 tool spelling."
@@ -92,11 +112,6 @@
     },
     {
       "id": "LIF-007",
-      "kind": "unbuilt",
-      "reason": "No case cited it before V-03a, and no reason in the retired S1 inventory or code `ruleId` shows it built; build it or show it built, and write a case of its `then`."
-    },
-    {
-      "id": "LIF-010",
       "kind": "unbuilt",
       "reason": "No case cited it before V-03a, and no reason in the retired S1 inventory or code `ruleId` shows it built; build it or show it built, and write a case of its `then`."
     },
@@ -116,14 +131,9 @@
       "reason": "No case cited it before V-03a, and no reason in the retired S1 inventory or code `ruleId` shows it built; build it or show it built, and write a case of its `then`."
     },
     {
-      "id": "LIF-022",
-      "kind": "unbuilt",
-      "reason": "No case cited it before V-03a, and no reason in the retired S1 inventory or code `ruleId` shows it built; build it or show it built, and write a case of its `then`. Keep the V-16a lifecycle check and coordinate refusal of store retirement and unregistration with V-13s."
-    },
-    {
       "id": "LIF-023",
-      "kind": "unbuilt",
-      "reason": "No case cited it before V-03a, and no reason in the retired S1 inventory or code `ruleId` shows it built; build it or show it built, and write a case of its `then`."
+      "kind": "ahead-of-build",
+      "reason": "No case cited it before V-03a, and no reason in the retired S1 inventory or code `ruleId` shows it built; build it or show it built, and write a case of its `then`. The report case checks loss of reachability only. V-13c contrasts silence and provider disappearance with signed loss of an entire guest subtree, no stops and no retirement from Instance loss alone."
     },
     {
       "id": "LIF-042",
@@ -131,9 +141,19 @@
       "reason": "Setup parent/child invocation correlation was shown by setup-base, which V-03a retired; retirement is not supported through the general dispatcher. Full setup/retirement coverage awaits that implementation."
     },
     {
-      "id": "MCH-011",
+      "id": "LIF-043",
       "kind": "unbuilt",
-      "reason": "No case cited it before V-03a, and no reason in the retired S1 inventory or code `ruleId` shows it built; build it or show it built, and write a case of its `then`. Re-pointed by V-13, which built Machine documents and explicit placement and not this; V-16a owes its case."
+      "reason": "Its cases were retired by V-03a: change-retirement-hook-failed, change-retirement-hook-failed-remote. Exercise V-16a's stop after failed, uncertain and canceled retire hooks. Check the same Instance ID and a successful stop with an effect, unknown composite outcome and unconfirmed shutdown. Compare no prior setup and no provider call. With an unresolved earlier stop, check that a needed Instance and eligible retire hook are unavailable without launch reads or a new start. Still request the applicable stop."
+    },
+    {
+      "id": "MCH-009",
+      "kind": "ahead-of-build",
+      "reason": "Check refusal and retired-object conflict before Machine availability. Distinguish invalid Machine setup from unavailable setup of a placement on a disconnected guest."
+    },
+    {
+      "id": "MCH-011",
+      "kind": "ahead-of-build",
+      "reason": "No case cited it before V-03a, and no reason in the retired S1 inventory or code `ruleId` shows it built; build it or show it built, and write a case of its `then`. Re-pointed by V-13, which built Machine documents and explicit placement and not this; V-16a owes its case. The report case preserves lifecycle on lost reachability. Compare terminal and nonterminal Instances on provider disappearance and disconnection. Check unavailable dispatch and the last stop exception."
     },
     {
       "id": "MCH-019",
@@ -144,6 +164,16 @@
       "id": "MCH-020",
       "kind": "unbuilt",
       "reason": "The built-in role starts native processes on the controller computer without fetching a provider package. V-16a builds the controller Instance record needed to inspect each Instance as native. V-14 owns the separate inspection of Conduit restrictions under ACC-038."
+    },
+    {
+      "id": "OBS-003",
+      "kind": "unbuilt",
+      "reason": "Its cases were retired by V-03a: setup-review-conditions-builtin, setup-review-conditions-provider. With MCH-011, disconnect a Machine after placement and contrast loss of reachability and signed loss. Check withheld dispatch and the last unregister stop, unknown nonterminal Instances on it and its guests, last successful times or no time, unchanged placement and lifecycle, final states, an unaffected sibling and restored reporting. Retain V-39's condition and limits checks."
+    },
+    {
+      "id": "PRV-006",
+      "kind": "ahead-of-build",
+      "reason": "The runtime reference case checks binding. Compare native and isolated Instance inspection under ACC-038 and reject a retired provider for new bindings."
     },
     {
       "id": "PRV-010",

@@ -200,21 +200,21 @@
     Resolve `destroysData` before prompting. Set it to true if the operation itself or
     any of its parts has `destroysData: true` under CTR-002 or meets a conditional mark
     below. Otherwise set it to false. The mark on `purge.v1` applies even without parts.
-    For `retire.v1`, `unregister.v1` and `retire-with-resources.v1` check every affected
-    Resource for authorized home or volume deletion, including deferred removal (LIF-035).
-    For `reconcile.v1` mark only confirmation of retirement authorizing that deletion
-    (LIF-028). Bind original invocation, object and deletion to fresh hardware confirmation.
+    For `purge.v1` bind either the record cutoff (REC-004) or the retired Resource ID and
+    revision (LIF-035). Retirement including `retire-with-resources.v1`, reconciliation and
+    unregistration never authorize Resource erasure, even deferred. No destructive mark arises
+    from those acts. LIF-035 refuses unregistration while data remains, even with a signature.
     For `set-secret.v1` mark irreversible replacement of the secret value (SEC-026).
     Bind all effects and the resolved mark before dispatch. Require hardware confirmation
     for a true mark. Never infer destruction from names, content, client assertions or
     `destructiveHint`.
   observable: >-
-    Retiring an Agent, including through `retire-with-agents.v1`, removes its temporary home
-    without a hardware-held key (INST-009). Retirement of an idle Agent alone needs no
+    On removal of an Agent, including after `retire-with-agents.v1`, delete its temporary home
+    without a hardware-held key (INST-009, LIF-035). Retirement of an idle Agent alone needs no
     signature. Ending running work still requires confirmation (CNF-012). Reconciling setup,
-    open or removal of an empty object declares no deletion. An object is empty when no
-    home or volume exists. Empty removal alone requires no hardware signature. Show a
-    package's declaration at install (CTR-002).
+    open or retirement and removing an empty object require no hardware confirmation of erasure.
+    A confirmed retirement preserves retained data (LIF-028, LIF-035). Show a package's
+    declaration at install (CTR-002).
 
 - id: CNF-011
   layer: convention

@@ -33,10 +33,10 @@
 # Not expressed here, and checked by the controller: that the object exists (OBJ-008, OBJ-009),
 # and that it is a template or an object as the place expects (OBJ-007). A submitted document
 # that writes the resolved form `{kind, id}` is rejected
-# by the controller (OBJ-009), and a request that an actor makes on its own behalf names an
-# object by a reference and never by an ID, so one that holds the form reports invalid
-# (LIF-031). An onward request may hold it, because the controller handed it to the object that
-# sends it.
+# by the controller (OBJ-009). An actor acting for itself supplies a reference in a reference
+# input. Only the scalar exceptions in LIF-031 take IDs, including `resourceId` with `revision`
+# for Resource purge (LIF-035). A resolved map in either place reports invalid. An onward
+# request may carry the form the controller supplied in a reference input.
 #
 # Where `secret-reference.v1` may stand in a schema is not expressed here either: only as the
 # schema of a place, as the `items` of a list, or beside `{type: null}` under `anyOf` or

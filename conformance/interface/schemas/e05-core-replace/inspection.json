@@ -1,0 +1,314 @@
+{
+  "environment": {
+    "scopes": {}
+  },
+  "state": {
+    "started": true,
+    "objects": [
+      {
+        "kind": "Resource",
+        "id": "target",
+        "contract_scope": "core"
+      },
+      {
+        "kind": "Conduit",
+        "id": "connection",
+        "consumer": "root",
+        "target": "target",
+        "local_name": "management",
+        "open": true,
+        "state": "ready",
+        "protocol": "mcp",
+        "operations": [
+          "@core#inspect.v1"
+        ]
+      }
+    ],
+    "records": [],
+    "allocated_ids": []
+  },
+  "target": "target",
+  "consumer": "root",
+  "conduit": "connection",
+  "operation": "@core#inspect.v1",
+  "authored_scope": "core",
+  "samples": {
+    "inputSchema": [],
+    "outputSchema": [
+      {
+        "value": {
+          "id": "ledger",
+          "revision": "revision-a",
+          "packages": [],
+          "declared": {},
+          "status": {
+            "state": "ready",
+            "instance": {
+              "id": "instance-a",
+              "label": "ledger@lab-guest",
+              "state": "running"
+            }
+          },
+          "records": []
+        },
+        "valid": true
+      },
+      {
+        "value": {
+          "id": "ledger",
+          "revision": "revision-a",
+          "packages": [],
+          "declared": {},
+          "status": {
+            "state": "retired",
+            "instance": {
+              "id": "instance-a",
+              "label": "ledger@lab-guest",
+              "state": "lost",
+              "evidence": {
+                "invocation": "signed-loss",
+                "machine": "lab-guest"
+              }
+            },
+            "shutdown": "unknown"
+          },
+          "records": []
+        },
+        "valid": true
+      },
+      {
+        "value": {
+          "id": "ledger",
+          "revision": "revision-a",
+          "packages": [],
+          "declared": {},
+          "status": {
+            "state": "ready",
+            "instance": {
+              "id": "instance-a",
+              "label": "ledger@lab-guest",
+              "state": "lost",
+              "evidence": {
+                "program": "absent"
+              }
+            }
+          },
+          "records": []
+        },
+        "valid": true
+      },
+      {
+        "value": {
+          "id": "ledger",
+          "revision": "revision-a",
+          "packages": [],
+          "declared": {},
+          "status": {
+            "state": "retired",
+            "instance": {
+              "id": "instance-a",
+              "label": "ledger@lab-guest",
+              "state": "lost"
+            },
+            "shutdown": "unknown"
+          },
+          "records": []
+        },
+        "valid": false
+      },
+      {
+        "value": {
+          "id": "ledger",
+          "revision": "revision-a",
+          "packages": [],
+          "declared": {},
+          "status": {
+            "state": "ready",
+            "instance": {
+              "id": "instance-a",
+              "label": "ledger@lab-guest",
+              "state": "ended",
+              "endCause": "exited",
+              "endMessage": "The program exited.",
+              "exitCode": 0
+            }
+          },
+          "records": []
+        },
+        "valid": true
+      },
+      {
+        "value": {
+          "id": "ledger",
+          "revision": "revision-a",
+          "packages": [],
+          "declared": {},
+          "status": {
+            "state": "ready",
+            "instance": {
+              "id": "instance-a",
+              "label": "ledger@lab-guest",
+              "state": "ended",
+              "endMessage": "The program exited."
+            }
+          },
+          "records": []
+        },
+        "valid": false
+      },
+      {
+        "value": {
+          "id": "ledger",
+          "revision": "revision-a",
+          "packages": [],
+          "declared": {},
+          "status": {
+            "state": "ready",
+            "instance": {
+              "id": "instance-a",
+              "label": "ledger@lab-guest",
+              "state": "ended",
+              "endCause": "exited"
+            }
+          },
+          "records": []
+        },
+        "valid": false
+      },
+      {
+        "value": {
+          "id": "ledger",
+          "revision": "revision-a",
+          "packages": [],
+          "declared": {},
+          "status": {
+            "state": "retired",
+            "instance": {
+              "id": "instance-a",
+              "label": "ledger@lab-guest",
+              "state": "lost",
+              "endCause": "stopped",
+              "evidence": {
+                "invocation": "signed-loss",
+                "machine": "lab-guest"
+              }
+            },
+            "shutdown": "unknown"
+          },
+          "records": []
+        },
+        "valid": false
+      },
+      {
+        "value": {
+          "id": "ledger",
+          "revision": "revision-a",
+          "packages": [],
+          "declared": {},
+          "status": {
+            "state": "retired",
+            "instance": {
+              "id": "instance-a",
+              "label": "ledger@lab-guest",
+              "state": "lost",
+              "endMessage": "The program exited.",
+              "evidence": {
+                "invocation": "signed-loss",
+                "machine": "lab-guest"
+              }
+            },
+            "shutdown": "unknown"
+          },
+          "records": []
+        },
+        "valid": false
+      },
+      {
+        "value": {
+          "id": "ledger",
+          "revision": "revision-a",
+          "packages": [],
+          "declared": {},
+          "status": {
+            "state": "retired",
+            "instance": {
+              "id": "instance-a",
+              "label": "ledger@lab-guest",
+              "state": "lost",
+              "exitCode": 0,
+              "evidence": {
+                "invocation": "signed-loss",
+                "machine": "lab-guest"
+              }
+            },
+            "shutdown": "unknown"
+          },
+          "records": []
+        },
+        "valid": false
+      },
+      {
+        "value": {
+          "id": "ledger",
+          "revision": "revision-a",
+          "packages": [],
+          "declared": {},
+          "status": {
+            "state": "retired",
+            "instance": {
+              "id": "instance-a",
+              "label": "ledger@lab-guest",
+              "state": "lost",
+              "signal": 9,
+              "evidence": {
+                "invocation": "signed-loss",
+                "machine": "lab-guest"
+              }
+            },
+            "shutdown": "unknown"
+          },
+          "records": []
+        },
+        "valid": false
+      },
+      {
+        "value": {
+          "id": "ledger",
+          "revision": "revision-a",
+          "packages": [],
+          "declared": {},
+          "status": {
+            "state": "ready",
+            "instance": {
+              "id": "instance-a",
+              "label": "ledger@lab-guest",
+              "state": "unknown",
+              "endCause": "retired",
+              "endMessage": "The program stopped."
+            }
+          },
+          "records": []
+        },
+        "valid": false
+      },
+      {
+        "value": {
+          "id": "ledger",
+          "revision": "revision-a",
+          "packages": [],
+          "declared": {},
+          "status": {
+            "state": "ready",
+            "instance": {
+              "id": "instance-a",
+              "label": "ledger@lab-guest",
+              "state": "ready"
+            }
+          },
+          "records": []
+        },
+        "valid": false
+      }
+    ]
+  }
+}

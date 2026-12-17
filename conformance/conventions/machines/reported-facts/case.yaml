@@ -6,7 +6,9 @@
   "promises": [
     "MCH-021",
     "MCH-009",
-    "OPS-036"
+    "OPS-036",
+    "MCH-011",
+    "LIF-023"
   ],
   "title": "A report identifies the guest, hides pending values and leaves placement authority unchanged",
   "profile": "first-build",
@@ -1218,6 +1220,102 @@
           "/reply/structuredContent/status/facts/providerId",
           "/reply/structuredContent/status/instances"
         ]
+      }
+    },
+    {
+      "input": {
+        "kind": "machine-observe",
+        "evidence": {
+          "time": "2026-12-01T12:00:22Z",
+          "ids": [
+            "00000000-0000-4000-b13b-000000002000"
+          ]
+        },
+        "machine": "$guest"
+      },
+      "expect": {
+        "reply": {
+          "observation": {
+            "machine": "$guest",
+            "id": "00000000-0000-4000-b13b-000000002000"
+          },
+          "provider": "00000000-0000-4000-8000-000000000002"
+        },
+        "records": [],
+        "external_intents": []
+      },
+      "capture": {
+        "third": "/reply/observation/id"
+      }
+    },
+    {
+      "input": {
+        "kind": "machine-report",
+        "evidence": {
+          "time": "2026-12-01T12:00:23Z",
+          "ids": []
+        },
+        "observation": {
+          "machine": "$guest",
+          "id": "$third"
+        },
+        "provider": "00000000-0000-4000-8000-000000000002",
+        "facts": [
+          {
+            "name": "reachable",
+            "value": false,
+            "observedAt": "2026-12-01T12:00:23Z"
+          }
+        ]
+      },
+      "expect": {
+        "reply": {
+          "accepted": true
+        },
+        "records": [],
+        "external_intents": []
+      }
+    },
+    {
+      "input": {
+        "kind": "invoke",
+        "evidence": {
+          "time": "2026-12-01T12:00:24Z",
+          "ids": [
+            "00000000-0000-4000-b13b-000000002200",
+            "00000000-0000-4000-b13b-000000002201",
+            "00000000-0000-4000-b13b-000000002202",
+            "00000000-0000-4000-b13b-000000002203",
+            "00000000-0000-4000-b13b-000000002204",
+            "00000000-0000-4000-b13b-000000002205"
+          ]
+        },
+        "request": {
+          "identity": {
+            "kind": "object",
+            "id": "00000000-0000-4000-8000-000000000005"
+          },
+          "tool": "management.inspect.v1",
+          "arguments": {
+            "object": {
+              "kind": "Machine",
+              "name": "lab-guest"
+            }
+          }
+        }
+      },
+      "expect": {
+        "reply": {
+          "isError": false,
+          "structuredContent": {
+            "status": {
+              "state": "registered",
+              "available": false,
+              "reachable": false
+            }
+          }
+        },
+        "external_intents": []
       }
     },
     {

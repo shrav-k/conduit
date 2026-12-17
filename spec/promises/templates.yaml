@@ -165,10 +165,11 @@
     Interface, a Pool and a template whose Type states `machine: none` select none.
   observable: >-
     Resolving returns a diagnostic naming the two programs, or the one program the template may
-    not select. A program's Instance is named by the object's ID, under INST-001, so one
-    Instance serves one object. One program that implements several of the selected operations
-    has one Instance, which serves them all. The controller's own implementation, `controller`
-    under MAN-012, which is reached by neither `command` nor `package`, is no program and does
-    not count. An Interface or a Pool names no Machine (MCH-003), and an object whose Type
-    states `machine: none` is placed on none (CTR-017), so none of them has a Machine on which a
-    program could run.
+    not select. One Instance serves one object and all the operations its program implements
+    for that object. At most one Instance of the object starts or runs at a time (INST-004).
+    Each new execution has a distinct Instance ID. Provider calls name the Instance, object
+    and Machine by their separate IDs (INST-008, INST-012). The controller's own
+    implementation, `controller` under MAN-012, is reached by neither `command` nor `package`
+    and does not count as a program. An Interface or a Pool names no Machine (MCH-003).
+    An object whose Type states `machine: none` is placed on none (CTR-017). None of them
+    has a Machine on which a program could run.

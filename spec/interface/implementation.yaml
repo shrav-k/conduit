@@ -850,11 +850,14 @@
     within which the call is made, and no `serving` (REC-002). `config` is current on each
     call, while an Instance keeps the variables it started with (INST-001). Where the
     provider's result of `server/discover` does not list the extension at `v0`, the call is not
-    dispatched, and its record names the missing extension: the part of a setup or a retirement
-    that needed it reports unavailable (INST-001, INST-002), and so does a request to install
-    (PKG-024). A call that the controller would make of
-    its own accord is not made, and counts as a report not received (DL5, PRV-009). The read of
-    a secret is a request, not a provider call (SEC-011).
+    dispatched. Record the call as unavailable and name the missing extension (IFC-037).
+    The part of a setup or retirement that needed the call reports unavailable (INST-001),
+    with one exception. Under INST-002 the retirement stop part succeeds if the Instance's
+    end is already established or its absence is proven when the part settles. Preserve
+    the first end and its cause. Assess each unresolved stop separately under INST-005.
+    A request to install reports unavailable (PKG-024). A call that the controller would
+    make of its own accord is not made, and counts as a report not received (DL5, PRV-009).
+    The read of a secret is a request, not a provider call (SEC-011).
     A Machine provider can include a cause code in the result's
     `io.github.shrav-k.conduit/cause` metadata, one of: `input`, `metadata`, `command`,
     `package`, `archive`, `stage`, `start`, `delivery`, `stop`, `identity`, `runtime`,

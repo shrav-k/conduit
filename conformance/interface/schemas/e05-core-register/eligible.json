@@ -1,0 +1,109 @@
+{
+  "environment": {
+    "scopes": {}
+  },
+  "scope": "core",
+  "schema": {
+    "$ref": "@core#pending-action.v1"
+  },
+  "samples": [
+    {
+      "value": {
+        "id": "pending-admission",
+        "kind": "admission",
+        "subject": [
+          {
+            "kind": "Machine",
+            "id": "guest-id",
+            "name": "guest"
+          }
+        ],
+        "expiry": "2026-12-02T12:00:00Z",
+        "evidence": []
+      },
+      "mode": "supplied"
+    },
+    {
+      "value": {
+        "id": "pending-admission",
+        "kind": "admission",
+        "subject": [
+          {
+            "kind": "Machine",
+            "id": "guest-id",
+            "name": "guest"
+          }
+        ],
+        "expiry": "2026-12-02T12:00:00Z",
+        "evidence": [],
+        "answerState": "awaiting-enrollment"
+      },
+      "mode": "supplied"
+    },
+    {
+      "value": {
+        "id": "pending-admission",
+        "kind": "admission",
+        "subject": [
+          {
+            "kind": "Machine",
+            "id": "guest-id",
+            "name": "guest"
+          }
+        ],
+        "expiry": "2026-12-02T12:00:00Z"
+      },
+      "mode": "supplied"
+    },
+    {
+      "value": {
+        "id": "pending-admission",
+        "kind": "admission",
+        "subject": [
+          {
+            "kind": "Machine",
+            "id": "guest-id",
+            "name": "guest"
+          }
+        ],
+        "expiry": "2026-12-02T12:00:00Z",
+        "state": "pending"
+      },
+      "mode": "supplied"
+    },
+    {
+      "value": {
+        "id": "pending-admission",
+        "kind": "admission",
+        "subject": [
+          {
+            "kind": "Machine",
+            "id": "guest-id",
+            "name": "guest"
+          }
+        ],
+        "expiry": "2026-12-02T12:00:00Z",
+        "state": "pending",
+        "evidence": []
+      },
+      "mode": "supplied"
+    },
+    {
+      "value": {
+        "id": "pending-admission",
+        "kind": "admission",
+        "subject": [
+          {
+            "kind": "Machine",
+            "id": "guest-id",
+            "name": "guest"
+          }
+        ],
+        "expiry": "2026-12-02T12:00:00Z",
+        "evidence": [],
+        "answerState": "pending"
+      },
+      "mode": "supplied"
+    }
+  ]
+}

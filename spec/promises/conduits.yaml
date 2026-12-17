@@ -85,16 +85,12 @@
     A Conduit's shutdown is confirmed when it is closed, however it was closed, under LIF-024,
     so it is removed at once: a request that names it afterwards, to inspect it among others,
     reports invalid under OPS-029, and its records are kept as LIF-019 states. REC-002 governs
-    the closing record. A consumer's shutdown is confirmed as LIF-024 states: when
-    an invocation of `retire.v1` for it succeeds, at once where no setup of it was ever
-    dispatched, or when a reconciliation records that its retirement occurred, under LIF-028.
-    From the moment the consumer is retired until then, the Conduit's state is as it was, and
-    the Conduit permits only the requests of the consumer's retirement, as ACC-039 states: the
-    consumer's retire hook can make an onward request through the consumer's own Conduit, and
-    the controller can read a secret through it for a run that the retirement asks for, in a
-    further retirement under LIF-026 as in the first. Where the
-    consumer's shutdown stays pending or unknown, the Conduit stays so until the shutdown is
-    confirmed, the consumer is declared lost or unregistered, or an actor closes the Conduit
+    the closing record. For ordinary retirement, LIF-024 confirms the consumer's shutdown on
+    success or reconciliation, immediately under LIF-025 if setup was never dispatched. Signed
+    Machine loss closes the Conduit even if shutdown remains unknown. Until closure, an open
+    Conduit of a retired consumer permits only use under ACC-039, including onward requests of
+    its retire hook and authorized launch reads for that hook, even on further retirement
+    (LIF-026). An actor can still close it
     under ACC-012. Each closing leaves a tombstone under LIF-040 except where the controller made
     the Conduit. That tombstone survives removal and purging; only a permitted lift removes it.
     A Resource retirement sent by another object may also raise a notice for each other
@@ -360,19 +356,12 @@
   then: >-
     The request is not dispatched, and reports conflict.
   observable: >-
-    This holds whatever the shutdown of the retired end reports. A Conduit whose target is
-    retired is closed already, under CON-008, and so removed, under LIF-035: a request to open
-    it names a Conduit that no longer exists, and reports invalid under OPS-029. A Conduit in
-    the state registered whose consumer is retired stays registered until CON-008 closes it,
-    once the consumer's shutdown is confirmed or a request to unregister the consumer removes
-    it, under LIF-017, and is never opened: CON-025 makes no
-    Conduit for a retired end, and this is the same rule for opening one. This promise is
-    about a Conduit that is not open. A Conduit that was open when its consumer was retired is
-    still open, as ACC-039 states, and a request to open it changes nothing and has the outcome
-    succeeded, as for any open Conduit under ACC-006. The part of a setup that would open a
-    declared Conduit of a retired consumer does not arise, because a request to set up a retired
-    object reports conflict under LIF-015. Where the actor is not permitted, OPS-023 gives
-    refused first.
+    A retired target's Conduit has already closed and been removed, so naming it reports invalid
+    under OPS-029. A registered Conduit of a retired consumer cannot open (CON-025). Until
+    CON-008 closes it, it stays registered. Only while a previously open Conduit remains open
+    does opening it again succeed without change (ACC-006). Use is limited by ACC-039. Setup of
+    a retired consumer reports conflict (LIF-015). Without permission report refused first
+    (OPS-023).
 
 - id: CON-033
   layer: language
@@ -463,7 +452,7 @@
     The controller serves the placement request within the registration or the part
     asking for the start. It checks authority once and records the result (REC-001).
     A permitted request authorizes only this placement and starts no further setup
-    or registration. On an INST-007 restart the controller itself makes that request
+    or registration. For a new start on an INST-007 restart, the controller makes that request
     for the caller of the setup that last started the Resource, through that setup sender's
     current Conduit. This is a further exception to ACC-019. The record names that
     setup. No ended invocation is named in `io.github.shrav-k.conduit/serving`.

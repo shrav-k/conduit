@@ -1229,7 +1229,7 @@ expiry. Reconciliation uses current ACC-033 authority and records checked eviden
 Dispatch, parameter-header repair and cancellation return intents only; the shell must
 persist state and records before carrying them out. Control reconciliation now uses REV-010 and current Pool/Fleet authority (ACC-033);
 setup/open reconciliation remains unfinished. Pool and Fleet retirement cascades use
-[cascade.rs](crates/controller/src/cascade.rs), under LIF-021 and REV-014; records purge is
+[cascade.rs](crates/controller/src/cascade.rs), under LIF-020, FLEET-016 and REV-014. Records purge is
 described under I2-08 below. The old core-tier request cases were retired (D-07). The
 [finding log](https://github.com/shrav-k/conduit/blob/f1cb473493fbb7b8667686d6fdf639ae96579ec3/docs/proposals/first-build/log-increment-2.md#i2-06-request-endings-work-order-015)
 records the admin’s narrowing of header repair and the return-review regressions.
@@ -1490,7 +1490,11 @@ existing consumer, explicitly close its old nested Conduit, request `register-re
 and open the new Conduit (or set up the consumer), using `call`. The local tool names stay the
 same. Other holders keep their old definitions until their own replacement.
 
-`retire` closes target Conduits at once and stops the run; successful shutdown removes the
-object automatically. `unregister` removes templates and retired objects whose shutdown
-is still unconfirmed, at their current revision. It reports conflict for a live object.
-Both preserve records. A missing serving controller makes every command above exit nonzero.
+In this build, `retire` closes target Conduits at once and stops the run. Successful
+shutdown removes the object automatically. `unregister` removes templates and retired
+objects with unconfirmed shutdown at their current revision. It reports conflict for a
+live object. Both preserve records. The [lifecycle contract](../spec/conventions/lifecycle.yaml)
+(LIF-035) requires a retired Resource with data to remain inspectable even after shutdown
+is confirmed. Unregistration must refuse until root erases the data with `purge.v1`.
+
+A missing serving controller makes every command above exit nonzero.

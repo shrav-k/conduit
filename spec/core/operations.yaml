@@ -21,8 +21,8 @@
 #     included in the capability of `access`, because reconciling an invocation of a
 #     management verb is authorized against the target that authorized the request being
 #     reconciled (ACC-033).
-#   - An object is set up by one invocation of `set-up.v1` and retired by one of
-#     `retire.v1`, requested of the target ACC-033 names, with the object as an input. The
+#   - A setup or retirement under `set-up.v1` or `retire.v1` is one invocation requested of
+#     the target ACC-033 names, with the object as an input (LIF-032, LIF-042). The
 #     controller implements both (LIF-042). What a setup does is LIF-044, and what a retirement
 #     does is LIF-043: neither is selected in an `implementation` map. A setup hook and a
 #     retire hook are selected there like any operation, and the controller dispatches them
@@ -37,13 +37,11 @@
 #     is optional.
 #   - `reservedToRoot: true` marks an operation reserved to the root Interface (ACC-032).
 #     An Operation contract of any package or project may carry the mark (CTR-009).
-#   - `deduplicates: true` is declared where the whole effect is a change to what the controller
-#     itself stores, which the controller can recognize by the idempotency key. It is not
-#     declared where the controller dispatches other work, as it does for `set-up.v1`, `retire.v1`
-#     and `retire-with-resources.v1`, nor for an operation that the controller does not implement.
-#     `unregister.v1` declares it although it asks once more for the stop of a run (LIF-036):
-#     the object is removed whatever comes of that stop, which is not part of the effect, and
-#     a new attempt only asks for it again, which succeeds where nothing runs (INST-002).
+#   - `deduplicates: true` promises at most one effect across attempts of one invocation
+#     (CTR-002, OPS-012, OPS-018). Usually the controller recognizes its own stored change.
+#     For `purge.v1` recognition extends through provider erasure (LIF-035). Setup and
+#     retirement, including cascades, make no such guarantee. Unregistration's effect is
+#     removal. The final stop is outside that effect and cannot prevent removal (LIF-036).
 #   - No operation of the core package starts model work (IMP-002), so none carries `startsModelWork`. No
 #     operation, of this package or of any other, arranges through the controller work that
 #     outlasts its invocation, and no contract carries a mark for it (ACC-019, CTR-002).
@@ -58,8 +56,8 @@
 #     operation of `runtime-provider.v1`, `machine-provider.v1` or `package-source.v1`, because
 #     a provider call carries Conduit's keys and declares its extension (PKG-020, IFC-055,
 #     IFC-037).
-#   - A request that an actor makes on its own behalf names an object by a reference and
-#     never by an ID: one that holds the resolved form `{kind, id}` in its place reports
+#   - An actor acting for itself uses references except for LIF-031's scalar IDs,
+#     including `resourceId` on `purge.v1`. A resolved map `{kind, id}` reports
 #     invalid (LIF-031). An onward request may hold that form, because the controller handed it
 #     to the object that sends it. An invocation is not an object, and is named by the ID
 #     the controller gave it. A request made through a Conduit that lists the operation, and that
@@ -70,7 +68,7 @@
 #     that the actor expects the object it names to have, as Kubernetes's `preconditions.uid`
 #     is: it names nothing and grants nothing, and where the reference resolves to an object
 #     with another ID, as when a name was given to another object after the first was removed,
-#     the request reports conflict and changes nothing (LIF-037).
+#     the request reports conflict and changes nothing.
 #   - What a request that is not dispatched says beyond its reason, it says in `diagnostics`
 #     in its result's `structuredContent`, whether or not the operation declares an output
 #     of that name, and one that reports invalid or conflict carries there an error
@@ -253,18 +251,15 @@ kind: Operation
 metadata:
   name: unregister.v1
   description: >-
-    Remove a template, or a retired object, from the objects that exist. Its name and its ID
-    no longer resolve, and its records are kept. Where an item that is run is selected for the
-    object, the controller asks its runtime provider once more to stop the run, and removes the
-    object whatever comes of that stop; a provider that cannot stop it now does with the stop
-    what its contract states, such as carry it out once the machine comes back. A request that
-    names an object that is not retired reports conflict. An object whose shutdown is
-    confirmed has been removed already, without a request, so a request that names it, like one
-    that names any object that does not exist, reports invalid. Where `expectedId` is given and
-    the object named has another ID, as when its name was given to another object after the
-    first was removed, the request reports conflict and changes nothing. Authorized against
-    `management`.
-    Resolve destruction for any Resource deletion under CNF-010, even if deferred.
+    Remove a template (LIF-012) or a retired object (LIF-017) through `management`. Require the
+    current revision. Apply LIF-034 first, then refuse under LIF-035 while Resource data
+    remains, even with a signature. Direct the caller to `purge.v1`. Otherwise a live object or
+    retirement in progress reports conflict. Where `expectedId` differs from the ID now at that
+    name, report conflict and change nothing. On dispatch ask the original provider for the last
+    applicable Instance stop (LIF-036). Remove the object even if that stop remains uncertain.
+    Preserve records and data under LIF-019 and clean up only an Agent's temporary home under
+    LIF-035. After removal neither name nor ID resolves to it. An authorized request for the
+    missing object reports invalid (OPS-029).
 spec:
   inputSchema:
     type: object
@@ -315,7 +310,11 @@ metadata:
     open Conduit shows, under each requirement it applies, the implementation that applies it,
     named by its qualified reference. The status holds the lifecycle state and the shutdown of a
     retired object. In `conditions` it holds the further conditions of the object and what was
-    observed of it, except for `limits` (OBS-002). The state of its run is among its conditions.
+    observed of it, except for `limits` (OBS-002). Separately show the current or last
+    `instance` if any, including its ID, label, Machine, isolation and visible facts (LIF-013).
+    Only `ended` has end fields. For `lost` show `evidence` of the loss (INST-014 to INST-016).
+    Only signed Machine loss retires the placement for loss and closes its Conduits (MCH-007).
+    Show the loss, shutdown and any retention blocker separately (LIF-024, LIF-035).
     A Machine shows `available` and `reachable` through its host chain. A blocking host is
     its `cause`. A host lists the guests it blocks in `blocking`. A Machine without a host
     other than the controller's Machine shows its place `under` that Machine. The visible
@@ -479,6 +478,36 @@ spec:
       status:
         type: object
         properties:
+          instance:
+            type: object
+            properties:
+              id: {$ref: github.com/shrav-k/conduit/core#id.v1}
+              label: {type: string, minLength: 1}
+              state: {enum: [starting, running, stopping, ended, unknown, lost]}
+              endCause:
+                enum: [stopped, exited, out-of-memory, conduit-closed, retired, machine-stopped,
+                       controller-restarted, lease-ended, start-failed, expired, proxy-exited]
+              endMessage: {type: string, minLength: 1, maxLength: 32768}
+            required: [id, label, state]
+            if:
+              properties:
+                state: {const: lost}
+            then:
+              required: [evidence]
+              properties:
+                evidence: {not: {type: 'null'}}
+            oneOf:
+            - properties:
+                state: {const: ended}
+              required: [endCause, endMessage]
+            - not:
+                anyOf:
+                - properties:
+                    state: {const: ended}
+                - required: [endCause]
+                - required: [endMessage]
+                - required: [exitCode]
+                - required: [signal]
           store:
             type: object
             properties:
@@ -642,16 +671,16 @@ kind: Operation
 metadata:
   name: set-up.v1
   description: >-
-    Set up an object. One invocation of this operation is the setup of the object it names. The
-    controller implements it, in parts, each begun only once every part before it that is not
-    marked optional has succeeded. It opens the object's declared Conduits, then asks
-    the object's runtime provider for its run,
-    where an item that is run is selected for it and its runtime provider reports the run
-    `stopped`, reading first each secret that the item binds; then it dispatches the object's
-    setup hook, where its template selects one. Opening a declared Conduit uses the sending
-    object's authority, including for an onward request. A further setup leaves an open
-    Conduit and a running run as they are, and dispatches the hook again only as its
-    idempotency key allows. A successful setup lists in `objects` the declared Conduits
+    Set up the named object in one invocation (LIF-042, LIF-044). Open declared Conduits with
+    the sender's authority, including on onward setup. Apply INST-001 before reuse or start.
+    An unresolved stop makes the Instance part unavailable under INST-001 even on a running
+    report. Skip launch reads, start and later parts. Otherwise reuse an eligible starting or
+    running Instance. For a needed new start check placement authority and read secrets afresh
+    (CON-036, SEC-011). Never duplicate a possibly live Instance. Check the model account where
+    applicable and undo mismatches. Apply LGN-005's failed or unknown check exception. Never
+    wait for sign-in. Call the eligible setup hook last (OPS-021, OPS-028). Begin each part only
+    after prior mandatory parts succeed. Keep earlier effects (LIF-027). A successful setup
+    lists in `objects` the declared Conduits
     that are not retired. The list is empty where there are none.
     Each item names the object as `object.v1` does, including `nested`, with its
     `state`, ready or registered, and its `revision`, as the request leaves them, the ones
@@ -664,8 +693,8 @@ metadata:
     retired, or once the setup is cancelled, a cancellation that the controller passes on to
     each part in progress. Setting up a Resource is authorized against its owning Pool, an Agent
     against its owning Fleet, and an Interface, Pool or Fleet against `management` (ACC-033). A
-    Conduit is set up with `open.v1`: a request that names a Conduit or a template reports
-    invalid, and so does one that names an object that does not exist. Where `expectedId` is
+    request to set up a Machine, Conduit or template reports invalid (LIF-032), as does
+    one naming a missing object. Use `open.v1` for a Conduit. Where `expectedId` is
     given and the object named has another ID, the request reports conflict and nothing is set
     up.
 
@@ -702,38 +731,26 @@ spec:
     required:
     - objects
   effect: >-
-    Runs the setup of the object: opens its declared Conduits,
-    asks for its run, and dispatches its setup hook. When it succeeds
-    the object's state is ready.
+    Performs the parts in LIF-044. Success makes the object ready unless already retired.
+    Reconciliation alone never does (LIF-003, LIF-028).
 ---
 apiVersion: github.com/shrav-k/conduit/v0
 kind: Operation
 metadata:
   name: retire.v1
   description: >-
-    Retire an object. One invocation of this operation is the retirement of the object it names.
-    The object's state is retired from the moment the request is dispatched. Where a setup of
-    the object was ever dispatched, the controller dispatches its retire hook, where its
-    template selects one, asking first for its run where its runtime provider reports it
-    `stopped`, and then, whatever came of the hook, asks its runtime provider to stop the run,
-    where an item that is run is selected for it; stopping a run that is not running succeeds. A
-    cancelled retirement still asks for the stop. An object for which no setup was ever
-    dispatched gets neither, and its shutdown is confirmed at once. Once the shutdown is
-    confirmed the object is removed, without a further request. Retiring a Resource is
-    authorized against the Pool that owns it, and retiring an Agent against its owning Fleet,
-    and an Interface, Pool or Fleet against `management`. A retired Pool or Fleet whose shutdown
-    is not confirmed is retired again with this operation, through `management`. A request to
-    retire an object whose shutdown is not confirmed is a further retirement. A Conduit is
-    retired with `close.v1`: a request that names a Conduit or a template reports invalid, and
-    so does one that names an object that does not exist, a removed object among them. A request
-    to retire a Pool that owns a Resource whose shutdown is not confirmed reports conflict, and
-    a diagnostic names each Resource in the way. Where `expectedId` is given and the object
-    named has another ID, the request reports conflict and nothing is retired.
-
-    An Agent is retired through its owning Fleet; an Interface, Pool or Fleet through management
-    (ACC-033). A Pool or Fleet with members whose shutdown is unconfirmed reports conflict
-    (LIF-020). Retirement leaves a tombstone unless the object was controller-made (LIF-040).
-    Resolve destruction for any Resource home or volume deletion under CNF-010.
+    Apply LIF-034 first. Retire the named object at dispatch (LIF-005, LIF-042). If no setup
+    was ever dispatched confirm shutdown at once (LIF-025). Otherwise attempt the eligible
+    retire hook before the stop. Start only under LIF-046. Cancellation or hook
+    failure leaves the stop required (LIF-043). Apply MCH-012 after declared loss. Confirmation
+    normally removes the object. Keep a Resource with retained data retired and inspectable
+    under LIF-014 and LIF-035. Retirement never erases Resource data. Retire an object with
+    unconfirmed shutdown again under LIF-026. Use the owning Pool for a Resource, the owning
+    Fleet for an Agent and `management` for an Interface, Pool or Fleet (ACC-033). A Pool or
+    Fleet with members whose shutdown is unconfirmed reports conflict, naming each blocker
+    (LIF-020). Apply MCH-006 to Machines. A template or Conduit reports invalid (LIF-032). Use
+    `close.v1` for a Conduit. A missing object reports invalid (OPS-029). An `expectedId`
+    mismatch reports conflict and retires nothing. LIF-040 governs tombstones.
 spec:
   inputSchema:
     type: object
@@ -745,9 +762,9 @@ spec:
     required:
     - object
   effect: >-
-    Ends the object for good: dispatches its retire hook and stops its run. The Conduits of which
-    it is the target are closed at once, and those of which it is the consumer once its shutdown is
-    confirmed, when the object is removed.
+    Retires the object and requests shutdown. Close Conduits targeting it at retirement.
+    Close those it consumes at confirmed shutdown or removal, even if it remains inspectable
+    after confirmation (CON-008, LIF-035).
 ---
 apiVersion: github.com/shrav-k/conduit/v0
 kind: Operation
@@ -768,9 +785,11 @@ metadata:
     OPS-030, and an ID that names no invocation reports invalid under OPS-029. Recording
     that a setup or an open occurred gives it the outcome succeeded and changes nothing
     else: a further setup makes the object ready, and `open.v1` sent again opens the
-    Conduit. Recording that a retirement or a close occurred confirms the shutdown and
-    removes the object. An actor tells whether a run is running from the object's
-    condition `running`. A reconciliation of a control records the outcome and what was
+    Conduit. Recording that a retirement or a close occurred confirms shutdown. Apply LIF-028
+    and LIF-035 to removal. Preserve Resource data even on signed reconciliation (CNF-010). An
+    actor establishing a start or stop includes that Instance's state in the evidence.
+    Neither stale facts nor a `running` condition alone suffice (OPS-014). For a control
+    record the outcome and what was
     checked. The stored configuration and revision stay as they were, and the settings the
     control addressed stay reported unknown (REV-009, REV-010).
 
@@ -782,8 +801,6 @@ metadata:
     Root is exempt only as the consumer of the authorizing Conduit. A reconciled open gives no
     provenance, since it opens nothing (ACC-044); confirmed closings and retirements preserve
     their tombstones (LIF-040).
-    Confirmation of retirement authorizing Resource home or volume deletion requires
-    fresh hardware confirmation bound to the original invocation and deletion (CNF-010).
 spec:
   inputSchema:
     type: object
@@ -801,7 +818,7 @@ spec:
     - checked
   effect: >-
     Records what was checked and changes the invocation's outcome from unknown to succeeded.
-    For a retirement or a close, it confirms the shutdown, which removes the object.
+    For a retirement or close it confirms shutdown subject to LIF-035 retention.
   deduplicates: true
 ---
 apiVersion: github.com/shrav-k/conduit/v0
@@ -945,12 +962,11 @@ kind: Operation
 metadata:
   name: declare-lost.v1
   description: >-
-    Retire a Machine and every object placed on it, without their shutdown being confirmed. A
-    Machine that a request has already retired is declared lost in the same way, and a request for
-    a Machine that was already declared lost changes nothing and succeeds.
-    If the Machine is still reported other than gone, root gets a machine-removal
-    question (ENR-012). This operation removes nothing at the provider. Only the root Interface
-    may ask, through `management`.
+    Require root's signature through `management` (MCH-007). Apply LIF-034 first. Declare the
+    Machine lost even if already retired. Preserve confirmed shutdown and report other
+    shutdowns as unknown (LIF-024). Dispatch no stop and remove nothing at the provider.
+    If the Machine is still reported other than gone, root gets a machine-removal question
+    (ENR-012). Repeating the declaration succeeds without change.
 spec:
   inputSchema:
     type: object
@@ -958,8 +974,8 @@ spec:
       machine: {$ref: github.com/shrav-k/conduit/core#machine-reference.v1}
     required: [machine]
   effect: >-
-    Retires the Machine and every object placed on it, and closes the Conduits of which any
-    of them is an end.
+    Retires the Machine, its guests recursively and all objects placed on them. Mark their
+    nonterminal Instances lost and close Conduits at either end (LIF-023, CON-008).
   deduplicates: true
   reservedToRoot: true
 ---
@@ -968,12 +984,14 @@ kind: Operation
 metadata:
   name: purge.v1
   description: >-
-    Remove the records made before a given time. Records are removed and nothing else: what repeats
-    and reconciliations need is the controller's own state, which no purge touches, so a repeat after
-    a purge is answered as before and an invocation of unknown outcome can still be reconciled. A
-    record of the purge is kept. Reserved to the root Interface, and authorized against `management`.
-
-    A purge touches no opening provenance or tombstone (ACC-044, LIF-040).
+    Only root through `management` may purge, with hardware confirmation bound to the selected
+    form and its arguments (ACC-032, CNF-010). Supply `before` alone to remove earlier records
+    except purge records (REC-004). Supply `resourceId` and the current `revision` together to
+    erase only that retired Resource's data (LIF-031, LIF-035, REV-002). Keep it retired for
+    separate unregistration. Each purge leaves a tombstone and a record. Preserve repeat and
+    reconciliation state, pending actions, opening provenance and existing tombstones (OPS-008,
+    PND-012, ACC-044, LIF-040). Recognize the same invocation through provider cleanup,
+    even after restart or a lost reply. Apply the selected effect at most once (OPS-018).
 spec:
   inputSchema:
     type: object
@@ -981,9 +999,18 @@ spec:
       before:
         type: string
         format: date-time
-    required:
-    - before
-  effect: Removes records.
+      resourceId: {$ref: github.com/shrav-k/conduit/core#id.v1}
+      revision: {$ref: github.com/shrav-k/conduit/core#revision.v1}
+    additionalProperties: false
+    oneOf:
+    - required: [before]
+      not:
+        anyOf:
+        - required: [resourceId]
+        - required: [revision]
+    - required: [resourceId, revision]
+      not: {required: [before]}
+  effect: Removes eligible records or erases one retired Resource's data (REC-004, LIF-035).
   destroysData: true
   deduplicates: true
   reservedToRoot: true
@@ -999,8 +1026,9 @@ metadata:
     consumer of a Conduit, among those the Pool owns. Among Resources that depend on each other
     in a cycle the order is the controller's. A Resource that is already retired, with its shutdown
     not confirmed, is retired again, by a further retirement; a Resource whose shutdown is
-    confirmed has been removed, and none is dispatched for it. A retirement of a Resource whose
-    setup, retirement or change is in progress reports conflict in place of being dispatched.
+    confirmed receives no further retirement, even when LIF-035 retains it. A retirement of a
+    Resource whose setup, retirement or change is in progress reports conflict in place of being
+    dispatched.
     Where a retirement that this request dispatched has ended without the shutdown of its
     Resource confirmed, or one reported a reason in place of being dispatched, no retirement is
     dispatched for a Resource that the order puts after that Resource, and every other Resource
@@ -1014,7 +1042,7 @@ metadata:
     dispatched, the outcome of this request is failed, and the diagnostics of its result name
     each of them, those whose retirement was not dispatched among them: a result whose outcome
     is failed holds no outputs, so the operation declares none.
-    Resolve destruction across all affected Resources under CNF-010, even if deferred.
+    Preserve all Resource data throughout (CNF-010, LIF-035).
 spec:
   effect: >-
     Retires the Pool, once the shutdown of every Resource it owns is confirmed. The retirement
@@ -1040,15 +1068,15 @@ metadata:
     succeeds. A closed Conduit has been removed, so a request that names one, like one that names a
     Conduit that does not exist, reports invalid, or refused where the actor's own Conduit to
     `access` applies a bound (ACC-029). One to open a Conduit that is not open and whose consumer is
-    retired reports conflict; a Conduit that was open when its consumer was retired is still open,
-    and a request to open it succeeds like any other.
+    retired reports conflict (CON-031). Only while it remains open under CON-008 does a
+    repeated open succeed without change.
 
     Only root acting on its own behalf opens a root-consumed Conduit (ACC-054). A matching tombstone
     prevents dispatch with conflict (LIF-041); controller-made defaults are exempt. An already open
     Conduit preserves its original provenance (ACC-044).
 
     Where expectedId is given and the resolved Conduit has another ID, the request reports conflict
-    and changes nothing, after the access decision (LIF-037).
+    and changes nothing, after the access decision.
 spec:
   inputSchema:
     type: object
@@ -1079,15 +1107,15 @@ metadata:
     Otherwise the request reports refused.
     A closed Conduit no longer exists, so a request that names one, like one that names a Conduit
     that does not exist, reports invalid, or refused where the actor's own Conduit to `access`
-    applies a bound (ACC-029). A Conduit whose consumer is retired
-    is closed without a request once the consumer's shutdown is confirmed, and until then permits
-    only the requests of the consumer's retirement.
+    applies a bound (ACC-029). Close immediately on target retirement or signed Machine loss
+    affecting either end. Consumer retirement closes it on confirmed shutdown or removal.
+    While still open apply ACC-039 (CON-008).
 
     Closing leaves a tombstone unless the object was controller-made (LIF-040), retaining the opening
     provenance (ACC-044).
 
     Where expectedId is given and the resolved Conduit has another ID, the request reports conflict
-    and changes nothing, after the access decision (LIF-037).
+    and changes nothing, after the access decision.
 spec:
   inputSchema:
     type: object
@@ -1109,8 +1137,8 @@ metadata:
     An object's own work at setup, such as making the directory it is to serve. The controller
     dispatches it within each setup of an object whose template selects an implementation for
     it, in its `implementation` map or by the default of a type that lists it under `requires`,
-    as the last part of the setup, once the declared Conduits are open
-    and the run asked for. A type's default for a hook that the
+    as the last part if eligible, after prior required parts succeed and subject to
+    cancellation and retirement (LIF-044, LIF-045, OPS-021). A default for a hook that the
     type does not require is not used. It is dispatched to the object's own implementation,
     through no Conduit, for the caller of the setup, with an idempotency key scoped to the
     object alone, so a hook that succeeded is not dispatched again by a further setup. It is
@@ -1126,20 +1154,18 @@ kind: Operation
 metadata:
   name: retire-hook.v1
   description: >-
-    An object's own work at retirement, before its run is stopped. The controller dispatches it
-    within a retirement of an object whose template selects an implementation for it, in its
-    `implementation` map or by the default of a type that lists it under `requires`, and for
-    which a setup was ever dispatched, asking first for the run where its runtime provider
-    reports it `stopped`. It is dispatched to the object's own implementation,
-    through no Conduit, for the caller of the retirement, with an idempotency key scoped to the
-    object alone. Its onward requests go through the Conduits of which the object is the
-    consumer, which stay open until its shutdown is confirmed. The stop is asked for whatever
-    came of the hook. A hook that did not succeed keeps the shutdown from being confirmed:
-    the shutdown reports unknown or pending under OPS-022 and LIF-024. A further retirement
-    dispatches it again as OPS-021 and OPS-028 allow, against a run asked for anew under
-    LIF-046, so it must not depend on the run that was stopped. It is in no capability, so no
-    Conduit lists it. It has no inputs: the implementation learns its object's configuration
-    from its call, under IFC-006.
+    An object's own work before the stop, selected under LIF-045. Only after prior setup
+    dispatch and an eligibility check under OPS-021 and OPS-028 may retirement start a needed
+    Instance for the hook (LIF-046). Reuse a starting or running Instance only if eligible
+    under INST-001. An unresolved stop makes the needed Instance part and hook unavailable.
+    Skip launch reads, start and hook, then request the applicable stop. Never duplicate a
+    possibly live Instance. After declared Machine loss skip hook, start and reads and report
+    the hook unavailable (MCH-012). The hook takes no inputs, uses the object's configuration
+    (IFC-006), the retirement's caller and filters and the object's hook key. It belongs to no
+    capability and uses no Conduit. Onward requests require still-open Conduits (ACC-039).
+    Always request the applicable stop even on cancellation or hook failure (LIF-043). An
+    unsuccessful required hook prevents success (OPS-022, LIF-024). A later eligible attempt
+    cannot rely on the earlier Instance.
 spec:
   effect: >-
     The object's own retirement work, as the implementation that the template selects
@@ -1152,17 +1178,18 @@ kind: Operation
 metadata:
   name: run.v1
   description: >-
+    Earlier runtime contract. Instance calls use the three IDs under INST-008.
     Run an object's implementation item: the run is named by the object's ID, so one run
     serves one object. A provider starts no run for an object's ID while a run that it
     started for that ID may still be running. This includes a run still being started under
-    an earlier `run.v1`, or restarted after the provider last reported it `stopped`. Where
-    that run is running, the call succeeds with its current `url`; where the provider cannot
-    tell whether it is running, the call ends unknown and starts none (INST-004). Values of
-    `secrets` and `identity` in a call that starts no run reach no run and are kept nowhere;
-    an existing run keeps the identity and certificate it received when it started. Where a
-    provider's contract promises to carry out every stop it still owes on a machine before
-    starting any run there, a start that finds an owed stop fails, naming it, and may be
-    retried once that stop is carried out (INST-004, INST-005). `item` is the implementation
+    an earlier `run.v1`. The provider never restarts an ended Instance (PRV-010). If a stop
+    of that run can still take effect, or the provider cannot tell whether the run is live,
+    the call ends unknown and starts nothing. Otherwise a running copy satisfies the call
+    with its current `url` (INST-004). If no run starts, deliver and retain no values from
+    `secrets` or `identity`. An existing run keeps its original identity and certificate.
+    Where a provider promises to carry out all owed stops on a Machine before any fresh
+    start there, a fresh start blocked by another object's owed stop fails, naming it.
+    It may be retried once that stop is settled (INST-005). `item` is the implementation
     item, reached by `command` or `package`, and never a `command` item whose program is a
     relative path, which only the controller's own runner runs, or, for an installed package's
     item, a provider asked with `run.v2` (CTR-016). `packageArguments` and `environment`
@@ -1263,13 +1290,14 @@ spec:
     required: [url]
   effect: >-
     Starts the run of the item for the object on the machine given in `machine`, under its
-    runtime provider's own means, or answers with its existing run under INST-004.
+    runtime provider's own means, or returns an eligible existing run under INST-004.
 ---
 apiVersion: github.com/shrav-k/conduit/v0
 kind: Operation
 metadata:
   name: run.v2
   description: >-
+    Earlier runtime contract. Instance calls use the three IDs under INST-008.
     Run an installed package's relative command, using its recorded program form and Type
     platforms. The rules for `run.v1`'s
     inputs, call and result apply here, except that `item` is a `command` item whose program
@@ -1354,13 +1382,15 @@ spec:
   effect: >-
     On a new start, checks the archive's size and then its digest on the machine given in
     `machine` before each unpacking, then starts the run of `program` for the object there,
-    under its runtime provider's own means. It may answer with the existing run under INST-004.
+    under its runtime provider's own means. An eligible existing run satisfies the call
+    under INST-004.
 ---
 apiVersion: github.com/shrav-k/conduit/v0
 kind: Operation
 metadata:
   name: stop.v1
   description: >-
+    Earlier runtime contract. Instance calls use the three IDs under INST-008.
     Stop the run that the object's ID names, on the machine given in `machine`: the hostname
     and the labels of the object's Machine, as `run.v1` gives them,
     those last reported where the Machine is retired, so that a provider that keeps no state of
@@ -1368,15 +1398,10 @@ metadata:
     once no process of a run of the ID still runs in the unit by which the provider stops it,
     under INST-010, and no run is still being started under an earlier `run.v1`, which the
     provider ends or cancels. After it succeeds, no run starts for that ID
-    until `run.v1` next asks, under INST-010. A stop held under INST-005 ends, once carried out,
-    whatever run of the ID is running then, a run restarted meanwhile included. Where the
-    provider cannot tell whether the run stopped, the outcome is unknown. What the provider
-    does with a stop that it cannot carry out now, as on a machine it cannot reach, its
-    contract states,
-    such as carry it out once it can, and where it keeps that stop meanwhile, in a place that
-    neither a restart of the controller, on its machine or on another, nor the provider's own
-    retirement loses. The controller invokes it by a provider call, within a retirement, and once
-    more when an actor unregisters a retired object; no Conduit lists it.
+    until explicitly asked. A provider that cannot stop an Instance now owes the stop durably
+    over restart and retirement and acts only on that Instance ID (INST-005). Uncertainty gives
+    an unknown outcome. LIF-036 requires one last applicable stop on unregistration. No Conduit
+    lists this operation.
 spec:
   inputSchema:
     type: object
@@ -1396,14 +1421,15 @@ kind: Operation
 metadata:
   name: inspect-run.v1
   description: >-
+    Earlier runtime contract. Instance calls use the three IDs under INST-008.
     Report the state of the run that the object's ID names, on the machine given in
     `machine`, as `stop.v1` gives it: `running`, `stopped` or `unknown`. It reports `stopped`
     only where it knows that no run that it started for the ID is running or still being
     started under an earlier `run.v1`, and `unknown` where it cannot tell, as where it cannot
     reach the run's machine; the controller asks for a run only where the state is `stopped`. The controller reports the latest answer as the object's
     condition `running`. `url`, which a provider may give, is the Streamable HTTP URL at which
-    the run's server is reached now, where it has moved since `run.v1` returned one, as after
-    the provider restarted the run; the controller reaches the server at the latest URL that the
+    the run's server is reached now, where it has moved since `run.v1` returned one. The
+    controller reaches the server at the latest URL that the
     provider reported, once the server's side there has proved that it serves the object. The
     controller invokes it by a provider call, and no Conduit lists it.
 spec:
@@ -1439,7 +1465,8 @@ metadata:
     gives `GOOS` and `GOARCH`; and its `state`, `reachable`, `unreachable` or `gone`, which is
     only for a machine that the provider knows no longer exists. A report that names one
     hostname twice is not used, and a machine that a report omits counts as unreachable until a
-    report gives it a state. Labels are reported status and never configuration. The controller
+    report gives it a state. Neither omission nor `gone` declares loss, retires an object or
+    closes a Conduit (MCH-007, MCH-011). Labels are observations only. The controller
     invokes it by a provider call, and no Conduit lists it.
 spec:
   destroysData: false
@@ -1470,8 +1497,10 @@ metadata:
     Start the held item on this Machine (INST-001 to INST-004). The three IDs are
     authoritative. Optional facts are reported selectors only. For a relative program give
     the installed archive and the exact program under MAN-013. The provider separates the
-    workload and gate before staging (IFC-057). An existing Instance keeps its identity and
-    returns its actual ID with existing true. A missing route is no proof of an end.
+    workload and gate before staging (IFC-057). The controller sends no start while a stop
+    for that object is unresolved (INST-001). If the provider finds such a stop, apply
+    INST-004 and return no incumbent. An eligible running Instance keeps its identity and
+    the provider returns its actual ID with `existing: true`. A missing route proves no end.
     The role supplies the admitted runtimeIdentity. The provider must check it on the
     connection used for the operation and must not act on a different runtime (MCH-026).
 spec:
@@ -1538,7 +1567,7 @@ spec:
       existing: {type: boolean}
       url: {type: string, format: uri, pattern: '^https://[^/?#@]+/[^?#]*$'}
     required: [instance, state, existing]
-  effect: Starts the requested Instance or returns the running incumbent.
+  effect: Starts the requested Instance or returns an eligible running Instance (INST-004).
 ---
 apiVersion: github.com/shrav-k/conduit/v0
 kind: Operation
@@ -1547,8 +1576,11 @@ metadata:
   description: >-
     Observe only this Instance on this Machine for this object (INST-008). Give the
     provider as source, the last successful observation time where known and the current
-    route where available. Unknown does not prove absence. Report terminal facts where
-    known. Only the controller assigns the end cause (INST-014).
+    route where available. Unknown does not prove absence. A running report alone never
+    settles a stop or authorizes reuse (INST-001, INST-005). Report terminal facts where
+    known. These provider reports are distinct from Instance states (INST-013). Only the
+    controller assigns the end cause. Preserve terminal facts. Loss shows evidence without
+    end fields (INST-014 through INST-016).
     Check the admitted runtimeIdentity on this connection before inspecting. A different
     runtime cannot supply an observation or prove absence (MCH-026).
     A `running` or `stopped` state carries `observedAt`. `url` appears only when the state is
@@ -1595,11 +1627,14 @@ metadata:
   description: >-
     Cancel a pending start and stop the whole unit for these IDs (INST-005). Repeat
     confirmed absence unchanged. While the stop is owed or the effect is uncertain the
-    outcome is unknown. A later Instance is unaffected.
+    outcome is unknown. A later Instance is unaffected. Keep a received stop durably across
+    restart, retirement and removal, even when the reply cannot confirm it (LIF-036).
     Check the admitted runtimeIdentity on this connection before stopping. Do not act
     on a different runtime or take its inventory as proof of absence (MCH-026).
-    `owed` means the provider recorded the stop and will carry it out (INST-005); `unknown`
-    means it could not confirm or record it. Only `stopped` succeeds.
+    `owed` confirms the provider recorded the stop and will carry it out (INST-005).
+    `unknown` confirms neither completion nor recording. Only `stopped` succeeds. An
+    unresolved stop blocks reuse and a fresh start under INST-001 even if the reply is lost.
+    INST-002 separately governs the stop part of retirement when the Instance has ended.
 spec:
   destroysData: false
   inputSchema:
@@ -1704,21 +1739,18 @@ metadata:
     shown. Installed packages require inspection authority on management; tombstones follow LIF-040
     and are shown in full. kind optionally narrows object kinds. Templates have no lifecycle state.
     No count, total, cursor or position discloses omitted items. This operation grants no inspection
-    authority. For each object (an Interface, Agent, Resource, Pool, Fleet, Machine or Conduit with
-    template false), owner names its owning Pool or Fleet exactly when it has one (a Resource's
-    Pool or an Agent's Fleet), machine gives its Machine where placed, revision gives its current
-    revision, and running summarizes its `running` condition, all from the same state inspect.v1 reads,
-    absent for templates and adding no authority. machine is {kind: Machine, id}, as
-    inspect.v1's declared gives it; a client gets the Machine's name from that Machine's own list item
-    where the actor may list it, or from inspect.v1 where the actor may inspect it.
+    authority. For each object show its owning Pool or Fleet where applicable, Machine where
+    placed and current revision. From the same snapshot as `inspect.v1` show the current or
+    last Instance if any, with ID, label, state, isolation and end cause or loss evidence
+    (OPS-036, LIF-013). Give `machine` as {kind: Machine, id}. Look up its name only through
+    an authorized list or inspection.
     A Machine object also gives its Type, any isolation declared by the Type, lease, exclusive
     mark, any declared host and platform, effective availability and reachability, and sharing
     where visible (MCH-021, MCH-027). Templates have no status.
-    running is present exactly for an object whose selected implementation item is run
-    (PRV-009). This summary keeps the spellings True, False and Unknown. Until the runtime
-    provider reports it gives Unknown without lastHeartbeatTime. After that it includes
-    lastHeartbeatTime. Other objects omit running. In `pending` show eligible actions
-    under PND-002 and inspection-only delays under PND-019.
+    The earlier runtime summary `running` (PRV-009) uses True, False or Unknown and the last
+    successful report time if any. It cannot substitute for Instance state. Conditions follow
+    LIF-011. In `pending` show eligible actions under PND-002 and inspection-only delays under
+    PND-019.
 spec:
   inputSchema:
     type: object
@@ -2000,7 +2032,7 @@ kind: Operation
 metadata:
   name: retire-with-agents.v1
   description: >-
-    Retire the Fleet that is the target of the request together with its Agents (LIF-021). Retire
+    Retire the target Fleet together with its Agents (FLEET-016). Retire
     each Agent whose shutdown is unconfirmed before any Agent of that Fleet that it refers to or is
     the consumer of a Conduit to. The controller orders cycles and unrelated members. Retire an already
     retired Agent again where its shutdown is unconfirmed. A setup, retirement or change in progress
@@ -2220,13 +2252,10 @@ kind: Operation
 metadata:
   name: admit-machine.v1
   description: >-
-    Admit the pending machine identified by machine, its provider's opaque id, through the
-    named enrollment, after MCH-017's checks. Reserved to root and authorized against management.
-    fingerprint is the 6 to 8 characters the person read on the machine, compared exactly,
-    even with attestation. Only headless with the recorded acceptWeakerCheck exception skips
-    comparison; a supplied fingerprint is then schema-validated and ignored. The typed value
-    is never recorded or returned. On acceptance by the provider the controller makes a node,
-    answers admitted and closes the enrollment; no Conduit or credential is made.
+    Earlier enrollment wire form with a provider ID and an enrollment ID. The `node` output
+    below belongs only to that form. For Machine admission require root through `management`,
+    apply MCH-017 and MCH-026 and protect typed evidence (PND-017). MCH-018 makes the existing
+    Machine ready and creates no object or Conduit.
 spec:
   inputSchema:
     type: object
@@ -2240,7 +2269,7 @@ spec:
     properties:
       node: {$ref: github.com/shrav-k/conduit/core#object.v1}
     required: [node]
-  effect: Accepts the machine, makes its node and answers the enrollment admitted (MCH-018).
+  effect: Records acceptance. Admission makes the registered Machine ready (MCH-018).
   reservedToRoot: true
 ---
 apiVersion: github.com/shrav-k/conduit/v0
@@ -2249,8 +2278,8 @@ metadata:
   name: refuse-machine.v1
   description: >-
     Refuse an enrollment or remove pending machines at their provider, or answer a retired
-    node's machine-removal question. At least enrollment or machine, an opaque provider id,
-    is required; both selects their union. A represented machine reports conflict. Reserved
+    Machine's removal question. At least enrollment or machine, an opaque provider id,
+    is required. Both select their union. An active Machine reports conflict. Reserved
     to root and authorized against management. Closing an enrollment prevents later admission;
     successful removals answer refused, or removed for machine-removal (ENR-008, ENR-012).
 spec:
@@ -2262,7 +2291,10 @@ spec:
     anyOf:
     - required: [enrollment]
     - required: [machine]
-  effect: Closes a named open enrollment and removes its or named unrepresented machines.
+  effect: >-
+    Closes a named open enrollment. Removes each selected machine from the original
+    provider's network if it has no admitted Machine or its retired Machine is pending
+    removal under ENR-012. Successful removal answers the corresponding question (ENR-008).
   reservedToRoot: true
 ---
 apiVersion: github.com/shrav-k/conduit/v0
@@ -2356,7 +2388,8 @@ metadata:
   description: >-
     Remove the machine named by id from this provider's network (ENR-008). The controller calls
     it only within root's refuse-machine.v1 invocation, never through a Conduit or on expiry.
-    A retirement or declaration of loss asks root first (ENR-012).
+    Retirement or signed loss alone never dispatches removal (ENR-012). Neither provider
+    removal nor a loss declaration erases Resource data (LIF-035).
 spec:
   inputSchema:
     type: object

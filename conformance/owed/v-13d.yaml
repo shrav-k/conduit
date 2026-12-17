@@ -7,8 +7,8 @@
     },
     {
       "id": "MCH-022",
-      "kind": "unbuilt",
-      "reason": "A supplied Machine report alone raises no action. When guest G awaits admission and its provider reports G and its runtime identity through host H for confirmation, V-13d must raise exactly one pending admission at root alone with subject [G], never [G, H], even after repeated reports. Check root's confirmed, signed admission or refusal, client and signer attribution, restricted guest evidence, CNF-001 precedence, changed facts and competing decisions. Expire the action with no connected root client, actor, signature or dispatch."
+      "kind": "ahead-of-build",
+      "reason": "A supplied Machine report alone raises no action. When guest G awaits admission and its provider reports G and its runtime identity through host H for confirmation, V-13d must raise exactly one pending admission at root alone with subject [G], never [G, H], even after repeated reports. Check root's confirmed, signed admission or refusal, client and signer attribution, restricted guest evidence, CNF-001 precedence, changed facts and competing decisions. Expire the action with no connected root client, actor, signature or dispatch. The schema case checks only row shapes. Verify eligible root sees empty evidence with answerState only when awaiting enrollment. Compare the private evidence route with inspection alone."
     },
     {
       "id": "MCH-026",

@@ -1,4 +1,4 @@
-# Enrollment: a machine joins pending and becomes a node only on root's admission.
+# Provider enrollment is separate from admission of a registered Machine (MCH-018).
 # Evidence is provider-reported; the controller enforces the minimum, renders nothing and gives
 # evidence only by the evidence read (PND-017).
 # Standing: draft specification; see spec/README.md for status and coverage.
@@ -24,7 +24,7 @@
     Each machine has a required, opaque id, stable and scoped to that provider, derived from
     the machine's key where the provider offers one; the contract states how it derives it.
     The provider reports that id, enrollment and evidence under MCH-021. An action does not
-    authorize any request, and joining makes no node (MCH-015, IFC-056).
+    authorize any request, and joining makes no Machine (MCH-015, IFC-056).
 
 - id: ENR-008
   layer: convention
@@ -32,16 +32,16 @@
   when: >-
     The root Interface asks refuse-machine.v1 naming an enrollment, a machine id, or both.
   then: >-
-    For each named machine, and each machine that joined by a named enrollment, that no node
-    represents, the controller calls remove-machine.v1 within this invocation. An open named
+    For each named or enrolled machine that is pending provider removal under ENR-012
+    or has no admitted Machine, call `remove-machine.v1` within this invocation. An open named
     enrollment closes refused, so a later join by it cannot be admitted. On successful
     removal the pending machine action is answered refused, or the machine-removal action
     removed. A named enrollment's action is answered refused when the enrollment closes,
     regardless of the removal's outcome. No removal happens implicitly.
   observable: >-
     Any other actor reports refused (ACC-032). Neither input, or a named enrollment or
-    machine that does not exist, reports invalid under this rule. A machine that a node
-    represents reports conflict naming the node, before any removal is asked for. A provider that is no
+    machine that does not exist, reports invalid under this rule. An active admitted Machine
+    reports conflict naming the Machine before any removal. A provider that is no
     longer in force, is retired or is not ready reports unavailable; no replacement provider
     is asked to remove an earlier provider's machine id. Each reason has a diagnostic naming
     its deciding rule and cause (ACC-056, IFC-050); OPS-023 orders competing reasons. A failed
@@ -75,13 +75,14 @@
   layer: convention
   level: must
   when: >-
-    A node is retired, either declared lost by root under MCH-007 or retired by a request
-    under MCH-006, and the provider still reports its machine other than gone.
+    A Machine retires under MCH-006 or MCH-007 and its provider still reports it other than
+    `gone`.
   then: >-
-    The controller raises one pending action of kind machine-removal at root, with the retired
-    node as subject, retaining its provider and machine id. Nothing is removed until root
-    asks refuse-machine.v1, which answers removed on success. answer.v1 with kept dismisses
-    the question without a provider call (MCH-022).
+    Raise one `machine-removal` question for root with the retired Machine as subject. Keep the
+    original provider and its machine ID. Only root's separate `refuse-machine.v1` can request
+    removal from that provider's network, answering removed on success (ENR-008). Answering kept
+    dismisses the question without a provider call. Neither action erases Resource data
+    (LIF-035).
   observable: >-
     A report of gone raises no removal question. Repeated retirement or declaration raises
     no duplicate unanswered action. Expiry answers expired and removes nothing (PND-003).

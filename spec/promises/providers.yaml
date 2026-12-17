@@ -1,3 +1,6 @@
+# PRV-006 and PRV-009 describe the earlier runtime interface only. Its condition is an
+# observation, never a substitute for the Instance status or evidence required by LIF-013
+# and OPS-014. INST-001 and INST-008 govern starts and calls on the Machine provider path.
 # Providers: what the controller reaches behind a contract that the user picks.
 # A provider is a Resource whose type offers one of the core package's provider capabilities:
 # `runtime-provider.v1`, which runs an object's implementation, stops it and reports its
@@ -31,17 +34,10 @@
     Resolving returns a diagnostic naming the object and its `runtime`. Inspecting the object
     shows its `runtime` in the resolved form, and none where it was given none. A runtime
     provider that is registered and not yet ready is accepted, as MCH-008 accepts a Machine that
-    is not ready, and INST-001 says what a setup then reports. A retired one is rejected because
-    it can never run or stop anything, so the shutdown of an object that named it could never be
-    confirmed, under LIF-024. An object names its runtime provider as a Pod names its
-    `runtimeClassName`, and an Interface, a Pool or a Conduit gives no `runtime`, under OBJ-013.
-    Running an object on another runtime provider means instantiating another object, as for a
-    placement under MCH-005. A runtime provider whose contract says that it confines what it
-    runs, so that it reaches targets only through the controller, is picked in the same way, and
-    only it could make a restriction enforced, although this version reports every restriction
-    as mediated, under INST-011. While an object that exists names a runtime provider, that
-    provider is not retired, under LGN-011. A runtime provider whose contract confines what it
-    runs is also the route by which an Agent's own tools are confined.
+    is not ready. Reject a retired runtime provider for new bindings. An Interface, Pool or
+    Conduit gives no `runtime` (OBJ-013). A change of provider requires a new object, as for
+    placement under MCH-005. A provider's confinement may limit the Agent's tools. Classify each
+    restriction from the actual isolation and bypasses (INST-011, ACC-038).
 
 - id: PRV-009
   layer: convention
@@ -68,9 +64,9 @@
   then: >-
     Its provider restarts it, even after the provider itself restarts (INST-010, INST-016).
   observable: >-
-    Inspection by that ID never shows a new running copy. A later setup starts a new ID.
-    The controller's one fresh Resource attempt after its own restart is governed by
-    INST-007. It reads secrets anew under SEC-014.
+    Inspection by that ID never shows a new running copy. Any later start requires a new ID
+    (INST-012). An unresolved stop blocks a new start even on the one Resource attempt after
+    controller restart (INST-001, INST-007). Each new start needs fresh reads under SEC-014.
 
 - id: PRV-013
   layer: convention
@@ -87,13 +83,12 @@
     Resolving returns a diagnostic naming the Resource and, where another provider stands in
     the way, that provider, and the registration reports invalid under OBJ-023. To change
     machine provider, an actor retires the one in force and registers another.
-    While none is in force, the controller's own machine provider
-    reports only the machine the controller runs on, under MCH-020, so every other node counts as
-    omitted, under MCH-011. Retiring or replacing the provider closes its open enrollments
-    refused, answers their actions refused and hides their join actions; answer records retain
-    the evidence shown and flag under MCH-022. No provider call is made by that closure.
-    An earlier node is retired by an actor once no
-    other object is placed on it (MCH-006), or declared lost by root (MCH-007). The schemes
+    Without one the controller's own role reports its Machine (MCH-020). Omission alone never
+    retires a Machine or changes placement (MCH-011). Retiring or replacing the provider closes
+    its open enrollments refused, answers their actions refused and hides their join actions.
+    Keep the evidence and flag in answer records (PND-012). Make no provider call for that
+    closure. Ordinary Machine retirement requires no placed objects or guests (MCH-006). Only
+    root may declare the Machine lost (MCH-007). The schemes
     that a package-source provider claims never change, under PRV-016, so the check made when
     it is instantiated keeps one provider to a scheme at any time. A runtime provider is not
     limited in this way: several may exist, owned by any Pool, and each object names its own

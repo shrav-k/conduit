@@ -380,7 +380,7 @@ fn machine_report_traces_match_inline_and_from_first_start() {
     let (old_path, old) = cases.remove("machines-reported-facts").unwrap();
     let (path, mut replay) = cases.remove("machines-observation-replay").unwrap();
     let inline = run(&old_path, &old).unwrap();
-    assert_eq!(inline.len(), 21);
+    assert_eq!(inline.len(), 24);
     // Replay the retained body unedited, including its explicit evidence and all
     // its private checks. Only the prerequisite comes from the new case.
     replay.steps.truncate(1);
@@ -397,6 +397,30 @@ fn machine_report_traces_match_inline_and_from_first_start() {
             "MCH-009"
         );
         assert_eq!(trace[12][2], json!([]));
+
+        // The third observation changes reachability without retiring the guest
+        // (MCH-011, LIF-023).
+        let guest = &trace[2][0]["structuredContent"];
+        assert_eq!(
+            trace[20],
+            json!([{
+                "observation": {
+                    "machine": guest["id"],
+                    "id": "00000000-0000-4000-b13b-000000002000"
+                },
+                "provider": guest["declared"]["host"]["id"]
+            }, [], []])
+        );
+        assert_eq!(trace[21], json!([{"accepted": true}, [], []]));
+        let inspection = &trace[22][0];
+        assert_eq!(inspection["isError"], false);
+        assert_eq!(inspection["structuredContent"]["id"], guest["id"]);
+        let status = &inspection["structuredContent"]["status"];
+        assert_eq!(status["state"], "registered");
+        assert_eq!(status["available"], false);
+        assert_eq!(status["reachable"], false);
+        assert_eq!(trace[22][2], json!([]));
+        assert_eq!(trace[23][0]["complete"], true);
     }
     replay.steps[5]["expect"]["reply"]["diagnostics"][0]["ruleId"] = json!("MCH-009");
     assert!(

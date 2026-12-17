@@ -28,9 +28,10 @@
 # `owner`, `machine`, `runtime`, `consumer` and `target` are governed by the core package's
 # reference schemas, which also accept the resolved form `{kind, id}`. Only the controller writes
 # that form: it stores it in the place of a reference when the object is made, and a
-# submitted document that writes it is rejected by the controller (OBJ-009). A request that an
-# actor makes on its own behalf names an object by a reference and never by an ID, and one
-# that holds the form reports invalid (LIF-031). The schemas do not catch either.
+# submitted document that writes it is rejected by the controller (OBJ-009). An actor acting for
+# itself supplies references in reference inputs. LIF-031 lists the scalar ID exceptions,
+# including `resourceId` with `revision` for Resource purge (LIF-035). Reject a resolved map in
+# either place as invalid, even where the schema accepts it.
 #
 # Not expressed here, and checked by the controller: that `from` resolves to a template of the
 # right kind (TPL-102, OBJ-007), and not to a template from which first start alone makes an object

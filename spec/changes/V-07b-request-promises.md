@@ -1,0 +1,11 @@
+- Changed: inspection separates lifecycle, Machine availability and Instance observations. Disconnection preserves placement and the last successful observation time (D-16, D-17).
+- Added: LIF-047 shows a Resource's declared health conditions without acting on them (D-31).
+- Changed: setup and retirement account for each required part. Retirement still asks for the Instance stop when its hook fails (D-17, D-68).
+- Fixed: an unresolved stop blocks both reuse and a new Instance even when the provider reports the program running (D-17).
+- Changed: hardware-confirmed `purge.v1` takes either a record cutoff or one retired Resource ID and revision. Unregistration refuses while data remains (owner, 2026-12-15).
+- Fixed: restart reads retain the original setup and caller without serving a finished invocation. MCP version negotiation leaves no invalid record (D-06, D-17).
+- Changed: decisions and records distinguish non-dispatch, uncertain effects and Instance ends. Recovery retries no invocation on its own (D-06, D-17, D-35, D-68).
+- Changed: pending actions distinguish answering rights from inspection, signed Machine admission from enrollment and tool prompts from sign-in (D-28, D-31, D-41).
+- Removed: LIF-010 → OBS-003 (D-50).
+- Removed: LIF-022 → LIF-034 (D-50).
+- Fixed: provider cleanup recognizes a repeated purge across restarts. Inspection distinguishes Instance loss from signed Machine loss and from an end (D-16, D-17).

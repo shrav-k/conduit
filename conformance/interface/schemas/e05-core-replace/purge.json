@@ -1,0 +1,123 @@
+{
+  "environment": {
+    "scopes": {}
+  },
+  "state": {
+    "started": true,
+    "objects": [
+      {
+        "kind": "Resource",
+        "id": "target",
+        "contract_scope": "core"
+      },
+      {
+        "kind": "Conduit",
+        "id": "connection",
+        "consumer": "root",
+        "target": "target",
+        "local_name": "management",
+        "open": true,
+        "state": "ready",
+        "protocol": "mcp",
+        "operations": [
+          "@core#purge.v1"
+        ]
+      }
+    ],
+    "records": [],
+    "allocated_ids": []
+  },
+  "target": "target",
+  "consumer": "root",
+  "conduit": "connection",
+  "operation": "@core#purge.v1",
+  "authored_scope": "core",
+  "samples": {
+    "inputSchema": [
+      {
+        "value": {
+          "before": "2026-12-01T12:00:00Z"
+        },
+        "valid": true
+      },
+      {
+        "value": {
+          "resourceId": "retired-resource",
+          "revision": "last-revision"
+        },
+        "valid": true
+      },
+      {
+        "value": {},
+        "valid": false
+      },
+      {
+        "value": {
+          "resourceId": "retired-resource"
+        },
+        "valid": false
+      },
+      {
+        "value": {
+          "revision": "last-revision"
+        },
+        "valid": false
+      },
+      {
+        "value": {
+          "before": "2026-12-01T12:00:00Z",
+          "resourceId": "retired-resource",
+          "revision": "last-revision"
+        },
+        "valid": false
+      },
+      {
+        "value": {
+          "before": "2026-12-01T12:00:00Z",
+          "resourceId": "retired-resource"
+        },
+        "valid": false
+      },
+      {
+        "value": {
+          "before": "2026-12-01T12:00:00Z",
+          "revision": "last-revision"
+        },
+        "valid": false
+      },
+      {
+        "value": {
+          "resourceId": {
+            "kind": "Resource",
+            "id": "retired-resource"
+          },
+          "revision": "last-revision"
+        },
+        "valid": false
+      },
+      {
+        "value": {
+          "resourceId": "retired-resource",
+          "revision": ""
+        },
+        "valid": false
+      },
+      {
+        "value": {
+          "resourceId": "",
+          "revision": "last-revision"
+        },
+        "valid": false
+      },
+      {
+        "value": {
+          "resourceId": "retired-resource",
+          "revision": "last-revision",
+          "extra": true
+        },
+        "valid": false
+      }
+    ],
+    "outputSchema": []
+  }
+}

@@ -258,10 +258,11 @@
     (CLT-007, PRP-006). Sign retirement of an Interface with clients and termination of
     running work. Idle retirement alone is unsigned (CNF-012).
   observable: >-
-    Stop the Agent and bar scheduling. At confirmed cleanup delete its temporary home even on
-    a volume without hardware confirmation. Track durable work in Resources. Retirement erases
-    no Resource data. Only `purge.v1` does, with hardware confirmation (CNF-010). INST-018’s
-    separate stop remains root-only.
+    Bar scheduling of a retired Agent and request the applicable stop under LIF-043. Signed
+    Machine loss itself asks for no stop (MCH-007). On removal, including unregistration, delete
+    the temporary home even on a volume without hardware confirmation. Track durable work in
+    Resources. Retirement erases no Resource data. Only `purge.v1` does, with hardware
+    confirmation (CNF-010, LIF-035). INST-018's separate stop remains root-only.
 
 - id: FLEET-017
   layer: convention

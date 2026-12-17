@@ -1,11 +1,6 @@
-# Nothing starts model work or repeats an effect implicitly.
-# Whether an operation starts model work is declared in its contract, as the Model Context
-# Protocol's tool annotations declare that a tool is read-only or destructive, so "who may cause
-# whom to spend" can be read from the documents. Repeating an invocation is governed by
-# conventions/operations.yaml. IMP-003 is a rule on documents and has the layer `language`.
-# Standing: draft specification; see spec/README.md for status and coverage.
-#
-# This file carries no change narrative; the reasons are in the records listed in spec/README.md, 'Where the reasons are'.
+# Model work requires an explicit invocation. A restart replays no request.
+# IMP-003 governs the contract's mark. The operations convention governs repeats.
+# Standing: draft specification. See spec/README.md for status and coverage.
 
 - id: IMP-001
   layer: convention
@@ -24,16 +19,16 @@
   layer: convention
   level: must not
   when: >-
-    A template or object is registered, made, set up, retired, inspected or observed; a Conduit
-    is opened or closed; an operation not marked as starting model work is invoked on an Agent,
-    whatever it delivers to the Agent; a setup hook or a retire hook is dispatched; a runtime
-    provider restarts a run, a Machine is reported reachable again, the controller restarts
-    or a package callback, notification or answer arrives.
+    A template or object is registered, made, set up, retired, inspected or observed, a Conduit
+    opens or closes, an unmarked operation is invoked on an Agent, a package callback (including
+    setup or retirement), notification or answer arrives, an Instance starts or ends, a Machine
+    becomes reachable again or the controller restarts.
   then: >-
     Model work starts because of it.
   observable: >-
-    No record of model work starting follows any of those events, unless a separate invocation
-    of an operation that declares it is also recorded.
+    Starting model work always requires its own recorded invocation under IMP-001. A declared
+    Hook needs a separate authorized firing (HOOK-005). For an Agent's own question, PND-021 and
+    PND-026 govern continuation of the waiting turn or a fresh turn in the same session.
 
 - id: IMP-003
   layer: language
@@ -51,26 +46,26 @@
   layer: convention
   level: must not
   when: >-
-    An invocation has ended, whatever its outcome, or was in progress when the controller restarted.
+    An invocation has ended with any outcome or was in progress at controller restart.
   then: >-
     It is dispatched again without a repeat of the request from its caller.
   observable: >-
-    An invocation is dispatched at most once per attempt, and a new attempt is made only for a
-    repeat that OPS-012 or OPS-024 dispatches: of an invocation whose outcome is unknown or
-    failed, or, where a filter applies to the repeat, of one that succeeded, whose operation's
-    contract states no `effect`, that is not a control and whose contract is not marked
-    `startsModelWork: true`. A call that the controller sends once more under IFC-046, which it does
-    only for an operation whose contract states no `effect`, that is not a control and starts no
-    model work, is part of the same dispatch, not a second.
-    For a setup hook or a retire hook, the further setup or retirement that dispatches a new
-    attempt under OPS-021 is the repeat, and its caller is the attempt's caller, under OPS-028.
-    An invocation that was in progress across a restart has the outcome unknown. One that the
-    end of the grace period of a stop cut ended then with the outcome OPS-037 gives it:
-    unknown, or, for a setup or a retirement, the outcome that OPS-027 gives it, under OPS-022.
-    It is likewise not dispatched again without a repeat; a request that a
-    stopping controller did not take ends unavailable under OPS-037, not unknown.
-    A request found at a restart decided and not dispatched ends unavailable under REC-007,
-    not unknown.
+    Dispatch at most once per attempt. A repeat can start a new attempt only under OPS-012 or
+    OPS-024. That includes the permitted filtered repeat of a successful operation with no
+    effect, control or model work. A resend under IFC-046 for such an operation is part of the
+    same dispatch. For a package setup or retire hook a further setup or retirement is the
+    repeat and supplies the attempt's caller (OPS-021, OPS-028). Preserve OPS-037's settled
+    results. Recover proved non-dispatch as unavailable and uncertain dispatch as unknown under
+    REC-007. Never replay interrupted work. When the controller restarts with its machine role
+    built in, apply INST-007 before provider reports or sweeps on its Machine and every Machine
+    whose provider that role runs. End all nonterminal Instances there with
+    `controller-restarted`. Stop remnants without adopting them. Make one fresh start attempt
+    per non-retired Resource whose Instance so ended, for the caller of the setup that last
+    started it. An unresolved stop consumes that attempt without a new start (INST-001,
+    INST-005). For a new start recheck that sender's current placement grant and make fresh
+    authorized launch reads (CON-036, SEC-011). On a failed check or read request no start.
+    Failure changes no lifecycle state and triggers no retry. Never name a finished invocation
+    as `serving`. Agents wait for an explicit start by root.
 
 
 

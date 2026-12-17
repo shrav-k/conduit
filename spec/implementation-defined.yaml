@@ -10,7 +10,7 @@
   document: >-
     The order in which `retire-with-resources.v1` retires a Pool's Resources, or
     `retire-with-agents.v1` a Fleet's Agents, that depend on each other in a cycle, or not at all,
-    under LIF-021.
+    subject to LIF-020 and FLEET-016.
 - id: DL2
   subject: Dispatch records
   document: >-
@@ -37,12 +37,12 @@
     long it waits before counting every Machine except the controller's own as omitted, under
     MCH-011; how it binds a report to one Machine, provider and observation, rejects stale
     replies, names each fact's source and learns its own hostname at first start (MCH-021);
-    and how often it asks a runtime provider for the state of a run with `inspect-run.v1` of
-    its own accord, under PRV-009.
+    and how often it observes Instances by ID (INST-008) or polls `inspect-run.v1` on the
+    earlier runtime interface (PRV-009). Omission alone preserves lifecycle (OBS-003).
     What a request reports meanwhile, to an object placed on a machine reported
-    unreachable or omitted, is MCH-011. The longest an enrollment may last (MCH-013), beside
-    how reports are timed; every enrollment has an expiry, and exceeding that maximum is
-    invalid. Expiry dispatches nothing (ENR-009).
+    unreachable or omitted, is MCH-011. State the maximum join token lifetime (MCH-013)
+    separately from the maximum enrollment duration. Every enrollment expires. Exceeding
+    its maximum is invalid. Expiry dispatches nothing (ENR-009).
 - id: DL6
   subject: First start
   document: >-
@@ -189,12 +189,12 @@
     Protocol's SDKs pass `SYSTEMROOT`, `TEMP` and `USERPROFILE` there; which registry types of a
     `package` item it runs, such as `npm` or `pypi`, as a runtime provider's contract states
     them under INST-003; it runs one only where its `transport` is of the `type` `stdio`, and
-    ends the run of any other failed, under MCH-020; the runner's restart policy, under PRV-010;
-    the unit by which it stops a run, and which processes of a run can leave that unit, under
-    INST-010; and what becomes of the processes it started when the controller stops, which under
-    OPS-037 is only once no invocation is in progress or its grace period has passed, and when
-    it starts again, apart from the processes of the Resources that it runs, which INST-007 has
-    the controller run again once it has restarted. It also states how long, after the controller
+    rejects other transports under INST-003. Describe the unit it stops and which processes can
+    leave that unit (INST-010). The runner never restarts an ended Instance (PRV-010). Describe
+    how the runner handles processes on controller stop, after outstanding invocations end or
+    the grace period elapses (OPS-037), and on restart. Apply INST-007 before provider reports.
+    End affected nonterminal Instances, stop remnants and make one fresh attempt per eligible
+    Resource. State how long, after the controller
     stops, the runner gives its processes to end before ending them by force. That interval is
     separate from DL20's grace period and starts only once the controller stops under OPS-037. A
     process that runs as the controller's own operating-system user
@@ -205,7 +205,7 @@
     provider.
     Where each object's private state directory lives in the store, under INST-009, and how
     the platform supplies its private permissions. Its stable identity and removal are fixed
-    by INST-009; processes sharing the controller's user can still read it.
+    by INST-009 and LIF-035. Processes sharing the controller's user can still read it.
 - id: DL17
   subject: A controller that restarts on another machine or runs as several parts
   document: >-
@@ -225,9 +225,10 @@
     controller as a whole goes on. A stop under OPS-037 is the whole controller's: from the time it is
     asked for no part takes a new request, and the grace period of DL20 is one for all its
     parts; whether a part that stops alone first lets the invocations in progress on it end is
-    stated here. A part that stops so counts as a restart for the runs of
-    Resources that it held on the controller's own runner: they end with it, and INST-007 runs each
-    again. A part that pauses after it has acted and sends later may still land an effect late,
+    stated here. A part that stops counts as a restart for the Resource Instances it held
+    on the controller's own runner. Apply INST-007 only to those nonterminal Instances.
+    Attempt one new start per eligible nonretired Resource. A part that pauses after it
+    has acted and sends later may still land an effect late,
     as a request on a connection that was
     cut may, under OPS-027; the controller's own credential, which DL13 makes short-lived on a
     controller of several parts, bounds how late only where what receives the request checks that

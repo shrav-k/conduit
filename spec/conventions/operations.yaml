@@ -1,10 +1,6 @@
-# Operations: the shared convention on idempotency keys and outcomes.
-# The controller keeps a record and never alters it (conventions/records.yaml). For an idempotency
-# key it keeps the invocation's state, which is in progress or its outcome, as its own state,
-# apart from the records (OPS-008).
-# Standing: draft specification; see spec/README.md for status and coverage.
-#
-# This file carries no change narrative; the reasons are in the records listed in spec/README.md, 'Where the reasons are'.
+# Requests, dispatch, invocation outcomes, attempts and repeats.
+# OPS-008 keeps invocation state separately from records.
+# Standing: draft specification. See spec/README.md for status and coverage.
 
 - id: OPS-001
   layer: convention
@@ -53,30 +49,31 @@
   layer: convention
   level: must
   when: >-
-    A request is not dispatched, and it is not a repeat that OPS-009 or OPS-012 answers with the
-    invocation's outcome; or the implementation answers a request with a reason in place of an
-    outcome, under IFC-026.
+    A request is not dispatched, except for a repeat answered with an earlier outcome under
+    OPS-009 or OPS-012, or the implementation returns a reason instead of an outcome under
+    IFC-026.
   then: >-
-    It has no outcome. It reports why, as exactly one of: refused, invalid, conflict or
-    unavailable.
+    Apply IFC-036 first. An unsupported MCP version gets only the version error, even with an
+    established sender. For other rejections under IFC-036 without an established sender give
+    only the protocol error or status. Neither case gives a Conduit reason, tool result or
+    record. Otherwise report exactly one reason and no outcome in the result or protocol error
+    and the record across protocols, gateways and proxies, including Machine placement checks.
+    Follow OPS-023. An unreadable request reports invalid. Otherwise a stopping controller
+    declining new work, an impossible access decision or inability to record it gives
+    unavailable in that order. Then use refused, invalid, conflict or otherwise unavailable, in
+    order. Give the deciding error diagnostic and explain what happened and why (IFC-025,
+    IFC-050, ACC-056).
   observable: >-
-    The result that is returned and the record of the request carry the same one of those
-    four reasons and no outcome. Where the request was not dispatched, the implementation
-    received no call. Where the implementation gave the reason, which is refused or
-    unavailable, it performed nothing. Where more than one reason applies, OPS-023 says
-    which is reported. What a request that is not dispatched says beyond its reason, it says
-    in diagnostics, as IFC-025 states: every reason carries an error diagnostic under
-    IFC-050 whose `ruleId` is the ID of the promise that decided it. A repeat of an
-    invocation that has not ended is not dispatched and reports conflict, under OPS-032, and
-    so does a repeat of one that succeeded, of an operation that declares outputs, that
-    OPS-009 does not answer and OPS-024 does not dispatch, under OPS-034. A call that names
-    a tool the controller does not present is answered with no result: its reason is in the
-    protocol's error, as IFC-012 states, and is refused, or invalid under TPL-013 where the
-    call names the tool that an open Conduit would give a control that its target does not
-    have, where the target holds the control's contract. So is a request that the protocol
-    has the controller reject with an error of its own: where the controller could establish the
-    object that sent it, its reason is invalid and is in that error, under IFC-036. The
-    protocol error also carries the explanation and deciding diagnostic.
+    Where a reason is given, the record agrees on it and the deciding `ruleId`. Without dispatch
+    the implementation receives no call. A refusal or unavailable response under IFC-026
+    means the implementation performed nothing. Respect the protocol's error channel.
+    An unpresented tool gives no result and reports refused, except for TPL-013's absent
+    control, which reports invalid (IFC-012). Except for version negotiation, an IFC-036
+    rejection with an established sender reports and records invalid. Give the reason,
+    explanation and deciding diagnostic in each protocol error carrying a Conduit reason.
+    IFC-032 governs readable requests. For `git` use ACC-056's report. An in-progress repeat
+    reports conflict under OPS-032. So does a successful invocation's repeat with declared
+    outputs that OPS-009 cannot return and OPS-024 does not dispatch (OPS-034).
 
 - id: OPS-006
   layer: convention
@@ -314,43 +311,29 @@
   layer: convention
   level: must
   when: >-
-    An actor records, with what it checked, that the effect of an invocation whose outcome is
-    unknown occurred. The actor is the consumer of an open Conduit that lists
-    `reconcile.v1`, to the target that ACC-033 names for reconciling that invocation.
+    An actor asks to reconcile an invocation by its controller ID with `reconcile.v1`.
   then: >-
-    The invocation's outcome becomes succeeded.
+    Require a current open Conduit listing that operation to ACC-033's authorizing target and
+    apply ACC-055. Without authority report refused before revealing existence. Require nonempty
+    `checked` evidence establishing that the unknown effect occurred. Reject `occurred: false`
+    without dispatch as invalid under OPS-014. Explain that only `occurred: true` is accepted. A
+    missing invocation reports invalid under OPS-029 and an invocation without an unknown
+    outcome reports conflict under OPS-030.
   observable: >-
-    A record states the new outcome, the actor that reconciled it and what the actor checked.
-    The earlier record that the outcome was unknown is kept. An actor with no such Conduit
-    reports refused. The request is the operation `reconcile.v1`, which names the invocation by
-    the ID the controller gave it. The object that sent the invocation's request learns that ID
-    from the `_meta` of the request's result, or of the result of a repeat of it, under IFC-025,
-    or from the records, under REC-002, or from the status of the object that the invocation
-    was dispatched to or names, under LIF-013, which lists it until it is reconciled: so an
-    actor finds there a hook, which no actor sends, and an invocation whose result was lost and
-    whose records were purged. The target is the one that authorized the request being
-    reconciled where the invocation is of a management verb, and otherwise the Pool that owns a
-    Resource or the Fleet that owns an Agent the invocation was dispatched to, or `management`
-    for other families or a retired owner, as ACC-033 states. Where the object that the
-    invocation was dispatched to, or that an invocation of a management verb named, no longer
-    exists, the target is `management`, and the reconciliation records the outcome and stores
-    nothing, as ACC-033 states. A request with `occurred: false` reports invalid with an
-    OPS-014 diagnostic that says only `occurred: true` is accepted. A request with
-    `occurred: true` that names an invocation whose outcome is not unknown reports conflict
-    under OPS-030. One that names an ID which the controller gave to no invocation
-    reports invalid, under OPS-029. What the reconciliation of a setup, an open, a retirement or
-    a close changes beside the outcome is LIF-028, and what that of a control changes is
-    REV-010. Where a setup or a retirement of unknown outcome asked for a run or for its stop,
-    what the actor checks includes the state of the run, which inspecting the object reports
-    under PRV-009. An actor may reconcile a retirement whose retire hook ended unknown, which
-    confirms the shutdown under LIF-028 although the hook's outcome is still unknown; otherwise
-    every further retirement ends unknown until the hook itself is reconciled, under OPS-021 and
-    OPS-022, and so does every further setup while a setup hook is unknown. What an actor checks
-    of an invocation dispatched to an object on a machine that is cut off may be out of date
-    until the machine is back and the run is inspected, under PRV-009: the work may still run to
-    its end there, under OPS-027. A hook that did not run has its work done by hand and recorded,
-    or its object is replaced. ACC-055 further limits reconciliation through bounded access
-    and through Pools or Fleets for holders other than root.
+    On success set the outcome to succeeded. Keep the earlier unknown record and append the
+    reconciliation with actor, evidence and outcome against the original invocation and attempt.
+    Find the ID in result or repeat metadata (IFC-025), records (REC-002) or `unreconciled`
+    (LIF-013), including hooks and invocations whose records were purged. Use the original
+    management target, or for other calls the owning Pool or Fleet, with the fallbacks in
+    ACC-033. For a retired owner use `management`. For an absent subject use `management` and
+    record the outcome alone, even after name reuse. Apply REV-010 for controls and LIF-028 for
+    setup, open, retirement and close. If setup or retirement asked for a start or stop, include
+    the state of that Instance in the evidence. A stale observation during disconnection cannot
+    establish completion. Work may still finish there (OPS-027). Reconciling retirement can
+    confirm shutdown without settling a separate unknown hook or inventing an Instance end.
+    Otherwise an unknown hook carries forward under OPS-021 and OPS-022. Complete missing work
+    explicitly and record it or replace the object. Reconciliation dispatches no retry and
+    erases no Resource data.
 
 - id: OPS-018
   layer: convention
@@ -365,26 +348,25 @@
     Inspecting what the effect changes shows it applied at most once for that idempotency key,
     in every ordering of those events.
 
-
-
 - id: OPS-019
   layer: convention
   level: must
   when: >-
-    An actor asks for a management verb, such as register, replace, set up, retire, open, close,
-    reconcile, declare lost, unregister or install a package.
+    An actor requests a management operation or a registration or start requires a placement
+    check.
   then: >-
-    The request is an operation of a capability that `management`, `access`, a Pool or a Fleet offers,
-    and every promise about operations and about access applies to it as to any other.
+    Apply the same request, access, outcome and record rules to management operations as to
+    other operations. Require an open Conduit listing the operation on each required target
+    under ACC-033. Check placement separately on the Machine under CON-036.
   observable: >-
-    Such a request needs an open Conduit that lists it, may carry an idempotency key, ends in
-    one of the ways the definitions list, and leaves a record. Without an idempotency key it is
-    a new invocation each time, under OPS-011. The capabilities are those of the core package:
-    `object-management.v1`, which `management` offers, `access-control.v1`, which `access`
-    offers, and `pool-management.v1`, which every Pool offers, under CTR-004. Each verb is an
-    Operation contract of the core package, such as `register.v1`, `set-up.v1`, `open.v1` and
-    `install.v1`. Every Fleet offers `fleet-management.v1`, which is a management capability
-    too; listing, lifting and retiring with Agents are management verbs.
+    Core defines `object-management.v1` on `management`, `access-control.v1` on `access`,
+    `pool-management.v1` on each Pool, `fleet-management.v1` on each Fleet and
+    `machine-placement.v1` on each Machine. Registration, replacement, setup, retirement
+    including member retirement, opening, closing, listing, lifting, reconciliation, declaration
+    of loss, unregistration and installation are management verbs. A request may carry an
+    idempotency key. Without one it is new (OPS-011). For placement check the placer's current
+    Conduit and restrictions and record the decision once within the registration or start part
+    (CON-036). The check starts no separate registration or setup.
 
 - id: OPS-020
   layer: convention
@@ -418,10 +400,10 @@
     up or retired, and once reconciled under OPS-014 its outcome is succeeded, so it is not
     dispatched again either; its work is done by hand and recorded, or its object is replaced
     (OPS-014).
-    A hook that succeeded is not dispatched again, and one that failed is dispatched as a new
-    attempt under OPS-024, as OPS-028 states. The other parts of a further setup leave what is
-    done already as it is: an open Conduit and a running run are left as they are, under
-    CON-004 and INST-001.
+    A hook that succeeded is not dispatched again. Retry a failed hook under OPS-024 and
+    OPS-028 only if dispatch is reached under LIF-044 through LIF-046. A further setup
+    preserves open Conduits (CON-004) and checks the Instance anew (INST-001). A running
+    Instance with an unresolved stop cannot satisfy that part.
 
 - id: OPS-022
   layer: convention
@@ -429,27 +411,24 @@
   when: >-
     An invocation of `set-up.v1` or of `retire.v1` has ended.
   then: >-
-    Its outcome is succeeded only if every part not marked optional succeeded, a model account
-    check that failed or ended unknown counting as succeeded under LIF-044, failed only if no
-    part had an effect, and otherwise unknown. In a further setup or retirement, a part that is
-    not dispatched counts with the outcome it has from before or from its reconciliation.
+    Count each setup or retirement as one invocation. Report `succeeded` when every required
+    part succeeded. If any required part did not succeed, report `failed` when no part had
+    or could still have an effect and `unknown` otherwise. Use the prior or reconciled outcome
+    only for a part carried forward without dispatch. Decide the Instance part anew under
+    INST-001 whenever it is needed.
   observable: >-
-    The parts of a setup are those of LIF-044, and those of a retirement those of LIF-043 and
-    LIF-046. Only a declared Conduit can be marked optional, and the stop of a run
-    is a part that is not. Where a part not marked optional did not succeed, the outcome is
-    failed if every part that was dispatched either failed, was answered with a reason in place
-    of an outcome under IFC-026, or is of an operation whose contract states no `effect`, and is
-    unknown if any part succeeded with an effect or ended unknown on an operation that has one.
-    A further retirement under LIF-026, or a
-    further setup, in which a hook is left with the outcome unknown under OPS-021 has the
-    outcome unknown, even where it dispatched nothing: for a retirement the shutdown then
-    reports unknown under LIF-024, until the hook is reconciled under OPS-014. A part that
-    succeeded before, that CON-004 counts as succeeded because what it does is done
-    already, or that was reconciled as having occurred counts as succeeded, so a further setup
-    or retirement can succeed without dispatching it again, and one that failed and is not
-    dispatched again counts as failed. A model account check that failed or ended unknown counts
-    as succeeded only in the setup that dispatched it; a further setup checks the model account
-    again under LIF-044.
+    Count the parts of LIF-043 through LIF-046, including starts and launch reads. Only a
+    declared opening can be optional. A failed or unknown model account check counts as
+    succeeded for that setup alone (LGN-005). Check again in a later setup. Give credit for
+    an already open Conduit, reuse under INST-001 or a prior hook success. An unresolved stop
+    bars credit for a past start. A failed part left untried stays failed. A hook left
+    unknown under OPS-021 keeps the outcome unknown even without new dispatch. A failed part,
+    a validated no-effect reason (IFC-026) or an operation declaring no `effect` contributes
+    no effect. Neither reuse nor a block under INST-001 adds a start effect. Count possible
+    effects of optional parts too. The applicable stop is mandatory. Count its result under
+    INST-002 separately from the provider reply.
+    An inconclusive stop part leaves retirement unknown. A successful stop part cannot make
+    up for an unsuccessful required hook (LIF-024).
 
 - id: OPS-023
   layer: convention
@@ -575,42 +554,26 @@
   level: must
   when: >-
     An invocation in progress receives an authorized cancellation or its own MCP cancellation
-    signal (stdio `notifications/cancelled`, Streamable HTTP response stream closure or
-    `tasks/cancel`).
+    signal, including stdio `notifications/cancelled`, Streamable HTTP response stream closure
+    or `tasks/cancel`.
   then: >-
-    A client wait, app or feed disconnect only detaches. Require confirmation to end running
-    work by client request (IFC-073). Serialize proof spend and cancellation with completion.
-    If completion won, preserve its result without spending proof. Otherwise propagate
-    cancellation once by MCP and record unknown unless the
-    implementation confirms no effect. Keep OPS-022 for composite outcomes.
+    A client wait, app or feed disconnect only detaches. For a client request ending running
+    work require signed confirmation (IFC-073, CNF-012). Serialize proof spend and cancellation
+    with completion. If completion won, preserve its result and spend no proof. Otherwise
+    propagate cancellation once by MCP. Record unknown unless the implementation confirms no
+    effect, in which case record failed (OPS-003). Apply OPS-022 to composite setup and
+    retirement outcomes.
   observable: >-
-    If cancellation wins, record unknown, or failed where the implementation reports
-    failed and thus no effect even in part (OPS-003). The request alone proves no absence
-    of effect. A receiver that stops sends no response, so a cancelled invocation is
-    usually unknown until it is reconciled
-    under OPS-014, as OPS-013 states. Loss of the invocation’s own Streamable HTTP
-    connection closes its response stream and cancels the invocation,
-    whose outcome is then unknown for the controller. Whether and when the implementation learns of
-    the cancellation is its transport's and, behind a gate, the gate's, whose provider's
-    contract states how soon it closes a server's stream once the connection from the
-    enforcement point has gone silent, under IFC-059: a cut in which packets are dropped closes
-    nothing that either side sees at once, so it may reach the implementation late or never, and
-    the work may run to its end meanwhile. A `tasks/cancel` is decided under the Conduit the
-    invocation was dispatched through, as IFC-016 states. Where the controller itself implements the
-    invocation in parts, as it does `set-up.v1`, `retire.v1` and `retire-with-resources.v1`, it
-    passes the cancellation on to each part in progress: by the protocol's means for a call that
-    it sent, such as a hook, a read of a secret or a provider call other than a stop, and, for a
-    part whose implementation is `controller`, such as an `open.v1` under CON-004, by cancelling
-    that invocation as this promise cancels one. A cancelled part has not succeeded, so no later
-    part begins, under LIF-044. Every retirement still asks for its stop, under LIF-043, and a
-    stop in progress is not
-    cancelled: the object is retired from the moment its retirement was dispatched, under
-    LIF-005, so leaving out the stop gains nothing, and the protocol lets a receiver ignore what
-    it cannot cancel. Parts that have ended are not undone. The outcome of a setup or a
-    retirement is then OPS-022's. A cancelled
-    part's invocation ends when the cancellation is sent, with the outcome that this promise
-    gives it, so a new onward request that names it is refused from then on, under ACC-019. How
-    long the controller waits for a result is DL3 and DL10 of the implementation-defined list.
+    Authorize `tasks/cancel` through the dispatch Conduit (IFC-016). Loss of the invocation's
+    own response stream cancels it. Cancellation proves no absence of effect. A receiver that
+    stops sends no response. An unknown outcome may require reconciliation (OPS-014). A silent
+    break may delay or prevent delivery through the gate (IFC-059, DL3, DL10) and work may
+    finish. Pass cancellation to parts in progress, including nested retirements, hooks, launch
+    reads and provider calls other than stops. Apply this recursively to controller parts. Never
+    cancel a retirement's stop. Request it even if cancellation prevents the hook (LIF-043).
+    Begin no later setup part. Undo no completed part. A canceled part ends when cancellation is
+    sent. Refuse new onward requests serving it from then on (ACC-019) and preserve its outcome
+    on late replies (OPS-013).
 
 
 
@@ -651,50 +614,29 @@
     invocation, made by an earlier attempt still running on a machine that was cut off, is
     decided for the latest caller: a limit of this version.
 
-
-
 - id: OPS-029
   layer: convention
   level: must
   when: >-
-    A request is made through an open Conduit that lists its operation, and it names, in an
-    input of that operation, a template or object or an invocation that does not exist: a reference that
-    resolves to nothing, or an ID that the controller gave to no invocation.
+    A request names a missing template, object or invocation through a reference, the
+    `resourceId` of `purge.v1` (LIF-031, LIF-035) or an invocation ID.
   then: >-
-    The request is not dispatched, and reports invalid.
+    After authorization, report invalid without dispatch. Apply OPS-023 and ACC-056 first. Never
+    disclose a hidden name or its existence to a caller lacking authority.
   observable: >-
-    This holds for every operation of the core package that names something: `inspect.v1`,
-    `set-up.v1`, `retire.v1`, `unregister.v1`, `declare-lost.v1`, `open.v1` and `close.v1`
-    for a template or object; `register-replacement.v1` for the object that it names in `object`,
-    which holds the declared Conduit; `replace.v1` for the template that its document
-    names; and `reconcile.v1` for an invocation. A template or object that has been unregistered or
-    removed no longer exists. Refused means that no open Conduit permits the request. For a
-    thing that exists, ACC-033 fixes the target whose Conduit permits it; a thing that does
-    not exist has no owning Pool or Fleet, so only a Conduit to `management` can reach it.
-    So a request for `inspect.v1` that names nothing reports invalid when it is made through
-    a Conduit to `management`, and refused when it is made through a Conduit to a Pool
-    alone, under OPS-023, so that a caller with only a Pool's authority learns nothing of
-    whether a name exists outside that Pool; and one that names a Resource through a Conduit
-    to `management` reports refused while the Pool that owns the Resource is not retired. A
-    request for `open.v1` or `close.v1` that names no Conduit reports invalid where the actor's
-    Conduit to `access` carries no bound, and refused under ACC-029 where it carries one, as
-    ACC-053 refuses a bounded holder's `lift.v1`: a bounded holder learns nothing of a name
-    outside its bound. A repeat of the actor's own request, as OPS-009 describes a match, that
-    neither OPS-012 nor OPS-024 dispatches as a new attempt is answered from the stored outcome
-    of the invocation it repeats, as OPS-009 and OPS-032 state, whether or not that Conduit
-    carries a bound. A request from an actor with no open Conduit that lists the
-    operation reports refused under ACC-001, and discloses only what ACC-056 permits. A
-    request for `set-up.v1` or for `retire.v1` that names a template or a Conduit reports
-    invalid too, under LIF-032: the thing exists, and is not one the operation addresses. A
-    request that an actor makes on its own behalf uses a reference except for the scalar
-    Fleet inputs listed in LIF-031. Unknown or hidden IDs there are refused under ACC-033
-    before invalid (OPS-023). A resolved map `{kind, id}` in place of a reference still
-    reports invalid under LIF-031, whether or not a template or object has that ID.
-    What the result says of the thing that was named, it says in a diagnostic, as
-    IFC-025 states. A Fleet-only holder learns nothing of a missing Agent, as a Pool-only
-    holder learns nothing of a missing Resource. `lift.v1` names a tombstone in `id`: where
-    none has that ID, an unbounded holder reports invalid and a bounded holder reports
-    refused under ACC-053.
+    Removed and unregistered objects are missing. This covers inspection, setup, retirement,
+    unregistration, loss, opening, closing, the declaring object of `register-replacement.v1`,
+    the template of `replace.v1` and the invocation of `reconcile.v1`. For an absent subject
+    requiring management authority, a holder of only a Pool or Fleet grant receives refused.
+    Management authority alone cannot inspect the member of a live owner (ACC-033). For a
+    missing Conduit on open or close, or a missing tombstone ID on `lift.v1`, an unbounded
+    `access` holder receives invalid and a bounded holder refused (ACC-029, ACC-053). If neither
+    OPS-012 nor OPS-024 dispatches a new attempt, answer the actor's matching repeat under
+    OPS-009, OPS-012, OPS-032 or OPS-034 even with a bound. Missing authority reports refused
+    under ACC-001. For scalar Fleet inputs refuse unknown and hidden IDs alike under ACC-033.
+    For an actor acting for itself a resolved map in a reference input reports invalid under
+    LIF-031. LIF-032 covers an existing subject of the wrong kind. Give the deciding diagnostic
+    under IFC-025.
 
 
 
@@ -820,73 +762,48 @@
     eligible count as metadata. Omit it for zero and for an Agent. Exclude inspection-only
     delays. Keep request-specific `pendingAction` IDs separate (IFC-025).
   observable: >-
-    The container authorizes listing (ACC-033 row 15), and listing adds no inspection authority.
-    Items give kind, name, ID and whether they are templates. Objects also give state and,
-    where applicable, owner, Machine, revision and Running status (DEC-114). Only a placed
-    object has `machine`, the stored `{kind: Machine, id}`. Templates have no lifecycle
-    state (LIF-012). A holder of an open Conduit to `management`
-    that lists `inspect.v1` may list installed packages. Tombstones are visible under LIF-040
-    and shown in full. An Agent of a live Fleet appears through `management` only to a holder
-    that may inspect it through that Fleet. A retired owner's Conduits are closed; its remaining
-    members are listed through `management` according to inspection authority there. Nothing is
-    disclosed or counted about omitted items.
+    Listing through a container (ACC-033 row 15) adds no inspection authority. Give kind, name,
+    ID and whether the item is a template. Templates have no lifecycle state (LIF-012). For
+    objects show lifecycle state and, as applicable, owner, revision, placement and current or
+    last Instance ID, label, state, actual isolation and end cause or loss evidence (LIF-013,
+    INST-011 through INST-016). Only placed objects have `machine`, the stored `{kind: Machine,
+    id}`. Placement need not imply any Instance. Show Machine availability separately (MCH-021,
+    MCH-025). Apply ACC-038, REC-008 and PND-019 on each disclosure. Listing installed packages
+    requires `inspect.v1` on `management`. Show permitted tombstones in full under LIF-040. An
+    Agent of a live Fleet appears through `management` only with inspection through that Fleet.
+    For members of retired owners check inspection through `management`. Reveal nothing about
+    omitted items.
 
 - id: OPS-037
   layer: convention
   level: must
   when: >-
-    The controller is asked to stop, by a means that DL20 of the implementation-defined list
-    names, such as the signal SIGTERM.
+    The controller receives a stop request by a means stated under DL20.
   then: >-
-    From then on it takes no new request: each request that arrives is not dispatched and
-    reports unavailable, save a repeat answered without a dispatch and a request that is part
-    of the work in progress, as the observable says. Each invocation in progress goes on. Once
-    none is in progress, or once the grace period that DL20 states has passed since the stop
-    was asked for, whichever is first, the controller stops. An invocation still in progress at
-    the end of the grace period is cancelled, as OPS-027 cancels one, and ends then with the
-    outcome unknown, or, for a setup or a retirement, with the outcome that OPS-027 gives it:
-    OPS-022's. The controller keeps a record when it
-    is asked to stop and another when it stops.
+    Record the request and drain until work finishes or DL20's grace period expires, whichever
+    comes first. Except for continuations and repeats answered without dispatch, decline new
+    work, including inspection, without an access decision. End decided but undispatched work
+    outside those exceptions immediately. For a readable request report unavailable without
+    dispatch under OPS-023. Record the reason and give only the OPS-037 diagnostic advising
+    retry after startup.
   observable: >-
-    A stopping controller takes, and decides as any other, each request that is part of the work
-    in progress: an onward request that names an invocation in progress in
-    `io.github.shrav-k.conduit/serving`, under IFC-020; any other request from an object
-    while an invocation dispatched to it is in progress, since a model's own calls may name
-    none; an `answer.v1` for a pending action that an invocation in progress waits for; and a
-    retry carrying the requestState of an invocation in progress, under IFC-049. The parts of
-    an invocation in progress, such as a hook, a read of a secret or a provider call, are
-    dispatched as before. A repeat that OPS-009, OPS-012, OPS-032 or OPS-034 answers without a
-    dispatch is answered as before; one that OPS-012 or OPS-024 would dispatch as a new
-    attempt is new work. Every other request is turned away, `inspect.v1` among them: no
-    access decision is made for it, OPS-023 puts this reason first for a request that can be
-    read, its result carries an error diagnostic naming this promise and saying that the
-    request may be made again once the controller has started again, under IFC-050, and REC-001
-    records it as ended without being dispatched, with this promise's ID. A request decided
-    before the stop, not yet dispatched and not part of the work in progress, such as one held
-    waiting, ends unavailable under this promise at once, as REC-007 has one found so at a
-    restart end. `initialize`, `tools/list` and the protocol's other messages are answered as
-    before. At the end of the grace period the controller sends each cancellation, and each stop
-    that LIF-043 still asks for of a retirement so cancelled, and waits for no answer: the
-    attempt has none, under OPS-012, and one that arrives later changes no outcome, under
-    OPS-013. Each caller still waiting is answered with the outcome and an error diagnostic
-    naming this promise, whose ID the end record holds in `ruleId`, so that a reader tells it
-    from an end at a restart under IMP-007. Under IFC-050, the diagnostic says that the controller
-    stopped before the call ended. Where the outcome is unknown, it says that the effect may
-    have occurred and directs the caller, once the controller has started again, to repeat with
-    the same idempotency key if one was supplied, under OPS-012, or to reconcile under OPS-014
-    after checking that the effect occurred, rather than make a new request. A repeat may
-    still report unknown, as OPS-012 states. A cut invocation is not dispatched again without
-    a repeat, under IMP-007; once the controller has started again a repeat is answered under
-    OPS-012, and a new attempt answered failed leaves it unknown, as OPS-012 and OPS-024 have
-    it, until a reconciliation under OPS-014. Only once it stops does the controller end the runs
-    of its own runner, as DL16 states, so the runs that the work in progress needs, an Agent's
-    among them, go on through the grace period; INST-007 runs again at the next start each
-    Resource whose run so ended. A run that another runtime provider holds does not end with
-    the controller. Before it stops, the controller keeps each record that REC-007 holds to be kept
-    late, where a record can then be kept. Both records of the stop name `core`, so
-    inspecting it lists them under LIF-013, and hold no caller: the first states the means of
-    the stop, the second whether an invocation was cut. A controller that stops otherwise, as
-    when killed during the grace period, restarts as IMP-007 and REC-007 have it.
+    Continue deciding onward requests serving live invocations (IFC-020), other requests from an
+    object with a call in progress, `answer.v1` requests a live invocation awaits and authorized
+    `requestState` retries (IFC-049). Continue their parts, including reads and provider calls.
+    Preserve non-dispatch repeats under OPS-009, OPS-012, OPS-032 and OPS-034. A new attempt is
+    new work. Answer protocol messages such as `initialize` and `tools/list` as before. At the
+    deadline send cancellations and every outstanding retirement stop without waiting for
+    replies (LIF-043). Settle cut invocations as unknown, or under OPS-022 for setup and
+    retirement (OPS-027). Give waiting callers the outcome and error diagnostic. Name OPS-037 in
+    it and the end record, explaining that shutdown cut the call. For unknown state explain the
+    possible effect and advise a permitted same-key repeat or reconciliation after verification
+    on restart. A repeat can still report unknown. A failed new attempt after an uncertain one
+    leaves the outcome unknown until reconciliation (OPS-012, OPS-014, OPS-024). Late replies
+    change no outcome. Preserve late records when possible (REC-007). Keep Instances needed by
+    the work through grace. At stop apply DL16 to those held locally. Other providers' Instances
+    need not end with the controller. Record both stop events against `core` without a caller,
+    the first with the means and the second with whether work was cut. On restart, including
+    after an abrupt exit, apply IMP-007 and REC-007.
 
 - id: OPS-038
   layer: convention

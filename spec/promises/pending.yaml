@@ -7,18 +7,21 @@
   when: >-
     A decision or input awaits an answer.
   then: >-
-    Give each `pending-action.v1` an ID, kind, resolved subjects {kind, id, name},
-    evidence under PND-004 and expiry. Link any raising invocation and proposal or
-    question to it. Use the setup invocation ID for setup and allocate a controller
-    ID on raising other kinds, even outside an invocation. Keep at most one
-    unanswered sign-in and one unanswered setup per object. Raising grants nothing. A
-    confirmation challenge is separate.
+    Give each `pending-action.v1` a stable ID, kind, resolved subjects {kind, id, name},
+    evidence (PND-004) and expiry. Link the raising invocation, proposal or question where
+    present. Use the setup invocation ID for setup. Allocate a controller ID on raising any
+    other kind, even outside an invocation. Keep at most one unanswered sign-in and one
+    unanswered setup per object. Raise one unanswered `admission` per Machine at root alone with
+    that Machine as sole subject (MCH-022). A report never adopts a Machine. Raising grants
+    nothing. Keep confirmation challenges separate.
   observable: >-
-    The documented kinds are sign-in, setup, notice, admission (MCH-022), enrollment,
-    machine, machine-removal, elicitation (PROTO-008), creation (PRP-002), access-request
-    (ACC-058), proposal and question. Kind and answer strings admit new values without
-    a schema change. Record answer value, time and any actor and invocation separately
-    from the request outcome.
+    Other kinds include sign-in, setup, notice, elicitation (PROTO-008), creation (PRP-002),
+    access-request (ACC-058), proposal and question. Keep legacy `enrollment`, `machine` and
+    `machine-removal` where ENR-008, ENR-009 and ENR-012 require them. Distinguish the admission
+    action from the join's enrollment ID (MCH-013), confirmer enrollment and the answer state
+    `awaiting-enrollment` (PND-002). Kind and answer strings accept new values without a
+    schema change. Record answer value, time and any actor and invocation separately from the
+    request outcome.
 
 - id: PND-002
   layer: convention
@@ -26,47 +29,51 @@
   when: >-
     An action awaits an answer or an Interface reads its inbox, a subject or a result.
   then: >-
-    Raise a live unanswered action before expiry only at Interfaces currently authorized
-    to answer it. Check the answering operation, subjects, restrictions and any grant
-    or approval rights through current Conduits. For `answer.v1` apply ACC-033 row 17
-    before every list and fetch, including its `sign-in.v1` mapping for a Pool lapse.
-    Show an otherwise eligible signed item lacking a qualifying enrolled key as
-    `awaiting-enrollment`. Exactly then require `answerState: awaiting-enrollment`
-    on its eligible `pending-action.v1` rows in `list.v1` pending and `inspect.v1`
-    `status.pending`. Otherwise omit `answerState`. Use `state` on the private detail
-    (IFC-079) and on inspection-only delays (PND-019). Require proof at use.
-    Recheck on every list, detail, inspection, answer, retry and disclosure.
-    Route every `access-request` exclusively under ACC-062. An access-request is
-    eligible at no Interface until PND-022 routes it to people. Apply PRP-004 to
-    creation, PRP-008 and PND-020 to attached acts and PRP-009 to status and counts.
-    Where no specific route applies, raise at root and Interfaces whose inspection
-    scope covers a subject, in each case only with current answering rights.
-    For PROTO-008 tool prompts requiring an Interface, raise at root and Interfaces holding
-    `answer.v1` on the owning Fleet of the consumer Agent whose call is held, where
-    that Conduit's restrictions permit the prompt. Use that consumer Agent as subject
-    (ACC-033 rows 17 and 6A), even if the server is another Agent. Without a consumer
-    Agent use root alone through `management`. For a PND-021 question apply the same
-    Fleet rule to the asking Agent. Check the stored kind through `args.promptKind`
-    and, for tool prompts, `args.mode` (`form` or `url`) under PROTO-005 and PROTO-006.
-    The starter gains no right. Relay the first valid tool reply (PND-009) and repeat
-    it only on an exact authorized held-state retry under PROTO-008.
+    Include a live unanswered action in an inbox only while that Interface is eligible to answer
+    it and before expiry. Check the answering operation, subjects, restrictions and any grant or
+    approval rights through current Conduits. For `answer.v1` apply ACC-033 row 17 before every
+    list and fetch, including its `sign-in.v1` mapping for a Pool lapse. Show an otherwise
+    eligible signed item lacking a qualifying enrolled key as `awaiting-enrollment`. Exactly
+    then require `answerState: awaiting-enrollment` on its eligible `pending-action.v1` rows in
+    `list.v1` pending and `inspect.v1` `status.pending`. Otherwise omit `answerState`. Use
+    `state` on the private detail (IFC-079) and on inspection-only delays (PND-019). Require
+    proof at use. Recheck on every list, detail, inspection, answer, retry and disclosure. Route
+    every `access-request` under ACC-058, ACC-060 through ACC-062 and PND-022. Open a fitting
+    worker grant on standing coordinator authority in the same commit without a turn, inbox item
+    or count. Never deliver the ask to the coordinator Agent. Escalate other asks unchanged to
+    root and Interfaces with both Fleet answering rights and authority to grant the request.
+    Apply PRP-004 to creation, PRP-008 and PND-020 to attached acts and PRP-009 to status and
+    counts. Where no specific route applies, raise at root and Interfaces whose inspection scope
+    covers a subject, in each case only with current answering rights. Under PROTO-009 decline
+    older server elicitations immediately. Under PROTO-008 only `elicitation: agent` permits a
+    consuming Agent to answer a populated routine form free of sensitive or secret-like inputs.
+    Route all other tool prompts, including sensitive, URL, empty and unmarked forms, privately
+    to root and Interfaces holding `answer.v1` on the owning Fleet of the consumer Agent whose
+    call is held, where that Conduit's restrictions permit the prompt. Use that consumer Agent
+    as subject (ACC-033 rows 17 and 6A), even if the server is another Agent. Without a consumer
+    Agent use root alone through `management`. For a PND-021 question apply the same Fleet rule
+    to the asking Agent. Check the stored kind through `args.promptKind` and, for tool prompts,
+    `args.mode` (`form` or `url`) under PROTO-005 and PROTO-006. The starter gains no right.
+    Never require a signature for a tool prompt. Record the first valid reply before relaying it
+    once (PND-009, PND-012).
   observable: >-
-    PROTO-008 preserves safe forms, separate sign-in, timeouts and older-session withdrawal.
-    For authenticated private POST `/client/inbox` with an empty object return a closed
-    object requiring `actions`, an array of every eligible action ID (`id.v1`), including
-    actions outside any Fleet. With `action` giving one stable ID, return its private
-    detail under IFC-079.
-    For a question or elicitation include the question and any ordinary PROTO-008 URL.
-    This read needs neither listing nor inspection rights. Keep login and enrollment
-    prompts on IFC-049.
-    Recheck eligibility at delivery and refuse guesses without confirming existence.
-    List eligible actions in `list.v1` pending and on inspected subjects in
-    `inspect.v1` under `status.pending`. Include `io.github.shrav-k.conduit/unanswered`
-    on the Interface's own results only for a nonzero count of distinct eligible items.
-    Inspection scope follows open Conduits to the Pool or Fleet itself, an object's
-    owner or either Conduit end's owner. Within eligible actions root sees all subjects.
-    Others see only inspectable subjects and evidence under PND-004. Show no hidden
-    counts or totals. Inspection alone gives only PND-019 status. No Agent has an inbox.
+    Keep sign-in separate. At DL23 continue an HTTP task only after rechecking its dispatch
+    grant. For MCP return `input_required` under PROTO-008. Only an exact authorized retry
+    retrieves the same reply. For an older consumer refuse and withdraw at the bound. Preserve
+    PND-021's clean turn exception for an Agent's own question. For authenticated private POST
+    `/client/inbox` with an empty object return a closed object requiring `actions`, an array of
+    every eligible action ID (`id.v1`), including actions outside any Fleet. For one `action` ID
+    return IFC-079's private detail with state, expiry, kind, ID, review and every authorized
+    answer and route. Withhold all other choices. For a question or elicitation include the
+    question and any ordinary PROTO-008 URL. This read needs neither listing nor inspection
+    rights. Keep login and enrollment prompts on IFC-049. Recheck eligibility at delivery and
+    refuse guesses without confirming existence. List eligible actions in `list.v1` pending and
+    on inspected subjects in `inspect.v1` under `status.pending`. Include
+    `io.github.shrav-k.conduit/unanswered` on the Interface's own results only for a nonzero
+    count of distinct eligible items. Inspection scope follows open Conduits to the Pool or
+    Fleet itself, an object's owner or either Conduit end's owner. Within eligible actions root
+    sees all subjects. Others see only inspectable subjects and evidence under PND-004. Show no
+    hidden counts or totals. Inspection alone gives only PND-019 status. No Agent has an inbox.
 
 - id: PND-003
   layer: convention
@@ -74,25 +81,26 @@
   when: >-
     An actor answers, a subject retires or a pending deadline arrives.
   then: >-
-    Serialize answers with expiry, voiding and each other. Recheck the actor's current
-    Conduits and any required signature at use. Refuse unauthorized answers before
-    revealing existence. Only after authorization against retained subjects report
-    conflict for a second, expired or void answer. The first valid answer wins.
-    Only root or an Interface scoped to the login's Pool completes sign-in through
-    `sign-in.v1` as signed-in (LGN-004). Retirement voids a pending sign-in. Setup
-    is answered retried, retired or dismissed (PND-006), notice acknowledged by
-    `answer.v1` (PND-009). Enrollment and machine are answered under MCH-022 and
-    machine-removal under ENR-012 at root alone, as are answers touching a secret.
-    Decide creation through `approve-creation.v1` (PRP-004) and access asks under
-    ACC-062. Only a separately authorized act takes effect with its answer (PRP-005,
-    PRP-008, PND-020).
+    Serialize answers with expiry, voiding and each other. Recheck the actor's current Conduits
+    and any required signature at use. Refuse unauthorized answers before revealing existence.
+    Only after authorization against retained subjects report conflict for a second, expired or
+    void answer. The first valid answer wins. Only root or an authorized Interface scoped to the
+    login's Pool may complete sign-in. Require signed `sign-in.v1` and record `signed-in` on
+    success (LGN-004). Retirement voids a pending sign-in. Setup is answered retried, retired or
+    dismissed (PND-006), notice acknowledged by `answer.v1` (PND-009). Only root's signed
+    `admit-machine.v1` or `refuse-machine.v1` answers admission as admitted or refused
+    (MCH-022). Only root answers legacy enrollment, machine and machine-removal actions
+    (ENR-008, ENR-009, ENR-012) or answers touching a secret. Decide creation through
+    `approve-creation.v1` (PRP-004) and project questions under PND-024. Serialize satisfaction
+    and denial of an access ask with withdrawal and expiry (ACC-062). Only a separately
+    authorized act takes effect with its answer (PRP-005, PRP-008, PND-020).
   observable: >-
-    Every action has an expiry under DL19. Where the asker gives a deadline, use
-    the earlier of its deadline and DL19 expiry. Enrollment shares the expiry
-    bounded by MCH-013 and DL5. At expiry record expired without actor or dispatch.
-    Accept no answer at or after that instant. Expiry, voiding and holds start no
-    Hook, setup or model work. An answer alone grants nothing. No ended invocation
-    resumes. PND-021 permits a new turn in the session.
+    Every action has an expiry under DL19. Where the asker gives a deadline, use the earlier of
+    its deadline and DL19 expiry. Apply MCH-013 and DL5 to the join enrollment's expiry. At
+    expiry record expired without actor, signature or dispatch. Accept no answer at or after
+    that instant. Expiry, voiding and holds start no Hook, setup or model work. An answer alone
+    grants nothing. No ended invocation resumes. PND-021 and PND-026 govern a fresh turn in the
+    session.
 
 - id: PND-004
   layer: interface
@@ -103,23 +111,28 @@
     Keep a list of `evidence-item.v1` items {kind, value, where, proves}, all required. Use only
     controller observations and reports from implementations or providers it called, never model
     output. Kinds include code, fingerprint, attestation and fact. Render nothing. Give ordinary
-    evidence only to eligible Interfaces within current inspection rights. Withhold protected
-    items under PND-017 even from root’s ordinary results, answer inspections and exports.
+    evidence only to eligible Interfaces within current inspection rights. Apply PND-017 per
+    item even in history. Withhold protected items even from root's ordinary results, answer
+    inspections and exports (CNF-017).
   observable: >-
-    Never deliver an access ask or its evidence to the coordinator Agent (PND-022).
-    Evidence recorded with an answer follows the same disclosure rules. Keep it
-    separate from request records (PND-012). Only the private evidence read under
-    PND-017 gives authorized clients protected values, including codes, fingerprints,
-    enrollment commands and secret-bearing join actions (MCH-014). Apply MCH-022
-    to Machine evidence including attestations and facts. Withhold protected values
-    from tools, metadata, notifications, models and every export under DL8.
-    A URL to open is a prompt. Only IFC-049 relays login and secret-free enrollment
-    URLs. Deliver ordinary PROTO-008 URLs privately under PND-002. Keep prompt URLs
-    only until answer, voiding or expiry. Send none to an Agent, evidence, record,
-    tool content, `structuredContent`, export or feed. For device codes retain only
-    LGN-003's static declaration reference in `where`. Never store a per-attempt
-    URL, parameters or prompt text in evidence. A return is neither evidence nor a
-    prompt. PND-013 and PND-014 alone govern it. Only `signInReturn` carries it.
+    Never deliver an access ask or its evidence to the coordinator Agent (PND-022). Evidence
+    recorded with an answer follows the same disclosure rules. Keep it separate from request
+    records (PND-012). Only the private evidence read under PND-017 gives authorized clients
+    protected values, including codes, fingerprints, enrollment commands and secret-bearing join
+    actions (MCH-014). Only admitted root clients may read protected Machine evidence including
+    attestations, platform and runtime identity. For an unanswered admission (MCH-022), show
+    eligible root only `id`, `kind`, `subject`, `expiry` and `evidence: []` in `list.v1` pending
+    and `inspect.v1` `status.pending` (IFC-064). Add `answerState: awaiting-enrollment` exactly
+    when root lacks a qualifying enrolled key (PND-002). Omit `state` and `answer`. Inspection
+    alone gets at most `delay-status.v1` with `state` and no evidence (PND-019). IFC-079 governs
+    private detail. Withhold protected values from tools, metadata,
+    notifications, models and every export under DL8. A URL to open is a prompt. Only IFC-049
+    relays login and secret-free enrollment URLs. Deliver ordinary PROTO-008 URLs privately
+    under PND-002. Keep prompt URLs only until answer, voiding or expiry. Send none to an Agent,
+    evidence, record, tool content, `structuredContent`, export or feed. For device codes retain
+    only LGN-003's static declaration reference in `where`. Never store a per-attempt URL,
+    parameters or prompt text in evidence. A return is neither evidence nor a prompt. PND-013
+    and PND-014 alone govern it. Only `signInReturn` carries it.
 
 - id: PND-006
   layer: convention
@@ -167,32 +180,33 @@
     Refuse opening for non-Interface consumers. Require an Interface acting for itself through
     an open Conduit under ACC-033 row 17. Require `answer.v1` except for the Pool route below.
     For PND-007 use the affected Fleet or its retired fallback. Pool authority alone never
-    authorizes PND-007. Only root answers where the answer touches a secret. Only running
-    setup can touch a secret through a setup action. For one-click LGN-003 lapse
-    acknowledgment send HTTP POST `/operations/answer.v1` with `acknowledged` and the action
-    ID. Use the owning Pool's `sign-in.v1` route in `Conduit-Route` or root's `management`
-    answer route. Record `answer.v1` and the actual grant. Dispatch no sign-in and require no
-    signature. Accept dismissed for setup, acknowledged for notice, kept for machine-removal
-    (ENR-012), a prompt reply under PND-002 and granted or denied for an escalated ask. Apply
-    ACC-062 in the same decision. Accept project replies under PND-024. Sign each project
-    answer or group once (CNF-012). For elicitation `answer` is `accept`, `decline` or
-    `cancel`. Allow optional object `content` only with `accept` on a form. Validate it
-    against the stored requested schema. Reject `content` on URL prompts.
+    authorizes PND-007. Only root answers where the answer touches a secret. Only running setup
+    can touch a secret through a setup action. For one-click LGN-003 lapse acknowledgment send
+    HTTP POST `/operations/answer.v1` with `acknowledged` and the action ID. Use the owning
+    Pool's `sign-in.v1` route in `Conduit-Route` or root's `management` answer route. Record
+    `answer.v1` and the actual grant. Dispatch no sign-in and require no signature. Accept
+    dismissed for setup, acknowledged for notice, kept for machine-removal (ENR-012), a prompt
+    reply under PND-002 and granted or denied for an escalated ask. Never answer admission here.
+    For an escalated grant use `answer.v1` or `open.v1` naming the ask. Check duration, exact
+    end or indefinite term under ACC-060 through ACC-062. Open and satisfy in one transition and
+    one record. Accept project replies under PND-024. Sign each project answer or group once
+    (CNF-012). For elicitation `answer` is `accept`, `decline` or `cancel`. Allow optional
+    object `content` only with `accept` on a form. Validate it against the stored requested
+    schema. Reject `content` on URL prompts. Record the first valid reply before relay (PND-012,
+    PROTO-008).
   observable: >-
-    Unrestricted Fleet `answer.v1` covers every prompt kind there. Apply PROTO-005
-    to restricted grants. Refuse a wrong Pool, wrong Fleet, guessed ID or action not
-    raised here before revealing existence or validating answers. Give only the
-    authorized route as repair. For a tool prompt direct the caller to an authorized
-    Fleet responder or, without an Agent, to root. Use retained subjects and current
-    rights for unlisted answered actions. Any further authorized answer reports
-    conflict (PND-003). Unsupported answers report invalid under PND-009 with the
-    failed check and permitted form or operation, including `sign-in.v1` for sign-in,
-    `admit-machine.v1` or `refuse-machine.v1` for enrollment, `refuse-machine.v1` for
-    machine and `approve-creation.v1` for creation.
-    Only granting returns outputs (ACC-062). Dismissing setup dispatches nothing
-    and touches no secret even if retry would. `answer.v1` calls no package
-    hook, runs no setup or callback, starts no declared Hook directly and starts no
-    model work. PROTO-008 governs relay.
+    Unrestricted Fleet `answer.v1` covers every prompt kind there. Apply PROTO-005 to restricted
+    grants. Refuse a wrong Pool, wrong Fleet, guessed ID or action not raised here before
+    revealing existence or validating answers. Give only the authorized route as repair. For a
+    tool prompt direct the caller to an authorized Fleet responder or, without an Agent, to
+    root. Use retained subjects and current rights for unlisted answered actions. Any further
+    authorized answer reports conflict (PND-003). Unsupported answers report invalid under
+    PND-009 with the failed check and permitted form or operation, including `sign-in.v1` for
+    sign-in, `admit-machine.v1` or `refuse-machine.v1` for admission or legacy enrollment,
+    `refuse-machine.v1` for legacy machine and `approve-creation.v1` for creation. Only granting
+    returns outputs (ACC-062). Dismissing setup dispatches nothing and touches no secret even if
+    retry would. `answer.v1` calls no package hook, runs no setup or callback, starts no
+    declared Hook directly and starts no model work. PROTO-008 governs relay.
 
 - id: PND-012
   layer: convention
@@ -302,24 +316,26 @@
   layer: interface
   level: must
   when: >-
-    A client requests protected evidence by action or enrollment ID (DL22).
+    A client requests protected evidence by action, enrollment or invitation ID (DL22, IFC-068).
   then: >-
-    Recheck active admission and filter each item before serialization. Root may read all.
-    Only root may read Machine and enrollment evidence (CLT-012), fingerprints,
-    enrollment commands and authorized join lines (MCH-013, MCH-014). Give a device
-    code only to root or a client of the Interface ID that started that issuance’s
-    sign-in (LGN-003). Apply those checks equally to current and historical items.
-    Resolve the `where` reference against that issuance’s pinned declaration only for
-    the authorized private reader. Never authorize neighbors by one match. Refuse
-    other readers under PND-017 without existence hints.
-    Say that no repair is safe to disclose. IFC-032 governs absent identity.
+    Recheck active admission at delivery. Authorize each item independently before
+    serialization, including in history. Limit protected Machine and enrollment evidence,
+    fingerprints, enrollment commands and join lines to root's active clients (CLT-012, MCH-013,
+    MCH-014). For each device code allow only active clients of root or the Interface ID that
+    initiated that issuance's sign-in (LGN-003). Resolve `where` only against that issuance's
+    pinned declaration for an authorized reader. For invitations apply IFC-068's single read by
+    the requesting client alone, excluding even other root clients. Refuse others under PND-017
+    without existence hints. Say no repair is safe to disclose. IFC-032 governs absent identity.
   observable: >-
-    Root sees current evidence, permitted join action, pending Machine hostname, ID, labels and
-    unmet checks, and retained evidence at expiry, voiding or answer. Record each delivery or
-    refusal once with caller and client where established, `pendingAction` or enrollment ID and
-    result only. Only this private read discloses protected items. Exclude them from outgoing
-    calls, tools, resources, prompts, pushes, metadata, models and exports. Preserve inbound
-    comparisons, protected enrollment proof and IFC-049’s private callback.
+    An active client of root sees the permitted join action and current Machine evidence,
+    including applicable ID, name, hostname, labels, platform, runtime identity, channel,
+    verification and unmet checks. Apply the same checks to retained evidence after answer,
+    expiry or voiding. Distinguish current evidence from history. Record each delivery or
+    refusal once. Include only caller and client where established, the applicable
+    `pendingAction`, enrollment or invitation ID and the result. Only this private read
+    discloses protected items. Exclude them from outgoing calls, tools, resources, prompts,
+    pushes, metadata, models, feeds and exports. Preserve inbound comparisons, protected
+    enrollment proof and IFC-049's private callback.
 
 - id: PND-018
   layer: convention

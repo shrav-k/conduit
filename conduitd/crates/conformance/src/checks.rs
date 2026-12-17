@@ -549,7 +549,8 @@ mod tests {
                 "REC-008",
                 "CNF-001",
                 "IFC-016",
-                "IMP-008"
+                "IMP-008",
+                "LIF-035"
             ]
         );
         for (rule, cause) in pinned {

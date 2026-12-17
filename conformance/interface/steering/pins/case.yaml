@@ -1,0 +1,108 @@
+id: steering-pins
+title: The keyed worker selects the qualified Agent contracts through its own pins
+layers: [language]
+promises: [NAM-014, SCH-015]
+files:
+  fixture: ../project/fixture.yaml
+  agent: ../agent/conduit.yaml
+  base: ../../../../packages/agent/contracts.yaml
+  interventions: ../contracts.yaml
+  worker: ../worker/conduit.yaml
+  types: ../worker/types.yaml
+  manifest: ../project/conduit.yaml
+  agents: ../project/agents.yaml
+  routes: ../project/routes.yaml
+steps:
+  - input:
+      kind: resolve-project
+      file: fixture
+    expect:
+      reply:
+        accepted: true
+        diagnostics: []
+        environment:
+          scopes:
+            snapshot-1:
+              manifest: {example.org/conduit/agent: snapshot-0}
+              contracts:
+                scripted.v1:
+                  spec:
+                    records: {inputs: false, outputs: false}
+                    offers:
+                      - example.org/conduit/agent#conversation.v1
+                      - example.org/conduit/agent#turn-steering.v1
+                      - example.org/conduit/agent#turn-interruption.v1
+                    implementation:
+                      example.org/conduit/agent#turn.v1: '#worker'
+                      example.org/conduit/agent#steer-turn.v1: '#worker'
+                      example.org/conduit/agent#interrupt-turn.v1: '#worker'
+                ordinary.v1:
+                  spec:
+                    offers: [example.org/conduit/agent#conversation.v1]
+            snapshot-0:
+              contracts:
+                conversation.v1:
+                  spec: {operations: ['#turn.v1', '#new-conversation.v1']}
+                turn-steering.v1:
+                  spec: {operations: ['#steer-turn.v1']}
+                steer-turn.v1:
+                  spec:
+                    effect: >-
+                      The harness accepts one additional user text for the named active attempt only.
+                    startsModelWork: false
+                    excludesTurns: false
+                    deduplicates: false
+                    idempotentHint: false
+                    reservedToRoot: false
+                    destroysData: false
+                    destructiveHint: false
+                    inputSchema:
+                      type: object
+                      required: [turnInvocation, turnAttempt, message]
+                      additionalProperties: false
+                      properties:
+                        turnInvocation: {$ref: "@core#id.v1"}
+                        turnAttempt: {type: integer, minimum: 1, maximum: 9007199254740991}
+                        message: {type: string, minLength: 1, maxLength: 8192}
+                    outputSchema:
+                      type: object
+                      required: [turnInvocation, turnAttempt, status]
+                      additionalProperties: false
+                      properties:
+                        turnInvocation: {$ref: "@core#id.v1"}
+                        turnAttempt: {type: integer, minimum: 1, maximum: 9007199254740991}
+                        status: {const: accepted}
+                turn-interruption.v1:
+                  spec: {operations: ['#interrupt-turn.v1']}
+                interrupt-turn.v1:
+                  spec:
+                    effect: >-
+                      The harness acknowledges a request to interrupt that active attempt only.
+                    startsModelWork: false
+                    excludesTurns: false
+                    deduplicates: false
+                    idempotentHint: false
+                    reservedToRoot: false
+                    destroysData: false
+                    destructiveHint: true
+                    inputSchema:
+                      type: object
+                      required: [turnInvocation, turnAttempt]
+                      additionalProperties: false
+                      properties:
+                        turnInvocation: {$ref: "@core#id.v1"}
+                        turnAttempt: {type: integer, minimum: 1, maximum: 9007199254740991}
+                    outputSchema:
+                      type: object
+                      required: [turnInvocation, turnAttempt, status]
+                      additionalProperties: false
+                      properties:
+                        turnInvocation: {$ref: "@core#id.v1"}
+                        turnAttempt: {type: integer, minimum: 1, maximum: 9007199254740991}
+                        status: {const: requested}
+      records: []
+      external_intents: []
+      absent:
+        - /reply/contexts/snapshot-1/implementations/worker/plain
+        - /reply/contexts/snapshot-1/implementations/worker/attributed
+        - /reply/contexts/snapshot-1/implementations/worker/keyed

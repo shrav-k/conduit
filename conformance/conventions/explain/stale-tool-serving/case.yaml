@@ -9,7 +9,8 @@
     "IFC-013",
     "IFC-028",
     "ACC-056",
-    "OPS-005"
+    "OPS-005",
+    "IFC-050"
   ],
   "title": "An ended parent decides a stale tool refusal inside the unknown-tool error",
   "profile": "first-build",
@@ -813,7 +814,13 @@
           "/reply/error/data/diagnostics/0/properties/refusal/named/conduit",
           "/reply/isError",
           "/reply/structuredContent",
-          "/reply/_meta"
+          "/reply/_meta",
+          {
+            "text": "directory-read-a0001",
+            "under": [
+              "/reply"
+            ]
+          }
         ]
       }
     }

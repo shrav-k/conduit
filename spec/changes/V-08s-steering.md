@@ -1,0 +1,2 @@
+- Added: optional Agent steering and signed interruption address one live turn attempt (owner, 2026-12-16).
+- Changed: exclusion lasts through intervention receipts and records distinguish those receipts from turn effects (owner, 2026-12-16).

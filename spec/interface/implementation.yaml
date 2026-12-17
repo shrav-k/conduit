@@ -110,8 +110,10 @@
     with the supplying Conduit's ID only when one supplied the request. Send
     `io.github.shrav-k.conduit/idempotencyKey` when supplied or assigned under OPS-028. For
     `sign-in-hook.v1` include `io.github.shrav-k.conduit/signInLogin` {name} for a requested
-    login and `io.github.shrav-k.conduit/signInReturn` {value} on PND-013's retry. Omit sender,
-    attempt number and attempt order. Implementations recognize an invocation by its unique ID,
+    login and `io.github.shrav-k.conduit/signInReturn` {value} on PND-013's retry. Omit sender
+    and attempt order. Omit attempt number except for the controller's
+    `io.github.shrav-k.conduit/turnAttempt` on the original turn under IFC-081.
+    Implementations recognize an invocation by its unique ID,
     stable across attempts, never by idempotency key alone (OPS-008).
   observable: >-
     A setup or retire hook has its assigned key and inherited filters but no `conduit`. A
@@ -842,3 +844,54 @@
     failed call the machine role uses a recognized code to choose a local diagnostic. A
     missing or unrecognized code leaves the failure intact. The record carries no message text from the provider. The code has no
     bearing on the outcome or on the checks for a reason under IFC-009.
+
+- id: IFC-081
+  layer: interface
+  level: must
+  when: >-
+    An Agent Type offers an intervention or a participant sends or answers a call for it
+    or its original turn. Match only the qualified contracts of the pinned package
+    `example.org/conduit/agent`.
+  then: >-
+    Offer `steer-turn.v1` in `turn-steering.v1` and `interrupt-turn.v1` in
+    `turn-interruption.v1` independently. Each Capability and corresponding standalone
+    MCP Conduit template (`steer-turn` or `interrupt-turn`) lists that operation alone.
+    For steering the effect is “The harness accepts one additional user text for the named
+    active attempt only.” For interruption it is “The harness acknowledges a request to
+    interrupt that active attempt only.” Both are writes. Set `startsModelWork`,
+    `excludesTurns`, `deduplicates`, `idempotentHint`, `reservedToRoot` and `destroysData`
+    false. Set `destructiveHint` true only for interruption. Require the same fully keyed
+    implementation pinned by package digest for `turn.v1` and every offer in the Type
+    and template. Reject split selection as invalid. Neither plain attribution nor a
+    PKG-020 keyed hook qualifies. Discover per Instance under IFC-037. Require a
+    controller-bound start even when an older peer can forward generic calls.
+    Require closed inputs with `turnInvocation` (id.v1), `turnAttempt` (integer 1 through
+    9007199254740991) and, only for steering, `message` (1 through 8192 Unicode code
+    points). No defaults. Deliver one verbatim user text without expansion or command
+    interpretation. Never offer steering where that text might start another turn.
+    Require closed outputs echoing both turn fields exactly and `status` fixed to
+    `accepted` for steering or `requested` for interruption (OPS-039).
+  observable: >-
+    POST to `/operations/steer-turn.v1` or `/operations/interrupt-turn.v1` under IFC-064
+    through IFC-067 with admitted proof, `Conduit-Client`, `Conduit-Interface` and local
+    `Conduit-Route`. Use fresh `Conduit-Idempotency-Key` and `Conduit-Correlation` per app
+    submit. For interrupt first POST operation, route and inputs to `/client/challenge`
+    with the final key header. Apply CNF-012 and IFC-069. Send `Conduit-Challenge-Id` and
+    `Conduit-Request-Token` on the unchanged act (IFC-070). Never use task input or
+    cancellation as fallback. Return only outputs on 200 or only `taskId` on initial 202.
+    On outcomes and OPS-032 or OPS-034 conflicts identify the intervention in
+    `Conduit-Invocation` (IFC-025). Preserve IFC-067's separate reason and outcome
+    headers and RFC 9457 errors without outputs.
+    An Agent steers via `tools/call` on `<local-route>.steer-turn.v1`. Send the worker
+    the export name and identical arguments (IFC-001, IFC-012). Apply IFC-009 and IFC-025.
+    Only on that Type's original `turn.v1` send the controller's positive dispatch
+    attempt (OPS-038) beside its invocation in `_meta` under IFC-006. Reject caller
+    injection as invalid. Without this binding accept no intervention. Serve the second
+    call while the first remains outstanding. Before writing, match the bound Agent,
+    Instance generation, session, child, native handle and attempt again. Invalidate
+    before reset, loss, reuse or terminal publication. On mismatch send nothing.
+    Only that keyed turn's terminal error result with outcome failed or unknown may carry
+    `io.github.shrav-k.conduit/turnStatus` in `_meta`, exactly `interrupted` and only on
+    correlated terminal interruption evidence. Treat contradictory or malformed status
+    as unknown under OPS-007. Strip the key before consumer delivery. Project only
+    validated evidence under REC-010. No client or plain worker claim qualifies.

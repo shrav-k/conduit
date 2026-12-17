@@ -21,7 +21,8 @@
     "ACC-012",
     "ACC-024",
     "IFC-012",
-    "ACC-029"
+    "ACC-029",
+    "OPS-005"
   ],
   "title": "Placement checks permission, fixed references, retirement blockers and readiness",
   "profile": "first-build",
@@ -4387,9 +4388,13 @@
             "type": "request-ended",
             "data": {
               "ruleId": "ACC-024",
-              "reason": "refused"
+              "reason": "refused",
+              "refusalTier": 2
             }
           }
+        ],
+        "absent": [
+          "/reply/_meta/io.github.shrav-k.conduit~1outcome"
         ]
       }
     },
@@ -4680,9 +4685,13 @@
             "type": "request-ended",
             "data": {
               "ruleId": "ACC-024",
-              "reason": "refused"
+              "reason": "refused",
+              "refusalTier": 1
             }
           }
+        ],
+        "absent": [
+          "/reply/_meta/io.github.shrav-k.conduit~1outcome"
         ]
       }
     },

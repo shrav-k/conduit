@@ -1,0 +1,198 @@
+# Decoded IFC-065 values. Supply fresh IFC-066 proof on every POST.
+# Merge requestHeaders and responseHeaders into each example on its respective side.
+requestHeaders:
+  Content-Type: application/json
+  Conduit-Client: client-2
+  Conduit-Interface: root
+responseHeaders:
+  Conduit-Interface: root
+steer:
+  method: POST
+  path: /operations/steer-turn.v1
+  headers:
+    Conduit-Route: guide
+    Conduit-Idempotency-Key: key-94
+    Conduit-Correlation: s-94
+  body: {turnInvocation: inv-73, turnAttempt: 1, message: Check the parser first.}
+  response:
+    status: 200
+    headers: {Conduit-Outcome: succeeded, Conduit-Invocation: inv-94}
+    body: {turnInvocation: inv-73, turnAttempt: 1, status: accepted}
+challenge:
+  method: POST
+  path: /client/challenge
+  headers: {Conduit-Idempotency-Key: key-95}
+  body:
+    operation: interrupt-turn.v1
+    route: stop-work
+    inputs: {turnInvocation: inv-73, turnAttempt: 1}
+  # Compare resolved terms privately. These are assertions, never extra body fields.
+  expectTerms:
+    controller: installation-1
+    interface: root
+    requester: client-2
+    operation: example.org/conduit/agent#interrupt-turn.v1
+    target: agent-7
+    turnInstance: instance-3
+    turnConduit: assignment-1
+    assignmentRevision: rev-7
+    conduit: grant-3
+    conduitRevision: rev-9
+    turn: {invocation: inv-73, attempt: 1}
+    idempotencyKey: key-95
+    destroysData: false
+    requiredKeyClass: any
+    effect: The harness acknowledges a request to interrupt that active attempt only.
+    warning: Tools may survive interruption. Check their effects.
+  # Bind the exact body, expiry and nonce too. Approve via IFC-069 and IFC-070.
+interrupt:
+  method: POST
+  path: /operations/interrupt-turn.v1
+  headers:
+    Conduit-Route: stop-work
+    Conduit-Idempotency-Key: key-95
+    Conduit-Correlation: i-95
+    Conduit-Challenge-Id: challenge-95
+    Conduit-Request-Token: synthetic-95
+  body: {turnInvocation: inv-73, turnAttempt: 1}
+  response:
+    status: 200
+    headers: {Conduit-Outcome: succeeded, Conduit-Invocation: inv-95}
+    body: {turnInvocation: inv-73, turnAttempt: 1, status: requested}
+# Alternative initial responses to steer, each from a separate trial.
+pending:
+  status: 202
+  headers: {}
+  body: {taskId: task-94}
+repeat:
+  status: 409
+  headers:
+    Content-Type: application/problem+json
+    Conduit-Reason: conflict
+    Conduit-Invocation: inv-94
+  body:
+    type: /problems/conflict
+    title: Request conflict
+    status: 409
+    detail: The steer is still in progress. Check the original request.
+    diagnostic:
+      level: error
+      ruleId: OPS-032
+      message: {text: The steer is still in progress. Check the original request.}
+lostReceipt:
+  status: 502
+  headers:
+    Content-Type: application/problem+json
+    Conduit-Outcome: unknown
+    Conduit-Invocation: inv-94
+  body:
+    type: /problems/unknown
+    title: Outcome unknown
+    status: 502
+    detail: The steer receipt was lost. Check effects before acting again.
+    diagnostic:
+      level: error
+      ruleId: OPS-007
+      message: {text: The steer receipt was lost. Check effects before acting again.}
+lookup:
+  method: POST
+  path: /client/lookup
+  headers: {}
+  body: {correlation: s-94}
+  alternateBody: {target: agent-7, idempotencyKey: key-94}
+  response:
+    status: 200
+    headers: {Conduit-Outcome: succeeded}
+    body:
+      invocation: inv-94
+      attempt: 1
+      authority:
+        interface: root
+        target: agent-7
+        conduit: grant-2
+        operation: example.org/conduit/agent#steer-turn.v1
+      result:
+        outcome: succeeded
+        outputs: {turnInvocation: inv-73, turnAttempt: 1, status: accepted}
+# Replace the client and Interface. This Interface has only a turn grant and no inspection.
+denied:
+  method: POST
+  path: /operations/steer-turn.v1
+  headers:
+    Conduit-Client: client-3
+    Conduit-Interface: writer
+    Conduit-Route: work
+    Conduit-Idempotency-Key: key-96
+    Conduit-Correlation: s-96
+  body: {turnInvocation: inv-73, turnAttempt: 1, message: Check the parser first.}
+  response:
+    status: 403
+    headers:
+      Content-Type: application/problem+json
+      Conduit-Interface: writer
+      Conduit-Reason: refused
+    body:
+      type: /problems/refused
+      title: Request refused
+      status: 403
+      detail: Steering was refused. This route grants no steer-turn.v1.
+      diagnostic:
+        level: error
+        ruleId: ACC-001
+        message:
+          text: >-
+            Steering was refused. This route grants no steer-turn.v1. Use an authorized
+            route or ask for that operation.
+        properties:
+          refusal:
+            tier: 1
+            operation: example.org/conduit/agent#steer-turn.v1
+            named: {conduit: work, tool: /operations/steer-turn.v1}
+            cause: No qualifying open Conduit grants this operation.
+  records:
+    - type: access-decision
+      data:
+        caller: writer
+        consumer: writer
+        interface: writer
+        client: {id: client-3, name: editor}
+        conduit: grant-4
+        target: agent-7
+        operation: example.org/conduit/agent#steer-turn.v1
+        reason: refused
+        ruleId: ACC-001
+        refusalTier: 1
+    - type: request-ended
+      data: {reason: refused, ruleId: ACC-001, refusalTier: 1}
+  absent: [Conduit-Invocation, Conduit-Outcome, invocation, turn, outputs]
+  downstreamCalls: 0
+expiredOutput:
+  status: 409
+  headers:
+    Content-Type: application/problem+json
+    Conduit-Reason: conflict
+    Conduit-Invocation: inv-94
+  body:
+    type: /problems/conflict
+    title: Request conflict
+    status: 409
+    detail: The steer succeeded. Its output is no longer available for replay.
+    diagnostic:
+      level: error
+      ruleId: OPS-034
+      message: {text: The steer succeeded. Check the record for the original request.}
+rejectedBeforeWrite:
+  status: 502
+  headers:
+    Content-Type: application/problem+json
+    Conduit-Outcome: failed
+    Conduit-Invocation: inv-94
+  body:
+    type: /problems/failed
+    title: Operation failed
+    status: 502
+    detail: The turn ended before the worker could deliver the steer.
+    diagnostic:
+      level: error
+      ruleId: OPS-003
+      message: {text: The steer failed. The worker observed turn end before writing.}

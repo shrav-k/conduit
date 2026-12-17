@@ -431,6 +431,16 @@ a bound that names its Pool in `pools` covers a replacement owned by that same P
 Reconciliation through bounded `access`, a Pool or a Fleet has the additional limits of
 ACC-055. Reconciliation through `management` has no sender limit under that promise.
 
+### Steering and interrupting a turn
+
+An Agent may offer supplemental text or an interrupt request for one live attempt.
+The harness supplies the effect. The controller checks each separate grant and binds
+each request to the original dispatch (ACC-064, OPS-038, IFC-081). Steering takes one
+deliberate submit. Every interrupt needs a signature (CNF-012). Neither answers a prompt
+nor releases exclusion (PND-028, PND-018). A receipt proves acceptance or a request.
+Check the original turn and any tools separately for effects (OPS-039, REC-010).
+The current Agent packages offer neither operation.
+
 ### Pending actions, sign-in and the network
 
 A client displays pending actions. A misleading client can misrepresent evidence or consent.

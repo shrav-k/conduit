@@ -1,0 +1,17 @@
+apiVersion: github.com/shrav-k/conduit/v0
+kind: Schema
+metadata: {name: sample.v1}
+spec:
+  type: object
+  properties:
+    record:
+      $ref: github.com/shrav-k/conduit/core#record.v1
+      default:
+        specversion: '1.0'
+        id: event-99
+        source: /controller
+        time: '2026-12-01T12:00:06Z'
+        type: access-decision
+        data:
+          operation: example.org/conduit/agent#steer-turn.v1
+          inputs: {message: marker}

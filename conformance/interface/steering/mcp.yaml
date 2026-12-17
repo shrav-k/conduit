@@ -1,0 +1,133 @@
+# Independent trial. The initiating Agent steers another Agent on its own behalf.
+# These are JSON-RPC calls after discovery on the same Instance. Keep 73 outstanding.
+turn:
+  jsonrpc: '2.0'
+  id: 73
+  method: tools/call
+  params:
+    name: turn.v1
+    arguments: {message: Review the patch.}
+    _meta:
+      io.modelcontextprotocol/protocolVersion: '2026-07-28'
+      io.modelcontextprotocol/clientCapabilities:
+        extensions:
+          io.github.shrav-k.conduit/implementation-interface: {revision: v0}
+      io.github.shrav-k.conduit/object: agent-7
+      io.github.shrav-k.conduit/operation: example.org/conduit/agent#turn.v1
+      io.github.shrav-k.conduit/invocation: inv-73
+      io.github.shrav-k.conduit/turnAttempt: 1
+      io.github.shrav-k.conduit/caller: agent-2
+      io.github.shrav-k.conduit/conduit: grant-1
+      io.github.shrav-k.conduit/filters: []
+      io.github.shrav-k.conduit/config: {}
+      io.github.shrav-k.conduit/revision: rev-3
+agentRequest:
+  jsonrpc: '2.0'
+  id: 11
+  method: tools/call
+  params:
+    name: guide.steer-turn.v1
+    arguments: {turnInvocation: inv-73, turnAttempt: 1, message: Check the parser first.}
+    _meta:
+      io.modelcontextprotocol/protocolVersion: '2026-07-28'
+      io.modelcontextprotocol/clientCapabilities:
+        extensions:
+          io.github.shrav-k.conduit/implementation-interface: {revision: v0}
+      io.github.shrav-k.conduit/idempotencyKey: key-94
+workerRequest:
+  jsonrpc: '2.0'
+  id: 94
+  method: tools/call
+  params:
+    name: steer-turn.v1
+    arguments: {turnInvocation: inv-73, turnAttempt: 1, message: Check the parser first.}
+    _meta:
+      io.modelcontextprotocol/protocolVersion: '2026-07-28'
+      io.modelcontextprotocol/clientCapabilities:
+        extensions:
+          io.github.shrav-k.conduit/implementation-interface: {revision: v0}
+      io.github.shrav-k.conduit/object: agent-7
+      io.github.shrav-k.conduit/operation: example.org/conduit/agent#steer-turn.v1
+      io.github.shrav-k.conduit/invocation: inv-94
+      io.github.shrav-k.conduit/caller: agent-2
+      io.github.shrav-k.conduit/conduit: grant-2
+      io.github.shrav-k.conduit/idempotencyKey: key-94
+      io.github.shrav-k.conduit/filters: []
+      io.github.shrav-k.conduit/config: {}
+      io.github.shrav-k.conduit/revision: rev-3
+workerResult:
+  jsonrpc: '2.0'
+  id: 94
+  result:
+    content: [{type: text, text: Input accepted. Use unverified.}]
+    isError: false
+    structuredContent: {turnInvocation: inv-73, turnAttempt: 1, status: accepted}
+    _meta: {io.github.shrav-k.conduit/outcome: succeeded}
+agentResult:
+  jsonrpc: '2.0'
+  id: 11
+  result:
+    content: [{type: text, text: Input accepted. Use unverified.}]
+    isError: false
+    structuredContent: {turnInvocation: inv-73, turnAttempt: 1, status: accepted}
+    _meta:
+      io.github.shrav-k.conduit/outcome: succeeded
+      io.github.shrav-k.conduit/invocation: inv-94
+# Only with independently correlated terminal evidence on the original call.
+turnEnd:
+  jsonrpc: '2.0'
+  id: 73
+  result:
+    content: [{type: text, text: Turn interrupted. Effects unknown. Check tools.}]
+    isError: true
+    _meta:
+      io.github.shrav-k.conduit/outcome: unknown
+      io.github.shrav-k.conduit/turnStatus: interrupted
+absentTool:
+  jsonrpc: '2.0'
+  id: 11
+  error:
+    code: -32602
+    message: No such tool is presented. Steering requires an authorized route.
+    data:
+      io.github.shrav-k.conduit/reason: refused
+      diagnostics:
+      - level: error
+        ruleId: ACC-001
+        message: {text: No such tool is presented. Ask for a steering route.}
+        properties:
+          refusal:
+            tier: 1
+            operation: guide.steer-turn.v1
+            named: {tool: guide.steer-turn.v1}
+            cause: No open Conduit from the caller to the target as named lists the operation.
+# Worker leg for http.yaml interrupt, in the separate assigned-worker trial.
+interruptRequest:
+  jsonrpc: '2.0'
+  id: 95
+  method: tools/call
+  params:
+    name: interrupt-turn.v1
+    arguments: {turnInvocation: inv-73, turnAttempt: 1}
+    _meta:
+      io.modelcontextprotocol/protocolVersion: '2026-07-28'
+      io.modelcontextprotocol/clientCapabilities:
+        extensions:
+          io.github.shrav-k.conduit/implementation-interface: {revision: v0}
+      io.github.shrav-k.conduit/object: agent-7
+      io.github.shrav-k.conduit/operation: example.org/conduit/agent#interrupt-turn.v1
+      io.github.shrav-k.conduit/invocation: inv-95
+      io.github.shrav-k.conduit/caller: root
+      io.github.shrav-k.conduit/conduit: grant-3
+      io.github.shrav-k.conduit/idempotencyKey: key-95
+      io.github.shrav-k.conduit/filters: []
+      io.github.shrav-k.conduit/config: {}
+      io.github.shrav-k.conduit/revision: rev-3
+interruptResult:
+  jsonrpc: '2.0'
+  id: 95
+  result:
+    content: [{type: text, text: Interrupt requested. Check the turn and any tools.}]
+    isError: false
+    structuredContent: {turnInvocation: inv-73, turnAttempt: 1, status: requested}
+    _meta: {io.github.shrav-k.conduit/outcome: succeeded}

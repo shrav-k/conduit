@@ -533,6 +533,7 @@ mod tests {
                 "FLEET-012",
                 "HOOK-005",
                 "ACC-058",
+                "ACC-064",
                 "PRP-001",
                 "PRP-002",
                 "PRP-004",

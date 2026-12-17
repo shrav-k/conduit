@@ -2,7 +2,7 @@ id: first-start-store
 title: Inspect the store and grant, exercise and close a read of its size
 layers: [convention, interface]
 profile: first-build
-promises: [FST-008, ACC-001, ACC-033, OPS-033, IFC-012, IFC-033, ACC-056]
+promises: [FST-008, ACC-001, ACC-033, OPS-033, IFC-012, IFC-033, ACC-056, OPS-005]
 initial: {recipe: empty}
 files: {}
 steps:
@@ -39,10 +39,11 @@ steps:
     request: {identity: {kind: object, id: 00000000-0000-4000-8000-000000000005}, tool: meter.store-size.v1, arguments: {}}
     evidence: {time: '2026-12-01T12:00:02Z', ids: [00000000-0000-4000-a013-000002000001, 00000000-0000-4000-a013-000002000002]}
   expect:
-    reply: {error: {code: -32602, data: {io.github.shrav-k.conduit/reason: refused, diagnostics: [{ruleId: ACC-001}]}}}
+    reply: {error: {code: -32602, data: {io.github.shrav-k.conduit/reason: refused, diagnostics: [
+            {ruleId: ACC-001, properties: {refusal: {tier: 2}}}]}}}
     absent: [/reply/isError, /reply/structuredContent, /reply/content, /reply/result, /reply/error/data/stateBytes]
     record_facts: [{type: access-decision, data: {permitted: false, dispatched: false}}, {type: request-ended, data: {
-            reason: refused, ruleId: ACC-001}}]
+            reason: refused, ruleId: ACC-001, refusalTier: 2}}]
     external_intents: []
 - input: {kind: list-tools, identity: {kind: object, id: 00000000-0000-4000-8000-000000000005}}
   expect:
@@ -85,10 +86,11 @@ steps:
     request: {identity: {kind: object, id: 00000000-0000-4000-8000-000000000005}, tool: meter.store-size.v1, arguments: {}}
     evidence: {time: '2026-12-01T12:00:05Z', ids: [00000000-0000-4000-a013-000005000001, 00000000-0000-4000-a013-000005000002]}
   expect:
-    reply: {error: {code: -32602, data: {io.github.shrav-k.conduit/reason: refused, diagnostics: [{ruleId: ACC-001}]}}}
+    reply: {error: {code: -32602, data: {io.github.shrav-k.conduit/reason: refused, diagnostics: [
+            {ruleId: ACC-001, properties: {refusal: {tier: 2}}}]}}}
     absent: [/reply/isError, /reply/structuredContent, /reply/content, /reply/result, /reply/error/data/stateBytes]
     record_facts: [{type: access-decision, data: {permitted: false, dispatched: false}}, {type: request-ended, data: {
-            reason: refused, ruleId: ACC-001}}]
+            reason: refused, ruleId: ACC-001, refusalTier: 2}}]
     external_intents: []
 - input:
     kind: invoke
@@ -220,10 +222,11 @@ steps:
     request: {identity: {kind: object, id: 00000000-0000-4000-8000-000000000005}, tool: meter.store-size.v1, arguments: {}}
     evidence: {time: '2026-12-01T12:00:15Z', ids: [00000000-0000-4000-a013-000015000001, 00000000-0000-4000-a013-000015000002]}
   expect:
-    reply: {error: {code: -32602, data: {io.github.shrav-k.conduit/reason: refused, diagnostics: [{ruleId: ACC-001}]}}}
+    reply: {error: {code: -32602, data: {io.github.shrav-k.conduit/reason: refused, diagnostics: [
+            {ruleId: ACC-001, properties: {refusal: {tier: 2}}}]}}}
     absent: [/reply/isError, /reply/structuredContent, /reply/content, /reply/result, /reply/error/data/stateBytes]
     record_facts: [{type: access-decision, data: {permitted: false, dispatched: false}}, {type: request-ended, data: {
-            reason: refused, ruleId: ACC-001}}]
+            reason: refused, ruleId: ACC-001, refusalTier: 2}}]
     external_intents: []
 - input:
     kind: invoke
@@ -231,8 +234,9 @@ steps:
     evidence: {time: '2026-12-01T12:00:16Z', ids: [00000000-0000-4000-a013-000016000001, 00000000-0000-4000-a013-000016000002]}
     key: saved
   expect:
-    reply: {error: {code: -32602, data: {io.github.shrav-k.conduit/reason: refused, diagnostics: [{ruleId: ACC-001}]}}}
+    reply: {error: {code: -32602, data: {io.github.shrav-k.conduit/reason: refused, diagnostics: [
+            {ruleId: ACC-001, properties: {refusal: {tier: 2}}}]}}}
     absent: [/reply/isError, /reply/structuredContent, /reply/content, /reply/result, /reply/error/data/stateBytes]
     record_facts: [{type: access-decision, data: {permitted: false, dispatched: false}}, {type: request-ended, data: {
-            reason: refused, ruleId: ACC-001}}]
+            reason: refused, ruleId: ACC-001, refusalTier: 2}}]
     external_intents: []

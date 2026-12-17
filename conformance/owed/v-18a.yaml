@@ -162,8 +162,8 @@
     },
     {
       "id": "IFC-006",
-      "kind": "unbuilt",
-      "reason": "Its cases were retired by V-03a: requests-keyed-hook-dispatch, requests-repeat-failed-earlier-answered, requests-repeat-failed-earlier-unanswered, requests-sign-in-hook-part. Add a case for keyed request and hook metadata, including keyed hooks on plain items. Compare the root caller and missing Conduit on a private read with V-17a launch metadata."
+      "kind": "ahead-of-build",
+      "reason": "Its cases were retired by V-03a: requests-keyed-hook-dispatch, requests-repeat-failed-earlier-answered, requests-repeat-failed-earlier-unanswered, requests-sign-in-hook-part. Add a case for keyed request and hook metadata, including keyed hooks on plain items. Compare the root caller and missing Conduit on a private read with V-17a launch metadata. The assignments-dispatch case checks the stable invocation, key and omitted attempt for a worker without interventions. V-18t checks turnAttempt on the original turn under IFC-081."
     },
     {
       "id": "IFC-016",

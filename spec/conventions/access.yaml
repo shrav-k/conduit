@@ -863,6 +863,11 @@
     No disclosure tier reveals whether the proposal exists. For PND-025 refuse unknown
     and inaccessible actions identically at every tier. Direct the asker to its original
     route or to seek fresh access. Never identify a hidden action or grant.
+    For a turn intervention check the public route first. Then apply ACC-064 privately,
+    before OPS-029, any subject disclosure or confirmation. At either tier give the same
+    cause and repair for a missing, foreign or hidden turn or an ineligible relationship.
+    Choose the tier and any visible route facts independently of that lookup. Never add
+    the turn, its caller, attempt, task, prompts or grants to explain this refusal.
     Only after disclosure is authorized apply individual registration, placement, grant,
     condition and signature causes in their normal order.
     (3) The rules on the caller and the operation it asks for alone: ACC-032 on
@@ -877,7 +882,9 @@
     rules on the named subject: PRP-001 on direct creation, ACC-054, SEC-008, ACC-024
     and LIF-034, then ACC-032, ACC-058, LGN-002, PND-009 and LGN-004 on a Conduit
     to be opened, and ACC-032 on one to be registered, that lists an
-    operation they restrict, then CLT-009 on the management subject, MCH-015 on spent,
+    operation they restrict, then ACC-064 on registering or opening an intervention
+    grant. For that refusal name the eligible consumer kinds for the requested operation.
+    Then apply CLT-009 on the management subject, MCH-015 on spent,
     lapsed or wrong-Machine tokens before CLT-010 on invitations, CLT-011 on verification
     steps or certificate renewal, PND-017 on evidence and SEC-026 on secret writes.
     Then check FLEET-012 for current mandate and role and HOOK-005 for declaration,
@@ -947,6 +954,7 @@
     | CON-040 | Start within the remaining count and before the deadline. |
     | ACC-058 | Only an Agent asks or withdraws its own ask, through its own asking Conduit; nothing is asked for that no Agent's Conduit may list, get-secret.v1 or install.v1, nor on `management` or `access`; nothing was raised. |
     | ACC-061 | Choose an end within the granting Conduit's authority. |
+    | ACC-064 | This request cannot direct that turn. Select an authorized turn and route. |
     | PRP-001 | Submit the whole creation for signed approval. |
     | PRP-002 | Propose as an Agent or Interface. Change only your own proposal. |
     | PRP-004 | Only an Interface acting for itself reviews or decides creation. Select a proposal available to it. |
@@ -1185,3 +1193,40 @@
     Waiting, expiry, a paused or exhausted Hook and a usage hold start no turn. Duplicate
     delivery starts no second turn. For a tool prompt within a call apply PND-002 and
     PROTO-008 instead.
+
+- id: ACC-064
+  layer: convention
+  level: must
+  when: >-
+    A Conduit is registered or opened for an intervention under IFC-081, or an actor
+    requests one.
+  then: >-
+    Allow a steering grant only to an Interface or Agent and an interrupt grant only to
+    an Interface. For use require a separate open Conduit from the actor listing the
+    requested operation on that exact Agent (ACC-001). The consumer's enforcer checks
+    the actual input, restrictions, lease and rate under ACC-002, ACC-008, ACC-036 and
+    PROTO-005 through PROTO-007. In addition, the controller requires a directly addressed
+    turn under the original grant. Allow its initiating
+    Interface through any active client with its own proof, or its initiating Agent
+    acting solely for itself to steer another Agent. Only root through an active client
+    may intervene for another initiator, and only on a worker's original, still open
+    dispatch assignment (CON-039). For this exception, at decision and again at dispatch
+    require root's current authority to inspect the worker Agent through its owning Fleet
+    under ACC-033 row 6A. Root still needs its own separate grant. No position grants
+    either operation.
+    Exclude onward turns, borrowed callers and Hook firings.
+  observable: >-
+    At decision and again at dispatch verify both grant IDs and revisions, caller,
+    sender, consumer, immutable target, original operation, authority, leases and
+    restrictions from current state. Recheck the original grant against the original
+    arguments as in IFC-016. Apply each restriction's failure rule if it cannot be
+    verified. Never recover a grant by name. Grant expiry bars dispatch. Exhausted
+    starts or a passed last-start deadline alone do not bar intervention. Withhold steering
+    if the original turn had a `when:` or carried filters, even for root.
+    Report refused under this rule for an ineligible grant, relationship or such steering.
+    Given a qualifying public route, refuse a well-formed but unknown, hidden, foreign
+    or wrong-Agent turn identically (ACC-056). Only after authorization distinguish a
+    stale attempt or ended turn (OPS-038). Disclose effective reach and its limits under
+    ACC-038 and LIF-013. A steer may redirect work using the Agent's current tools.
+    It grants no access, approval, task rights or change of caller. Check each tool call
+    independently. IFC-016 still applies to the original task, even for root.

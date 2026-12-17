@@ -1,0 +1,3 @@
+snapshots: []
+project:
+  files: {conduit.yaml: manifest, sample.yaml: bad-link}

@@ -290,11 +290,12 @@
     stopped waiting is kept is DL2: one that is not kept with what it stated is none here, and a
     late answer changes no outcome, under OPS-013. An earlier attempt with no answer may still
     reach the implementation and apply the effect after a new attempt was answered failed, which
-    would make failed false under OPS-003. No attempt number is sent under IFC-006, so the
-    implementation cannot tell such a late attempt from a new one: the outcome is unknown
-    instead, and a further repeat is dispatched as a new attempt under this promise. An earlier
-    attempt answered succeeded under IFC-009 has applied the effect, which would make failed
-    false as well, so the outcome is unknown there too, and not succeeded, since a late answer
+    would make failed false under OPS-003. IFC-006 sends no attempt number except for the
+    original turn under IFC-081. Even there the number cannot rule out a late effect.
+    The outcome is unknown instead, and a further repeat is dispatched as a new attempt
+    only under this promise. An earlier attempt answered succeeded under IFC-009 has
+    applied the effect, which would make failed false as well, so the outcome is unknown
+    there too, and not succeeded, since a late answer
     changes no outcome. A controller that does not keep a late answer counts that attempt as having
     none, with the same outcome.
 
@@ -886,3 +887,72 @@
     inspecting it lists them under LIF-013, and hold no caller: the first states the means of
     the stop, the second whether an invocation was cut. A controller that stops otherwise, as
     when killed during the grace period, restarts as IMP-007 and REC-007 have it.
+
+- id: OPS-038
+  layer: convention
+  level: must
+  when: >-
+    An actor requests steering or interruption under IFC-081.
+  then: >-
+    Apply OPS-023 and ACC-064. Resolve repeats before testing liveness for a new dispatch.
+    For each new dispatch, including after discovery, bind the authorized route to the
+    original Agent, Instance generation, worker, session and live pair from the turn's
+    dispatch record. Match `turnInvocation` and `turnAttempt` to that record's
+    `invocation` and `attempt`. Number attempts from 1, increasing by one per dispatch under
+    the same invocation ID. A guard or discovery wait is no dispatch. A lease alone cannot
+    prove liveness. Report conflict for a known ended turn, wrong attempt or busy attempt.
+    Report unavailable if the live binding cannot be verified. Explain why nothing was
+    sent and direct the caller to check the turn. Never wait for a handle or retarget.
+    Serialize dispatch per attempt with close, prompt changes (PND-028), terminal
+    publication, competing requests and proof spend. Allow one intervention outstanding
+    until its result or bounded end (DL10). After possible interrupt delivery bar further
+    interventions until definite rejection or turn end, even on loss or cancellation.
+    Preserve independent cancellation, deadlines, shutdown and ACC-034 delivery.
+  observable: >-
+    Send once. Never queue, start or resume a native turn, extend any bound, bypass a hold,
+    change the turn's caller or trigger a completion wake. Keep model usage within the
+    original turn. No new start, assignment debit, guard use, Hook firing or refund.
+    Correct the original debit and guard use together only on proved non-dispatch of that
+    start (CON-041). Uncertainty stays charged. Exclusion lasts through pauses and receipts
+    until the turn ends, even unknown (PND-018). A held call requests no interrupt.
+    Under OPS-008 compare operation and defaulted arguments including the turn pair and
+    exact text. Changed contents conflict (OPS-010). An in-progress repeat identifies its
+    own invocation (OPS-032). Apply OPS-009 and OPS-034 even after the turn ends, checking
+    current rights and the intervention's original grant for retained reads. Spend no
+    proof on a read. Return unknown without redispatch (OPS-012). After failure only a
+    deliberate repeat under OPS-024 can retry, with fresh checks and any required fresh
+    proof. Preserve OPS-011 and OPS-025. Never resend automatically (IFC-046, IMP-007).
+    After loss use IFC-080. A missing result establishes nothing.
+
+- id: OPS-039
+  layer: convention
+  level: must
+  when: >-
+    An intervention, its targeted turn or a tool call ends.
+  then: >-
+    Settle each invocation independently under OPS-001 through OPS-007. Validate turn
+    and tool results against their own contracts. For an intervention, require a correlated
+    harness receipt and validate the closed success output against the requested pair
+    and status (IFC-081). Report the intervention as succeeded only for that exact acceptance
+    or acknowledgment. Label use of accepted text unverified. An interrupt receipt proves
+    only the request. Keep observing the original turn. A valid result stands even if
+    the input seems ignored or the turn completes normally. A correlated receipt may
+    arrive after turn end while its own invocation is still outstanding.
+  observable: >-
+    Without dispatch give only a reason under OPS-005, except on repeats that return
+    retained results. Preserve IFC-026 and IFC-027 for restrictions.
+    Failed requires proof of no effect even in part, such as definitive rejection before
+    acceptance. Preserve IFC-008 and IFC-047. Uncertain delivery, lost receipt, wrong
+    echo, missing required output or inconsistent result gives unknown (OPS-007).
+    An observed interruption normally leaves the turn unknown. Never infer use or a
+    stop from progress, silence or transcript text. Never turn a partial into success.
+    Independently preserve timely tool results and mark missing ones unknown. Never
+    infer rollback, propagate an interrupt to tools or assume surviving work stopped.
+    Apply OPS-022 to actual composites and IFC-028 to later onward calls.
+    Under OPS-027 cancel only the invocation actually canceled. A separate authorized
+    task cancel still propagates once. Coalesce any duplicate native interrupt without
+    suppressing that cancellation or its record. Detach, passive reads and feed loss
+    stop nothing. After loss apply REC-007 and IMP-007 per invocation. Append later
+    evidence separately. If an outcome is unknown and no new attempt is dispatched
+    under OPS-012, it stays unknown under OPS-013 until authorized positive
+    reconciliation for that exact effect under OPS-014.

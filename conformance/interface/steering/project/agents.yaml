@@ -1,0 +1,28 @@
+apiVersion: github.com/shrav-k/conduit/v0
+kind: Agent
+metadata: {name: scripted}
+spec: {type: example.org/fixtures/steering#scripted.v1, config: {}}
+---
+apiVersion: github.com/shrav-k/conduit/v0
+kind: Agent
+metadata: {name: scripted-agent}
+from: scripted
+owner: lab
+machine: local
+---
+apiVersion: github.com/shrav-k/conduit/v0
+kind: Agent
+metadata: {name: ordinary}
+spec: {type: example.org/fixtures/steering#ordinary.v1, config: {}}
+---
+apiVersion: github.com/shrav-k/conduit/v0
+kind: Agent
+metadata: {name: ordinary-agent}
+from: ordinary
+owner: lab
+machine: local
+---
+apiVersion: github.com/shrav-k/conduit/v0
+kind: Fleet
+metadata: {name: lab}
+from: github.com/shrav-k/conduit/core#fleet

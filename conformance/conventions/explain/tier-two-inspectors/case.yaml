@@ -6,7 +6,8 @@
   ],
   "promises": [
     "ACC-056",
-    "ACC-001"
+    "ACC-001",
+    "OPS-005"
   ],
   "title": "A caller that may inspect the target gets tier 2, closed Conduits included",
   "profile": "first-build",
@@ -644,7 +645,9 @@
         "absent": [
           "/reply/error/data/diagnostics/0/properties/refusal/target",
           "/reply/error/data/diagnostics/0/properties/refusal/exists",
-          "/reply/error/data/diagnostics/0/properties/refusal/conduits"
+          "/reply/error/data/diagnostics/0/properties/refusal/conduits",
+          "/reply/result",
+          "/reply/error/data/io.github.shrav-k.conduit~1outcome"
         ]
       }
     },
@@ -796,7 +799,11 @@
               ]
             }
           }
-        }
+        },
+        "absent": [
+          "/reply/result",
+          "/reply/error/data/io.github.shrav-k.conduit~1outcome"
+        ]
       }
     },
     {
@@ -896,7 +903,9 @@
         "absent": [
           "/reply/error/data/diagnostics/0/properties/refusal/target",
           "/reply/error/data/diagnostics/0/properties/refusal/exists",
-          "/reply/error/data/diagnostics/0/properties/refusal/conduits"
+          "/reply/error/data/diagnostics/0/properties/refusal/conduits",
+          "/reply/result",
+          "/reply/error/data/io.github.shrav-k.conduit~1outcome"
         ]
       }
     }

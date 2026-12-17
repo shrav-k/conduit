@@ -1,0 +1,34 @@
+id: steering-unsupported
+title: An implementation alone cannot grant a steer on a Type without the offer
+layers: [language]
+promises: [CON-017, CON-021]
+from: first-start
+files:
+  fixture: ../project/fixture.yaml
+  agent: ../agent/conduit.yaml
+  base: ../../../../packages/agent/contracts.yaml
+  interventions: ../contracts.yaml
+  worker: ../worker/conduit.yaml
+  types: ../worker/types.yaml
+  manifest: ../project/conduit.yaml
+  agents: ../project/agents.yaml
+  routes: ../project/unsupported.yaml
+steps:
+  - input:
+      kind: register-project
+      file: fixture
+      request:
+        sender: $root
+        caller: $root
+        conduit: $managementRoute
+        target: $management
+        operation: "@core#register.v1"
+    expect:
+      reply:
+        accepted: false
+        diagnostics: [{ruleId: CON-021}]
+        reason: invalid
+      records:
+        - {type: access-decision, data: {ruleId: CON-021, reason: invalid}}
+        - {type: request-ended, data: {ruleId: CON-021, reason: invalid}}
+      external_intents: []

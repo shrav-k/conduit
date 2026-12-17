@@ -9,6 +9,7 @@ promises:
 - ACC-056
 - LGN-001
 - LGN-012
+- OPS-005
 initial:
   recipe: empty
 files: {}
@@ -869,5 +870,8 @@ steps:
           level: error
           properties:
             refusal:
+              tier: 1
               cause: Only root may confirm a shared client ID in install.v1's confirmClientIds.
+    absent: [/reply/_meta/io.github.shrav-k.conduit~1outcome]
+    record_facts: [{type: request-ended, data: {reason: refused, ruleId: LGN-012, refusalTier: 1}}]
     external_intents: []

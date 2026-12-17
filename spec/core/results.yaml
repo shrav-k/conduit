@@ -26,6 +26,7 @@
 #                  LGN-006 (a guard ask names its triggering request in `causedBy`)
 #                  LGN-010 (the dispatch record of a warned call holds its warning in
 #                  `guardWarning`)
+#                  REC-010 (turn attempts, intervention links and receipts)
 #   usage.v1       LGN-007 (what one call's model work used, by client and model)
 #   limit-report.v1 LGN-008 (the usage limits one call's client reported)
 #   limit-status.v1 LGN-009 (the newest usage limits an object shows)
@@ -196,7 +197,11 @@ metadata:
     warns holds its warning in `guardWarning` (LGN-010). Each record of a request authenticated
     as an admitted client names in `client` that client's ID and name (REC-002). For
     admit-client.v1 and remove-client.v1, no record holds inputs, and any outputs hold only the
-    complete client (REC-002).
+    complete client (REC-002). For REC-010, attempt numbers the record's own dispatch.
+    A turn link names the original dispatch separately. On intervention dispatch and end,
+    turnInstance and turnConduit identify its original Instance and grant. Only a
+    successful receipt states turnReceipt. Only a turn end with IFC-081 evidence states
+    turnStatus. Preserve applicable assignmentRevision and debit with the turn dispatch.
 spec:
   type: object
   properties:
@@ -227,6 +232,20 @@ spec:
         loginResource: {$ref: github.com/shrav-k/conduit/core#id.v1}
         operation: {$ref: github.com/shrav-k/conduit/core#qualified-reference.v1}
         invocation: {$ref: github.com/shrav-k/conduit/core#id.v1}
+        attempt: {type: integer, minimum: 1}
+        turn:
+          type: object
+          properties:
+            invocation: {$ref: github.com/shrav-k/conduit/core#id.v1}
+            attempt: {type: integer, minimum: 1, maximum: 9007199254740991}
+          required: [invocation, attempt]
+          additionalProperties: false
+        turnInstance: {$ref: github.com/shrav-k/conduit/core#id.v1}
+        turnConduit: {$ref: github.com/shrav-k/conduit/core#id.v1}
+        turnReceipt: {enum: [accepted, requested]}
+        turnStatus: {const: interrupted}
+        assignmentRevision: {type: string, minLength: 1}
+        debit: {type: object}
         placement:
           description: The access decision record ID for this placement under CON-036.
           $ref: github.com/shrav-k/conduit/core#id.v1
@@ -257,6 +276,53 @@ spec:
         limitsDropped: {$ref: github.com/shrav-k/conduit/core#diagnostic.v1}
         guard: {$ref: github.com/shrav-k/conduit/core#guard-report.v1}
         guardWarning: {$ref: github.com/shrav-k/conduit/core#diagnostic.v1}
+      allOf:
+      - if:
+          required: [operation]
+          properties:
+            operation:
+              enum:
+              - example.org/conduit/agent#steer-turn.v1
+              - example.org/conduit/agent#interrupt-turn.v1
+        then:
+          not:
+            anyOf:
+            - required: [inputs]
+            - required: [outputs]
+            - required: [fleet]
+            - required: [loginResource]
+            - required: [turnStatus]
+        else:
+          not:
+            required: [turn]
+      - if:
+          anyOf:
+          - required: [turnInstance]
+          - required: [turnConduit]
+          - required: [turnReceipt]
+        then:
+          required: [invocation, attempt, target, conduit, conduitRevision, turn,
+                     turnInstance, turnConduit]
+      - if:
+          required: [turnReceipt]
+        then:
+          required: [operation, outcome]
+          properties:
+            outcome: {const: succeeded}
+          oneOf:
+          - properties:
+              operation: {const: example.org/conduit/agent#steer-turn.v1}
+              turnReceipt: {const: accepted}
+          - properties:
+              operation: {const: example.org/conduit/agent#interrupt-turn.v1}
+              turnReceipt: {const: requested}
+      - if:
+          required: [turnStatus]
+        then:
+          required: [operation, invocation, attempt, outcome]
+          properties:
+            operation: {const: example.org/conduit/agent#turn.v1}
+            outcome: {enum: [failed, unknown]}
       if:
         properties:
           operation:

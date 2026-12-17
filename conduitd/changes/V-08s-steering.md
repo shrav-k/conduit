@@ -1,0 +1,1 @@
+- Changed: the refusal fixture tracks the turn intervention cause awaiting controller support (owner, 2026-12-16).

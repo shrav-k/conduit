@@ -1,6 +1,6 @@
 use super::*;
 
-pub(super) fn run(step: &Step<'_>) -> Result<(Value, State)> {
+pub(super) fn run(step: &Step<'_>) -> Checked<(Value, State)> {
     let input = step.input;
     let file_bytes = |alias: &str| step.file_bytes(alias);
     let next = step.state.clone();

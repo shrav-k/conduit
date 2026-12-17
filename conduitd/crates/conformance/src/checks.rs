@@ -5,7 +5,7 @@ use super::*;
 // The orders that delete that citing code shorten this list. Only decision checks use it.
 const DELETED_DECISION_PROMISES: &[&str] = &["LIF-009", "LIF-021", "LIF-029", "LIF-037"];
 
-fn decision_promises(decision: &Value, known: &BTreeSet<String>) -> Result<()> {
+fn decision_promises(decision: &Value, known: &BTreeSet<String>) -> Checked<()> {
     let rules = decision["promises"]
         .as_array()
         .ok_or("decision has no promises")?;
@@ -20,7 +20,7 @@ fn decision_promises(decision: &Value, known: &BTreeSet<String>) -> Result<()> {
     Ok(())
 }
 
-fn first_start_record(records: &Value, ids: &Value, state: &State) -> Result<()> {
+fn first_start_record(records: &Value, ids: &Value, state: &State) -> Checked<()> {
     let machine = state
         .objects
         .iter()
@@ -49,43 +49,116 @@ fn first_start_record(records: &Value, ids: &Value, state: &State) -> Result<()>
     Ok(())
 }
 
+// A product error can point into a map indexed by a name or a draw. Follow
+// only the properties and array positions declared by the contract. Stop at
+// additionalProperties, patternProperties or any unfamiliar applicator.
+fn contract_error(
+    rule: &'static str,
+    root: &str,
+    e: &jsonschema::ValidationError<'_>,
+) -> Diagnostic {
+    let mut pointer = root.to_owned();
+    let mut schema = e.evaluation_path().as_str().split('/').skip(1);
+    let mut instance = e.instance_path().as_str().split('/').skip(1);
+    while let Some(keyword) = schema.next() {
+        let segment = match keyword {
+            "properties" => schema.next().filter(|key| instance.next() == Some(*key)),
+            "items" => instance.next().filter(|s| s.parse::<usize>().is_ok()),
+            "$ref" | "if" | "then" | "else" | "not" => continue,
+            "allOf" | "anyOf" | "oneOf" => {
+                schema.next();
+                continue;
+            }
+            _ => break,
+        };
+        let Some(segment) = segment else { break };
+        pointer.push('/');
+        pointer.push_str(segment);
+    }
+    problem(rule, &pointer, "invalid value; follow the contract")
+}
+
+// Keep one closed vocabulary for validating and naming record events.
+pub(super) fn record_kind(record: &Value) -> Option<&'static str> {
+    [
+        "access-decision",
+        "request-ended",
+        "invocation-dispatched",
+        "invocation-ended",
+        "provider-call",
+        "object-change",
+        "pending-action-answered",
+        "controller-stop",
+    ]
+    .into_iter()
+    .find(|kind| record["type"] == *kind)
+}
+
 pub(super) struct Checks {
+    uuid: jsonschema::Validator,
+    date_time: jsonschema::Validator,
     record_validator: jsonschema::Validator,
     diagnostic_validator: jsonschema::Validator,
     condition_validator: jsonschema::Validator,
     refusal_validator: jsonschema::Validator,
 }
 impl Checks {
-    pub(super) fn new(spec: &Specification) -> Result<Self> {
+    pub(super) fn new(spec: &Specification) -> Checked<Self> {
         let record_validator = spec
             .contract_validator("record.v1")
-            .map_err(|e| e.to_string())?;
+            .map_err(|_| sanitize("/contracts", Fault::Schema))?;
         let diagnostic_validator = spec
             .contract_validator("diagnostic.v1")
-            .map_err(|e| e.to_string())?;
+            .map_err(|_| sanitize("/contracts", Fault::Schema))?;
         let condition_validator = spec
             .contract_validator("condition.v1")
-            .map_err(|e| e.to_string())?;
+            .map_err(|_| sanitize("/contracts", Fault::Schema))?;
 
         let refusal_validator = spec
             .contract_validator("refusal.v1")
-            .map_err(|e| e.to_string())?;
+            .map_err(|_| sanitize("/contracts", Fault::Schema))?;
         Ok(Self {
+            uuid: conduit_loader::compile(&json!({"type":"string","format":"uuid"}))
+                .map_err(|_| sanitize("/contracts", Fault::Schema))?,
+            date_time: conduit_loader::compile(&json!({"type":"string","format":"date-time"}))
+                .map_err(|_| sanitize("/contracts", Fault::Schema))?,
             record_validator,
             diagnostic_validator,
             condition_validator,
             refusal_validator,
         })
     }
-    fn reply(&self, input: &Value, actual: &Value, c: &Context) -> Result<()> {
+
+    // Check every draw, even unused ones. A validator error can quote the evidence.
+    pub(super) fn evidence(&self, evidence: &Value) -> Checked<()> {
+        let ids = evidence["ids"]
+            .as_array()
+            .ok_or_else(|| problem("evidence-uuid", "/evidence/ids", "supply an array of UUIDs"))?;
+        for (index, id) in ids.iter().enumerate() {
+            if !self.uuid.is_valid(id) {
+                return Err(problem(
+                    "evidence-uuid",
+                    &format!("/evidence/ids/{index}"),
+                    "supply a UUID",
+                ));
+            }
+        }
+        if !self.date_time.is_valid(&evidence["time"]) {
+            return Err(problem(
+                "evidence-time",
+                "/evidence/time",
+                "supply a date-time",
+            ));
+        }
+        Ok(())
+    }
+
+    fn reply(&self, input: &Value, actual: &Value, c: &Context) -> Checked<()> {
         if ![
             "machine-observe",
             "machine-report",
-            "access-fixture",
             "invoke",
             "request",
-            "request-fixture",
-            "lifecycle-fixture",
             "submit-files",
             "register-project",
             "registration-orders",
@@ -109,8 +182,10 @@ impl Checks {
                 ds.iter()
                     .any(|d| d["level"] == "error" && d["ruleId"].as_str().is_some_and(rule_id))
             }) {
-                return Err(format!(
-                    "IFC-050: a reply with reason {reason} holds no error diagnostic with a ruleId at {pointer}"
+                return Err(problem(
+                    "IFC-050",
+                    pointer,
+                    "a reply with a reason must have an error diagnostic with a ruleId",
                 ));
             }
             let diagnostics = diagnostics.unwrap();
@@ -118,19 +193,20 @@ impl Checks {
                 && (diagnostics.len() != 1
                     || diagnostics[0].pointer("/properties/refusal").is_none())
             {
-                return Err(format!(
-                    "ACC-056: a refused reply holds {} diagnostics at {pointer}; it must hold exactly one",
-                    diagnostics.len()
+                return Err(problem(
+                    "ACC-056",
+                    pointer,
+                    "a refused reply must hold exactly one diagnostic with refusal properties",
                 ));
             }
             for diagnostic in diagnostics {
                 self.diagnostic_validator
                     .validate(diagnostic)
-                    .map_err(|e| format!("diagnostic.v1: {e}"))?;
+                    .map_err(|e| contract_error("diagnostic.v1", "/diagnostics", &e))?;
                 if let Some(refusal) = diagnostic.pointer("/properties/refusal") {
                     self.refusal_validator
                         .validate(refusal)
-                        .map_err(|e| format!("refusal.v1: {e}"))?;
+                        .map_err(|e| contract_error("refusal.v1", "/properties/refusal", &e))?;
                 }
             }
         }
@@ -153,10 +229,10 @@ impl Checks {
                 format!("{status}: {}", messages.join(" "))
             };
             if reply["content"][0] != json!({"type":"text","text":text}) {
-                return Err(format!(
-                    "IFC-025: the first text block is {}; it must be {text}",
-                    reply["content"][0]
-                ));
+                return Err(
+                    "IFC-025: first text block must match the outcome and final error messages"
+                        .into(),
+                );
             }
         }
         Ok(())
@@ -169,20 +245,8 @@ impl Checks {
         next: &State,
         context: &Context,
         known: &BTreeSet<String>,
-    ) -> Result<()> {
+    ) -> Checked<()> {
         let kind = input["kind"].as_str().ok_or("input has no kind")?;
-        // Boundary evidence validation also applies to submissions assembled above.
-        if let Some(evidence) = input.get("evidence") {
-            let uuid = conduit_loader::compile(&json!({"type":"string","format":"uuid"}))
-                .map_err(|e| e.to_string())?;
-            for id in evidence["ids"].as_array().ok_or("missing allocation IDs")? {
-                uuid.validate(id).map_err(|e| e.to_string())?;
-            }
-            conduit_loader::compile(&json!({"type":"string","format":"date-time"}))
-                .map_err(|e| e.to_string())?
-                .validate(&evidence["time"])
-                .map_err(|e| e.to_string())?;
-        }
         self.reply(input, actual, context)?;
         if matches!(kind, "machine-observe" | "machine-report") {
             let reply = &actual["reply"];
@@ -233,20 +297,8 @@ impl Checks {
             ) {
                 self.record_validator
                     .validate(r)
-                    .map_err(|e| format!("record.v1: {e}"))?;
-                if ![
-                    "access-decision",
-                    "request-ended",
-                    "invocation-dispatched",
-                    "invocation-ended",
-                    "provider-call",
-                    "object-change",
-                    "pending-action-answered",
-                    "controller-stop",
-                ]
-                .iter()
-                .any(|e| r["type"] == *e)
-                {
+                    .map_err(|e| contract_error("record.v1", "/records", &e))?;
+                if record_kind(r).is_none() {
                     return Err("undocumented record event type".into());
                 }
                 if r["type"] == "provider-call" {
@@ -258,7 +310,11 @@ impl Checks {
                         "filters",
                     ] {
                         if r["data"].get(field).is_some() {
-                            return Err(format!("IFC-055 / REC-002: provider record has {field}"));
+                            return Err(problem(
+                                "IFC-055 / REC-002",
+                                &format!("/records/data/{field}"),
+                                "provider record contains a forbidden field",
+                            ));
                         }
                     }
                 }
@@ -283,7 +339,8 @@ impl Checks {
             }
         }
         if actual.get("decisions").is_some() {
-            records::transition(actual, state, next, context, input["key"].as_str())?;
+            records::transition(actual, state, next, context, input["key"].as_str())
+                .map_err(|d| d.field("/records"))?;
         }
         for condition in next
             .objects
@@ -298,7 +355,7 @@ impl Checks {
         {
             self.condition_validator
                 .validate(condition)
-                .map_err(|e| format!("condition.v1: {e}"))?;
+                .map_err(|e| contract_error("condition.v1", "/conditions", &e))?;
         }
         for diagnostics in [
             actual.get("diagnostics"),
@@ -310,7 +367,7 @@ impl Checks {
             for d in diagnostics.as_array().ok_or("invalid diagnostic array")? {
                 self.diagnostic_validator
                     .validate(d)
-                    .map_err(|e| format!("diagnostic.v1: {e}"))?;
+                    .map_err(|e| contract_error("diagnostic.v1", "/diagnostics", &e))?;
             }
         }
 
@@ -334,7 +391,7 @@ pub(super) fn reason<'a>(reply: &'a Value, c: &Context) -> Option<(&'a str, &'st
         .and_then(Value::as_str)
         .map(|reason| (reason, "/reply/error/data/diagnostics"))
 }
-fn rule_id(rule: &str) -> bool {
+pub(super) fn rule_id(rule: &str) -> bool {
     rule.split_once('-').is_some_and(|(prefix, digits)| {
         !prefix.is_empty()
             && prefix.bytes().all(|b| b.is_ascii_uppercase())
@@ -346,6 +403,22 @@ fn rule_id(rule: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn product_pointers_stop_before_dynamic_map_keys() {
+        let marker = "b19ed1f1-6980-4518-a2a7-cf47a962d778";
+        let contract = jsonschema::validator_for(&json!({
+            "properties":{"data":{"items":{"properties":{"models":{
+                "additionalProperties":{"type":"number"}
+            }}}}}
+        }))
+        .unwrap();
+        let value = json!({"data":[{"models":{(marker):false}}]});
+        let error = contract.validate(&value).unwrap_err();
+        assert!(error.instance_path().as_str().contains(marker));
+        let text = contract_error("record.v1", "/records", &error).to_string();
+        assert!(text.contains("/records/data/0/models:") && !text.contains(marker));
+    }
 
     #[test]
     fn first_start_check_follows_the_machine_across_record_and_id_orders() {
@@ -387,7 +460,7 @@ mod tests {
     fn decision_rejects_a_promise_neither_defined_nor_listed() {
         assert_eq!(
             decision_promises(&json!({"promises":["UNKNOWN-999"]}), &BTreeSet::new()).unwrap_err(),
-            "decision lacks a requiring known promise"
+            Diagnostic::from("decision lacks a requiring known promise")
         );
     }
 
@@ -514,8 +587,10 @@ mod tests {
                 insert(&mut actual, place, diagnostics);
                 assert_eq!(
                     checks.reply(&input, &actual, &c).unwrap_err(),
-                    format!(
-                        "IFC-050: a reply with reason refused holds no error diagnostic with a ruleId at {place}"
+                    problem(
+                        "IFC-050",
+                        place,
+                        "a reply with a reason must have an error diagnostic with a ruleId"
                     )
                 );
             }
@@ -527,9 +602,10 @@ mod tests {
                 insert(&mut actual, place, ds.clone());
                 assert_eq!(
                     checks.reply(&input, &actual, &c).unwrap_err(),
-                    format!(
-                        "ACC-056: a refused reply holds {} diagnostics at {place}; it must hold exactly one",
-                        ds.as_array().unwrap().len()
+                    problem(
+                        "ACC-056",
+                        place,
+                        "a refused reply must hold exactly one diagnostic with refusal properties"
                     )
                 );
             }
@@ -543,7 +619,8 @@ mod tests {
                 checks
                     .reply(&input, &actual, &c)
                     .unwrap_err()
-                    .starts_with("refusal.v1: ")
+                    .to_string()
+                    .contains("rule=refusal.v1")
             );
             insert(
                 &mut actual,
@@ -554,7 +631,8 @@ mod tests {
                 checks
                     .reply(&input, &actual, &c)
                     .unwrap_err()
-                    .starts_with("diagnostic.v1: ")
+                    .to_string()
+                    .contains("rule=diagnostic.v1")
             );
         }
     }
@@ -577,7 +655,9 @@ mod tests {
             checks
                 .reply(&json!({"kind":"complete"}), &actual, &c)
                 .unwrap_err(),
-            "IFC-025: the first text block is {\"text\":\"failed\",\"type\":\"text\"}; it must be failed: final"
+            Diagnostic::from(
+                "IFC-025: first text block must match the outcome and final error messages"
+            )
         );
         actual["reply"]["content"][0]["text"] = json!("failed: final");
         checks

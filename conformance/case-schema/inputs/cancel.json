@@ -20,7 +20,6 @@
   },
   "required": [
     "kind",
-    "evidence",
     "invocation"
   ]
 }

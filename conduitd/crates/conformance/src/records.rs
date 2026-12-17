@@ -7,7 +7,7 @@ pub(super) fn transition(
     state: &State,
     context: &Context,
     supplied_key: Option<&str>,
-) -> Result<()> {
+) -> Checked<()> {
     let records = actual["records"].as_array().ok_or("records absent")?;
     // Compare the request itself, even when no invocation was allocated. Child
     // invocations can have their own keys, so check the outer access and ending.
@@ -23,9 +23,19 @@ pub(super) fn transition(
             } else {
                 records.iter().rev().find(|r| r["type"] == kind)
             }
-            .ok_or_else(|| format!("REC-001: keyed request lacks {kind}"))?;
+            .ok_or_else(|| {
+                problem(
+                    "REC-001",
+                    &format!("/records/{kind}"),
+                    "keyed request lacks a required record",
+                )
+            })?;
             if r["data"]["idempotencyKey"] != key {
-                return Err(format!("REC-002: {kind} lacks the supplied request key"));
+                return Err(problem(
+                    "REC-002",
+                    &format!("/records/{kind}/data/idempotencyKey"),
+                    "record lacks the supplied request key",
+                ));
             }
         }
     }
@@ -121,7 +131,11 @@ pub(super) fn transition(
         if r["type"] == "provider-call" {
             for f in ["invocation", "target", "operation"] {
                 if !data[f].is_string() {
-                    return Err(format!("REC-002: provider call lacks {f}"));
+                    return Err(problem(
+                        "REC-002",
+                        &format!("/records/data/{f}"),
+                        "provider call lacks required field",
+                    ));
                 }
             }
             if ["run.v1", "run.v2", "stop.v1", "inspect-run.v1"]
@@ -151,15 +165,21 @@ pub(super) fn transition(
                 if let Some(expected) = v.get(stored).filter(|v| !v.is_null())
                     && data.get(field) != Some(expected)
                 {
-                    return Err(format!(
-                        "REC-002: invocation record {field} differs from its invocation"
+                    return Err(problem(
+                        "REC-002",
+                        &format!("/records/data/{field}"),
+                        "record differs from its invocation",
                     ));
                 }
             }
             if v["conduit"].is_string() {
                 for (field, stored) in [("consumer", "sender"), ("conduit", "conduit")] {
                     if data[field] != v[stored] {
-                        return Err(format!("REC-002: invocation record lacks {field}"));
+                        return Err(problem(
+                            "REC-002",
+                            &format!("/records/data/{field}"),
+                            "invocation record lacks required field",
+                        ));
                     }
                 }
             }
@@ -177,12 +197,11 @@ pub(super) fn transition(
                     .map(|(_, name)| name)
                     .ok_or("cascade child operation absent")?;
                 let schema = &core.contracts[name]["spec"]["inputSchema"];
-                if !context.core_environment.valid(
-                    scope,
-                    schema,
-                    &v["arguments"],
-                    &context.core_package,
-                )? {
+                if !context
+                    .core_environment
+                    .valid(scope, schema, &v["arguments"], &context.core_package)
+                    .map_err(|_| sanitize("/arguments", Fault::Schema))?
+                {
                     return Err("SCH-001: cascade child violates its inputSchema".into());
                 }
             }
@@ -343,7 +362,7 @@ pub(super) fn transition(
 }
 // OPS-036 lists are sets. Use the committed ID, never the position or a
 // self-reported lifecycle state, to decide what a Machine row may disclose.
-fn machine_rows(output: &Value, state: &State) -> Result<()> {
+fn machine_rows(output: &Value, state: &State) -> Checked<()> {
     for row in output["objects"].as_array().into_iter().flatten() {
         let stored = state.objects.iter().find(|o| o["id"] == row["id"]);
         if row["kind"] != "Machine" && !stored.is_some_and(|o| o["kind"] == "Machine") {
@@ -395,7 +414,7 @@ fn machine_rows(output: &Value, state: &State) -> Result<()> {
     Ok(())
 }
 
-fn builtin_output(operation: &Value, output: &Value, context: &Context) -> Result<()> {
+fn builtin_output(operation: &Value, output: &Value, context: &Context) -> Checked<()> {
     let Some(name) = operation
         .as_str()
         .and_then(|op| op.strip_prefix(&format!("{}#", context.core_package)))
@@ -415,20 +434,13 @@ fn builtin_output(operation: &Value, output: &Value, context: &Context) -> Resul
     if let Some(schema) = contract["spec"].get("outputSchema")
         && !context
             .core_environment
-            .valid(scope, schema, output, &context.core_package)?
+            .valid(scope, schema, output, &context.core_package)
+            .map_err(|_| sanitize("/reply", Fault::Schema))?
     {
-        let published =
-            context
-                .core_environment
-                .publish_schema(scope, schema, &context.core_package)?;
-        let validator = conduit_loader::compile(&published).map_err(|e| e.to_string())?;
-        let details = validator
-            .validate(output)
-            .err()
-            .map(|e| e.to_string())
-            .unwrap_or_default();
-        return Err(format!(
-            "{name}: built-in output violates outputSchema: {details}"
+        return Err(problem(
+            "outputSchema",
+            "/reply/structuredContent",
+            "built-in output violates outputSchema",
         ));
     }
     Ok(())
@@ -538,7 +550,9 @@ mod tests {
         let error = builtin_output(&operation, &output, &c)
             .expect_err("the schema must reject documents on an implementation's package");
         assert!(
-            error.contains("built-in output violates outputSchema"),
+            error
+                .to_string()
+                .contains("built-in output violates outputSchema"),
             "{error}"
         );
     }
@@ -663,7 +677,7 @@ mod tests {
         // Returning today's perfectly valid list would lose the removed row.
         let mut changed = repeat.clone();
         changed["reply"]["structuredContent"]["objects"] = json!([local]);
-        assert!(check(&changed).unwrap_err().contains("OPS-009"));
+        assert!(check(&changed).unwrap_err().to_string().contains("OPS-009"));
         for (key, value) in [
             ("name", json!("different")),
             ("template", json!(true)),
@@ -672,7 +686,10 @@ mod tests {
         ] {
             let mut changed = repeat.clone();
             changed["reply"]["structuredContent"]["objects"][1][key] = value;
-            assert!(check(&changed).unwrap_err().contains("OPS-009"), "{key}");
+            assert!(
+                check(&changed).unwrap_err().to_string().contains("OPS-009"),
+                "{key}"
+            );
         }
         check(&repeat).unwrap();
         assert!(transition(&repeat, &before, &before, &c, Some("fresh")).is_err());
@@ -685,6 +702,7 @@ mod tests {
         assert!(
             transition(&malformed, &invalid, &invalid, &c, Some("snapshot"))
                 .unwrap_err()
+                .to_string()
                 .contains("outputSchema")
         );
 
@@ -695,6 +713,7 @@ mod tests {
         assert!(
             transition(&repeat, &before, &retried, &c, Some("snapshot"))
                 .unwrap_err()
+                .to_string()
                 .contains("OPS-036")
         );
 
@@ -706,8 +725,11 @@ mod tests {
         invocation["id"] = json!("new");
         invocation["key"] = json!("fresh");
         next.invocations.push(invocation);
-        let check_fresh =
-            |state: &State| transition(&fresh, &before, state, &c, Some("fresh")).unwrap_err();
+        let check_fresh = |state: &State| {
+            transition(&fresh, &before, state, &c, Some("fresh"))
+                .unwrap_err()
+                .to_string()
+        };
         // Both newly retained output and a fresh reply must use current identities.
         assert!(check_fresh(&next).contains("OPS-036"));
         next.invocations[1]["retained"]["outputs"]["objects"] = json!([local]);
@@ -756,14 +778,22 @@ mod tests {
         ] {
             let mut leaked = rows.clone();
             leaked[0][key] = value;
-            assert!(check(&leaked).unwrap_err().contains("MCH-021"), "{key}");
+            assert!(
+                check(&leaked).unwrap_err().to_string().contains("MCH-021"),
+                "{key}"
+            );
         }
         let mut wrong_id = rows.clone();
         wrong_id[0]["id"] = json!(local);
         assert!(check(&wrong_id).is_err());
         let mut unknown = rows.clone();
         unknown[0]["isolation"] = json!("unknown");
-        assert!(check(&unknown).unwrap_err().contains("outputSchema"));
+        assert!(
+            check(&unknown)
+                .unwrap_err()
+                .to_string()
+                .contains("outputSchema")
+        );
         rows[1]["available"] = json!(false);
         assert!(check(&rows).is_err());
     }
@@ -786,14 +816,14 @@ mod tests {
         let mut leak = valid.clone();
         leak["reply"]["structuredContent"]["status"]["facts"]["runtimeIdentity"] =
             json!("private-runtime");
-        assert!(check(&leak).unwrap_err().contains("MCH-021"));
+        assert!(check(&leak).unwrap_err().to_string().contains("MCH-021"));
         for records in [
             json!([state.records[0]]),
             json!([state.records[1], state.records[0]]),
         ] {
             let mut changed = valid.clone();
             changed["reply"]["structuredContent"]["records"] = records;
-            assert!(check(&changed).unwrap_err().contains("REC-005"));
+            assert!(check(&changed).unwrap_err().to_string().contains("REC-005"));
         }
     }
 }

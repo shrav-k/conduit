@@ -1,12 +1,12 @@
 use super::*;
 
-pub(super) fn run(step: &Step<'_>) -> Result<(Value, State)> {
+pub(super) fn run(step: &Step<'_>) -> Checked<(Value, State)> {
     let files = step.input["files"]
         .as_array()
         .ok_or("missing files")?
         .iter()
         .map(|alias| step.file_bytes(alias.as_str().ok_or("invalid file alias")?))
-        .collect::<Result<Vec<_>>>()?;
+        .collect::<Checked<Vec<_>>>()?;
     let reply = match read_submitted_files(&files, step.spec) {
         Ok(project) => {
             let mut diagnostics = step.input["locate"].as_array().cloned().unwrap_or_default();

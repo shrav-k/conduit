@@ -1,4 +1,4 @@
-use crate::Result;
+use crate::{Fault, Result, sanitize};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
@@ -115,7 +115,10 @@ pub(super) fn read(
                         "conformance/owed/",
                         "directory",
                         4,
-                        &format!("cannot read entry ({error}); restore a readable directory"),
+                        &format!(
+                            "cannot read entry ({}); restore a readable directory",
+                            sanitize("/owed", Fault::Io(error.kind()))
+                        ),
                     ),
                 }
             }
@@ -129,7 +132,10 @@ pub(super) fn read(
                 "conformance/owed/",
                 "directory",
                 4,
-                &format!("cannot read directory ({error}); restore a readable directory"),
+                &format!(
+                    "cannot read directory ({}); restore a readable directory",
+                    sanitize("/owed", Fault::Io(error.kind()))
+                ),
             );
             vec![]
         }
@@ -166,7 +172,10 @@ pub(super) fn read(
                     &path,
                     "fragment",
                     4,
-                    &format!("cannot read ({error}); restore a readable file"),
+                    &format!(
+                        "cannot read ({}); restore a readable file",
+                        sanitize("/owed", Fault::Io(error.kind()))
+                    ),
                 );
                 continue;
             }
@@ -180,7 +189,8 @@ pub(super) fn read(
                     "fragment",
                     4,
                     &format!(
-                        "invalid JSON ({error}); write sorted JSON in the documented pretty form"
+                        "invalid JSON ({}); write sorted JSON in the documented pretty form",
+                        sanitize("/owed", Fault::Json(error.classify()))
                     ),
                 );
                 continue;
@@ -314,7 +324,7 @@ pub(super) fn read(
                 .insert(id.into(), (name.trim_end_matches(".yaml").into(), row));
         }
         let canonical = serde_json::to_string_pretty(&Fragment { promises: typed })
-            .expect("serializable rows")
+            .map_err(|e| sanitize("/owed", Fault::Json(e.classify())).to_string())?
             + "\n";
         if canonical.as_bytes() != bytes {
             fault(
@@ -392,6 +402,13 @@ impl Register {
             lines.push(format!(
                 "family {family}: {total} promises, {cited} with a case, {owed} owed"
             ));
+        }
+        let mut totals = BTreeMap::new();
+        for (_, row) in self.rows.values() {
+            *totals.entry(row.kind.as_str()).or_insert(0usize) += 1;
+        }
+        for (kind, count) in totals {
+            lines.push(format!("kind {kind}: {count} owed"));
         }
         for (order, kinds) in orders {
             let total: usize = kinds.values().sum();
@@ -689,6 +706,7 @@ mod tests {
             )
         );
         assert!(standing.contains("family TST: 2 promises, 1 with a case, 2 owed"));
+        assert!(standing.contains("kind ahead-of-build: 1 owed"));
         assert!(standing.contains("order v-test: 2 owed; ahead-of-build 1, unbuilt 1"));
         assert_eq!(
             standing.lines().last(),

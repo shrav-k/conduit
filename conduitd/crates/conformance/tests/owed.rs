@@ -228,3 +228,138 @@ fn standing_checks_cases_before_counting_their_citations() {
         "{message}"
     );
 }
+
+#[test]
+fn adapted_runner_preserves_owed_checks() {
+    let repo =
+        Repository(std::env::temp_dir().join(format!("conduit-adapted-{}", std::process::id())));
+    std::fs::create_dir(&repo.0).unwrap();
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
+    for name in ["spec", "conformance"] {
+        copy_tree(&root.join(name), &repo.0.join(name));
+    }
+    let spec = repo.0.join("spec/promises/contracts.yaml");
+    let mut bytes = std::fs::read(&spec).unwrap();
+    bytes.extend_from_slice(b"\n---\n");
+    let promises = ["TST-991", "TST-992"];
+    bytes.extend(serde_json::to_vec(&promises.map(|id|
+        json!({"id":id,"when":"A case is waiting.","then":"The register accounts for it."}))).unwrap());
+    std::fs::write(spec, bytes).unwrap();
+
+    let directory = repo.0.join("conformance");
+    let fragment = directory.join("owed/register-test.yaml");
+    let list = |rows: &[(&str, &str)]| {
+        let promises = rows
+            .iter()
+            .map(|(id, kind)| Row {
+                id,
+                kind,
+                reason: "The synthetic case is waiting.",
+            })
+            .collect();
+        std::fs::write(
+            &fragment,
+            serde_json::to_string_pretty(&Fragment { promises }).unwrap() + "\n",
+        )
+        .unwrap();
+    };
+    let loader = directory.join("language/loader");
+    let index = loader.join("index.yaml");
+    let read =
+        |path: &Path| serde_json::from_slice::<Value>(&std::fs::read(path).unwrap()).unwrap();
+    let write = |path: &Path, v: &Value| {
+        std::fs::write(path, serde_json::to_string_pretty(v).unwrap() + "\n").unwrap()
+    };
+    let mut catalog = read(&index);
+    let add = |catalog: &mut Value, id: &str, promise: &str| {
+        let mut case = read(&loader.join("bom/case.yaml"));
+        case["id"] = json!(id);
+        case["promises"] = json!([promise]);
+        for path in case["files"].as_object_mut().unwrap().values_mut() {
+            *path = json!(format!("../bom/{}", path.as_str().unwrap()));
+        }
+        std::fs::create_dir(loader.join(id)).unwrap();
+        write(&loader.join(id).join("case.yaml"), &case);
+        let rows = catalog["cases"].as_array_mut().unwrap();
+        rows.push(
+            json!({"id":id,"case":format!("language/loader/{id}/case.yaml"),"promises":[promise]}),
+        );
+        rows.sort_by(|a, b| a["id"].as_str().cmp(&b["id"].as_str()));
+        write(&index, catalog);
+    };
+    add(&mut catalog, "waiting", "TST-992");
+    let subset = || run_matching_with_threads(&repo.0, "loader-leading-bom", 1);
+    let refusal = |rule: u8, id: &str| {
+        let message = standing(&repo.0).unwrap_err();
+        assert_eq!(message, subset().unwrap_err());
+        assert!(
+            message.contains(&format!("{id}: register check {rule}:")),
+            "{message}"
+        );
+        assert!(message.contains("conformance/owed/") || message.contains("manifest.yaml"));
+    };
+    let waiting = ("TST-991", "unrun");
+    let cited = ("TST-992", "ahead-of-build");
+    for (check, id, rows) in [
+        (1, "TST-991", vec![cited]),
+        (2, "TST-992", vec![waiting, ("TST-992", "unbuilt")]),
+        (3, "TST-991", vec![("TST-991", "ahead-of-build"), cited]),
+        (4, "TST-991", vec![waiting, waiting, cited]),
+        (4, "TST-993", vec![waiting, cited, ("TST-993", "unbuilt")]),
+    ] {
+        list(&rows);
+        refusal(check, id);
+        list(&[waiting, cited]);
+        assert!(standing(&repo.0).unwrap().contains("register-test (unrun)"));
+        assert_eq!(subset().unwrap().passed.len(), 1);
+    }
+    let manifest = directory.join("manifest.yaml");
+    let original = read(&manifest);
+    for policy in [None, Some("sometimes")] {
+        let mut meta = original.clone();
+        meta.as_object_mut().unwrap().remove("newPromisesOwed");
+        if let Some(value) = policy {
+            meta["newPromisesOwed"] = json!(value);
+        }
+        write(&manifest, &meta);
+        refusal(4, "newPromisesOwed");
+        write(&manifest, &original);
+    }
+    // A single new citation makes an unrun row invalid. Clear it, then
+    // show that the longer ID really executes and cannot affect exact selection.
+    add(&mut catalog, "waiting-longer", "TST-991");
+    refusal(2, "TST-991");
+    list(&[cited]);
+    assert!(
+        standing(&repo.0)
+            .unwrap()
+            .contains("TST-991: cases: waiting-longer; owed: none")
+    );
+    let longer = loader.join("waiting-longer/case.yaml");
+    let good = read(&longer);
+    let mut broken = good.clone();
+    broken["steps"][0]["expect"]["document_count"] = json!(42);
+    write(&longer, &broken);
+    let exact = |id| conduit_conformance::run_exact(&repo.0, id);
+    assert_eq!(exact("waiting").unwrap().passed[0].id, "waiting");
+    assert!(
+        exact("waiting-longer")
+            .unwrap_err()
+            .contains("document_count")
+    );
+    assert!(
+        run_matching_with_threads(&repo.0, "waiting", 1)
+            .unwrap_err()
+            .contains("waiting-longer")
+    );
+    write(&longer, &good);
+    assert_eq!(exact("waiting-longer").unwrap().passed.len(), 1);
+    assert_eq!(
+        run_matching_with_threads(&repo.0, "waiting", 1)
+            .unwrap()
+            .passed
+            .len(),
+        2
+    );
+    assert!(run_matching_with_threads(&repo.0, "absent-prefix", 1).is_err());
+}

@@ -8,7 +8,6 @@ pub(super) struct Controls {
 }
 struct Exception {
     initial: bool,
-    steps: BTreeSet<usize>,
 }
 fn repair(problem: impl std::fmt::Display) -> String {
     format!(
@@ -20,8 +19,36 @@ fn members(value: &Value, keys: &[&str]) -> bool {
         .as_object()
         .is_some_and(|o| o.len() == keys.len() && keys.iter().all(|k| o.contains_key(*k)))
 }
+
+// RFC 6901. The first token also determines which observation the case can use.
+fn pointer_root<'a>(pointer: &'a str, place: &SourceStep, field: &'static str) -> Checked<&'a str> {
+    if let Some(path) = pointer.strip_prefix('/')
+        && path.split('~').skip(1).all(|s| s.starts_with(['0', '1']))
+    {
+        return Ok(path.split('/').next().unwrap());
+    }
+    Err(problem(
+        field,
+        &format!("/{field}"),
+        "pointer is invalid; start with / and escape ~ as ~0 and / as ~1 in each token",
+    )
+    .at(place.clone()))
+}
+
 impl Controls {
-    pub(super) fn read(value: &Value, cases: &BTreeMap<&str, &Case>) -> Result<Self> {
+    #[cfg(test)]
+    fn read(value: &Value, cases: &BTreeMap<&str, &Case>) -> Result<Self> {
+        Self::read_inventory(
+            value,
+            cases,
+            &cases.keys().map(|id| id.to_string()).collect(),
+        )
+    }
+    pub(super) fn read_inventory(
+        value: &Value,
+        cases: &BTreeMap<&str, &Case>,
+        ids: &BTreeSet<String>,
+    ) -> Result<Self> {
         if !members(value, &["cases", "exceptions"]) {
             return Err(repair("supply an object with only cases and exceptions"));
         }
@@ -34,7 +61,7 @@ impl Controls {
             let id = id
                 .as_str()
                 .ok_or_else(|| repair("make every cases entry a string"))?;
-            if !cases.contains_key(id) {
+            if !ids.contains(id) {
                 return Err(repair(format!(
                     "{id}: restore the missing case or remove its ID"
                 )));
@@ -60,11 +87,12 @@ impl Controls {
             let id = entry["case"]
                 .as_str()
                 .ok_or_else(|| repair("give each exception a case ID string"))?;
-            let case = cases.get(id).ok_or_else(|| {
-                repair(format!(
+            if !ids.contains(id) {
+                return Err(repair(format!(
                     "{id}: restore the exception's missing case or remove its exception"
-                ))
-            })?;
+                )));
+            }
+            let limit = cases.get(id).map_or(usize::MAX, |case| case.steps.len());
             if controls.internal.contains(id) {
                 return Err(repair(format!(
                     "{id}: remove the exception for an internal case"
@@ -98,7 +126,7 @@ impl Controls {
             let steps = entry["steps"]
                 .as_array()
                 .ok_or_else(|| repair(format!("{id}: make steps a list of step numbers")))?;
-            let mut allowed = BTreeSet::new();
+
             let mut last = 0;
             for number in steps {
                 let n = number
@@ -107,10 +135,10 @@ impl Controls {
                     .ok_or_else(|| {
                         repair(format!("{id}: give steps integer numbers starting from 1"))
                     })?;
-                if n == 0 || n > case.steps.len() {
+                if n == 0 || n > limit {
                     return Err(repair(format!(
                         "{id}: keep exception step numbers within 1 to {}",
-                        case.steps.len()
+                        limit
                     )));
                 }
                 if n <= last {
@@ -118,29 +146,68 @@ impl Controls {
                         "{id}: sort steps ascending without duplicates"
                     )));
                 }
-                allowed.insert(n);
+
                 last = n;
             }
-            controls.exceptions.insert(
-                id.into(),
-                Exception {
-                    initial,
-                    steps: allowed,
-                },
-            );
+            controls.exceptions.insert(id.into(), Exception { initial });
         }
         Ok(controls)
     }
-    pub(super) fn check_case(&self, case: &Case) -> Result<()> {
-        if self.internal.contains(&case.id) {
-            return Ok(());
-        }
+    pub(super) fn check_case(&self, case: &Case) -> Checked<()> {
+        let internal = self.internal.contains(&case.id);
         let exception = self.exceptions.get(&case.id);
-        if !matches!(case.initial, Initial::Empty) && !exception.is_some_and(|e| e.initial) {
-            return Err("portable case: initial must be {\"recipe\":\"empty\"} unless a recovery, crash or restore exception permits it".into());
+        if !internal
+            && !matches!(case.initial, Initial::Empty)
+            && !exception.is_some_and(|e| e.initial)
+        {
+            return Err(problem(
+                "portable",
+                "/initial",
+                "portable case: initial must be empty unless a recovery, crash or restore exception permits it",
+            ));
         }
         for (index, step) in case.steps.iter().enumerate() {
-            let n = index + 1;
+            let place = case.location(index);
+            // Retained cases can assert private facts, but cannot pass them to later steps.
+            if let Some(captures) = step["capture"].as_object() {
+                for pointer in captures.values() {
+                    let root =
+                        pointer_root(pointer.as_str().unwrap_or_default(), &place, "capture")?;
+                    if !matches!(root, "reply" | "records") {
+                        return Err(problem(
+                            "capture",
+                            "/capture",
+                            "capture pointers must begin /reply or /records",
+                        )
+                        .at(place));
+                    }
+                }
+            }
+            let expect = &step["expect"];
+            for assertion in expect["absent"].as_array().into_iter().flatten() {
+                if let Some(pointer) = assertion.as_str() {
+                    let root = pointer_root(pointer, &place, "absent")?;
+                    if !internal && !matches!(root, "reply" | "records" | "external_intents") {
+                        return Err(problem(
+                            "absent",
+                            "/expect/absent",
+                            "absent pointers must begin /reply, /records or /external_intents",
+                        )
+                        .at(place));
+                    }
+                } else if case.profile.is_none()
+                    && assertion["under"]
+                        .as_array()
+                        .is_some_and(|scopes| scopes.contains(&json!("/state")))
+                {
+                    return Err(
+                        problem("absent", "/expect/absent", "cannot scan private state").at(place),
+                    );
+                }
+            }
+            if internal {
+                continue;
+            }
             let kind = step["input"]["kind"].as_str().unwrap_or("");
             let allowed = [
                 "first-start",
@@ -164,14 +231,11 @@ impl Controls {
                 "translate",
                 "read",
             ];
-            let special = ["lifecycle-fixture", "request-fixture"].contains(&kind)
-                && exception.is_some_and(|e| e.steps.contains(&n));
-            if !allowed.contains(&kind) && !special {
-                return Err(format!(
-                    "portable case: step {n} input kind {kind} is not a client or provider input"
-                ));
+            if !allowed.contains(&kind) {
+                return Err(
+                    problem("portable", "/input/kind", "use a client or provider input").at(place),
+                );
             }
-            let expect = &step["expect"];
             for key in [
                 "object_facts",
                 "invocation_facts",
@@ -186,7 +250,12 @@ impl Controls {
                 "stored_record_facts",
             ] {
                 if expect.get(key).is_some() {
-                    return Err(format!("portable case: step {n} may not assert {key}"));
+                    return Err(problem(
+                        "portable",
+                        &format!("/expect/{key}"),
+                        "portable cases may not assert private state",
+                    )
+                    .at(place));
                 }
             }
             if ![
@@ -201,39 +270,13 @@ impl Controls {
             {
                 for key in ["state", "stateUnchanged", "required_promises"] {
                     if expect.get(key).is_some() {
-                        return Err(format!(
-                            "portable case: step {n} may not assert {key} outside a step that builds state"
-                        ));
+                        return Err(problem(
+                            "portable",
+                            &format!("/expect/{key}"),
+                            "assert this field only in a step that builds state",
+                        )
+                        .at(place));
                     }
-                }
-            }
-            for pointer in expect["absent"].as_array().into_iter().flatten() {
-                if pointer.is_object() {
-                    continue;
-                }
-                if !pointer.as_str().is_some_and(|p| {
-                    ["/reply", "/records", "/external_intents"]
-                        .iter()
-                        .any(|prefix| p.starts_with(prefix))
-                }) {
-                    return Err(format!(
-                        "portable case: step {n} absent pointers must begin /reply, /records or /external_intents"
-                    ));
-                }
-            }
-            for pointer in step["capture"]
-                .as_object()
-                .into_iter()
-                .flat_map(|m| m.values())
-            {
-                if !pointer.as_str().is_some_and(|p| {
-                    ["/reply", "/records"]
-                        .iter()
-                        .any(|prefix| p.starts_with(prefix))
-                }) {
-                    return Err(format!(
-                        "portable case: step {n} capture pointers must begin /reply or /records"
-                    ));
                 }
             }
         }
@@ -242,11 +285,10 @@ impl Controls {
     pub(super) fn after_step(
         &self,
         id: &str,
-        n: usize,
         expected: &Value,
         actual: &Value,
         c: &Context,
-    ) -> Result<()> {
+    ) -> Checked<()> {
         if self.internal.contains(id) {
             return Ok(());
         }
@@ -259,9 +301,21 @@ impl Controls {
                 .and_then(|a| a.first())
                 .is_some_and(|d| d["ruleId"].as_str().is_some());
             if !same || !asserts_rule {
-                return Err(format!(
-                    "portable case: step {n} ends with reason {reason} but does not assert it and its deciding ruleId"
-                ));
+                let requirement = match reason {
+                    "refused" => {
+                        "portable case: assert the observed reason refused and its first deciding ruleId at the reply path"
+                    }
+                    "invalid" => {
+                        "portable case: assert the observed reason invalid and its first deciding ruleId at the reply path"
+                    }
+                    "unavailable" => {
+                        "portable case: assert the observed reason unavailable and its first deciding ruleId at the reply path"
+                    }
+                    _ => {
+                        "portable case: assert the observed reason and its first deciding ruleId at the reply path"
+                    }
+                };
+                return Err(problem("portable-reason", place, requirement));
             }
         }
         Ok(())
@@ -386,10 +440,8 @@ mod tests {
             "future",
         ] {
             assert_eq!(
-                controls.check_case(&case(kind)).unwrap_err(),
-                format!(
-                    "portable case: step 1 input kind {kind} is not a client or provider input"
-                )
+                controls.check_case(&case(kind)).unwrap_err().to_string(),
+                "step 1: /input/kind: use a client or provider input [rule=portable]"
             );
         }
         for kind in [
@@ -424,7 +476,8 @@ mod tests {
             controls
                 .check_case(&c)
                 .unwrap_err()
-                .starts_with("portable case: initial must be")
+                .to_string()
+                .starts_with("/initial: portable case: initial must be")
         );
         for key in [
             "object_facts",
@@ -442,17 +495,19 @@ mod tests {
             let mut c = case("invoke");
             c.steps[0]["expect"][key] = json!([]);
             assert_eq!(
-                controls.check_case(&c).unwrap_err(),
-                format!("portable case: step 1 may not assert {key}")
+                controls.check_case(&c).unwrap_err().to_string(),
+                format!(
+                    "step 1: /expect/{key}: portable cases may not assert private state [rule=portable]"
+                )
             );
         }
         for key in ["state", "stateUnchanged", "required_promises"] {
             let mut c = case("invoke");
             c.steps[0]["expect"][key] = json!({});
             assert_eq!(
-                controls.check_case(&c).unwrap_err(),
+                controls.check_case(&c).unwrap_err().to_string(),
                 format!(
-                    "portable case: step 1 may not assert {key} outside a step that builds state"
+                    "step 1: /expect/{key}: assert this field only in a step that builds state [rule=portable]"
                 )
             );
             c.steps[0]["input"]["kind"] = json!("first-start");
@@ -461,22 +516,22 @@ mod tests {
         let mut c = case("invoke");
         c.steps[0]["expect"]["absent"] = json!(["/state"]);
         assert_eq!(
-            controls.check_case(&c).unwrap_err(),
-            "portable case: step 1 absent pointers must begin /reply, /records or /external_intents"
+            controls.check_case(&c).unwrap_err().to_string(),
+            "step 1 absent: /expect/absent: absent pointers must begin /reply, /records or /external_intents [rule=absent]"
         );
         c.steps[0]["expect"]["absent"] = json!(["/reply/x", "/records/0", "/external_intents/0"]);
         controls.check_case(&c).unwrap();
         c.steps[0]["capture"] = json!({"x":"/state"});
         assert_eq!(
-            controls.check_case(&c).unwrap_err(),
-            "portable case: step 1 capture pointers must begin /reply or /records"
+            controls.check_case(&c).unwrap_err().to_string(),
+            "step 1 capture: /capture: capture pointers must begin /reply or /records [rule=capture]"
         );
         c.steps[0]["capture"] = json!({"x":"/records/0"});
         controls.check_case(&c).unwrap();
     }
     #[test]
-    fn recovery_exception_lifts_only_listed_initial_and_fixture_rules() {
-        let mut c = case("lifecycle-fixture");
+    fn recovery_exception_cannot_restore_retired_fixture_inputs() {
+        let mut c = case("restore-state");
         c.initial = Initial::Snapshot {
             file: "fixture".into(),
         };
@@ -486,13 +541,22 @@ mod tests {
             .unwrap()
             .check_case(&c)
             .unwrap();
+        c.steps[0]["input"]["kind"] = json!("lifecycle-fixture");
+        let cases = BTreeMap::from([("new", &c)]);
+        assert!(
+            Controls::read(&value, &cases)
+                .unwrap()
+                .check_case(&c)
+                .is_err()
+        );
         value["exceptions"][0]["steps"] = json!([]);
         assert!(
             Controls::read(&value, &cases)
                 .unwrap()
                 .check_case(&c)
                 .unwrap_err()
-                .contains("lifecycle-fixture")
+                .to_string()
+                .contains("/input/kind")
         );
         value["exceptions"][0]["state"] = json!("normal");
         assert!(
@@ -525,11 +589,15 @@ mod tests {
         ] {
             assert_eq!(
                 controls
-                    .after_step("new", 1, &expected, &actual, &c)
+                    .after_step("new", &expected, &actual, &c)
                     .unwrap_err(),
-                "portable case: step 1 ends with reason invalid but does not assert it and its deciding ruleId"
+                problem(
+                    "portable-reason",
+                    "/reply/diagnostics",
+                    "portable case: assert the observed reason invalid and its first deciding ruleId at the reply path"
+                )
             );
         }
-        controls.after_step("new", 1, &actual, &actual, &c).unwrap();
+        controls.after_step("new", &actual, &actual, &c).unwrap();
     }
 }

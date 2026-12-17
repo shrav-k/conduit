@@ -2,9 +2,9 @@
 use super::*;
 use conduit_controller::machines;
 
-pub(super) fn run(step: &Step<'_>) -> Result<(Value, State)> {
+pub(super) fn run(step: &Step<'_>) -> Checked<(Value, State)> {
     let input = step.input;
-    let evidence = serde_json::from_value(input["evidence"].clone()).map_err(|e| e.to_string())?;
+    let evidence = core::field(input, "evidence")?;
     let t = if step.kind == "machine-observe" {
         machines::request_machine_observation(
             step.state,
@@ -12,10 +12,8 @@ pub(super) fn run(step: &Step<'_>) -> Result<(Value, State)> {
             &evidence,
         )
     } else {
-        let ticket =
-            serde_json::from_value(input["observation"].clone()).map_err(|e| e.to_string())?;
-        let facts: Vec<machines::Fact> =
-            serde_json::from_value(input["facts"].clone()).map_err(|e| e.to_string())?;
+        let ticket = core::field(input, "observation")?;
+        let facts: Vec<machines::Fact> = core::field(input, "facts")?;
         machines::machine_report(
             step.state,
             &ticket,
@@ -26,7 +24,7 @@ pub(super) fn run(step: &Step<'_>) -> Result<(Value, State)> {
         )
     };
     Ok((
-        serde_json::to_value(&t).map_err(|e| e.to_string())?,
+        serde_json::to_value(&t).map_err(|e| sanitize("/result", Fault::Json(e.classify())))?,
         t.state,
     ))
 }

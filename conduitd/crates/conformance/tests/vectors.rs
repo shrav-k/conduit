@@ -1,13 +1,55 @@
+use std::{
+    collections::BTreeMap,
+    path::{Path, PathBuf},
+};
+
+include!(concat!(env!("OUT_DIR"), "/cases.rs"));
+
+fn repository() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..")
+}
+
+fn run(id: &'static str) {
+    // This vector traverses a deeply nested schema in debug builds.
+    if id == "sections-secret-long-chain" {
+        let thread = std::thread::Builder::new()
+            .name(id.into())
+            .stack_size(4 * 1024 * 1024)
+            .spawn(move || run_case(id))
+            .expect("start the long-chain vector");
+        if let Err(panic) = thread.join() {
+            std::panic::resume_unwind(panic);
+        }
+    } else {
+        run_case(id);
+    }
+}
+
+fn run_case(id: &str) {
+    let report =
+        conduit_conformance::run_exact(&repository(), id).unwrap_or_else(|e| panic!("{e}"));
+    if let Some(failure) = report.expected_failures.first() {
+        println!(
+            "EXPECTED FAILURE {id}: {}\n{}",
+            failure.reason, failure.error
+        );
+    }
+}
+
 #[test]
-fn all_portable_cases_pass() {
-    let repository = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
-    let reports = conduit_conformance::run_suite(&repository).unwrap_or_else(|e| panic!("{e}"));
-    let ids: std::collections::BTreeSet<_> = reports
-        .passed
+fn inventory_matches_discovery() {
+    let discovered =
+        conduit_conformance::inventory(&repository()).unwrap_or_else(|e| panic!("{e}"));
+    let generated: BTreeMap<_, _> = GENERATED
         .iter()
-        .map(|r| r.id.as_str())
-        .chain(reports.expected_failures.iter().map(|r| r.id.as_str()))
+        .map(|(id, file)| (id.to_string(), file.to_string()))
         .collect();
+    assert_eq!(generated.len(), GENERATED.len(), "duplicate generated case");
+    assert_eq!(
+        generated, discovered,
+        "case added, moved or removed: rebuild the index and tests"
+    );
+    let ids = discovered;
     for required in [
         "archives-manifest-file-parent",
         "archives-manifest-missing-parent",
@@ -102,7 +144,7 @@ fn all_portable_cases_pass() {
         "loader-leading-bom",
     ] {
         assert!(
-            ids.contains(required),
+            ids.contains_key(required),
             "required work-order case absent: {required}"
         );
     }

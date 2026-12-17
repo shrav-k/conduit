@@ -21,14 +21,15 @@ in a row. Delete an empty fragment.
 | `uncased` | Built behavior lacks a case | Its case lands |
 | `unbuilt` | Behavior is unbuilt, or nothing showed it built when V-03a seeded the register | Its case lands; or the owing order shows it built and moves the row to V-39 as `uncased`, with a reason |
 | `no-input` | No permitted case input can drive it; the reason names the missing input | The input or case lands |
-| `unrun` | A new-format case cites it, but the runner cannot run that format | V-03 runs it |
+| `unrun` | A case written for the promise has yet to run | Its citing case is indexed and runs |
 | `not-observable` | No case can observe it as written | The promise is rewritten to be observable, or the owner accepts it at v0's gate |
 | `ahead-of-build` | A case cites it, but the promise was rewritten past what that case checks | The owing order rechecks or rewrites the citing cases |
 
 The conformance runner checks the entire register before running any selected case,
 including when a prefix selects only part of the suite. A promise is cited when an
-`index.yaml` entry lists it in `promises`; a case in V-03's new format is not indexed,
-so its promise keeps an `unrun` row. Expected-failure cases count as citations.
+`index.yaml` entry lists it in `promises`. Index new-format cases alongside the other
+cases. Remove the `unrun` row when its citing case is indexed and runs.
+Expected-failure cases count as citations.
 Register checks refuse:
 
 1. A defined promise with neither a case nor a row: add a case or an owing-order row.

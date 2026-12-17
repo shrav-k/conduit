@@ -6,19 +6,23 @@ pub(super) fn environment(
     repository: &Path,
     fixture: &Value,
     spec: &Specification,
-) -> Result<Environment> {
-    let mut env: Environment =
-        serde_json::from_value(fixture["environment"].clone()).map_err(|e| e.to_string())?;
+) -> Checked<Environment> {
+    let mut env: Environment = serde_json::from_value(fixture["environment"].clone())
+        .map_err(|e| sanitize("/environment", Fault::Json(e.classify())))?;
     let mut contracts = BTreeMap::new();
     for directory in ["spec/schemas", "spec/core"] {
-        for entry in std::fs::read_dir(repository.join(directory)).map_err(|e| e.to_string())? {
-            let path = entry.map_err(|e| e.to_string())?.path();
+        for entry in std::fs::read_dir(repository.join(directory))
+            .map_err(|e| sanitize("/contracts", Fault::Io(e.kind())))?
+        {
+            let path = entry
+                .map_err(|e| sanitize("/contracts", Fault::Io(e.kind())))?
+                .path();
             if path.extension().is_none_or(|e| e != "yaml")
                 || path.file_name().is_some_and(|n| n == "conduit.yaml")
             {
                 continue;
             }
-            for document in read_file(&path).map_err(|e| e.to_string())? {
+            for document in read_file(&path).map_err(|_| sanitize("/contracts", Fault::Document))? {
                 let value = document.root.to_json();
                 if ["Schema", "Operation", "Type", "Capability", "Requirement"]
                     .iter()
@@ -47,29 +51,39 @@ pub(super) fn environment(
     );
     for scope in env.scopes.values() {
         for value in scope.contracts.values() {
-            let bytes = serde_json::to_vec(value).map_err(|e| e.to_string())?;
-            let docs = read_bytes(Syntax::Json, &bytes).map_err(|e| e.to_string())?;
+            let bytes = serde_json::to_vec(value)
+                .map_err(|e| sanitize("/schema", Fault::Json(e.classify())))?;
+            let docs = read_bytes(Syntax::Json, &bytes)
+                .map_err(|_| sanitize("/documents", Fault::Document))?;
             let document = conduit_loader::Document {
                 root: docs[0].clone(),
                 file: "snapshot.json".into(),
                 index: 1,
             };
             spec.check(&document, conduit_loader::Role::Document)
-                .map_err(|e| e.to_string())?;
+                .map_err(|_| sanitize("/documents", Fault::Schema))?;
         }
     }
     Ok(env)
 }
 
-fn fields(value: &Value, allowed: &[&str], required: &[&str]) -> Result<()> {
+fn fields(value: &Value, allowed: &[&str], required: &[&str]) -> Checked<()> {
     let map = value
         .as_object()
         .ok_or("schema fixture metadata must be a map")?;
     if let Some(key) = map.keys().find(|key| !allowed.contains(&key.as_str())) {
-        return Err(format!("unknown schema fixture field {key}"));
+        return Err(problem(
+            "schema-fixture",
+            &format!("/{}", token(key)),
+            "unknown schema fixture field",
+        ));
     }
     if let Some(key) = required.iter().find(|key| !map.contains_key(**key)) {
-        return Err(format!("missing schema fixture field {key}"));
+        return Err(problem(
+            "schema-fixture",
+            &format!("/{key}"),
+            "missing schema fixture field",
+        ));
     }
     Ok(())
 }
@@ -80,7 +94,7 @@ pub(super) fn run(
     kind: &str,
     spec: &Specification,
     context: &Context,
-) -> Result<Value> {
+) -> Checked<Value> {
     run_with_step(
         repository,
         fixture,
@@ -98,14 +112,14 @@ fn run_with_step(
     spec: &Specification,
     context: &Context,
     step: &mut impl FnMut(&State, Input, &Context) -> Result<conduit_controller::Transition>,
-) -> Result<Value> {
+) -> Checked<Value> {
     // These schema operations are read-only. Compare each actual returned state to the
     // exact snapshot used by that call, not the outer runner's unrelated state.
     let mut checked_step = |state: &State,
                             input: Input,
                             context: &Context|
-     -> Result<conduit_controller::Transition> {
-        let transition = step(state, input, context)?;
+     -> Checked<conduit_controller::Transition> {
+        let transition = step(state, input, context).map_err(controller)?;
         if transition.state.objects != state.objects {
             return Err("stateUnchanged: schema transition changed objects".into());
         }
@@ -163,23 +177,26 @@ fn run_with_step(
             .iter()
             .enumerate()
         {
-            let bytes = serde_json::to_vec(document).map_err(|e| e.to_string())?;
-            let docs = read_bytes(Syntax::Json, &bytes).map_err(|e| e.to_string())?;
+            let bytes = serde_json::to_vec(document)
+                .map_err(|e| sanitize("/schema", Fault::Json(e.classify())))?;
+            let docs = read_bytes(Syntax::Json, &bytes)
+                .map_err(|_| sanitize("/documents", Fault::Document))?;
             let document = conduit_loader::Document {
                 root: docs[0].clone(),
                 file: "authored.json".into(),
                 index: i + 1,
             };
             spec.check(&document, conduit_loader::Role::Document)
-                .map_err(|e| e.to_string())?;
+                .map_err(|_| sanitize("/documents", Fault::Schema))?;
         }
         let input = json!({"kind":"check-authored","environment":env,"scope":fixture["scope"],"documents":fixture["documents"]});
         return serde_json::to_value(checked_step(
             &State::default(),
-            serde_json::from_value(input).map_err(|e| e.to_string())?,
+            serde_json::from_value(input)
+                .map_err(|e| sanitize("/schema", Fault::Json(e.classify())))?,
             context,
         )?)
-        .map_err(|e| e.to_string());
+        .map_err(|e| sanitize("/schema", Fault::Json(e.classify())));
     }
     if kind == "schema-evaluation" {
         let mut replies = vec![];
@@ -188,7 +205,8 @@ fn run_with_step(
             let input = json!({"kind":"evaluate-schema","environment":env,"scope":fixture["scope"],"schema":fixture["schema"],"value":sample["value"],"mode":sample["mode"]});
             let t = checked_step(
                 &State::default(),
-                serde_json::from_value(input).map_err(|e| e.to_string())?,
+                serde_json::from_value(input)
+                    .map_err(|e| sanitize("/schema", Fault::Json(e.classify())))?,
                 context,
             )?;
             replies.push(t.reply);
@@ -196,14 +214,15 @@ fn run_with_step(
         }
         return Ok(json!({"reply":{"samples":replies},"decisions":decisions,"records":[]}));
     }
-    let mut state: State =
-        serde_json::from_value(fixture["state"].clone()).map_err(|e| e.to_string())?;
+    let mut state: State = serde_json::from_value(fixture["state"].clone())
+        .map_err(|e| sanitize("/state", Fault::Json(e.classify())))?;
     let target = state
         .objects
         .iter_mut()
         .find(|o| o["id"] == fixture["target"])
         .ok_or("missing fixture target")?;
-    target["schema_environment"] = serde_json::to_value(&env).map_err(|e| e.to_string())?;
+    target["schema_environment"] =
+        serde_json::to_value(&env).map_err(|e| sanitize("/schema", Fault::Json(e.classify())))?;
     // Schema-only fixtures omit unrelated object metadata. Supply a complete
     // target for IFC-033's description without weakening the publisher's boundary.
     for (key, default) in [
@@ -221,7 +240,8 @@ fn run_with_step(
     let input = json!({"kind":"tool-definition","consumer":fixture["consumer"],"conduit":fixture["conduit"],"operation":fixture["operation"]});
     let mut t = checked_step(
         &state,
-        serde_json::from_value(input).map_err(|e| e.to_string())?,
+        serde_json::from_value(input)
+            .map_err(|e| sanitize("/schema", Fault::Json(e.classify())))?,
         context,
     )?;
     let mut verdicts = json!({});
@@ -242,11 +262,19 @@ fn run_with_step(
                     .as_object()
                     .map_or(0, |m| m.keys().filter(|k| k.contains('#')).count());
                 if count as u64 != expected {
-                    return Err(format!("{key}: expected {expected} copies, got {count}"));
+                    return Err(problem(
+                        "schema-fixture",
+                        "/copy_count",
+                        "number of copies differs from expectation",
+                    ));
                 }
             }
             let Some(samples) = fixture["samples"][key].as_array() else {
-                return Err(format!("missing {key} samples"));
+                return Err(problem(
+                    "schema-fixture",
+                    &format!("/samples/{key}"),
+                    "missing samples",
+                ));
             };
             let schema = operation["spec"].get(key).cloned().unwrap_or_else(|| {
                 if key == "inputSchema" {
@@ -256,41 +284,47 @@ fn run_with_step(
                 }
             });
             let mut results = vec![];
-            for sample in samples {
+            for (index, sample) in samples.iter().enumerate() {
                 let mut authored_schema = schema.clone();
                 if operation["spec"].get("changes").is_some() && key == "inputSchema" {
                     authored_schema["required"] = json!(["revision"]);
                 }
-                let mut authored = env.valid(
-                    scope,
-                    &authored_schema,
-                    &sample["value"],
-                    &context.core_package,
-                )?;
+                let mut authored = env
+                    .valid(
+                        scope,
+                        &authored_schema,
+                        &sample["value"],
+                        &context.core_package,
+                    )
+                    .map_err(|_| sanitize("/samples", Fault::Schema))?;
                 if key == "inputSchema"
                     && let Some(narrowings) = fixture.get("narrowings").and_then(Value::as_object)
                 {
                     for (name, narrowing) in narrowings {
                         if let Some(value) = sample["value"].get(name) {
-                            authored &= env.valid(
-                                fixture["template_scope"]
-                                    .as_str()
-                                    .ok_or("missing template scope")?,
-                                narrowing,
-                                value,
-                                &context.core_package,
-                            )?;
+                            authored &= env
+                                .valid(
+                                    fixture["template_scope"]
+                                        .as_str()
+                                        .ok_or("missing template scope")?,
+                                    narrowing,
+                                    value,
+                                    &context.core_package,
+                                )
+                                .map_err(|_| sanitize("/samples", Fault::Schema))?;
                         }
                     }
                 }
                 let published = conduit_controller::schemas::standalone_valid(
                     &t.reply["tool"][key],
                     &sample["value"],
-                )?;
+                )
+                .map_err(|_| sanitize("/samples", Fault::Schema))?;
                 if authored != published || sample["valid"] != authored {
-                    return Err(format!(
-                        "{key} verdict mismatch for {}: authored={authored}, published={published}, expected={}",
-                        sample["value"], sample["valid"]
+                    return Err(problem(
+                        "schema-fixture",
+                        &format!("/samples/{key}/{index}"),
+                        "authored, published and expected verdicts must agree",
                     ));
                 }
                 results.push(json!({"authored":authored,"published":published}));
@@ -299,7 +333,7 @@ fn run_with_step(
         }
     }
     t.reply["verdicts"] = verdicts;
-    serde_json::to_value(t).map_err(|e| e.to_string())
+    serde_json::to_value(t).map_err(|e| sanitize("/schema", Fault::Json(e.classify())))
 }
 
 #[cfg(test)]
@@ -357,7 +391,10 @@ mod tests {
                 },
             )
             .unwrap_err();
-            assert!(error.contains("stateUnchanged"), "{kind}: {error}");
+            assert!(
+                error.to_string().contains("stateUnchanged"),
+                "{kind}: {error}"
+            );
         }
     }
 }

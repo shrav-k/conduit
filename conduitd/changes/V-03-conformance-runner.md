@@ -1,0 +1,7 @@
+- Added: conformance cases can replay checked scenes from empty, capture public observations and use deterministic allocation evidence (D-04, D-05).
+- Changed: nextest selects cases by exact ID and checks the inventory independently. The CLI and tests share validation and expected-failure handling (D-58).
+- Fixed: the pieces tool compares current manifest metadata and assembled schemas with an unsplit tree (D-61).
+- Fixed: the runner rejects private captures, malformed pointers, positional identities, extra variant fields and invalid recovery evidence. Missing scan scopes fail even for listed cases. Diagnostics identify submitted files, source steps, fields and deciding rules without printing evidence. Storage samples use case-local invocation ordinals (D-06, D-58).
+- Fixed: the long-chain vector runs with enough stack for debug builds (D-58).
+- Fixed: count mismatches identify missing and unexpected items by position, kind and rule. The Machine replay checks the placement access decision during registration (D-06, CON-036).
+- Removed: unused conformance inputs that patched stored state before a request (D-07).

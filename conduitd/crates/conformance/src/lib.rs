@@ -1,6 +1,6 @@
 //! File input, case validation and assertions. This crate owns all I/O for the pure core.
-mod access;
 mod checks;
+mod diagnostics;
 mod expect;
 mod expected;
 mod owed;
@@ -8,12 +8,17 @@ mod packages;
 pub mod pieces;
 mod portable;
 mod records;
+mod scenes;
 mod schemas;
 mod steps;
+mod storage;
 use conduit_controller::{Context, Input, State};
 use conduit_loader::{
     Specification, Syntax, diagnostic_result as diagnostic, read_bytes, read_file,
     read_submitted_files,
+};
+use diagnostics::{
+    Checked, Diagnostic, Fault, Kind, SourceStep, controller, problem, sanitize, token,
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -29,19 +34,28 @@ struct Case {
     layers: Vec<String>,
     promises: Vec<String>,
     title: String,
-    profile: String,
+    profile: Option<String>,
+    from: Option<String>,
+    #[serde(default)]
     initial: Initial,
     files: BTreeMap<String, String>,
+    #[serde(skip)]
+    file_origins: BTreeMap<String, scenes::FileOrigin>,
     steps: Vec<Value>,
+    #[serde(skip)]
+    origins: Vec<(String, usize)>,
+    #[serde(skip)]
+    setup_steps: usize,
+    #[serde(skip)]
+    repository: Option<PathBuf>,
 }
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Default, Deserialize)]
 #[serde(tag = "recipe", rename_all = "kebab-case", deny_unknown_fields)]
 enum Initial {
+    #[default]
     Empty,
     /// A supplied established state, not a first-start transition or a registration.
-    Snapshot {
-        file: String,
-    },
+    Snapshot { file: String },
 }
 
 #[derive(Debug, PartialEq)]
@@ -60,6 +74,22 @@ pub struct ExpectedFailure {
     pub error: String,
 }
 
+impl std::fmt::Display for ExpectedFailure {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "EXPECTED FAILURE {} ({}): {}",
+            self.id,
+            self.promises.join(", "),
+            self.reason
+        )?;
+        for line in self.error.lines() {
+            write!(f, "\n  {line}")?;
+        }
+        Ok(())
+    }
+}
+
 #[derive(Debug, PartialEq)]
 pub struct RunReport {
     pub passed: Vec<CaseReport>,
@@ -67,18 +97,36 @@ pub struct RunReport {
 }
 
 fn read_value(path: &Path) -> Result<Value> {
-    let documents = read_file(path).map_err(|e| e.to_string())?;
+    read_fixture(path, "/").map_err(|d| d.to_string())
+}
+
+fn read_fixture(path: &Path, pointer: &'static str) -> Checked<Value> {
+    let bytes = std::fs::read(path).map_err(|e| sanitize(pointer, Fault::Io(e.kind())))?;
+    let syntax =
+        Syntax::of(&path.to_string_lossy()).ok_or_else(|| sanitize(pointer, Fault::Document))?;
+    let documents = read_bytes(syntax, &bytes).map_err(|_| sanitize(pointer, Fault::Document))?;
     if documents.len() != 1 {
-        return Err(format!("{}: expected one control document", path.display()));
+        return Err(problem(
+            "document",
+            pointer,
+            "expected one control document",
+        ));
     }
-    Ok(documents[0].root.to_json())
+    Ok(documents[0].to_json())
 }
 
 fn paths(directory: &Path, expected_failures: &Path, found: &mut Vec<PathBuf>) -> Result<()> {
-    for entry in std::fs::read_dir(directory).map_err(|e| e.to_string())? {
-        let path = entry.map_err(|e| e.to_string())?.path();
+    for entry in std::fs::read_dir(directory)
+        .map_err(|e| sanitize("/conformance", Fault::Io(e.kind())).to_string())?
+    {
+        let path = entry
+            .map_err(|e| sanitize("/conformance", Fault::Io(e.kind())).to_string())?
+            .path();
         if path == expected_failures || path == expected_failures.with_file_name("owed") {
             continue;
+        }
+        if path.is_symlink() {
+            return Err("symlink in the case tree; use regular directories and files".into());
         }
         if path.is_dir() {
             paths(&path, expected_failures, found)?;
@@ -145,7 +193,7 @@ fn vector_threads(value: std::result::Result<String, std::env::VarError>) -> Res
         }
         Err(std::env::VarError::NotPresent) => std::thread::available_parallelism()
             .map(usize::from)
-            .map_err(|e| format!("available_parallelism: {e}")),
+            .map_err(|e| sanitize("/workers", Fault::Io(e.kind())).to_string()),
     }
 }
 
@@ -153,13 +201,18 @@ struct PreparedCases {
     spec: Specification,
     context: Context,
     known_promises: BTreeSet<String>,
-    manifest: Value,
-    inventory: Vec<Value>,
-    ids: BTreeSet<String>,
+    register: owed::Register,
+    expected: BTreeMap<String, expected::Listed>,
+    portable: portable::Controls,
     prepared: Vec<(PathBuf, Case)>,
 }
 
 fn prepare_cases(repository: &Path) -> Result<PreparedCases> {
+    prepare(repository, None)
+}
+
+// Only generated tests may skip other bodies. Inventory always checks every body.
+fn prepare(repository: &Path, exact: Option<&str>) -> Result<PreparedCases> {
     let directory = repository.join("conformance");
     let mut found = vec![];
     paths(&directory, &directory.join("expected-failures"), &mut found)
@@ -169,7 +222,8 @@ fn prepare_cases(repository: &Path) -> Result<PreparedCases> {
     for name in ["manifest.yaml", "case.schema.json"] {
         metadata.insert(
             name.into(),
-            std::fs::read(directory.join(name)).map_err(|e| format!("{name}: {e}"))?,
+            std::fs::read(directory.join(name))
+                .map_err(|e| sanitize(&format!("/{name}"), Fault::Io(e.kind())).to_string())?,
         );
     }
     let mut cases = vec![];
@@ -178,7 +232,8 @@ fn prepare_cases(repository: &Path) -> Result<PreparedCases> {
             let relative = path.strip_prefix(&directory).map_err(|e| e.to_string())?;
             metadata.insert(
                 relative.to_string_lossy().into_owned(),
-                std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?,
+                std::fs::read(&path)
+                    .map_err(|e| sanitize("/index", Fault::Io(e.kind())).to_string())?,
             );
         } else {
             cases.push(path);
@@ -198,36 +253,56 @@ fn prepare_cases(repository: &Path) -> Result<PreparedCases> {
     }
     let indexed = pieces::entries(&metadata)?;
     let inventory: Vec<_> = indexed.iter().map(|(_, entry)| entry.clone()).collect();
-    let spec = Specification::read(&repository.join("spec")).map_err(|e| e.to_string())?;
+    let spec = Specification::read(&repository.join("spec"))
+        .map_err(|_| sanitize("/spec", Fault::Document).to_string())?;
     let schema = pieces::assemble(&metadata)?;
-    let validator = jsonschema::options()
-        .build(&schema)
-        .map_err(|e| e.to_string())?;
+    let controls = scenes::Controls::new(schema)?;
     let profile = read_value(&repository.join("conformance/profiles/first-build.yaml"))?;
     if profile["DL10"]["nesting"] != conduit_loader::MAX_DEPTH {
         return Err("profile/loader depth mismatch".into());
     }
     let (context, known_promises) = case_context(repository, &spec, &profile)?;
-    let mut ids = BTreeSet::new();
+    let ids: BTreeSet<_> = inventory
+        .iter()
+        .map(|entry| entry["id"].as_str().unwrap().to_owned())
+        .collect();
+    let portable_value = read_value(&directory.join("internal-cases.yaml"))
+        .map_err(|_| "conformance/internal-cases.yaml: restore a readable control document")?;
+    let selected = exact
+        .map(|id| {
+            let entry = inventory
+                .iter()
+                .find(|entry| entry["id"] == id)
+                .ok_or_else(|| format!("unknown case {id}; rebuild the generated tests"))?;
+            Ok::<_, String>(directory.join(entry["case"].as_str().unwrap()))
+        })
+        .transpose()?;
+    let mut seen = BTreeSet::new();
     let mut prepared = vec![];
     for path in cases {
-        let value = read_value(&path)?;
-        validator
-            .validate(&value)
-            .map_err(|e| format!("{}: {e}", path.display()))?;
-        let case: Case =
-            serde_json::from_value(value).map_err(|e| format!("{}: {e}", path.display()))?;
-        if !ids.insert(case.id.clone()) {
-            return Err(format!(
-                "{}: duplicate case ID {}; give each case a unique ID",
-                path.display(),
-                case.id
-            ));
+        if selected.as_ref().is_some_and(|file| file != &path) {
+            continue;
         }
+        let case = controls
+            .read(&directory, &path, &spec)
+            .map_err(|d| d.to_string())?;
         let relative = path
             .strip_prefix(&directory)
             .map_err(|e| e.to_string())?
             .to_string_lossy();
+        let location = || SourceStep {
+            file: Some(format!("{} {relative}", case.id)),
+            number: 0,
+        };
+        if !seen.insert(case.id.clone()) {
+            return Err(problem(
+                "unique-case-id",
+                "/id",
+                "duplicate case ID; give each case a unique ID",
+            )
+            .at(location())
+            .to_string());
+        }
         let (piece, entry) = indexed
             .iter()
             .find(|(_, entry)| entry["id"] == case.id)
@@ -248,16 +323,22 @@ fn prepare_cases(repository: &Path) -> Result<PreparedCases> {
                 "coverage index differs from case; correct its case path and promises",
             ));
         }
-        for promise in &case.promises {
+        for (index, promise) in case.promises.iter().enumerate() {
             if !known_promises.contains(promise) {
-                return Err(format!("{}: unknown promise {promise}", case.id));
+                return Err(problem(
+                    "known-promise",
+                    &format!("/promises/{index}"),
+                    "unknown promise; cite a promise defined in the specification",
+                )
+                .at(location())
+                .to_string());
             }
         }
         prepared.push((path, case));
     }
     for (piece, entry) in &indexed {
         let id = entry["id"].as_str().expect("validated index ID");
-        if !ids.contains(id) {
+        if exact.is_none_or(|want| want == id) && !seen.contains(id) {
             return Err(pieces::repair(
                 piece,
                 &format!("{id}: "),
@@ -265,15 +346,75 @@ fn prepare_cases(repository: &Path) -> Result<PreparedCases> {
             ));
         }
     }
+    let expected = expected::read(&directory, &ids)?;
+    let register = owed::read(&directory, &manifest, &inventory, &known_promises)?;
+    let cases = prepared.iter().map(|(_, c)| (c.id.as_str(), c)).collect();
+    let portable = portable::Controls::read_inventory(&portable_value, &cases, &ids)?;
+    for (path, case) in &prepared {
+        portable.check_case(case).map_err(|e| {
+            format!(
+                "{} {}: {e}",
+                case.id,
+                path.strip_prefix(&directory).unwrap().display()
+            )
+        })?;
+    }
+    prepared.sort_by(|a, b| a.1.id.cmp(&b.1.id));
     Ok(PreparedCases {
         spec,
         context,
         known_promises,
-        manifest,
-        inventory,
-        ids,
+        register,
+        expected,
+        portable,
         prepared,
     })
+}
+
+/// Validate the entire tree even when an individual execution fails.
+pub fn inventory(repository: &Path) -> Result<BTreeMap<String, String>> {
+    let suite = prepare_cases(repository)?;
+    let root = repository.join("conformance");
+    Ok(suite
+        .prepared
+        .into_iter()
+        .map(|(p, c)| {
+            (
+                c.id,
+                p.strip_prefix(&root)
+                    .unwrap()
+                    .to_string_lossy()
+                    .into_owned(),
+            )
+        })
+        .collect())
+}
+
+/// One generated test runs on its calling thread, regardless of vector pool size.
+pub fn run_exact(repository: &Path, id: &str) -> Result<RunReport> {
+    let suite = prepare(repository, Some(id))?;
+    let (path, case) = suite.prepared.first().ok_or("missing indexed case")?;
+    if case.id != id {
+        return Err(format!(
+            "index for {id} names {}, correct its path",
+            case.id
+        ));
+    }
+    suite.verdicts(vec![(case, suite.execute(path, case))])
+}
+
+impl PreparedCases {
+    fn execute(&self, path: &Path, case: &Case) -> Execution<Vec<Value>> {
+        run_case_steps(
+            path,
+            case,
+            &self.spec,
+            &self.context,
+            &self.known_promises,
+            &self.portable,
+        )
+        .map(|run| run.storage)
+    }
 }
 
 /// Run a subset with an explicit worker count, without changing the process environment.
@@ -285,31 +426,9 @@ pub fn run_matching_with_threads(
     if threads == 0 {
         return Err("vector thread count must be positive".into());
     }
-    let directory = repository.join("conformance");
-    let PreparedCases {
-        spec,
-        context,
-        known_promises,
-        manifest,
-        inventory,
-        ids,
-        prepared,
-    } = prepare_cases(repository)?;
-    let expected = expected::read(&directory, &ids)?;
-    owed::read(&directory, &manifest, &inventory, &known_promises)?;
-    let portable_value = read_value(&directory.join("internal-cases.yaml")).map_err(|e|
-        format!("conformance/internal-cases.yaml: {e}; restore a readable control document. See conformance/README.md, \"Portable cases\"."))?;
-    let case_map = prepared
-        .iter()
-        .map(|(_, case)| (case.id.as_str(), case))
-        .collect();
-    let portable = portable::Controls::read(&portable_value, &case_map)?;
-    for (_, case) in &prepared {
-        portable
-            .check_case(case)
-            .map_err(|e| format!("{}: {e}", case.id))?;
-    }
-    let matching: Vec<_> = prepared
+    let suite = prepare_cases(repository)?;
+    let matching: Vec<_> = suite
+        .prepared
         .iter()
         .filter(|(_, case)| case.id.starts_with(prefix))
         .collect();
@@ -319,10 +438,7 @@ pub fn run_matching_with_threads(
             .map(|_| {
                 let matching = &matching;
                 let cursor = &cursor;
-                let spec = &spec;
-                let context = &context;
-                let known = &known_promises;
-                let portable = &portable;
+                let suite = &suite;
                 scope.spawn(move || {
                     let mut completed = vec![];
                     loop {
@@ -330,10 +446,7 @@ pub fn run_matching_with_threads(
                         let Some((path, case)) = matching.get(index) else {
                             break;
                         };
-                        completed.push((
-                            index,
-                            run_case_portable(path, case, spec, context, known, portable),
-                        ));
+                        completed.push((index, suite.execute(path, case)));
                     }
                     completed
                 })
@@ -349,58 +462,95 @@ pub fn run_matching_with_threads(
         completed.extend(batch.map_err(|_| "conformance case worker panicked")?);
     }
     completed.sort_by_key(|(index, _)| *index);
-    let mut reports = vec![];
-    let mut expected_failures = vec![];
-    let mut failures = vec![];
-    for (index, result) in completed {
-        let (_, case) = matching[index];
-        match (result, expected.get(&case.id)) {
-            (Ok(storage), None) => reports.push(CaseReport {
-                id: case.id.clone(),
-                promises: case.promises.clone(),
-                steps: case.steps.len(),
-                storage,
-            }),
-            (Err(error), Some(listed)) => expected_failures.push(ExpectedFailure {
-                id: case.id.clone(),
-                promises: case.promises.clone(),
-                reason: listed.reason.clone(),
-                error,
-            }),
-            (Ok(_), Some(listed)) => failures.push(format!(
-                "{} [{}]: passes, but {} lists it as an expected failure ({}); remove its entry",
-                case.id,
-                case.promises.join(", "),
-                listed.path,
-                listed.reason
-            )),
-            (Err(error), None) => failures.push(format!(
-                "{} [{}]: {error}",
-                case.id,
-                case.promises.join(", ")
-            )),
+    suite.verdicts(
+        completed
+            .into_iter()
+            .map(|(i, result)| (&matching[i].1, result))
+            .collect(),
+    )
+}
+
+impl PreparedCases {
+    fn verdicts(&self, completed: Vec<(&Case, Execution<Vec<Value>>)>) -> Result<RunReport> {
+        let mut reports = vec![];
+        let mut expected_failures = vec![];
+        let mut failures = vec![];
+        for (case, result) in completed {
+            match (result, self.expected.get(&case.id)) {
+                (Ok(storage), None) => reports.push(CaseReport {
+                    id: case.id.clone(),
+                    promises: case.promises.clone(),
+                    steps: case.steps.len(),
+                    storage,
+                }),
+                (Err(Failure::Product(error)), Some(listed)) => expected_failures.push(ExpectedFailure {
+                    id: case.id.clone(),
+                    promises: case.promises.clone(),
+                    reason: listed.reason.clone(),
+                    error: error.to_string(),
+                }),
+                (Ok(_), Some(listed)) => failures.push(format!(
+                    "{} [{}]: passes, but {} lists it as an expected failure ({}); remove its entry",
+                    case.id,
+                    case.promises.join(", "),
+                    listed.path,
+                    listed.reason
+                )),
+                (Err(error), _) => failures.push(format!(
+                    "{} [{}]: {}",
+                    case.id,
+                    case.promises.join(", "), error.message()
+                )),
+            }
+        }
+        if !failures.is_empty() {
+            let expected_count = if expected_failures.is_empty() {
+                String::new()
+            } else {
+                format!("; {} expected failures", expected_failures.len())
+            };
+            let failed = failures.len();
+            failures.extend(expected_failures.iter().map(ToString::to_string));
+            return Err(format!(
+                "{} cases passed{expected_count}; {failed} failed\n{}",
+                reports.len(),
+                failures.join("\n")
+            ));
+        }
+        if reports.is_empty() && expected_failures.is_empty() {
+            return Err("no cases matched the requested prefix".into());
+        }
+        Ok(RunReport {
+            passed: reports,
+            expected_failures,
+        })
+    }
+}
+
+/// Fail closed on controls, fixtures and prerequisites. Only a measured product
+/// result in the case body may satisfy an expected-failure entry.
+#[derive(Debug)]
+enum Failure {
+    Product(Diagnostic),
+    Harness(Diagnostic),
+}
+type Execution<T> = std::result::Result<T, Failure>;
+impl From<Diagnostic> for Failure {
+    fn from(problem: Diagnostic) -> Self {
+        Self::Harness(problem)
+    }
+}
+impl From<&'static str> for Failure {
+    fn from(message: &'static str) -> Self {
+        Self::Harness(message.into())
+    }
+}
+impl Failure {
+    fn message(self) -> String {
+        match self {
+            Self::Product(d) | Self::Harness(d) => d.to_string(),
         }
     }
-    if !failures.is_empty() {
-        let expected_count = if expected_failures.is_empty() {
-            String::new()
-        } else {
-            format!("; {} expected failures", expected_failures.len())
-        };
-        return Err(format!(
-            "{} cases passed{expected_count}; {} failed\n{}",
-            reports.len(),
-            failures.len(),
-            failures.join("\n")
-        ));
-    }
-    if reports.is_empty() && expected_failures.is_empty() {
-        return Err("no cases matched the requested prefix".into());
-    }
-    Ok(RunReport {
-        passed: reports,
-        expected_failures,
-    })
 }
 
 /// Load the core contracts used by both portable cases and the boundary tests.
@@ -410,6 +560,7 @@ pub fn core_environment(
     spec: &Specification,
 ) -> Result<conduit_controller::schemas::Environment> {
     schemas::environment(repository, &json!({"environment":{"scopes":{}}}), spec)
+        .map_err(|d| d.to_string())
 }
 
 fn case_context(
@@ -418,9 +569,10 @@ fn case_context(
     profile: &Value,
 ) -> Result<(Context, BTreeSet<String>)> {
     let mut context = Context {
-        builtin: Some(packages::builtin(spec)?),
+        builtin: Some(packages::builtin(spec).map_err(|d| d.to_string())?),
         core_package: spec.names().core_package.clone(),
-        meta_prefix: read_file(&repository.join("spec/names.yaml")).unwrap()[0]
+        meta_prefix: read_file(&repository.join("spec/names.yaml"))
+            .map_err(|_| sanitize("/spec/names", Fault::Document).to_string())?[0]
             .root
             .to_json()["metaPrefix"]
             .as_str()
@@ -433,8 +585,8 @@ fn case_context(
             .ok_or("profile needs DL8.source")?
             .into(),
     };
-    for document in
-        read_file(&repository.join("spec/core/templates.yaml")).map_err(|e| e.to_string())?
+    for document in read_file(&repository.join("spec/core/templates.yaml"))
+        .map_err(|_| sanitize("/spec/core/templates", Fault::Document).to_string())?
     {
         let value = document.root.to_json();
         let name = value["metadata"]["name"]
@@ -448,18 +600,27 @@ fn case_context(
 fn defined_promises(repository: &Path) -> Result<BTreeSet<String>> {
     let mut known_promises = BTreeSet::new();
     for directory in ["promises", "conventions", "interface"] {
-        for entry in
-            std::fs::read_dir(repository.join("spec").join(directory)).map_err(|e| e.to_string())?
+        for entry in std::fs::read_dir(repository.join("spec").join(directory))
+            .map_err(|e| sanitize("/spec", Fault::Io(e.kind())).to_string())?
         {
-            let path = entry.map_err(|e| e.to_string())?.path();
+            let path = entry
+                .map_err(|e| sanitize("/spec", Fault::Io(e.kind())).to_string())?
+                .path();
             if path.extension().is_none_or(|e| e != "yaml") {
                 continue;
             }
-            for document in read_file(&path).map_err(|e| e.to_string())? {
+            for document in
+                read_file(&path).map_err(|_| sanitize("/spec", Fault::Document).to_string())?
+            {
                 if let Some(items) = document.root.to_json().as_array() {
                     for item in items {
-                        if let Some(id) = item["id"].as_str() {
-                            known_promises.insert(id.to_string());
+                        if let Some(id) = item["id"].as_str()
+                            && !known_promises.insert(id.to_string())
+                        {
+                            return Err(format!(
+                                "{}: duplicate definition {id}; keep one promise",
+                                path.display()
+                            ));
                         }
                     }
                 }
@@ -469,37 +630,21 @@ fn defined_promises(repository: &Path) -> Result<BTreeSet<String>> {
     Ok(known_promises)
 }
 
-/// Prepare the core input for a one-based request-fixture or lifecycle-fixture step.
-/// Earlier steps run through the ordinary conformance checks and symbol captures.
-pub fn request_fixture_at(
-    repository: &Path,
-    case_path: &Path,
-    step: usize,
-) -> Result<(Context, State, Input)> {
-    let path = repository.join(case_path);
-    let case: Case = serde_json::from_value(read_value(&path)?).map_err(|e| e.to_string())?;
-    let spec = Specification::read(&repository.join("spec")).map_err(|e| e.to_string())?;
-    let profile = read_value(&repository.join("conformance/profiles/first-build.yaml"))?;
-    let (context, known) = case_context(repository, &spec, &profile)?;
-    let run = run_case_steps(
-        &path,
-        &case,
-        &spec,
-        &context,
-        &known,
-        &portable::Controls::default(),
-        Some(step),
-    )?;
-    let (state, input) = run.prepared.ok_or("request fixture step out of range")?;
-    Ok((context, state, input))
-}
-
-fn expand(value: &Value, symbols: &BTreeMap<String, Value>, spec: &Specification) -> Result<Value> {
+fn expand(
+    value: &Value,
+    symbols: &BTreeMap<String, Value>,
+    spec: &Specification,
+) -> Checked<Value> {
     Ok(match value {
-        Value::String(s) if s.starts_with('$') => symbols
-            .get(&s[1..])
-            .cloned()
-            .ok_or_else(|| format!("unresolved symbol {s}"))?,
+        Value::String(s) if s.starts_with('$') => {
+            symbols.get(&s[1..]).cloned().ok_or_else(|| {
+                problem(
+                    "capture",
+                    "",
+                    "unresolved symbol; capture the symbol in an earlier step",
+                )
+            })?
+        }
         Value::String(s) if s == "@apiVersion" => json!(spec.names().api_version),
         Value::String(s) if s.starts_with("@core#") => {
             json!(format!("{}#{}", spec.names().core_package, &s[6..]))
@@ -507,7 +652,7 @@ fn expand(value: &Value, symbols: &BTreeMap<String, Value>, spec: &Specification
         Value::Array(a) => Value::Array(
             a.iter()
                 .map(|v| expand(v, symbols, spec))
-                .collect::<Result<_>>()?,
+                .collect::<Checked<_>>()?,
         ),
         Value::Object(o) => Value::Object(
             o.iter()
@@ -519,7 +664,7 @@ fn expand(value: &Value, symbols: &BTreeMap<String, Value>, spec: &Specification
                     };
                     Ok((key, expand(v, symbols, spec)?))
                 })
-                .collect::<Result<_>>()?,
+                .collect::<Checked<_>>()?,
         ),
         v => v.clone(),
     })
@@ -527,7 +672,7 @@ fn expand(value: &Value, symbols: &BTreeMap<String, Value>, spec: &Specification
 
 /// Follow JSON Schema's evaluation pointer, resolving each by-reference applicator rather
 /// than treating its traversal as a pointer into one physical schema file.
-fn keyword_value(spec: &Specification, root: &str, location: &str) -> Result<Value> {
+fn keyword_value(spec: &Specification, root: &str, location: &str) -> Checked<Value> {
     let mut document = spec
         .contract(root)
         .ok_or("unknown root Schema contract")?
@@ -575,7 +720,7 @@ fn run_case(
     context: &Context,
     known: &BTreeSet<String>,
 ) -> Result<Vec<Value>> {
-    run_case_portable(
+    run_case_steps(
         path,
         case,
         spec,
@@ -583,22 +728,16 @@ fn run_case(
         known,
         &portable::Controls::default(),
     )
-}
-
-fn run_case_portable(
-    path: &Path,
-    case: &Case,
-    spec: &Specification,
-    context: &Context,
-    known: &BTreeSet<String>,
-    portable: &portable::Controls,
-) -> Result<Vec<Value>> {
-    Ok(run_case_steps(path, case, spec, context, known, portable, None)?.storage)
+    .map(|r| r.storage)
+    .map_err(Failure::message)
 }
 
 struct CaseRun {
+    #[cfg(test)]
+    state: State,
     storage: Vec<Value>,
-    prepared: Option<(State, Input)>,
+    #[cfg(test)]
+    trace: Vec<Value>,
 }
 
 fn run_case_steps(
@@ -608,30 +747,65 @@ fn run_case_steps(
     context: &Context,
     known: &BTreeSet<String>,
     portable: &portable::Controls,
-    prepare_step: Option<usize>,
-) -> Result<CaseRun> {
-    if case.profile != "first-build" || case.title.is_empty() || case.layers.is_empty() {
+) -> Execution<CaseRun> {
+    let mut index = 0;
+    run_steps(path, case, spec, context, known, portable, &mut index).map_err(|failure| {
+        let source = case.location(index);
+        match failure {
+            Failure::Product(d) if index >= case.setup_steps => {
+                Failure::Product(d.field("/expect").at(source))
+            }
+            // No failure in a prerequisite can satisfy a listing.
+            Failure::Product(d) | Failure::Harness(d) => {
+                Failure::Harness(d.field("/input").at(source))
+            }
+        }
+    })
+}
+
+fn run_steps(
+    path: &Path,
+    case: &Case,
+    spec: &Specification,
+    context: &Context,
+    known: &BTreeSet<String>,
+    portable: &portable::Controls,
+    current: &mut usize,
+) -> Execution<CaseRun> {
+    if case.profile.as_deref().is_some_and(|p| p != "first-build")
+        || case.title.is_empty()
+        || case.layers.is_empty()
+    {
         return Err("unsupported profile or initial recipe".into());
     }
     let base = path.parent().ok_or("case has no directory")?;
+    case.check_files()?;
+    #[cfg(test)]
+    let mut trace = vec![];
     let mut state = match &case.initial {
         Initial::Empty => State::default(),
         Initial::Snapshot { file } => {
             let path = case.files.get(file).ok_or("undeclared initial snapshot")?;
-            let value = expand(&read_value(&base.join(path))?, &BTreeMap::new(), spec)?;
-            serde_json::from_value(value).map_err(|e| format!("invalid state snapshot: {e}"))?
+            let snapshot = read_fixture(&base.join(path), "/initial/file")?;
+            let value = expand(&snapshot, &BTreeMap::new(), spec)?;
+            serde_json::from_value(value)
+                .map_err(|e| sanitize("/initial/file", Fault::Json(e.classify())))?
         }
     };
     let mut storage = vec![];
     let mut symbols = BTreeMap::new();
     let checks = checks::Checks::new(spec)?;
     for (index, raw_step) in case.steps.iter().enumerate() {
-        let step_number = index + 1;
-        let step_error = |error: String| format!("step {step_number}: {error}");
-        let input = expand(&raw_step["input"], &symbols, spec).map_err(step_error)?;
-        let kind = input["kind"]
-            .as_str()
-            .ok_or_else(|| step_error("input has no kind".into()))?;
+        *current = index;
+        let mut input =
+            expand(&raw_step["input"], &symbols, spec).map_err(|d| d.field("/input"))?;
+        if case.profile.is_none() {
+            scenes::supply(&mut input, index)?;
+        }
+        if let Some(evidence) = input.get("evidence") {
+            checks.evidence(evidence)?;
+        }
+        let kind = input["kind"].as_str().ok_or("input has no kind")?;
         let step = steps::Step {
             base,
             case,
@@ -642,49 +816,63 @@ fn run_case_steps(
             spec,
             symbols: &symbols,
         };
-        if prepare_step == Some(step_number) {
-            if !matches!(step.kind, "request-fixture" | "lifecycle-fixture") {
-                return Err(step_error("step is not a request fixture".into()));
-            }
-            return Ok(CaseRun {
-                storage,
-                prepared: Some(steps::request_fixture::prepare(&step).map_err(step_error)?),
-            });
-        }
-        let (mut actual, next) = steps::run(&step).map_err(step_error)?;
+        let (mut actual, next) = steps::run(&step)?;
         checks
             .run(&input, &actual, &state, &next, context, known)
-            .map_err(step_error)?;
-        let expected = expand(&raw_step["expect"], &symbols, spec)?;
-        portable.after_step(&case.id, index + 1, &expected, &actual, context)?;
-        expect::prepare(&mut actual, &next)?;
-        if raw_step["input"]["kind"] == "translate" && actual["accepted"] == true {
-            expect::framed(&expected, &actual, base, case)
-                .map_err(|error| format!("step {}: {error}", index + 1))?;
+            .map_err(|d| d.field("/reply"))?;
+        let mut expected =
+            expand(&raw_step["expect"], &symbols, spec).map_err(|d| d.field("/expect"))?;
+        if case.profile.is_some() {
+            expect::prepare(&mut actual, &next)?;
         }
-        expect::check(raw_step, &symbols, spec, &state, &next, &actual, index)?;
+        let absence = expect::absence_mismatch(&mut expected, &actual)?;
+        portable
+            .after_step(&case.id, &expected, &actual, context)
+            .map_err(Failure::Product)?;
+        if raw_step["input"]["kind"] == "translate" && actual["accepted"] == true {
+            expect::framed(&expected, &actual, base, case)?;
+        }
+        expect::check(raw_step, expected, absence, &step, known, &next, &actual)
+            .map_err(Failure::Product)?;
         if let Some(captures) = raw_step["capture"].as_object() {
             for (name, pointer) in captures {
                 if symbols.contains_key(name) {
-                    return Err(format!("symbol {name} rebound"));
+                    return Err(
+                        problem("capture", "/capture", "symbol rebound; use a fresh name").into(),
+                    );
                 }
-                let value = actual
-                    .pointer(pointer.as_str().ok_or("invalid capture pointer")?)
-                    .ok_or("capture pointer missing")?;
+                let value =
+                    actual
+                        .pointer(pointer.as_str().ok_or_else(|| {
+                            problem("capture", "/capture", "invalid capture pointer")
+                        })?)
+                        .ok_or_else(|| {
+                            problem(
+                                "capture",
+                                &format!("/capture/{}", token(name)),
+                                "capture pointer missing; choose a returned field",
+                            )
+                        })?;
                 symbols.insert(name.clone(), value.clone());
             }
         }
         if actual.get("decisions").is_some() {
-            let bytes = |v: &Vec<Value>| -> Result<i64> {
-                Ok(serde_json::to_vec(v).map_err(|e| e.to_string())?.len() as i64)
-            };
-            storage.push(json!({"step":index+1,"input":raw_step["input"]["kind"],"records_bytes":bytes(&next.records)?,"record_gap_bytes":bytes(&next.record_gaps)?,"invocation_index_bytes":bytes(&next.invocations)?,"records_growth":bytes(&next.records)?-bytes(&state.records)?,"invocation_index_growth":bytes(&next.invocations)?-bytes(&state.invocations)?,"invocations":next.invocations.iter().map(|v| json!({"id":v["id"],"keyed":v["key"].is_string(),"state":v["state"],"bytes":serde_json::to_vec(v).unwrap().len()})).collect::<Vec<_>>()}));
+            storage.push(storage::sample(index + 1, kind, &state, &next)?);
         }
+        #[cfg(test)]
+        trace.push(json!([
+            actual["reply"],
+            actual["records"],
+            actual["external_intents"]
+        ]));
         state = next;
     }
     Ok(CaseRun {
+        #[cfg(test)]
+        state,
         storage,
-        prepared: None,
+        #[cfg(test)]
+        trace,
     })
 }
 
@@ -739,15 +927,12 @@ mod explanation_regressions {
     fn type_default_registration_checks_the_retained_object_sequence() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
         let spec = Specification::read(&root.join("spec")).unwrap();
-        let (_, context) = started();
+        let (state, context) = started();
         let fixture =
             read_value(&case_fixtures().join("language/registration/type-default/case.yaml"))
                 .unwrap();
-        let step = expand(&fixture["steps"][0], &BTreeMap::new(), &spec).unwrap();
-        let snapshot =
-            read_value(&root.join("conformance/fixtures/root-system-state.json")).unwrap();
-        let state: State =
-            serde_json::from_value(expand(&snapshot, &BTreeMap::new(), &spec).unwrap()).unwrap();
+        let mut step = expand(&fixture["steps"][0], &BTreeMap::new(), &spec).unwrap();
+        super::scenes::first_start_ids(&mut step["expect"]["state"]["objects"]);
         // The retained case supplies evidence and expectations. Recreate the framed
         // project locally, with a Type default and a placed Agent in its new Fleet.
         let api = &spec.names().api_version;
@@ -784,11 +969,7 @@ mod explanation_regressions {
     fn equivalent_fails_on_a_differing_framed_project() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
         let spec = Specification::read(&root.join("spec")).unwrap();
-        let (_, context) = started();
-        let snapshot =
-            read_value(&root.join("conformance/fixtures/root-system-state.json")).unwrap();
-        let state: State =
-            serde_json::from_value(expand(&snapshot, &BTreeMap::new(), &spec).unwrap()).unwrap();
+        let (state, context) = started();
         let established =
             read_value(&case_fixtures().join("language/registration/type-default/case.yaml"))
                 .unwrap();
@@ -837,6 +1018,7 @@ mod explanation_regressions {
         let Err(error) = outcome else {
             panic!("registration accepted a differing framed project")
         };
+        let error = error.message();
         assert!(error.contains("operations"), "{error}");
     }
 
@@ -1799,15 +1981,11 @@ pub fn case_fixtures() -> PathBuf {
 
 /// Check the complete register and report promise standing without executing a case.
 pub fn standing(repository: &Path) -> Result<String> {
-    let directory = repository.join("conformance");
-    let PreparedCases {
-        known_promises,
-        manifest,
-        inventory,
-        ids,
-        ..
-    } = prepare_cases(repository)?;
-    let expected = expected::read(&directory, &ids)?;
-    let register = owed::read(&directory, &manifest, &inventory, &known_promises)?;
-    Ok(register.standing(&known_promises, &expected.into_keys().collect()))
+    let suite = prepare_cases(repository)?;
+    Ok(suite
+        .register
+        .standing(&suite.known_promises, &suite.expected.into_keys().collect()))
 }
+
+#[cfg(test)]
+mod runner_tests;

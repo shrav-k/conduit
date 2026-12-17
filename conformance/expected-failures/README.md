@@ -1,13 +1,12 @@
 # Expected failures
 
-Each order that lists a case the build does not pass yet writes its entries here, in a fragment
-of its own named for its order file with `.yaml` for `.md`, in the form
-[conformance/README.md](../README.md#expected-failures) states; the runner reads every fragment
-as one list (DEC-190). This file is no fragment: it keeps the directory when no case is listed.
+Use one fragment per order for the cases that the build still fails. The runner
+checks all fragments as [one list](../README.md#expected-failures) (DEC-190).
+Keep this README even when there are no entries.
 
-A fragment is named as its order's file under `docs/work-orders/` with `.yaml` for `.md`,
-or, for a change with no order, as its branch with `-` for `/`: a lowercase letter or digit,
-then lowercase letters, digits, `.` and `-`, then `.yaml`. The name is neither `index.yaml`
+Name the fragment for its order in lowercase or, when there is no order, for its
+branch with slashes replaced by hyphens. Start with a lowercase letter or digit,
+then use lowercase letters, digits, `.` and `-`, followed by `.yaml`. The name is neither `index.yaml`
 nor `case.yaml`. Put the regular file directly under this directory. It holds JSON with a
 nonempty `cases` list, written with `serde_json`'s pretty printer and a final newline.
 

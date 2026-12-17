@@ -3,12 +3,7 @@
   "items": {
     "type": "object",
     "required": [
-      "id",
-      "specversion",
-      "source",
-      "type",
-      "time",
-      "data"
+      "type"
     ],
     "properties": {
       "data": {

@@ -27,10 +27,13 @@ pub enum End {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Kept {
     report: Value,
-    invocation: String,
+    pub(crate) invocation: String,
     #[serde(rename = "keptAt")]
-    kept_at: String,
+    pub(crate) kept_at: String,
     ended: Option<End>,
+    // If a dispatch is proved unsent, an independent end still stands.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    after_single_use: Option<End>,
 }
 
 impl Kept {
@@ -178,6 +181,7 @@ impl Report {
                 report: self.report.clone(),
                 invocation: invocation.into(),
                 kept_at: kept_at.into(),
+                after_single_use: None,
                 ended: t
                     .state
                     .guard_asks
@@ -214,7 +218,21 @@ pub(crate) fn end(
     if except_invocation == Some(kept.invocation.as_str()) {
         return;
     }
+    if kept.ended == Some(End::SingleUse) && cause != End::SingleUse {
+        kept.after_single_use.get_or_insert(cause);
+    }
     kept.ended = kept.end_at(time).or(Some(cause));
+}
+
+pub(crate) fn undo_single_use(state: &mut State, single: &Value) {
+    if let Some(kept) = single["login"]
+        .as_str()
+        .and_then(|id| state.guard_reports.get_mut(id))
+        && single["report"] == kept.invocation
+        && kept.ended == Some(End::SingleUse)
+    {
+        kept.ended = kept.after_single_use.take();
+    }
 }
 
 pub(crate) fn control_succeeded(state: &mut State, invocation: &Value, time: &str, c: &Context) {
@@ -312,4 +330,28 @@ pub(crate) fn status(
         "state":if ended.is_some() {"ended"} else {"current"},
         "ended":ended,"asking":asking,"noReport":no_report}),
     )
+}
+
+#[cfg(test)]
+#[test]
+fn assignment_correction_preserves_the_first_independent_end() {
+    let mut state = State::default();
+    let time = "2026-12-10T00:00:00Z";
+    let kept = Kept {
+        report: json!({"singleUse":true}),
+        invocation: "report".into(),
+        kept_at: time.into(),
+        ended: None,
+        after_single_use: None,
+    };
+    state.guard_reports.insert("login".into(), kept);
+    let charge = json!({"login":"login","report":"report"});
+    undo_single_use(&mut state, &charge);
+    for cause in [End::SingleUse, End::NewerLimits, End::LeversChanged] {
+        end(&mut state.guard_reports, "login", time, cause, None);
+    }
+    assert_eq!(state.guard_reports["login"].ended, Some(End::SingleUse));
+    undo_single_use(&mut state, &charge);
+    undo_single_use(&mut state, &charge);
+    assert_eq!(state.guard_reports["login"].ended, Some(End::NewerLimits));
 }

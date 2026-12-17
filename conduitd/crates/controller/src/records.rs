@@ -632,6 +632,9 @@ pub(crate) fn execute(
         } else {
             o.get("status").cloned().unwrap_or(json!({}))
         };
+        if let Some(bound) = crate::assignment::status(&t.state, &o, false) {
+            status["assignment"] = bound;
+        }
         if o["kind"] == "Interface" {
             status["clients"] = o.get("_clients").cloned().unwrap_or(json!([]));
         }

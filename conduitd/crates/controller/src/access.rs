@@ -1060,6 +1060,23 @@ fn evaluate_path(
         }
         Err(e) => return Err(e),
     };
+    if (contract["spec"]["startsModelWork"] == true
+        && crate::assignment::worker(state, &target["id"])
+        || path.get("assignment").is_some())
+        && (path.get("assignment").is_none()
+            || op != crate::assignment::TURN
+            || request.serving.is_some()
+            || object["kind"] != "Interface"
+            || !matches!(
+                &request.identity,
+                Identity::Object {
+                    client: Some(_),
+                    ..
+                }
+            ))
+    {
+        return Ok(Verdict::reason("refused", "ACC-001"));
+    }
     let (publication, publication_decision) = schemas::publish(
         view,
         object["id"].as_str().ok_or("missing object ID")?,

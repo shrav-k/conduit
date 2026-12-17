@@ -1,0 +1,23 @@
+{
+  "snapshots": [
+    {
+      "source": "preinstalled-snapshot",
+      "address": "example.org/conduit/agent",
+      "version": "0.1.0",
+      "digest": "sha256:f4fdcc7b471f45c431a4037959022f4673a9f07ff71fbc9d3739dae9c7bf5a66",
+      "project": {
+        "files": {
+          "conduit.yaml": "package",
+          "contracts.yaml": "contracts"
+        }
+      }
+    }
+  ],
+  "project": {
+    "files": {
+      "conduit.yaml": "manifest",
+      "worker.yaml": "worker",
+      "grants.yaml": "grants"
+    }
+  }
+}

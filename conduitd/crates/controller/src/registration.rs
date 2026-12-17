@@ -1217,6 +1217,7 @@ impl Builder<'_> {
             "platform",
             "lease",
             "exclusive",
+            "assignment",
         ] {
             if let Some(v) = document.get(key) {
                 object[key] = v.clone();
@@ -3891,6 +3892,17 @@ pub(crate) fn prepare(
     let mut clashing_containers = BTreeMap::new();
     let mut display = None;
     for (index, doc) in project.documents.iter().enumerate() {
+        if let Some(pointer) = crate::assignment::misplaced(doc) {
+            let name = doc["metadata"]["name"].as_str().unwrap_or("Conduit");
+            let mut problem = diagnostic(
+                "CON-039",
+                name,
+                "CON-038 requires a standalone turn Conduit from an Interface to one Agent with an assignment name, positive safe integer turns and an absolute deadline",
+                "error",
+            );
+            packages::object_location(&mut problem.diagnostic, name, &pointer);
+            diagnostics.push(problem);
+        }
         if packages::contract(doc) {
             continue;
         }
@@ -4384,6 +4396,12 @@ pub(crate) fn prepare(
         }
     }
     for path in resolved.iter().filter(|o| o["kind"] == "Conduit") {
+        if path.get("assignment").is_some()
+            && !crate::assignment::register(&mut b.state, path, &evidence.time)
+        {
+            b.diagnostics.push(b.object_diagnostic(path, fault("CON-039",
+                "an assignment must have its own turn grant and cannot replace or refill an earlier assignment").at_argument("assignment")));
+        }
         if let Some((rule, text)) = check_conduit(path, &all_resolved, context)? {
             b.diagnostics
                 .push(b.object_diagnostic(path, fault(rule, text)));

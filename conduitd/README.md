@@ -400,6 +400,31 @@ address, version, digest, directory and completion (complete/bytes or unavailabl
 archives retain virtual file bytes/modes and directory/link entries. Case aliases, captures,
 observation recipes and fixture patches belong to the runner, not the core or consumer wire.
 
+### Worker assignments
+
+Put `assignment` on a standalone Conduit from `example.org/conduit/agent#turn`.
+Give it a name, a positive integer `turns` and an absolute `deadline`.
+The [example grants](../conformance/conventions/assignments/dispatch/project/grants.yaml)
+let one Interface start work on the same Agent under two separate assignments.
+Each call must use that Interface's admitted client and name the exact grant. An
+ordinary conversation grant cannot start model work on an assigned worker.
+
+Inspect the Conduit for `status.assignment`. It gives the name, turns, deadline,
+`used`, `remaining`, `expired`, `closed` and enforcement of each bound. Close
+retains the final assignment in the tombstone. A start must precede the deadline.
+Close and expiry block a waiting start and leave dispatched work running.
+
+Each dispatched attempt spends a turn, including a failed attempt and any permitted
+retry. A guard wait, discovery and a retained reply spend none. The earliest
+eligible waiter keeps its place through discovery. If its final check fails,
+the next waiter can take the single use. Once a call dispatches, later waiters
+receive an `after-call` hold.
+
+Proof that the machine role sent nothing restores the turn and its single use.
+A closed grant stays closed, with the corrected count in history. A newer report
+or an independent end still stands. An uncertain dispatch stays charged and
+cannot replay, even if the worker offers deduplication.
+
 ### Transitions, intents and completions
 
 A `Transition` returns state, decisions, new records, external_intents, reply and
@@ -427,7 +452,10 @@ Conduit-aware calls carry the names-file-prefixed metadata; a setup hook omits c
 The consumer’s serving key is interpreted by the controller and is not forwarded.
 
 [`Completion`](crates/controller/src/requests.rs) is result/result, protocol-error/code/data?
-or missing. Late/duplicate completions do not change a settled or cancelled outcome.
+or missing. The machine role can also prove non-dispatch with `epoch-refused`,
+`lease-expired` with `sent` false, or `not-sent` when no run or writer took the
+call. A lease expiry after send leaves the outcome unknown. Late or duplicate
+completions do not change a settled or cancelled outcome.
 Plain content survives successful replay; nonplain envelopes/outputs are validated. A plain
 -32602 is failed only with no effect, control or model work, unknown otherwise. Only the safe
 category gets one -32020 repair; an effectful call is not implicitly sent again.

@@ -1,0 +1,7 @@
+apiVersion: github.com/shrav-k/conduit/v0
+conduits:
+  first:
+    from: example.org/conduit/agent#conversation
+    consumer: {kind: Interface, name: dispatch}
+    target: {kind: Agent, name: worker}
+    assignment: {name: first-job, turns: 1, deadline: '2099-01-01T00:00:00Z'}

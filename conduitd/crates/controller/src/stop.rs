@@ -72,6 +72,11 @@ pub(crate) fn ask(
             json!({}),
             vec![],
         ));
+        // Settle calls in the adapter first. Releasing their guard waiters
+        // can change the indices of the remaining held invocations.
+        while let Some(i) = t.state.invocations.iter().position(requests::handed) {
+            requests::uncertain_handoff(t, &mut a, c, i)?;
+        }
         // Discovery has not dispatched the call (REC-007). End held calls at
         // the ask, while preserving discovery that belongs to ongoing work.
         let held: Vec<_> = t
@@ -91,7 +96,9 @@ pub(crate) fn ask(
                     })
                     || work(&t.state, &v["sender"], None);
                 (v["state"] == "in-progress"
-                    && v["discovery"] == "pending"
+                    && (v["discovery"] == "pending"
+                        || v.get("guard_wait").is_some()
+                        || v.get("debit").is_some() && v["dispatchConfirmed"] != true)
                     && v["hook"] != true
                     && !part)
                     .then_some(i)

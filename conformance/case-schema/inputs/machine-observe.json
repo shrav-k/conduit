@@ -20,11 +20,7 @@
             "minLength": 1
           }
         }
-      },
-      "required": [
-        "time",
-        "ids"
-      ]
+      }
     },
     "machine": {
       "type": "string",
@@ -33,7 +29,6 @@
   },
   "required": [
     "kind",
-    "evidence",
     "machine"
   ]
 }

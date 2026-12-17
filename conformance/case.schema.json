@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "First-build portable case (runner convention)",
+  "title": "Conformance case (runner convention)",
   "type": "object",
   "additionalProperties": false,
   "properties": {
@@ -151,65 +151,6 @@
                   "properties": {
                     "kind": {
                       "enum": [
-                        "first-start",
-                        "request",
-                        "submit-files",
-                        "register-project",
-                        "registration-orders",
-                        "install-archive"
-                      ]
-                    }
-                  }
-                }
-              }
-            },
-            "then": {
-              "properties": {
-                "expect": {
-                  "required": [
-                    "reply",
-                    "external_intents",
-                    "required_promises"
-                  ],
-                  "anyOf": [
-                    {
-                      "required": [
-                        "state"
-                      ]
-                    },
-                    {
-                      "required": [
-                        "stateUnchanged"
-                      ]
-                    }
-                  ],
-                  "allOf": [
-                    {
-                      "anyOf": [
-                        {
-                          "required": [
-                            "records"
-                          ]
-                        },
-                        {
-                          "required": [
-                            "record_facts"
-                          ]
-                        }
-                      ]
-                    }
-                  ]
-                }
-              }
-            }
-          },
-          {
-            "if": {
-              "properties": {
-                "input": {
-                  "properties": {
-                    "kind": {
-                      "enum": [
                         "read",
                         "load"
                       ]
@@ -289,38 +230,9 @@
                 "input": {
                   "properties": {
                     "kind": {
-                      "const": "resolve-project"
-                    }
-                  }
-                }
-              }
-            },
-            "then": {
-              "properties": {
-                "expect": {
-                  "required": [
-                    "reply",
-                    "records",
-                    "external_intents",
-                    "required_promises",
-                    "stateUnchanged"
-                  ]
-                }
-              }
-            }
-          },
-          {
-            "if": {
-              "properties": {
-                "input": {
-                  "properties": {
-                    "kind": {
                       "not": {
                         "enum": [
-                          "access-fixture",
                           "invoke",
-                          "request-fixture",
-                          "lifecycle-fixture",
                           "setup-report",
                           "machine-observe",
                           "machine-report"
@@ -337,11 +249,18 @@
                   "properties": {
                     "records": {
                       "items": {
-                        "properties": {
-                          "data": {
-                            "required": [
-                              "target"
-                            ]
+                        "if": {
+                          "required": [
+                            "specversion"
+                          ]
+                        },
+                        "then": {
+                          "properties": {
+                            "data": {
+                              "required": [
+                                "target"
+                              ]
+                            }
                           }
                         }
                       }
@@ -353,6 +272,10 @@
           }
         ]
       }
+    },
+    "from": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
     }
   },
   "required": [
@@ -360,9 +283,209 @@
     "layers",
     "promises",
     "title",
-    "profile",
-    "initial",
     "files",
     "steps"
-  ]
+  ],
+  "if": {
+    "required": [
+      "profile"
+    ]
+  },
+  "then": {
+    "required": [
+      "initial"
+    ],
+    "properties": {
+      "from": false,
+      "steps": {
+        "items": {
+          "properties": {
+            "input": {
+              "if": {
+                "properties": {
+                  "kind": {
+                    "enum": [
+                      "first-start",
+                      "register-project",
+                      "registration-orders",
+                      "submit-files",
+                      "invoke",
+                      "machine-observe",
+                      "machine-report",
+                      "complete",
+                      "respond",
+                      "cancel",
+                      "stop",
+                      "setup-report"
+                    ]
+                  }
+                }
+              },
+              "then": {
+                "required": [
+                  "evidence"
+                ],
+                "properties": {
+                  "evidence": {
+                    "required": [
+                      "time",
+                      "ids"
+                    ]
+                  }
+                }
+              }
+            },
+            "expect": {
+              "properties": {
+                "records": {
+                  "items": {
+                    "required": [
+                      "id",
+                      "specversion",
+                      "source",
+                      "type",
+                      "time",
+                      "data"
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "allOf": [
+            {
+              "if": {
+                "properties": {
+                  "input": {
+                    "properties": {
+                      "kind": {
+                        "enum": [
+                          "first-start",
+                          "request",
+                          "submit-files",
+                          "register-project",
+                          "registration-orders",
+                          "install-archive"
+                        ]
+                      }
+                    }
+                  }
+                }
+              },
+              "then": {
+                "properties": {
+                  "expect": {
+                    "required": [
+                      "reply",
+                      "external_intents",
+                      "required_promises"
+                    ],
+                    "anyOf": [
+                      {
+                        "required": [
+                          "state"
+                        ]
+                      },
+                      {
+                        "required": [
+                          "stateUnchanged"
+                        ]
+                      }
+                    ],
+                    "allOf": [
+                      {
+                        "anyOf": [
+                          {
+                            "required": [
+                              "records"
+                            ]
+                          },
+                          {
+                            "required": [
+                              "record_facts"
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                }
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "input": {
+                    "properties": {
+                      "kind": {
+                        "const": "resolve-project"
+                      }
+                    }
+                  }
+                }
+              },
+              "then": {
+                "properties": {
+                  "expect": {
+                    "required": [
+                      "reply",
+                      "records",
+                      "external_intents",
+                      "required_promises",
+                      "stateUnchanged"
+                    ]
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    }
+  },
+  "else": {
+    "properties": {
+      "initial": false,
+      "steps": {
+        "items": {
+          "properties": {
+            "expect": {
+              "properties": {
+                "state": false,
+                "stateUnchanged": false,
+                "required_promises": false,
+                "record_facts": false
+              }
+            }
+          },
+          "if": {
+            "properties": {
+              "input": {
+                "properties": {
+                  "kind": {
+                    "enum": [
+                      "read",
+                      "load",
+                      "translate"
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "expect": {
+                "required": [
+                  "reply",
+                  "records",
+                  "external_intents"
+                ]
+              }
+            }
+          }
+        }
+      }
+    }
+  }
 }

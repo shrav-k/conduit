@@ -37,11 +37,7 @@
             "minLength": 1
           }
         }
-      },
-      "required": [
-        "time",
-        "ids"
-      ]
+      }
     },
     "request": {
       "type": "object",
@@ -99,7 +95,6 @@
   "required": [
     "kind",
     "file",
-    "evidence",
     "request"
   ]
 }

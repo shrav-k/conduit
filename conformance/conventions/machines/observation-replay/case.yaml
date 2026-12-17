@@ -1,0 +1,105 @@
+id: machines-observation-replay
+layers: [convention]
+promises: [MCH-021, MCH-009, CON-036]
+title: A provider report can be accepted only once and cannot authorize setup
+from: first-start
+files:
+  conduit.json: ../../../fixtures/machines/conduit.json
+  types.json: ../../../fixtures/machines/types.json
+  objects: ../reported-facts/objects.json
+  project: ../reported-facts/project.json
+steps:
+  - input:
+      kind: register-project
+      file: project
+      request:
+        sender: $root
+        caller: $root
+        conduit: $managementRoute
+        target: $management
+        operation: "@core#register.v1"
+    expect:
+      reply: {accepted: true, diagnostics: []}
+      records:
+        - {type: access-decision, data: {caller: $root, target: $management, permitted: true}}
+        - {type: invocation-dispatched, data: {caller: $root, target: $management}}
+        - {type: object-change, data: {action: registered}}
+        - {type: object-change, data: {action: registered}}
+        - {type: object-change, data: {action: registered}}
+        - {type: object-change, data: {action: registered}}
+        - {type: object-change, data: {action: registered}}
+        - {type: object-change, data: {action: registered}}
+        - {type: object-change, data: {action: registered}}
+        - {type: object-change, data: {action: registered}}
+        - {type: object-change, data: {cause: default}}
+        - {type: object-change, data: {cause: default, state: ready}}
+        - type: access-decision
+          data: {caller: $root, consumer: $root, operation: "@core#register.v1", permitted: true}
+        - {type: invocation-ended, data: {outcome: succeeded}}
+        - {type: request-ended, data: {outcome: succeeded}}
+      external_intents: []
+    capture:
+      placedOn: /records/12/data/target
+      placedObject: /records/12/data/object
+      placement: /records/12/data/placement
+      placementGrantRevision: /records/12/data/conduitRevision
+  - input:
+      kind: invoke
+      request:
+        identity: {kind: object, id: $root}
+        tool: management.inspect.v1
+        arguments: {object: {kind: Machine, name: lab-guest}}
+    expect:
+      reply:
+        isError: false
+        structuredContent:
+          id: $placedOn
+          declared: {host: {kind: Machine, id: $local}}
+          status: {state: registered, available: false}
+      records:
+        - {type: access-decision}
+        - {type: invocation-dispatched}
+        - {type: invocation-ended}
+        - {type: request-ended}
+      external_intents: []
+    capture: {guest: /reply/structuredContent/id}
+  - input: {kind: machine-observe, machine: $guest}
+    expect:
+      reply: {observation: {machine: $guest}, provider: $local}
+      records: []
+      external_intents: []
+    capture: {ticket: /reply/observation/id}
+  - input:
+      kind: machine-report
+      observation: {machine: $guest, id: $ticket}
+      provider: $local
+      facts:
+        - {name: reachable, value: true, observedAt: "2026-12-01T12:00:05Z"}
+    expect:
+      reply: {accepted: true}
+      records: []
+      external_intents: []
+  - input:
+      kind: machine-report
+      observation: {machine: $guest, id: $ticket}
+      provider: $local
+      facts:
+        - {name: reachable, value: true, observedAt: "2026-12-01T12:00:05Z"}
+    expect:
+      reply: {accepted: false, reason: invalid, diagnostics: [{ruleId: MCH-021}]}
+      records: []
+      external_intents: []
+  - input:
+      kind: invoke
+      request:
+        identity: {kind: object, id: $root}
+        tool: core.set-up.v1
+        arguments: {object: {kind: Resource, name: ledger}}
+    expect:
+      reply:
+        _meta: {io.github.shrav-k.conduit/reason: unavailable}
+        structuredContent: {diagnostics: [{ruleId: MCH-009}]}
+      records:
+        - {type: access-decision, data: {caller: $root}}
+        - {type: request-ended, data: {caller: $root, reason: unavailable, ruleId: MCH-009}}
+      external_intents: []

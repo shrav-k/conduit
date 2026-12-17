@@ -1,6 +1,6 @@
 use super::*;
 
-pub(super) fn run(step: &Step<'_>) -> Result<(Value, State)> {
+pub(super) fn run(step: &Step<'_>) -> Checked<(Value, State)> {
     let input = step.input;
     let kind = step.kind;
     let state = step.state;
@@ -14,7 +14,7 @@ pub(super) fn run(step: &Step<'_>) -> Result<(Value, State)> {
             .ok_or("missing files")?
             .iter()
             .map(|v| file_bytes(v.as_str().ok_or("invalid file alias")?))
-            .collect::<Result<Vec<_>>>()?;
+            .collect::<Checked<Vec<_>>>()?;
         match read_submitted_files(&files, spec) {
             Ok(project) if kind == "submit-files" => {
                 let mut core_input = input.clone();
@@ -32,16 +32,19 @@ pub(super) fn run(step: &Step<'_>) -> Result<(Value, State)> {
                 );
                 let mut t = conduit_controller::step(
                     state,
-                    serde_json::from_value(core_input).map_err(|e| e.to_string())?,
+                    serde_json::from_value(core_input)
+                        .map_err(|e| sanitize("/request", Fault::Json(e.classify())))?,
                     context,
-                )?;
+                )
+                .map_err(controller)?;
                 if let Some(diagnostics) = t.reply["diagnostics"].as_array_mut() {
                     for diagnostic in diagnostics {
                         project.locate_diagnostic(diagnostic);
                     }
                 }
                 next = t.state.clone();
-                serde_json::to_value(t).map_err(|e| e.to_string())?
+                serde_json::to_value(t)
+                    .map_err(|e| sanitize("/result", Fault::Json(e.classify())))?
             }
             Ok(project) => {
                 json!({"accepted":true,"diagnostics":[],"document_count":project.documents.len(),"manifest":project.manifest.is_some()})
@@ -50,9 +53,10 @@ pub(super) fn run(step: &Step<'_>) -> Result<(Value, State)> {
                 json!({"accepted":false,"diagnostics":errors.0.iter().map(diagnostic).collect::<Vec<_>>()})
             }
             Err(errors) => {
-                return Err(format!(
-                    "protected submission failed at loader instead of core: {errors}"
-                ));
+                let Some(d) = errors.0.first() else {
+                    return Err(sanitize("/files", Fault::Document));
+                };
+                return Err(diagnostics::submitted(d, step.case.files.keys()));
             }
         }
     };

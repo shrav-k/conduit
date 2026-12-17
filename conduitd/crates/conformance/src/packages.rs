@@ -42,7 +42,7 @@ fn load(
     spec: &Specification,
     reverse_files: bool,
     framed: bool,
-) -> Result<(conduit_loader::Project, Option<String>)> {
+) -> Execution<(conduit_loader::Project, Option<String>)> {
     let mut bytes = recipe
         .files
         .iter()
@@ -50,10 +50,11 @@ fn load(
             let path = files.get(alias).ok_or("undeclared project file alias")?;
             Ok((
                 name.clone(),
-                std::fs::read(base.join(path)).map_err(|e| e.to_string())?,
+                std::fs::read(base.join(path))
+                    .map_err(|e| sanitize("/file", Fault::Io(e.kind())))?,
             ))
         })
-        .collect::<Result<Vec<_>>>()?;
+        .collect::<Checked<Vec<_>>>()?;
     if reverse_files {
         bytes.reverse();
     }
@@ -61,17 +62,25 @@ fn load(
         for (name, file) in &bytes {
             if let conduit_loader::FileRole::Documents(syntax) = conduit_loader::FileRole::of(name)
                 && read_bytes(syntax, file)
-                    .map_err(|error| error.to_string())?
+                    .map_err(|_| sanitize("/equivalent", Fault::Document))?
                     .iter()
                     .any(|document| document.get("kind").is_none())
             {
-                return Err(format!(
-                    "equivalent project must hold framed documents: {name}"
-                ));
+                return Err(problem(
+                    "SCT-015",
+                    "/equivalent",
+                    "equivalent project must hold framed documents",
+                )
+                .into());
             }
         }
     }
-    let p = read_submitted_files(&bytes, spec).map_err(|e| e.to_string())?;
+    let p = read_submitted_files(&bytes, spec).map_err(|errors| {
+        let Some(d) = errors.0.first() else {
+            return Failure::Harness(sanitize("/files", Fault::Document));
+        };
+        Failure::Product(diagnostics::submitted(d, recipe.files.keys()))
+    })?;
     Ok((p, recipe.directory))
 }
 
@@ -98,10 +107,10 @@ pub(super) fn run(
     spec: &Specification,
     context: &Context,
     registration: Option<Registration<'_>>,
-) -> Result<conduit_controller::Transition> {
+) -> Execution<conduit_controller::Transition> {
     let path = files.get(file).ok_or("undeclared context fixture")?;
-    let fixture: Fixture =
-        serde_json::from_value(read_value(&base.join(path))?).map_err(|e| e.to_string())?;
+    let fixture: Fixture = serde_json::from_value(read_fixture(&base.join(path), "/file")?)
+        .map_err(|e| sanitize("/file", Fault::Json(e.classify())))?;
     let mut snapshots = vec![];
     for recipe in fixture.snapshots {
         if !matches!(recipe.source, SnapshotSource::PreinstalledSnapshot) {
@@ -109,7 +118,8 @@ pub(super) fn run(
         }
         if let Some(alias) = recipe.archive {
             let path = files.get(&alias).ok_or("undeclared snapshot archive")?;
-            let bytes = std::fs::read(base.join(path)).map_err(|e| e.to_string())?;
+            let bytes = std::fs::read(base.join(path))
+                .map_err(|e| sanitize("/file", Fault::Io(e.kind())))?;
             if conduit_controller::packages::bytes_digest(&bytes) != recipe.digest {
                 return Err("snapshot archive evidence digest differs".into());
             }
@@ -161,8 +171,10 @@ pub(super) fn run(
             snapshots,
             builtin,
             project,
-            evidence: serde_json::from_value(input.evidence.clone()).map_err(|e| e.to_string())?,
-            request: serde_json::from_value(input.request.clone()).map_err(|e| e.to_string())?,
+            evidence: serde_json::from_value(input.evidence.clone())
+                .map_err(|e| sanitize("/evidence", Fault::Json(e.classify())))?,
+            request: serde_json::from_value(input.request.clone())
+                .map_err(|e| sanitize("/request", Fault::Json(e.classify())))?,
         }
     } else {
         Input::ResolveProject {
@@ -171,7 +183,7 @@ pub(super) fn run(
             project,
         }
     };
-    let mut transition = conduit_controller::step(state, input, context)?;
+    let mut transition = conduit_controller::step(state, input, context).map_err(controller)?;
     if let Some(diagnostics) = transition.reply["diagnostics"].as_array_mut() {
         for diagnostic in diagnostics {
             loaded.locate_diagnostic(diagnostic);
@@ -180,25 +192,29 @@ pub(super) fn run(
     Ok(transition)
 }
 
-pub(super) fn builtin(spec: &Specification) -> Result<Project> {
+pub(super) fn builtin(spec: &Specification) -> Checked<Project> {
     let repository = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
     let core = conduit_loader::read_project(&repository.join("spec/core"), spec)
-        .map_err(|e| e.to_string())?;
+        .map_err(|_| sanitize("/builtin", Fault::Document))?;
     let mut documents = core
         .documents
         .iter()
         .map(|d| d.root.to_json())
         .collect::<Vec<_>>();
     let mut paths = std::fs::read_dir(repository.join("spec/schemas"))
-        .map_err(|e| e.to_string())?
-        .map(|entry| entry.map(|e| e.path()).map_err(|e| e.to_string()))
-        .collect::<Result<Vec<_>>>()?;
+        .map_err(|e| sanitize("/contracts", Fault::Io(e.kind())))?
+        .map(|entry| {
+            entry
+                .map(|e| e.path())
+                .map_err(|e| sanitize("/contracts", Fault::Io(e.kind())))
+        })
+        .collect::<Checked<Vec<_>>>()?;
     paths.sort();
     for path in paths {
         if path.extension().is_some_and(|e| e == "yaml") {
             documents.extend(
                 read_file(&path)
-                    .map_err(|e| e.to_string())?
+                    .map_err(|_| sanitize("/contracts", Fault::Document))?
                     .iter()
                     .map(|d| d.root.to_json()),
             );
@@ -218,18 +234,19 @@ pub(super) fn install(
     state: &State,
     spec: &Specification,
     context: &Context,
-) -> Result<conduit_controller::Transition> {
+) -> Checked<conduit_controller::Transition> {
     let path = files
         .get(input["file"].as_str().ok_or("missing archive fixture")?)
         .ok_or("undeclared archive fixture")?;
-    let mut recipe = read_value(&base.join(path))?;
+    let mut recipe = read_fixture(&base.join(path), "/file")?;
     let completion = recipe
         .get_mut("completion")
         .ok_or("missing fetching completion")?;
     if completion["status"] == "complete" {
         let alias = completion["file"].as_str().ok_or("missing archive alias")?;
         let path = files.get(alias).ok_or("undeclared archive alias")?;
-        let bytes = std::fs::read(base.join(path)).map_err(|e| e.to_string())?;
+        let bytes =
+            std::fs::read(base.join(path)).map_err(|e| sanitize("/file", Fault::Io(e.kind())))?;
         completion
             .as_object_mut()
             .ok_or("invalid completion")?
@@ -239,10 +256,12 @@ pub(super) fn install(
     conduit_controller::step(
         state,
         Input::InstallArchive {
-            archive: serde_json::from_value(recipe).map_err(|e| e.to_string())?,
+            archive: serde_json::from_value(recipe)
+                .map_err(|e| sanitize("/file", Fault::Json(e.classify())))?,
             snapshots: vec![],
             builtin: builtin(spec)?,
         },
         context,
     )
+    .map_err(controller)
 }

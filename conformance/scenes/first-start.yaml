@@ -1,0 +1,45 @@
+files: {}
+steps:
+  - input:
+      kind: first-start
+      evidence:
+        time: "2026-11-09T12:00:00Z"
+        suffixes: [abc01, abc02, abc03, abc04]
+      machine:
+        hostname: " WORKSTATION.Example "
+        labels:
+          kubernetes.io/hostname: workstation.example
+          kubernetes.io/os: darwin
+          kubernetes.io/arch: arm64
+          example.org/role: test
+        state: reachable
+      trustDomain: vectors-040.example
+    expect:
+      reply: {started: true}
+      records:
+        - {type: object-change, data: {action: registered}}
+        - {type: object-change, data: {state: ready}}
+        - {type: object-change, data: {action: registered}}
+        - {type: object-change, data: {state: ready, check: first-start}}
+        - {type: object-change, data: {action: registered}}
+        - {type: object-change, data: {state: ready}}
+        - {type: object-change, data: {action: registered}}
+        - {type: object-change, data: {state: ready}}
+        - {type: object-change, data: {action: registered}}
+        - {type: object-change, data: {state: ready}}
+        - {type: object-change, data: {action: registered}}
+        - {type: object-change, data: {state: ready}}
+        - {type: object-change, data: {action: registered}}
+        - {type: object-change, data: {state: ready}}
+        - {type: object-change, data: {action: registered}}
+        - {type: object-change, data: {state: ready}}
+        - {type: object-change, data: {action: registered, cause: default}}
+        - {type: object-change, data: {state: ready, cause: default}}
+        - {type: object-change, data: {action: registered}}
+        - {type: object-change, data: {state: ready}}
+      external_intents: []
+    capture:
+      local: /records/2/data/target
+      management: /records/4/data/target
+      root: /records/8/data/target
+      managementRoute: /records/10/data/target

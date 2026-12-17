@@ -33,15 +33,7 @@ fn main() {
                 );
             }
             for r in &reports.expected_failures {
-                println!(
-                    "EXPECTED FAILURE {} ({}): {}",
-                    r.id,
-                    r.promises.join(", "),
-                    r.reason
-                );
-                for line in r.error.lines() {
-                    println!("  {line}");
-                }
+                println!("{r}");
             }
             for r in &reports.passed {
                 for sample in &r.storage {

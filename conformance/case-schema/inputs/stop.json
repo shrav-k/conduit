@@ -17,7 +17,6 @@
     }
   },
   "required": [
-    "kind",
-    "evidence"
+    "kind"
   ]
 }

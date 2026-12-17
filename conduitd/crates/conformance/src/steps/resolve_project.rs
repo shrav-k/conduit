@@ -1,6 +1,6 @@
 use super::*;
 
-pub(super) fn run(step: &Step<'_>) -> Result<(Value, State)> {
+pub(super) fn run(step: &Step<'_>) -> Execution<(Value, State)> {
     let base = step.base;
     let case = step.case;
     let input = step.input;
@@ -49,14 +49,15 @@ pub(super) fn run(step: &Step<'_>) -> Result<(Value, State)> {
                 .zip(["/reply", "/state", "/records"])
             {
                 if let Some(pointer) = difference(&sectioned, &framed, place) {
-                    return Err(format!(
-                        "SCT-015: equivalent registration differs at {pointer}"
-                    ));
+                    return Err(
+                        problem("SCT-015", &pointer, "equivalent registration differs").into(),
+                    );
                 }
             }
         }
         if kind == "registration-orders" {
-            let original = serde_json::to_value(&t).map_err(|e| e.to_string())?;
+            let original = serde_json::to_value(&t)
+                .map_err(|e| sanitize("/result", Fault::Json(e.classify())))?;
             for order in [1, 2] {
                 let other = packages::run(
                     base,
@@ -70,14 +71,17 @@ pub(super) fn run(step: &Step<'_>) -> Result<(Value, State)> {
                         ..registration
                     }),
                 )?;
-                if serde_json::to_value(other).map_err(|e| e.to_string())? != original {
+                if serde_json::to_value(other)
+                    .map_err(|e| sanitize("/result", Fault::Json(e.classify())))?
+                    != original
+                {
                     return Err("SUB-001: registration differs by document/file order".into());
                 }
             }
             t.reply["orders_compared"] = json!(3);
         }
         next = t.state.clone();
-        serde_json::to_value(t).map_err(|e| e.to_string())?
+        serde_json::to_value(t).map_err(|e| sanitize("/result", Fault::Json(e.classify())))?
     };
     Ok((actual, next))
 }
@@ -85,10 +89,11 @@ pub(super) fn run(step: &Step<'_>) -> Result<(Value, State)> {
 fn comparable_registration(
     transition: &conduit_controller::Transition,
     operation: &str,
-) -> Result<[Value; 3]> {
+) -> Checked<[Value; 3]> {
     let mut reply = transition.reply.clone();
     diagnostic_identity(reply.get_mut("diagnostics"));
-    let mut state = serde_json::to_value(&transition.state).map_err(|e| e.to_string())?;
+    let mut state = serde_json::to_value(&transition.state)
+        .map_err(|e| sanitize("/result", Fault::Json(e.classify())))?;
     if let Some(invocations) = state["invocations"].as_array_mut() {
         for invocation in invocations
             .iter_mut()
@@ -131,7 +136,15 @@ fn difference(left: &Value, right: &Value, pointer: &str) -> Option<String> {
             .collect::<BTreeSet<_>>()
             .into_iter()
             .find_map(|key| {
-                let place = format!("{pointer}/{}", key.replace('~', "~0").replace('/', "~1"));
+                // Result maps can be indexed by allocation IDs. Only name
+                // structural fields of the compared sections.
+                let place = match key.as_str() {
+                    "objects" | "operations" | "spec" | "invocations" | "records" | "data"
+                    | "diagnostics" | "outputs" | "retained" | "state" => {
+                        format!("{pointer}/{key}")
+                    }
+                    _ => pointer.to_owned(),
+                };
                 match (a.get(key), b.get(key)) {
                     (Some(a), Some(b)) => difference(a, b, &place),
                     _ => Some(place),

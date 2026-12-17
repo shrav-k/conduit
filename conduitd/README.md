@@ -475,19 +475,27 @@ rustup installs on first use. Run the commands from this directory, so that the 
 cargo test --release
 cargo clippy --all-targets -- -D warnings
 cargo fmt --check
-cargo run --release -p conduit-conformance
+cargo run --release --locked -p conduit-conformance
+cargo run --release --locked -p conduit-conformance -- --standing
 ```
 
-As an alternative to `cargo test --release`, the following command runs the same tests with
-cargo-nextest at the version [.config/nextest.toml](.config/nextest.toml) pins. Rustup does not
-install cargo-nextest:
+The gate uses the cargo-nextest version pinned in
+[.config/nextest.toml](.config/nextest.toml). Install it separately from Rust.
+Run the workspace, doctests and a selected case with these commands.
 
 ```sh
-CONDUIT_VECTOR_THREADS=4 cargo nextest run --release
+CONDUIT_VECTOR_THREADS=4 cargo nextest run --release --locked --workspace --profile gate --test-threads 4
+cargo test --release --locked --workspace --doc
+cargo nextest run --release --locked -p conduit-conformance --test vectors -E 'test(=case_machines_observation_replay)'
 ```
 
-nextest counts the vector tests as four slots; without `CONDUIT_VECTOR_THREADS=4`, the
-vector runner uses every core.
+The [case guide](../conformance/README.md) explains how to start empty,
+replay a scene and check public observations. The build generates one
+`vectors` test per indexed case, including listed failures. Each uses its
+own calling thread. The gate reserves four slots for the binary. A separate
+inventory test compares the generated list with discovery. The CLI uses
+`CONDUIT_VECTOR_THREADS` for its worker limit and defaults to available
+parallelism.
 
 Every build with test targets turns on the `conduitd` crate's `store-checks` feature: the
 crate names itself as a dev-dependency with it. Under it, a store opened in a directory that
@@ -930,9 +938,9 @@ Unsupported inputs are embedding errors, not invented Conduit reasons. The
 [increment's log](https://github.com/shrav-k/conduit/blob/077fa47ecd4d2172d4f9204c6fcbf0f43a4e2b9d/docs/proposals/first-build/README.md#settlements-register) records the settled BOM case
 and the verification corrections: registration checks the existing owning Pool's authority
 before exposing protected-template diagnostics, and lifecycle records keep the Conduit's
-target distinct from the named object. Authorized vectors start from an explicit snapshot
-containing root's additional open Conduit to core; they claim no general registration or
-opening implementation.
+target distinct from the named object. The registered project holder retains its initial snapshot. A separate test
+replays first start, registers through the management route and checks that installation
+refuses the occupied address.
 
 ## What increment 1 covers
 
@@ -1249,9 +1257,10 @@ checks applicable invocation fields, provider subjects and access before dispatc
 records and unknown invocations are checked as exact lists, including after purge. Each `D19`
 line contains a case and step, serialized UTF-8 JSON bytes of the record array and invocation
 index separately, their signed growth since the preceding step, and each invocation's bytes,
-keyed status and outcome. Record-gap metadata is reported separately. These are measurements
-of this representation, including retained outputs and held contexts, not estimates of a
-storage backend's cost. An empty array occupies two bytes. Purge leaves prior invocation
+keyed status and outcome. A one-based ordinal identifies each invocation within its case.
+The runner reports record-gap metadata separately. The counts measure the serialized
+representation, including retained outputs and held contexts. Storage costs can vary by
+backend. An empty array occupies two bytes. Purge leaves prior invocation
 entries and retained results intact; there is no key expiry, and no compaction but the held
 copy an ended invocation drops (order 311).
 

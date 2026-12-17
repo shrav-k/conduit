@@ -39,6 +39,15 @@
       ]
     },
     {
+      "id": "machines-observation-replay",
+      "case": "conventions/machines/observation-replay/case.yaml",
+      "promises": [
+        "MCH-021",
+        "MCH-009",
+        "CON-036"
+      ]
+    },
+    {
       "id": "machines-placed-objects",
       "case": "conventions/machines/placed-objects/case.yaml",
       "promises": [

@@ -60,7 +60,6 @@
   },
   "required": [
     "kind",
-    "evidence",
     "request"
   ]
 }

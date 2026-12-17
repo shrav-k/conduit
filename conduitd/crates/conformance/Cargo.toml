@@ -22,3 +22,6 @@ tar = { version = "0.4", default-features = false }
 # Paths from the repository root, outside this crate, that its build or tests read. The merge
 # gate runs this crate's tests, and its dependents', when one of them changes.
 reads = ["spec/", "conformance/"]
+
+[build-dependencies]
+serde_json = "1"

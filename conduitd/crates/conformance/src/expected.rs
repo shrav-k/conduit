@@ -1,4 +1,4 @@
-use crate::{Result, read_value};
+use crate::{Fault, Result, read_value, sanitize};
 use serde_json::{Map, Value};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -43,7 +43,7 @@ pub(super) fn read(directory: &Path, ids: &BTreeSet<String>) -> Result<BTreeMap<
             return Err(repair(
                 "conformance/expected-failures.yaml",
                 "",
-                &error.to_string(),
+                &sanitize("/expected-failures", Fault::Io(error.kind())).to_string(),
             ));
         }
     }
@@ -60,7 +60,13 @@ pub(super) fn read(directory: &Path, ids: &BTreeSet<String>) -> Result<BTreeMap<
     })?;
     let mut fragments = fragments
         .collect::<std::io::Result<Vec<_>>>()
-        .map_err(|error| repair("conformance/expected-failures/", "", &error.to_string()))?;
+        .map_err(|error| {
+            repair(
+                "conformance/expected-failures/",
+                "",
+                &sanitize("/expected-failures", Fault::Io(error.kind())).to_string(),
+            )
+        })?;
     fragments.sort_by_key(|entry| entry.file_name());
     let mut expected = BTreeMap::new();
     let mut origins = BTreeMap::new();
@@ -73,7 +79,13 @@ pub(super) fn read(directory: &Path, ids: &BTreeSet<String>) -> Result<BTreeMap<
         let path = format!("conformance/expected-failures/{name}");
         let regular = entry
             .file_type()
-            .map_err(|error| repair(&path, "", &error.to_string()))?
+            .map_err(|error| {
+                repair(
+                    &path,
+                    "",
+                    &sanitize("/expected-failures", Fault::Io(error.kind())).to_string(),
+                )
+            })?
             .is_file();
         if !regular || !fragment_name(&name) {
             return Err(repair(
@@ -95,6 +107,19 @@ pub(super) fn read(directory: &Path, ids: &BTreeSet<String>) -> Result<BTreeMap<
                 &path,
                 "",
                 "the root's cases is empty; delete the fragment",
+            ));
+        }
+        let canonical = serde_json::to_string_pretty(&value)
+            .map_err(|e| sanitize("/cases", Fault::Json(e.classify())).to_string())?
+            + "\n";
+        if std::fs::read(entry.path())
+            .map_err(|_| repair(&path, "", "restore a readable fragment"))?
+            != canonical.as_bytes()
+        {
+            return Err(repair(
+                &path,
+                "",
+                "noncanonical fragment; use sorted serde_json pretty JSON with a final newline",
             ));
         }
         for (index, (id, reason)) in entries.into_iter().enumerate() {
@@ -203,7 +228,7 @@ pub(super) fn validate(
         }
         let nonempty = |name: &str| {
             let fault = match &object[name] {
-                Value::String(text) if !text.is_empty() => return Ok(text.as_str()),
+                Value::String(text) if !text.trim().is_empty() => return Ok(text.as_str()),
                 Value::String(_) => format!("{name} is empty"),
                 other => format!("{name} is {}, not a string", kind(other)),
             };

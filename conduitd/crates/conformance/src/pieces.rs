@@ -1,5 +1,5 @@
 //! Coverage index and case-schema transformations; read_schema_pieces is the one file reader.
-use super::{Result, Value};
+use super::{Fault, Result, Value, sanitize};
 use serde::de::{MapAccess, SeqAccess, Visitor};
 use serde::ser::{SerializeMap, SerializeSeq};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
@@ -98,10 +98,12 @@ impl Serialize for Ordered {
 }
 impl Ordered {
     pub fn parse(bytes: &[u8]) -> Result<Self> {
-        serde_json::from_slice(bytes).map_err(|e| e.to_string())
+        serde_json::from_slice(bytes)
+            .map_err(|e| sanitize("/", Fault::Json(e.classify())).to_string())
     }
     pub fn pretty(&self) -> Result<Vec<u8>> {
-        let mut bytes = serde_json::to_vec_pretty(self).map_err(|e| e.to_string())?;
+        let mut bytes = serde_json::to_vec_pretty(self)
+            .map_err(|e| sanitize("/", Fault::Json(e.classify())).to_string())?;
         bytes.push(b'\n');
         Ok(bytes)
     }
@@ -220,9 +222,11 @@ pub fn schema_piece_path(relative: &str) -> Result<()> {
 /// Read visible schema pieces, refusing every other visible file under case-schema/.
 pub fn read_schema_pieces(conformance: &Path) -> Result<Files> {
     fn visit(conformance: &Path, folder: &Path, files: &mut Files) -> Result<()> {
-        for entry in std::fs::read_dir(folder).map_err(|e| format!("{}: {e}", folder.display()))? {
+        for entry in std::fs::read_dir(folder)
+            .map_err(|e| sanitize("/case-schema", Fault::Io(e.kind())).to_string())?
+        {
             let path = entry
-                .map_err(|e| format!("{}: {e}", folder.display()))?
+                .map_err(|e| sanitize("/case-schema", Fault::Io(e.kind())).to_string())?
                 .path();
             if path
                 .file_name()
@@ -232,14 +236,14 @@ pub fn read_schema_pieces(conformance: &Path) -> Result<Files> {
             }
             if path
                 .metadata()
-                .map_err(|e| format!("{}: {e}", path.display()))?
+                .map_err(|e| sanitize("/case-schema", Fault::Io(e.kind())).to_string())?
                 .is_dir()
             {
                 visit(conformance, &path, files)?;
             } else {
                 let relative = path
                     .strip_prefix(conformance)
-                    .map_err(|e| format!("{}: {e}", path.display()))?
+                    .map_err(|_| "a schema piece must be inside conformance")?
                     .components()
                     .map(|c| c.as_os_str().to_string_lossy())
                     .collect::<Vec<_>>()
@@ -247,7 +251,8 @@ pub fn read_schema_pieces(conformance: &Path) -> Result<Files> {
                 schema_piece_path(&relative)?;
                 files.insert(
                     relative,
-                    std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?,
+                    std::fs::read(&path)
+                        .map_err(|e| sanitize("/case-schema", Fault::Io(e.kind())).to_string())?,
                 );
             }
         }
@@ -257,7 +262,7 @@ pub fn read_schema_pieces(conformance: &Path) -> Result<Files> {
     let folder = conformance.join("case-schema");
     if folder
         .try_exists()
-        .map_err(|e| format!("{}: {e}", folder.display()))?
+        .map_err(|e| sanitize("/case-schema", Fault::Io(e.kind())).to_string())?
     {
         visit(conformance, &folder, &mut files)?;
     }
@@ -803,7 +808,7 @@ pub fn compare(files: &Files, base: &Files) -> Result<String> {
     }
     if !same(&current, &original) {
         return Err(
-            "manifest.yaml: status, s1_coverage or s1_coverage_source differs from ROOT".into(),
+            "manifest.yaml: status, newPromisesOwed or other metadata differs from ROOT; reconcile the manifests".into(),
         );
     }
     let entries = entries(files)?;
@@ -844,12 +849,8 @@ pub fn compare(files: &Files, base: &Files) -> Result<String> {
         .filter(|(_, e)| e.get("safety_rows").is_none())
         .count();
     Ok(format!(
-        "{pieces} pieces; {} entries ({tagged} with tags, {empty} empty, {absent} without safety_rows); {} s1_coverage rows; {} input branches; {} expectation properties.",
+        "{pieces} pieces; {} entries ({tagged} with tags, {empty} empty, {absent} without safety_rows); {} input branches; {} expectation properties.",
         entries.len(),
-        current.value()["s1_coverage"]
-            .as_array()
-            .ok_or("missing s1_coverage")?
-            .len(),
         assembled
             .pointer("/properties/steps/items/properties/input/oneOf")
             .unwrap()
@@ -1604,6 +1605,37 @@ mod tests {
             }
             assert!(compare(&altered, &original).is_err(), "mutation {mutation}");
         }
+    }
+
+    #[test]
+    fn compare_current_policy_and_distinguish_missing_and_empty_tags() {
+        let mut original = fixture();
+        let mut meta = read(&original, MANIFEST).unwrap().value();
+        meta.as_object_mut()
+            .unwrap()
+            .retain(|key, _| matches!(key.as_str(), "status" | "cases"));
+        meta["newPromisesOwed"] = json!("allowed");
+        put(&mut original, MANIFEST, meta);
+        let files = apply(&original, split(&original, None, &BTreeSet::new()).unwrap());
+        let summary = compare(&files, &original).unwrap();
+        assert!(summary.contains("1 empty, 1 without safety_rows"));
+        for key in ["status", "newPromisesOwed"] {
+            let mut changed = files.clone();
+            let mut meta = read(&files, MANIFEST).unwrap().value();
+            meta[key] = json!("refused");
+            put(&mut changed, MANIFEST, meta);
+            assert!(compare(&changed, &original).unwrap_err().contains(key));
+        }
+        let mut changed = files.clone();
+        let name = "language/group/index.yaml";
+        let mut index = read(&files, name).unwrap().value();
+        index["cases"][0]["safety_rows"] = json!([]);
+        put(&mut changed, name, index);
+        assert!(
+            compare(&changed, &original)
+                .unwrap_err()
+                .contains("changed")
+        );
     }
 
     #[test]

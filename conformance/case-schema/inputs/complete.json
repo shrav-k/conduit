@@ -21,7 +21,6 @@
   },
   "required": [
     "kind",
-    "evidence",
     "invocation",
     "attempt",
     "completion"

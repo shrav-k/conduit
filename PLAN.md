@@ -390,7 +390,7 @@ work per builder and the serial dependencies.
   order's pull request and checked at the reads. A real behavior difference, scope outside the
   order, or direction still stops the builder ("Builders fix mechanical gaps", owner, 2026-12-13).
 
-**State (12-16, through #725).** V-01 merged (#670, `a6bd8f79`); V-28 merged (#672,
+**State (12-16, through #726).** V-01 merged (#670, `a6bd8f79`); V-28 merged (#672,
 `76de9ef7`); V-02 merged (#673, `1de6b9ba`); V-11s-a merged (#671, `42f4c371`); V-11 merged
 (#676, `fdfa9bb4`); V-03a merged (#677, `844714f7`); V-04 merged (#675, `ec4ce76f`);
 V-03t merged (#678, `26ac7344`); V-05 merged (#679, `4a18131c`); V-12 merged (#680, `1696f1b6`);
@@ -425,6 +425,7 @@ V-18e merged (#721).
 V-23g merged (#722).
 V-26 cut K merged (#724).
 Plan sync 7 (items 489 to 512) merged (#725).
+V-03 merged (#726).
 Work paused from 18:54 PST on 12-15 to 08:35 PST on 12-16 (items 484 and 486).
 
 ### Before the switch
@@ -471,7 +472,7 @@ inspection per restriction. Only the remaining multi-sender proof goes on to V-1
 | V-02 | The glossary pass and the promise-ID map, one scripted, invertible change over spec, controller, cases and packages: object, controller, channel, system, `core`, the usage guard; "controller operation" and "hook"; the usage guard's `allow` and `hold`; the `modelAccount` wire names; the crate names (`conduit-controller`, `conduitd`); `secret.v1`; `secrets-file` and `secrets-keychain`; `CONDUIT_HOME`; the 81 movers renumbered; whole promises deleted; a check refusing any ID used at the tag; the renamed old suite must pass | Codex | L (2.0) | V-01; merges after V-28 | merged (#673) |
 | V-02b | The spec in its v0 format, a switch input ("YAML, reading view at switch", owner, 2026-12-13): the spec README, the ID rule, the reworded preservation test 9, `definitions.md`; a `title` on every promise; one area per file; the generated index and the Markdown reading view; the cross-reader test. Restore LIF-037's promise text, under a fresh ID if D-50's check refuses it (item 313). It lands at the switch on today's names ("V-02b at switch, V-02c after V-29", owner, 2026-12-16). Its scope, and whether it stays one order, are set at the promise audit with the owner, held by 12-22 (item 489) | Claude | L (1.5) [estimate] | V-08b, V-08t, V-08p, V-08f, V-08i, V-08a, V-07, V-06, V-04b, V-03t and the owner audit (items 118, 119, 252 and 489) | not started; brief ready (item 491) |
 | V-03a | The 450 core-tier cases retired after their harvest list; files that unit tests read, moved into crate fixtures; the register of promises with no case (`conformance/owed/`), its runner check on every merge, and its seeded rows ("Amend V-03a now", owner, 2026-12-13) | Codex | M (about 1.5 with the register) [estimate] | V-02; merges right after it | merged (#677) |
-| V-03 | The conformance runner adapted; until it lands, new cases are written but not run. **May slip** | Codex | L | V-03a | fix turn 3 committed with typed diagnostics. 414 runner tests pass. The content filter stopped recheck 3 on evidence redaction. Claude takes the recheck (items 297, 505 and 508) |
+| V-03 | The conformance runner adapted; until it lands, new cases are written but not run. **May slip** | Codex | L | V-03a | merged (#726) |
 | V-03b | The 242 language-tier cases on the new format. **May slip** | Codex | M | V-03, V-04 | not started |
 | V-03t | The register's names checks in `tools/set_names.py --check`: retired IDs since the tag, undefined citations in added lines, order names, the ratchet, rewrites under a kept ID; the rules that describe them | Codex | M (1.0) [estimate] | V-03a | merged (#678) |
 | V-04 | Spec, the language base: `machine:`, `protocols:`, `isolation`, "placed" and "runs", a Type "offers"; the casing rule (kinds PascalCase, keys camelCase, values lowercase with hyphens); the breaking-change rule binding from the switch | Claude | L (1.5) | V-02 | merged (#675) |

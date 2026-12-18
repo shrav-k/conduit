@@ -1105,6 +1105,10 @@ mod tests {
         true
     }
 
+    fn check_cases(cases: impl IntoIterator<Item = inspection::Case>) {
+        cases.into_iter().for_each(check_case);
+    }
+
     fn check_case(case: inspection::Case) {
         // Exercise the session's line reader and waiter routing, including EOF
         // immediately after the response. Silence advances only the test clock.

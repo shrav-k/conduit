@@ -33,13 +33,15 @@ test-group = "archives-secrets-file"
 priority = 70
 
 [[profile.default.overrides]]
-# These two check actual deadlines or async responsiveness. Reserve the runner's full thread
-# budget so other tests cannot starve the assertions that must stay strict, and start them
-# first, while every slot is free: a test that needs every slot holds back all that follow it.
+# The first two check actual deadlines or async responsiveness. The repeated-start test
+# needs one uninterrupted Instance history across replacement, replay and recovery. Run it
+# before the parallel provider fixtures compete for store writes. Start these tests first,
+# while every slot is free: a test that needs every slot holds back all that follow it.
 filter = '''
 package(conduitd) & (
   test(=tests::http::authentication_waiting_for_commit_does_not_block_async_worker) |
-  (binary(=runner) & test(=deadlines_exit_repair_write_and_cancel))
+  (binary(=runner) & test(=deadlines_exit_repair_write_and_cancel)) |
+  test(=repeated_start_selects_the_instance_and_inspection_rejects_the_other_leaf)
 )
 '''
 threads-required = "num-test-threads"

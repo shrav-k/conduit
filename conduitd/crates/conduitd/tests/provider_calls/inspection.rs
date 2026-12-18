@@ -275,143 +275,141 @@ impl Case {
     }
 }
 
-fn table(transport: Transport, blocks: &[Content]) {
-    for &content in blocks {
-        for envelope in [
-            Envelope::Valid,
-            Envelope::Incomplete,
-            Envelope::StringFlag,
-            Envelope::NullFlag,
-            Envelope::MissingContent,
-        ] {
-            // One wire value when the content field itself is missing.
-            if envelope == Envelope::MissingContent && !matches!(content, Content::Empty) {
-                continue;
-            }
-            for kind in [Kind::Success, Kind::Failure, Kind::Extension] {
-                super::check_case(Case {
-                    transport,
-                    envelope,
-                    kind,
-                    content,
-                });
-            }
-        }
-    }
-}
+// Reuse one provider for a single content, envelope and kind. The last reply closes
+// its pipe, so no later case needs to race the child's exit or restart the provider.
+macro_rules! envelope {
+    ($name:ident, $envelope:ident) => {
+        mod $name {
+            use super::*;
 
-// Split the real-child rows so each group stays within the gate's test deadline.
-macro_rules! replies {
-    ($transport:ident, $original:ident, $malformed:ident, $lenient:ident) => {
-        #[test]
-        fn $original() {
-            table(
-                Transport::$transport,
-                &[Content::Empty, Content::WellFormed, Content::NullBlock],
-            );
-        }
-        #[test]
-        fn $malformed() {
-            table(
-                Transport::$transport,
-                &[
-                    Content::UnknownType,
-                    Content::MissingField,
-                    Content::WrongType,
-                    Content::EmptyArrayBlock,
-                ],
-            );
-        }
-        // Shapes the SDK reads as blocks and the MCP schema refuses.
-        #[test]
-        fn $lenient() {
-            table(
-                Transport::$transport,
-                &[Content::PositionalBlock, Content::IconNull],
-            );
+            #[test]
+            fn success() {
+                check_reply(CONTENT, Envelope::$envelope, Kind::Success);
+            }
+            #[test]
+            fn failure() {
+                check_reply(CONTENT, Envelope::$envelope, Kind::Failure);
+            }
+            #[test]
+            fn extension() {
+                check_reply(CONTENT, Envelope::$envelope, Kind::Extension);
+            }
         }
     };
 }
 
-// Content decides the outcome only in a correlated, complete reply with a valid envelope; the
-// replies! rows cover the other transports and envelopes. Every generated shape must read as
-// unknown with no state. Each harness says which rows its reader runs (super::runs_row).
-fn schema_table(transport: Transport, kind: Kind) {
-    for (row, (_, block)) in malformed_blocks().iter().enumerate() {
-        if !super::runs_row(block) {
-            continue;
+macro_rules! block {
+    ($name:ident, $content:ident $(, $missing:ident)?) => {
+        mod $name {
+            use super::*;
+            const CONTENT: Content = Content::$content;
+
+            envelope!(valid, Valid);
+            envelope!(incomplete, Incomplete);
+            envelope!(string_flag, StringFlag);
+            envelope!(null_flag, NullFlag);
+            // Only one wire value when the content field itself is missing.
+            $(envelope!($missing, MissingContent);)?
         }
-        super::check_case(Case {
-            transport,
-            envelope: Envelope::Valid,
-            kind,
-            content: Content::Schema(row),
-        });
+    };
+}
+
+macro_rules! replies {
+    ($name:ident, $($transport:ident),+) => {
+        mod $name {
+            use super::*;
+
+            fn check_reply(content: Content, envelope: Envelope, kind: Kind) {
+                super::super::check_cases([$(Transport::$transport),+].map(|transport| Case {
+                    transport,
+                    envelope,
+                    kind,
+                    content,
+                }));
+            }
+
+            block!(empty, Empty, missing_content);
+            block!(well_formed, WellFormed);
+            block!(null_block, NullBlock);
+
+            mod invalid_blocks {
+                use super::*;
+                block!(unknown_type, UnknownType);
+                block!(missing_field, MissingField);
+                block!(wrong_type, WrongType);
+                block!(empty_array_block, EmptyArrayBlock);
+            }
+
+            // Shapes the SDK reads as blocks and the MCP schema refuses.
+            block!(positional_block, PositionalBlock);
+            block!(icon_null, IconNull);
+        }
+    };
+}
+
+replies!(complete_timeout_and_eof, Complete, Timeout, EofAfter);
+replies!(malformed_open_and_eof, MalformedOpen, Malformed);
+replies!(wrong_version_open_and_eof, WrongVersionOpen, WrongVersion);
+
+// Content decides the outcome only in a correlated, complete reply with a valid envelope.
+// Partition each reader's selected rows, including any added later, among the named tests.
+fn schema_table(kind: Kind, group: usize, groups: usize) {
+    for (row, _) in malformed_blocks()
+        .iter()
+        .enumerate()
+        .filter(|(_, (_, block))| super::runs_row(block))
+        .skip(group)
+        .step_by(groups)
+    {
+        super::check_cases(
+            [Transport::Complete, Transport::EofAfter].map(|transport| Case {
+                transport,
+                envelope: Envelope::Valid,
+                kind,
+                content: Content::Schema(row),
+            }),
+        );
     }
 }
-#[test]
-fn schema_malformed_blocks_in_a_success() {
-    schema_table(Transport::Complete, Kind::Success);
+
+macro_rules! schema_groups {
+    ($($name:ident),+) => {
+        const GROUPS: &[&str] = &[$(stringify!($name)),+];
+        $(
+            mod $name {
+                use super::*;
+
+                fn check_group(kind: Kind) {
+                    let group = GROUPS.iter().position(|&name| name == stringify!($name)).unwrap();
+                    schema_table(kind, group, GROUPS.len());
+                }
+
+                #[test]
+                fn success() {
+                    check_group(Kind::Success);
+                }
+                #[test]
+                fn failure() {
+                    check_group(Kind::Failure);
+                }
+            }
+        )+
+    };
 }
-#[test]
-fn schema_malformed_blocks_in_a_failure() {
-    schema_table(Transport::Complete, Kind::Failure);
-}
-#[test]
-fn schema_malformed_blocks_in_a_success_before_eof() {
-    schema_table(Transport::EofAfter, Kind::Success);
-}
-#[test]
-fn schema_malformed_blocks_in_a_failure_before_eof() {
-    schema_table(Transport::EofAfter, Kind::Failure);
-}
-replies!(Complete, complete_replies, invalid_blocks, lenient_blocks);
-replies!(
-    EofAfter,
-    replies_before_eof,
-    invalid_blocks_before_eof,
-    lenient_blocks_before_eof
-);
-replies!(
-    Timeout,
-    unmatched_replies_time_out,
-    unmatched_invalid_blocks,
-    unmatched_lenient_blocks
-);
-replies!(
-    Malformed,
-    malformed_replies_before_eof,
-    malformed_invalid_blocks_before_eof,
-    malformed_lenient_blocks_before_eof
-);
-replies!(
-    WrongVersion,
-    wrong_versions_before_eof,
-    wrong_version_invalid_blocks_before_eof,
-    wrong_version_lenient_blocks_before_eof
-);
-replies!(
-    MalformedOpen,
-    malformed_open,
-    malformed_open_invalid_blocks,
-    malformed_open_lenient_blocks
-);
-replies!(
-    WrongVersionOpen,
-    wrong_version_open,
-    wrong_version_open_invalid_blocks,
-    wrong_version_open_lenient_blocks
+
+schema_groups!(
+    schema_01, schema_02, schema_03, schema_04, schema_05, schema_06, schema_07, schema_08,
+    schema_09, schema_10, schema_11, schema_12, schema_13, schema_14, schema_15, schema_16,
+    schema_17, schema_18, schema_19, schema_20
 );
 
 #[test]
 fn invalid_open_replies_and_no_reply() {
     // Lost and silent transmit no fields, so each has a single wire history.
-    for transport in [Transport::Lost, Transport::Silent] {
-        super::check_case(Case {
-            transport,
-            envelope: Envelope::Valid,
-            kind: Kind::Success,
-            content: Content::Empty,
-        });
-    }
+    super::check_cases([Transport::Silent, Transport::Lost].map(|transport| Case {
+        transport,
+        envelope: Envelope::Valid,
+        kind: Kind::Success,
+        content: Content::Empty,
+    }));
 }

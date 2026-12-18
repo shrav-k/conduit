@@ -59,9 +59,11 @@ fn log(path: &Path) -> Vec<Value> {
         .collect()
 }
 struct Fixture {
-    temp: tempfile::TempDir,
-    shell: Arc<Shell>,
+    // Fields drop in order. Runner shutdown needs the live shell and store
+    // to wait for the provider's process group and record its stop.
     runner: Runner,
+    shell: Arc<Shell>,
+    temp: tempfile::TempDir,
 }
 impl Fixture {
     fn new(mode: &str) -> Self {
@@ -208,6 +210,13 @@ impl Fixture {
         invoke(&self.shell, &self.runner, "runtime-test.ping.v1", json!({}))
     }
 }
+
+#[derive(serde::Serialize, serde::Deserialize)]
+struct InspectionReply {
+    response: Option<Value>,
+    eof: bool,
+}
+
 #[test]
 #[ignore = "stdio runtime provider fixture; spawned by provider tests"]
 fn scripted_runtime_provider() {
@@ -217,6 +226,13 @@ fn scripted_runtime_provider() {
     );
     conduitd::install_crypto_provider();
     let directory = PathBuf::from(std::env::var_os("TEST_PROVIDER_DIR").unwrap());
+    // The parent writes the sequence after starting the provider, before the first inspection.
+    let mut replies = std::cell::LazyCell::new(|| {
+        let bytes = fs::read(directory.join("replies")).unwrap();
+        serde_json::from_slice::<Vec<InspectionReply>>(&bytes)
+            .unwrap()
+            .into_iter()
+    });
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .worker_threads(2)
         .enable_all()
@@ -342,18 +358,17 @@ fn scripted_runtime_provider() {
             "tools/call" => {
                 let name = value["params"]["name"].as_str().unwrap();
                 if name == "inspect-run.v1" && mode == "inspect-table" {
-                    let mut row: Value =
-                        serde_json::from_slice(&fs::read(directory.join("reply")).unwrap())
-                            .unwrap();
-                    let response = &mut row["response"];
-                    if !response.is_null() {
+                    let row = replies
+                        .next()
+                        .expect("inspection beyond the scripted replies");
+                    if let Some(mut response) = row.response {
                         if response.get("id").is_none() {
                             response["id"] = value["id"].clone();
                         }
                         println!("{response}");
                         std::io::stdout().flush().unwrap();
                     }
-                    if row["eof"] == true {
+                    if row.eof {
                         std::process::exit(0);
                     }
                     continue;
@@ -627,100 +642,110 @@ fn runtime_provider_reason_reads_as_unknown() {
     }
 }
 
-#[test]
-fn runtime_provider_failures_discovery_and_tls_refusal_map_reports() {
-    for (mode, expected) in [
-        ("failed", "failed"),
-        ("unknown", "unknown"),
-        ("contradiction", "unknown"),
-        ("no-url", "unknown"),
-        ("self-signed", "unknown"),
-        ("no-extension", "failed"),
-        ("no-https", "failed"),
-    ] {
-        let fixture = Fixture::new(mode);
-        let reply = fixture.setup();
+macro_rules! provider_failures {
+    ($($name:ident: $mode:literal => $expected:literal),+) => {
+        $(
+            #[test]
+            fn $name() {
+                check_provider_failure($mode, $expected);
+            }
+        )+
+    };
+}
+
+provider_failures!(
+    runtime_provider_failed: "failed" => "failed",
+    runtime_provider_unknown: "unknown" => "unknown",
+    runtime_provider_contradiction: "contradiction" => "unknown",
+    runtime_provider_no_url: "no-url" => "unknown",
+    runtime_provider_self_signed: "self-signed" => "unknown",
+    runtime_provider_no_extension: "no-extension" => "failed",
+    runtime_provider_no_https: "no-https" => "failed"
+);
+
+fn check_provider_failure(mode: &str, expected: &str) {
+    let fixture = Fixture::new(mode);
+    let reply = fixture.setup();
+    assert_eq!(
+        outcome(&fixture.shell, &reply),
+        expected,
+        "{mode}: {reply}; {:?}",
+        fixture.runner.diagnostics()
+    );
+    let messages = log(fixture.temp.path());
+    if mode == "failed" {
+        assert_provider_outcome(&fixture, &id(&fixture.shell, "a"), "run.v1", "failed");
+    }
+    if mode == "no-extension" {
         assert_eq!(
-            outcome(&fixture.shell, &reply),
-            expected,
-            "{mode}: {reply}; {:?}",
-            fixture.runner.diagnostics()
+            messages
+                .iter()
+                .filter(|m| m["method"] == "server/discover")
+                .count(),
+            1
         );
-        let messages = log(fixture.temp.path());
-        if mode == "failed" {
-            assert_provider_outcome(&fixture, &id(&fixture.shell, "a"), "run.v1", "failed");
-        }
-        if mode == "no-extension" {
-            assert_eq!(
-                messages
-                    .iter()
-                    .filter(|m| m["method"] == "server/discover")
-                    .count(),
-                1
-            );
-            assert!(!messages.iter().any(|m| m["method"] == "tools/call"));
-            let state = fixture.shell.state().unwrap();
-            let records: Vec<_> = state
-                .records
-                .iter()
-                .filter(|r| r["type"] == "provider-call")
-                .collect();
-            assert_eq!(records.len(), 1);
-            let record = &records[0]["data"];
-            assert_eq!(record["phase"], "ended");
-            assert_eq!(record["reason"], "unavailable");
-            assert_eq!(record["ruleId"], "IFC-037");
-            assert_eq!(
-                record["missingExtension"],
-                format!(
-                    "{}implementation-interface",
-                    fixture.shell.context.meta_prefix
-                )
-            );
-            assert_eq!(record["extensionRevision"], "v0");
-            let setup = state
-                .invocations
-                .iter()
-                .find(|v| v["id"] == record["invocation"])
-                .unwrap();
-            assert!(
-                setup["setup"]["parts"]
-                    .as_array()
-                    .unwrap()
-                    .iter()
-                    .any(|part| part["name"] == "run" && part["outcome"] == "unavailable")
-            );
-        }
-        if mode == "no-https" {
-            assert!(!messages.iter().any(|m| m["params"]["name"] == "run.v1"));
-        }
-        if mode == "self-signed" {
-            let state = fixture.shell.state().unwrap();
-            let agent = state
-                .objects
-                .iter()
-                .find(|o| o["id"] == id(&fixture.shell, "a"))
-                .unwrap();
-            let part = agent["status"]["setup"]["parts"]
+        assert!(!messages.iter().any(|m| m["method"] == "tools/call"));
+        let state = fixture.shell.state().unwrap();
+        let records: Vec<_> = state
+            .records
+            .iter()
+            .filter(|r| r["type"] == "provider-call")
+            .collect();
+        assert_eq!(records.len(), 1);
+        let record = &records[0]["data"];
+        assert_eq!(record["phase"], "ended");
+        assert_eq!(record["reason"], "unavailable");
+        assert_eq!(record["ruleId"], "IFC-037");
+        assert_eq!(
+            record["missingExtension"],
+            format!(
+                "{}implementation-interface",
+                fixture.shell.context.meta_prefix
+            )
+        );
+        assert_eq!(record["extensionRevision"], "v0");
+        let setup = state
+            .invocations
+            .iter()
+            .find(|v| v["id"] == record["invocation"])
+            .unwrap();
+        assert!(
+            setup["setup"]["parts"]
                 .as_array()
                 .unwrap()
                 .iter()
-                .find(|part| part["name"] == "run")
-                .unwrap();
-            assert_eq!(part["outcome"], "unavailable");
-            assert_eq!(part["diagnostics"][0]["ruleId"], "IFC-060");
-            assert!(
-                fixture
-                    .runner
-                    .diagnostics()
-                    .iter()
-                    .any(|s| s.contains("certificate did not prove the Instance"))
-            );
-            assert_eq!(
-                fs::read_to_string(fixture.temp.path().join("gate-count")).unwrap(),
-                "0"
-            );
-        }
+                .any(|part| part["name"] == "run" && part["outcome"] == "unavailable")
+        );
+    }
+    if mode == "no-https" {
+        assert!(!messages.iter().any(|m| m["params"]["name"] == "run.v1"));
+    }
+    if mode == "self-signed" {
+        let state = fixture.shell.state().unwrap();
+        let agent = state
+            .objects
+            .iter()
+            .find(|o| o["id"] == id(&fixture.shell, "a"))
+            .unwrap();
+        let part = agent["status"]["setup"]["parts"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|part| part["name"] == "run")
+            .unwrap();
+        assert_eq!(part["outcome"], "unavailable");
+        assert_eq!(part["diagnostics"][0]["ruleId"], "IFC-060");
+        assert!(
+            fixture
+                .runner
+                .diagnostics()
+                .iter()
+                .any(|s| s.contains("certificate did not prove the Instance"))
+        );
+        assert_eq!(
+            fs::read_to_string(fixture.temp.path().join("gate-count")).unwrap(),
+            "0"
+        );
     }
 }
 
@@ -877,31 +902,48 @@ fn runs_row(block: &Value) -> bool {
     <rmcp::model::ContentBlock as serde::Deserialize>::deserialize(block).is_ok()
 }
 
-fn check_case(case: inspection::Case) {
+fn check_cases<const N: usize>(cases: [inspection::Case; N]) {
     let fixture = Fixture::new("inspect-table");
-    let script = json!({"response":case.reply(false), "eof":case.eof()});
-    fs::write(fixture.temp.path().join("reply"), script.to_string()).unwrap();
-    let _reply = fixture.setup();
-    let data = assert_provider_outcome(
-        &fixture,
-        &id(&fixture.shell, "a"),
-        "inspect-run.v1",
-        case.outcome(),
-    );
-    case.check(&data, &data["outputs"]);
-    let calls = log(fixture.temp.path());
-    assert_eq!(
-        calls
-            .iter()
-            .filter(|m| m["params"]["name"] == "inspect-run.v1")
-            .count(),
-        1,
-        "{case:?}"
-    );
-    assert!(
-        !calls.iter().any(|m| m["params"]["name"] == "run.v1"),
-        "{case:?}"
-    );
+    // A timeout can return before the child reads its reply. Give it the whole sequence once.
+    let replies = cases.map(|case| InspectionReply {
+        response: case.reply(false),
+        eof: case.eof(),
+    });
+    fs::write(
+        fixture.temp.path().join("replies"),
+        serde_json::to_vec(replies.as_slice()).unwrap(),
+    )
+    .unwrap();
+
+    // Only new evidence can satisfy the next case, even for successive identical outcomes.
+    let mut records = 0;
+    let mut messages = 0;
+    for case in cases {
+        let _reply = fixture.setup();
+        let data = assert_provider_outcome_since(
+            &fixture,
+            &id(&fixture.shell, "a"),
+            "inspect-run.v1",
+            case.outcome(),
+            records,
+        );
+        case.check(&data, &data["outputs"]);
+        let calls = log(fixture.temp.path());
+        assert_eq!(
+            calls[messages..]
+                .iter()
+                .filter(|m| m["params"]["name"] == "inspect-run.v1")
+                .count(),
+            1,
+            "{case:?}"
+        );
+        assert!(
+            !calls.iter().any(|m| m["params"]["name"] == "run.v1"),
+            "{case:?}"
+        );
+        records = fixture.shell.state().unwrap().records.len();
+        messages = calls.len();
+    }
 }
 
 fn check_inspection(mode: &str, expected: &str) {
@@ -1486,9 +1528,18 @@ fn assert_provider_end(f: &Fixture, op: &str) {
 }
 
 fn assert_provider_outcome(f: &Fixture, subject: &str, op: &str, expected: &str) -> Value {
+    assert_provider_outcome_since(f, subject, op, expected, 0)
+}
+
+fn assert_provider_outcome_since(
+    f: &Fixture,
+    subject: &str,
+    op: &str,
+    expected: &str,
+    start: usize,
+) -> Value {
     let state = f.shell.state().unwrap();
-    let events = state
-        .records
+    let events = state.records[start..]
         .iter()
         .filter(|r| {
             r["type"] == "provider-call"

@@ -1,0 +1,1 @@
+- Changed: nextest runs provider inspection cases in parallel and reuses each test's provider until its last reply closes the pipe (D-60).

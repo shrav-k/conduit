@@ -6,25 +6,38 @@
       "name": "shared-agent.v1"
     },
     "spec": {
-      "family": "Agent",
+      "family": "Resource",
       "machine": "none",
       "schema": {
         "type": "object",
         "properties": {
           "login": {
-            "$ref": "github.com/shrav-k/conduit/core#resource-reference.v1"
+            "type": "string"
           }
         },
         "required": [
           "login"
         ]
       },
-      "login": {
-        "place": "/login"
-      },
       "controls": [
         "#move-login.v1"
-      ]
+      ],
+      "requires": [
+        "github.com/shrav-k/conduit/core#sign-in-hook.v1",
+        "github.com/shrav-k/conduit/core#sign-out-hook.v1",
+        "github.com/shrav-k/conduit/core#model-account-hook.v1"
+      ],
+      "signIn": {
+        "modelAccount": "/login",
+        "logins": [
+          {
+            "name": "device",
+            "return": "device",
+            "authorization": "https://example.org/device",
+            "clientId": "placeholder-device"
+          }
+        ]
+      }
     }
   },
   {
@@ -41,7 +54,7 @@
         "type": "object",
         "properties": {
           "login": {
-            "$ref": "github.com/shrav-k/conduit/core#resource-reference.v1"
+            "type": "string"
           },
           "revision": {
             "$ref": "github.com/shrav-k/conduit/core#revision.v1"

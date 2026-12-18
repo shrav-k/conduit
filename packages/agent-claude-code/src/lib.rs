@@ -53,6 +53,9 @@ pub const LOGOUT_DEADLINE: Duration = Duration::from_secs(60);
 pub const RETIRED: &str = "client signed out and its home emptied";
 /// Every turn once the retire hook has begun.
 pub const RETIRED_REFUSAL: &str = "session retired; implicit restart refused";
+/// The legacy `.v1` client runs in the default home of the controller's user,
+/// with that user's own login. It never takes a login Resource's directory.
+pub const LEGACY_LOGIN_REFUSAL: &str = "AGENT_LOGIN_DIRECTORY: claude-code.v1 is the legacy, unmanaged path and takes no login Resource; its client uses the default home and login of the controller's user. For a subscription login that Conduit manages, select claude-code.v3 or later with a login Resource (LGN-013)";
 const POLL: Duration = Duration::from_millis(20);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -143,6 +146,10 @@ impl Config {
             );
             let v2 = c.v2 || std::env::var_os("AGENT_TURN_DEADLINE_SECONDS").is_some();
             c.v2 = v2;
+            ensure!(
+                mode != Mode::Agent || std::env::var_os("AGENT_LOGIN_DIRECTORY").is_none(),
+                "{LEGACY_LOGIN_REFUSAL}"
+            );
             if mode != Mode::LoginResource {
                 c.account_services = boolean("AGENT_ACCOUNT_SERVICES")?;
                 c.peer_messaging = if v2 && std::env::var_os("AGENT_PEER_MESSAGING").is_none() {

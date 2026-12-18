@@ -136,6 +136,55 @@ fn was_sent(t: &GuardEvent, id: &Value) -> bool {
 }
 
 #[test]
+fn guard_reads_the_bound_logins_usage_after_reopen() {
+    // Agent a closes at 21%. Agent b has no readings of its own, but holds
+    // a separate grant to the same login. Only the login can supply this read.
+    let l = Lab::new();
+    l.event(
+        "2026-11-21T13:01:01Z",
+        complete(&l.turn, l.steps[15]["input"]["completion"].clone()),
+    );
+    let l = l.reopen();
+    let agent = login_holder(&l.shell, "b");
+    assert_eq!(agent["login_link"]["resource"], l.login);
+    let other = actor(&l.shell, "gone");
+    let disk = crate::store_checks::committed_document(l.temp.path());
+    let usage = &disk["limit_observations"];
+    assert_eq!(usage[&l.login]["newest"]["invocation"], l.turn);
+    assert!(usage[agent["id"].as_str().unwrap()].is_null());
+    assert!(usage[&other].is_null());
+
+    let wait = l.event(ASK, l.call.clone());
+    assert_eq!(wait.external_intents[0]["target"], l.login);
+    let hook = &wait.reply["hook"];
+    let discovery = expand(
+        &l.steps[13]["input"]["completion"],
+        &BTreeMap::new(),
+        &l.shell.context.core_package,
+    );
+    let asked = l.event(ASK, complete(hook, discovery));
+    let intent = &asked.external_intents[0];
+    assert_eq!(intent["target"], l.login);
+    let args = &intent["call"]["params"]["arguments"];
+    let limits = &args["limits"];
+    assert_eq!(limits["newest"]["invocation"], l.turn);
+    assert_eq!(limits["windows"][0]["usedPercent"], 21);
+    assert_eq!(args["roleMargins"][0]["pairs"], json!([[10, 21]]));
+
+    let mut answer = l.answer(hook, ASK, RESET);
+    answer["completion"]["result"]["structuredContent"]["roleMargins"] =
+        json!([{"hold": false, "discardLast": false}]);
+    let sent = l.event(ASK, answer);
+    assert!(was_sent(&sent, &wait.reply["invocation"]));
+    let disk = crate::store_checks::committed_document(l.temp.path());
+    assert_eq!(
+        disk["limit_observations"][&l.login]["newest"]["invocation"],
+        *hook
+    );
+    assert!(disk["limit_observations"][&other].is_null());
+}
+
+#[test]
 fn newer_high_without_reset() {
     let l = Lab::new();
     let b = l.event(START, l.call.clone()).reply["invocation"].clone();

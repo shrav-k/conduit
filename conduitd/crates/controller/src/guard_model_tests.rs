@@ -257,7 +257,8 @@ fn levers(refuse: u8, warn: u8) -> Value {
 
 fn agent(revision: u64) -> Value {
     json!({"kind":"Agent","id":"agent","revision":revision,
-        "config":{"model":"example-model","login":{"id":LOGIN}},"login_resource_place":"/login"})
+        "config":{"model":"example-model"},"login_name":"model-login",
+        "login_link":{"name":"model-login","resource":LOGIN}})
 }
 
 fn reversed(pairs: &Value) -> bool {

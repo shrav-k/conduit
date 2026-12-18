@@ -39,7 +39,10 @@
       "id": "contracts-guard-shape",
       "case": "language/contracts/guard-shape/case.yaml",
       "promises": [
-        "LGN-002"
+        "LGN-002",
+        "LGN-011",
+        "MAN-017",
+        "MAN-018"
       ]
     },
     {

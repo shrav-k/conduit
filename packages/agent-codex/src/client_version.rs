@@ -25,6 +25,12 @@ const NAME: &str = "codex";
 pub(super) const RULE: &str = "The codex.v1 client check requires a stable 0.177.x release and, on macOS, OpenAI's Developer ID signature with the codex identifier on the installed file and the running process. Install a supported vendor build (standalone, or npm with one platform payload) and allow process inspection, or bump the range after testing";
 const TIMEOUT: Duration = Duration::from_secs(5);
 
+// Ordinary client checks have a separate cap. A guard read instead gives
+// resolution, the version probe, confirmation and the request one deadline.
+pub(super) fn check_deadline(deadline: Instant) -> Instant {
+    deadline.min(Instant::now() + TIMEOUT)
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 struct FileId {
     dev: u64,
@@ -310,7 +316,7 @@ impl Verified {
                 && snapshot::matches(pid, &image.id)
         });
         ensure!(
-            timeout_at(deadline.min(Instant::now() + TIMEOUT), check)
+            timeout_at(deadline, check)
                 .await
                 .is_ok_and(|v| matches!(v, Ok(true))),
             "client: cannot confirm the running Codex payload or validate its signature. {RULE}"
@@ -367,7 +373,7 @@ pub(super) async fn check(
     home: PathBuf,
     deadline: Instant,
 ) -> Result<Arc<Verified>> {
-    check_reader(c, tree, home, deadline, None).await
+    check_reader(c, tree, home, check_deadline(deadline), None).await
 }
 
 pub(super) async fn check_reader(
@@ -377,7 +383,6 @@ pub(super) async fn check_reader(
     deadline: Instant,
     cached: Option<Arc<Verified>>,
 ) -> Result<Arc<Verified>> {
-    let deadline = deadline.min(Instant::now() + TIMEOUT);
     let config = c.clone();
     let image = timeout_at(
         deadline,

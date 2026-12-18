@@ -1801,6 +1801,70 @@ fn duplicate_locations(template: &Value, project: &Project, pointer: &str) -> Ve
     places
 }
 
+/// Template inputs and their authored locations after applying known values.
+/// Both registration and project resolution pass the resolved parent arguments
+/// and any pending inputs to the Conduit template.
+struct ResolvedTemplate {
+    spec: Value,
+    inputs: TemplateInputs,
+    sources: BTreeMap<String, String>,
+    base: String,
+}
+
+impl ResolvedTemplate {
+    fn parent(spec: &Value, h: &Held, core: &str) -> Checked<Self> {
+        let mut spec = spec.clone();
+        let (inputs, sources) = known_inputs(
+            &mut spec,
+            &Value::Null,
+            h,
+            core,
+            "",
+            &TemplateInputs::default(),
+        )?;
+        Ok(Self {
+            spec,
+            inputs,
+            sources,
+            base: String::new(),
+        })
+    }
+
+    fn conduit<'a>(
+        &self,
+        name: &str,
+        declaration: &Value,
+        core: &str,
+        lookup: impl Fn(&Value) -> Option<(Value, Cow<'a, Held>)>,
+    ) -> Checked<Option<(Self, Cow<'a, Held>)>> {
+        // The ordinary reference pass owns unresolved names (OBJ-008).
+        let Some((mut spec, h)) = lookup(&declaration["from"]) else {
+            return Ok(None);
+        };
+        implicit(&mut spec, "Conduit");
+        let base = format!("/conduits/{}", crate::schemas::token(name));
+        let (inputs, sources) = known_inputs(&mut spec, declaration, &h, core, &base, &self.inputs)
+            .map_err(|f| remap(f, &self.sources))?;
+        Ok(Some((
+            Self {
+                spec,
+                inputs,
+                sources,
+                base,
+            },
+            h,
+        )))
+    }
+
+    /// LGN-013 at the declaration itself. An input that may still set the
+    /// operations defers the check to the object that supplies it.
+    fn login_fault(&self, name: &str) -> Option<Fault> {
+        (self.inputs.pending.at("/operations").is_none()
+            && !crate::login_resource::readable_and_writable(&self.spec))
+        .then(|| login_fault(name, "both read and write are required").at_spec(&self.base))
+    }
+}
+
 fn check_declarations<'a>(
     spec: &Value,
     h: &Held,
@@ -1810,61 +1874,84 @@ fn check_declarations<'a>(
     if spec.get("requirements").is_none() && spec.get("conduits").is_none() {
         return Ok(Holes::default());
     }
-    let mut parent = spec.clone();
-    let (inputs, sources) = known_inputs(
-        &mut parent,
-        &Value::Null,
-        h,
-        core,
-        "",
-        &TemplateInputs::default(),
-    )?;
+    let mut parent = ResolvedTemplate::parent(spec, h, core)?;
     check_requirements(
-        &mut parent,
+        &mut parent.spec,
         h,
         core,
         None,
         false,
         &ValueOrigins::new(),
-        &inputs,
+        &parent.inputs,
     )
-    .map_err(|f| remap(f, &sources))?;
-    for (name, declaration) in items(&parent, "conduits") {
-        // The ordinary reference pass owns unresolved names (OBJ-008).
-        let Some((mut child, ch)) = lookup(&declaration["from"]) else {
+    .map_err(|f| remap(f, &parent.sources))?;
+    for (name, declaration) in items(&parent.spec, "conduits") {
+        let Some((mut child, ch)) = parent.conduit(&name, &declaration, core, &lookup)? else {
             continue;
         };
-        implicit(&mut child, "Conduit");
-        let base = format!("/conduits/{}", crate::schemas::token(&name));
-        let (child_inputs, supplied) =
-            known_inputs(&mut child, &declaration, &ch, core, &base, &inputs)
-                .map_err(|f| remap(f, &sources))?;
         let map_fault = |mut f: Fault| {
             if let Some(FaultPointer::Configuration(pointer)) = &f.pointer
-                && !supplied
+                && !child
+                    .sources
                     .keys()
                     .any(|dest| installation_values::below(pointer, dest).is_some())
             {
-                f = f.at_spec(&base);
+                f = f.at_spec(&child.base);
             }
-            remap(remap(f, &supplied), &sources)
+            remap(remap(f, &child.sources), &parent.sources)
         };
-        if supplied.contains_key("/operations") {
-            child["_inputs"] = child.get_mut("inputs").map(Value::take).unwrap_or_default();
-            grant::check(&ch, &child, core, false, &child_inputs.pending).map_err(map_fault)?;
+        if child.sources.contains_key("/operations") {
+            child.spec["_inputs"] = child
+                .spec
+                .get_mut("inputs")
+                .map(Value::take)
+                .unwrap_or_default();
+            grant::check(&ch, &child.spec, core, false, &child.inputs.pending)
+                .map_err(map_fault)?;
+        }
+        if let Some(selection) = parent.spec["type"].as_str()
+            && let Ok((_, ty, _)) = h.lookup(&h.scope, selection, "Type", core)
+            && ty["spec"]["login"] == name
+            && let Some(f) = child.login_fault(&name)
+        {
+            return Err(f);
         }
         check_requirements(
-            &mut child,
+            &mut child.spec,
             &ch,
             core,
             None,
             false,
             &ValueOrigins::new(),
-            &child_inputs,
+            &child.inputs,
         )
         .map_err(map_fault)?;
     }
-    Ok(inputs.pending)
+    Ok(parent.inputs.pending)
+}
+
+/// The login part of [`check_declarations`] for one template spec. Project
+/// resolution runs it on every Agent template, selected or not, so it reports
+/// the same fault at the same declaration registration does. Anything it cannot
+/// resolve is left to registration.
+fn template_login_fault(
+    spec: &Value,
+    h: &Held,
+    core: &str,
+    lookup: impl Fn(&Value) -> Option<(Value, Held)>,
+) -> Option<Fault> {
+    let (_, ty, _) = h
+        .lookup(&h.scope, spec["type"].as_str()?, "Type", core)
+        .ok()?;
+    let name = ty["spec"]["login"].as_str()?;
+    let parent = ResolvedTemplate::parent(spec, h, core).ok()?;
+    let declaration = parent.spec["conduits"].get(name)?;
+    let (child, _) = parent
+        .conduit(name, declaration, core, |from| {
+            lookup(from).map(|(spec, held)| (spec, Cow::Owned(held)))
+        })
+        .ok()??;
+    child.login_fault(name)
 }
 
 /// Installed templates need the same checks even when no object selects them.
@@ -2162,6 +2249,101 @@ fn guard_other_schema_fault(
     Ok(())
 }
 
+pub(crate) fn held_login(agent: &Value) -> Result<Option<Value>> {
+    let h: Held =
+        serde_json::from_value(agent["held"].clone()).map_err(|_| "invalid held Agent")?;
+    let (_, ty, _) = h
+        .select(
+            agent["type"].as_str().ok_or("missing Agent Type")?,
+            "Type",
+            crate::grants::CORE,
+        )
+        .map_err(|f| f.text)?;
+    Ok(ty["spec"].get("login").cloned())
+}
+
+fn login_declaration(agent: &Value, path: &Value, name: &str) -> bool {
+    if path["kind"] != "Conduit" || path["local_name"] != name {
+        return false;
+    }
+    if let Some(slot) = agent["slots"]["conduits"].get(name) {
+        return slot["id"] == path["id"] && path["nested"]["parent"] == agent["id"];
+    }
+    path.get("nested").is_none()
+        && path["name"] == format!("{}--{name}", agent["name"].as_str().unwrap_or(""))
+}
+
+fn login_fault(name: &str, why: &str) -> Fault {
+    fault(
+        "LGN-013",
+        format!(
+            "Login Conduit {name}: {why}. Declare it for this Agent with protocol filesystem, read and write, targeting a live login Resource."
+        ),
+    )
+}
+
+fn login_target(
+    name: &str,
+    path: &Value,
+    resource: &Value,
+    context: &Context,
+) -> Result<Option<Fault>> {
+    if !crate::login_resource::readable_and_writable(path) {
+        return Ok(Some(login_fault(name, "both read and write are required")));
+    }
+    let why = if resource["state"] == "retired" {
+        "is retired"
+    } else if resource["kind"] != "Resource"
+        || !matches!(
+            crate::sign_in::expected_account(resource, context)?,
+            crate::sign_in::ExpectedAccount::Set { .. }
+        )
+    {
+        "does not state signIn with a string expected model account"
+    } else {
+        return Ok(None);
+    };
+    Ok(Some(login_fault(
+        name,
+        &format!("{} {why}", crate::login_resource::label(resource)),
+    )))
+}
+
+fn login_collisions(objects: &[Value], context: &Context) -> Result<Vec<ReportedFault>> {
+    let mut homes = BTreeMap::new();
+    let mut conflicts = vec![];
+    for o in objects
+        .iter()
+        .filter(|o| o["kind"] == "Resource" && o["state"] != "retired")
+    {
+        let Some(machine) = crate::access::id(&o["machine"]).as_str() else {
+            continue;
+        };
+        let crate::sign_in::ExpectedAccount::Set { account, .. } =
+            crate::sign_in::expected_account(o, context)?
+        else {
+            continue;
+        };
+        if let Some(first) = homes.insert((machine, account.to_ascii_lowercase()), o)
+            && first["id"] != o["id"]
+        {
+            let mut collision = diagnostic(
+                "LGN-013",
+                o["name"].as_str().unwrap_or("login"),
+                &format!(
+                    "{} and {} have the same expected model account on this Machine. Share one login Resource.",
+                    crate::login_resource::label(first),
+                    crate::login_resource::label(o)
+                ),
+                "error",
+            );
+            collision.diagnostic["properties"]["conflict"] = json!(true);
+            conflicts.push(collision);
+        }
+    }
+    Ok(conflicts)
+}
+
 fn guard_login_fault(agent: &Value, resource: &Value, context: &Context) -> Checked<Option<Fault>> {
     let core = &context.core_package;
     let rh: Held = serde_json::from_value(resource["held"].clone())
@@ -2180,10 +2362,10 @@ fn guard_login_fault(agent: &Value, resource: &Value, context: &Context) -> Chec
             return Ok(None);
         }
     }
-    let place = agent["login_resource_place"].as_str().unwrap_or("");
+    let name = agent["login_name"].as_str().unwrap_or("");
     Ok(Some(fault("LGN-002", format!(
-        "Agent Type {agent_name} does not list login Type {login_name} under guard.loginTypes"
-    )).at_configuration(place)))
+        "Agent Type {agent_name} does not list login Type {login_name} under guard.loginTypes. List the guarded Type or select a compatible login."
+    )).at_spec(&format!("/conduits/{name}"))))
 }
 
 /// Apply supplied control values to a trial configuration only (REV-006).
@@ -2479,6 +2661,18 @@ fn resolve_object(
             return Err(fault("FLEET-002", "owner is not a Fleet").at_argument(key));
         }
         if target["state"] == "retired" {
+            if key == "target"
+                && let Some(agent) = reservation_object(all, &o["consumer"])
+                && agent["kind"] == "Agent"
+                && let Some(name) = o["local_name"].as_str()
+                && held_login(agent).ok().flatten().as_ref() == Some(&o["local_name"])
+            {
+                return Err(login_fault(
+                    name,
+                    &format!("{} is retired", crate::login_resource::label(target)),
+                )
+                .at_argument(key));
+            }
             return Err(fault(
                 if key == "owner" {
                     if kind == "Agent" {
@@ -2582,9 +2776,9 @@ fn resolve_object(
             grant::facts(&ty, &o["config"])?;
         }
         if kind == "Agent"
-            && let Some(place) = ty["spec"]["login"].get("place")
+            && let Some(name) = ty["spec"].get("login")
         {
-            o["login_resource_place"] = place.clone();
+            o["login_name"] = name.clone();
         }
         if pair.is_none()
             && let Some(failure) = th
@@ -3947,77 +4141,90 @@ pub(crate) fn prepare(
         }
     }
 
-    for object in &resolved {
-        let Some(place) = object["login_resource_place"].as_str() else {
-            continue;
-        };
-        let Some(resource) = crate::login_resource::id(object)
-            .and_then(|id| all_resolved.iter().find(|resource| &resource["id"] == id))
-        else {
-            b.diagnostics.push(
-                b.object_diagnostic(
-                    object,
-                    fault(
-                        "LGN-001",
-                        format!("login place {place} does not resolve to a login Resource"),
-                    )
-                    .at_configuration(place),
-                ),
-            );
-            continue;
-        };
-        if let Some(pool) = b.state.objects.iter().find(|pool| {
-            &pool["id"] == crate::access::id(&resource["owner"])
-                && pool["kind"] == "Pool"
-                && pool["state"] != "retired"
-        }) && !b
-            .state
-            .objects
-            .iter()
-            .any(|path| permits(path, &request.sender, &pool["id"], &request.operation))
+    // Resolve only an instantiated child or SCT-007's exact expansion in this
+    // submission. An existing path, a Machine grant or an arbitrary alias is
+    // never evidence of the Agent's declaration.
+    let mut login_pools = Vec::new();
+    for object in resolved
+        .iter_mut()
+        .filter(|o| o.get("login_name").is_some())
+    {
+        let name = crate::login_resource::declared_name(object)?.to_owned();
+        let mut paths = all_resolved.iter().filter(|p| {
+            p["kind"] == "Conduit"
+                && p["local_name"] == name
+                && crate::access::id(&p["consumer"]) == &object["id"]
+        });
+        // Check the owning Pool before revealing even an offer or placement
+        // fault on a hidden target. A failed child has no resolved grant.
+        let path = paths.next();
+        let raw = b.objects.iter().find(|p| {
+            login_declaration(object, p, &name)
+                && reservation_object(&all_resolved, &p["consumer"])
+                    .is_some_and(|a| a["id"] == object["id"])
+        });
+        let resource = path
+            .or(raw)
+            .and_then(|p| reservation_object(&all_resolved, &p["target"]));
+        if let Some(resource) = resource
+            && let Some(pool) = b.state.objects.iter().find(|pool| {
+                &pool["id"] == crate::access::id(&resource["owner"])
+                    && pool["kind"] == "Pool"
+                    && pool["state"] != "retired"
+            })
         {
-            let mut route = crate::explain::ids(request, json!({"documents":project.documents}));
-            end_request(t, evidence, &route, None, "refused", "ACC-033", context)?;
-            route["loginPool"] = pool["id"].clone();
-            let diagnostic =
-                crate::explain::diagnostic(&t.state, &route, context, "refused", "ACC-033")?;
-            t.decisions.push(decision(
-                "refuse-login-pool-authorization",
-                &["ACC-033", "OPS-023"],
-                &[],
-                json!({}),
-                vec![],
-            ));
-            t.reply = json!({"accepted":false,"reason":"refused","diagnostics":[diagnostic]});
-            return Ok(Some(crate::explain::Rejection::new("refused", "ACC-033")));
-        }
-        if let Some(failure) =
-            guard_login_fault(object, resource, context).map_err(|failure| failure.text)?
-        {
-            let authored = b
+            login_pools.push(pool["id"].clone());
+            if !b
+                .state
                 .objects
                 .iter()
-                .find(|o| o["id"] == object["id"])
-                .unwrap_or(object);
-            b.diagnostics.push(b.object_diagnostic(authored, failure));
+                .any(|path| permits(path, &request.sender, &pool["id"], &request.operation))
+            {
+                let mut route =
+                    crate::explain::ids(request, json!({"documents":project.documents}));
+                end_request(t, evidence, &route, None, "refused", "ACC-033", context)?;
+                route["loginPool"] = pool["id"].clone();
+                let diagnostic =
+                    crate::explain::diagnostic(&t.state, &route, context, "refused", "ACC-033")?;
+                t.decisions.push(decision(
+                    "refuse-login-pool-authorization",
+                    &["ACC-033", "OPS-023"],
+                    &[],
+                    json!({}),
+                    vec![],
+                ));
+                t.reply = json!({"accepted":false,"reason":"refused","diagnostics":[diagnostic]});
+                return Ok(Some(crate::explain::Rejection::new("refused", "ACC-033")));
+            }
         }
-        let expected = crate::sign_in::expected_account(resource, context)?;
-        if resource["state"] == "retired"
-            || !matches!(expected, crate::sign_in::ExpectedAccount::Set { .. })
-        {
-            let why = if resource["state"] == "retired" {
-                "is retired"
-            } else {
-                "does not state signIn with a string expected account"
-            };
-            let label = crate::login_resource::label(resource);
-            b.diagnostics.push(
-                b.object_diagnostic(
+        let Some(path) = path else {
+            if raw.is_none() {
+                b.diagnostics.push(b.object_diagnostic(
                     object,
-                    fault("LGN-001", format!("login place {place}: {label} {why}"))
-                        .at_configuration(place),
-                ),
-            );
+                    login_fault(&name, "the declared Conduit is missing"),
+                ));
+            }
+            continue;
+        };
+        let Some(resource) = resource else {
+            b.diagnostics
+                .push(b.object_diagnostic(object, login_fault(&name, "the target is absent")));
+            continue;
+        };
+        let failure = if paths.next().is_some() || !login_declaration(object, path, &name) {
+            Some(login_fault(
+                &name,
+                "there must be one declaration for this Agent",
+            ))
+        } else if let Some(failure) = login_target(&name, path, resource, context)? {
+            Some(failure)
+        } else {
+            guard_login_fault(object, resource, context).map_err(|failure| failure.text)?
+        };
+        if let Some(failure) = failure {
+            b.diagnostics.push(b.object_diagnostic(object, failure));
+        } else {
+            crate::login_resource::bind(object, path, resource);
         }
     }
     if let Some((machine, args)) = denied {
@@ -4056,6 +4263,11 @@ pub(crate) fn prepare(
                 let target = crate::access::object(&t.state, reference)?;
                 crate::grants::blocked(&t.state, &sender, &target["id"], &request.operation)
             })
+    });
+    let blocked = blocked.or_else(|| {
+        login_pools
+            .iter()
+            .find_map(|id| crate::grants::blocked(&t.state, &sender, id, &request.operation))
     });
     if let Some(path) = blocked {
         let mut route = crate::explain::ids(request, json!({"documents":project.documents}));
@@ -4165,6 +4377,8 @@ pub(crate) fn prepare(
             });
         }
     }
+    b.diagnostics
+        .extend(login_collisions(&all_resolved, context)?);
     // Replace checks the original state after deciding whether the trial changes anything.
     let client_conflicts = if request.operation == context.qualified("replace.v1") {
         Vec::new()
@@ -4435,6 +4649,7 @@ pub(crate) fn prepare(
 }
 fn invalid_registration_fault(diagnostic: &ReportedFault) -> bool {
     diagnostic["level"] == "error"
+        && diagnostic["properties"]["conflict"] != true
         && !matches!(diagnostic.rule.as_str(), "OBJ-002" | "OBJ-025" | "LIF-041")
 }
 
@@ -4554,6 +4769,9 @@ pub(crate) fn object_references(
     context: &Context,
 ) -> Result<BTreeSet<String>> {
     let collected = RefCell::new(config_references(object, all, context)?);
+    if let Some(login) = crate::login_resource::id(object).and_then(Value::as_str) {
+        collected.borrow_mut().insert(login.to_owned());
+    }
     let refs = References {
         objects: all,
         core: &context.core_package,
@@ -4673,6 +4891,28 @@ pub(crate) fn publication_object(object: &Value, context: &Context) -> Result<Va
     Ok(view)
 }
 
+/// PROTO-003: a filesystem Conduit's consumer and target are placed on one
+/// Machine. Registration and project resolution report it alike.
+fn filesystem_placement(
+    conduit: &str,
+    consumer: Option<&Value>,
+    target: Option<&Value>,
+) -> Option<String> {
+    if consumer.is_some() && consumer.map(|m| &m["id"]) == target.map(|m| &m["id"]) {
+        return None;
+    }
+    let name = |m: Option<&Value>| {
+        m.and_then(|m| m["name"].as_str())
+            .unwrap_or("none")
+            .to_owned()
+    };
+    Some(format!(
+        "Conduit {conduit} requires one Machine for filesystem, consumer on {}, target on {}. Place the consumer and target on the same Machine",
+        name(consumer),
+        name(target)
+    ))
+}
+
 fn check_conduit(
     path: &Value,
     all: &[Value],
@@ -4692,22 +4932,12 @@ fn check_conduit(
             all.iter()
                 .find(|m| m["kind"] == "Machine" && m["id"] == *crate::access::id(&o["machine"]))
         };
-        let (a, b) = (placement(consumer), placement(target));
-        if a.is_none() || a.map(|m| &m["id"]) != b.map(|m| &m["id"]) {
-            let name = |m: Option<&Value>| {
-                m.and_then(|m| m["name"].as_str())
-                    .unwrap_or("none")
-                    .to_owned()
-            };
-            return Ok(Some((
-                "PROTO-003",
-                format!(
-                    "Conduit {} requires one Machine for filesystem, consumer on {}, target on {}. Place the consumer and target on the same Machine",
-                    path["name"],
-                    name(a),
-                    name(b)
-                ),
-            )));
+        if let Some(text) = filesystem_placement(
+            &path["name"].to_string(),
+            placement(consumer),
+            placement(target),
+        ) {
+            return Ok(Some(("PROTO-003", text)));
         }
     }
     let bounds: Vec<_> = items(path, "requirements")

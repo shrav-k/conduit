@@ -900,7 +900,7 @@ fn s1_t2_is_one_install_line() {
     success(&lab.run("init", false, &[]), "initialize S1 manifest");
     const T1: [&str; 2] = [
         "T1: conduit install conformance/fixtures/install-archives/filesystem-0.1.1.tar.gz#223219a454a74adda4f5289ffc93c1ea8b8d6a73371d331d01a7c8e57cc75672",
-        "T1: conduit install conformance/fixtures/s1/archives/agents-0.2.1.tar.gz#89c651dbffdd490f7031173bd92c61257eaf850c91386d0caed45485e04b8e1f",
+        "T1: conduit install conformance/fixtures/s1/archives/agents-0.2.1.tar.gz#7dc3db58452198701453693d514d801b5e85fa8f8d72d5801f4344dbd043c5bb",
     ];
     const T2: &str = "T2: conduit install --mirror conformance/fixtures/s1/mirror conformance/fixtures/s1/archives/history.tar.gz#8b334480d4fde48a3defd9f2f84b5897ff1b8b09535cfc9fa47b6b1bfd525e06";
     for line in T1 {

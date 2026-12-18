@@ -623,9 +623,13 @@ fn binding_a_login_home_protects_the_unlaunched_resource() {
         .objects
         .push(json!({"id":"login","kind":"Resource","state":"ready","machine":"m"}));
     t.state.objects[1]["kind"] = json!("Agent");
-    t.state.objects[1]["config"] = json!({"login":{"id":"login"}});
-    t.state.objects[1]["login_resource_place"] = json!("/login");
-    t.state.invocations[0]["setup"]["item"]["item"]["environment"] = json!({"LOGIN_HOME":"/login"});
+    t.state.objects[1]["login_name"] = json!("model-login");
+    let login = t.state.objects[2].clone();
+    crate::login_resource::bind(
+        &mut t.state.objects[1],
+        &json!({"id":"grant","local_name":"model-login","revision":"rev"}),
+        &login,
+    );
     let mut a = Allocation {
         evidence: &e,
         cursor: 0,

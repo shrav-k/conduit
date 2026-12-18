@@ -128,8 +128,24 @@ fn rejection_keeps_controller_rule_and_field() {
 #[test]
 fn rejection_keeps_submitted_filename() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
-    let report = run_exact(&root, "contracts-agent-login").unwrap();
-    let error = &report.expected_failures[0].error;
+    let id = "contracts-agent-login";
+    let mut suite = prepare(&root, Some(id)).unwrap();
+    let (path, mut case) = suite.prepared.pop().unwrap();
+    let report = suite
+        .verdicts(vec![(&case, suite.execute(&path, &case))])
+        .unwrap();
+    assert!(report.expected_failures.is_empty());
+    assert!(matches!(report.passed.as_slice(), [pass] if pass.id == id && pass.steps == 2));
+
+    // Submit the obsolete login pointer under the same project filename.
+    *case.files.get_mut("types.json").unwrap() = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/fixtures/invalid-login.json"
+    )
+    .into();
+    let failure = suite.execute(&path, &case).unwrap_err();
+    assert!(matches!(failure, Failure::Product(_)), "{failure:?}");
+    let error = failure.message();
     assert!(
         error.contains("step 1:")
             && error.contains("types.json document 1")

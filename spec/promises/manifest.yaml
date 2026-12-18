@@ -334,8 +334,7 @@
     required, or that this schema does not confine, by `type`, `enum` or `const`, to a string, a
     number, a boolean or null, in itself or in each branch of its `anyOf` or `oneOf`, a `$ref`
     standing for the schema it leads to, unless `secret-reference.v1` governs the place under
-    SEC-001, or the pointer, given by `environment`, leads to the login place of that type under
-    LGN-001, whose variable INST-009 fills; or the item binds an input that the Package marks
+    SEC-001, or the item binds an input that the Package marks
     `isRequired: true` to a place whose schema admits null.
   then: >-
     The template is rejected.
@@ -366,7 +365,8 @@
     A template selects an implementation item, by its `implementation` map or by default, whose
     `environment` binds a variable that has the name of one that `identity` carries under
     IFC-057, `CONDUIT_URL` or `CONDUIT_IDENTITY_DIR`, the state directory variable
-    `CONDUIT_HOME` under INST-009, or the isolation variable `CONDUIT_ISOLATION` under IFC-057,
+    `CONDUIT_HOME` or the login directory variable `AGENT_LOGIN_DIRECTORY` under INST-009,
+    or the isolation variable `CONDUIT_ISOLATION` under IFC-057,
     compared without regard to case.
   then: >-
     The template is rejected.

@@ -2,7 +2,6 @@
 mod conduitd_support;
 #[path = "conduitd_support/launch.rs"]
 mod launch;
-mod package_target;
 mod wait_support;
 
 use axum::{
@@ -16,7 +15,6 @@ use axum::{
 use chrono::{DateTime, Utc};
 use conduitd::{Config, Shell, boundary};
 use futures_util::StreamExt;
-use package_target::package_target_dir;
 use rmcp::{
     ClientHandler, RoleClient, ServiceExt,
     model::{ClientConfig, ProtocolVersion},
@@ -35,12 +33,13 @@ use std::{
     path::{Path, PathBuf},
     process::{Output, Stdio},
     sync::{
-        Arc, Mutex, OnceLock,
+        Arc, Mutex,
         atomic::{AtomicBool, Ordering},
     },
     time::Duration,
 };
 use tokio::{
+    io::{AsyncBufReadExt, AsyncReadExt, BufReader},
     process::{Child, Command},
     time::sleep,
 };
@@ -59,106 +58,37 @@ fn repo() -> PathBuf {
         .unwrap()
 }
 
-// The shared helper accepts top-level packages only. Keep the nested stand-in
-// in a child of Linear's cache without changing that helper or another package.
-fn build_target(directory: &Path) -> Option<PathBuf> {
-    if directory.ends_with("linear/stand-in") {
-        package_target_dir(directory.parent().unwrap()).map(|dir| dir.join("stand-in"))
-    } else {
-        package_target_dir(directory)
-    }
-}
-
-fn cargo(directory: &Path, args: &[&str]) {
-    let log = tempfile::tempfile().unwrap();
-    let mut child = std::process::Command::new("cargo")
-        .current_dir(directory)
-        .envs(build_target(directory).map(|dir| ("CARGO_TARGET_DIR", dir)))
-        .env("CARGO_NET_OFFLINE", "true")
-        .args(args)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(log.try_clone().unwrap())
-        .spawn()
-        .unwrap();
-    let status = wait_support::child(
-        "offline package build",
-        wait_support::BUILD_HANG,
-        &mut child,
-    );
-    if !status.success() {
-        use std::io::{Read, Seek};
-        let mut log = log;
-        let length = log.metadata().unwrap().len();
-        log.seek(std::io::SeekFrom::Start(length.saturating_sub(4096)))
+// Use the same USTAR members, modes and deterministic gzip header as the
+// package builders. Linear pins the digest of the contracts-only archive.
+fn archive(directory: &Path, name: &str, program: Option<(&str, &str)>) -> (PathBuf, String) {
+    let root = repo().join("packages").join(name);
+    let gzip = flate2::GzBuilder::new()
+        .mtime(0)
+        .operating_system(255)
+        .write(Vec::new(), flate2::Compression::default());
+    let mut tar = tar::Builder::new(gzip);
+    let mut append = |member: &str, path: &Path, mode| {
+        let bytes = fs::read(path).unwrap();
+        let mut header = tar::Header::new_ustar();
+        header.set_size(bytes.len() as u64);
+        header.set_mode(mode);
+        header.set_uid(0);
+        header.set_gid(0);
+        header.set_mtime(0);
+        header.set_cksum();
+        tar.append_data(&mut header, member, bytes.as_slice())
             .unwrap();
-        let mut tail = String::new();
-        log.read_to_string(&mut tail).unwrap();
-        panic!("offline build failed in {}:\n{tail}", directory.display());
+    };
+    if let Some((binary, path)) = program {
+        append(&format!("bin/{binary}"), Path::new(path), 0o755);
     }
-}
-
-struct Artifacts {
-    stub: PathBuf,
-    packages: Vec<(&'static str, PathBuf, String)>,
-}
-fn artifacts() -> &'static Artifacts {
-    static CACHE: OnceLock<Artifacts> = OnceLock::new();
-    CACHE.get_or_init(|| {
-        let repo = repo();
-        let packages = [
-            (FILE, "secrets-file"),
-            (RULES, "tracker"),
-            (LINEAR, "linear"),
-        ]
-        .into_iter()
-        .map(|(address, name)| {
-            let directory = repo.join("packages").join(name);
-            if address == LINEAR {
-                cargo(
-                    &directory,
-                    &["build", "--offline", "--locked", "--release", "--bins"],
-                );
-            }
-            cargo(
-                &directory,
-                &[
-                    "run",
-                    "--offline",
-                    "--locked",
-                    "--release",
-                    "--bin",
-                    "package",
-                ],
-            );
-            let archive_name = if address == LINEAR {
-                "conduit-linear"
-            } else {
-                name
-            };
-            let archive = directory
-                .join("dist")
-                .join(format!("{archive_name}.tar.gz"));
-            let digest = conduit_controller::packages::bytes_digest(&fs::read(&archive).unwrap());
-            (address, archive, digest)
-        })
-        .collect();
-        let directory = repo.join("packages/linear/stand-in");
-        cargo(
-            &directory,
-            &["build", "--offline", "--locked", "--release", "--bins"],
-        );
-        let target = build_target(&directory).unwrap_or_else(|| {
-            std::env::var_os("CARGO_TARGET_DIR")
-                .map(PathBuf::from)
-                .map(|path| directory.join(path))
-                .unwrap_or_else(|| directory.join("target"))
-        });
-        Artifacts {
-            stub: target.join("release/linear-stand-in"),
-            packages,
-        }
-    })
+    for document in ["conduit.yaml", "contracts.yaml", "README.md"] {
+        append(document, &root.join(document), 0o644);
+    }
+    let bytes = tar.into_inner().unwrap().finish().unwrap();
+    let path = directory.join(format!("{name}.tar.gz"));
+    fs::write(&path, &bytes).unwrap();
+    (path, conduit_controller::packages::bytes_digest(&bytes))
 }
 
 #[derive(Default)]
@@ -218,11 +148,9 @@ impl Audit {
 }
 
 fn contains_marker(bytes: &[u8], markers: &[String]) -> bool {
-    markers.iter().any(|marker| {
-        bytes
-            .windows(marker.len())
-            .any(|part| part == marker.as_bytes())
-    })
+    markers
+        .iter()
+        .any(|marker| memchr::memmem::find(bytes, marker.as_bytes()).is_some())
 }
 
 #[derive(Default)]
@@ -419,6 +347,7 @@ fn http() -> reqwest::Client {
 
 struct Tracker {
     instances: std::collections::BTreeMap<String, String>,
+    packages: Vec<(&'static str, PathBuf, String)>,
     temp: tempfile::TempDir,
     store: PathBuf,
     control_token: String,
@@ -426,17 +355,35 @@ struct Tracker {
     control_url: String,
     http: reqwest::Client,
     port: u16,
-    controller: Option<Child>,
+    controller: Option<(Child, tokio::task::JoinHandle<Vec<u8>>)>,
     stub: Child,
     audit: Arc<Audit>,
-    serve_logs: Vec<(PathBuf, PathBuf)>,
+    serve_logs: Vec<(Vec<u8>, PathBuf)>,
     deadline: DateTime<Utc>,
 }
 
 impl Tracker {
     async fn new() -> Self {
-        let artifacts = artifacts();
         let temp = tempfile::tempdir_in(conduitd::store_checks::socket_root()).unwrap();
+        let packages = [
+            (
+                FILE,
+                "secrets-file",
+                Some(("secrets-file", env!("CARGO_BIN_EXE_fixture-secrets-file"))),
+            ),
+            (RULES, "tracker", None),
+            (
+                LINEAR,
+                "linear",
+                Some(("conduit-linear", env!("CARGO_BIN_EXE_fixture-linear"))),
+            ),
+        ]
+        .into_iter()
+        .map(|(address, name, program)| {
+            let (path, digest) = archive(temp.path(), name, program);
+            (address, path, digest)
+        })
+        .collect();
         let store = temp.path().join("store");
         use std::os::unix::fs::DirBuilderExt;
         let secrets = temp.path().join("store-secrets");
@@ -454,7 +401,7 @@ impl Tracker {
             })
             .collect();
         fs::write(&issues, serde_json::to_vec(&fixture).unwrap()).unwrap();
-        let mut stub = Command::new(&artifacts.stub)
+        let mut stub = Command::new(env!("CARGO_BIN_EXE_fixture-linear-stand-in"))
             .env_clear()
             .args([&issues, &connection])
             .stdin(Stdio::null())
@@ -502,13 +449,11 @@ impl Tracker {
         }
         private_file(&login, &key);
         fs::remove_file(connection).unwrap();
-        let port = TcpListener::bind(("127.0.0.1", 0))
-            .unwrap()
-            .local_addr()
-            .unwrap()
-            .port();
+        let reservation = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let port = reservation.local_addr().unwrap().port();
         let mut h = Self {
             instances: Default::default(),
+            packages,
             temp,
             store,
             control_token,
@@ -523,11 +468,36 @@ impl Tracker {
             deadline: Utc::now() + chrono::Duration::hours(1),
         };
         h.success("init", &["--url", &h.url()]).await;
+        drop(reservation);
         h.start().await;
-        for (_, archive, digest) in &artifacts.packages {
+        for (_, archive, digest) in &h.packages {
             h.success("install", &[&format!("{}#{digest}", archive.display())])
                 .await;
         }
+        // Owners need the complete management contracts. Register them
+        // first, then hold just the built-ins used by the tracker packages.
+        h.register(
+            "owners",
+            vec![
+                doc(
+                    "Pool",
+                    "tracker-pool",
+                    json!({"from":format!("{CORE}#pool")}),
+                ),
+                doc(
+                    "Fleet",
+                    "tracker-fleet",
+                    json!({"from":format!("{CORE}#fleet")}),
+                ),
+            doc("Conduit","pool-management",json!({"spec":{"protocol":"mcp","operations":[format!("{CORE}#set-up.v1")]}})),
+            doc("Conduit","tracker-admin",json!({"from":"pool-management","consumer":named("Interface","root"),"target":named("Pool","tracker-pool")})),
+            ],
+        )
+        .await;
+        h.stop(true).await;
+        let mut registration = Command::new(env!("CARGO_BIN_EXE_fixture-tracker-registration"));
+        registration.arg(&h.store);
+        h.serve(registration).await;
         h.register("pool", vec![
             doc("Resource", "login-template", json!({"spec":{
                 "type":format!("{FILE}#file-secret.v1"),"config":{"entry":"login"}}})),
@@ -539,31 +509,20 @@ impl Tracker {
                     "to":["/config/apiKey","/conduits/login/target"]}},
                 "conduits":{"login":{"from":"secret-read","optional":false}}
             }})),
-            doc("Pool", "tracker-pool-template", json!({"spec":{
-                "type":format!("{CORE}#pool.v1")}})),
-            doc("Pool", "tracker-pool", json!({"from":"tracker-pool-template"})),
-            doc("Conduit","pool-management",json!({"spec":{"protocol":"mcp","operations":[format!("{CORE}#set-up.v1")]}})),
-            doc("Conduit","tracker-admin",json!({"from":"pool-management","consumer":named("Interface","root"),"target":named("Pool","tracker-pool")})),
             doc("Resource","login",json!({"from":"login-template","owner":"tracker-pool","machine":"local"})),
             doc("Resource","team",json!({"from":"team-template","owner":"tracker-pool","machine":"local","arguments":{"source":{"kind":"Resource","name":"login"}}})),
         ]).await;
-        let team = h.object("Resource", "team");
+        let before = h.state();
+        let team = before.object("Resource", "team");
         let target = team["name"].as_str().unwrap();
         // The package owns the worker grant; its required inputs carry the scope.
-        let mut documents = vec![
-            doc(
-                "Type",
-                "scripted.v1",
-                json!({"spec":{"family":"Agent","machine":{"kinds":["computer"],"platforms":["darwin/arm64","linux/amd64","linux/arm64"]},
+        let mut documents = vec![doc(
+            "Type",
+            "scripted.v1",
+            json!({"spec":{"family":"Agent","machine":{"kinds":["computer"],"platforms":["darwin/arm64","linux/amd64","linux/arm64"]},
                 "schema":{"type":"object","additionalProperties":false},
                 "offers":[],"requires":[],"records":{"inputs":false,"outputs":false}}}),
-            ),
-            doc(
-                "Fleet",
-                "tracker-fleet",
-                json!({"from":format!("{CORE}#fleet")}),
-            ),
-        ];
+        )];
         for (agent, template) in [
             ("worker", format!("{RULES}#work")),
             ("coordinator", format!("{RULES}#coordinate")),
@@ -588,7 +547,6 @@ impl Tracker {
         }
         let missing_scope = vec![
             documents[0].clone(),
-            documents[1].clone(),
             doc(
                 "Agent",
                 "missing-scope-template",
@@ -605,7 +563,6 @@ impl Tracker {
                 }),
             ),
         ];
-        let before = h.state();
         let rejected = h.submit("missing-scope", missing_scope).await;
         assert!(!conduitd::author::succeeded(&rejected));
         assert_eq!(meta(&rejected, "reason"), "invalid");
@@ -626,7 +583,7 @@ impl Tracker {
             "missing-scope diagnostics: {diagnostics:?}"
         );
         assert!(
-            before["objects"] == h.state()["objects"],
+            before.objects() == h.state().objects(),
             "rejected Agent registered objects"
         );
         h.register("agents", documents).await;
@@ -639,8 +596,9 @@ impl Tracker {
                 Some(&h.temp.path().join("config")),
             )
             .unwrap();
+            let state = h.state();
             for name in ["worker", "coordinator"] {
-                let object = h.object("Agent", name);
+                let object = state.object("Agent", name);
                 let id = object["id"].as_str().unwrap();
                 let token = conduitd::client_api::fixture::instance(&shell, id).unwrap();
                 h.audit.add(token.clone());
@@ -659,10 +617,10 @@ impl Tracker {
             ("Agent", "coordinator"),
         ] {
             let state = h.state();
-            let object = h.object(kind, name);
-            let root = h.object("Interface", "root");
+            let object = state.object(kind, name);
+            let root = state.object("Interface", "root");
             let path = conduit_controller::grants::implicit_route(
-                state["objects"].as_array().unwrap(),
+                state.objects(),
                 &root["id"],
                 conduitd::daemon::reference_id(&object["owner"]),
                 &format!("{CORE}#set-up.v1"),
@@ -721,7 +679,7 @@ impl Tracker {
         })
     }
     async fn submit(&self, project: &str, documents: Vec<Value>) -> Value {
-        let packages = artifacts()
+        let packages = self
             .packages
             .iter()
             .map(|(address, _, digest)| {
@@ -751,36 +709,54 @@ impl Tracker {
         );
     }
     async fn start(&mut self) {
+        self.serve(Command::from(conduitd_support::command(
+            &self.store,
+            "serve",
+            &[],
+        )))
+        .await;
+    }
+    async fn serve(&mut self, mut command: Command) {
         let index = self.serve_logs.len();
-        let stdout = self.temp.path().join(format!("serve-{index}.out"));
         let stderr = self.temp.path().join(format!("serve-{index}.err"));
-        let mut child = Command::from(conduitd_support::command(&self.store, "serve", &[]))
+        let mut child = command
             .env_clear()
             .env("CONDUIT_CONFIG_DIR", self.temp.path().join("config"))
-            .stdout(fs::File::create(&stdout).unwrap())
+            .stdout(Stdio::piped())
             .stderr(fs::File::create(&stderr).unwrap())
             .stdin(Stdio::null())
             .kill_on_drop(true)
             .spawn()
             .unwrap();
-        wait_support::future("serve port", wait_support::HANG, async {
-            while tokio::net::TcpStream::connect(("127.0.0.1", self.port))
-                .await
-                .is_err()
-            {
-                assert!(
-                    child.try_wait().unwrap().is_none(),
-                    "serve exited before readiness"
-                );
-                sleep(Duration::from_millis(10)).await;
-            }
-        })
-        .await;
-        self.serve_logs.push((stdout, stderr));
-        self.controller = Some(child);
+        // A parallel test can answer on a recycled port. Wait for this
+        // child to report its own private listener, then drain all output.
+        let mut reader = BufReader::new(child.stdout.take().unwrap());
+        let mut stdout = Vec::new();
+        wait_support::future(
+            "serve ready line",
+            wait_support::HANG,
+            reader.read_until(b'\n', &mut stdout),
+        )
+        .await
+        .unwrap();
+        assert!(
+            child.try_wait().unwrap().is_none(),
+            "serve exited before readiness"
+        );
+        let ready: Value = serde_json::from_slice(&stdout).expect("missing serve ready line");
+        assert_eq!(
+            ready["ready"]["socket"],
+            json!(self.store.canonicalize().unwrap().join("client.sock"))
+        );
+        let drain = tokio::spawn(async move {
+            reader.read_to_end(&mut stdout).await.unwrap();
+            stdout
+        });
+        self.serve_logs.push((Vec::new(), stderr));
+        self.controller = Some((child, drain));
     }
     async fn stop(&mut self, startup_succeeded: bool) {
-        let mut child = self.controller.take().unwrap();
+        let (mut child, drain) = self.controller.take().unwrap();
         let pid = child.id().unwrap() as i32;
         assert_eq!(unsafe { libc::kill(pid, libc::SIGTERM) }, 0);
         let status =
@@ -790,42 +766,26 @@ impl Tracker {
             startup_succeeded,
             "graceful SIGTERM stop exits successfully under OPS-037: {status}"
         );
+        self.serve_logs.last_mut().unwrap().0 =
+            wait_support::future("serve stdout", wait_support::HANG, drain)
+                .await
+                .unwrap();
         for (stdout, stderr) in &self.serve_logs {
-            self.audit.bytes(&fs::read(stdout).unwrap(), "serve stdout");
+            self.audit.bytes(stdout, "serve stdout");
             self.audit.bytes(&fs::read(stderr).unwrap(), "serve stderr");
         }
     }
-    fn state(&self) -> Value {
+    fn state(&self) -> Snapshot {
         let state = conduitd::store_checks::committed_document(&self.store);
         self.audit
             .bytes(state.to_string().as_bytes(), "committed state");
         for file in conduitd::store_checks::store_files(&self.store) {
             self.audit.bytes(&fs::read(file).unwrap(), "store file");
         }
-        state
-    }
-    fn find(&self, matches: impl Fn(&Value) -> bool) -> Value {
-        self.state()["objects"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .find(|o| o.get("spec").is_none() && matches(o))
-            .cloned()
-            .expect("object not found")
-    }
-    fn object(&self, kind: &str, name: &str) -> Value {
-        self.find(|o| o["kind"] == kind && o["name"] == name)
-    }
-    fn route(&self, owner: &str, local: &str) -> Value {
-        let agent = self.object("Agent", owner);
-        self.find(|o| {
-            o["kind"] == "Conduit"
-                && o["nested"]["parent"] == agent["id"]
-                && o["local_name"] == local
-        })
+        Snapshot(state)
     }
     async fn agent(&self, name: &str) -> (Session, Arc<Mutex<usize>>) {
-        let id = self.object("Agent", name)["id"]
+        let id = self.state().object("Agent", name)["id"]
             .as_str()
             .unwrap()
             .to_owned();
@@ -903,16 +863,70 @@ impl Tracker {
             .as_u64()
             .unwrap()
     }
-    fn records(&self) -> Vec<Value> {
-        self.state()["records"].as_array().unwrap().clone()
-    }
     async fn finish(mut self) {
         self.success("records", &[]).await;
+        self.state().assert_shared_login();
+        self.stop(true).await;
+        let pid = self.stub.id().unwrap() as i32;
+        assert_eq!(unsafe { libc::kill(pid, libc::SIGINT) }, 0);
+        assert!(
+            wait_support::async_child("stand-in exit", wait_support::HANG, &mut self.stub)
+                .await
+                .success()
+        );
+        for path in ["stub.out", "stub.err"] {
+            self.audit.bytes(
+                &fs::read(self.temp.path().join(path)).unwrap(),
+                "stand-in output",
+            );
+        }
+        // Audits cover the store directory, every reply and Agent message, controller
+        // serve/CLI output, and stand-in output. Provider stderr and non-JSON
+        // stdout are discarded by the controller and are not observed here;
+        // packages/linear's own tests cover their redaction.
+        self.audit.scan(&self.store);
+        assert!(
+            !self.audit.inbound_leak.load(Ordering::SeqCst),
+            "synthetic marker in inbound Agent message"
+        );
+    }
+}
+
+// Each observation reads and audits one committed image. Borrow all related
+// objects and records from it, and take a fresh image across each action.
+struct Snapshot(Value);
+
+impl Snapshot {
+    fn objects(&self) -> &[Value] {
+        self.0["objects"].as_array().unwrap()
+    }
+    fn records(&self) -> &[Value] {
+        self.0["records"].as_array().unwrap()
+    }
+    fn find(&self, matches: impl Fn(&Value) -> bool) -> &Value {
+        self.objects()
+            .iter()
+            .find(|o| o.get("spec").is_none() && matches(o))
+            .expect("object not found")
+    }
+    fn object(&self, kind: &str, name: &str) -> &Value {
+        self.find(|o| o["kind"] == kind && o["name"] == name)
+    }
+    fn route(&self, owner: &str, local: &str) -> &Value {
+        let agent = self.object("Agent", owner);
+        self.find(|o| {
+            o["kind"] == "Conduit"
+                && o["nested"]["parent"] == agent["id"]
+                && o["local_name"] == local
+        })
+    }
+
+    fn assert_shared_login(&self) {
         let pool = self.object("Pool", "tracker-pool");
         let team = self.object("Resource", "team");
         let login = self.object("Resource", "login");
-        let objects = self.state()["objects"].as_array().unwrap().clone();
-        for resource in [&team, &login] {
+        let objects = self.objects();
+        for resource in [team, login] {
             assert_eq!(resource["owner"]["id"], pool["id"]);
         }
         assert_eq!(
@@ -960,39 +974,13 @@ impl Tracker {
         );
         assert!(read.get("inputs").is_none() && read.get("outputs").is_none());
         self.assert_secret_route(read);
-        self.stop(true).await;
-        let pid = self.stub.id().unwrap() as i32;
-        assert_eq!(unsafe { libc::kill(pid, libc::SIGINT) }, 0);
-        assert!(
-            wait_support::async_child("stand-in exit", wait_support::HANG, &mut self.stub)
-                .await
-                .success()
-        );
-        for path in ["stub.out", "stub.err"] {
-            self.audit.bytes(
-                &fs::read(self.temp.path().join(path)).unwrap(),
-                "stand-in output",
-            );
-        }
-        // Audits cover the store directory, every reply and Agent message, controller
-        // serve/CLI output, and stand-in output. Provider stderr and non-JSON
-        // stdout are discarded by the controller and are not observed here;
-        // packages/linear's own tests cover their redaction.
-        self.audit.scan(&self.store);
-        assert!(
-            !self.audit.inbound_leak.load(Ordering::SeqCst),
-            "synthetic marker in inbound Agent message"
-        );
     }
-
     fn assert_secret_route(&self, read: &Value) {
         let team = self.object("Resource", "team");
         let login = self.object("Resource", "login");
         assert_eq!(team["config"]["apiKey"]["id"], login["id"]);
-        let state = self.state();
-        let routes: Vec<_> = state["objects"]
-            .as_array()
-            .unwrap()
+        let routes: Vec<_> = self
+            .objects()
             .iter()
             .filter(|object| {
                 object["kind"] == "Conduit"
@@ -1046,7 +1034,7 @@ async fn tracker_worker_and_coordinator_share_one_login() {
         )
         .await;
     assert!(!conduitd::author::succeeded(&result));
-    launch::assert_withheld(&h.state(), &result, "team", "LINEAR_API_KEY", "login");
+    launch::assert_withheld(&h.state().0, &result, "team", "LINEAR_API_KEY", "login");
     assert_eq!(h.count().await, 0);
     drop(worker);
     drop(coordinator);

@@ -48,7 +48,7 @@ pub(crate) struct Report {
 impl Report {
     pub(crate) fn take(completion: &mut Completion, target: &Value, c: &Context) -> Option<Self> {
         let value = usage::take_member(completion, c, "limits")?;
-        // Use the object and login place held when this call was dispatched.
+        // Use the object and login Conduit held when this call was dispatched.
         let object = eligible(target, c).then(|| {
             let mut object = json!({"kind":target["kind"],"name":target["name"],"id":target["id"]});
             if let Some(nested) = target.get("nested") {

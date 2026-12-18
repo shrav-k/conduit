@@ -5,7 +5,7 @@
     "name": "sign-in-agent.v1"
   },
   "spec": {
-    "family": "Agent",
+    "family": "Resource",
     "machine": "none",
     "schema": {
       "type": "object",

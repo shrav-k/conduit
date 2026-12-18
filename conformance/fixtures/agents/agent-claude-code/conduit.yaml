@@ -3,7 +3,6 @@ address: example.org/conduit/agent-claude-code
 version: 0.2.6
 exports:
 - claude-code.v1
-- claude-code.v2
 - conversation.v1
 - turn.v1
 - new-conversation.v1
@@ -29,24 +28,6 @@ implementations:
     tools:
       '#turn.v1': turn
       '#new-conversation.v1': new-conversation
-  wrapper-v2:
-    implements: ['#turn.v1', '#new-conversation.v1', 'github.com/shrav-k/conduit/core#retire-hook.v1', 'github.com/shrav-k/conduit/core#model-account-hook.v1', 'github.com/shrav-k/conduit/core#sign-out-hook.v1', 'github.com/shrav-k/conduit/core#sign-in-hook.v1']
-    command: [bin/agent-claude-code]
-    environment:
-      AGENT_DIRECTORY: /directory
-      AGENT_TURN_DEADLINE_SECONDS: /turnDeadlineSeconds
-      AGENT_EFFORT: /effort
-      AGENT_ACCOUNT_SERVICES: /accountServices
-      AGENT_MODEL: /model
-      AGENT_PEER_MESSAGING: /peerMessaging
-    plain: true
-    tools:
-      '#turn.v1': turn
-      '#new-conversation.v1': new-conversation
-      'github.com/shrav-k/conduit/core#retire-hook.v1': retire
-      'github.com/shrav-k/conduit/core#model-account-hook.v1': account
-      'github.com/shrav-k/conduit/core#sign-out-hook.v1': sign-out
-      'github.com/shrav-k/conduit/core#sign-in-hook.v1': sign-in
   login:
     implements:
     - 'github.com/shrav-k/conduit/core#sign-in-hook.v1'
@@ -54,6 +35,8 @@ implementations:
     - 'github.com/shrav-k/conduit/core#sign-out-hook.v1'
     - 'github.com/shrav-k/conduit/core#retire-hook.v1'
     command: [bin/agent-claude-code, --login-resource]
+    environment:
+      LOGIN_PATH: /path
     plain: true
     tools:
       'github.com/shrav-k/conduit/core#sign-in-hook.v1': sign-in
@@ -69,6 +52,8 @@ implementations:
     - 'github.com/shrav-k/conduit/core#guard-hook.v1'
     - '#set-guard.v1'
     command: [bin/agent-claude-code, --guard-login-resource]
+    environment:
+      LOGIN_PATH: /path
     plain: true
     tools:
       'github.com/shrav-k/conduit/core#sign-in-hook.v1': sign-in
@@ -90,7 +75,6 @@ implementations:
       AGENT_ACCOUNT_SERVICES: /accountServices
       AGENT_MODEL: /model
       AGENT_PEER_MESSAGING: /peerMessaging
-      AGENT_LOGIN_DIRECTORY: /login
     plain: true
     tools:
       '#turn.v1': turn
@@ -109,7 +93,6 @@ implementations:
       AGENT_ACCOUNT_SERVICES: /accountServices
       AGENT_MODEL: /model
       AGENT_PEER_MESSAGING: /peerMessaging
-      AGENT_LOGIN_DIRECTORY: /login
       AGENT_INSTRUCTIONS: /instructions
       AGENT_OUTPUT_SCHEMA: /outputSchema
     plain: true
@@ -131,7 +114,6 @@ implementations:
       AGENT_ACCOUNT_SERVICES: /accountServices
       AGENT_MODEL: /model
       AGENT_PEER_MESSAGING: /peerMessaging
-      AGENT_LOGIN_DIRECTORY: /login
       AGENT_INSTRUCTIONS: /instructions
       AGENT_OUTPUT_SCHEMA: /outputSchema
     plain: true

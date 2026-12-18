@@ -8,20 +8,7 @@
     "spec": {
       "family": "Agent",
       "machine": "none",
-      "schema": {
-        "type": "object",
-        "properties": {
-          "login": {
-            "$ref": "github.com/shrav-k/conduit/core#resource-reference.v1"
-          }
-        },
-        "required": [
-          "login"
-        ]
-      },
-      "login": {
-        "place": "/login"
-      },
+      "login": "model-login",
       "guard": {
         "loginTypes": [
           "#unguarded.v1"
@@ -37,7 +24,23 @@
     },
     "spec": {
       "family": "Resource",
-      "machine": "none"
+      "machine": "none",
+      "protocols": {
+        "filesystem": {}
+      },
+      "schema": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "const": ".",
+            "default": "."
+          }
+        },
+        "required": [
+          "path"
+        ]
+      }
     }
   }
 ]

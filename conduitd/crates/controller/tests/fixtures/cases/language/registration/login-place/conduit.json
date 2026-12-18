@@ -9,10 +9,7 @@
       ],
       "command": [
         "/fixture/shared-agent"
-      ],
-      "environment": {
-        "LOGIN_DIRECTORY": "/login"
-      }
+      ]
     },
     "plain-agent": {
       "implements": [
@@ -26,9 +23,6 @@
       "tools": {
         "#turn.v1": "turn",
         "#status.v1": "status"
-      },
-      "environment": {
-        "LOGIN_DIRECTORY": "/login"
       }
     },
     "resource": {
@@ -39,7 +33,10 @@
       ],
       "command": [
         "/fixture/login-resource"
-      ]
+      ],
+      "environment": {
+        "LOGIN_PATH": "/path"
+      }
     }
   }
 }

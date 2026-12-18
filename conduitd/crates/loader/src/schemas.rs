@@ -829,7 +829,7 @@ mod tests {
                     json!({"levers": "/x", "control": "#sample.v1"}),
                     "/spec/guard",
                 ),
-                ("login", json!({"place": "/x"}), "/spec/family"),
+                ("login", json!("model-login"), "/spec/family"),
             ] {
                 let error = machine_type_error(&spec, kind, json!({(key): value}));
                 assert_eq!(

@@ -6,7 +6,7 @@ pub(crate) fn works_on(state: &State, agent: &Value, target: &Value, c: &Context
     if agent["kind"] != "Agent" || agent.get("spec").is_some() {
         return Ok(false);
     }
-    if agent["id"] == target["id"] {
+    if agent["id"] == target["id"] || crate::login_resource::id(agent) == Some(&target["id"]) {
         return Ok(true);
     }
     if state.objects.iter().any(|conduit| {

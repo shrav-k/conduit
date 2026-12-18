@@ -39,7 +39,7 @@
               "level": "error",
               "ruleId": "PKG-020",
               "message": {
-                "text": "example.org/test/p#server: plain implementation has no tool mapping for #op.v1, or implements a provider operation"
+                "text": "example.org/test/p#server: plain implementation has no tool mapping for #op.v1, or implements a provider operation. Map the operation in tools or use a keyed implementation"
               }
             }
           ]
@@ -68,7 +68,7 @@
               "level": "error",
               "ruleId": "PKG-020",
               "message": {
-                "text": "example.org/test/plain#server: plain implementation has no tool mapping for github.com/shrav-k/conduit/core#start-instance.v1, or implements a provider operation"
+                "text": "example.org/test/plain#server: plain implementation has no tool mapping for github.com/shrav-k/conduit/core#start-instance.v1, or implements a provider operation. Map the operation in tools or use a keyed implementation"
               }
             }
           ]

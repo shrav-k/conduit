@@ -112,6 +112,95 @@ mod tests {
     use super::*;
 
     #[test]
+    fn founded_client_setup_requires_the_exact_login_opening() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
+        let suite = prepare(&root, Some("assignments-dispatch")).unwrap();
+        let (path, mut case) = suite.prepared.into_iter().next().unwrap();
+        let setup = case
+            .steps
+            .iter()
+            .position(|step| step["input"]["request"]["tool"] == "fleet.set-up.v1")
+            .unwrap();
+        case.steps.truncate(setup + 1);
+        let run = |case: &Case| {
+            run_case_steps(
+                &path,
+                case,
+                &suite.spec,
+                &suite.context,
+                &suite.known_promises,
+            )
+            .unwrap()
+        };
+        let approved = run(&case);
+        let setup_id = &approved.trace[setup][0]["invocation"];
+        let calls = &approved.state.invocations;
+        let parent = calls.iter().find(|v| v["id"] == *setup_id).unwrap();
+        let child = calls
+            .iter()
+            .find(|v| v["setup_parent"] == *setup_id)
+            .unwrap();
+        assert_eq!(
+            child["operation"],
+            format!("{}#open.v1", suite.context.core_package)
+        );
+        assert_eq!(child["approvalId"], parent["approvalId"]);
+        let approval = parent["approvalId"].as_str().unwrap();
+        let grant = child["object"].as_str().unwrap();
+        let authority = approved.state.trust.active().unwrap();
+        let opened = &authority.approvals[approval].grants;
+        assert_eq!(opened.len(), 1);
+        assert!(opened.contains_key(grant));
+        let login = approved
+            .state
+            .objects
+            .iter()
+            .find(|o| o["id"] == grant)
+            .unwrap();
+        assert_eq!(login["provenance"]["invocation"], *setup_id);
+        assert!(
+            login["provenance"]["openedThrough"]
+                .as_array()
+                .unwrap()
+                .contains(&child["conduit"])
+        );
+
+        // Same active client and authority, but no approval. A challenge
+        // must cover this exact grant before even the parent dispatches.
+        let mut input = case.steps.pop().unwrap()["input"].clone();
+        let before = run(&case).state;
+        input["request"]["identity"]["client"] = parent["client"].clone();
+        let mut reviewed = None;
+        let denied = conduit_controller::step_reviewed(
+            before.clone(),
+            core::adapt(&input).unwrap(),
+            &suite.context,
+            Some(conduit_controller::confirmation::Review {
+                verify: &mut |_, plan| {
+                    reviewed = Some(plan.terms.clone());
+                    Ok(None)
+                },
+            }),
+        )
+        .unwrap();
+        let terms = reviewed.unwrap();
+        let opening = &terms["parts"][0];
+        assert_eq!(opening["operation"], child["operation"]);
+        assert_eq!(opening["client"], parent["client"]["id"]);
+        assert_eq!(opening["conduits"][0]["id"], child["conduit"]);
+        let path = before.objects.iter().find(|o| o["id"] == grant).unwrap();
+        assert!(opening["constraints"]["opening"] == *path);
+        assert_eq!(
+            parent["approvalRecord"]["revisions"][grant],
+            path["revision"]
+        );
+        assert_eq!(denied.records.last().unwrap()["data"]["ruleId"], "CNF-001");
+        assert_eq!(denied.state.invocations.len(), before.invocations.len());
+        assert!(denied.state.objects == before.objects);
+        assert!(denied.external_intents.is_empty());
+    }
+
+    #[test]
     fn founded_client_replays_from_empty_without_exposing_proofs() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
         let suite = prepare(&root, Some("assignments-dispatch")).unwrap();

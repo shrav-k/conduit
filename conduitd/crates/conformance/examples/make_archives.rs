@@ -96,6 +96,39 @@ fn agent_contracts_v020(path: &Path) -> Vec<Value> {
     docs
 }
 
+// The four install attempts in this case carry the same inline archive.
+// Use the first submitted Type, keeping just the shared client ID.
+fn client_id_fixture(root: &Path, check: bool) {
+    let path = root.join("conformance/language/contracts/client-ids-shared/case.yaml");
+    let input = documents(&path).remove(0);
+    let mut ty = input["steps"][1]["input"]["request"]["arguments"]["documents"][0].clone();
+    ty["spec"]["machine"] = json!("none");
+    ty["spec"]["signIn"]["logins"]
+        .as_array_mut()
+        .unwrap()
+        .truncate(1);
+    let install = &input["steps"][2]["input"]["archive"];
+    let manifest = json!({"apiVersion":ty["apiVersion"],"address":install["address"],"version":install["version"]});
+    let bytes = archive(
+        [("conduit.json", manifest), ("type.json", ty)]
+            .into_iter()
+            .map(|(name, doc)| (name.into(), (json_bytes(&doc), b'0', String::new())))
+            .collect(),
+    );
+    let digest = conduit_controller::packages::bytes_digest(&bytes);
+    let old = install["digest"].as_str().unwrap();
+    let mut text = fs::read_to_string(&path).unwrap().replace(old, &digest);
+    let start = text.find("        bytes: [").unwrap();
+    let end = start + text[start..].find(']').unwrap() + 1;
+    let rows = bytes
+        .chunks(20)
+        .map(|row| row.iter().map(u8::to_string).collect::<Vec<_>>().join(", "))
+        .collect::<Vec<_>>()
+        .join(",\n          ");
+    text = text.replace(&text[start..end], &format!("        bytes: [{rows}]"));
+    write_fixture(&path, text.as_bytes(), check);
+}
+
 fn agent_fixtures(root: &Path, check: bool, generated: &mut BTreeMap<String, Vec<u8>>) {
     let fixtures = root.join("conformance/fixtures/agents");
     for name in ["agent-claude-code", "agent-codex"] {
@@ -195,17 +228,18 @@ fn release_fixtures(root: &Path, check: bool, generated: &mut BTreeMap<String, V
     let mut docs = documents(&packages.join("agents/contracts.yaml"));
     // These fixtures declare the released schema and hooks for installation checks.
     // They have no wrapper items and cannot run those hooks.
+    let snapshot: Vec<Value> = serde_json::from_slice(
+        &fs::read(root.join("conformance/fixtures/s1/packages/agents-0.2.0/contracts.json"))
+            .unwrap(),
+    )
+    .unwrap();
     for name in ["claude-code.v2", "codex.v2"] {
-        let package = name.strip_suffix(".v2").unwrap();
-        let source = root.join(format!(
-            "conformance/fixtures/agents/agent-{package}/contracts.yaml"
-        ));
-        let ty = documents(&source)
-            .into_iter()
+        let ty = snapshot
+            .iter()
             .find(|d| d["kind"] == "Type" && d["metadata"]["name"] == name)
             .unwrap();
         docs.push(json!({"apiVersion":manifest["apiVersion"],"kind":"Type","metadata":{"name":name},"spec":{
-            "family":"Agent","machine":ty["spec"]["machine"],"schema":ty["spec"]["schema"],"signIn":ty["spec"]["signIn"],
+            "family":"Resource","protocols":{"mcp":{}},"machine":ty["spec"]["machine"],"schema":ty["spec"]["schema"],"signIn":ty["spec"]["signIn"],
             "offers":["#conversation.v1"],"requires":ty["spec"]["requires"],"records":{"inputs":false,"outputs":false}
         }}));
         manifest["exports"]
@@ -459,6 +493,21 @@ fn main() {
     ]);
     let mut generated = BTreeMap::new();
     agent_fixtures(&root, check, &mut generated);
+    client_id_fixture(&root, check);
+    let replay = root.join("conformance/fixtures/s1");
+    let source = root.join("conformance/fixtures/s1/packages/agents-0.2.1");
+    let members = ["conduit.json", "contracts.json"]
+        .into_iter()
+        .map(|file| {
+            let bytes = fs::read(source.join(file)).unwrap();
+            (file.to_string(), (bytes, b'0', String::new()))
+        })
+        .collect();
+    write_fixture(
+        &replay.join("archives/agents-0.2.1.tar.gz"),
+        &archive(members),
+        check,
+    );
     for (name, changed) in [
         (
             "wrong-address",

@@ -70,12 +70,11 @@ spec:
       effort: {type: string, default: ''}
       accountServices: {type: boolean, default: false}
       model: {type: string, default: ''}
-      login: {$ref: github.com/shrav-k/conduit/core#resource-reference.v1}
       instructions: {type: [string, 'null'], minLength: 1, maxLength: 21841, default: null}
       outputSchema: {type: [string, 'null'], minLength: 1, maxLength: 32762, default: null}
-    required: [directory, turnDeadlineSeconds, effort, accountServices, model, login, instructions, outputSchema]
+    required: [directory, turnDeadlineSeconds, effort, accountServices, model, instructions, outputSchema]
     additionalProperties: false
-  login: {place: /login}
+  login: model-login
   guard: {loginTypes: ['#codex-login.v1']}
   offers: ['example.org/conduit/agent#conversation.v1', 'example.org/conduit/agent#history-reading.v1']
   requires:
@@ -101,10 +100,12 @@ metadata:
 spec:
   family: Resource
   machine: {kinds: [computer, container-host], platforms: [darwin/arm64, linux/amd64, linux/arm64]}
+  protocols: {mcp: {}, filesystem: {}}
   schema:
     type: object
     properties:
-      account: {type: string}
+      path: {type: string, const: '.', default: '.'}
+      modelAccount: {type: string}
       guard:
         type: object
         properties:
@@ -133,21 +134,20 @@ spec:
         then:
           properties:
             paidUsage: {enum: [allow]}
-    required: [account, guard]
+    required: [modelAccount, path, guard]
     additionalProperties: false
-  protocols: {mcp: {}}
   guard: {levers: /guard, control: '#set-guard.v1'}
   controls: ['#set-guard.v1']
   offers: ['#login-guard.v1']
   signIn:
-    modelAccount: /account
+    modelAccount: /modelAccount
     logins:
     - name: browser
       return: redirect
       authorization: 'https://auth.openai.com/oauth/authorize'
       clientId: 'app_EMoamEEZ73f0CkXaXp7hrann'
       redirect: {host: 127.0.0.1, ports: [1455, 1457], path: '/auth/callback'}
-      carried: true
+      carried: false
       issuer: 'https://auth.openai.com'
     - name: device
       return: device

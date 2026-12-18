@@ -36,7 +36,7 @@
               "level": "error",
               "ruleId": "NAM-021",
               "message": {
-                "text": "submitted project cannot claim github.com/shrav-k/conduit/core"
+                "text": "submitted project cannot claim github.com/shrav-k/conduit/core. Use a different project address"
               }
             }
           ]

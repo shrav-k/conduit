@@ -226,6 +226,7 @@ pub(crate) fn resolve(
     contract: &Value,
     key: Option<&str>,
     values: &[Value],
+    now: &str,
 ) -> Result<Option<Resolved>> {
     let Trust::Active(a) = &state.trust else {
         return Ok(None);
@@ -257,6 +258,22 @@ pub(crate) fn resolve(
             required = required.with(Effect::Signed)?;
             parts.extend_from_slice(values);
             constraints["valueTemplate"] = json!(fingerprint(ctx.template("value")?)?);
+        }
+        Some("set-up.v1") => {
+            // LGN-013, CON-004, CNF-011. The login grant has no expiry.
+            // Sign its complete open request with setup, including the
+            // sender's access route and both endpoints, before either runs.
+            if let Some(opening) = crate::lifecycle::login_opening(state, ctx, route, now)? {
+                let access = access::object_by_id(state, &opening["target"])
+                    .ok_or("ACC-005: missing access target")?;
+                let access = crate::registration::publication_object(access, ctx)?;
+                let (_, _, open) =
+                    schemas::operation(&access, &ctx.qualified("open.v1"), &ctx.core_package)?;
+                if let Some(part) = resolve(state, ctx, &opening, &open, None, &[], now)? {
+                    required.include(part.requirement);
+                    parts.push(part.terms);
+                }
+            }
         }
         Some("open.v1") => {
             let path = access::fixed_object(state, &args["conduit"], "Conduit")
@@ -385,13 +402,17 @@ pub fn signed_record(
         .ok_or("CNF-001: missing signing key")?;
     let mut revisions = BTreeMap::new();
     let mut subjects = BTreeSet::new();
-    for target in terms["targets"].as_array().into_iter().flatten() {
+    let acts = std::iter::once(terms).chain(terms["parts"].as_array().into_iter().flatten());
+    for target in acts
+        .clone()
+        .flat_map(|act| act["targets"].as_array().into_iter().flatten())
+    {
         if let Some(id) = target["id"].as_str() {
             subjects.insert(id);
             revisions.insert(id, &target["revision"]);
         }
     }
-    for grant in terms["conduits"].as_array().into_iter().flatten() {
+    for grant in acts.flat_map(|act| act["conduits"].as_array().into_iter().flatten()) {
         if let Some(id) = grant["id"].as_str() {
             revisions.insert(id, &grant["revision"]);
         }

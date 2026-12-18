@@ -670,7 +670,7 @@ Every Machine offers `machine-placement.v1` (MCH-023).
 | `declared-conduit.v1` | Schema of a document's part | OBJ-014 |
 | `value-entries.v1` | Schema of a document's part | TPL-103, OBJ-009 |
 | `contract.v1` | Schema of a document | CTR-001 |
-| `type-spec.v1` | Schema of a document's part | CTR-004; `signIn`, its logins and its three hooks, LGN-001; Agent `login` with exactly one required `place` pointer, never beside `signIn`, LGN-001; `guard`, a login's levers and control or an Agent's login Types, LGN-002 |
+| `type-spec.v1` | Schema of a document's part | CTR-004; `signIn`, its logins and its three hooks, LGN-001; Agent `login` naming its login Conduit, LGN-013; `guard`, a login's levers and control or an Agent's login Types, LGN-002 |
 | `sign-in-login.v1` | Schema of one literal login a Type states | LGN-001 |
 | `capability-spec.v1` | Schema of a document's part | CTR-003 |
 | `operation-spec.v1` | Schema of a document's part | CTR-002, CTR-006, CTR-009, CTR-012 |

@@ -346,6 +346,9 @@ fn record_dispatch(
     }
     record(t, a, c, "invocation-dispatched", data)?;
     crate::guard::spend(&mut t.state, i, &a.evidence.time);
+    if t.state.invocations[i]["contract"]["spec"]["startsModelWork"] == true {
+        t.state.invocations[i]["model_dispatched"] = json!(true);
+    }
     if warning.is_some() {
         t.state.invocations[i]["guard_warning_dispatched"] = json!(true);
     }
@@ -995,6 +998,21 @@ pub(crate) fn record(
         // The answer event carries its own defined data. Enrich other request records.
         record_content(t, c, &mut data)?;
     }
+    if event == "invocation-ended"
+        && let Some(v) = t
+            .state
+            .invocations
+            .iter()
+            .find(|v| v["id"] == data["invocation"])
+        && v["model_dispatched"] == true
+        && v["held_target"]["kind"] == "Agent"
+    {
+        let agent = &v["held_target"];
+        data["fleet"] = access::id(&agent["owner"]).clone();
+        if let Some(login) = crate::login_resource::id(agent) {
+            data["loginResource"] = login.clone();
+        }
+    }
     // REC-002 attribution follows the boundary's examination condition, not the
     // reported reason. Enrich after retention so this changes no kept inputs.
     if matches!(event, "access-decision" | "request-ended")
@@ -1512,7 +1530,7 @@ pub(crate) fn invoke(
         evidence,
         cursor: 0,
     };
-    invoke_part(t, &mut a, request, key, c, None)
+    invoke_inner(t, &mut a, request, key, c, None, None, None)
 }
 
 pub(crate) fn invoke_archive(
@@ -1535,11 +1553,20 @@ pub(crate) fn invoke_part(
     t: &mut Transition,
     a: &mut Allocation<'_>,
     request: &access::AccessRequest,
-    key: Option<String>,
     c: &Context,
-    parent: Option<&Value>,
+    parent: &Value,
+    approved_open: Option<&Value>,
 ) -> Result<()> {
-    invoke_inner(t, a, request, key, c, parent, None, None)
+    invoke_inner(
+        t,
+        a,
+        request,
+        None,
+        c,
+        Some((parent, approved_open)),
+        None,
+        None,
+    )
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -1689,10 +1716,11 @@ fn invoke_inner(
     request: &access::AccessRequest,
     key: Option<String>,
     c: &Context,
-    parent: Option<&Value>,
+    part: Option<(&Value, Option<&Value>)>,
     archive: Option<crate::archives::ArchiveInput>,
     review: Option<crate::confirmation::Review<'_>>,
 ) -> Result<()> {
+    let parent = part.map(|(parent, _)| parent);
     if !request.readable && key.as_ref().is_some_and(String::is_empty) {
         return Err("empty idempotency key at boundary".into());
     }
@@ -2369,25 +2397,42 @@ fn invoke_inner(
     };
     // A retained completion consumes nothing. Every new dispatch, including
     // an onward call or retry, uses the current installed contract here.
+    let mut approved_part = None;
     let signed = if matches!(t.state.trust, crate::authority::Trust::Active(_))
         && (op == c.qualified("admit-client.v1") || op == c.qualified("remove-client.v1"))
     {
         return reject(t, a, c, &route, "refused", "CNF-001", None, None);
-    } else if let Some(mut plan) =
-        crate::confirmation::resolve(&t.state, c, &route, &contract, key.as_deref(), &values)?
-    {
+    } else if let Some(mut plan) = crate::confirmation::resolve(
+        &t.state,
+        c,
+        &route,
+        &contract,
+        key.as_deref(),
+        &values,
+        &a.evidence.time,
+    )? {
         if installation.is_some() {
             plan.terms["constraints"]["destructiveOperations"] = json!(destructive);
         }
-        let proof = match review {
-            Some(r) if parent.is_none() => (r.verify)(&t.state, &plan)?,
-            _ => None,
-        };
-        let Some(proof) = proof.filter(|p| crate::confirmation::eligible(&t.state, &plan, p))
-        else {
-            return reject(t, a, c, &route, "refused", "CNF-001", None, None);
-        };
-        Some((plan, proof))
+        if let Some((setup, Some(approved))) = part
+            && op == c.qualified("open.v1")
+            && approved == &plan.terms
+        {
+            // The parent spent the one approval in this transition. The
+            // normal access checks and the freshly resolved terms must agree.
+            approved_part = Some(setup);
+            None
+        } else {
+            let proof = match review {
+                Some(r) if parent.is_none() => (r.verify)(&t.state, &plan)?,
+                _ => None,
+            };
+            let Some(proof) = proof.filter(|p| crate::confirmation::eligible(&t.state, &plan, p))
+            else {
+                return reject(t, a, c, &route, "refused", "CNF-001", None, None);
+            };
+            Some((plan, proof))
+        }
     } else {
         None
     };
@@ -2458,10 +2503,17 @@ fn invoke_inner(
         invocation["assignmentRevision"] = revision;
         invocation["assignmentTool"] = json!(request.tool);
     }
+    let mut approved_open = None;
     if let Some((plan, proof)) = signed {
         let record = crate::confirmation::spend(&mut t.state, &plan, proof, &id, &a.evidence.time)?;
         invocation["approvalId"] = record["approvalId"].clone();
         invocation["approvalRecord"] = record;
+        if op == c.qualified("set-up.v1") {
+            approved_open = plan.terms["parts"].get(0).cloned();
+        }
+    } else if let Some(setup) = approved_part {
+        invocation["approvalId"] = setup["approvalId"].clone();
+        invocation["approvalRecord"] = setup["approvalRecord"].clone();
     }
     if let Some(client) = route.get("client").filter(|client| !client.is_null()) {
         invocation["client"] = client.clone();
@@ -2738,7 +2790,7 @@ fn invoke_inner(
     } else if crate::records::handles(op, c) {
         crate::records::execute(t, a, c, i, store_read)?;
     } else if crate::lifecycle::handles(op, c) {
-        crate::lifecycle::execute(t, a, c, i)?;
+        crate::lifecycle::execute(t, a, c, i, approved_open.as_ref())?;
     } else if op == c.qualified("sign-in.v1") {
         crate::sign_in::begin(t, a, c, i)?;
     } else {
@@ -3940,7 +3992,12 @@ fn complete_discovery(
             Some(vec![cause]),
         );
     }
-    if has_extension && !retired {
+    // Closing a grant while discovery is in flight must not release a
+    // queued call. No invocation-dispatched record has been made yet.
+    let lost_login = has_extension
+        && v["contract"]["spec"]["startsModelWork"] == true
+        && crate::login_resource::run_diagnostic(&t.state, &v["held_target"], None).is_some();
+    if has_extension && !retired && !lost_login {
         if crate::guard_ask::hold_after_discovery(t, a, c, i)? {
             return Ok(());
         }
@@ -3985,7 +4042,16 @@ fn complete_discovery(
     if let Some(cause) = v.get("causedBy") {
         route["causedBy"] = cause.clone();
     }
-    let cause = if retired {
+    let cause = if lost_login {
+        t.decisions.push(decision(
+            "withhold-turn-after-login-close",
+            &["LGN-013"],
+            &[],
+            json!({"invocation":v["id"]}),
+            vec![],
+        ));
+        "the Agent's login grant changed during discovery. Check the declared Conduit and request the turn again.".into()
+    } else if retired {
         t.decisions.push(decision(
             "withhold-sign-in-hook-for-retirement",
             &["IFC-037", "LIF-015", "LIF-005"],
@@ -4020,7 +4086,7 @@ fn complete_discovery(
     };
     let rejection = sign_in::rejection(
         "unavailable",
-        "IFC-037",
+        if lost_login { "LGN-013" } else { "IFC-037" },
         operation,
         &v["held_target"],
         &cause,

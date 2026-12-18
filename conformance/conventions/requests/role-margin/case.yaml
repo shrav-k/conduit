@@ -186,7 +186,15 @@
             "00000000-0000-4000-8000-000000060065",
             "00000000-0000-4000-8000-000000060066",
             "00000000-0000-4000-8000-000000060067",
-            "00000000-0000-4000-8000-000000060068"
+            "00000000-0000-4000-8000-000000060068",
+            "00000000-0000-4000-8000-000000060069",
+            "00000000-0000-4000-8000-000000060070",
+            "00000000-0000-4000-8000-000000060071",
+            "00000000-0000-4000-8000-000000060072",
+            "00000000-0000-4000-8000-000000060073",
+            "00000000-0000-4000-8000-000000060074",
+            "00000000-0000-4000-8000-000000060075",
+            "00000000-0000-4000-8000-000000060076"
           ],
           "revisions": [
             "rev-60-0",
@@ -254,9 +262,9 @@
         "record_facts": []
       },
       "capture": {
-        "login": "/reply/objects/14/id",
-        "agent_a": "/reply/objects/5/id",
-        "agent_b": "/reply/objects/6/id"
+        "login": "/reply/objects/17/id",
+        "agent_a": "/reply/objects/6/id",
+        "agent_b": "/reply/objects/8/id"
       }
     },
     {
@@ -310,9 +318,9 @@
       },
       "capture": {
         "setupa": "/reply/invocation",
-        "setupa-object": "/records/3/data/object",
-        "setupa-machine": "/records/3/data/machine",
-        "setupa-instance": "/records/3/data/instance"
+        "setupa-object": "/records/8/data/object",
+        "setupa-machine": "/records/8/data/machine",
+        "setupa-instance": "/records/8/data/instance"
       }
     },
     {
@@ -464,9 +472,9 @@
       },
       "capture": {
         "setupb": "/reply/invocation",
-        "setupb-object": "/records/3/data/object",
-        "setupb-machine": "/records/3/data/machine",
-        "setupb-instance": "/records/3/data/instance"
+        "setupb-object": "/records/8/data/object",
+        "setupb-machine": "/records/8/data/machine",
+        "setupb-instance": "/records/8/data/instance"
       }
     },
     {

@@ -17,3 +17,5 @@ implementations:
     - '#set-guard.v1'
     command:
     - /fixture/login-resource
+    environment:
+      LOGIN_PATH: /path

@@ -1099,7 +1099,7 @@ mod explanation_regressions {
         ]
         .map(|hook| format!("{}#{hook}", context.core_package));
         json!({"apiVersion":api,"kind":"Type","metadata":{"name":name},"spec":{
-            "family":"Agent","machine":"none","requires":hooks,
+            "family":"Resource","machine":"none","requires":hooks,
             "schema":{"type":"object","properties":{"account":{"type":["string","null"]}},
                       "required":["account"]},
             "signIn":{"modelAccount":"/account","logins":[{"name":"device","return":"device",
@@ -1121,7 +1121,7 @@ mod explanation_regressions {
             .collect();
         json!({"manifest":{"apiVersion":api,"address":address,
             "implementations":{"hooks":{"implements":hooks,"command":["test-hooks"]}}},
-            "documents":[ty,{"apiVersion":api,"kind":"Agent","metadata":{"name":name},
+            "documents":[ty,{"apiVersion":api,"kind":"Resource","metadata":{"name":name},
                 "spec":{"type":"#signed.v1","config":{"account":null},"implementation":implementation}}]})
     }
 

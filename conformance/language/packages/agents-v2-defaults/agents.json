@@ -1,15 +1,15 @@
 [
   {
     "apiVersion": "github.com/shrav-k/conduit/v0",
-    "kind": "Fleet",
+    "kind": "Pool",
     "metadata": {
       "name": "s1"
     },
-    "from": "github.com/shrav-k/conduit/core#fleet"
+    "from": "github.com/shrav-k/conduit/core#pool"
   },
   {
     "apiVersion": "github.com/shrav-k/conduit/v0",
-    "kind": "Agent",
+    "kind": "Resource",
     "metadata": {
       "name": "worker-0"
     },
@@ -29,7 +29,7 @@
   },
   {
     "apiVersion": "github.com/shrav-k/conduit/v0",
-    "kind": "Agent",
+    "kind": "Resource",
     "metadata": {
       "name": "sample-0"
     },
@@ -39,7 +39,7 @@
   },
   {
     "apiVersion": "github.com/shrav-k/conduit/v0",
-    "kind": "Agent",
+    "kind": "Resource",
     "metadata": {
       "name": "worker-1"
     },
@@ -53,13 +53,13 @@
       },
       "type": "example.org/s1/agents#codex.v2",
       "config": {
-        "account": "agent@example.org"
+        "account": "agent-b@example.org"
       }
     }
   },
   {
     "apiVersion": "github.com/shrav-k/conduit/v0",
-    "kind": "Agent",
+    "kind": "Resource",
     "metadata": {
       "name": "sample-1"
     },

@@ -607,7 +607,7 @@ impl Catalog {
         if m["address"] == core {
             diagnostics.push(diag(
                 "NAM-021",
-                format!("submitted project cannot claim {core}"),
+                format!("submitted project cannot claim {core}. Use a different project address"),
             ));
         }
         if self.snapshots.iter().any(|s| m["address"] == s.address) {
@@ -628,6 +628,9 @@ impl Catalog {
             let own = index(p);
             let mut seen = BTreeSet::new();
             for d in &p.documents {
+                if d["kind"] == "Type" {
+                    crate::login_resource::check_declared_name(scope_label, d)?;
+                }
                 if let Some(n) = d["metadata"]["name"].as_str()
                     && (!seen.insert(n) || m["implementations"].get(n).is_some())
                 {
@@ -865,7 +868,6 @@ impl Catalog {
                                 root: d["spec"]["schema"].clone(),
                                 schema: d["spec"]["schema"].clone(),
                                 secret: false,
-                                resource: false,
                                 schema_path: String::new(),
                             }],
                             &pointer_tokens(account),
@@ -882,29 +884,6 @@ impl Catalog {
                         diagnostics.push(diag(
                             "LGN-001",
                             format!("{scope_label}: Type {name} signIn: {text}"),
-                        ));
-                    }
-                    let login = d["spec"]["login"]["place"].as_str();
-                    if let Some(place) = login
-                        && let Err(cause) = binding_parts_at(
-                            &env,
-                            vec![BindingPart {
-                                scope: scope.clone(),
-                                root: d["spec"]["schema"].clone(),
-                                schema: d["spec"]["schema"].clone(),
-                                secret: false,
-                                resource: false,
-                                schema_path: String::new(),
-                            }],
-                            &pointer_tokens(place),
-                            core,
-                            BindingMode::Login,
-                            "",
-                        )
-                    {
-                        diagnostics.push(diag(
-                            "LGN-001",
-                            format!("{scope_label}: Type {name} login place {place}: {cause}"),
                         ));
                     }
                     for control in strings(&d["spec"], "controls") {
@@ -934,14 +913,6 @@ impl Catalog {
                                 format!(
                                     "{scope_label}: Type {name} signIn account {account}: {cause}"
                                 ),
-                            ));
-                        }
-                        if let Some(place) = login
-                            && let Some(cause) = login_place_control_fault(control, spec, place)
-                        {
-                            diagnostics.push(diag(
-                                "LGN-001",
-                                format!("{scope_label}: Type {name} login place {place}: {cause}"),
                             ));
                         }
                     }
@@ -1289,7 +1260,9 @@ fn check_type_machines(
                     key.replace('~', "~0").replace('/', "~1")
                 };
                 object_location(&mut d, name, &format!("/spec/{pointer}"));
-                diagnostics.push(d);
+                if !diagnostics.contains(&d) {
+                    diagnostics.push(d);
+                }
             };
             if let Some((rule, key, why)) = machine_shape_fault(spec) {
                 let value = match key {
@@ -1847,7 +1820,7 @@ fn check_items(
             if item["plain"] == true {
                 for op in strings(item, "implements") {
                     if item["tools"].get(op).is_none() || provider_ops.contains(op) {
-                        diagnostics.push(diag("PKG-020",format!("{scope_label}#{name}: plain implementation has no tool mapping for {op}, or implements a provider operation")));
+                        diagnostics.push(diag("PKG-020",format!("{scope_label}#{name}: plain implementation has no tool mapping for {op}, or implements a provider operation. Map the operation in tools or use a keyed implementation")));
                     }
                 }
                 for selection in strings(item, "keyed") {
@@ -1973,9 +1946,10 @@ fn check_items(
                 let effective = !is_default || needed.contains(&operation);
                 if effective {
                     for (name, pointer) in items(implementation, "environment") {
-                        if crate::run_variables()
-                            .values()
-                            .any(|reserved| name.eq_ignore_ascii_case(reserved))
+                        if name.eq_ignore_ascii_case(crate::login_resource::DIRECTORY)
+                            || crate::run_variables()
+                                .values()
+                                .any(|reserved| name.eq_ignore_ascii_case(reserved))
                         {
                             diagnostics.push(diag(
                                 "MAN-018",
@@ -2004,12 +1978,7 @@ fn check_items(
                                 a["isRequired"] == true
                                     && (a["name"] == *name || a["valueHint"] == *name)
                             });
-                        let login = t["spec"]["login"]["place"] == pointer;
-                        let place = if login {
-                            (bindings == "environment").then(Binding::default)
-                        } else {
-                            binding(env, &ts, &t["spec"]["schema"], &tokens, core)
-                        };
+                        let place = binding(env, &ts, &t["spec"]["schema"], &tokens, core);
                         let ok = place
                             .as_ref()
                             .is_some_and(|place| !required_input || !place.nullable);
@@ -2031,7 +2000,6 @@ struct BindingPart {
     root: Value,
     schema: Value,
     secret: bool,
-    resource: bool,
     schema_path: String,
 }
 
@@ -2289,7 +2257,6 @@ fn guard_type_faults(
                 root: spec["schema"].clone(),
                 schema: spec["schema"].clone(),
                 secret: false,
-                resource: false,
                 schema_path: String::new(),
             }],
             &pointer_tokens(pointer),
@@ -2390,7 +2357,6 @@ fn guard_no_defaults(
                         root,
                         schema,
                         secret: false,
-                        resource: false,
                         schema_path: if reference == "#" || reference.starts_with("#/") {
                             crate::schemas::unfragment(&reference[1..])?
                         } else {
@@ -2439,7 +2405,6 @@ fn branches(
             let (scope, schema) = env
                 .schema_reference(&part.scope, &part.root, reference, core)
                 .ok()?;
-            own.resource = scope == "core" && reference.ends_with("#resource-reference.v1");
             let root = if reference == "#" || reference.starts_with("#/") {
                 part.root.clone()
             } else {
@@ -2450,7 +2415,6 @@ fn branches(
                 root,
                 schema,
                 secret: false,
-                resource: false,
                 schema_path: if reference == "#" || reference.starts_with("#/") {
                     crate::schemas::unfragment(&reference[1..]).ok()?
                 } else {
@@ -2519,7 +2483,6 @@ struct Binding {
 enum BindingMode {
     Scalar,
     LoginPlace,
-    Login,
     Levers,
     Lever(&'static [&'static str]),
 }
@@ -2538,7 +2501,6 @@ fn binding(
             root: schema.clone(),
             schema: schema.clone(),
             secret: false,
-            resource: false,
             schema_path: String::new(),
         }],
         tokens,
@@ -2585,9 +2547,6 @@ fn binding_parts_in(
     path: &str,
     patterns: &conduit_loader::formats::Patterns,
 ) -> std::result::Result<Binding, String> {
-    if mode == BindingMode::Login && tokens.is_empty() && path.is_empty() {
-        return Err("the login place must name a required member of configuration".into());
-    }
     let levers = matches!(mode, BindingMode::Levers | BindingMode::Lever(_));
     let unreadable = if levers {
         "the levers schema has a reference or pattern that could not be read"
@@ -2691,12 +2650,6 @@ fn binding_parts_in(
             place.nullable |= member.nullable;
             place.secret |= member.secret;
         } else {
-            if mode == BindingMode::Login {
-                if !parts.iter().any(|part| part.resource) {
-                    return Err("the place is not governed by resource-reference.v1".into());
-                }
-                continue;
-            }
             if mode == BindingMode::Levers {
                 if binding_mask(&parts) & !32 != 0 {
                     return Err("the levers schema must be an object".into());
@@ -3429,7 +3382,6 @@ mod tests {
                 root: schema.clone(),
                 schema,
                 secret: false,
-                resource: false,
                 schema_path: String::new(),
             }],
             &pointer_tokens(pointer),

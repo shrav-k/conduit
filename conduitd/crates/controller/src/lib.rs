@@ -35,7 +35,7 @@ pub mod lifecycle;
 mod limits;
 #[cfg(test)]
 mod limits_tests;
-mod login_resource;
+pub mod login_resource;
 #[cfg(test)]
 mod login_resource_tests;
 pub mod machines;

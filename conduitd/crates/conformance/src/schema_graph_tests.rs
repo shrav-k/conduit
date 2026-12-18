@@ -758,14 +758,18 @@ impl Probe {
         self.counted(&self.state, input)
     }
 
-    /// A Type of the Agent family whose configuration has `schema` and whose login place is
-    /// `place`, registered alone as a project. Admission walks the place through the schema.
+    /// Register a login Resource Type alone. Admission walks its model account
+    /// pointer through the configuration schema.
     fn logged_in(&self, schema: &Value, place: &str) -> (conduit_controller::Transition, Work) {
         let builtin = self.context.builtin.clone().unwrap();
         let api = builtin.documents[0]["apiVersion"].clone();
+        let core = self.core();
         let documents = vec![json!({"apiVersion":api,"kind":"Type","metadata":{"name":"probe.v1"},
-            "spec":{"family":"Agent","machine":{"kinds":["computer"]},"offers":[],"requires":[],
-                "schema":schema,"login":{"place":place}}})];
+            "spec":{"family":"Resource","machine":{"kinds":["computer"]},"offers":[],
+                "requires":[format!("{core}#sign-in-hook.v1"),format!("{core}#model-account-hook.v1"),
+                    format!("{core}#sign-out-hook.v1")],
+                "schema":schema,"signIn":{"modelAccount":place,"logins":[{"name":"device",
+                    "return":"device","authorization":"https://example.org/device","clientId":"probe"}]}}})];
         let mut input = project_input(&self.context, builtin, documents);
         if let Input::RegisterProject { project, .. } = &mut input {
             project.manifest = Some(json!({"apiVersion":api,"address":"example.org/test/logged-in"}));
@@ -2053,13 +2057,13 @@ fn a_moved_first_error_copies_the_value_once() {
     });
 }
 
-/// A login place reached through `alternatives` branches that each apply one shared object,
-/// whose pattern matches the place's member, and is governed by a resource reference.
+/// The model account pointer crosses `alternatives` branches that each apply one
+/// shared object. Its pattern selects a reference to a string schema.
 fn login_through_alternatives(alternatives: usize, core: &str) -> Value {
     json!({"type":"object","required":["login"],
         "properties":{"login":{"anyOf":vec![json!({"$ref":"#/$defs/holder"}); alternatives]}},
         "$defs":{"holder":{"type":"object","required":["account"],
-            "patternProperties":{"^acc":{"$ref":format!("{core}#resource-reference.v1")}}}}})
+            "patternProperties":{"^acc":{"$ref":format!("{core}#name.v1")}}}}})
 }
 
 /// The binding walk of a login place compiles each pattern once, however many alternatives
@@ -2072,7 +2076,11 @@ fn a_binding_walk_compiles_each_pattern_once() {
     on_small_stack(|| {
         let probe = Probe::new();
         let core = probe.core().to_owned();
-        let what = "a login place through alternatives";
+        let what = "a model account pointer through alternatives";
+        let mut invalid = login_through_alternatives(1, &core);
+        invalid["$defs"]["holder"]["patternProperties"]["^acc"] = json!({"type":"integer"});
+        let (t, _) = probe.logged_in(&invalid, "/login/account");
+        assert_eq!(t.reply["diagnostics"][0]["ruleId"], "LGN-001");
         let mut measured: Vec<(usize, Work)> = vec![];
         for alternatives in [50, 100] {
             let schema = login_through_alternatives(alternatives, &core);

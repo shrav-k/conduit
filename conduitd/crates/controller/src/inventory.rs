@@ -281,7 +281,9 @@ pub(crate) fn provenance(s: &State, v: &Value, c: &Context) -> Result<Value> {
                         .as_str()
                         .ok_or("setup sender absent")?
                         .into(),
-                    client: None,
+                    // ACC-044 rechecks the same sender as the ACC-005 part.
+                    client: serde_json::from_value(parent["client"].clone())
+                        .map_err(|_| "invalid setup client")?,
                 },
                 tool: format!("{}.open.v1", p["local_name"].as_str().unwrap_or("")),
                 arguments: v["arguments"].clone(),

@@ -251,6 +251,7 @@ pub(crate) fn execute(
     a: &mut Allocation<'_>,
     c: &Context,
     i: usize,
+    approved_open: Option<&Value>,
 ) -> Result<()> {
     let v = t.state.invocations[i].clone();
     let route = json!({"operation":v["operation"],"arguments":v["arguments"]});
@@ -280,6 +281,23 @@ pub(crate) fn execute(
     }
     if op == c.qualified("open.v1") {
         if o["open"] != true {
+            // CNF-006: record the grant against the setup approval only
+            // when the declared opening actually takes effect.
+            if v.get("setup_parent").is_some()
+                && let Some(id) = v["approvalId"].as_str()
+            {
+                let approval = t
+                    .state
+                    .trust
+                    .active_mut()?
+                    .approvals
+                    .get_mut(id)
+                    .ok_or("CNF-001: missing approval for the setup opening")?;
+                approval.grants.insert(
+                    o["id"].as_str().ok_or("CON-004: missing grant ID")?.into(),
+                    a.evidence.time.clone(),
+                );
+            }
             let provenance = match v.get("opening_provenance") {
                 Some(p) => p.clone(),
                 None => crate::inventory::provenance(&t.state, &v, c)?,
@@ -359,7 +377,7 @@ pub(crate) fn execute(
         &["LIF-042", "LIF-044", "IMP-002", "REV-004"],
         &o["id"],
     );
-    advance(t, a, c, i)
+    advance_with_open(t, a, c, i, approved_open)
 }
 fn part(
     t: &mut Transition,
@@ -506,15 +524,15 @@ fn settle(t: &mut Transition, a: &mut Allocation<'_>, c: &Context, i: usize) -> 
     requests::finish(t, a, c, i, outcome, outputs, json!([]), cause)
 }
 fn request_for(
-    t: &Transition,
+    state: &State,
     parent: &Value,
     target: &Value,
     operation: &str,
     arguments: Value,
     c: &Context,
-) -> Result<Option<access::AccessRequest>> {
+) -> Result<Option<(access::AccessRequest, access::Verdict)>> {
     // ACC-033: all candidate evaluations share one call-local view.
-    let view = access::PublicationView::new(&t.state, c);
+    let view = access::PublicationView::new(state, c);
     let mut refused = None;
     let mut paths = view.paths(&parent["sender"]).collect::<Result<Vec<_>>>()?;
     paths.sort_by_key(|p| p["id"].as_str());
@@ -548,15 +566,69 @@ fn request_for(
             sign_in_login: None,
             sign_in_return: None,
         };
-        if access::evaluate(&t.state, &view, &request, c, true)?
-            .reason
-            .is_none()
-        {
-            return Ok(Some(request));
+        let verdict = access::evaluate(state, &view, &request, c, true)?;
+        if verdict.reason.is_none() {
+            return Ok(Some((request, verdict)));
         }
-        refused = Some(request);
+        refused = Some((request, verdict));
     }
     Ok(refused)
+}
+
+/// Resolve the same ACC-005 request as the declaration will make. Leave an
+/// absent, closed or inaccessible grant to the ordinary CON-004 part.
+pub(crate) fn login_opening(
+    state: &State,
+    c: &Context,
+    route: &Value,
+    now: &str,
+) -> Result<Option<Value>> {
+    let Some(agent) = access::object(state, &route["arguments"]["object"]) else {
+        return Ok(None);
+    };
+    let Some(link) = agent.get("login_link") else {
+        return Ok(None);
+    };
+    let Some(child) = access::object_by_id(state, &link["conduit"]) else {
+        return Ok(None);
+    };
+    if child["state"] != "registered"
+        || child["nested"]["parent"] != agent["id"]
+        || child["nested"]["name"] != link["name"]
+        || child["revision"] != link["revision"]
+        || crate::login_resource::placement_diagnostic(state, agent).is_some()
+    {
+        return Ok(None);
+    }
+    let target = state
+        .objects
+        .iter()
+        .find(|o| o["from"] == c.qualified("access"))
+        .ok_or("access absent")?;
+    let parent =
+        json!({"sender":route["consumer"],"client":route["client"],"serving":route["serving"]});
+    let Some((request, verdict)) = request_for(
+        state,
+        &parent,
+        &target["id"],
+        &c.qualified("open.v1"),
+        json!({"conduit":child["name"]}),
+        c,
+    )?
+    else {
+        return Ok(None);
+    };
+    let mut opening = verdict.route;
+    if verdict.reason.is_some()
+        || opening["operation"] != c.qualified("open.v1")
+        || access::object_by_id(state, &opening["conduit"])
+            .is_none_or(|p| !access::unexpired(p, now))
+        || preflight(state, &opening, c)?.is_some()
+    {
+        return Ok(None);
+    }
+    request.identity.record_client(state, &mut opening);
+    Ok(Some(opening))
 }
 fn declarations(o: &Value) -> Vec<(String, Value)> {
     let mut parts: Vec<_> = o["conduits"]
@@ -568,7 +640,41 @@ fn declarations(o: &Value) -> Vec<(String, Value)> {
     parts.sort_by(|a, b| a.0.cmp(&b.0));
     parts
 }
+fn refuse_directory(
+    t: &mut Transition,
+    a: &mut Allocation<'_>,
+    c: &Context,
+    i: usize,
+    o: &Value,
+    diagnostic: Value,
+) -> Result<()> {
+    part(t, i, "run", "failed", true, false, Value::Null);
+    let parts = t.state.invocations[i]["setup"]["parts"]
+        .as_array_mut()
+        .unwrap();
+    parts.last_mut().unwrap()["diagnostics"] = json!([diagnostic]);
+    cite(
+        t,
+        "refuse-login-directory-run",
+        &["INST-009", "INST-001"],
+        &o["id"],
+    );
+    settle(t, a, c, i)
+}
+
 fn advance(t: &mut Transition, a: &mut Allocation<'_>, c: &Context, i: usize) -> Result<()> {
+    advance_with_open(t, a, c, i, None)
+}
+
+// A signed opening belongs only to this synchronous setup dispatch. Neither
+// saved invocations nor later reports carry permission to open another grant.
+fn advance_with_open(
+    t: &mut Transition,
+    a: &mut Allocation<'_>,
+    c: &Context,
+    i: usize,
+    approved_open: Option<&Value>,
+) -> Result<()> {
     let v = t.state.invocations[i].clone();
     let o = access::object(&t.state, &v["object"])
         .ok_or("setup object disappeared")?
@@ -578,7 +684,7 @@ fn advance(t: &mut Transition, a: &mut Allocation<'_>, c: &Context, i: usize) ->
     }
     if o["state"] == "retired" {
         // LIF-044: retirement prohibits new work, but cannot discard a dispatched
-        // part's eventual effect. In particular a channel cannot settle a run.
+        // part's eventual effect.
         if v["setup"]["phase"] == "entry"
             || v["setup"]["phase"] == "hook-pending"
             || v["setup"]["phase"] == "account-pending"
@@ -586,11 +692,6 @@ fn advance(t: &mut Transition, a: &mut Allocation<'_>, c: &Context, i: usize) ->
             || v["setup"]["run_phase"]
                 .as_str()
                 .is_some_and(|p| p != "ended")
-            || v["setup"]["channels"]
-                .as_object()
-                .into_iter()
-                .flat_map(|m| m.values())
-                .any(|p| p == "pending")
         {
             t.reply = json!({"pending":true,"invocation":v["id"]});
             return Ok(());
@@ -641,6 +742,14 @@ fn advance(t: &mut Transition, a: &mut Allocation<'_>, c: &Context, i: usize) ->
         );
         return settle(t, a, c, i);
     }
+    // Check placement and runtimes before opening a child can have an effect.
+    // A closed grant is the declaration's own CON-004 part (LIF-044). Check
+    // again with a live grant before any run, including setup after a close.
+    if v["setup"]["phase"] == "declarations"
+        && let Some(diagnostic) = crate::login_resource::placement_diagnostic(&t.state, &o)
+    {
+        return refuse_directory(t, a, c, i, &o, diagnostic);
+    }
     if v["setup"]["phase"] == "declarations" {
         let declarations = declarations(&o);
         let cursor = v["setup"]["cursor"].as_u64().unwrap() as usize;
@@ -674,8 +783,10 @@ fn advance(t: &mut Transition, a: &mut Allocation<'_>, c: &Context, i: usize) ->
                         .clone();
                     let op = c.qualified("open.v1");
                     let args = json!({"conduit":child["name"]});
-                    if let Some(request) = request_for(t, &v, &target, &op, args.clone(), c)? {
-                        requests::invoke_part(t, a, &request, None, c, Some(&v))?;
+                    if let Some((request, _)) =
+                        request_for(&t.state, &v, &target, &op, args.clone(), c)?
+                    {
+                        requests::invoke_part(t, a, &request, c, &v, approved_open)?;
                         id = t
                             .reply
                             .get("invocation")
@@ -767,19 +878,8 @@ fn advance(t: &mut Transition, a: &mut Allocation<'_>, c: &Context, i: usize) ->
             .cloned();
         t.state.invocations[i]["setup"]["phase"] = json!("work");
         t.state.invocations[i]["setup"]["run_phase"] = json!("ended");
-        if let Some(diagnostic) = crate::login_resource::run_diagnostic(&t.state, &o) {
-            part(t, i, "run", "failed", true, false, Value::Null);
-            let parts = t.state.invocations[i]["setup"]["parts"]
-                .as_array_mut()
-                .unwrap();
-            parts.last_mut().unwrap()["diagnostics"] = json!([diagnostic]);
-            cite(
-                t,
-                "refuse-login-directory-run",
-                &["INST-009", "INST-001"],
-                &o["id"],
-            );
-            return settle(t, a, c, i);
+        if let Some(diagnostic) = crate::login_resource::run_diagnostic(&t.state, &o, None) {
+            return refuse_directory(t, a, c, i, &o, diagnostic);
         }
         if let Some(run) = run
             && !crate::secrets::store(&o, c)
@@ -1026,23 +1126,9 @@ fn bindings(config: &Value, bindings: &Value, secrets: &mut Value) -> Result<Val
 pub(crate) fn run_inputs(o: &Value, v: &Value, c: &Context) -> Result<(Value, Value)> {
     let item = &v["setup"]["item"]["item"];
     let mut secrets = json!({"environment":{},"packageArguments":{}});
-    let mut environment_bindings = item["environment"].clone();
-    let mut login_directories = serde_json::Map::new();
-    if let Some(id) = crate::login_resource::id(o)
-        && let Some(entries) = environment_bindings.as_object_mut()
-    {
-        entries.retain(|name, pointer| {
-            if *pointer == o["login_resource_place"] {
-                login_directories.insert(name.clone(), id.clone());
-                false
-            } else {
-                true
-            }
-        });
-    }
     let environment = bindings(
         &o["config"],
-        &environment_bindings,
+        &item["environment"],
         &mut secrets["environment"],
     )?;
     let arguments = bindings(
@@ -1052,8 +1138,8 @@ pub(crate) fn run_inputs(o: &Value, v: &Value, c: &Context) -> Result<(Value, Va
     )?;
     let identity = c.identity_descriptor(&v["object"])?;
     let mut inputs = json!({"item":item,"environment":environment,"packageArguments":arguments,"identity":identity});
-    if !login_directories.is_empty() {
-        inputs["loginDirectories"] = Value::Object(login_directories);
+    if let Some(link) = o.get("login_link") {
+        inputs["loginMount"] = link.clone();
     }
     Ok((inputs, secrets))
 }

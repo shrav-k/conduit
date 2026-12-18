@@ -346,9 +346,17 @@ fn invocation_names(v: &Value, id: &Value) -> bool {
 }
 pub(crate) fn record_names(r: &Value, id: &Value) -> bool {
     r["subject"] == *id
-        || ["target", "object", "caller", "consumer", "conduit"]
-            .iter()
-            .any(|f| r["data"][f] == *id)
+        || [
+            "target",
+            "object",
+            "caller",
+            "consumer",
+            "conduit",
+            "fleet",
+            "loginResource",
+        ]
+        .iter()
+        .any(|f| r["data"][f] == *id)
         || names(&r["data"]["inputs"], id)
         || r["type"] == "pending-action-answered"
             && r["data"]["answer"]["subject"]
@@ -1018,6 +1026,8 @@ pub(crate) fn execute(
         let mut declared = o.clone();
         for field in [
             "_clients",
+            "login_name",
+            "login_link",
             "held",
             "schema_environment",
             "contract_scope",
@@ -1107,6 +1117,27 @@ pub(crate) fn execute(
         }
         if store_read {
             status["store"] = store_size(t, a, &o["id"])?;
+        }
+        let home = if o["kind"] == "Resource" {
+            Some(&o)
+        } else {
+            crate::login_resource::resource(&t.state, &o)
+        };
+        if let Some(home) = home
+            && access::may_inspect(&t.state, &v["caller"], home, c)?
+        {
+            let mut agents = vec![];
+            for worker in &t.state.objects {
+                if crate::login_resource::id(worker) == Some(&home["id"])
+                    && access::may_inspect(&t.state, &v["caller"], worker, c)?
+                {
+                    agents.push(json!({"id":worker["id"],"name":worker["name"]}));
+                }
+            }
+            if !agents.is_empty() {
+                status["login"] = json!({"resource":home["id"],"agents":agents,
+                    "warning":"Each Agent with write access can overwrite the login for all Agents sharing it (LGN-013)."});
+            }
         }
         if let Some(limits) = crate::limits::status(&t.state, &o, &a.evidence.time, c) {
             status["limits"] = limits;

@@ -87,7 +87,10 @@
       "name": "signed-agent.v1"
     },
     "spec": {
-      "family": "Agent",
+      "family": "Resource",
+      "protocols": {
+        "mcp": {}
+      },
       "machine": {
         "kinds": [
           "computer"
@@ -164,7 +167,7 @@
   },
   {
     "apiVersion": "github.com/shrav-k/conduit/v0",
-    "kind": "Agent",
+    "kind": "Resource",
     "metadata": {
       "name": "signed-template"
     },
@@ -177,15 +180,15 @@
   },
   {
     "apiVersion": "github.com/shrav-k/conduit/v0",
-    "kind": "Fleet",
+    "kind": "Pool",
     "metadata": {
       "name": "group"
     },
-    "from": "github.com/shrav-k/conduit/core#fleet"
+    "from": "github.com/shrav-k/conduit/core#pool"
   },
   {
     "apiVersion": "github.com/shrav-k/conduit/v0",
-    "kind": "Agent",
+    "kind": "Resource",
     "metadata": {
       "name": "signed"
     },
@@ -205,7 +208,7 @@
       "name": "root"
     },
     "target": {
-      "kind": "Agent",
+      "kind": "Resource",
       "name": "signed"
     }
   }

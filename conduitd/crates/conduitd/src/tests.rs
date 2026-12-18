@@ -23,7 +23,7 @@ use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Instant;
 
-fn temporary() -> tempfile::TempDir {
+pub(crate) fn temporary() -> tempfile::TempDir {
     let temp = tempfile::tempdir().unwrap();
     fs::set_permissions(temp.path(), fs::Permissions::from_mode(0o700)).unwrap();
     temp
@@ -321,7 +321,7 @@ fn every_controller_operation_is_executable_or_unfinished_with_its_order() {
     }
 }
 
-fn open(path: &Path) -> Shell {
+pub(crate) fn open(path: &Path) -> Shell {
     Shell::open(path, context(), Config::default()).unwrap()
 }
 
@@ -2174,6 +2174,12 @@ fn killed_after_commit_before_send() {
 #[test]
 fn killed_after_send_before_completion_commit() {
     crash_test(true);
+}
+
+pub(crate) fn login_case(path: &Path) -> Shell {
+    let case = fixtures::cases().join("conventions/requests/limits-latest");
+    drop(http::established_case(path, &case, 8));
+    open(path)
 }
 
 #[path = "server_tests.rs"]

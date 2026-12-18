@@ -133,7 +133,7 @@ impl Archive {
                 let name = format!("{}{suffix}", conduitd::store_checks::SQLITE_STORE);
                 let _ = fs::remove_file(directory.join(name));
             }
-            json!({"format":"conduit-store-file/7","epoch":1,"state":document,"output_times":{}})
+            json!({"format":"conduit-store-file/8","epoch":1,"state":document,"output_times":{}})
         };
         stored["state"]["installed_packages"] = json!(transition.state.installed_packages);
         fs::write(&state_file, serde_json::to_vec(&stored).unwrap()).unwrap();

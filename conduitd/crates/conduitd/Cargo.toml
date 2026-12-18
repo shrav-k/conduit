@@ -22,7 +22,37 @@ name = "fixture-installation"
 path = "tests/fixtures/installation/main.rs"
 required-features = ["store-checks"]
 
+# Build the tracker programs with the test binaries so the scenario can run
+# offline without compiling packages or sharing mutable dist directories.
+[[bin]]
+name = "fixture-tracker-registration"
+path = "tests/fixtures/tracker/main.rs"
+required-features = ["tracker-fixtures", "store-checks"]
+test = false
+
+[[bin]]
+name = "fixture-linear"
+path = "../../../packages/linear/src/main.rs"
+required-features = ["tracker-fixtures"]
+test = false
+
+[[bin]]
+name = "fixture-linear-stand-in"
+path = "../../../packages/linear/stand-in/src/main.rs"
+required-features = ["tracker-fixtures"]
+test = false
+
+[[bin]]
+name = "fixture-secrets-file"
+path = "../../../packages/secrets-file/src/main.rs"
+required-features = ["tracker-fixtures"]
+test = false
+
 [dependencies]
+anyhow = { version = "1", optional = true }
+conduit-linear = { path = "../../../packages/linear", optional = true }
+linear-stand-in = { path = "../../../packages/linear/stand-in", optional = true }
+secrets-file = { path = "../../../packages/secrets-file", optional = true }
 zeroize = "1"
 conduit-controller = { path = "../controller" }
 conduit-loader = { path = "../loader" }
@@ -67,6 +97,7 @@ security-framework-sys = { version = "=2.17.0", default-features = false, featur
 [dev-dependencies]
 # Round-trip journal projections through the shared reader.
 conduit-client = { path = "../client" }
+memchr = "2"
 # Exercise reads waiting on a provider restart across both test stores.
 conduit-controller = { path = "../controller", features = ["test-hooks"] }
 tokio = { version = "1", features = ["test-util"] }
@@ -76,9 +107,10 @@ semver = "1"
 conduit-store-sqlite = { path = "../store-sqlite", features = ["test-hooks"] }
 # Every build with test targets turns on store-checks: the test store's selector and the
 # read-back after each commit. `cargo build --release --bins` leaves it off.
-conduitd = { path = ".", features = ["store-checks"] }
+conduitd = { path = ".", features = ["store-checks", "tracker-fixtures"] }
 
 [features]
+tracker-fixtures = ["dep:anyhow", "dep:conduit-linear", "dep:linear-stand-in", "dep:secrets-file"]
 # Pure client exchanges with case-supplied draws, separate from every live writer.
 portable = []
 # For tests only: CONDUITD_TEST_STORE picks the store of a directory that holds none, and each

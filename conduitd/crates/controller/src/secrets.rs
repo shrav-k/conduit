@@ -153,10 +153,11 @@ fn emit_run(
 }
 
 fn directory_rejection(state: &crate::State, object: &Value, invocation: &Value) -> Option<Value> {
-    if crate::login_resource::binds_directory(object, &invocation["setup"]["item"]["item"]) {
-        return crate::login_resource::run_diagnostic(state, object);
-    }
-    None
+    // LIF-043, LIF-046: a retirement's own hook run is checked against that retirement.
+    let retirement = invocation
+        .get("retirement")
+        .and_then(|_| invocation["id"].as_str());
+    crate::login_resource::run_diagnostic(state, object, retirement)
 }
 
 fn refuse_directory_run(

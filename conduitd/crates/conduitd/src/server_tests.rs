@@ -282,7 +282,7 @@ fn scripted_step(shell: &Shell, input: Value) {
     }
 }
 
-fn established_case(path: &Path, case: &Path, through: usize) -> Shell {
+pub(super) fn established_case(path: &Path, case: &Path, through: usize) -> Shell {
     established_case_with(path, case, through, |_| {})
 }
 fn established_case_with(
@@ -1232,7 +1232,7 @@ fn sign_in_root_token(shell: &Shell, path: &Path) -> String {
 fn sign_in_request() -> CallToolRequestParams {
     call(
         "group.sign-in.v1",
-        json!({"object": {"kind": "Agent", "name": "signed"}}),
+        json!({"object": {"kind": "Resource", "name": "signed"}}),
     )
 }
 
@@ -1900,7 +1900,7 @@ async fn sign_in_command_opens_the_url_and_polls_to_signed_in() {
         [Value::Null, Value::Null, json!("primary-account")],
     )
     .await;
-    let object = json!({"kind": "Agent", "name": "signed"});
+    let object = json!({"kind": "Resource", "name": "signed"});
     let mut person = Scripted::new(&[Some("y"), Some(""), Some("")]);
     assert_eq!(
         crate::author::route(temp.path(), &object, "sign-in.v1").unwrap(),
@@ -1925,11 +1925,11 @@ async fn sign_in_command_opens_the_url_and_polls_to_signed_in() {
     assert_eq!(person.told.len(), 10);
     assert_eq!(
         person.told[0],
-        "conduit sign-in: the controller asks you to open a URL to sign in Agent/signed."
+        "conduit sign-in: the controller asks you to open a URL to sign in Resource/signed."
     );
     assert_eq!(
         person.told[5],
-        "conduit sign-in: the controller has not yet found the expected account signed in on Agent/signed; the URL below is the one already opened."
+        "conduit sign-in: the controller has not yet found the expected account signed in on Resource/signed; the URL below is the one already opened."
     );
     for lines in person.told.chunks_exact(5) {
         assert!(lines[1].starts_with("Message: ") && lines[1].contains("example.org"));
@@ -1960,7 +1960,7 @@ async fn sign_in_command_declines_cancels_and_asks_for_a_login() {
     let signed = actor(&shell, "signed");
     let stop = CancellationToken::new();
     let (script, task) = PollScript::serve(&shell, &stop, false, []).await;
-    let object = json!({"kind": "Agent", "name": "signed"});
+    let object = json!({"kind": "Resource", "name": "signed"});
 
     let mut person = Scripted::new(&[Some("maybe"), Some("n")]);
     let declined = crate::sign_in::sign_in(temp.path(), &object, None, prefix, &mut person)
@@ -1990,7 +1990,7 @@ async fn sign_in_command_declines_cancels_and_asks_for_a_login() {
     let mut person = Scripted::default();
     let error = crate::sign_in::run(
         temp.path(),
-        &["Agent/signed".into()],
+        &["Resource/signed".into()],
         None,
         &repository(),
         &mut person,
@@ -2020,7 +2020,7 @@ async fn sign_in_command_signs_in_through_a_plain_hook() {
     let stop = CancellationToken::new();
     let (script, task) =
         PollScript::serve(&shell, &stop, true, [Value::Null, json!("primary-account")]).await;
-    let object = json!({"kind": "Agent", "name": "signed"});
+    let object = json!({"kind": "Resource", "name": "signed"});
 
     let mut person = Scripted::default();
     let invalid =
@@ -3964,3 +3964,174 @@ fn guard_ordering_interleaves_asks_closes_dispatches_and_resets() {
 
 #[path = "guard_evidence_tests.rs"]
 mod guard_evidence_tests;
+
+/// The login-resource case through step 8 on this test's store
+/// (`CONDUITD_TEST_STORE`), with the core retire hook served by the plain
+/// Agent item when `retire_hook` is set.
+fn login_store_case(path: &Path, retire_hook: bool) -> Shell {
+    let case = fixtures::cases().join("conventions/requests/limits-latest");
+    drop(established_case_with(path, &case, 8, |project| {
+        if !retire_hook {
+            return;
+        }
+        let hook = "github.com/shrav-k/conduit/core#retire-hook.v1";
+        let item = &mut project.manifest.as_mut().unwrap()["implementations"]["plain-agent"];
+        item["implements"].as_array_mut().unwrap().push(json!(hook));
+        item["tools"][hook] = json!("retire");
+        let agent_type = project
+            .documents
+            .iter_mut()
+            .find(|d| d["kind"] == "Type" && d["metadata"]["name"] == "shared-agent.v1")
+            .unwrap();
+        agent_type["spec"]["requires"] = json!([hook]);
+        agent_type["spec"]["implementation"][hook] = json!("#plain-agent");
+    }));
+    open(path)
+}
+
+fn login_holder(shell: &Shell, name: &str) -> Value {
+    shell
+        .state()
+        .unwrap()
+        .objects
+        .iter()
+        .find(|o| o["kind"] == "Agent" && o["name"] == name && o.get("spec").is_none())
+        .unwrap()
+        .clone()
+}
+
+fn invoke_input(root: &str, tool: &str, arguments: Value) -> Value {
+    json!({"kind":"invoke","request":{"identity":object_value(root),"tool":tool,"arguments":arguments}})
+}
+
+// LIF-043, LIF-046 and LGN-013 on each store: retirement marks the Agent
+// retired, then its retire hook's run still mounts the live login, and only
+// for that retirement, across a reopen.
+#[test]
+fn retire_hook_run_mounts_the_live_login_on_this_store() {
+    let temp = temporary();
+    let shell = login_store_case(temp.path(), true);
+    let root = actor(&shell, "root");
+    let agent = login_holder(&shell, "a");
+    let id = agent["id"].as_str().unwrap().to_owned();
+    let link = agent["login_link"].clone();
+    let committed = shell
+        .commit(invoke_input(
+            &root,
+            "workers.retire.v1",
+            json!({"object":{"kind":"Agent","name":"a"}}),
+        ))
+        .unwrap();
+    let retiring = login_holder(&shell, "a");
+    assert_eq!(retiring["state"], "retired");
+    let retirement = retiring["retirement"].as_str().unwrap().to_owned();
+    let inspect = format!("{}#inspect-instance.v1", shell.context.core_package);
+    let prior = &committed
+        .intents
+        .iter()
+        .find(|intent| intent.descriptor["operation"] == inspect)
+        .expect("inspect the prior Instance before a new start")
+        .descriptor["inputs"];
+    let committed = shell
+        .commit(json!({"kind":"setup-report","invocation":retirement,
+            "report":{"kind":"inspect-instance","state":"gone","object":prior["object"],
+                "machine":prior["machine"],"instance":prior["instance"]}}))
+        .unwrap();
+    let run = format!("{}#start-instance.v1", shell.context.core_package);
+    let intent = committed
+        .intents
+        .iter()
+        .map(|intent| &intent.descriptor)
+        .find(|d| d["operation"] == run)
+        .expect("the retire hook's run");
+    assert_eq!(intent["inputs"]["loginMount"], link);
+    let instance = intent["inputs"]["instance"].as_str().unwrap().to_owned();
+    assert_ne!(instance, prior["instance"]);
+    drop(committed);
+    // The runner checks the committed state at launch.
+    let state = shell.state().unwrap();
+    let mount = |state: &conduit_controller::State, agent: &str, link: &Value, run: &str| {
+        conduit_controller::login_resource::mount(state, agent, &instance, Some(link), run)
+    };
+    let mounted = mount(&state, &id, &link, &retirement).unwrap().unwrap();
+    assert_eq!(mounted.conduit, link["conduit"]);
+    assert_eq!(mounted.resource, link["resource"]);
+    for other in ["setup", "00000000-0000-4000-8000-000000000999"] {
+        assert!(
+            mount(&state, &id, &link, other).is_err(),
+            "{other} is not the retirement"
+        );
+    }
+    drop(state);
+    // Reopening validates the retired holder's binding. Recovery ends the
+    // unlaunched run, so nothing relaunches with the login.
+    drop(shell);
+    let shell = open(temp.path());
+    let state = shell.state().unwrap();
+    let held = login_holder(&shell, "a");
+    assert_eq!(held["login_link"], link);
+    assert!(mount(&state, &id, &link, &retirement).is_err());
+    let b = login_holder(&shell, "b");
+    let b_id = b["id"].as_str().unwrap();
+    assert!(
+        mount(&state, b_id, &b["login_link"], "setup")
+            .unwrap()
+            .is_some(),
+        "the other Agent keeps its own grant"
+    );
+}
+
+// LIF-044 and CON-004 on each store: after the grant closes and the store
+// reopens, setup fails at the login declaration and makes nothing.
+#[test]
+fn setup_after_login_close_reports_the_declaration_on_this_store() {
+    let temp = temporary();
+    let shell = login_store_case(temp.path(), false);
+    let root = actor(&shell, "root");
+    let agent = login_holder(&shell, "a");
+    let state = shell.state().unwrap();
+    let path = state
+        .objects
+        .iter()
+        .find(|o| o["id"] == agent["login_link"]["conduit"])
+        .unwrap()
+        .clone();
+    let closed = shell
+        .submit(
+            invoke_input(&root, "access.close.v1", json!({"conduit":path["name"]})),
+            &MissingExecutor,
+        )
+        .unwrap();
+    assert_eq!(closed["isError"], false, "{closed}");
+    drop(shell);
+    let shell = open(temp.path());
+    let conduits = |shell: &Shell| -> Vec<Value> {
+        let state = shell.state().unwrap();
+        state
+            .objects
+            .iter()
+            .filter(|o| o["kind"] == "Conduit")
+            .map(|o| o["id"].clone())
+            .collect()
+    };
+    let before = conduits(&shell);
+    let committed = shell
+        .commit(invoke_input(
+            &root,
+            "workers.set-up.v1",
+            json!({"object":{"kind":"Agent","name":"a"}}),
+        ))
+        .unwrap();
+    assert!(committed.intents.is_empty(), "no run or mount");
+    drop(committed);
+    drop(shell);
+    let shell = open(temp.path());
+    assert_eq!(conduits(&shell), before, "no new Conduit");
+    let held = login_holder(&shell, "a");
+    assert_eq!(held["login_link"], agent["login_link"]);
+    let parts = held["status"]["setup"]["parts"].as_array().unwrap();
+    assert_eq!(parts.len(), 1, "{parts:?}");
+    assert_eq!(parts[0]["name"], "model-login");
+    assert_eq!(parts[0]["outcome"], "conflict");
+    assert_eq!(parts[0]["diagnostics"][0]["ruleId"], "CON-004");
+}

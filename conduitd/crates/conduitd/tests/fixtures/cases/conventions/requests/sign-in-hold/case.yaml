@@ -540,7 +540,7 @@
           "tool": "group.set-up.v1",
           "arguments": {
             "object": {
-              "kind": "Agent",
+              "kind": "Resource",
               "name": "signed"
             }
           }
@@ -1571,7 +1571,7 @@
           "tool": "group.inspect.v1",
           "arguments": {
             "object": {
-              "kind": "Agent",
+              "kind": "Resource",
               "name": "signed"
             }
           }
@@ -1731,7 +1731,7 @@
                   "kind": "sign-in",
                   "subject": [
                     {
-                      "kind": "Agent",
+                      "kind": "Resource",
                       "name": "signed"
                     }
                   ],
@@ -2357,7 +2357,7 @@
           "tool": "group.inspect.v1",
           "arguments": {
             "object": {
-              "kind": "Agent",
+              "kind": "Resource",
               "name": "signed"
             }
           }
@@ -2713,7 +2713,7 @@
           "tool": "group.inspect.v1",
           "arguments": {
             "object": {
-              "kind": "Agent",
+              "kind": "Resource",
               "name": "signed"
             }
           }
@@ -2874,7 +2874,7 @@
                   "kind": "sign-in",
                   "subject": [
                     {
-                      "kind": "Agent",
+                      "kind": "Resource",
                       "name": "signed"
                     }
                   ],

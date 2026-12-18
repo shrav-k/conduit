@@ -1056,19 +1056,36 @@ mod explanation_record_tests {
         let c = context();
         let state = start(&c);
         let root = &subject(&state, "Interface", "root")["id"];
-        for (programs, missing) in [
-            (&["bin/server"][..], None),
-            (&["platforms/linux/arm64/bin/server"][..], None),
+        for (listed, programs, missing) in [
+            (true, &["bin/server"][..], None),
+            (true, &["platforms/linux/arm64/bin/server"][..], None),
             (
+                true,
                 &["platforms/linux/amd64/bin/server"][..],
                 Some("platforms/linux/arm64/bin/server"),
             ),
-            (&[][..], Some("no per-platform program")),
+            (true, &[][..], Some("no per-platform program")),
+            (
+                false,
+                &["platforms/linux/arm64/bin/server"][..],
+                Some("requires listed platforms"),
+            ),
         ] {
             let first = install_project(&c, &state, &exported_program(), programs, &[]);
             assert_eq!(first.reply["accepted"], true, "{}", first.reply);
             let installed = &first.state.installed_packages[0];
-            let archive = project_archive(&consumer(&installed.package.digest), &[], &[]);
+            let mut selecting = consumer(&installed.package.digest);
+            if !listed {
+                selecting.documents[0]["spec"]["machine"]
+                    .as_object_mut()
+                    .unwrap()
+                    .remove("platforms");
+                // Two templates select the same item at the same Type location.
+                for name in ["east", "west"] {
+                    selecting.documents.push(json!({"apiVersion":API,"kind":"Resource","metadata":{"name":name},"spec":{"type":"#consumer.v1"}}));
+                }
+            }
+            let archive = project_archive(&selecting, &[], &[]);
             let request = serde_json::from_value(json!({
                 "identity":{"kind":"object","id":root},
                 "tool":"management.install.v1",
@@ -1095,11 +1112,23 @@ mod explanation_record_tests {
             );
             assert_eq!(&t.state.installed_packages[0], installed);
             if let Some(cause) = missing {
+                if !listed {
+                    assert_eq!(
+                        t.reply["structuredContent"]["diagnostics"]
+                            .as_array()
+                            .unwrap()
+                            .len(),
+                        1,
+                        "one Type location, even with two template variants"
+                    );
+                }
                 let fault = &t.reply["structuredContent"]["diagnostics"][0];
                 assert_eq!(fault["ruleId"], "MAN-013", "{fault}");
                 let text = fault["message"]["text"].as_str().unwrap();
                 assert!(
-                    text.contains("example.org/edges#server") && text.contains(cause),
+                    text.contains("example.org/edges#server")
+                        && text.contains(cause)
+                        && (listed || text.contains("list machine.platforms")),
                     "{text}"
                 );
                 assert_eq!(t.state.installed_packages, first.state.installed_packages);

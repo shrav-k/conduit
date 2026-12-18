@@ -206,6 +206,10 @@
               "kind": "Agent"
             },
             {
+              "name": "login-access",
+              "kind": "Conduit"
+            },
+            {
               "name": "turn",
               "kind": "Conduit"
             },
@@ -220,6 +224,10 @@
             {
               "name": "agent",
               "kind": "Agent"
+            },
+            {
+              "name": "login-access-00064",
+              "kind": "Conduit"
             },
             {
               "name": "root-turn",
@@ -238,11 +246,11 @@
               "kind": "Resource"
             },
             {
-              "name": "root-fleet-00064",
+              "name": "root-fleet-00065",
               "kind": "Conduit"
             },
             {
-              "name": "root-pool-00065",
+              "name": "root-pool-00066",
               "kind": "Conduit"
             }
           ]
@@ -266,6 +274,28 @@
               "operation": "@core#register.v1",
               "caller": "$root",
               "target": "$management",
+              "consumer": "$root",
+              "conduit": "$managementRoute"
+            }
+          },
+          {
+            "type": "object-change",
+            "data": {
+              "action": "registered",
+              "state": "registered",
+              "operation": "@core#register.v1",
+              "caller": "$root",
+              "consumer": "$root",
+              "conduit": "$managementRoute"
+            }
+          },
+          {
+            "type": "object-change",
+            "data": {
+              "action": "registered",
+              "state": "registered",
+              "operation": "@core#register.v1",
+              "caller": "$root",
               "consumer": "$root",
               "conduit": "$managementRoute"
             }
@@ -462,11 +492,12 @@
         ]
       },
       "capture": {
-        "id-agent": "/reply/objects/4/id",
-        "id-root-turn": "/reply/objects/5/id",
-        "id-fleet": "/reply/objects/6/id",
-        "id-login": "/reply/objects/8/id",
-        "id-root-fleet-00064": "/reply/objects/9/id"
+        "id-login-access": "/reply/objects/6/id",
+        "id-agent": "/reply/objects/5/id",
+        "id-root-turn": "/reply/objects/7/id",
+        "id-fleet": "/reply/objects/8/id",
+        "id-login": "/reply/objects/10/id",
+        "id-root-fleet-00065": "/reply/objects/11/id"
       }
     },
     {
@@ -682,7 +713,7 @@
               "caller": "$root",
               "target": "$id-fleet",
               "consumer": "$root",
-              "conduit": "$id-root-fleet-00064"
+              "conduit": "$id-root-fleet-00065"
             }
           },
           {
@@ -694,7 +725,59 @@
               "caller": "$root",
               "target": "$id-fleet",
               "consumer": "$root",
-              "conduit": "$id-root-fleet-00064"
+              "conduit": "$id-root-fleet-00065"
+            }
+          },
+          {
+            "type": "access-decision",
+            "data": {
+              "permitted": true,
+              "operation": "@core#open.v1",
+              "tool": "access.open.v1",
+              "caller": "$root",
+              "consumer": "$root"
+            }
+          },
+          {
+            "type": "invocation-dispatched",
+            "data": {
+              "attempt": 1,
+              "operation": "@core#open.v1",
+              "caller": "$root",
+              "consumer": "$root"
+            }
+          },
+          {
+            "type": "object-change",
+            "data": {
+              "action": "opened",
+              "state": "ready",
+              "operation": "@core#open.v1",
+              "caller": "$root",
+              "target": "$id-login-access",
+              "consumer": "$root",
+              "object": "$id-login-access"
+            }
+          },
+          {
+            "type": "invocation-ended",
+            "data": {
+              "outcome": "succeeded",
+              "attempt": 1,
+              "operation": "@core#open.v1",
+              "caller": "$root",
+              "consumer": "$root",
+              "object": "$id-login-access"
+            }
+          },
+          {
+            "type": "request-ended",
+            "data": {
+              "outcome": "succeeded",
+              "operation": "@core#open.v1",
+              "caller": "$root",
+              "consumer": "$root",
+              "object": "$id-login-access"
             }
           },
           {
@@ -729,7 +812,7 @@
       },
       "capture": {
         "agent-setup": "/reply/invocation",
-        "agent-setupInstance": "/records/3/data/instance"
+        "agent-setupInstance": "/records/8/data/instance"
       }
     },
     {
@@ -840,7 +923,7 @@
               "caller": "$root",
               "target": "$id-agent",
               "consumer": "$root",
-              "conduit": "$id-root-fleet-00064",
+              "conduit": "$id-root-fleet-00065",
               "object": "$id-agent",
               "invocation": "$agent-setup",
               "partOperation": "@core#start-instance.v1"
@@ -856,7 +939,7 @@
               "caller": "$root",
               "target": "$id-agent",
               "consumer": "$root",
-              "conduit": "$id-root-fleet-00064",
+              "conduit": "$id-root-fleet-00065",
               "object": "$id-agent",
               "invocation": "$agent-setup"
             }
@@ -871,7 +954,7 @@
               "caller": "$root",
               "target": "$id-fleet",
               "consumer": "$root",
-              "conduit": "$id-root-fleet-00064",
+              "conduit": "$id-root-fleet-00065",
               "object": "$id-agent",
               "invocation": "$agent-setup"
             }
@@ -885,7 +968,7 @@
               "caller": "$root",
               "target": "$id-fleet",
               "consumer": "$root",
-              "conduit": "$id-root-fleet-00064",
+              "conduit": "$id-root-fleet-00065",
               "object": "$id-agent",
               "invocation": "$agent-setup"
             }

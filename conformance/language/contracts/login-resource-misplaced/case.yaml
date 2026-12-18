@@ -1,6 +1,6 @@
 {
   "id": "contracts-login-resource-misplaced",
-  "title": "A login place is required, reference-typed and immutable",
+  "title": "A login Resource requires an immutable model account place of string or null",
   "layers": [
     "language"
   ],
@@ -134,13 +134,27 @@
       },
       "expect": {
         "reply": {
-          "digest": "sha256:e2a119e761a70f1fd8ca087e18ed28b1b220745dd699bb8d4ed76bfe21290813",
+          "digest": "sha256:e534b69396299739bc4f08cea198dc50b98178802ad33594f2576a7b1380d9f2",
           "source": "preinstalled-snapshot",
           "references": [
             {
-              "kind": "Schema",
-              "name": "resource-reference.v1",
-              "reference": "@core#resource-reference.v1",
+              "kind": "Operation",
+              "name": "sign-in-hook.v1",
+              "reference": "@core#sign-in-hook.v1",
+              "scope": "project",
+              "target_scope": "core"
+            },
+            {
+              "kind": "Operation",
+              "name": "sign-out-hook.v1",
+              "reference": "@core#sign-out-hook.v1",
+              "scope": "project",
+              "target_scope": "core"
+            },
+            {
+              "kind": "Operation",
+              "name": "model-account-hook.v1",
+              "reference": "@core#model-account-hook.v1",
               "scope": "project",
               "target_scope": "core"
             }
@@ -153,7 +167,7 @@
             },
             "project": {
               "address": "example.org/conformance/shared-login",
-              "digest": "sha256:e2a119e761a70f1fd8ca087e18ed28b1b220745dd699bb8d4ed76bfe21290813",
+              "digest": "sha256:e534b69396299739bc4f08cea198dc50b98178802ad33594f2576a7b1380d9f2",
               "relative_programs": []
             }
           },

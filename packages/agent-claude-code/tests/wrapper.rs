@@ -4,8 +4,9 @@ use agent_adapter::sign_in::{
     STATUS_UNREADABLE, login_arguments, status_arguments,
 };
 use agent_adapter::{
-    CLAUDE, CREDENTIAL_STORE, Config, FailedTurn, HOME_NAME, HOME_VARIABLE, RETIRED,
-    RETIRED_REFUSAL, Session, arguments, header, helper_command, logout_arguments, prepare,
+    CLAUDE, CREDENTIAL_STORE, Config, FailedTurn, HOME_NAME, HOME_VARIABLE, LEGACY_LOGIN_REFUSAL,
+    RETIRED, RETIRED_REFUSAL, Session, arguments, header, helper_command, logout_arguments,
+    prepare,
 };
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -462,6 +463,32 @@ async fn wait_for(path: &std::path::Path) {
     .await
     .unwrap();
 }
+
+/// sun_path holds 104 bytes on macOS and 108 on Linux, its terminator included.
+const SUN_PATH: usize = if cfg!(target_os = "linux") { 108 } else { 104 };
+
+/// Bind the socket a scripted-client descendant connects to under a short root in /tmp,
+/// independent of TMPDIR, and name its path in the fixture's `marker` file in `cwd`.
+/// The root is removed when the returned directory drops.
+fn descendant_socket(cwd: &Path, marker: &str) -> (tempfile::TempDir, tokio::net::UnixListener) {
+    let root = tempfile::Builder::new()
+        .prefix("cc-")
+        .tempdir_in("/tmp")
+        .unwrap_or_else(|error| panic!("cannot create a short socket root in /tmp: {error}"));
+    let path = root.path().join("s");
+    let length = path.as_os_str().len();
+    assert!(
+        length < SUN_PATH,
+        "socket path {} is {length} bytes; sun_path takes at most {} before its terminator",
+        path.display(),
+        SUN_PATH - 1
+    );
+    let listener = tokio::net::UnixListener::bind(&path)
+        .unwrap_or_else(|error| panic!("cannot bind {}: {error}", path.display()));
+    fs::write(cwd.join(marker), path.as_os_str().as_bytes()).unwrap();
+    (root, listener)
+}
+
 fn planted_ps(pids: &[i32], columns: &str) -> std::io::Result<String> {
     let list: Vec<_> = pids.iter().map(i32::to_string).collect();
     let output = Command::new("ps")
@@ -1332,6 +1359,7 @@ async fn stdio_v2_defaults_and_invalid_configuration_remain_callable() {
         "state-relative",
         "state-empty",
         "v1",
+        "v1-login",
     ] {
         let parent = tempfile::tempdir().unwrap();
         let c = config(parent.path(), false, false);
@@ -1422,6 +1450,16 @@ async fn stdio_v2_defaults_and_invalid_configuration_remain_callable() {
                     .env("AGENT_PEER_MESSAGING", "yes");
                 "AGENT_PEER_MESSAGING: expected true or false".into()
             }
+            // The legacy client never takes a login Resource's directory.
+            "v1-login" => {
+                let login = parent.path().join("login");
+                fs::create_dir(&login).unwrap();
+                command
+                    .env_remove("AGENT_TURN_DEADLINE_SECONDS")
+                    .env("AGENT_PEER_MESSAGING", "false")
+                    .env("AGENT_LOGIN_DIRECTORY", &login);
+                LEGACY_LOGIN_REFUSAL.into()
+            }
             _ => String::new(),
         };
         let mut child = command.spawn().unwrap();
@@ -1437,7 +1475,7 @@ async fn stdio_v2_defaults_and_invalid_configuration_remain_callable() {
         };
         let tools = service.list_all_tools().await.unwrap();
         let names: Vec<_> = tools.iter().map(|tool| tool.name.as_ref()).collect();
-        let expected_names: &[_] = if case == "v1" {
+        let expected_names: &[_] = if case.starts_with("v1") {
             &["turn", "new-conversation"]
         } else {
             &[
@@ -2843,13 +2881,13 @@ async fn v2_account_error_paths_hold_no_canary() {
         }
 
         if case == "deadline" {
-            use tokio::{io::AsyncReadExt, net::UnixListener, time::timeout};
+            use tokio::{io::AsyncReadExt, time::timeout};
 
             let mut session = session;
             session.turn("HOME").await.unwrap();
             let started = c.cwd.join("client-started");
             fs::remove_file(&started).unwrap();
-            let listener = UnixListener::bind(c.cwd.join("status-descendant.sock")).unwrap();
+            let (_root, listener) = descendant_socket(&c.cwd, "status-descendant-socket");
             let (result, connection) = tokio::join!(
                 session.account_within(Duration::from_secs(3)),
                 timeout(Duration::from_secs(5), listener.accept()),
@@ -3264,13 +3302,13 @@ async fn v2_account_and_sign_out_tools_through_the_wrapper() {
 /// What the scripted login prints beside the URL it hands over, and what no answer may hold.
 const URL_CANARY: &str = "synthetic-url-canary";
 
-/// claude-code.v2's stated logins, read from `contracts.yaml` (one JSON line each under `logins`).
+/// account-home.v1's stated logins, read from `contracts.yaml` (one JSON line each under `logins`).
 fn stated_logins() -> Vec<Value> {
     let contracts =
         fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("contracts.yaml")).unwrap();
     let document = contracts
         .split("\n---\n")
-        .find(|document| document.contains("\n  name: claude-code.v2\n"))
+        .find(|document| document.contains("\n  name: account-home.v1\n"))
         .unwrap();
     let logins: Vec<Value> = document
         .lines()
@@ -3612,7 +3650,7 @@ async fn v2_sign_in_relays_the_handed_over_url_and_the_login_completes() {
 
 #[tokio::test]
 async fn v2_sign_in_error_paths_hold_no_canary() {
-    use tokio::{io::AsyncReadExt, net::UnixListener, time::timeout};
+    use tokio::{io::AsyncReadExt, time::timeout};
 
     let unset = "client home (CLAUDE_CONFIG_DIR): CONDUIT_HOME is unset";
     let invalid_home = format!("invalid configuration: {unset}");
@@ -3720,7 +3758,7 @@ async fn v2_sign_in_error_paths_hold_no_canary() {
         let observer = if with_descendant {
             session.turn("HOME").await.unwrap();
             fs::remove_file(c.cwd.join("client-started")).unwrap();
-            Some(UnixListener::bind(c.cwd.join("login-descendant.sock")).unwrap())
+            Some(descendant_socket(&c.cwd, "login-descendant-socket"))
         } else {
             None
         };
@@ -3746,7 +3784,7 @@ async fn v2_sign_in_error_paths_hold_no_canary() {
             }
             _ => panic!("{case}: unexpected sign-in result"),
         }
-        if let Some(observer) = observer {
+        if let Some((_root, observer)) = observer {
             let (mut descendant, _) = timeout(Duration::from_secs(2), observer.accept())
                 .await
                 .expect("login descendant never connected")

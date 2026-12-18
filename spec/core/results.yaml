@@ -190,7 +190,7 @@ metadata:
     its result's limits member in `limits`, or the warning that dropped it in `limitsDropped`
     (LGN-008). The end record of a call of an operation marked `startsModelWork: true` whose
     target is an Agent names in `fleet` the Agent's owning Fleet and, where the Agent's Type
-    states `login`, in `loginResource` the login Resource its login place referred to when the
+    states `login`, in `loginResource` the login Resource its login Conduit targeted when the
     call was made (REC-002). The end record of a login's `guard-hook.v1` call that succeeded
     holds its report in `guard` (LGN-010). Each record of a guard ask also names in `causedBy`
     the controller's ID for the request whose wait started it (LGN-006). This optional member
@@ -874,7 +874,7 @@ metadata:
   name: guard-status.v1
   description: >-
     A login's guard state, as the status of a Resource whose Type states `signIn`
-    shows it, and as that of an Agent whose login place refers to one shows its login's
+    shows it, and as that of an Agent whose login Conduit targets one shows its login's
     (LGN-010). `checked` false says that the login's Type states no `guard`, so
     calls on it are not checked, and nothing else is given. `checked` true says that the
     Type states `guard`, so LGN-006 checks its calls. Then `report` is the newest

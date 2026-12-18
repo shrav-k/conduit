@@ -549,7 +549,7 @@ fn sign_in_relays_url_from_rmcp_stdio_provider() {
     let runner = new_runner(&shell);
     let executor = Arc::new(ServingExecutor::new(runner.executor()));
     runner.set_completion_executor(Arc::downgrade(&(executor.clone() as Arc<dyn Executor>)));
-    let object = json!({"object":{"kind":"Agent","name":"signed"}});
+    let object = json!({"object":{"kind":"Resource","name":"signed"}});
     let setup = invoke(
         &shell,
         executor.as_ref(),

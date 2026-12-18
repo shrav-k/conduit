@@ -97,6 +97,15 @@ impl Connection {
     }
 
     pub fn challenge(&mut self, state: &State, now: Time) -> Result<String> {
+        self.challenge_with(state, now, &mut Draws::Live)
+    }
+
+    pub(super) fn challenge_with(
+        &mut self,
+        state: &State,
+        now: Time,
+        draws: &mut Draws,
+    ) -> Result<String> {
         let a = state.trust.active()?;
         if self.controller != a.controller
             || self
@@ -107,7 +116,7 @@ impl Connection {
             return Err(INVALID.into());
         }
         self.issued.retain(|_, (expires, _)| now < *expires);
-        let nonce = random()?;
+        let nonce = draws.nonce()?;
         let expires = now + Duration::seconds(60);
         self.issued.insert(nonce.clone(), (expires, a.fence));
         Ok(format!(

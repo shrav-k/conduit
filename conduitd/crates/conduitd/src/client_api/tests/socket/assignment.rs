@@ -313,3 +313,5 @@ async fn assignment_renamed_before_sync_failure() {
 async fn assignment_publication_failure() {
     run(Case::Publication).await;
 }
+
+mod founded;

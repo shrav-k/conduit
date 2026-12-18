@@ -39,6 +39,7 @@ pub(super) struct Issued {
     challenge_grant: String,
     identity_revision: String,
     challenge: Value,
+    program_check: &'static str,
     token_hash: [u8; 32],
     expires: Time,
     answer: Option<(Answer, Time, Principal)>,
@@ -186,13 +187,13 @@ impl Issued {
     }
 }
 
-fn note(plan: &Resolved, id: &str, phase: &str, now: Time) -> Value {
+fn note(plan: &Resolved, id: &str, phase: &str, now: Time, check: &str) -> Value {
     let v = &plan.terms;
     json!({"time":timestamp(now),"interface":v["interface"],"caller":v["caller"],
         "client":v["client"],"requester":v["client"],"subject":v["targets"].as_array().and_then(|t|t.last()).map(|t|&t["id"]),
         "target":v["targets"][0]["id"],"exchange":v["exchange"],"operation":v["operation"],"grant":v["conduits"][0]["id"],
         "revision":v["conduits"][0]["revision"],"approvalId":id,"rule":"CNF-017",
-        "channel":"local","checked":["effective-user",Peer::program_check(),"request-v1"],"phase":phase})
+        "channel":"local","checked":["effective-user",check,"request-v1"],"phase":phase})
 }
 
 impl Confirmation<'_> {
@@ -279,7 +280,7 @@ impl Issued {
         let (answer, at, _) = self.answer.as_ref().ok_or(NEED)?;
         self.verify(plan, state, who, answer, *at, now)?;
         Ok(Verified {
-            program_check: Peer::program_check(),
+            program_check: self.program_check,
             id: self.id().into(),
             key: answer.key_id.clone(),
             revision: answer.act_hash.clone(),
@@ -298,12 +299,7 @@ impl Writer<'_> {
         now: Time,
         call: dispatch::Call,
     ) -> Result<Value> {
-        let Confirmation {
-            who,
-            operation,
-            key,
-            ..
-        } = request;
+        let Confirmation { who, operation, .. } = request;
         task::check_input(&self.store, request.context, who, operation, now)?;
         // A comparison failure is terminal. Only a currently authorized
         // reader of this join can end it, never an ID guess or a bad route.
@@ -338,89 +334,8 @@ impl Writer<'_> {
                 .retain(|id, c| now < c.expires && a.unfinished.contains_key(id));
             // The private half of a challenge never survives reopening.
             a.unfinished.retain(|id, _| pending.0.contains_key(id));
-            let id = fresh(state)?;
             let plan = request.resolve(state, now, now, &homes, &call)?;
-            let act = &plan.terms;
-            let target = &act["targets"][0]["id"];
-            if key.is_some()
-                && let Some(old) = pending.0.values().find(|p| {
-                    p.key.as_deref() == key
-                        && p.target == *target
-                        && p.requester.interface() == who.interface()
-                })
-            {
-                return Err(if old.request == *operation {
-                    REPEAT
-                } else {
-                    "OPS-010: idempotency key in use for different inputs"
-                }
-                .into());
-            }
-            let requirement = plan.requirement;
-            if !requirement.signed() {
-                return Err("CNF-001: this act needs no signature".into());
-            }
-            let mut expires = now + Duration::seconds(60);
-            if let Some(end) = act
-                .pointer("/constraints/identity/invitation/expires")
-                .and_then(Value::as_str)
-            {
-                expires = expires.min(instant(end)?.with_timezone(&Utc));
-            }
-            let (hash, prompt) = display(act, expires)?;
-            let challenge = json!({"challengeId":id,"actHash":hash,"requester":who.client(),
-                "expires":timestamp(expires),"nonce":random()?,"promptRef":random()?,
-                "prompt":prompt,"destroysData":requirement.destroys_data(),
-                "requiredKeyClass":requirement.required_class()});
-            if canonical(&challenge)?.len() > 32768 {
-                return Err("IFC-070: the complete prompt exceeds the device limit".into());
-            }
-            let token = random()?;
-            let pick = loop {
-                let draw = getrandom::u32().map_err(|_| "IFC-070: no match number available")?;
-                if draw < u32::MAX - u32::MAX % 1000 {
-                    break format!("{:03}", draw % 1000);
-                }
-            };
-            let issued = Issued {
-                request: operation.clone(),
-                private_value: None,
-                call,
-                key: key.map(str::to_owned),
-                requester: who.clone(),
-                issued_at: now,
-                target: target.clone(),
-                challenge_grant: if private::is_exchange(operation) {
-                    String::new()
-                } else {
-                    act["conduits"]
-                        .as_array()
-                        .and_then(|paths| paths.last())
-                        .ok_or(NEED)?["id"]
-                        .as_str()
-                        .ok_or(NEED)?
-                        .into()
-                },
-                identity_revision: digest(canonical(&act["constraints"]["identity"])?),
-                challenge: challenge.clone(),
-                token_hash: Sha256::digest(&token).into(),
-                expires,
-                answer: None,
-            };
-            let record = note(&plan, &id, "requested", now);
-            let a = state.trust.active_mut()?;
-            a.unfinished.insert(
-                id.clone(),
-                Participants {
-                    clients: BTreeSet::from([who.client().into()]),
-                    key: None,
-                },
-            );
-            a.notices.push(record);
-            Ok((
-                issued,
-                json!({"challenge":challenge,"requestToken":token,"matchNumber":pick}),
-            ))
+            pending.issue(state, &request, &plan, now, call, &mut Draws::Live)
         });
         self.store.confirmations = pending;
         let (issued, response) = result?;
@@ -466,49 +381,7 @@ impl Writer<'_> {
                 key: issued.key.as_deref(),
             }
             .resolve(state, now, issued.issued_at, &homes, &issued.call)?;
-            let approval = issued.verify(&plan, state, who, &answer, now, now)?;
-            let mut record = note(&plan, issued.id(), "answered", now);
-            record["approvalRecord"] = confirmation::signed_record(
-                state,
-                &plan.terms,
-                issued.id(),
-                &answer.key_id,
-                &answer.decision,
-                Peer::program_check(),
-            )?;
-            record["client"] = json!(who.client());
-            record["interface"] = json!(who.interface());
-            record["decision"] = json!(answer.decision);
-            // No state changes before verifying the complete answer.
-            let participants = state
-                .trust
-                .active_mut()?
-                .unfinished
-                .get_mut(issued.id())
-                .ok_or(NEED)?;
-            participants.clients.insert(who.client().into());
-            participants.key = Some(answer.key_id.clone());
-            if issued.request.identity() {
-                let plan = issued.request.plan_at(
-                    state,
-                    context,
-                    &issued.requester,
-                    now,
-                    issued.issued_at,
-                )?;
-                plan.management.authorize(
-                    state,
-                    plan.change.as_ref().ok_or(NEED)?,
-                    Some(&approval),
-                    now,
-                )?;
-            }
-            let a = state.trust.active_mut()?;
-            if answer.decision == "deny" {
-                a.unfinished.remove(issued.id());
-            }
-            a.notices.push(record);
-            Ok(())
+            issued.accept(state, context, who, &plan, &answer, now)
         })?;
         let pending = &mut self.store.confirmations.0;
         if answer.decision == "approve" {
@@ -528,113 +401,24 @@ impl Writer<'_> {
         correlation: Option<&str>,
         now: Time,
     ) -> Result<Execution> {
-        let Confirmation {
-            context,
-            who,
-            operation,
-            key,
-        } = request;
         let issued = proof
             .as_ref()
             .and_then(|p| self.store.confirmations.0.get(p.challenge))
             .cloned();
         let (execution, spent, delivery) = self.update_with_times(|state, output_times| {
-            let issued_at = issued.as_ref().map_or(now, |i| i.issued_at);
-            let plan = operation.plan_at(state, context, who, now, issued_at)?;
-            if let Some(old) = plan.prior(state, key)?.cloned() {
-                audit::identity(state,who,&old,now,true)?;
-                return Ok((
-                    Execution {
-                        invocation: old["id"].as_str().ok_or(NEED)?.to_owned(),
-                        output: old["retained"]["outputs"].clone(),
-                        codes: None,
-                    },
-                    false, None,
-                ));
+            let prior_count = state.invocations.len();
+            let result = request.execute(
+                state,
+                proof.as_ref(),
+                issued.as_deref(),
+                correlation,
+                now,
+                &mut Draws::Live,
+            )?;
+            if state.invocations.len() > prior_count {
+                output_times.insert(result.0.invocation.clone(), timestamp(now));
             }
-            // After a valid repeat, check the actual subject before deciding
-            // whether the active set or the requested change needs a signer.
-            if let Some(change) = &plan.change {
-                plan.management.terms(state, change, now)?;
-            }
-            let approval = if let Some(proof) = &proof {
-                let issued = issued.as_ref().ok_or(NEED)?;
-                if !bool::from(issued.token_hash.ct_eq(&Sha256::digest(proof.token)))
-                    || issued.key.as_deref() != key
-                    || issued.requester.client() != who.client()
-                    || issued.request != *operation
-                {
-                    return Err(NEED.into());
-                }
-                let (answer, at, signer) = issued.answer.as_ref().ok_or(NEED)?;
-                let (requirement, terms) = plan.resolve(state, key, now)?;
-                let resolved = Resolved { requirement, terms };
-                let verified = issued.verify(&resolved, state, signer, answer, *at, now)?;
-                let facts = confirmation::signed_record(state, &resolved.terms, verified.decision, verified.key, "approve", Peer::program_check())?;
-                Some((verified, facts))
-            } else {
-                if plan.requirement.signed()
-                    || plan
-                        .change
-                        .as_ref()
-                        .map(|c| plan.management.requirement(state, c))
-                        .transpose()?
-                        .is_some_and(|r| r.signed())
-                {
-                    return Err(NEED.into());
-                }
-                None
-            };
-            let mut invocation = json!({"key":key,"sender":who.interface(),"caller":who.interface(),
-                "client":who.client(),"target":plan.target["id"],"conduit":plan.management.grant,
-                "operation":plan.qualified,"digest":plan.digest,"attempt":1,"state":"succeeded",
-                "revision":plan.target["revision"],"contract":plan.contract,"correlation":correlation});
-            invocation["subject"]=json!(plan.management.subject);
-            let approval = approval.map(|(verified, facts)| {
-                invocation["approvalId"] = facts["approvalId"].clone();
-                invocation["approvalRecord"] = facts;
-                verified
-            });
-            let subject = plan.management.subject.to_owned();
-            let grant = plan.management.grant.to_owned();
-            let m = Management {
-                who,
-                subject: &subject,
-                grant: &grant,
-            };
-            let change = plan.change;
-            let id = fresh(state)?;
-            invocation["id"] = json!(id);
-            let (output, codes, delivery) = if let Some(change) = change {
-                let result = lifecycle::apply(state, m, change, approval, now)?;
-                let record = state.trust.active_mut()?.notices.last_mut().ok_or(NEED)?;
-                record["invocation"] = json!(id);
-                record["mode"] = json!(if proof.is_some() {
-                    "signature"
-                } else {
-                    "one-click"
-                });
-                result
-            } else {
-                let output = if operation.operation == "list-clients.v1" {
-                    m.list_clients(state)?
-                } else {
-                    m.list_confirmers(state)?
-                };
-                (output, None, None)
-            };
-            invocation["retained"] = json!({"outputs":output});
-            output_times.insert(id.clone(), timestamp(now));
-            audit::identity(state,who,&invocation,now,false)?;
-            state.invocations.push(invocation);
-            Ok((
-                Execution {
-                    invocation: id,
-                    output,
-                    codes,
-                },
-                proof.is_some(), delivery,
-            ))
+            Ok(result)
         })?;
         if let Some(handoff) = delivery {
             self.store.handoffs.publish(handoff, now);
@@ -643,5 +427,298 @@ impl Writer<'_> {
             self.store.confirmations.0.remove(p.challenge);
         }
         Ok(execution)
+    }
+}
+
+impl Pending {
+    pub(super) fn issue(
+        &self,
+        state: &mut State,
+        request: &Confirmation<'_>,
+        plan: &Resolved,
+        now: Time,
+        call: dispatch::Call,
+        draws: &mut Draws,
+    ) -> Result<(Issued, Value)> {
+        let Confirmation {
+            who,
+            operation,
+            key,
+            ..
+        } = *request;
+        let id = draws.fresh(state)?;
+        let act = &plan.terms;
+        let target = &act["targets"][0]["id"];
+        if key.is_some()
+            && let Some(old) = self.0.values().find(|p| {
+                p.key.as_deref() == key
+                    && p.target == *target
+                    && p.requester.interface() == who.interface()
+            })
+        {
+            return Err(if old.request == *operation {
+                REPEAT
+            } else {
+                "OPS-010: idempotency key in use for different inputs"
+            }
+            .into());
+        }
+        let requirement = plan.requirement;
+        if !requirement.signed() {
+            return Err("CNF-001: this act needs no signature".into());
+        }
+        let mut expires = now + Duration::seconds(60);
+        if let Some(end) = act
+            .pointer("/constraints/identity/invitation/expires")
+            .and_then(Value::as_str)
+        {
+            expires = expires.min(instant(end)?.with_timezone(&Utc));
+        }
+        let (hash, prompt) = display(act, expires)?;
+        let challenge = json!({"challengeId":id,"actHash":hash,"requester":who.client(),
+                "expires":timestamp(expires),"nonce":draws.nonce()?,"promptRef":draws.nonce()?,
+                "prompt":prompt,"destroysData":requirement.destroys_data(),
+                "requiredKeyClass":requirement.required_class()});
+        if canonical(&challenge)?.len() > 32768 {
+            return Err("IFC-070: the complete prompt exceeds the device limit".into());
+        }
+        let token = draws.nonce()?;
+        let pick = draws.number()?;
+        let issued = Issued {
+            request: operation.clone(),
+            private_value: None,
+            call,
+            key: key.map(str::to_owned),
+            requester: who.clone(),
+            issued_at: now,
+            target: target.clone(),
+            challenge_grant: if private::is_exchange(operation) {
+                String::new()
+            } else {
+                act["conduits"]
+                    .as_array()
+                    .and_then(|paths| paths.last())
+                    .ok_or(NEED)?["id"]
+                    .as_str()
+                    .ok_or(NEED)?
+                    .into()
+            },
+            identity_revision: digest(canonical(&act["constraints"]["identity"])?),
+            challenge: challenge.clone(),
+            program_check: draws.program_check(),
+            token_hash: Sha256::digest(&token).into(),
+            expires,
+            answer: None,
+        };
+        let record = note(plan, &id, "requested", now, draws.program_check());
+        let a = state.trust.active_mut()?;
+        a.unfinished.insert(
+            id.clone(),
+            Participants {
+                clients: BTreeSet::from([who.client().into()]),
+                key: None,
+            },
+        );
+        a.notices.push(record);
+        Ok((
+            issued,
+            json!({"challenge":challenge,"requestToken":token,"matchNumber":pick}),
+        ))
+    }
+}
+
+impl Issued {
+    fn accept(
+        &self,
+        state: &mut State,
+        context: &Context,
+        who: &Principal,
+        plan: &Resolved,
+        answer: &Answer,
+        now: Time,
+    ) -> Result<()> {
+        let approval = self.verify(plan, state, who, answer, now, now)?;
+        let mut record = note(plan, self.id(), "answered", now, self.program_check);
+        record["approvalRecord"] = confirmation::signed_record(
+            state,
+            &plan.terms,
+            self.id(),
+            &answer.key_id,
+            &answer.decision,
+            self.program_check,
+        )?;
+        record["client"] = json!(who.client());
+        record["interface"] = json!(who.interface());
+        record["decision"] = json!(answer.decision);
+        // No state changes before verifying the complete answer.
+        let participants = state
+            .trust
+            .active_mut()?
+            .unfinished
+            .get_mut(self.id())
+            .ok_or(NEED)?;
+        participants.clients.insert(who.client().into());
+        participants.key = Some(answer.key_id.clone());
+        if self.request.identity() {
+            let plan =
+                self.request
+                    .plan_at(state, context, &self.requester, now, self.issued_at)?;
+            plan.management.authorize(
+                state,
+                plan.change.as_ref().ok_or(NEED)?,
+                Some(&approval),
+                now,
+            )?;
+        }
+        let a = state.trust.active_mut()?;
+        if answer.decision == "deny" {
+            a.unfinished.remove(self.id());
+        }
+        a.notices.push(record);
+        Ok(())
+    }
+
+    #[cfg(any(test, feature = "portable"))]
+    pub(super) fn approve(
+        &mut self,
+        state: &mut State,
+        context: &Context,
+        who: &Principal,
+        plan: &Resolved,
+        value: Value,
+        now: Time,
+    ) -> Result<()> {
+        let answer: Answer = serde_json::from_value(value).map_err(|_| NEED)?;
+        if answer.decision != "approve" || self.answer.is_some() {
+            return Err(NEED.into());
+        }
+        self.accept(state, context, who, plan, &answer, now)?;
+        self.answer = Some((answer, now, who.clone()));
+        Ok(())
+    }
+}
+
+impl Confirmation<'_> {
+    pub(super) fn execute(
+        &self,
+        state: &mut State,
+        proof: Option<&Proof<'_>>,
+        issued: Option<&Issued>,
+        correlation: Option<&str>,
+        now: Time,
+        draws: &mut Draws,
+    ) -> Result<(Execution, bool, Option<invitation::Handoff>)> {
+        let Confirmation {
+            context,
+            who,
+            operation,
+            key,
+        } = *self;
+        let issued_at = issued.map_or(now, |i| i.issued_at);
+        let plan = operation.plan_at(state, context, who, now, issued_at)?;
+        if let Some(old) = plan.prior(state, key)?.cloned() {
+            audit::identity(state, who, &old, now, true, draws)?;
+            return Ok((
+                Execution {
+                    invocation: old["id"].as_str().ok_or(NEED)?.to_owned(),
+                    output: old["retained"]["outputs"].clone(),
+                    codes: None,
+                },
+                false,
+                None,
+            ));
+        }
+        // After a valid repeat, check the actual subject before deciding
+        // whether the active set or the requested change needs a signer.
+        if let Some(change) = &plan.change {
+            plan.management.terms(state, change, now)?;
+        }
+        let approval = if let Some(proof) = proof {
+            let issued = issued.ok_or(NEED)?;
+            if issued.id() != proof.challenge
+                || !bool::from(issued.token_hash.ct_eq(&Sha256::digest(proof.token)))
+                || issued.key.as_deref() != key
+                || issued.requester.client() != who.client()
+                || issued.request != *operation
+            {
+                return Err(NEED.into());
+            }
+            let (answer, at, signer) = issued.answer.as_ref().ok_or(NEED)?;
+            let (requirement, terms) = plan.resolve(state, key, now)?;
+            let resolved = Resolved { requirement, terms };
+            let verified = issued.verify(&resolved, state, signer, answer, *at, now)?;
+            let facts = confirmation::signed_record(
+                state,
+                &resolved.terms,
+                verified.decision,
+                verified.key,
+                "approve",
+                draws.program_check(),
+            )?;
+            Some((verified, facts))
+        } else {
+            if plan.requirement.signed()
+                || plan
+                    .change
+                    .as_ref()
+                    .map(|c| plan.management.requirement(state, c))
+                    .transpose()?
+                    .is_some_and(|r| r.signed())
+            {
+                return Err(NEED.into());
+            }
+            None
+        };
+        let mut invocation = json!({"key":key,"sender":who.interface(),"caller":who.interface(),
+                "client":who.client(),"target":plan.target["id"],"conduit":plan.management.grant,
+                "operation":plan.qualified,"digest":plan.digest,"attempt":1,"state":"succeeded",
+                "revision":plan.target["revision"],"contract":plan.contract,"correlation":correlation});
+        invocation["subject"] = json!(plan.management.subject);
+        let approval = approval.map(|(verified, facts)| {
+            invocation["approvalId"] = facts["approvalId"].clone();
+            invocation["approvalRecord"] = facts;
+            verified
+        });
+        let subject = plan.management.subject.to_owned();
+        let grant = plan.management.grant.to_owned();
+        let m = Management {
+            who,
+            subject: &subject,
+            grant: &grant,
+        };
+        let change = plan.change;
+        let id = draws.fresh(state)?;
+        invocation["id"] = json!(id);
+        let (output, codes, delivery) = if let Some(change) = change {
+            let result = lifecycle::apply(state, m, change, approval, now, draws)?;
+            let record = state.trust.active_mut()?.notices.last_mut().ok_or(NEED)?;
+            record["invocation"] = json!(id);
+            record["mode"] = json!(if proof.is_some() {
+                "signature"
+            } else {
+                "one-click"
+            });
+            result
+        } else {
+            let output = if operation.operation == "list-clients.v1" {
+                m.list_clients(state)?
+            } else {
+                m.list_confirmers(state)?
+            };
+            (output, None, None)
+        };
+        invocation["retained"] = json!({"outputs":output});
+
+        audit::identity(state, who, &invocation, now, false, draws)?;
+        state.invocations.push(invocation);
+        Ok((
+            Execution {
+                invocation: id,
+                output,
+                codes,
+            },
+            proof.is_some(),
+            delivery,
+        ))
     }
 }

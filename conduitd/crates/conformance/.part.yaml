@@ -5,6 +5,7 @@ status: built
 provides:
 - conduit-conformance
 dependsOn:
+- conduitd
 - conduit-controller
 - conduit-loader
 - promises

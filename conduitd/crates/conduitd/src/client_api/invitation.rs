@@ -122,9 +122,10 @@ pub(super) fn issue(
     m: &Management<'_>,
     approval: &str,
     expires: Time,
+    draws: &mut Draws,
 ) -> Result<(Value, Handoff)> {
-    let id = fresh(state)?;
-    let code = Zeroizing::new(random()?);
+    let id = draws.fresh(state)?;
+    let code = Zeroizing::new(draws.nonce()?);
     let a = state.trust.active_mut()?;
     let previous = predecessor(a, m.subject)?.map(str::to_owned);
     if let Some(old) = &previous {
@@ -238,11 +239,45 @@ pub(super) fn releasing_enrollment(
     Ok(())
 }
 
-fn read_record(a: &mut Authority, who: &Principal, now: Time, outcome: &str) {
+pub(super) fn read_record(a: &mut Authority, who: &Principal, now: Time, outcome: &str) {
     a.notices.push(
         json!({"rule":"PND-017","exchange":"evidence","outcome":outcome,"interface":who.interface(),
         "client":who.client(),"time":timestamp(now)}),
     );
+}
+
+pub(super) fn deliver(
+    state: &mut State,
+    who: &Principal,
+    id: &str,
+    now: Time,
+    verifier: &str,
+) -> Result<()> {
+    who.recheck(state)?;
+    let a = state.trust.active()?;
+    let i = a.invitations.get(verifier).ok_or(DENIED)?;
+    delivery(state, who, id, now, i, false)?;
+    let a = state.trust.active_mut()?;
+    a.invitations
+        .get_mut(verifier)
+        .and_then(|i| i.issuance.as_mut())
+        .ok_or(DENIED)?
+        .delivered = true;
+    read_record(a, who, now, "succeeded");
+    Ok(())
+}
+
+impl Handoff {
+    #[cfg(any(test, feature = "portable"))]
+    pub(super) fn take(
+        self,
+        state: &mut State,
+        who: &Principal,
+        now: Time,
+    ) -> Result<Zeroizing<String>> {
+        deliver(state, who, &self.id, now, &digest(self.code.as_bytes()))?;
+        Ok(self.code)
+    }
 }
 
 impl Writer<'_> {
@@ -256,20 +291,8 @@ impl Writer<'_> {
             .get(id)
             .map(|h| digest(h.code.as_bytes()))
             .ok_or(DENIED)?;
-        self.update(|state| {
-            who.recheck(state)?;
-            let a = state.trust.active()?;
-            let i = a.invitations.get(&verifier).ok_or(DENIED)?;
-            delivery(state, who, id, now, i, false)?;
-            let a = state.trust.active_mut()?;
-            a.invitations
-                .get_mut(&verifier)
-                .and_then(|i| i.issuance.as_mut())
-                .ok_or(DENIED)?
-                .delivered = true;
-            read_record(a, who, now, "succeeded");
-            Ok(())
-        })?;
+        self.update(|state| deliver(state, who, id, now, &verifier))?;
+
         let mut delivery = self.store.handoffs.0.remove(id).ok_or(DENIED)?;
         let mut out = json!({});
         out["invitation"] = Value::String(std::mem::take(&mut *delivery.code));
@@ -348,33 +371,41 @@ impl Writer<'_> {
         };
         drop(state);
         self.update(|state| {
-            let a = state.trust.active_mut()?;
             let result = if let Some(receipt) = spent {
                 receipt
             } else {
-                let j = a.pending.get(id).ok_or(DENIED)?;
-                if now >= instant(&j.expires)? || j.invitation.as_ref().is_some_and(|origin| !current(a,origin)) {
-                    return Err(DENIED.into());
-                }
-                let j = a.pending.get_mut(id).ok_or(DENIED)?;
-                let point = B64.decode(&j.public_key).map_err(|_|DENIED)?;
-                let fingerprint = digest(point);
-                let mut facts = json!({"interfaceId":j.subject,"kind":"device-p256","publicKey":j.public_key});
-                if j.purpose == Purpose::EnrollClient {
-                    facts["clientId"] = json!(j.id);
-                    if let Some(key)=&j.confirmer {
-                        facts["confirmer"]=json!({"kind":"device-p256","publicKey":key.public_key,"class":Class::HardwareClaimed});
-                    }
-                }
-                j.readers.insert(who.client().into(),a.clients[who.client()].generation);
-                json!({"items":[
-                    {"current":true,"item":{"kind":"fact","where":"enrollment","proves":id,"value":facts}},
-                    {"current":true,"item":{"kind":"fingerprint","where":"enrollment","proves":id,"value":&fingerprint[..8]}}
-                ]})
+                pending_evidence(state, who, id, now)?
             };
-            read_record(a,who,now,"succeeded");
-            a.notices.last_mut().ok_or(DENIED)?["enrollment"]=json!(id);
+            let a = state.trust.active_mut()?;
+            read_record(a, who, now, "succeeded");
+            a.notices.last_mut().ok_or(DENIED)?["enrollment"] = json!(id);
             Ok(result)
         })
     }
+}
+
+pub(super) fn pending_evidence(
+    state: &mut State,
+    who: &Principal,
+    id: &str,
+    now: Time,
+) -> Result<Value> {
+    releasing_enrollment(state, who, id, now)?;
+    let a = state.trust.active_mut()?;
+    let j = a.pending.get_mut(id).ok_or(DENIED)?;
+    let point = B64.decode(&j.public_key).map_err(|_| DENIED)?;
+    let fingerprint = digest(point);
+    let mut facts = json!({"interfaceId":j.subject,"kind":"device-p256","publicKey":j.public_key});
+    if j.purpose == Purpose::EnrollClient {
+        facts["clientId"] = json!(j.id);
+        if let Some(key) = &j.confirmer {
+            facts["confirmer"] = json!({"kind":"device-p256","publicKey":key.public_key,"class":Class::HardwareClaimed});
+        }
+    }
+    j.readers
+        .insert(who.client().into(), a.clients[who.client()].generation);
+    Ok(json!({"items":[
+        {"current":true,"item":{"kind":"fact","where":"enrollment","proves":id,"value":facts}},
+        {"current":true,"item":{"kind":"fingerprint","where":"enrollment","proves":id,"value":&fingerprint[..8]}}
+    ]}))
 }

@@ -3,6 +3,8 @@
 mod act;
 mod audit;
 mod dispatch;
+mod draws;
+use draws::Draws;
 #[cfg(feature = "store-checks")]
 #[path = "../../tests/fixtures/installation/mod.rs"]
 pub mod fixture;
@@ -13,6 +15,8 @@ mod lifecycle;
 mod listener;
 mod operation;
 mod peer;
+#[cfg(any(test, feature = "portable"))]
+pub mod portable;
 mod private;
 mod reads;
 mod recovery;
@@ -70,11 +74,7 @@ fn random() -> Result<String> {
 }
 
 fn fresh(state: &mut State) -> Result<String> {
-    let id = uuid::Uuid::new_v4().to_string();
-    if !state.allocated_ids.insert(id.clone()) {
-        return Err("CLT-010: ID has already been allocated".into());
-    }
-    Ok(id)
+    Draws::Live.fresh(state)
 }
 
 fn digest(bytes: impl AsRef<[u8]>) -> String {

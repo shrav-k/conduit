@@ -889,3 +889,285 @@ fn a_root_client_enrolls_its_own_hardware_in_the_same_admission() {
         );
     })
 }
+
+#[test]
+fn founded_client_evidence_notice_matches_the_live_writer() {
+    on_store(|lab, ctx| {
+        let mut w = lab.writer();
+        found(&mut w, ctx);
+        let root = authenticated(&mut w, "primary").unwrap();
+        let mut state = (*w.store.snapshot().unwrap()).clone();
+
+        let id = issue(&mut w, ctx, &root);
+        let code = read(&mut w, &root, &id);
+        let challenge = reserve(&mut w, &code);
+        let pending = w
+            .prove(PEER, possession(&challenge, "guest", false), now())
+            .unwrap();
+        w.private_evidence(&root, &json!({"enrollment":pending["join"]}), now())
+            .unwrap();
+        let live = w.store.snapshot().unwrap();
+        let mut expected = live.trust.active().unwrap().notices.last().unwrap().clone();
+        assert_eq!(expected["enrollment"], pending["join"]);
+
+        let ids = json!({"client":root.client(),"key":key_id(&w,"first"),"interface":ROOT,"controller":input()["trustDomain"]});
+        let mut clients =
+            portable::Clients::fixture(&ids, PEER, signer("primary"), signer("first"));
+        let draws = (1..=64).map(|i| format!("call-{i}")).collect();
+        let receipt = clients
+            .exchange(ctx, &timestamp(now()), 0, draws)
+            .unwrap()
+            .admit(&mut state, "root", "guest")
+            .unwrap();
+        let a = state.trust.active().unwrap();
+        let notice = a.notices.iter().rfind(|n| n["rule"] == "PND-017").unwrap();
+        // The two joins allocate different IDs. Match each to its own enrollment.
+        let client = receipt["client"]["id"].as_str().unwrap();
+        expected["enrollment"] = json!(a.clients[client].evidence);
+        assert_eq!(notice, &expected);
+    });
+}
+
+#[test]
+fn founded_client_rejects_substitutions_before_dispatch_even_after_reopen() {
+    on_store(|lab, ctx| {
+        let mut w = lab.writer();
+        found(&mut w, ctx);
+        let root = authenticated(&mut w, "primary").unwrap();
+        for bad in [
+            "subject",
+            "purpose",
+            "key",
+            "signature",
+            "expired",
+            "comparison",
+            "issuance",
+        ] {
+            let mut w = lab.writer();
+            let op = invite();
+            let issued = approve(&mut w, ctx, &root, &op);
+            let output = w
+                .execute(request(ctx, &root, &op), proof(&issued), None, now())
+                .unwrap()
+                .output;
+            let code = read(
+                &mut w,
+                &root,
+                &json!({"invitationId":output["invitationId"]}),
+            );
+            let challenge = reserve(&mut w, &code);
+            let mut response = possession(&challenge, "guest", false);
+            let before = w.store.snapshot().unwrap();
+            let mut at = now();
+            match bad {
+                "subject" | "purpose" => {
+                    let mut changed = challenge.clone();
+                    changed[bad] = if bad == "subject" {
+                        json!("another")
+                    } else {
+                        json!("enroll-confirmer")
+                    };
+                    response = possession(&changed, "guest", false);
+                }
+                "key" => response.proof.public_key = point("another"),
+                "signature" => response.proof.signature = sign("another", b"wrong"),
+                "expired" => at += Duration::seconds(60),
+                _ => (),
+            }
+            let result = w.prove(PEER, response, at);
+            if matches!(bad, "comparison" | "issuance") {
+                let pending = result.unwrap();
+                let enrollment = json!({"enrollment":pending["join"]});
+                w.private_evidence(&root, &enrollment, now()).unwrap();
+                let args = json!({"interface":"root","name":"guest","join":pending["join"],
+                    "publicKey":point(if bad=="comparison" {"other"} else {"guest"}),"deviceKind":"device-p256"});
+                let admit = operation("admit-client.v1", args);
+                let req = || request(ctx, &root, &admit);
+                let prompt = w.ask(req(), now());
+                if bad == "comparison" {
+                    assert!(prompt.unwrap_err().starts_with("CLT-010"));
+                } else {
+                    let prompt = prompt.unwrap();
+                    let key = key_id(&w, "first");
+                    let mut swapped = answer(&prompt, &key, "first", "approve");
+                    swapped["signature"] =
+                        answer(&issued, &key, "first", "approve")["signature"].clone();
+                    assert!(
+                        w.answer(ctx, &root, swapped, now())
+                            .unwrap_err()
+                            .starts_with("CNF-001")
+                    );
+                    assert!(w.execute(req(), proof(&prompt), None, now()).is_err());
+                    assert!(w.execute(req(), None, None, now()).is_err());
+                }
+            } else {
+                assert!(result.unwrap_err().starts_with("CLT-010"), "{bad}");
+            }
+            lab.reopen();
+            let mut w = lab.writer();
+            assert!(
+                w.redeem(PEER, first_contact(&code, Purpose::EnrollClient), now())
+                    .is_err()
+            );
+            assert!(
+                w.prove(PEER, possession(&challenge, "guest", false), now())
+                    .is_err()
+            );
+            let after = lab.state();
+            assert_eq!(after.trust.active().unwrap().clients.len(), 1);
+            assert_eq!(after.invocations.len(), before.invocations.len());
+            assert!(after.assignment_usage.is_empty());
+            assert!(
+                !after.records[before.records.len()..]
+                    .iter()
+                    .any(|r| r["type"] == "invocation-dispatched"
+                        || r["data"].get("debit").is_some())
+            );
+            lab.absent(&[code]);
+        }
+    })
+}
+
+#[test]
+fn founded_client_approval_is_affirmative_single_use_and_bound_to_its_challenge() {
+    on_store(|lab, ctx| {
+        let mut w = lab.writer();
+        found(&mut w, ctx);
+        let who = authenticated(&mut w, "primary").unwrap();
+        let op = invite();
+        let req = request(ctx, &who, &op);
+        let mut state = (*w.store.snapshot().unwrap()).clone();
+        let (requirement, terms) = op
+            .plan(&state, ctx, &who, now())
+            .unwrap()
+            .resolve(&state, None, now())
+            .unwrap();
+        let plan = conduit_controller::confirmation::Resolved { requirement, terms };
+        let mut draws = Draws::Case {
+            ids: (1..=32)
+                .map(|i| format!("case-{i}"))
+                .collect::<Vec<_>>()
+                .into_iter(),
+            step: 1,
+            next: 0,
+        };
+        let (mut issued, prompt) = Pending::default()
+            .issue(
+                &mut state,
+                &req,
+                &plan,
+                now(),
+                dispatch::Call::default(),
+                &mut draws,
+            )
+            .unwrap();
+        let key = key_id(&w, "first");
+        let sign = |choice| answer(&prompt, &key, "first", choice);
+        assert!(
+            issued
+                .approve(&mut state, ctx, &who, &plan, sign("deny"), now())
+                .is_err(),
+            "denial"
+        );
+        issued
+            .approve(&mut state, ctx, &who, &plan, sign("approve"), now())
+            .unwrap();
+        assert!(
+            issued
+                .approve(&mut state, ctx, &who, &plan, sign("approve"), now())
+                .is_err(),
+            "repeat"
+        );
+        let proof = proof(&prompt).unwrap();
+        let wrong = Proof {
+            challenge: "another",
+            token: proof.token,
+        };
+        assert!(
+            req.execute(
+                &mut state,
+                Some(&wrong),
+                Some(&issued),
+                None,
+                now(),
+                &mut draws
+            )
+            .is_err(),
+            "challenge"
+        );
+        req.execute(
+            &mut state,
+            Some(&proof),
+            Some(&issued),
+            None,
+            now(),
+            &mut draws,
+        )
+        .unwrap();
+    });
+}
+
+#[test]
+fn founded_client_existing_interface_needs_its_own_signer_and_route() {
+    on_store(|lab, ctx| {
+        let mut w = lab.writer();
+        found(&mut w, ctx);
+        let who = authenticated(&mut w, "primary").unwrap();
+        let mut state = (*w.store.snapshot().unwrap()).clone();
+        let ids = json!({"client":who.client(),"key":key_id(&w,"first"),"interface":ROOT,"controller":input()["trustDomain"]});
+        let mut clients =
+            portable::Clients::fixture(&ids, PEER, signer("primary"), signer("first"));
+        let at = timestamp(now());
+        let draws = (1..=64).map(|i| format!("call-{i}")).collect();
+        let mut exchange = clients.exchange(ctx, &at, 0, draws).unwrap();
+        assert_eq!(
+            exchange.issuer(&state, ROOT).unwrap(),
+            (who.client().into(), "management".into())
+        );
+        // A valid ID with the wrong name cannot inherit the signer's authority.
+        let call = json!({"kind":"invoke","evidence":{"time":at,"ids":(1..=32).map(|i|format!("request-{i}")).collect::<Vec<_>>()},
+            "request":{"identity":{"kind":"object","id":ROOT,"client":{"id":who.client(),"name":"stale"}},
+            "tool":"management.inspect.v1","arguments":{"object":{"kind":"Interface","name":"root"}}}});
+        let refused = exchange
+            .invoke(state.clone(), serde_json::from_value(call).unwrap())
+            .unwrap();
+        assert!(refused.reply.to_string().contains("IFC-022"));
+        let mut missing = portable::Clients::default();
+        assert!(
+            missing
+                .exchange(ctx, &at, 0, vec![])
+                .unwrap()
+                .issuer(&state, ROOT)
+                .is_err()
+        );
+        let client = |s: &mut State, interface: &str, frozen: bool| {
+            let c = s
+                .trust
+                .active_mut()
+                .unwrap()
+                .clients
+                .get_mut(who.client())
+                .unwrap();
+            c.interface = interface.into();
+            c.frozen = frozen;
+        };
+        client(&mut state, "another", false);
+        assert!(exchange.issuer(&state, ROOT).is_err(), "Interface");
+        client(&mut state, ROOT, true);
+        assert!(exchange.issuer(&state, ROOT).is_err(), "frozen");
+        client(&mut state, ROOT, false);
+        let grant = state
+            .objects
+            .iter()
+            .position(|o| o["id"] == MANAGEMENT)
+            .unwrap();
+        state.objects[grant]["expires"] = json!(at);
+        assert!(exchange.issuer(&state, ROOT).is_err(), "expired route");
+        state.objects[grant]
+            .as_object_mut()
+            .unwrap()
+            .remove("expires");
+        state.objects[grant]["open"] = json!(false);
+        assert!(exchange.issuer(&state, ROOT).is_err(), "closed route");
+    });
+}

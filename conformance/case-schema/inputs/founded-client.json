@@ -1,0 +1,18 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "kind": {"const": "founded-client"},
+    "interface": {"type": "string", "minLength": 1},
+    "name": {"type": "string", "minLength": 1},
+    "evidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "time": {"type": "string", "format": "date-time"},
+        "ids": {"type": "array", "items": {"type": "string", "minLength": 1}}
+      }
+    }
+  },
+  "required": ["kind", "interface", "name"]
+}

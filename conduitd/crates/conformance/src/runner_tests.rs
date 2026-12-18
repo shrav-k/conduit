@@ -810,8 +810,8 @@ fn altered_result(id: &str, kind: &str, alter: impl Fn(&mut Value)) -> String {
         &suite.context,
         &suite.known_promises,
         &mut current,
-        |step| {
-            let (mut actual, mut next) = steps::run(step)?;
+        |clients, step, index| {
+            let (mut actual, mut next) = clients.run(step, index)?;
             if step.kind == kind {
                 alter(&mut actual);
                 next.records[step.state.records.len()..]
@@ -826,6 +826,17 @@ fn altered_result(id: &str, kind: &str, alter: impl Fn(&mut Value)) -> String {
         Err(error) => panic!("{id}: {}", error.message()),
         Ok(_) => panic!("{id} accepted the altered {kind} result"),
     }
+}
+
+#[test]
+fn founded_client_rejects_an_altered_receipt() {
+    let error = altered_result("assignments-dispatch", "founded-client", |actual| {
+        actual["reply"]["client"]["name"] = json!("changed");
+    });
+    assert!(
+        error.contains("/reply/client/name") && error.contains("[rule=projection]"),
+        "{error}"
+    );
 }
 
 #[test]

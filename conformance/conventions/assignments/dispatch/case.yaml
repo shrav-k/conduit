@@ -58,14 +58,13 @@ steps:
     required_promises: []
     external_intents: []
 - input:
-    kind: invoke
-    request: {identity: {kind: object, id: 00000000-0000-4000-8000-000000000005}, tool: management.admit-client.v1, arguments: {interface: {kind: Interface, name: dispatch}, name: fixture}}
-    evidence:
-      time: '2098-12-31T23:59:00Z'
-      ids: [00000000-0000-4000-a018-000003000001, 00000000-0000-4000-a018-000003000002, 00000000-0000-4000-a018-000003000003, 00000000-0000-4000-a018-000003000004, 00000000-0000-4000-a018-000003000005, 00000000-0000-4000-a018-000003000006, 00000000-0000-4000-a018-000003000007, 00000000-0000-4000-a018-000003000008]
-  capture: {dispatcher: /reply/structuredContent/client/interface/id, client: /reply/structuredContent/client/id}
+    kind: founded-client
+    interface: dispatch
+    name: fixture
+    evidence: {time: '2098-12-31T23:59:00Z'}
+  capture: {dispatcher: /reply/client/interface/id, client: /reply/client/id}
   expect:
-    reply: {isError: false}
+    reply: {client: {name: fixture, interface: {kind: Interface, name: dispatch}}}
     external_intents: []
 - input:
     kind: invoke

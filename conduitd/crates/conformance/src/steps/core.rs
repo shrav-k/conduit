@@ -44,7 +44,7 @@ pub(crate) fn validate(v: &Value) -> Checked<()> {
     Ok(())
 }
 
-fn adapt(v: &Value) -> Execution<Input> {
+pub(super) fn adapt(v: &Value) -> Execution<Input> {
     let kind = v["kind"].as_str().ok_or("missing input kind")?;
     Ok(match kind {
         "first-start" => Input::FirstStart {

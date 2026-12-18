@@ -704,7 +704,16 @@ fn run_case_steps(
     known: &BTreeSet<String>,
 ) -> Execution<CaseRun> {
     let mut index = 0;
-    run_steps(path, case, spec, context, known, &mut index, steps::run).map_err(|failure| {
+    run_steps(
+        path,
+        case,
+        spec,
+        context,
+        known,
+        &mut index,
+        steps::Founded::run,
+    )
+    .map_err(|failure| {
         let source = case.location(index);
         match failure {
             Failure::Product(d) if index >= case.setup_steps => {
@@ -725,7 +734,7 @@ fn run_steps(
     context: &Context,
     known: &BTreeSet<String>,
     current: &mut usize,
-    run_step: impl Fn(&steps::Step<'_>) -> Execution<(Value, State)>,
+    run_step: impl Fn(&mut steps::Founded, &steps::Step<'_>, usize) -> Execution<(Value, State)>,
 ) -> Execution<CaseRun> {
     if case.profile.as_deref().is_some_and(|p| p != "first-build")
         || case.title.is_empty()
@@ -740,6 +749,7 @@ fn run_steps(
     let mut state = match &case.initial {
         Initial::Empty => State::default(),
     };
+    let mut clients = steps::Founded::for_case(case);
     let mut storage = vec![];
     let mut symbols = BTreeMap::new();
     let mut registered = BTreeSet::new();
@@ -749,7 +759,7 @@ fn run_steps(
         *current = index;
         let mut input =
             expand(&raw_step["input"], &symbols, spec).map_err(|d| d.field("/input"))?;
-        if case.profile.is_none() {
+        if case.profile.is_none() || input["kind"] == "founded-client" {
             scenes::supply(&mut input, index)?;
         }
         if let Some(evidence) = input.get("evidence") {
@@ -766,7 +776,7 @@ fn run_steps(
             spec,
             resolution: resolution.as_ref(),
         };
-        let (mut actual, next) = run_step(&step)?;
+        let (mut actual, next) = run_step(&mut clients, &step, index)?;
         checks
             .run(&input, &actual, &state, &next, context, known)
             .map_err(|d| d.field("/reply"))?;

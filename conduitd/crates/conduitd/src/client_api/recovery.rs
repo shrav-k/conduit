@@ -31,10 +31,23 @@ impl ConsoleDevice {
         peer: Peer,
         now: Time,
     ) -> Result<Self> {
+        Self::begin_with(controller, root, purpose, peer, now, &mut Draws::Live)
+    }
+
+    pub(super) fn begin_with(
+        controller: &str,
+        root: &str,
+        purpose: Purpose,
+        peer: Peer,
+        now: Time,
+        draws: &mut Draws,
+    ) -> Result<Self> {
         let r = Reservation {
-            nonce: random()?,
+            nonce: draws.nonce()?,
             program: peer.program,
-            client_id: (purpose == Purpose::EnrollClient).then(|| uuid::Uuid::new_v4().to_string()),
+            client_id: (purpose == Purpose::EnrollClient)
+                .then(|| draws.id())
+                .transpose()?,
             expires: timestamp(now + Duration::seconds(60)),
         };
         Ok(Self {
@@ -54,6 +67,17 @@ impl ConsoleDevice {
         fingerprint: Comparison,
         now: Time,
     ) -> Result<Compared> {
+        self.compare_with(name, response, fingerprint, now, &mut Draws::Live)
+    }
+
+    pub(super) fn compare_with(
+        self,
+        name: &str,
+        response: Possession,
+        fingerprint: Comparison,
+        now: Time,
+        draws: &mut Draws,
+    ) -> Result<Compared> {
         let (public_key, class, mut possession) = response.verify(self.challenge.clone(), now)?;
         if !fingerprint.matches(&public_key) || !conduit_controller::valid_machine_name(name) {
             return Err(
@@ -63,7 +87,7 @@ impl ConsoleDevice {
         let id = self.challenge["clientId"]
             .as_str()
             .map(str::to_owned)
-            .unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
+            .map_or_else(|| draws.id(), Ok)?;
         possession["program"] = json!(self.program);
         let device = Device {
             id,
@@ -119,11 +143,15 @@ fn verifier(controller: &str, generation: &str, value: &str) -> Result<String> {
     ))?))
 }
 
-pub(super) fn issue(controller: &str, generation: &str) -> Result<(Codes, PrivateCodes)> {
+pub(super) fn issue(
+    controller: &str,
+    generation: &str,
+    draws: &mut Draws,
+) -> Result<(Codes, PrivateCodes)> {
     let mut verifiers = BTreeSet::new();
     let mut values = vec![];
     for _ in 0..8 {
-        let code = random()?;
+        let code = draws.nonce()?;
         if !verifiers.insert(verifier(controller, generation, &code)?) {
             return Err("CNF-007: new codes must be distinct".into());
         }
@@ -155,6 +183,7 @@ fn prepare(
     key: Compared,
     client: Option<Compared>,
     now: Time,
+    draws: &mut Draws,
 ) -> Result<Ceremony> {
     for (item, purpose) in std::iter::once((&key, Purpose::EnrollConfirmer))
         .chain(client.as_ref().map(|c| (c, Purpose::EnrollClient)))
@@ -178,15 +207,15 @@ fn prepare(
         );
     }
     Ok(Ceremony {
-        id: fresh(state)?,
-        generation: fresh(state)?,
+        id: draws.fresh(state)?,
+        generation: draws.fresh(state)?,
         controller: controller.into(),
         root: root.into(),
         enrollment: key.device,
         admission: client.map(|c| c.device),
         expires: timestamp(now + Duration::minutes(5)),
-        nonce: random()?,
-        admission_nonce: random()?,
+        nonce: draws.nonce()?,
+        admission_nonce: draws.nonce()?,
     })
 }
 
@@ -325,16 +354,17 @@ fn resolve(
     })
 }
 
-fn complete(
+pub(super) fn complete(
     state: &mut State,
     context: &Context,
     epoch: u64,
     proof: ConsoleSignatures<'_>,
     now: Time,
+    draws: &mut Draws,
 ) -> Result<PrivateCodes> {
     let display = resolve(state, context, epoch, now, Some(&proof))?;
     let c = current(state)?.clone();
-    let (codes, private) = issue(&c.controller, &c.generation)?;
+    let (codes, private) = issue(&c.controller, &c.generation, draws)?;
     let founding = matches!(&state.trust, Trust::Founding { .. });
     let mut grants = BTreeMap::new();
     match &state.trust {
@@ -389,11 +419,11 @@ fn complete(
         }
         Trust::Empty => return Err(REFUSED.into()),
     }
-    let record = fresh(state)?;
+    let record = draws.fresh(state)?;
     let extra = display
         .admission
         .as_ref()
-        .map(|_| fresh(state))
+        .map(|_| draws.fresh(state))
         .transpose()?;
     let a = state.trust.active_mut()?;
     let key = c.enrollment;
@@ -461,6 +491,34 @@ fn complete(
     Ok(private)
 }
 
+pub(super) fn begin(
+    state: &mut State,
+    context: &Context,
+    input: Value,
+    (key, client): (Compared, Compared),
+    epoch: u64,
+    now: Time,
+    draws: &mut Draws,
+) -> Result<Display> {
+    let proposal = step_owned(State::default(), first(&input)?, context)?.state;
+    let controller = input["trustDomain"].as_str().ok_or(REFUSED)?;
+    let root = proposal
+        .objects
+        .iter()
+        .find(|o| o["kind"] == "Interface" && o["name"] == "root")
+        .and_then(|o| o["id"].as_str())
+        .ok_or(REFUSED)?;
+    let c = prepare(state, controller, root, key, Some(client), now, draws)?;
+    if !proposal.allocated_ids.is_disjoint(&state.allocated_ids) {
+        return Err(REFUSED.into());
+    }
+    state.trust = Trust::Founding {
+        first_start: input,
+        ceremony: Box::new(c),
+    };
+    resolve(state, context, epoch, now, None)
+}
+
 impl Writer<'_> {
     pub fn begin_founding(
         &mut self,
@@ -477,23 +535,15 @@ impl Writer<'_> {
         }
         let epoch = self.store.epoch();
         self.update(|state| {
-            let proposal = step_owned(State::default(), first(&input)?, context)?.state;
-            let controller = input["trustDomain"].as_str().ok_or(REFUSED)?;
-            let root = proposal
-                .objects
-                .iter()
-                .find(|o| o["kind"] == "Interface" && o["name"] == "root")
-                .and_then(|o| o["id"].as_str())
-                .ok_or(REFUSED)?;
-            let c = prepare(state, controller, root, key, Some(client), now)?;
-            if !proposal.allocated_ids.is_disjoint(&state.allocated_ids) {
-                return Err(REFUSED.into());
-            }
-            state.trust = Trust::Founding {
-                first_start: input,
-                ceremony: Box::new(c),
-            };
-            resolve(state, context, epoch, now, None)
+            begin(
+                state,
+                context,
+                input,
+                (key, client),
+                epoch,
+                now,
+                &mut Draws::Live,
+            )
         })
     }
 
@@ -523,7 +573,15 @@ impl Writer<'_> {
                 return Ok(Err(REFUSED.into()));
             }
             let (controller, root) = (a.controller.clone(), a.root.clone());
-            let ceremony = prepare(state, &controller, &root, key, client, now)?;
+            let ceremony = prepare(
+                state,
+                &controller,
+                &root,
+                key,
+                client,
+                now,
+                &mut Draws::Live,
+            )?;
             let a = state.trust.active_mut()?;
             a.attempts = 0;
             a.recovery = Some(ceremony);
@@ -571,7 +629,7 @@ impl Writer<'_> {
         now: Time,
     ) -> Result<PrivateCodes> {
         let epoch = self.store.epoch();
-        self.update(|state| complete(state, context, epoch, proof, now))
+        self.update(|state| complete(state, context, epoch, proof, now, &mut Draws::Live))
     }
 
     pub fn deliver(

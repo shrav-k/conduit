@@ -390,7 +390,7 @@ work per builder and the serial dependencies.
   order's pull request and checked at the reads. A real behavior difference, scope outside the
   order, or direction still stops the builder ("Builders fix mechanical gaps", owner, 2026-12-13).
 
-**State (12-17, through #730).** V-01 merged (#670, `a6bd8f79`); V-28 merged (#672,
+**State (12-17, through #732).** V-01 merged (#670, `a6bd8f79`); V-28 merged (#672,
 `76de9ef7`); V-02 merged (#673, `1de6b9ba`); V-11s-a merged (#671, `42f4c371`); V-11 merged
 (#676, `fdfa9bb4`); V-03a merged (#677, `844714f7`); V-04 merged (#675, `ec4ce76f`);
 V-03t merged (#678, `26ac7344`); V-05 merged (#679, `4a18131c`); V-12 merged (#680, `1696f1b6`);
@@ -431,6 +431,7 @@ V-36c and V-36u merged (#727).
 V-18w cut T merged (#728).
 V-08s merged (#729).
 V-07t merged (#730).
+V-26kt merged (#732).
 Work paused from 18:54 PST on 12-15 to 08:35 PST on 12-16 (items 484 and 486).
 
 ### Before the switch
@@ -555,6 +556,7 @@ inspection per restriction. Only the remaining multi-sender proof goes on to V-1
 | V-24 | Controller Docker integration. Rehearse section 1's trial on scratch with test keys, including signed admission of `mac-docker`, delegated creation, a shared device-code login and fetch-only access. Prove the disk floor, image and certificate pins at every start, folder mounts at next start and unmounts (items 164, 203 and 216). Rehearse V-35g's allow and hold for both roles. Test the trial's spending holds and V-23L's live grants through V-23 cut P, including the next-start exception for credentialed git. Close one live grant on receipt while another works, then prove expiry under lost delivery. Prove the drain before the shutdown `recover` (item 481). Leave real admission and sign-in to V-29 (items 263 to 265, owner, 2026-12-14) | Codex [default] | XL (2.5) [estimate] | V-14l, whose per-grant view feeds the egress files. Release that edge only if an existing trusted reader of committed grants passes this order's two-grant close and lapse proof on both routes. V-16a, V-16v, V-17a, V-17e, V-17b, V-17d, V-13b, V-13d, V-18p, V-22, V-23L, V-23. Require V-35g for the rehearsal and V-16t if it changes these paths. Merge after V-20b and section 1's repository checkpoint | not started |
 | V-25 | `github` reset; the name of its read front [default, set at the order] | Codex | S | V-06, V-12 | merged (#693) |
 | V-26 | Provider kit, cut K. Identify each Instance by ID at start, inspection and stop. Split workload and server gate delivery for `start-instance.v1`, remove the provider launch's controller address and port the Docker skeleton. Correct PRV-009 status casing and prove controller installation of the Docker archive in a gated test (items 251, 267 and 271) | Codex | XL (2.5) [estimate] | V-08a, V-02, V-22a | merged (#724) |
+| V-26kt | Shorten V-26 cut K's three provider inspection tests by splitting each set of 48 cases by transport group. Keep every case, assertion and timeout. Target under 60 seconds per test on the Mac (item 696). | Codex on the Mac | Unpriced | V-26 cut K. One commit on #730 before V-07b re-gates | merged (#732) |
 | V-26s | File secrets, cut S. One `secrets-file` folder per Machine. Bind reads and atomic `set-secret.v1` writes to that folder, refuse read-only stores and fold SEC-022 into SEC-005 (items 72 and 267) | Codex | L (about 1.5) [estimate] | V-08a, V-02, V-22a. Independent of K | merged (#723) |
 | V-26p | PRV-017. The controller fetches the archive through the package-source provider claiming its scheme, using `fetch-package.v1`. Check the digest and refuse fallback on a claimed scheme (item 267, V-26 D12 [default]) | Codex | M (about 1) [estimate] | V-26 cut K. Parallel with launch work and required before V-29 | not started; brief ready (item 491) |
 | V-27 | Experiment 035's pre-registration: store recreations and the owner's minutes; after the new dogfood's own questions are answered | coordinator | S | V-01 | merged (#702) |

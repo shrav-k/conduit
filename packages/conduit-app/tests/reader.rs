@@ -7,10 +7,14 @@ extern crate client_vectors as conduit_client;
 mod catalog;
 #[path = "../src/client.rs"]
 mod client;
+#[path = "../src/facts.rs"]
+mod facts;
 #[path = "../src/forms.rs"]
 mod forms;
 #[path = "../src/identity.rs"]
 mod identity;
+#[path = "../src/installed.rs"]
+mod installed;
 #[path = "../src/results.rs"]
 mod results;
 #[path = "../src/views.rs"]
@@ -377,6 +381,16 @@ async fn regenerate() {
 fn bound_records_suppress_other_invocations_and_gap_ids() {
     let row = |id: &str| Record {
         source: "public".into(),
+        kind: "test".into(),
+        operation: None,
+        serving: None,
+        caller: None,
+        fleet: None,
+        target: None,
+        subject: None,
+        subjects: vec![],
+        action: None,
+        effect: None,
         id: id.into(),
         time: "2031-01-01T01:00:00Z".into(),
         invocation: Some(id.into()),
@@ -707,4 +721,1094 @@ fn discarded_reply_keeps_rule_and_recovery() {
             json!(["uncertain", "IFC-062", 1, true])
         ]
     );
+}
+
+fn live_authority() -> Authority {
+    let mut a = authority();
+    a.grants[0].operations.push(client::CLIENTS.into());
+    a
+}
+
+fn snapshot_reply(q: Query) -> Result<Received<Body>, Local> {
+    let exchanges: Value = serde_json::from_str(include_str!(
+        "../../../conduitd/vectors/client/exchanges.json"
+    ))
+    .unwrap();
+    let result = match q {
+        Query::Clients(call) => {
+            assert_eq!(call.operation(), client::CLIENTS);
+            let mut clients = exchanges[3]["result"]["result"]["outputs"].clone();
+            clients["clients"][0]["id"] = json!("reader");
+            Body::Clients(serde_json::from_value(clients).unwrap())
+        }
+        Query::Detail(id) => {
+            let mut detail = exchanges[2]["result"].clone();
+            detail["id"] = json!(id.as_str());
+            detail["review"]["question"] = json!("PRIVATE");
+            Body::Detail(serde_json::from_value(detail).unwrap())
+        }
+        q => return answer(q),
+    };
+    Ok(Received {
+        invocation: None,
+        result: Ok(result),
+    })
+}
+
+fn live_bridge(responder: fn(Query) -> Result<Received<Body>, Local>) -> Bridge {
+    let session = Session::with_responder(live_authority(), responder).unwrap();
+    Bridge::bound(Reader::new(session, authority().identity).unwrap())
+}
+
+#[tokio::test]
+async fn bounded_dashboard_and_refreshed_selections() {
+    let b = live_bridge(snapshot_reply);
+    let request = json!({"snapshot":true});
+    let first = send(&b, Main, "refresh", request.clone()).await.unwrap();
+    let data = &first["snapshot"];
+    assert_eq!(data["inspected"], true);
+    let reports = &data["reports"];
+    let names: Vec<_> = reports
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| r["outcome"]["result"]["view"].as_str())
+        .collect();
+    assert_eq!(
+        names,
+        [
+            Some("objects"),
+            Some("clients"),
+            Some("detail"),
+            Some("inspection"),
+            None
+        ]
+    );
+    assert_eq!(reports[4]["outcome"]["result"]["rule"], "IFC-061");
+    assert_eq!(
+        reports[1]["outcome"]["result"]["data"][0]["device"],
+        "device-p256"
+    );
+    assert!(data["reference"].is_string());
+    let next = send(&b, Main, "refresh", request).await.unwrap();
+    let old = &reports[0]["outcome"]["result"]["data"]["objects"][0]["selection"];
+    let stale = submission(
+        &next,
+        "inspect",
+        json!([{"field":2,"value":{"selection":old}}]),
+    );
+    assert_eq!(
+        send(&b, Main, "submit_read", stale).await,
+        Err(Local::Stale)
+    );
+    assert_eq!(
+        send(
+            &b,
+            Main,
+            "open_records",
+            json!({"generation":next["generation"],"reference":data["reference"]})
+        )
+        .await,
+        Err(Local::Stale)
+    );
+    for bad in [
+        json!({"snapshot":true,"scope":"full"}),
+        json!({"snapshot":true,"route":"other"}),
+    ] {
+        assert_eq!(send(&b, Main, "refresh", bad).await, Err(Local::Input));
+    }
+}
+
+#[tokio::test]
+async fn access_loss_discards_the_whole_snapshot() {
+    for responder in [
+        |q| {
+            if matches!(q, Query::Records(_)) {
+                Err(Local::Binding)
+            } else {
+                snapshot_reply(q)
+            }
+        },
+        |q| {
+            if matches!(q, Query::Detail(_)) {
+                Err(Local::Replaced)
+            } else {
+                snapshot_reply(q)
+            }
+        },
+    ] {
+        let b = live_bridge(responder);
+        let out = send(&b, Main, "refresh", json!({"snapshot":true}))
+            .await
+            .unwrap();
+        assert!(out["snapshot"].is_null());
+        assert_eq!(out["forms"], json!([]));
+        assert!(!out.to_string().contains("pending"));
+        assert!(!b.reader.unwrap().active());
+    }
+}
+
+#[tokio::test]
+async fn client_status_must_identify_one_active_reader() {
+    for responder in [
+        |q| {
+            if matches!(q, Query::Clients(_)) {
+                client_status("other", json!(["active"]))
+            } else {
+                snapshot_reply(q)
+            }
+        },
+        |q| {
+            if matches!(q, Query::Clients(_)) {
+                client_status("reader", json!([]))
+            } else {
+                snapshot_reply(q)
+            }
+        },
+        |q| {
+            if matches!(q, Query::Clients(_)) {
+                client_status("reader", json!(["active", "active"]))
+            } else {
+                snapshot_reply(q)
+            }
+        },
+        |q| {
+            if matches!(q, Query::Clients(_)) {
+                client_status("reader", json!(["frozen"]))
+            } else {
+                snapshot_reply(q)
+            }
+        },
+    ] {
+        let b = live_bridge(responder);
+        let out = send(&b, Main, "refresh", json!({"snapshot":true}))
+            .await
+            .unwrap();
+        assert_eq!(out["report"]["outcome"]["result"]["rule"], "IFC-062");
+        assert!(!b.reader.unwrap().active());
+    }
+}
+
+fn client_status(id: &str, states: Value) -> Result<Received<Body>, Local> {
+    let clients = states
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|state| {
+            json!({
+                "id":id,"name":"app","deviceKind":"device-p256","state":state,"lastUse":null
+            })
+        })
+        .collect::<Vec<_>>();
+    let body = Body::Clients(serde_json::from_value(json!({"clients":clients})).unwrap());
+    Ok(Received {
+        invocation: None,
+        result: Ok(body),
+    })
+}
+
+#[test]
+fn installed_inventory_requires_live_exact_root_grants() {
+    let actor = authority().identity;
+    let list = json!({"objects":[
+        {"kind":"Interface","name":"root","template":false,"id":"actor","revision":"r2"},
+        {"kind":"Resource","name":"management","template":false,"id":"catalog","revision":"r2"}
+    ]});
+    let inspect = json!({"id":"actor","revision":"r2","inventory":{"consumes":[{
+        "conduit":{"kind":"Conduit","id":"grant","name":"control"},
+        "target":{"kind":"Resource","name":"management","id":"catalog"},
+        "consumer":{"kind":"Interface","name":"root","id":"actor"},
+        "localName":"management","state":"ready","protocol":"mcp",
+        "operations":[Read::List.operation(),Read::Inspect.operation(),client::CLIENTS]}]}});
+    let bind = |list: &Value, details: &Value| {
+        let objects = installed::listed(list, &actor)?;
+        installed::inventory(actor.clone(), objects, details)
+    };
+    assert!(bind(&list, &inspect).is_ok());
+    for (field, wrong) in [
+        ("/id", "other"),
+        ("/revision", "r1"),
+        ("/inventory/consumes/0/consumer/id", "other"),
+        ("/inventory/consumes/0/consumer/kind", "Agent"),
+        ("/inventory/consumes/0/target/id", "other"),
+        ("/inventory/consumes/0/target/name", "other"),
+        ("/inventory/consumes/0/target/kind", "Machine"),
+        ("/inventory/consumes/0/localName", "other"),
+        ("/inventory/consumes/0/state", "registered"),
+        ("/inventory/consumes/0/protocol", "http"),
+        ("/inventory/consumes/0/operations/0", "other"),
+    ] {
+        let mut changed = inspect.clone();
+        *changed.pointer_mut(field).unwrap() = json!(wrong);
+        assert!(bind(&list, &changed).is_err(), "{field}");
+    }
+    let mut wrong = list.clone();
+    wrong["objects"][0]["id"] = json!("reused");
+    assert!(installed::listed(&wrong, &actor).is_err());
+    for (name, id) in [("another", "catalog"), ("management", "another")] {
+        let mut extra = list.clone();
+        extra["objects"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!({"kind":"Resource","name":name,"id":id,"template":false,"revision":"r1"}));
+        assert!(installed::listed(&extra, &actor).is_err());
+    }
+}
+
+#[test]
+fn machine_evidence_is_dated_and_admission_limited() {
+    let mut body = json!({"status":{"state":"registered","available":false,"reachable":true,
+        "cause":{"id":"host"},"sharing":{"neighbors":42},"facts":{"hostname":"PRIVATE","capacity":{"processors":16}},
+        "conditions":[{"type":"machine-hostname","status":"true","message":"PRIVATE","source":"test","lastHeartbeatTime":"then"},
+        {"type":"machine-platform-mismatch","status":"true","message":"PRIVATE"},
+        {"type":"machine-capacity","status":"true","source":"report","lastHeartbeatTime":"now"}]}});
+    let show = |v: &Value| serde_json::to_string(&facts::facts("Machine", v)).unwrap();
+    let before = show(&body);
+    assert!(before.contains("mismatch") && before.contains("Reachable"));
+    assert!(
+        !before.contains("PRIVATE") && !before.contains("42") && !before.contains("processors")
+    );
+    body["status"]["state"] = json!("ready");
+    body["status"]["conditions"][0]["status"] = json!("unknown");
+    let ready = show(&body);
+    for expected in ["host", "processors", "now", "report", "42", "unknown"] {
+        assert!(ready.contains(expected))
+    }
+    assert!(!ready.contains("PRIVATE"));
+    body["status"]["conditions"][0]["status"] = json!("true");
+    let hostname = &mut body["status"]["conditions"][0];
+    hostname["lastHeartbeatTime"] = Value::Null;
+    assert!(!show(&body).contains("PRIVATE"));
+    body["status"]["conditions"][0]["lastHeartbeatTime"] = json!("later");
+    body["status"]["conditions"][0]["source"] = Value::Null;
+    assert!(!show(&body).contains("PRIVATE"));
+    body["status"]["conditions"][0]["source"] = json!("provider");
+    body["status"]["facts"]["hostname"] = json!("guest");
+    let restored = show(&body);
+    assert!(
+        restored.contains("guest") && restored.contains("later") && restored.contains("provider")
+    );
+    assert!(!restored.contains("PRIVATE"));
+}
+
+#[test]
+fn inventory_keeps_parallel_grants_distinct_without_raw_properties() {
+    let grant = |id: &str| {
+        json!({"conduit":{"id":id},"localName":id,"consumer":{"id":"worker"},"target":{"id":"service"},"state":"ready","protocol":"mcp",
+        "operations":{"read":{"when":"allowed","rate":{"calls":1,"per":"1h"}}},"provenance":{"actor":"caller","openedThrough":["access"]},"extra":"PRIVATE"})
+    };
+    for (key, id) in [("consumes", "worker"), ("targetOf", "service")] {
+        let mut unrelated = grant("PRIVATE");
+        unrelated["consumer"]["id"] = json!("other");
+        unrelated["target"]["id"] = json!("other");
+        let body = json!({"id":id,"inventory":{key:[grant("left"),grant("right"),unrelated]}});
+        let rows = facts::relations(&body);
+        assert_eq!(rows.len(), 2);
+        assert_ne!(rows[0].id, rows[1].id);
+        let output = serde_json::to_string(&rows).unwrap();
+        assert!(
+            output.contains("allowed") && output.contains("access") && !output.contains("PRIVATE")
+        );
+    }
+}
+
+#[test]
+fn installed_host_never_searches_for_a_client() {
+    assert!(matches!(
+        Reader::installed("relative/missing-reader-directory".into()),
+        Err(Local::Binding)
+    ));
+}
+
+#[test]
+fn a_reopened_route_cannot_retain_an_old_grant() {
+    let prior = live_authority();
+    assert!(prior.retains(&prior));
+    for change in [
+        |g: &mut Grant| g.id.push('x'),
+        |g: &mut Grant| g.local.push('x'),
+        |g: &mut Grant| g.target.id.push('x'),
+        |g: &mut Grant| g.protocol.push('x'),
+        |g: &mut Grant| g.operations.clear(),
+    ] {
+        let mut next = prior.clone();
+        change(&mut next.grants[1]);
+        assert!(!next.retains(&prior));
+    }
+}
+
+#[tokio::test]
+async fn renew_replaces_uncertain_handles_and_revocation_drops_them() {
+    let session = Session::with_responder(authority(), |_| Err(Local::Uncertain)).unwrap();
+    let window = session.open(1, WindowKind::Main).unwrap();
+    let form = session.form(&window, 1, Read::StoreSize).unwrap();
+    let command = Command::Submit {
+        form: form.handle,
+        entries: vec![],
+    };
+    session
+        .read(&window, 1, command, |report| {
+            assert_eq!(report.needs_checking, 1)
+        })
+        .await
+        .unwrap();
+    let old = session.checks(&window).unwrap().pop().unwrap();
+    session.renew(&window, 1).unwrap();
+    let next = session.checks(&window).unwrap().pop().unwrap();
+    assert!(old != next);
+    assert!(matches!(
+        session.prepare(&window, 1, Command::Check(old)),
+        Err(Local::Stale)
+    ));
+    session.invalidate().unwrap();
+    assert!(session.checks(&window).unwrap().is_empty());
+}
+
+#[test]
+fn tombstones_belong_to_an_endpoint() {
+    let stone = json!({"object":{"id":"closed"},"localName":"old",
+        "consumer":{"id":"a"},"target":{"id":"r"},"time":"then","cause":"retired"});
+    for id in ["a", "r", "another"] {
+        let body = json!({"id":id,"inventory":{"tombstones":[stone]}});
+        let entries = facts::relations(&body);
+        if id == "another" {
+            assert!(entries.is_empty())
+        } else {
+            assert_eq!(entries[0].end.as_deref(), Some("then · retired"))
+        }
+    }
+}
+
+fn management_reply(query: Query) -> Result<Received<Body>, Local> {
+    let Query::Generated(call) = query else {
+        panic!("expected generated read")
+    };
+    let value = match Read::from_operation(call.operation()).unwrap() {
+        Read::List => json!({"packages":[],"tombstones":[],"objects":[
+            {"kind":"Interface","name":"root","template":false,"state":"ready","id":"actor","revision":"r2"},
+            {"kind":"Resource","name":"management","template":false,"state":"ready","id":"catalog","revision":"r2"}
+        ]}),
+        Read::Inspect => json!({"id":"actor","revision":"r2","packages":[],"records":[],
+            "declared":{},"status":{"state":"ready","unreconciled":[]},
+            "inventory":{"targetOf":[],"tombstones":[],"scope":[],"consumes":[{
+            "conduit":{"kind":"Conduit","id":"grant-management","name":"management"},
+            "target":{"kind":"Resource","name":"management","id":"catalog"},
+            "consumer":{"kind":"Interface","name":"root","id":"actor"},
+            "localName":"management","state":"ready","protocol":"mcp",
+            "operations":[Read::List.operation(),Read::Inspect.operation(),client::CLIENTS]}]}}),
+        _ => panic!("discovery cannot dispatch another operation"),
+    };
+    Ok(Received {
+        invocation: None,
+        result: Ok(Body::Generated(value)),
+    })
+}
+
+#[tokio::test]
+async fn discover_through_reviewed_descriptors_and_cut_on_loss() {
+    let mut actor = authority();
+    actor.grants.truncate(1);
+    let session = Session::with_responder(actor, management_reply).unwrap();
+    assert!(session.discover_inventory().await.is_ok());
+    let window = session.open(1, WindowKind::Main).unwrap();
+    assert!(session.prepare(&window, 1, Command::Clients).is_ok());
+    let session = Session::with_responder(authority(), management_reply).unwrap();
+    assert!(matches!(
+        session.discover_inventory().await,
+        Err(Outcome::Local(Local::Binding))
+    ));
+}
+
+#[tokio::test]
+async fn visible_objects_need_their_own_inspection_route() {
+    let mut a = authority();
+    a.grants[0]
+        .operations
+        .retain(|op| op != Read::Inspect.operation());
+    let b = Bridge::bound(
+        Reader::new(
+            Session::with_responder(a, answer).unwrap(),
+            authority().identity,
+        )
+        .unwrap(),
+    );
+    let page = send(&b, Main, "refresh", json!({})).await.unwrap();
+    let result = send(
+        &b,
+        Main,
+        "submit_read",
+        submission(&page, "list", json!([])),
+    )
+    .await
+    .unwrap();
+    let fleet = &result["report"]["outcome"]["result"]["data"]["objects"][0];
+    assert_eq!(fleet["kind"], "Fleet");
+    assert!(fleet["selection"].is_null());
+}
+
+#[tokio::test]
+async fn missing_unreconciled_does_not_establish_complete_coverage() {
+    let b = live_bridge(|q| {
+        let mut reply = snapshot_reply(q)?;
+        if let Ok(Body::Generated(value)) = &mut reply.result
+            && let Some(status) = value["status"].as_object_mut()
+        {
+            status.remove("unreconciled");
+        }
+        Ok(reply)
+    });
+    let page = send(&b, Main, "refresh", json!({"snapshot":true}))
+        .await
+        .unwrap();
+    assert_eq!(page["snapshot"]["inspected"], false);
+}
+
+#[tokio::test]
+async fn bounded_actions_never_truncate_the_inbox() {
+    let b = live_bridge(|q| {
+        if let Query::Inbox = q {
+            let actions: Vec<_> = (0..39).map(|n| format!("pending-{n}")).collect();
+            return Ok(Received {
+                invocation: None,
+                result: Ok(Body::Inbox(
+                    serde_json::from_value(json!({"actions":actions})).unwrap(),
+                )),
+            });
+        }
+        snapshot_reply(q)
+    });
+    let page = send(&b, Main, "refresh", json!({"snapshot":true}))
+        .await
+        .unwrap();
+    let actions = page["report"]["outcome"]["result"]["data"]
+        .as_array()
+        .unwrap();
+    assert_eq!(actions.len(), 39);
+    let reports = page["snapshot"]["reports"].as_array().unwrap();
+    assert_eq!(
+        reports
+            .iter()
+            .filter(|r| r["outcome"]["result"]["view"] == "detail")
+            .count(),
+        32
+    );
+    let id = &actions[38]["handle"];
+    let detail = send(
+        &b,
+        Main,
+        "select_entry",
+        json!({"generation":page["generation"],"entry":{"action":id}}),
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        detail["report"]["outcome"]["result"]["data"]["id"],
+        actions[38]["id"]
+    );
+}
+
+fn discovery_session(respond: fn(Query) -> Result<Received<Body>, Local>) -> Session {
+    let mut a = live_authority();
+    a.grants.truncate(1);
+    Session::with_responder(a, respond).unwrap()
+}
+
+fn controller_projection(q: Query) -> Result<Received<Body>, Local> {
+    // OPS-036 on the current controller supplies state but no revision or owner.
+    if !matches!(q, Query::Generated(_)) {
+        return snapshot_reply(q);
+    }
+    let mut reply = management_reply(q)?;
+    if let Ok(Body::Generated(body)) = &mut reply.result
+        && body["objects"].is_array()
+    {
+        let case:Value = serde_json::from_str(include_str!(
+            "../../../conduitd/crates/conformance/tests/fixtures/cases/conventions/list/from-first-start/case.yaml"
+        )).unwrap();
+        *body = case["steps"][1]["expect"]["reply"]["structuredContent"].clone();
+        // Bind the two IDs used by the synthetic root inspection.
+        for row in body["objects"].as_array_mut().unwrap() {
+            assert!(row.get("revision").is_none() && row.get("owner").is_none());
+            if row["name"] == "management" {
+                row["id"] = json!("catalog");
+            }
+            if row["name"] == "root" {
+                row["id"] = json!("actor");
+            }
+        }
+        assert!(
+            catalog::Catalog::pinned().unwrap().reads[&Read::List]
+                .output
+                .is_valid(body)
+        );
+    }
+    Ok(reply)
+}
+
+#[tokio::test]
+async fn controller_list_without_revisions_is_incomplete_not_revoked() {
+    let session = discovery_session(controller_projection);
+    assert!(matches!(
+        session.discover_inventory().await,
+        Err(Outcome::Local(Local::Stale))
+    ));
+    let main = session.open(1, WindowKind::Main).unwrap();
+    assert!(session.prepare(&main, 1, Command::Clients).is_err());
+    assert!(session.prepare(&main, 1, Command::Inbox).is_ok());
+    let b = Bridge::bound(Reader::new(session, authority().identity).unwrap());
+    for _ in 0..2 {
+        let page = send(&b, Main, "refresh", json!({"snapshot":true}))
+            .await
+            .unwrap();
+        assert_eq!(
+            page["report"]["outcome"]["result"]["data"][0]["id"],
+            "pending"
+        );
+        assert_eq!(page["forms"], json!([]));
+        let data = &page["snapshot"];
+        assert_eq!(data["inspected"], false);
+        let reports = data["reports"].as_array().unwrap();
+        assert!(
+            reports
+                .iter()
+                .any(|r| r["outcome"]["result"]["view"] == "detail")
+        );
+        assert!(
+            reports
+                .iter()
+                .any(|r| r["outcome"]["result"]["rule"] == "IFC-061")
+        );
+        assert!(
+            reports
+                .iter()
+                .any(|r| r["outcome"]["result"]["rule"] == "LIF-031")
+        );
+    }
+}
+
+#[tokio::test]
+async fn contract_rows_do_not_bind_lifecycle_destinations() {
+    let session = discovery_session(|q| {
+        if !matches!(q, Query::Generated(_)) {
+            return snapshot_reply(q);
+        }
+        let mut reply = management_reply(q)?;
+        if let Ok(Body::Generated(body)) = &mut reply.result
+            && let Some(rows) = body["objects"].as_array_mut()
+        {
+            for kind in ["Operation", "Type", "Requirement", "Capability", "Schema"] {
+                rows.push(json!({"kind":kind,"name":"read.v1","template":false,"id":kind}));
+            }
+            assert_eq!(installed::listed(body, &authority().identity)?.len(), 2);
+            assert!(
+                catalog::Catalog::pinned().unwrap().reads[&Read::List]
+                    .output
+                    .is_valid(body)
+            );
+        }
+        Ok(reply)
+    });
+    assert!(session.discover_inventory().await.is_ok());
+    let window = session.open(1, WindowKind::Main).unwrap();
+    assert!(session.prepare(&window, 1, Command::Clients).is_ok());
+    let b = Bridge::bound(Reader::new(session, authority().identity).unwrap());
+    let page = send(&b, Main, "refresh", json!({"snapshot":true}))
+        .await
+        .unwrap();
+    // Management is a Resource without an owning Pool here. It cannot be inspected.
+    let rows = &page["snapshot"]["reports"][0]["outcome"]["result"]["data"]["objects"];
+    assert!(rows[0]["selection"].is_string());
+    assert!(rows[1]["selection"].is_null());
+    assert_eq!(
+        page["snapshot"]["reports"][1]["outcome"]["result"]["view"],
+        "clients"
+    );
+}
+
+fn detail_denied(rule: &str) -> Result<Received<Body>, Local> {
+    Ok(Received {
+        invocation: None,
+        result: Err(Outcome::Refused(Diagnostic::project(
+            403,
+            "/problems/refused",
+            "Request refused",
+            "PRIVATE",
+            &json!({"ruleId":rule}),
+            None,
+        )?)),
+    })
+}
+
+fn inbox(ids: &[&str]) -> Result<Received<Body>, Local> {
+    Ok(Received {
+        invocation: None,
+        result: Ok(Body::Inbox(
+            serde_json::from_value(json!({"actions":ids})).unwrap(),
+        )),
+    })
+}
+
+#[tokio::test]
+async fn expired_between_inbox_and_detail_still_allows_refresh() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    static EXPIRED: AtomicBool = AtomicBool::new(false);
+    let b = live_bridge(|q| match q {
+        Query::Inbox if EXPIRED.load(Ordering::SeqCst) => inbox(&[]),
+        Query::Detail(_) => {
+            EXPIRED.store(true, Ordering::SeqCst);
+            detail_denied("PND-009")
+        }
+        _ => snapshot_reply(q),
+    });
+    let first = send(&b, Main, "refresh", json!({"snapshot":true}))
+        .await
+        .unwrap();
+    let next = send(&b, Main, "refresh", json!({"snapshot":true}))
+        .await
+        .unwrap();
+    for page in [&first, &next] {
+        assert_eq!(page["report"]["outcome"]["result"]["data"], json!([]));
+        assert!(page["snapshot"]["reference"].is_string());
+        assert!(page["snapshot"]["inspected"].as_bool().unwrap());
+    }
+    assert!(first["snapshot"].to_string().contains("PND-009"));
+    assert!(!next.to_string().contains("PND-009"));
+}
+
+#[tokio::test]
+async fn cli_resolution_retires_only_the_refused_action() {
+    let b = live_bridge(|q| match q {
+        Query::Inbox => inbox(&["answered-elsewhere", "remaining"]),
+        Query::Detail(id) if id.as_str() == "answered-elsewhere" => detail_denied("PND-009"),
+        Query::Generated(_) => {
+            let mut reply = snapshot_reply(q)?;
+            if let Ok(Body::Generated(body)) = &mut reply.result {
+                let pending = json!({"id":"answered-elsewhere","kind":"notice","subject":[{"id":"work","name":"work","kind":"Fleet"}],"expiry":"2030-01-01T00:00:00Z","evidence":[]});
+                if body["objects"].is_array() {
+                    body["pending"].as_array_mut().unwrap().push(pending);
+                } else {
+                    let mut delay = pending.clone();
+                    delay.as_object_mut().unwrap().remove("evidence");
+                    delay["state"] = json!("pending");
+                    body["status"]["pending"] = json!([pending, delay]);
+                }
+            }
+            Ok(reply)
+        }
+        _ => snapshot_reply(q),
+    });
+    let page = send(&b, Main, "refresh", json!({"snapshot":true}))
+        .await
+        .unwrap();
+    let actions = &page["report"]["outcome"]["result"]["data"];
+    assert_eq!(actions[0]["id"], "remaining");
+    assert_eq!(actions.as_array().unwrap().len(), 1);
+    assert!(!page.to_string().contains("answered-elsewhere"));
+    assert_eq!(page["snapshot"]["inspected"], true);
+    assert!(page.to_string().contains("delay"));
+    let reports = page["snapshot"]["reports"].as_array().unwrap();
+    assert!(
+        reports
+            .iter()
+            .any(|r| r["outcome"]["result"]["view"] == "clients")
+    );
+    assert!(
+        reports
+            .iter()
+            .any(|r| r["outcome"]["result"]["data"]["id"] == "remaining")
+    );
+    assert!(b.reader.as_ref().unwrap().active());
+}
+
+#[tokio::test]
+async fn detail_grant_loss_still_cuts_the_reader() {
+    let b = live_bridge(|q| match q {
+        Query::Detail(_) => detail_denied("ACC-001"),
+        _ => snapshot_reply(q),
+    });
+    let page = send(&b, Main, "refresh", json!({"snapshot":true}))
+        .await
+        .unwrap();
+    assert_eq!(page["report"]["outcome"]["result"]["rule"], "ACC-001");
+    assert!(page["snapshot"].is_null());
+    assert!(!b.reader.as_ref().unwrap().active());
+}
+
+#[tokio::test]
+async fn snapshot_export_stops_at_eight_without_consuming_the_records_cursor() {
+    use client::Filtered;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    static CALLS: AtomicUsize = AtomicUsize::new(0);
+    let b = live_bridge(|q| {
+        let Query::Records(previous) = q else {
+            return snapshot_reply(q);
+        };
+        let call = CALLS.fetch_add(1, Ordering::SeqCst);
+        let (stream, number) = match previous {
+            None => (if call == 0 { "window" } else { "dashboard" }, 1),
+            Some(Filtered::Fixture(page, true)) => {
+                let previous = &page.records[0];
+                (
+                    if previous.source == "window" {
+                        "window"
+                    } else {
+                        "dashboard"
+                    },
+                    previous.id.as_str().parse::<usize>().unwrap() + 1,
+                )
+            }
+            _ => panic!("unexpected continuation"),
+        };
+        let examples: Value = serde_json::from_str(include_str!(
+            "../../../conduitd/vectors/client/exchanges.json"
+        ))
+        .unwrap();
+        let mut data = examples[9]["result"].clone();
+        data["records"][0]["source"] = json!(stream);
+        data["records"][0]["id"] = json!(number.to_string());
+        if stream == "dashboard" && number == 2 {
+            data["gaps"] = examples[10]["result"]["gaps"].clone();
+        }
+        let more = number < if stream == "window" { 2 } else { 9 };
+        if !more {
+            data.as_object_mut().unwrap().remove("next");
+            data["complete"] = json!(true);
+        }
+        Ok(Received {
+            invocation: None,
+            result: Ok(Body::Records(Filtered::Fixture(
+                serde_json::from_value(data).unwrap(),
+                more,
+            ))),
+        })
+    });
+    let page = dashboard(&b).await;
+    let list = send(
+        &b,
+        Main,
+        "submit_read",
+        submission(&page, "list", json!([])),
+    )
+    .await
+    .unwrap();
+    send(
+        &b,
+        Main,
+        "open_records",
+        json!({"generation":page["generation"],"reference":list["reference"]}),
+    )
+    .await
+    .unwrap();
+    let first = send(&b, Records, "records_page", json!({})).await.unwrap();
+    let next = &first["report"]["outcome"]["result"]["data"]["next"];
+    assert!(next.is_string());
+    let dashboard = send(&b, Main, "refresh", json!({"snapshot":true}))
+        .await
+        .unwrap();
+    let pages = dashboard["snapshot"]["reports"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| &r["outcome"]["result"])
+        .filter(|v| v["view"] == "records")
+        .map(|v| &v["data"])
+        .collect::<Vec<_>>();
+    assert_eq!(pages.len(), 8);
+    assert_eq!(pages[1]["gaps"][0]["cause"], "unreadable");
+    assert_eq!(pages[7]["records"][0]["id"], "8");
+    assert!(
+        pages
+            .iter()
+            .all(|p| p["records"][0]["source"] == "dashboard"
+                && p["complete"] == false
+                && p["next"].is_null())
+    );
+    assert!(!dashboard.to_string().contains("test-next-page"));
+    let second = send(
+        &b,
+        Records,
+        "records_page",
+        json!({"generation":first["generation"],"next":next}),
+    )
+    .await
+    .unwrap();
+    let data = &second["report"]["outcome"]["result"]["data"];
+    assert_eq!(data["records"][0]["source"], "window");
+    assert_eq!(data["records"][0]["id"], "2");
+    assert_eq!(data["complete"], true);
+    assert_eq!(CALLS.load(Ordering::SeqCst), 10);
+}
+
+#[tokio::test]
+async fn explicit_detail_expiry_drops_its_handle_and_preserves_the_list() {
+    let b = live_bridge(|q| match q {
+        Query::Detail(_) => detail_denied("PND-009"),
+        _ => snapshot_reply(q),
+    });
+    let page = dashboard(&b).await;
+    let list = send(
+        &b,
+        Main,
+        "submit_read",
+        submission(&page, "list", json!([])),
+    )
+    .await
+    .unwrap();
+    let request = json!({"generation":page["generation"],"entry":{"action":page["report"]["outcome"]["result"]["data"][0]["handle"]}});
+    let refused = send(&b, Main, "select_entry", request.clone())
+        .await
+        .unwrap();
+    assert_eq!(refused["report"]["outcome"]["result"]["rule"], "PND-009");
+    assert_eq!(refused["reference"], list["reference"]);
+    assert_eq!(
+        send(&b, Main, "select_entry", request).await,
+        Err(Local::Stale)
+    );
+    assert_eq!(
+        dashboard(&b).await["report"]["outcome"]["state"],
+        "succeeded"
+    );
+}
+
+#[tokio::test]
+async fn a_missing_inventory_cannot_hide_a_later_lost_grant() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    static READS: AtomicUsize = AtomicUsize::new(0);
+    let session = discovery_session(|q| {
+        if matches!(&q, Query::Generated(call) if call.operation()==Read::List.operation())
+            && READS.fetch_add(1, Ordering::SeqCst) < 2
+        {
+            return controller_projection(q);
+        }
+        let mut reply = management_reply(q)?;
+        if let Ok(Body::Generated(v)) = &mut reply.result
+            && v["inventory"].is_object()
+        {
+            v["inventory"]["consumes"][0]["conduit"]["id"] = json!("reopened");
+        }
+        Ok(reply)
+    });
+    for _ in 0..2 {
+        assert!(matches!(
+            session.discover_inventory().await,
+            Err(Outcome::Local(Local::Stale))
+        ));
+    }
+    assert!(matches!(
+        session.discover_inventory().await,
+        Err(Outcome::Local(Local::Binding))
+    ));
+}
+
+#[tokio::test]
+async fn contracts_do_not_count_against_inspection_coverage() {
+    let b = live_bridge(|q| {
+        let mut reply = snapshot_reply(q)?;
+        if let Ok(Body::Generated(body)) = &mut reply.result
+            && let Some(rows) = body["objects"].as_array_mut()
+        {
+            rows.insert(
+                0,
+                json!({"kind":"Operation","name":"list.v1","template":false,"id":"op"}),
+            );
+        }
+        Ok(reply)
+    });
+    let page = send(&b, Main, "refresh", json!({"snapshot":true}))
+        .await
+        .unwrap();
+    assert_eq!(page["snapshot"]["inspected"], true);
+}
+
+#[tokio::test]
+async fn refused_or_unread_list_never_establishes_coverage() {
+    for error in [Local::Binding, Local::Unread] {
+        let b = if error == Local::Binding {
+            live_bridge(|q| {
+                if matches!(q, Query::Generated(_)) {
+                    Err(Local::Binding)
+                } else {
+                    snapshot_reply(q)
+                }
+            })
+        } else {
+            live_bridge(|q| {
+                if matches!(q, Query::Generated(_)) {
+                    Err(Local::Unread)
+                } else {
+                    snapshot_reply(q)
+                }
+            })
+        };
+        let page = send(&b, Main, "refresh", json!({"snapshot":true}))
+            .await
+            .unwrap();
+        if error == Local::Binding {
+            assert!(page["snapshot"].is_null());
+            assert!(!b.reader.unwrap().active());
+        } else {
+            assert_eq!(page["snapshot"]["inspected"], false);
+            assert_eq!(page["report"]["outcome"]["result"]["view"], "inbox");
+        }
+    }
+}
+
+#[tokio::test]
+async fn discovery_cuts_on_grant_loss_but_not_on_unread_or_missing_facts() {
+    let session = discovery_session(|q| {
+        let mut reply = management_reply(q)?;
+        if let Ok(Body::Generated(v)) = &mut reply.result
+            && v["inventory"].is_object()
+        {
+            v.as_object_mut().unwrap().remove("inventory");
+        }
+        Ok(reply)
+    });
+    assert!(matches!(
+        session.discover_inventory().await,
+        Err(Outcome::Local(Local::Stale))
+    ));
+    let session = discovery_session(|_| {
+        Ok(Received {
+            invocation: None,
+            result: Ok(Body::Generated(json!({}))),
+        })
+    });
+    assert!(matches!(
+        session.discover_inventory().await,
+        Err(Outcome::Local(Local::Unread))
+    ));
+    let session = discovery_session(|q| {
+        if matches!(q, Query::Inbox) {
+            return inbox(&["pending"]);
+        }
+        let mut reply = management_reply(q)?;
+        if let Ok(Body::Generated(v)) = &mut reply.result
+            && v["inventory"].is_object()
+        {
+            v["inventory"]["consumes"] = json!([]);
+        }
+        Ok(reply)
+    });
+    assert!(matches!(
+        session.discover_inventory().await,
+        Err(Outcome::Local(Local::Binding))
+    ));
+    let b = Bridge::bound(Reader::new(session, authority().identity).unwrap());
+    let page = send(&b, Main, "refresh", json!({"snapshot":true}))
+        .await
+        .unwrap();
+    assert_eq!(page["report"]["outcome"]["result"]["rule"], "IFC-062");
+    assert!(page["snapshot"].is_null());
+    assert!(!b.reader.unwrap().active());
+}
+
+#[tokio::test]
+async fn incomplete_destinations_never_authorize_older_routes() {
+    let session = discovery_session(|q| {
+        let mut reply = management_reply(q)?;
+        if let Ok(Body::Generated(body)) = &mut reply.result
+            && let Some(rows) = body["objects"].as_array_mut()
+        {
+            rows.push(json!({"kind":"Resource","name":"store","template":false,"id":"store","state":"ready"}));
+        } else if let Ok(Body::Generated(body)) = &mut reply.result {
+            body["inventory"]["consumes"]
+                .as_array_mut()
+                .unwrap()
+                .push(json!({
+                    "conduit":{"kind":"Conduit","id":"grant-meter","name":"meter"},
+                    "target":{"kind":"Resource","name":"store","id":"store"},
+                    "consumer":{"kind":"Interface","name":"root","id":"actor"},
+                    "localName":"meter","state":"ready","protocol":"mcp",
+                    "operations":[Read::StoreSize.operation()]
+                }));
+        }
+        Ok(reply)
+    });
+    assert!(session.discover_inventory().await.is_ok());
+    let window = session.open(1, WindowKind::Main).unwrap();
+    assert!(session.prepare(&window, 1, Command::Clients).is_ok());
+    assert!(session.form(&window, 1, Read::StoreSize).is_err());
+    let session = discovery_session(|q| {
+        let mut reply = management_reply(q)?;
+        if let Ok(Body::Generated(body)) = &mut reply.result
+            && body["inventory"].is_object()
+        {
+            body["inventory"]["consumes"][0]
+                .as_object_mut()
+                .unwrap()
+                .remove("protocol");
+        }
+        Ok(reply)
+    });
+    assert!(matches!(
+        session.discover_inventory().await,
+        Err(Outcome::Local(Local::Stale))
+    ));
+    let actor = authority().identity;
+    assert!(matches!(
+        installed::listed(&json!({"objects":[]}), &actor),
+        Err(Local::Stale)
+    ));
+    let list = json!({"objects":[{"kind":"Interface","name":"root","template":false,"id":"actor","revision":"r2"}]});
+    let targets = installed::listed(&list, &actor).unwrap();
+    assert!(matches!(
+        installed::inventory(actor, targets, &json!({})),
+        Err(Local::Stale)
+    ));
+}
+
+#[test]
+fn an_unlisted_destination_neither_authorizes_reads_nor_proves_grant_loss() {
+    let mut prior = live_authority();
+    prior.grants.remove(1);
+    let inspect = json!({"id":"actor","revision":"r2","inventory":{"consumes":[
+        {"conduit":{"id":"grant-management"},"target":{"id":"catalog","kind":"Resource","name":"management"},
+         "consumer":{"id":"actor","kind":"Interface"},"localName":"management","state":"ready","protocol":"mcp",
+         "operations":[Read::List.operation(),Read::Inspect.operation(),client::CLIENTS]},
+        {"conduit":{"id":"grant-meter"},"target":{"id":"store","kind":"Resource","name":"store"},
+         "consumer":{"id":"actor","kind":"Interface"},"localName":"meter","state":"ready","protocol":"mcp",
+         "operations":[Read::StoreSize.operation()]}
+    ]}});
+    let next = installed::inventory(
+        prior.identity.clone(),
+        vec![prior.root.clone(), prior.management.clone()],
+        &inspect,
+    )
+    .unwrap();
+    assert!(next.retains(&prior));
+    assert!(
+        next.route(
+            Read::StoreSize.operation(),
+            None,
+            catalog::Catalog::pinned().unwrap()
+        )
+        .is_err()
+    );
+}
+
+#[tokio::test]
+async fn only_a_detail_refusal_is_action_scoped() {
+    let b = live_bridge(|q| match q {
+        Query::Inbox => detail_denied("PND-009"),
+        _ => snapshot_reply(q),
+    });
+    let page = dashboard(&b).await;
+    assert_eq!(page["report"]["outcome"]["state"], "refused");
+    assert!(!b.reader.unwrap().active());
+    let b = live_bridge(|q| match q {
+        Query::Detail(_) => {
+            let mut reply = detail_denied("PND-009")?;
+            if let Err(Outcome::Refused(d)) = &mut reply.result {
+                d.status = 401;
+            }
+            Ok(reply)
+        }
+        _ => snapshot_reply(q),
+    });
+    let page = send(&b, Main, "refresh", json!({"snapshot":true}))
+        .await
+        .unwrap();
+    assert_eq!(page["report"]["outcome"]["state"], "refused");
+    assert!(!b.reader.unwrap().active());
 }

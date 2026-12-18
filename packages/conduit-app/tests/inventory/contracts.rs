@@ -329,7 +329,11 @@ impl Contracts {
                     ));
                 }
             }
-            let exposed = conduit_app::Read::from_operation(key).is_ok();
+            let exposed =
+                conduit_app::Read::from_operation(key).is_ok() || key == conduit_app::CLIENTS;
+            if exposed && op.mode() != "read" {
+                return Err(format!("{key}: the reader cannot expose effects"));
+            }
             if (row[15] == "expose") != exposed || (row[9] == "withheld" && exposed) {
                 return Err(format!("{key}: decision disagrees with the reader"));
             }
@@ -446,6 +450,23 @@ fn changes_in_the_contracts_invalidate_stale_rows() {
     assert!(
         error.starts_with(&format!("{}#store-size.v1: route ", tree.core)),
         "{error}"
+    );
+}
+
+#[test]
+fn a_reclassified_typed_read_cannot_be_exposed_even_with_an_updated_row() {
+    let mut tree = Contracts::load();
+    let name = conduit_app::CLIENTS;
+    tree.operations.get_mut(name).unwrap().spec["effect"] = json!("changes state");
+    let original = COVERAGE
+        .lines()
+        .find(|line| line.starts_with(name))
+        .unwrap();
+    let row = original.replace("\tread\t", "\twrite\t");
+    let changed = COVERAGE.replace(original, &row);
+    assert_eq!(
+        tree.check(&changed).unwrap_err(),
+        format!("{name}: the reader cannot expose effects")
     );
 }
 

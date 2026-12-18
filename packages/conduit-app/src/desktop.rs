@@ -91,8 +91,11 @@ fn invoke(call: Invoke) -> bool {
 
 pub fn run() {
     tauri::Builder::default()
-        .manage(Bridge::default())
         .setup(|app| {
+            let bridge = app.path().app_local_data_dir().ok()
+                .and_then(|dir| conduit_app::Reader::installed(dir).ok())
+                .map(Bridge::bound).unwrap_or_default();
+            app.manage(bridge);
             window(app.handle(), Caller::Main)?;
             Ok(())
         })

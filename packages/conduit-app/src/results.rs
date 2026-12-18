@@ -14,6 +14,7 @@ pub enum Local {
     Schema,
     Input,
     Stale,
+    ActionGone,
     Binding,
     Uncertain,
     UnreadMismatch,
@@ -67,6 +68,10 @@ impl Local {
                 "LIF-031",
                 "Withheld locally. Refresh the selection and its identity and revision.",
             ),
+            Self::ActionGone => (
+                "PND-009",
+                "This action is no longer available for review. Its outcome is unknown. Refresh the inbox.",
+            ),
             Self::Binding => (
                 "IFC-062",
                 "Withheld locally. The active admission, Interface or window no longer matches this view.",
@@ -82,13 +87,14 @@ impl Local {
 impl Serialize for Local {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         let (rule, detail) = self.explanation();
-        #[derive(Serialize)]
+        #[derive(Clone, Serialize)]
         struct Reason {
             kind: &'static str,
             rule: &'static str,
             detail: &'static str,
         }
         let kind = match self {
+            Self::ActionGone => "action-unavailable",
             Self::Unavailable => "local-unavailable",
             Self::Replaced => "replaced",
             Self::Unread | Self::UnreadMismatch => "unread",
@@ -119,7 +125,7 @@ impl From<Error> for Local {
     }
 }
 
-#[derive(Serialize)]
+#[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Report {
     pub actor: Identity,
@@ -129,7 +135,7 @@ pub struct Report {
     pub check: Option<Handle>,
 }
 
-#[derive(Serialize)]
+#[derive(Clone, Serialize)]
 #[serde(rename_all = "kebab-case", tag = "state", content = "result")]
 pub enum Outcome {
     Succeeded(View),
@@ -149,7 +155,7 @@ pub enum Outcome {
     Local(Local),
 }
 
-#[derive(Serialize)]
+#[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Diagnostic {
     pub status: u16,

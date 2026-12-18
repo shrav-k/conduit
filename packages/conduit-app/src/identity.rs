@@ -215,7 +215,7 @@ pub(crate) struct Partition {
     pub forms: BTreeMap<Handle, Read>,
     pub actions: BTreeMap<Handle, String>,
     pub selections: BTreeMap<Handle, Selected>,
-    pub next: Option<(Handle, conduit_client::exchange::Export)>,
+    pub next: Option<(Handle, crate::client::Filtered)>,
     pub gap: bool,
 }
 

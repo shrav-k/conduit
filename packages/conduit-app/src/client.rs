@@ -10,7 +10,7 @@ use crate::{
 };
 use conduit_client::{
     Client,
-    exchange::{Detail, Export, Inbox, Scope},
+    exchange::{Detail, Export, Inbox, Page, Scope},
     operation::{Call, ClientList, Id, ListClients, Lookup, LookupResult, Outcome as End},
     request_key::Credential,
 };
@@ -19,10 +19,10 @@ use serde_json::{Value, json};
 use std::{
     collections::BTreeMap,
     path::Path,
-    sync::{Mutex, MutexGuard},
+    sync::{Mutex, MutexGuard, OnceLock},
 };
 
-pub(crate) const CLIENTS: &str = "github.com/shrav-k/conduit/core#list-clients.v1";
+pub const CLIENTS: &str = "github.com/shrav-k/conduit/core#list-clients.v1";
 
 /// These commands describe the read views offered by the two windows.
 #[derive(Deserialize)]
@@ -41,12 +41,39 @@ pub enum Command {
 /// Keep the connection in Rust and bind every view to this admission.
 pub struct Session {
     connection: Connection,
-    authority: Authority,
+    identity: Identity,
+    installed: Option<crate::installed::Installed>,
+    authority: Mutex<Inventory>,
     state: Mutex<State>,
 }
 
+// Keep the last verified grants for loss detection across a failed refresh.
+// They cannot authorize a request while discovery is pending.
+enum Inventory {
+    Supplied(Authority),
+    Discovered(Authority),
+    Pending(Option<Authority>),
+}
+
+impl Inventory {
+    fn verified(&self) -> Result<&Authority, Local> {
+        match self {
+            Self::Supplied(a) | Self::Discovered(a) => Ok(a),
+            Self::Pending(_) => Err(Local::Route),
+        }
+    }
+
+    fn suspend(&mut self) {
+        let prior = match std::mem::replace(self, Self::Pending(None)) {
+            Self::Supplied(a) | Self::Discovered(a) => Some(a),
+            Self::Pending(prior) => prior,
+        };
+        *self = Self::Pending(prior);
+    }
+}
+
 enum Connection {
-    Local(Client),
+    Local(OnceLock<Client>),
     #[cfg(test)]
     Synthetic(fn(Query) -> Result<Received<Body>, Local>),
 }
@@ -92,6 +119,25 @@ impl State {
     fn revoke(&mut self) {
         self.active = false;
         self.windows.clear();
+        self.checks.clear();
+    }
+}
+
+// Only the client can create or consume a live export continuation. The
+// synthetic responder can exercise the same partition with a decoded page.
+pub(crate) enum Filtered {
+    Client(Export),
+    #[cfg(test)]
+    Fixture(Page, bool),
+}
+
+impl Filtered {
+    fn parts(&self) -> (&Page, bool) {
+        match self {
+            Self::Client(export) => (&export.page, export.has_next()),
+            #[cfg(test)]
+            Self::Fixture(page, more) => (page, *more),
+        }
     }
 }
 
@@ -100,7 +146,7 @@ pub(crate) enum Query {
     Clients(Call<ClientList>),
     Inbox,
     Detail(Id),
-    Records(Option<Export>),
+    Records(Option<Filtered>),
     Lookup(Lookup),
 }
 
@@ -109,7 +155,7 @@ pub(crate) enum Body {
     Clients(ClientList),
     Inbox(Inbox),
     Detail(Detail),
-    Records(Export),
+    Records(Filtered),
     Lookup(LookupResult),
 }
 
@@ -142,28 +188,117 @@ impl Session {
 
     /// Bind the verified snapshot to the client that owns the socket pin.
     pub fn from_client(client: Client, authority: Authority) -> Result<Self, Local> {
-        Self::new(Connection::Local(client), authority)
+        Self::new(Connection::Local(OnceLock::from(client)), authority)
     }
 
     fn new(connection: Connection, authority: Authority) -> Result<Self, Local> {
         match &connection {
-            Connection::Local(client) => authority.check(&Identity {
-                installation: client.controller().into(),
-                admission: client.client_id().into(),
-                interface: client.interface().into(),
-            })?,
+            Connection::Local(slot) => {
+                let client = slot.get().ok_or(Local::Binding)?;
+                authority.check(&Identity {
+                    installation: client.controller().into(),
+                    admission: client.client_id().into(),
+                    interface: client.interface().into(),
+                })?;
+            }
             #[cfg(test)]
             Connection::Synthetic(_) => authority.check(&authority.identity)?,
         }
         Ok(Self {
             connection,
-            authority,
+            identity: authority.identity.clone(),
+            installed: None,
+            authority: Mutex::new(Inventory::Supplied(authority)),
             state: Mutex::new(State {
                 active: true,
                 windows: BTreeMap::new(),
                 checks: BTreeMap::new(),
             }),
         })
+    }
+
+    pub(crate) fn pinned(identity: Identity, installed: crate::installed::Installed) -> Self {
+        Self {
+            connection: Connection::Local(OnceLock::new()),
+            identity,
+            installed: Some(installed),
+            authority: Mutex::new(Inventory::Pending(None)),
+            state: Mutex::new(State {
+                active: true,
+                windows: BTreeMap::new(),
+                checks: BTreeMap::new(),
+            }),
+        }
+    }
+
+    fn preflight(&self) -> Result<(), Local> {
+        if let Some(host) = &self.installed {
+            host.check()?;
+        }
+        match &self.connection {
+            Connection::Local(slot) => match slot.get() {
+                Some(client) => self.verify_client(client),
+                None if self.installed.is_some() => Ok(()),
+                None => Err(Local::Binding),
+            },
+            #[cfg(test)]
+            Connection::Synthetic(_) => Ok(()),
+        }
+    }
+
+    fn verify_client(&self, client: &Client) -> Result<(), Local> {
+        self.verify_selection(client.controller(), client.client_id(), client.interface())
+    }
+
+    fn verify_selection(
+        &self,
+        installation: &str,
+        admission: &str,
+        interface: &str,
+    ) -> Result<(), Local> {
+        if installation != self.identity.installation
+            || admission != self.identity.admission
+            || interface != self.identity.interface
+        {
+            return Err(Local::Binding);
+        }
+        Ok(())
+    }
+
+    pub(crate) fn publish<T>(&self, action: impl FnOnce() -> Result<T, Local>) -> Result<T, Local> {
+        let mut state = self.state()?;
+        if !state.active || self.preflight().is_err() {
+            state.revoke();
+            return Err(Local::Binding);
+        }
+        action()
+    }
+
+    pub(crate) fn renew(&self, window: &Window, actual: u64) -> Result<(), Local> {
+        let mut state = self.state()?;
+        let p = state.partition(window, actual)?;
+        p.actions.clear();
+        p.selections.clear();
+        p.forms.clear();
+        let old = std::mem::take(&mut state.checks);
+        for (key, check) in old {
+            let key = if check.generation == window.generation && check.uncertain {
+                Handle::fresh()?
+            } else {
+                key
+            };
+            state.checks.insert(key, check);
+        }
+        Ok(())
+    }
+    pub(crate) fn checks(&self, window: &Window) -> Result<Vec<Handle>, Local> {
+        Ok(self
+            .state()?
+            .checks
+            .iter()
+            .filter(|(_, s)| s.generation == window.generation && s.uncertain)
+            .map(|(k, _)| k.clone())
+            .collect())
     }
 
     #[cfg(test)]
@@ -183,12 +318,21 @@ impl Session {
         self.state.lock().map_err(|_| Local::Binding)
     }
 
+    fn inventory(&self) -> Result<MutexGuard<'_, Inventory>, Local> {
+        self.authority.lock().map_err(|_| Local::Binding)
+    }
+
     pub(crate) fn active(&self) -> bool {
         self.state().is_ok_and(|state| state.active)
     }
 
     pub(crate) fn check_identity(&self, identity: &Identity) -> Result<(), Local> {
-        self.authority.check(identity)
+        self.verify_selection(
+            &identity.installation,
+            &identity.admission,
+            &identity.interface,
+        )?;
+        self.preflight()
     }
 
     pub fn open(&self, actual: u64, kind: WindowKind) -> Result<Window, Local> {
@@ -224,8 +368,10 @@ impl Session {
             return Err(Local::Binding);
         }
         let catalog = Catalog::pinned()?;
+        let inventory = self.inventory()?;
+        let authority = inventory.verified()?;
         if read != Read::Inspect {
-            self.authority.route(read.operation(), None, catalog)?;
+            authority.route(read.operation(), None, catalog)?;
         }
         let handle = Handle::fresh()?;
         p.forms.retain(|_, v| *v != read);
@@ -265,6 +411,7 @@ impl Session {
             saved: None,
             projection: Projection::Inbox,
         };
+        let auth = self.inventory()?;
         let mut save = None;
         let query = match command {
             Command::Submit { form, entries } => {
@@ -275,7 +422,9 @@ impl Session {
                     .as_ref()
                     .map(|h| p.selections.get(h).ok_or(Local::Stale))
                     .transpose()?;
-                let grant = self.authority.route(read.operation(), selected, catalog)?;
+                let grant = auth
+                    .verified()?
+                    .route(read.operation(), selected, catalog)?;
                 if let Some(item) = selected {
                     if read != Read::Inspect {
                         return Err(Local::Input);
@@ -294,9 +443,10 @@ impl Session {
                 Query::Generated(call)
             }
             Command::Clients => {
-                let grant = self.authority.route(CLIENTS, None, catalog)?;
+                let authority = auth.verified()?;
+                let grant = authority.route(CLIENTS, None, catalog)?;
                 let call = ListClients {
-                    interface: self.authority.root.name.parse()?,
+                    interface: authority.root.name.parse()?,
                 }
                 .prepare(&grant.local)?;
                 let correlation = call.correlation().ok_or(Local::Unavailable)?.to_owned();
@@ -372,11 +522,37 @@ impl Session {
     }
 
     async fn send(&self, query: Query) -> Result<Received<Body>, Local> {
+        self.preflight()?;
+        if !self.active() {
+            return Err(Local::Binding);
+        }
+        let ordinary = matches!(query, Query::Generated(_) | Query::Clients(_));
+        tokio::time::timeout(std::time::Duration::from_secs(20), self.exchange(query))
+            .await
+            .map_err(|_| {
+                if ordinary {
+                    Local::Uncertain
+                } else {
+                    Local::Unread
+                }
+            })?
+    }
+    async fn exchange(&self, query: Query) -> Result<Received<Body>, Local> {
         match &self.connection {
             #[cfg(test)]
             Connection::Synthetic(reply) => reply(query),
-            Connection::Local(client) => {
-                let actor = &self.authority.identity;
+            Connection::Local(slot) => {
+                // Keep the known selection on a first transient failure. Once
+                // connected, never silently follow a replacement socket.
+                if slot.get().is_none() {
+                    let host = self.installed.as_ref().ok_or(Local::Binding)?;
+                    let client = host.connect()?;
+                    self.verify_client(&client)?;
+                    let _ = slot.set(client);
+                    self.preflight()?;
+                }
+                let client = slot.get().ok_or(Local::Binding)?;
+                let actor = &self.identity;
                 match query {
                     Query::Generated(call) => {
                         receive(actor, client.call(call).await?, Body::Generated)
@@ -385,11 +561,17 @@ impl Session {
                     Query::Inbox => receive(actor, client.inbox().await?, Body::Inbox),
                     Query::Detail(id) => receive(actor, client.detail(&id).await?, Body::Detail),
                     Query::Records(None) => {
-                        receive(actor, client.export(Scope::Filtered).await?, Body::Records)
+                        receive(actor, client.export(Scope::Filtered).await?, |page| {
+                            Body::Records(Filtered::Client(page))
+                        })
                     }
-                    Query::Records(Some(page)) => {
-                        receive(actor, page.next(client).await?, Body::Records)
+                    Query::Records(Some(Filtered::Client(page))) => {
+                        receive(actor, page.next(client).await?, |page| {
+                            Body::Records(Filtered::Client(page))
+                        })
                     }
+                    #[cfg(test)]
+                    Query::Records(Some(Filtered::Fixture(..))) => Err(Local::Binding),
                     Query::Lookup(lookup) => {
                         receive(actor, client.lookup(lookup).await?, Body::Lookup)
                     }
@@ -407,6 +589,21 @@ impl Session {
         publish: impl FnOnce(&Report),
     ) -> Result<(), Local> {
         let mut state = self.state()?;
+        if self.preflight().is_err() {
+            state.revoke();
+            return Err(Local::Binding);
+        }
+        // IFC-079 rechecks one action at delivery. Expiry or a concurrent
+        // answer says nothing about the other grants or the admission.
+        let mut result = result;
+        if let (Projection::Detail(handle), Ok(received)) = (&ticket.projection, &mut result)
+            && matches!(&received.result, Err(Outcome::Refused(d)) if d.status == 403 && d.rule == "PND-009")
+        {
+            if let Ok(p) = state.partition(window, actual) {
+                p.actions.remove(handle);
+            }
+            received.result = Err(Outcome::Local(Local::ActionGone));
+        }
         let current = state.partition(window, actual).and_then(|p| {
             if ticket.generation == p.generation && ticket.sequence == p.sequence {
                 Ok(())
@@ -470,13 +667,67 @@ impl Session {
                 .count()
         };
         publish(&Report {
-            actor: self.authority.identity.clone(),
+            actor: self.identity.clone(),
             invocation,
             outcome,
             needs_checking,
             check: ticket.saved.filter(|_| uncertain && !cut),
         });
         Ok(())
+    }
+
+    // On an installed client refresh the grant inventory through the protected
+    // management route. Until both reads match there are no usable forms.
+    pub(crate) async fn discover(&self) -> Result<(), Outcome> {
+        if matches!(
+            *self.inventory().map_err(Outcome::Local)?,
+            Inventory::Supplied(_)
+        ) {
+            return Ok(());
+        }
+        self.discover_inventory().await
+    }
+
+    pub(crate) async fn discover_inventory(&self) -> Result<(), Outcome> {
+        self.inventory().map_err(Outcome::Local)?.suspend();
+        let list = self.bootstrap(Read::List, json!({})).await?;
+        let objects = crate::installed::listed(&list, &self.identity).map_err(Outcome::Local)?;
+        let subject = json!({
+            "object": {"kind":"Interface", "name":"root"},
+            "expectedId": self.identity.interface
+        });
+        let inspect = self.bootstrap(Read::Inspect, subject).await?;
+        let next = crate::installed::inventory(self.identity.clone(), objects, &inspect)
+            .map_err(Outcome::Local)?;
+        let mut auth = self.inventory().map_err(Outcome::Local)?;
+        if matches!(&*auth, Inventory::Pending(Some(prior)) if !next.retains(prior)) {
+            return Err(Outcome::Local(Local::Binding));
+        }
+        *auth = Inventory::Discovered(next);
+        Ok(())
+    }
+
+    async fn bootstrap(&self, read: Read, body: Value) -> Result<Value, Outcome> {
+        let catalog = Catalog::pinned().map_err(Outcome::Local)?;
+        if !catalog.management.iter().any(|op| op == read.operation()) {
+            return Err(Outcome::Local(Local::Route));
+        }
+        let def = &catalog.reads[&read];
+        let call = def
+            .descriptor
+            .prepare(
+                "management",
+                &serde_json::to_vec(&body).map_err(|_| Outcome::Local(Local::Schema))?,
+            )
+            .map_err(|e| Outcome::Local(e.into()))?;
+        let received = self
+            .send(Query::Generated(call))
+            .await
+            .map_err(Outcome::Local)?;
+        match received.result? {
+            Body::Generated(value) if def.output.is_valid(&value) => Ok(value),
+            _ => Err(Outcome::Local(Local::Unread)),
+        }
     }
 
     fn project(
@@ -496,14 +747,26 @@ impl Session {
                 {
                     return Err(Local::Uncertain);
                 }
-                p.generated(&self.authority, read, handle.as_ref(), value)
+                p.generated(self.inventory()?.verified()?, read, handle.as_ref(), value)
             }
-            (Projection::Clients, Body::Clients(value)) => Ok(views::clients(value)),
+            (Projection::Clients, Body::Clients(value)) => {
+                let mut ids = std::collections::BTreeSet::new();
+                if !value.clients.iter().all(|r| ids.insert(r.id.as_str()))
+                    || !value.clients.iter().any(|r| {
+                        r.id.as_str() == self.identity.admission
+                            && matches!(r.state, conduit_client::operation::State::Active)
+                    })
+                {
+                    return Err(Local::Binding);
+                }
+                Ok(views::clients(value))
+            }
             (Projection::Inbox, Body::Inbox(value)) => p.inbox(value),
             (Projection::Detail(handle), Body::Detail(value)) => p.detail(&handle, value),
             (Projection::Records, Body::Records(export)) => {
-                let next = export.has_next().then(Handle::fresh).transpose()?;
-                let view = p.records(&export.page, next.clone());
+                let (page, more) = export.parts();
+                let next = more.then(Handle::fresh).transpose()?;
+                let view = p.records(page, next.clone());
                 p.next = next.map(|h| (h, export));
                 Ok(view)
             }
@@ -511,7 +774,7 @@ impl Session {
                 let saved = state.checks.get(&key).ok_or(Local::Stale)?;
                 let a = &result.authority;
                 if saved.generation != window.generation
-                    || a.interface.as_str() != self.authority.identity.interface
+                    || a.interface.as_str() != self.identity.interface
                     || a.operation.as_str() != saved.operation
                     || a.conduit.as_str() != saved.grant
                     || a.target.as_str() != saved.target

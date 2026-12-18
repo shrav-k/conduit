@@ -1,8 +1,8 @@
 {
-  "inspection": {"view":"inspection","data":{"id":"9007199254740993","revision":"r2","state":"ready","delays":[]}},
+  "inspection": {"view":"inspection","data":{"id":"9007199254740993","revision":"r2","state":"ready","delays":[],"pending":[],"facts":[],"relations":[],"inventory":false,"unresolved":[]}},
   "issues": {"view":"issues","data":[{"identifier":"REPORT-7","closed":false,"updatedAt":"2030-01-01T00:00:00Z"}]},
   "store": {"view":"store","data":{"bytes":"101","threshold":"100","warning":true}},
-  "clients": {"view":"clients","data":[{"id":"client","name":"console","state":"active"},{"id":"target-a","name":"sample","state":"active"}]},
+  "clients": {"view":"clients","data":[{"id":"client","name":"console","device":"device-p256","last_use":"2030-01-01T00:00:00Z","state":"active"},{"id":"target-a","name":"sample","device":"device-p256","last_use":null,"state":"active"}]},
   "detail": {"view":"detail","data":{"id":"action-b","kind":"elicitation","expiry":"2030-01-01T00:01:00Z","state":"awaiting-enrollment"}},
   "problems": [
     [400,"IFC-067","invalid"], [401,"IFC-032","unauthenticated"], [401,"CLT-004","frozen"],

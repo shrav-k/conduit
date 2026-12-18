@@ -18,6 +18,8 @@ jsonschema = { version = "=0.66.1", default-features = false }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.10"
+rustix = { version = "1", features = ["fs", "process"] }
+tokio = { version = "1", features = ["time"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 tauri = { version = "=2.13.1", optional = true, default-features = false, features = ["wry", "custom-protocol"] }
@@ -34,6 +36,7 @@ tokio = { version = "1", features = ["macros", "rt"] }
 [package.metadata.conduit]
 reads = [
     "spec/", "packages/", "conduitd/crates/client/src/", "conduitd/vectors/client/exchanges.json",
+    "conduitd/crates/conformance/tests/fixtures/cases/conventions/list/from-first-start/case.yaml",
     "conduitd/vectors/client/problems.json", "conduitd/crates/conduitd/src/help.rs",
     "conduitd/crates/conduitd/src/main.rs", "conduitd/crates/conduitd/src/daemon.rs",
 ]

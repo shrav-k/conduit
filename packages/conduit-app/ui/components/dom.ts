@@ -38,6 +38,11 @@ export function elements(doc: Document) {
       el('span', 'indicator', {'aria-hidden':'true'}, tone === 'unknown' ? '?' : undefined), text)
   }
 
-  return {el, button, mark, identity, status}
+  // Retained buttons from a replaced render must never reopen their old view.
+  function onClick(item:HTMLButtonElement, activate:()=>void) {
+    item.addEventListener('click',()=>{if(doc.contains(item))activate()})
+  }
+
+  return {el, button, mark, identity, status, onClick}
 }
 export type Elements = ReturnType<typeof elements>

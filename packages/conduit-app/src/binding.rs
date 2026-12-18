@@ -3,8 +3,11 @@ use crate::{
     Command, Entry, Form, Handle, Identity, Local, Outcome, Read, Report, Session, View, Window,
     WindowKind,
 };
+#[path = "snapshot.rs"]
+mod snapshot;
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::Value;
+use snapshot::Snapshot;
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, MutexGuard};
 
@@ -31,6 +34,13 @@ const RECORDS: u64 = 2;
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Empty {}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Refresh {
+    #[serde(default)]
+    snapshot: bool,
+}
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -80,6 +90,8 @@ enum Page<'a> {
     Dashboard {
         generation: &'a str,
         forms: Vec<Form>,
+        snapshot: Option<Snapshot>,
+        checks: Vec<Handle>,
         missing: Vec<Missing>,
         report: &'a Report,
     },
@@ -243,38 +255,8 @@ impl Reader {
         body: Value,
         reply: impl FnOnce(Value),
     ) -> Result<(), Local> {
-        let mut forms = Vec::new();
-        let mut missing = Vec::new();
         let (generation, command) = match name {
-            "refresh" => {
-                parse::<Empty>(body)?;
-                let generation = token()?;
-                {
-                    let mut state = self.state()?;
-                    if !state.active {
-                        return Err(Local::Binding);
-                    }
-                    state.generation.clone_from(&generation);
-                    state.anchor = None;
-                    state.forms.clear();
-                    state.listed = false;
-                }
-                for read in [
-                    Read::List,
-                    Read::Inspect,
-                    Read::StoreSize,
-                    Read::Issues,
-                    Read::Issue,
-                ] {
-                    // The core independently checks the exact export, class, schema and route
-                    // at preparation. No operation name or grant is accepted over IPC.
-                    match self.session.form(&self.main, MAIN, read) {
-                        Ok(form) => forms.push(form),
-                        Err(reason) => missing.push(Missing { read, reason }),
-                    }
-                }
-                (generation, Command::Inbox)
-            }
+            "refresh" => return self.refresh(parse(body)?, reply).await,
             "select_entry" => {
                 let request: Selection = parse(body)?;
                 (
@@ -301,8 +283,7 @@ impl Reader {
             let mut state = self.state()?;
             state.verify(&generation)?;
             if let Command::Submit { form, .. } = &command {
-                // Selections in Session outlive a failed refresh. They stay unusable
-                // here until a new list succeeds in this generation.
+                // A new generation needs a successful list of its own.
                 match state.forms.get(form).ok_or(Local::Stale)? {
                     Read::Inspect if !state.listed => return Err(Local::Stale),
                     Read::List => state.listed = false,
@@ -318,25 +299,13 @@ impl Reader {
                     if state.active {
                         state.verify(&generation)?;
                     }
-                    let page = if name == "refresh" {
-                        if state.active
-                            && matches!(report.outcome, Outcome::Succeeded(View::Inbox(_)))
-                        {
-                            state.forms =
-                                forms.iter().map(|f| (f.handle.clone(), f.read)).collect();
-                        } else {
-                            forms.clear();
-                            missing.clear();
-                        }
-                        Page::Dashboard {
-                            generation: &generation,
-                            forms,
-                            missing,
-                            report,
-                        }
-                    } else {
+                    let page = {
                         // Looking at an inbox item leaves the underlying Records selection intact.
-                        if !matches!(report.outcome, Outcome::Succeeded(View::Detail { .. })) {
+                        if !matches!(
+                            report.outcome,
+                            Outcome::Succeeded(View::Detail { .. })
+                                | Outcome::Local(Local::ActionGone)
+                        ) {
                             let anchor = match &report.outcome {
                                 Outcome::Succeeded(View::Objects { .. }) => {
                                     state.listed = true;
@@ -471,6 +440,10 @@ impl Bridge {
             return Err(Local::Binding);
         }
         let reader = self.reader.as_ref().ok_or(Local::Unavailable)?;
+        if reader.session.check_identity(&reader.identity).is_err() {
+            reader.invalidate()?;
+            return Err(Local::Binding);
+        }
         let busy = match caller {
             Caller::Records => &self.records_busy,
             Caller::Main => &self.main_busy,

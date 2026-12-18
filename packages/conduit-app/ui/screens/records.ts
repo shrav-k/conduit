@@ -1,4 +1,5 @@
-import {activity} from '../components/activity.ts'
+import {dock,positions,recordButton,recordFacts} from './inspect.ts'
+import {key,range} from './snapshot.ts'
 import {elements} from '../components/dom.ts'
 import {frame,keyboard} from '../components/frame.ts'
 import {explanation,local,failure,response,revoked} from '../components/response.ts'
@@ -10,7 +11,7 @@ type Records = Extract<Page,{page:'records'}>
 export function records(root:HTMLElement, read:(request?:Next)=>Promise<Records>) {
   const ui=elements(root.ownerDocument)
   const {el,button}=ui
-  const parts=activity(ui)
+  const position=positions()
   let actor:Identity|undefined
   let generation:string|undefined
   let invocation:string|null=null
@@ -28,6 +29,7 @@ export function records(root:HTMLElement, read:(request?:Next)=>Promise<Records>
     actor=generation=next=selected=undefined
     invocation=null
     rows.length=gaps.length=0
+    position.clear()
     notice=message
     render()
     root.querySelector<HTMLElement>('.message')?.focus()
@@ -42,34 +44,35 @@ export function records(root:HTMLElement, read:(request?:Next)=>Promise<Records>
     if(notice) body.appendChild(notice)
     for(const gap of gaps) body.appendChild(response(ui,'gap',
       [gap.source,gap.cause,...gap.ids].join(' · ')+'. Check history in the CLI.','REC-008'))
+    if(generation)body.appendChild(el('p','muted',{},range(rows)))
     for(const row of rows) {
-      const item=parts.record(row,row===selected)
-      item.addEventListener('click',()=>{
+      body.appendChild(recordButton(ui,row,row===selected,()=>{
+        if(busy||!root.contains(body))return
         selected=row
         render()
         root.querySelector<HTMLElement>('.details h2')?.focus()
-      })
-      body.appendChild(item)
+      }))
     }
     if(!rows.length && generation) body.appendChild(el('p','',{},'No matching records on the loaded pages.'))
-    if(selected) {
-      const row=selected
-      const detail=el('section','details surface',{},el('h2','subhead',{tabindex:'-1'},row.id),
-        parts.facts([['Source',row.source],['Time',row.time],['Interface',row.interface],
-          ['Requester',row.requester],['Approver',row.approver],['Invocation',row.invocation],
-          ['Attempt',row.attempt],['Outcome',row.outcome],['Reason',row.reason],['Rule',row.rule]]))
-      if(row.outcome==='unknown') detail.appendChild(parts.withheld('retry','Retry',
-        'The outcome is unknown. Check the original invocation before any further action.','OPS-009'))
-      body.appendChild(el('div','panels',{},detail))
-    }
     if(next) {
       const more=button('Next page')
-      more.addEventListener('click',()=>void load())
+      ui.onClick(more,()=>void load())
       body.appendChild(more)
     }
+    if(generation)position.save(root.querySelector('.content'),'records')
     root.textContent=''
     root.appendChild(frame(ui,{installation:actor?.installation ?? 'No installation',
       actingAs:actor?.interface ?? 'No Interface',selectionOnly:!!actor&&!generation},body,{client:actor?.admission ?? 'No active client'}))
+    if(selected)root.querySelector('.frame')?.appendChild(dock(ui,recordFacts(ui,selected),close))
+    position.restore(body,'records')
+  }
+  function close(){
+    if(!selected)return
+    const id=key(selected)
+    selected=undefined
+    render()
+    const item=Array.from(root.querySelectorAll<HTMLElement>('.record')).find(b=>b.getAttribute('data-stable')===id)
+    ;(item??root.querySelector('h1'))?.focus()
   }
   function invalidate(){
     clear(response(ui,'superseded','This view is no longer current. Reopen Records from the main window.','IFC-062'))
@@ -81,11 +84,13 @@ export function records(root:HTMLElement, read:(request?:Next)=>Promise<Records>
     try {
       const page=await read(next)
       if(closed) return
-      if(page.page!=='records'||(generation!==undefined && (page.generation!==generation||page.invocation!==invocation))
+      if(page.page!=='records'||(generation!==undefined && page.generation!==generation)
         || (actor && !sameActor(actor,page.report.actor))) return invalidate()
       const outcome=page.report.outcome
+      // A native cut clears its invocation before publishing the refusal.
+      if(outcome.state!=='succeeded' && revoked(outcome)) return clear(explanation(ui,outcome))
+      if(generation!==undefined && page.invocation!==invocation)return invalidate()
       if(outcome.state!=='succeeded') {
-        if(revoked(outcome)) return clear(explanation(ui,outcome))
         actor=page.report.actor
         notice=explanation(ui,outcome)
         next=undefined
@@ -101,11 +106,12 @@ export function records(root:HTMLElement, read:(request?:Next)=>Promise<Records>
           if(!rows.some(r=>r.source===row.source && r.id===row.id)) rows.push(row)
         }
         gaps.push(...view.data.gaps)
-        complete=view.data.complete
+        complete=view.data.complete && !view.data.next
         next=view.data.next?{generation,next:view.data.next}:undefined
         notice=undefined
       }
       render()
+      if(selected&&!notice){root.querySelector<HTMLElement>('.details h2')?.focus();return}
       const target=notice ? root.querySelector<HTMLElement>('.message') :
         (previous ? root.querySelectorAll<HTMLButtonElement>('.record')[previous] : undefined)
       const destination=target ?? root.querySelector('h1')
@@ -114,6 +120,6 @@ export function records(root:HTMLElement, read:(request?:Next)=>Promise<Records>
       clear(local(ui,failure(reason)))
     } finally {busy=false}
   }
-  keyboard(root,()=>root.querySelector<HTMLElement>('.record[aria-pressed=true]')?.focus())
+  keyboard(root,close)
   return {load,invalidate}
 }

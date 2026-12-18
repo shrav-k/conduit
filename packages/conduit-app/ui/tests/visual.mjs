@@ -2,7 +2,7 @@
 import {chromium} from 'playwright'
 import assert from 'node:assert/strict'
 import {mkdirSync,readFileSync,writeFileSync} from 'node:fs'
-import {dashboard,objects,detail,inspected,recordsPage,reply} from './data.mjs'
+import {live,objects,detail,inspected,recordsPage,reply} from './data.mjs'
 
 const now=new Date('2031-03-02T00:05:00Z')
 const origin='https://reader.invalid/'
@@ -41,19 +41,23 @@ async function run(browser,width,compare) {
   page.setDefaultTimeout(3500)
   await page.clock.install({time:new Date(now.getTime()-60000)})
   await page.clock.pauseAt(now)
+  const snapshot=live()
+  const agent=reply('inspection',{...inspected.report.outcome.result.data,id:'worker',
+    facts:[],unresolved:[],relations:[]})
+  snapshot.snapshot.reports.push(agent.report)
   await page.addInitScript(data=>{
     document.addEventListener('securitypolicyviolation',()=>console.error('Policy violation'))
     window.calls=[]
     window.__TAURI_INTERNALS__={invoke:async(name,body)=>{
       window.calls.push([name,body])
       if(name==='refresh') return data.dashboard
-      if(name==='submit_read') return data[body.form]
+      if(name==='submit_read') return body.entries[0]?.value?.selection==='a'?data.agent:data[body.form]
       if(name==='select_entry') return data.detail
       if(name==='records_page') return data.records
       if(name==='open_records') return null
       throw Error('Unexpected command')
     }}
-  },{dashboard:dashboard(),list:objects,inspect:inspected,detail,records:recordsPage(),
+  },{dashboard:snapshot,agent,list:objects,inspect:inspected,detail,records:recordsPage(),
     issue:reply('issues',[{identifier:'REPORT-7',closed:false,updatedAt:now.toISOString()}])})
   async function visit(file){
     await page.goto(origin+file)
@@ -68,7 +72,7 @@ async function run(browser,width,compare) {
       await document.fonts.ready
     },fonts)
     assert.deepEqual(await page.evaluate(()=>[Date.now(),navigator.language,Intl.DateTimeFormat().resolvedOptions().timeZone,
-      devicePixelRatio,matchMedia('(prefers-reduced-motion: reduce)').matches]),[now.getTime()+(file==='records.html'?20020:0),'en-US','UTC',2,true])
+      devicePixelRatio,matchMedia('(prefers-reduced-motion: reduce)').matches]),[now.getTime()+(file==='records.html'?80021:0),'en-US','UTC',2,true])
   }
   async function capture(id){
     const name=width+'-'+id
@@ -112,6 +116,12 @@ async function run(browser,width,compare) {
   await capture('04-fleet')
   assert.deepEqual(await page.evaluate(()=>window.calls.at(-1)),['submit_read',
     {generation:'generation',form:'inspect',entries:[{field:2,value:{selection:'listed'}}]}])
+  await tabTo('main button[data-stable="9007199254740993"]')
+  await press('Enter')
+  await page.locator('.inspector h2:focus').waitFor()
+  await capture('04-fleet-detail')
+  await press('Escape')
+  await page.locator('main button[data-stable="9007199254740993"]:focus').waitFor()
   await tabTo('.pick')
   await press('Enter')
   await page.locator('.inspector h2:focus').waitFor()
@@ -119,6 +129,26 @@ async function run(browser,width,compare) {
   await capture('04-inspector')
   await press('Escape')
   await page.locator('.pick:focus').waitFor()
+  await tabTo('.steps summary')
+  await press('Enter')
+  await press('Tab')
+  const currentStep=()=>page.evaluate(()=>[document.querySelector('.steps')?.open,
+    document.activeElement.getAttribute('data-stable'),document.activeElement.matches('.record')])
+  const step=[true,JSON.stringify(['urn:test:one','1']),true]
+  assert.deepEqual(await currentStep(),step)
+  const refreshes=()=>page.evaluate(()=>window.calls.filter(([name])=>name==='refresh').length)
+  const before=await refreshes()
+  await page.clock.runFor(60001)
+  assert.equal(await refreshes(),before+1)
+  assert.deepEqual(await currentStep(),step)
+  await tabTo('.rail-group .child')
+  await press('Enter')
+  await tabTo('main button[data-stable="worker"]')
+  await press('Enter')
+  await page.locator('.inspector h2:focus').waitFor()
+  await capture('04-agent-detail')
+  await press('Escape')
+  await page.locator('main button[data-stable="worker"]:focus').waitFor()
   await tabTo('.segment:nth-child(2)')
   await press('Enter')
   const kind=page.getByRole('combobox',{name:'kind',exact:true})
@@ -163,6 +193,8 @@ async function run(browser,width,compare) {
   await capture('records')
   await page.locator('.record-body code').evaluate(el=>{el.textContent='r'.repeat(400)})
   await capture('wrap')
+  await press('Escape')
+  await page.locator('.record:focus').waitFor()
   assert.deepEqual(surprises,[])
   // Exercise the detector independently of CSP. The route is aborted before network access.
   await page.goto('about:blank')

@@ -67,3 +67,23 @@
 @media (max-width: 55rem) {
   .dock > button { position: fixed; top: var(--space-sm); bottom: auto; z-index: 2; }
 }
+.tallies { display: grid; grid-template-columns: repeat(6,minmax(0,1fr)); gap: var(--space-row); }
+.metric {
+  grid-column: span 2; min-width: 0; padding: var(--space-md); border: var(--line);
+  border-radius: var(--radius-card); display: grid; gap: var(--space-xs);
+}
+.metric { font-size: var(--type-subhead); }
+.metric:nth-child(-n+2) { grid-column: span 3; }
+.metric .checked { font-weight: 400; }
+.metric[aria-pressed=true], .metric:hover { background: var(--color-raised); }
+.metric small, .row-state { display: block; color: var(--color-secondary); font-size: var(--type-label); }
+.rail .child { margin-left: var(--space-lg); }
+.rail .place { height: auto; white-space: normal; }
+.place-label { white-space: normal; overflow-wrap: anywhere; }
+.search { width: 100%; background: var(--color-canvas); padding: var(--space-row); border: var(--outline); }
+.steps, .inspect-group .link { padding: var(--space-md); }
+.inspect-group .link { display: grid; gap: var(--space-sm); }
+.details, .facts, .facts dd, .inspect-group, .group, .metric small { min-width: 0; overflow-wrap: anywhere; }
+@container (max-width: 39rem) {
+  .metric, .metric:nth-child(-n+2) { grid-column: span 6; }
+}
